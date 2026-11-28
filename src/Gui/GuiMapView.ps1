@@ -240,7 +240,7 @@ function New-MspkiGuiMapNodeVisual {
     $circle.Fill = New-MspkiGuiBrushOf -Key $keys[0]
     $circle.Stroke = New-MspkiGuiBrushOf -Key $keys[1]
     $circle.StrokeThickness = 1.5
-    if ($n.Kind -eq 'Unknown') { $circle.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('2.0 2.0') }
+    if ($n.Kind -eq 'Unknown' -or ($null -ne $n.PSObject.Properties['NoAnswer'] -and [bool]$n.NoAnswer)) { $circle.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('2.0 2.0') }
     $icon = New-Object System.Windows.Controls.TextBlock
     if ($n.Kind -eq 'Cluster') { $icon.Text = [string]$n.Count; $icon.FontSize = $(if ($n.Count -ge 100) { 9 } else { 11 }); $icon.FontWeight = 'Bold' }
     else { $icon.Style = $w.FindResource('Glyph'); $icon.Text = [string]$n.Glyph; $icon.FontSize = 12 }
@@ -810,7 +810,7 @@ function Update-MspkiGuiLiveMap {
     $g.MapDrawnWidth = $width
     $ui.TxtMapEmpty.Visibility = 'Collapsed'
     $ui.MapLegend.Visibility = 'Collapsed'
-    $ui.TxtMapStats.Text = '{0}{1}{2}{1}Live: blue answered, amber did not answer. Health is graded when the run ends.' -f (Format-MspkiGuiCount -Count @($model.Nodes).Count -Singular 'object'), $script:MspkiGuiDot, (Format-MspkiGuiCount -Count @($model.Links).Count -Singular 'link')
+    $ui.TxtMapStats.Text = '{0}{1}{2}{1}Live: a solid blue ring answered, a dashed one did not answer. Health is graded when the run ends.' -f (Format-MspkiGuiCount -Count @($model.Nodes).Count -Singular 'object'), $script:MspkiGuiDot, (Format-MspkiGuiCount -Count @($model.Links).Count -Singular 'link')
     $reduced = Test-MspkiGuiReducedMotion
     $out = New-MspkiGuiEase -Mode Out
     $newIds = @{}

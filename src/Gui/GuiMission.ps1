@@ -362,7 +362,7 @@ function Get-MspkiGuiLiveMapModel {
     <#
     .SYNOPSIS
     The discovery map model for the live state, built by the same function as the finished map (Get-MspkiGuiMapModel). Health is not
-    known until the run ends: an object that was probed shows "answered" (Info tone) or "did not answer" (Warn tone); the rest stay neutral.
+    known until the run ends: an object that was probed shows "answered" (Info tone) or "did not answer" (Info tone, NoAnswer: a dashed ring); the rest stay neutral.
     Returns $null while there is nothing to draw.
     #>
     [CmdletBinding()]
@@ -374,7 +374,8 @@ function Get-MspkiGuiLiveMapModel {
     if ($null -eq $model) { return $null }
     foreach ($n in $model.Nodes) {
         $eid = [string]$n.EntityId
-        if ($State.Outcomes.ContainsKey($eid)) { $n.Tone = $(if ($State.Outcomes[$eid] -eq 'OK') { 'Info' } else { 'Warn' }) }
+        # F-24: amber means a warning everywhere else; during the run "did not answer" is the Info tone with a dashed ring.
+        if ($State.Outcomes.ContainsKey($eid)) { $n.Tone = 'Info'; $n | Add-Member -NotePropertyName NoAnswer -NotePropertyValue ($State.Outcomes[$eid] -ne 'OK') -Force }
         elseif ($n.Kind -eq 'CA') { $n.Tone = 'Neutral' }
     }
     return $model

@@ -348,13 +348,13 @@ Describe 'The live state of a run (GX1 items to the live map)' {
         @($m.Links | Where-Object { $_.Kind -eq 'hostedOn' }).Count | Should -Be 1
         (Get-MspkiGuiLiveMapModel -State (New-MspkiGuiLiveState)) | Should -BeNullOrEmpty
     }
-    It 'colours a probed object by its probe (answered: Info; did not answer: Warn) and leaves the CAs neutral, never green or red' {
+    It 'colours a probed object by its probe (answered: Info; did not answer: Info with a dashed ring, F-24) and leaves the CAs neutral, never green or red' {
         $st = & $script:Feed
         [void](Add-MspkiGuiLiveItem -State $st -Item (& $script:Prb 'End' 'endpoint:http://pki.corp.example.test/a.crl' 'OK'))
         $ep = @((Get-MspkiGuiLiveMapModel -State $st).Nodes | Where-Object { $_.Kind -eq 'Endpoint' })[0]
         $ep.Tone | Should -Be 'Info'
         [void](Add-MspkiGuiLiveItem -State $st -Item (& $script:Prb 'End' 'endpoint:http://pki.corp.example.test/a.crl' 'TIMEOUT'))
-        @((Get-MspkiGuiLiveMapModel -State $st).Nodes | Where-Object { $_.Kind -eq 'Endpoint' })[0].Tone | Should -Be 'Warn'
+        @((Get-MspkiGuiLiveMapModel -State $st).Nodes | Where-Object { $_.Kind -eq 'Endpoint' })[0].NoAnswer | Should -BeTrue
         @((Get-MspkiGuiLiveMapModel -State $st).Nodes | Where-Object { $_.Kind -eq 'CA' } | ForEach-Object { $_.Tone } | Select-Object -Unique) | Should -Be @('Neutral')
     }
     It 'says what has been found so far, in words' {

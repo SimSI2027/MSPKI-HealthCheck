@@ -48,7 +48,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [AllowEmptyCollection()][string[]]$Limits = @(),
         [string]$ToolVersion = '',
         [string]$Generated = '',
-        [string]$Headline = ''
+        [string]$Headline = '',
+        [AllowEmptyCollection()][object[]]$Findings = @()
     )
     $e = { param($t) ConvertTo-MspkiGuiHtmlText $t }
     $sb = New-Object System.Text.StringBuilder
@@ -115,7 +116,12 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     }
     # Not checked
     $gaps = New-Object System.Collections.ArrayList
-    if ($null -ne $Coverage) { foreach ($c in @($Coverage.Attention)) { $t = [string]$c.Reason; if ($t -notlike ([string]$c.MethodText + '*')) { $t = '{0}: {1}' -f $c.MethodText, $t }; [void]$gaps.Add($t) } }
+    $linked = @{}
+    if ($null -ne $Coverage) { foreach ($c in @($Coverage.Attention)) { $t = [string]$c.Reason; if ($t -notlike ([string]$c.MethodText + '*')) { $t = '{0}: {1}' -f $c.MethodText, $t }; [void]$gaps.Add($t); if ($c.FindingTag) { $linked[[string]$c.FindingTag] = $true } } }
+    # F-19: every check that could not run is listed, not only the discovery methods (a healthy run counts 2 and now lists 2).
+    foreach ($f in @($Findings | Where-Object { $null -ne $_ -and [string]$_.Status -in @('Skipped', 'Error') -and [string]$_.StatusCode -ne 'NOT_APPLICABLE' -and -not $linked.ContainsKey([string]$_.Id) })) {
+        [void]$gaps.Add(('{0}: {1}' -f (Get-MspkiGuiFindingTitle -Finding $f), (Format-MspkiGuiTextTimes -Text (Get-MspkiGuiReadableName -Name ([string]$f.Message)))))
+    }
     # F-19: the technical limits stay in the HTML report; a manager gets one sentence.
     if (@($Limits | Where-Object { $_ }).Count -gt 0) { [void]$gaps.Add('Some checks have technical limits; the full HTML report lists them.') }
     [void]$sb.Append('<h2>What this run did not check</h2>')
@@ -143,7 +149,7 @@ function Invoke-MspkiGuiExecutiveSummary {
     if (-not $asOf -and $null -ne $g.Data.RunInfo) { $d = ConvertTo-MspkiGuiDateTime -Value $g.Data.RunInfo.StartedUtc; if ($null -ne $d) { $asOf = Format-MspkiGuiTime -Value $d } }
     $forest = ''; if ($null -ne $g.Summary -and $null -ne $g.Summary.PSObject.Properties['Forest']) { $forest = [string]$g.Summary.Forest }
     $html = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $g.Score -Actions $g.Actions -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Coverage $cov `
-        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow)) -Headline ([string]$g.Ui.BannerTitle.Text)
+        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow)) -Headline ([string]$g.Ui.BannerTitle.Text) -Findings @($g.Data.Findings)
     $folder = [string]$g.Data.OutputFolder
     if (-not $folder -or -not (Test-MspkiGuiPathInside -Path (Join-Path $folder 'x') -Root ([string]$g.OutputRoot))) { $folder = [string]$g.OutputRoot }
     $path = Join-Path $folder 'executive-summary.html'
