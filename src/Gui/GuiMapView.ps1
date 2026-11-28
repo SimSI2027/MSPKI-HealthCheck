@@ -593,13 +593,13 @@ function Update-MspkiGuiMission {
     $completed = $true
     if ($null -ne $Data.RunInfo -and $null -ne $Data.RunInfo.PSObject.Properties['Completed']) { $completed = [bool]$Data.RunInfo.Completed }
     $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
-    $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa
+    $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data)
     $g.Actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000
     $g.ActionsExpanded = $false
     Update-MspkiGuiScoreView -Score $g.Score
     Update-MspkiGuiActionView -Actions $g.Actions
     # The headline: one sentence that answers "is my PKI healthy?" (journey J2).
-    $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf)
+    $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data)
     $status = @{}
     foreach ($f in $findings) { $status[[string]$f.Id] = [string]$f.Status }
     # The map is computed by the background map worker (GuiMapPage.ps1); a new generation drops anything still pending for the last results.

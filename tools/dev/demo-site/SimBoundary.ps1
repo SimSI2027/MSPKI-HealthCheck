@@ -74,6 +74,7 @@ function Get-MspkiComputerSystemInfo {
 function Get-MspkiRootDse {
     param([string]$Path = 'LDAP://RootDSE')
     Step-MspkiSimClock (Get-MspkiSimLatency 'Ldap')
+    Assert-MspkiSimOnline
     $d = $script:MspkiSim.Directory
     $hostPart = ''
     if ($Path -match '^(LDAP|GC)://([^/]+)/RootDSE$') { $hostPart = $Matches[2].ToLowerInvariant() }
@@ -84,13 +85,21 @@ function Get-MspkiRootDse {
         currentTime = $script:MspkiSim.Clock.ToString('yyyyMMddHHmmss.0Z'); domainControllerFunctionality = $r.domainControllerFunctionality }
 }
 
-function Get-MspkiDomainControllerName { return [string]$script:MspkiSim.Directory.RootDse.dnsHostName }
-function Get-MspkiGlobalCatalogName { return [string]$script:MspkiSim.Directory.RootDse.dnsHostName }
-function Get-MspkiForestRootName { return [string]$script:MspkiSim.Forest.RootDomain }
-function Get-MspkiComputerSiteName { return [string]$script:MspkiSim.Computer.Site }
+# What a computer away from its domain sees: the DC locator cannot find the domain, and a bind finds no server.
+function Assert-MspkiSimOnline {
+    param([switch]$Locator)
+    if (-not $script:MspkiSim.Directory.Offline) { return }
+    if ($Locator) { throw (New-Object System.Runtime.InteropServices.COMException('The specified domain either does not exist or could not be contacted.', -2147023541)) }
+    throw (New-Object System.Runtime.InteropServices.COMException('The server is not operational.', -2147016646))
+}
+function Get-MspkiDomainControllerName { Assert-MspkiSimOnline -Locator; return [string]$script:MspkiSim.Directory.RootDse.dnsHostName }
+function Get-MspkiGlobalCatalogName { Assert-MspkiSimOnline -Locator; return [string]$script:MspkiSim.Directory.RootDse.dnsHostName }
+function Get-MspkiForestRootName { Assert-MspkiSimOnline -Locator; return [string]$script:MspkiSim.Forest.RootDomain }
+function Get-MspkiComputerSiteName { Assert-MspkiSimOnline -Locator; return [string]$script:MspkiSim.Computer.Site }
 
 function Get-MspkiForestInfo {
     Step-MspkiSimClock (Get-MspkiSimLatency 'Ldap')
+    Assert-MspkiSimOnline -Locator
     $f = $script:MspkiSim.Forest
     return [pscustomobject]@{ Name = [string]$f.Name; RootDomain = [string]$f.RootDomain; ForestMode = [string]$f.ForestMode; Domains = @($f.Domains)
         Trusts = @($f.Trusts | ForEach-Object { [pscustomobject]@{ Source = [string]$_.Source; TargetName = [string]$_.TargetName; TrustType = [string]$_.TrustType; TrustDirection = [string]$_.TrustDirection } })
@@ -102,6 +111,7 @@ function Get-MspkiLdapObject {
         [ValidateSet('Base', 'OneLevel', 'Subtree')][string]$Scope = 'OneLevel', [string[]]$Properties = @('distinguishedName'),
         [int]$TimeoutSeconds = 30, [switch]$IncludeDacl, [switch]$Ssl, [int]$Port = 0)
     Step-MspkiSimClock (Get-MspkiSimLatency 'Ldap')
+    Assert-MspkiSimOnline
     $d = $script:MspkiSim.Directory
     $srv = ([string]$Server).ToLowerInvariant()
     if ($srv -and @($d.Servers) -notcontains $srv) {

@@ -51,6 +51,11 @@ Describe 'Get-MspkiGuiHealthScore' {
         $s.HasScore | Should -BeFalse
         $s.Reason | Should -Match 'No Enterprise CA'
         @($s.Areas | Where-Object { $null -ne $_.Score }).Count | Should -Be 0
+        # Without Active Directory nobody looked for a CA: the reason says so instead of "no CA was found".
+        $o = Get-MspkiGuiHealthScore -Findings @((& $script:F 'F1' 'ADDependency' 'Error')) -HasCa $false -AdRead $false
+        $o.HasScore | Should -BeFalse
+        $o.Reason | Should -Match '^Active Directory could not be read'
+        @($o.Areas | Where-Object { $_.Detail -eq 'Not scored: Active Directory was not read' }).Count | Should -Be @($o.Areas).Count
     }
     It 'does not score run or local-evidence findings, and an area without findings has no score' {
         $s = Get-MspkiGuiHealthScore -Findings @((& $script:F 'R1' 'Run' 'Fail'), (& $script:F 'L1' 'LocalEvidence' 'Warning'))
@@ -240,8 +245,19 @@ Describe 'Get-MspkiGuiHeadline (journey J2: the sentence that answers "is my PKI
     }
     It 'says so when there is no CA, and when the run did not finish' {
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Green') -Actions (& $script:Act 0) -Score $null -HasCa $false | Should -Be 'No Enterprise CA was found'
+        # No domain controller answered: "no CA was found" would claim more than the run knows.
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 2) -Score $null -HasCa $false -AdRead $false | Should -BeLike 'Only this computer was checked: Active Directory could not be read. Connect to the domain*'
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 2) -Score $null -HasCa $false -AdRead $false -Completed $false | Should -BeLike 'This run did not finish before Active Directory was read*'
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber') -Actions (& $script:Act 0) -Score (& $script:Sc 100) -Completed $false | Should -BeLike 'This run did not finish*'
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 2) -Score (& $script:Sc 70) -Completed $false | Should -BeLike 'Partial run: 2 actions need attention*'
+    }
+
+    It 'knows whether Active Directory was read (Inventory.AdRead, then AdContext.Ready for older results, else read)' {
+        Test-MspkiGuiAdRead -Data ([pscustomobject]@{ Inventory = [pscustomobject]@{ AdRead = $false; AdContext = [pscustomobject]@{ Ready = $true } } }) | Should -BeFalse
+        Test-MspkiGuiAdRead -Data ([pscustomobject]@{ Inventory = [pscustomobject]@{ AdRead = $true } }) | Should -BeTrue
+        Test-MspkiGuiAdRead -Data ([pscustomobject]@{ Inventory = [pscustomobject]@{ AdContext = [pscustomobject]@{ Ready = $false } } }) | Should -BeFalse
+        Test-MspkiGuiAdRead -Data ([pscustomobject]@{ Inventory = [pscustomobject]@{ Templates = @() } }) | Should -BeTrue
+        Test-MspkiGuiAdRead -Data $null | Should -BeTrue
     }
 }
 

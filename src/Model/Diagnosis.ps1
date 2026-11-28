@@ -152,7 +152,7 @@ function Get-MspkiFindingDiagnosis {
     <#
     .SYNOPSIS
     The "Probable causes and next steps" of a finding: what it means, the causes ranked by what the tool observed, how to confirm each
-    one (read-only checks), how to fix it (an action for the PKI owner) and the sources.
+    one (read-only checks), how to fix it (an action for the PKI owner, or for whoever the cause names in FixOwner) and the sources.
 
     .DESCRIPTION
     Returns $null for a finding that is passing. A finding that already carries a Diagnosis (results.json written by this version)
@@ -193,7 +193,7 @@ function Get-MspkiFindingDiagnosis {
             Because    = [string[]]@($r.Because)
             Confirm    = [string[]]@($c.Confirm)
             Fix        = [string[]]@($c.Fix)
-            FixOwner   = 'PKI owner'
+            FixOwner   = $(if ($c.ContainsKey('FixOwner')) { [string]$c.FixOwner } else { 'PKI owner' })
         })
     }
     $srcIds = @($topic.Sources)

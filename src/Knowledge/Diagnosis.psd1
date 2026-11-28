@@ -61,6 +61,8 @@
         'S40' = @{ Title = 'HTTP 500 errors on CertificateRegistrationSvc verify request in Intune'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/mem/intune/certificates/certificateregistrationsvc-verify-request-error' }
         'S41' = @{ Title = 'Understanding and managing the certificate stores used for smart card logon (NTAuth)'; Publisher = 'Microsoft Learn (blog archive)'; Url = 'https://docs.microsoft.com/en-us/archive/blogs/muaddib/understanding-and-managing-the-certificate-stores-used-for-smart-card-logon' }
         'S42' = @{ Title = 'Service overview and network port requirements for Windows'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements' }
+        'S43' = @{ Title = 'Configure certificate auto-enrollment for Network Policy Server (the Group Policy setting Certificate Services Client - Auto-Enrollment)'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/configure-server-certificate-autoenrollment' }
+        'S44' = @{ Title = 'Troubleshoot domain controller location issues in Windows'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/troubleshoot-domain-controller-location-issues' }
     }
 
     Codes = @{
@@ -144,6 +146,7 @@
         @{ Category = @('CA', 'Hierarchy', 'AIA'); StatusCode = 'OBJECT_EXPIRED'; Topic = 'CA_CERT_EXPIRED' }
         @{ Category = @('CA', 'Hierarchy', 'AIA'); StatusCode = 'OBJECT_EXPIRING'; Topic = 'CA_CERT_EXPIRING' }
         @{ Category = 'LocalEvidence'; StatusCode = 'PUBLICATION_FAIL'; Topic = 'LOCAL_STORE_MISSING' }
+        @{ Category = 'LocalEvidence'; StatusCode = @('OBJECT_EXPIRING', 'OBJECT_EXPIRED'); Topic = 'LOCAL_CERT_EXPIRING' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = 'Enterprise CA object'; Topic = 'STALE_CA_OBJECT' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'STALE_URL_REFERENCE' }
         @{ StatusCode = 'STALE_REFERENCE'; Match = 'server object|NTDS'; Topic = 'STALE_DC_OBJECT' }

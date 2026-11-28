@@ -69,6 +69,77 @@ function Test-MspkiTrustStoreCoverage {
     return (New-MspkiFinding @common -Status 'Pass' -StatusCode 'OK' -Message ('All {0} certificate(s) that AD publishes in {1} are in this computer''s {2} store.' -f @($Expected).Count, $Container, $Store) -Evidence @($ev))
 }
 
+function Get-MspkiLocalChain {
+    <#
+    .SYNOPSIS
+    The chain of a certificate built from this computer's own stores only, with no download: each issuer is found by key id (Authority
+    Key Identifier = Subject Key Identifier) or, without key ids, by name, and every link's signature is verified with the issuer's
+    public key. Pure.
+
+    .OUTPUTS
+    { Steps; End; Missing; Text }. Steps: one per issuer { Subject; Thumbprint; Store; NotAfter; Expired; Signature = Valid | Invalid |
+    Unchecked }. End: TrustedRoot (a self-signed root in -RootThumbprints), UntrustedRoot, IssuerMissing (Missing = its name), Invalid
+    (a signature does not verify) or TooLong.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate,
+        [object[]]$Pool = @(),
+        [string[]]$RootThumbprints = @(),
+        [DateTime]$Now = (Get-MspkiUtcNow),
+        [int]$MaxDepth = 6
+    )
+    $steps = New-Object System.Collections.ArrayList
+    $seen = @{}
+    $cur = $Certificate
+    $end = 'TooLong'
+    $missing = ''
+    $isSelf = { param($c) $s = ConvertTo-MspkiKeyIdHex (Get-MspkiCertificateSubjectKeyId -Certificate $c); $a = ConvertTo-MspkiKeyIdHex (Get-MspkiCertificateAuthorityKeyId -Certificate $c); ($c.Subject -eq $c.Issuer) -and (-not $a -or $a -eq $s) }
+    for ($depth = 0; $depth -lt $MaxDepth; $depth++) {
+        if (& $isSelf $cur) {
+            $end = $(if (@($RootThumbprints) -contains $cur.Thumbprint.ToUpperInvariant()) { 'TrustedRoot' } else { 'UntrustedRoot' })
+            break
+        }
+        $aki = ConvertTo-MspkiKeyIdHex (Get-MspkiCertificateAuthorityKeyId -Certificate $cur)
+        $cands = @($Pool | Where-Object { $null -ne $_ -and $null -ne $_.Certificate } | Where-Object {
+                if ($aki) { (ConvertTo-MspkiKeyIdHex (Get-MspkiCertificateSubjectKeyId -Certificate $_.Certificate)) -eq $aki } else { $_.Certificate.Subject -eq $cur.Issuer } })
+        if ($cands.Count -eq 0) { $end = 'IssuerMissing'; $missing = $cur.Issuer; break }
+        $pick = $null; $sig = 'Invalid'
+        foreach ($c in $cands) {
+            $v = (Test-MspkiSignature -SignedBytes $cur.RawData -Issuer $c.Certificate).Valid
+            if ($v -eq $true) { $pick = $c; $sig = 'Valid'; break }
+            if ($null -eq $v -and $null -eq $pick) { $pick = $c; $sig = 'Unchecked' }
+        }
+        if ($null -eq $pick) { $pick = $cands[0] }
+        $ic = $pick.Certificate
+        $tp = $ic.Thumbprint.ToUpperInvariant()
+        $na = $ic.NotAfter.ToUniversalTime()
+        [void]$steps.Add([pscustomobject]@{ Subject = $ic.Subject; Thumbprint = $tp; Store = [string]$pick.Store; NotAfter = $na.ToString('yyyy-MM-ddTHH:mm:ssZ'); Expired = ($na -lt $Now.ToUniversalTime()); Signature = $sig })
+        if ($sig -eq 'Invalid') { $end = 'Invalid'; break }
+        if ($seen.ContainsKey($tp)) { break }
+        $seen[$tp] = $true
+        $cur = $ic
+    }
+    $names = @($steps | ForEach-Object { '{0} ({1}{2})' -f (ConvertTo-MspkiLocalCommonName $_.Subject), $_.Store, $(if ($_.Expired) { ', EXPIRED' } else { '' }) })
+    $path = $(if ($names.Count) { ' ' + ($names -join ' > ') } else { '' })
+    $unchecked = @($steps | Where-Object { $_.Signature -eq 'Unchecked' }).Count -gt 0
+    $text = switch ($end) {
+        'TrustedRoot' { 'built from this computer''s stores:{0}, a trusted root{1}' -f $path, $(if ($unchecked) { '; a signature could not be checked here' } else { '; every signature verified' }) }
+        'UntrustedRoot' { 'built from this computer''s stores:{0}, a root that is NOT in the trusted Root store' -f $path }
+        'IssuerMissing' { 'stops at {0}: that CA certificate is not in this computer''s stores, so Windows has to download it from the AIA URL in the certificate{1}' -f (ConvertTo-MspkiLocalCommonName $missing), $(if ($names.Count) { ' (found:' + $path + ')' } else { '' }) }
+        'Invalid' { 'BROKEN: a signature does not verify with the issuer found in this computer''s stores:{0}' -f $path }
+        default { 'longer than {0} certificates or looping:{1}' -f $MaxDepth, $path }
+    }
+    return [pscustomobject]@{ Steps = @($steps); End = $end; Missing = $missing; Text = $text }
+}
+
+function ConvertTo-MspkiLocalCommonName {
+    <# .SYNOPSIS The CN of a distinguished name, or the name itself when it has none. Pure. #>
+    param([string]$Name)
+    if ($Name -match '(?:^|,\s*)CN=([^,]+)') { return $Matches[1].Trim() }
+    return $Name
+}
+
 function Invoke-MspkiLocalEvidenceAnalysis {
     <#
     .SYNOPSIS
@@ -240,5 +311,83 @@ function Invoke-MspkiLocalEvidenceAnalysis {
     [void]$out.Add((& $mk @{ Target = 'Enrollment policy on this computer'; Status = 'Information'; StatusCode = 'OK'; Confidence = 'Confirmed'; Sources = @('Local:Registry:CertificateTemplateCache', 'Local:Registry:AutoEnrollment', 'Local:Registry:TerminalServices')
         Message = ('Enrollment policy on this computer: template cache {0}; autoenrollment {1}; Remote Desktop template {2}.' -f $(if ($null -ne $hk -and $hk.Exists) { 'updated ' + $hk.Timestamp } else { 'not present' }), $(if ($aeOn) { 'enabled by policy' } else { 'not enabled by policy' }), $(if ($rdpT) { $rdpT } else { 'not set' }))
         Evidence = $ev; Notes = 'The template cache is what Windows downloaded from AD the last time autoenrollment ran; if its time is old, the autoenrollment refresh is not running on this computer. The CEP policy servers are reported in the CEP results.' }))
+
+    # 5. Without Active Directory (not domain-joined, or no domain controller answered) the CAs and templates are unknown, so section 1
+    # matched no certificate and section 2 had nothing to compare. What this computer still shows on its own: certificates from an AD CS
+    # Enterprise CA (only those carry a certificate template extension), their chains from the local stores, the roots and NTAuth
+    # certificates copied from AD at an earlier connection, and the enrollment history. Then how to see more.
+    $adRead = $true   # an inventory that does not say (a test, an older caller) is taken as read
+    if ($null -ne $Inventory.PSObject.Properties['AdRead']) { $adRead = [bool]$Inventory.AdRead }
+    elseif ($null -ne $Inventory.PSObject.Properties['AdContext'] -and $null -ne $Inventory.AdContext) { $adRead = [bool]$Inventory.AdContext.Ready }
+    if (-not $adRead) {
+        $pool = New-Object System.Collections.ArrayList
+        foreach ($sp in @('Cert:\LocalMachine\Root', 'Cert:\LocalMachine\CA')) { if ($null -eq $stores[$sp].Error) { foreach ($c in @($stores[$sp].Certificates)) { if ($null -ne $c) { [void]$pool.Add([pscustomobject]@{ Certificate = $c; Store = $sp }) } } } }
+        $rootTps = @(); if ($null -eq $stores['Cert:\LocalMachine\Root'].Error) { $rootTps = @($stores['Cert:\LocalMachine\Root'].Certificates | Where-Object { $null -ne $_ } | ForEach-Object { $_.Thumbprint.ToUpperInvariant() }) }
+        $soonDays = 30
+        $nEnt = 0; $atRisk = 0; $ldapOnly = 0
+        foreach ($sp in @('Cert:\CurrentUser\My', 'Cert:\LocalMachine\My')) {
+            $st = $stores[$sp]
+            if ($null -ne $st.Error) { continue }
+            foreach ($c in @($st.Certificates | Where-Object { $null -ne $_ })) {
+                $i = ConvertTo-MspkiLocalCertificateInfo -Certificate $c -Store $sp -Now $Now
+                if (-not $i.TemplateOid -and -not $i.TemplateName) { continue }
+                $nEnt++
+                $evs = @(); if ($lcByThumb.ContainsKey($i.Thumbprint)) { $evs = @($lcByThumb[$i.Thumbprint]) }
+                # A version 2+ template is named in the certificate by OID only; the Lifecycle event of its enrollment also has the name.
+                $evName = [string](@($evs | Where-Object { $_.TemplateName } | ForEach-Object { $_.TemplateName }) | Select-Object -First 1)
+                $tplText = $(if ($i.TemplateName) { $i.TemplateName } elseif ($evName) { '{0} ({1}; the name from the Lifecycle event of its enrollment)' -f $evName, $i.TemplateOid } else { '{0} (the name is in AD)' -f $i.TemplateOid })
+                $left = [math]::Floor(($c.NotAfter.ToUniversalTime() - $Now.ToUniversalTime()).TotalDays)
+                $chain = Get-MspkiLocalChain -Certificate $c -Pool @($pool) -RootThumbprints $rootTps -Now $Now
+                $cdp = @($i.Urls | Where-Object { $_ -like 'CDP: *' } | ForEach-Object { $_.Substring(5) })
+                $onlyLdap = ($cdp.Count -gt 0 -and @($cdp | Where-Object { $_ -notmatch '^(?i)ldap://' }).Count -eq 0)
+                if ($onlyLdap) { $ldapOnly++ }
+                $cn = ConvertTo-MspkiLocalCommonName $i.Subject
+                $status = 'Information'; $code = 'OK'; $sev = 'None'
+                if ($i.Expired) { $status = 'Warning'; $code = 'OBJECT_EXPIRED'; $sev = 'Medium'; $atRisk++ }
+                elseif ($left -le $soonDays) { $status = 'Warning'; $code = 'OBJECT_EXPIRING'; $sev = 'Low'; $atRisk++ }
+                $msg = $(if ($i.Expired) { 'The certificate {0} ({1}) from an Enterprise CA expired on {2}.' -f $cn, $sp, $i.NotAfter }
+                    elseif ($left -le $soonDays) { 'The certificate {0} ({1}) from an Enterprise CA expires in {2} day(s), on {3}. Autoenrollment renews it only while this computer can reach a domain controller and the CA.' -f $cn, $sp, $left, $i.NotAfter }
+                    else { 'Certificate {0} ({1}) from an Enterprise CA, valid until {2}.' -f $cn, $sp, $i.NotAfter })
+                if ($onlyLdap) { $msg += ' Its revocation list is published over LDAP only, which nothing outside the corporate network can reach.' }
+                $evd = @(('Store: {0}' -f $sp), ('Issuer: {0}' -f $i.Issuer), ('Template: {0}. Only an AD CS Enterprise CA writes the certificate template extension.' -f $tplText),
+                    ('Valid: {0} to {1}{2}' -f $i.NotBefore, $i.NotAfter, $(if ($i.Expired) { ' (EXPIRED)' } else { ' ({0} day(s) left)' -f $left })),
+                    ('Chain {0}' -f $chain.Text))
+                if (@($i.DnsNames).Count) { $evd += ('DNS names: {0}' -f (@($i.DnsNames) -join ', ')) }
+                foreach ($u in @($i.Urls)) { $evd += ('URL in the certificate, {0}' -f $u) }
+                foreach ($ev in $evs) { $evd += ('Lifecycle event {0} ({1}) at {2}: by {3} as {4}, {5} context' -f $ev.EventId, $ev.Action, $ev.Time, $ev.Process, $ev.Account, $ev.Context) }
+                # The graph: this certificate and the CA certificates of its local chain (the run found no CA in AD to link them to).
+                $id = Add-MspkiEntity -Type 'LocalCertificate' -Key $i.Thumbprint -Name $i.Subject -Properties @{ Subject = $i.Subject; Issuer = $i.Issuer; NotBefore = $i.NotBefore; NotAfter = $i.NotAfter; Expired = $i.Expired
+                    Template = $tplText; TemplateOid = $i.TemplateOid; Eku = @($i.Eku); DnsNames = @($i.DnsNames); Stores = @($sp) }
+                Add-MspkiObservation -EntityId $id -Kind 'Seen' -Source 'LocalStore' -Location $sp -Confidence 'Confirmed' -Detail ('valid until {0}{1}' -f $i.NotAfter, $(if ($i.Expired) { ' (expired)' } else { '' }))
+                $ids = @($id); $from = $id
+                foreach ($s in @($chain.Steps)) {
+                    $cid = Add-MspkiEntity -Type 'CACertificate' -Key $s.Thumbprint -Name $s.Subject -Properties @{ Subject = $s.Subject; NotAfter = $s.NotAfter }
+                    Add-MspkiObservation -EntityId $cid -Kind 'Seen' -Source 'LocalStore' -Location $s.Store -Confidence 'Confirmed' -Detail ('valid until {0}' -f $s.NotAfter)
+                    Add-MspkiRelation -From $from -Type 'issuedBy' -To $cid -Source 'LocalStore:SignatureVerified' -Confidence $(if ($s.Signature -eq 'Valid') { 'Confirmed' } else { 'Inferred' })
+                    $ids += $cid; $from = $cid
+                }
+                [void]$out.Add((& $mk @{ Target = ('{0} [{1}]' -f $i.Subject, $i.Thumbprint); Status = $status; StatusCode = $code; Severity = $sev; Confidence = 'Confirmed'
+                    Sources = @(('Local:CertStore:{0}' -f $sp), 'Certificate:TemplateExtension', 'Local:CertStore:LocalMachine\Root', 'Local:CertStore:LocalMachine\CA')
+                    Message = $msg; Evidence = $evd; EntityIds = @($ids)
+                    Notes = 'Read from this computer only: Active Directory could not be read, so the tool cannot say which CA in the forest issued it or whether the template still exists. Connect to the domain network and run again to see that.' }))
+            }
+        }
+        $nRoot = @($ent['Root']).Count
+
+        $nNt = @($ent['NTAuth']).Count
+        $aeFail = @($ae.Events | Where-Object { $_.Level -in @('Error', 'Warning') -and $_.EventId -ne 64 })
+        $hkTs = $(if ($null -ne $hk -and $hk.Exists) { [string]$hk.Timestamp } else { '' })
+        $sum = @(
+            ('{0} certificate(s) from an AD CS Enterprise CA in the personal stores; {1} expired or expiring within {2} days; {3} with a revocation list over LDAP only' -f $nEnt, $atRisk, $soonDays, $ldapOnly),
+            ('Enterprise Root store: {0} root certificate(s), and Enterprise NTAuth store: {1} certificate(s), copied from AD by Windows at an earlier connection to the domain' -f $nRoot, $nNt),
+            ('Template cache: {0}' -f $(if ($hkTs) { 'last downloaded from AD at ' + $hkTs } else { 'not present' })),
+            ('Autoenrollment: {0} by policy; {1} error or warning event(s) in the Application log{2}' -f $(if ($aeOn) { 'enabled' } else { 'not enabled' }), $aeFail.Count, $(if ($aeFail.Count) { ', last: ' + [string](@($aeFail | Sort-Object Time -Descending)[0].Message) } else { '' })),
+            ('Certificate lifecycle events: {0}' -f @($lc.Events).Count))
+        [void]$out.Add((& $mk @{ Target = 'This computer, without Active Directory'; Status = 'Information'; StatusCode = 'OK'; Confidence = 'Confirmed'
+            Sources = @('Local:CertStore', 'Local:EventLog', 'Local:Registry:CertificateTemplateCache')
+            Message = ('Only this computer was checked: Active Directory could not be read. Locally: {0} certificate(s) from an Enterprise CA ({1} need attention), {2} root(s) copied from AD earlier, template cache {3}. Connect to the domain network (or VPN) and run again to check the CAs, templates and publication.' -f $nEnt, $atRisk, $nRoot, $(if ($hkTs) { 'from ' + $hkTs } else { 'not present' }))
+            Evidence = $sum
+            Notes = 'Without Active Directory the tool cannot list the CAs, read their configuration, check the templates or test the CDP and AIA publication: those need the Configuration partition. Everything above was read from this computer''s certificate stores, event logs and registry.' }))
+    }
     return $out.ToArray()
 }

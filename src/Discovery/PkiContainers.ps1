@@ -41,7 +41,8 @@ function Get-MspkiPkiContainer {
             -NotFoundCode 'NOT_CONFIGURED' -Scope 'Local' `
             -Notes 'Without this container there are no Enterprise CAs, templates or AD-published CA certificates in this forest.'
         [void]$findings.Add($f)
-        return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $false; Containers = @() }; Findings = @($findings) }
+        # Answered: a domain controller replied (the container is missing), as opposed to no directory answering at all.
+        return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $false; Answered = ($ei.Class -eq 'NotFound'); Containers = @() }; Findings = @($findings) }
     }
 
     foreach ($c in $script:MspkiPkiContainers) {
@@ -80,7 +81,7 @@ function Get-MspkiPkiContainer {
         }
         [void]$list.Add([pscustomobject]$item)
     }
-    return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $true; Containers = @($list) }; Findings = @($findings) }
+    return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $true; Answered = $true; Containers = @($list) }; Findings = @($findings) }
 }
 
 function Get-MspkiAdCACertificate {

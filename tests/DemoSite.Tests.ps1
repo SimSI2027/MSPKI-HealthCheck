@@ -96,7 +96,7 @@ Describe 'DS5: the scenario view is what the window shows for the same results' 
         $data = Read-MspkiGuiResults -Path (Join-Path $script:Data "$Id\results.json")
         $f = @($data.Findings)
         $hasCa = (@($data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
-        $score = Get-MspkiGuiHealthScore -Findings $f -Completed ([bool]$data.RunInfo.Completed) -HasCa $hasCa
+        $score = Get-MspkiGuiHealthScore -Findings $f -Completed ([bool]$data.RunInfo.Completed) -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $data)
         $actions = Get-MspkiGuiNextAction -Findings $f -Max 1000
         [string]$view.score.text | Should -Be ([string]$score.OverallText)
         $view.score.band | Should -Be $score.Band
@@ -107,7 +107,7 @@ Describe 'DS5: the scenario view is what the window shows for the same results' 
         @($view.findings).Count | Should -Be $f.Count
         foreach ($x in $f) { $view.details.($x.Id) | Should -Not -BeNullOrEmpty -Because $x.Id }
         $s = Get-MspkiGuiSummary -RunInfo $data.RunInfo -Inventory $data.Inventory -Findings $f -ExitCode $data.ExitCode
-        $view.headline | Should -Be (Get-MspkiGuiHeadline -Health $s.Health -Actions $actions -Score $score -Completed ([bool]$data.RunInfo.Completed) -HasCa $hasCa -AsOf '')
+        $view.headline | Should -Be (Get-MspkiGuiHeadline -Health $s.Health -Actions $actions -Score $score -Completed ([bool]$data.RunInfo.Completed) -HasCa $hasCa -AsOf '' -AdRead (Test-MspkiGuiAdRead -Data $data))
     }
 
     It 'carries the walkthrough (causes, read-only checks, fix, sources) for non-passing findings, and a laid-out map with its replay' {

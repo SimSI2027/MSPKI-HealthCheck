@@ -100,10 +100,10 @@ function Get-MspkiDemoView {
     $f = @($data.Findings | Where-Object { $null -ne $_ })
     $completed = [bool]$data.RunInfo.Completed
     $hasCa = (@($data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
-    $score = Get-MspkiGuiHealthScore -Findings $f -Completed $completed -HasCa $hasCa
+    $score = Get-MspkiGuiHealthScore -Findings $f -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $data)
     $actions = Get-MspkiGuiNextAction -Findings $f -Max 1000
     $summary = Get-MspkiGuiSummary -RunInfo $data.RunInfo -Inventory $data.Inventory -Findings $f -ExitCode $data.ExitCode
-    $headline = Get-MspkiGuiHeadline -Health $summary.Health -Actions $actions -Score $score -Completed $completed -HasCa $hasCa -AsOf ''
+    $headline = Get-MspkiGuiHeadline -Health $summary.Health -Actions $actions -Score $score -Completed $completed -HasCa $hasCa -AsOf '' -AdRead (Test-MspkiGuiAdRead -Data $data)
     $rows = New-Object System.Collections.ArrayList
     foreach ($r in (ConvertTo-MspkiGuiRowList -Findings $f)) { [void]$rows.Add($r) }
     $details = [ordered]@{}
@@ -177,7 +177,7 @@ foreach ($d in Get-ChildItem -LiteralPath $dataRoot -Directory | Where-Object { 
     [System.IO.File]::WriteAllText((Join-Path $dir 'view.json'), (ConvertTo-Json -InputObject $view -Depth 12 -Compress), $utf8)
     [void]$index.Add([ordered]@{ id = $view.id; title = $view.title; summary = $view.summary; score = $view.score.text; band = $view.score.band; tone = $view.score.tone; headline = $view.headline; findings = $view.run.findings })
 }
-$order = @('healthy', 'baseline', 'expired-crl', 'rpc-denied', 'ldap-only', 'esc8', 'forged-aia', 'ndes-found', 'renewal-drift', 'mixed-sample')
+$order = @('healthy', 'baseline', 'expired-crl', 'rpc-denied', 'off-network', 'esc8', 'forged-aia', 'ndes-found', 'renewal-drift', 'mixed-sample')
 $sorted = @($index | Sort-Object { $i = [array]::IndexOf($order, $_.id); if ($i -lt 0) { 99 } else { $i } })
 $first = Get-Content -Raw -LiteralPath (Join-Path $dataRoot 'baseline\manifest.json') | ConvertFrom-Json
 $site = [ordered]@{ version = [string]$first.ToolVersion; commit = [string]$first.Commit; demoClock = [string]$first.DemoClock; scenarios = $sorted }

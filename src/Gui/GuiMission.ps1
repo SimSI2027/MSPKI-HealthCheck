@@ -59,13 +59,15 @@ function Get-MspkiGuiHealthScore {
     .DESCRIPTION
     Area score = round(100 x 0.5 ^ (penalties / 40)). Overall = the mean of the areas that have findings, capped at the worst area + 30.
     Error and Skipped findings cost nothing but mark the area "partial" (not checked). Run and LocalEvidence findings are not scored.
-    With no Enterprise CA there is no score (HasScore = $false) and Reason says why.
+    With no Enterprise CA there is no score (HasScore = $false) and Reason says why; -AdRead $false (Test-MspkiGuiAdRead) says that no
+    domain controller answered, so the CAs were never looked for.
     #>
     [CmdletBinding()]
     param(
         [AllowEmptyCollection()][object[]]$Findings = @(),
         [bool]$Completed = $true,
-        [bool]$HasCa = $true
+        [bool]$HasCa = $true,
+        [bool]$AdRead = $true
     )
     $all = @($Findings | Where-Object { $null -ne $_ })
     $areas = New-Object System.Collections.ArrayList
@@ -77,7 +79,8 @@ function Get-MspkiGuiHealthScore {
             switch ([string]$f.Status) { 'Critical' { $fail++ } 'Fail' { $fail++ } 'Warning' { $warn++ } 'Error' { $skip++ } 'Skipped' { $skip++ } }
         }
         $score = $null; $tone = 'Neutral'; $glyph = [string][char]0xE738; $detail = 'Nothing found to check'
-        if (-not $HasCa) { $detail = 'Not scored: no CA was found' }
+        if (-not $AdRead) { $detail = 'Not scored: Active Directory was not read' }
+        elseif (-not $HasCa) { $detail = 'Not scored: no CA was found' }
         elseif ($mine.Count -gt 0) {
             $score = [int][math]::Round(100.0 * [math]::Pow(0.5, $pen / $script:MspkiGuiScoreHalfLife))
             $b = Get-MspkiGuiScoreBand -Score $score
@@ -103,7 +106,8 @@ function Get-MspkiGuiHealthScore {
         HasScore = $false; Overall = $null; OverallText = [string][char]0x2014; Band = ''; Tone = 'Neutral'; Glyph = ''
         Partial = $partial; PartialText = ''; Reason = ''; Areas = @($areas); HowText = $how; HeldText = ''; HeldTip = ''
     }
-    if (-not $HasCa) { $result.Reason = 'No Enterprise CA was found, so there is nothing to score.' }
+    if (-not $AdRead) { $result.Reason = 'Active Directory could not be read, so the CAs were not checked and there is nothing to score.' }
+    elseif (-not $HasCa) { $result.Reason = 'No Enterprise CA was found, so there is nothing to score.' }
     elseif ($scored.Count -eq 0) { $result.Reason = 'No finding in this run can be scored.' }
     else {
         $mean = (@($scored | ForEach-Object { [double]$_.Score }) | Measure-Object -Average).Average
@@ -210,6 +214,22 @@ function Get-MspkiGuiNextAction {
     return [pscustomobject]@{ Total = $sorted.Count; Items = @($sorted | Select-Object -First $Max) }
 }
 
+function Test-MspkiGuiAdRead {
+    <#
+    .SYNOPSIS
+    Whether a domain controller answered the run (Inventory.AdRead; in older results Inventory.AdContext.Ready). Results without either
+    field count as read. Pure.
+    #>
+    [CmdletBinding()]
+    param($Data)
+    if ($null -eq $Data -or $null -eq $Data.Inventory) { return $true }
+    if ($null -ne $Data.Inventory.PSObject.Properties['AdRead'] -and $null -ne $Data.Inventory.AdRead) { return [bool]$Data.Inventory.AdRead }
+    if ($null -eq $Data.Inventory.PSObject.Properties['AdContext'] -or $null -eq $Data.Inventory.AdContext) { return $true }
+    $p = $Data.Inventory.AdContext.PSObject.Properties['Ready']
+    if ($null -eq $p) { return $true }
+    return [bool]$p.Value
+}
+
 function Get-MspkiGuiHeadline {
     <#
     .SYNOPSIS
@@ -218,13 +238,18 @@ function Get-MspkiGuiHeadline {
 
     .DESCRIPTION
     -Health is the banner from Get-MspkiGuiHealth (its title is kept when there is no action to name); -Actions comes from
-    Get-MspkiGuiNextAction; -Score from Get-MspkiGuiHealthScore.
+    Get-MspkiGuiNextAction; -Score from Get-MspkiGuiHealthScore. -AdRead is Test-MspkiGuiAdRead: when Active Directory could not be read at
+    all, "no CA was found" would claim more than the run knows, so the sentence says that only this computer was checked instead.
     #>
     [CmdletBinding()]
-    param($Health = $null, $Actions = $null, $Score = $null, [bool]$Completed = $true, [bool]$HasCa = $true, [string]$AsOf = '')
+    param($Health = $null, $Actions = $null, $Score = $null, [bool]$Completed = $true, [bool]$HasCa = $true, [string]$AsOf = '', [bool]$AdRead = $true)
     # D-02: an earlier run on show says when it is from, first.
-    if ($AsOf) { $h = Get-MspkiGuiHeadline -Health $Health -Actions $Actions -Score $Score -Completed $Completed -HasCa $HasCa; return ('As of {0}: {1}' -f $AsOf, ($h.Substring(0, 1).ToLowerInvariant() + $h.Substring(1))) }
+    if ($AsOf) { $h = Get-MspkiGuiHeadline -Health $Health -Actions $Actions -Score $Score -Completed $Completed -HasCa $HasCa -AdRead $AdRead; return ('As of {0}: {1}' -f $AsOf, ($h.Substring(0, 1).ToLowerInvariant() + $h.Substring(1))) }
     $fallback = $(if ($null -ne $Health -and $Health.Title) { [string]$Health.Title } else { 'Overview' })
+    if (-not $AdRead) {
+        if ($Completed) { return 'Only this computer was checked: Active Directory could not be read. Connect to the domain network and run again to see the PKI.' }
+        return 'This run did not finish before Active Directory was read, so nothing can be said about the PKI'
+    }
     if (-not $HasCa) { return 'No Enterprise CA was found' }
     $total = $(if ($null -ne $Actions) { [int]$Actions.Total } else { 0 })
     if ($total -gt 0) {

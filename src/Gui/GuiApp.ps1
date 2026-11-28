@@ -880,6 +880,7 @@ function Show-MspkiGuiResult {
     }
     $ui.CaList.ItemsSource = @($s.CAs)
     $ui.TxtNoCa.Visibility = $(if (@($s.CAs).Count -eq 0) { 'Visible' } else { 'Collapsed' })
+    $ui.TxtNoCa.Text = $(if (Test-MspkiGuiAdRead -Data $Data) { 'No Enterprise CA was found in this run.' } else { 'Active Directory could not be read, so no CA was looked for. Connect to the domain network and run again.' })
     $ui.TxtCoverage.Text = $s.Coverage.Text
     $ui.CoverageList.ItemsSource = @($s.Coverage.Attention)
     $ui.CoverageOkList.ItemsSource = @($s.Coverage.Succeeded)

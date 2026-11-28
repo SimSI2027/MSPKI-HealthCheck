@@ -279,6 +279,24 @@
                    Fix = @('Renew it in time and check that autoenrollment or the renewal process works.') }
             ) }
 
+        'LOCAL_CERT_EXPIRING' = @{
+            Title = 'A certificate on this computer is near its end or past it'
+            What = 'A certificate in this computer''s own store, issued by an Enterprise CA, ends soon or has ended. What stops working depends on its use: Wi-Fi or VPN access, Remote Desktop, a web site, a client logon.'
+            Sources = @('S43', 'S44')
+            Causes = @(
+                @{ Id = 'away-from-domain'; Cause = 'Autoenrollment cannot renew it while this computer cannot reach a domain controller and the CA (away from the office, VPN down).'
+                   Confirm = @('Is there an autoenrollment failure with 0x8007054B (the domain could not be contacted) in the findings of this computer?', 'nltest /dsgetdc:<DomainDnsName>  (does this computer find a domain controller now?)')
+                   Fix = @('Connect this computer to the corporate network (or VPN) before the end date. Autoenrollment renews when Group Policy refreshes (at startup, at logon and periodically); gpupdate /force refreshes it at once.')
+                   FixOwner = 'person using this computer'
+                   Signals = @(@{ When = 'can reach a domain controller'; Weight = 30; Because = 'this run could not reach a domain controller from this computer' }) }
+                @{ Id = 'no-autoenrollment'; Cause = 'Nothing renews it automatically: autoenrollment is off by policy, or the template does not grant Autoenroll to this computer.'
+                   Confirm = @('The "Enrollment policy on this computer" finding says whether autoenrollment is enabled by policy.', 'The PKI owner reads the template''s Security tab: does the computer''s group have Autoenroll?')
+                   Fix = @('Enable autoenrollment by Group Policy and grant Autoenroll on the template (PKI owner), or renew this certificate by hand.') }
+                @{ Id = 'manual-request'; Cause = 'It was requested by hand, so it is renewed by hand.'
+                   Confirm = @('Read the Lifecycle event in the evidence: taskhostw.exe or svchost.exe as SYSTEM is autoenrollment; mmc.exe or certreq.exe is a manual request.')
+                   Fix = @('Renew it the way it was requested, and note the end date.') }
+            ) }
+
         'PUBLICATION_FAIL' = @{
             Title = 'Something that should be published is not where it is expected'
             What = 'An object, file or value that the PKI should publish (to AD, to a web server, to this computer''s store) is missing or has no value.'
@@ -354,6 +372,11 @@
                    Confirm = @('certutil -config "<CAHost>\<CAName>" -ping from this computer.', 'Read the Application log event text for the HRESULT.')
                    Fix = @('See the RPC and DCOM topics; for 0x800706BA check the DCOM access group on the CA host.')
                    Signals = @(@{ When = '800706BA|RPC'; Weight = 25; Because = 'the event names an RPC failure' }) }
+                @{ Id = 'domain-unreachable'; Cause = 'This computer could not reach its domain (away from the corporate network, VPN down): autoenrollment needs a domain controller to read the templates and find the CA.'
+                   Confirm = @('Read the event text: 0x8007054B means the domain could not be contacted.', 'nltest /dsgetdc:<DomainDnsName>  (does this computer find a domain controller now?)')
+                   Fix = @('Connect this computer to the corporate network (or VPN). Autoenrollment runs again when Group Policy refreshes (at startup, at logon and periodically); gpupdate /force refreshes it at once.')
+                   FixOwner = 'person using this computer'; Sources = @('S44')
+                   Signals = @(@{ When = '8007054B|could not be contacted'; Weight = 30; Because = 'the event says the domain could not be contacted' }) }
                 @{ Id = 'template-permission'; Cause = 'The account lacks Enroll or Autoenroll on the template, or the template is not published by that CA.'
                    Confirm = @('Look at the template permissions and the CA''s published template list.')
                    Fix = @('Grant Enroll (and Autoenroll for automatic requests) to the right group; publish the template.') }

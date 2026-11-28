@@ -99,6 +99,7 @@ function Invoke-MspkiDiscovery {
     $findings = New-Object System.Collections.ArrayList
     $inventory = [ordered]@{
         AdContext      = $null
+        AdRead         = $false   # a domain controller answered the read of the Configuration partition (Public Key Services found or missing)
         PksExists      = $null
         Containers     = @()
         EnterpriseCAs  = @()
@@ -130,6 +131,7 @@ function Invoke-MspkiDiscovery {
         $pc = Get-MspkiPkiContainer -Context $ctx -TimeoutSeconds $TimeoutSeconds
         foreach ($f in $pc.Findings) { [void]$findings.Add($f) }
         $inventory.PksExists = $pc.Data.PksExists
+        $inventory.AdRead = [bool]$pc.Data.Answered
         $inventory.Containers = @($pc.Data.Containers)
         Add-MspkiStageTiming -Stage 'Discovery:PKIContainers' -Stopwatch $sw
         if (-not $pc.Data.PksExists) { return (& $result) }

@@ -135,13 +135,20 @@ Describe 'DS1: the baseline world runs end to end through the real engine, and n
         & $has 'forged-aia' { $_.StatusCode -eq 'CONTENT_MISMATCH' -and $_.Category -eq 'AIA' } | Should -BeTrue
         & $has 'ndes-found' { $_.Category -eq 'NDES' -and (@($_.Evidence) -join ' ') -match 'GetCACaps: HTTP 200' } | Should -BeTrue
         & $has 'renewal-drift' { $_.StatusCode -eq 'CONFIG_MISMATCH' -and $_.Category -eq 'ADContainer' } | Should -BeTrue
-        & $has 'ldap-only' { $_.Category -eq 'ADDependency' -and $_.StatusCode -eq 'UNSUPPORTED' } | Should -BeTrue
+        # off-network: no domain controller answers, and the laptop's own evidence still teaches: an expiring Enterprise certificate whose
+        # chain verified from the local stores, a CRL over LDAP only, autoenrollment failing for want of the domain, and how to see more.
+        $docs['off-network'].Inventory.AdRead | Should -BeFalse
+        & $has 'off-network' { $_.Category -eq 'ADContainer' -and $_.StatusCode -eq 'DIRECTORY_UNAVAILABLE' } | Should -BeTrue
+        & $has 'off-network' { $_.Category -eq 'LocalEvidence' -and $_.StatusCode -eq 'OBJECT_EXPIRING' -and $_.Message -match 'LDAP only' -and (@($_.Evidence) -join ' ') -match 'a trusted root; every signature verified' -and (@($_.Evidence) -join ' ') -match 'Template: Workstation' } | Should -BeTrue
+        & $has 'off-network' { $_.Category -eq 'LocalEvidence' -and $_.StatusCode -eq 'ENROLLMENT_FAIL' -and $_.Message -match '0x8007054b' } | Should -BeTrue
+        & $has 'off-network' { $_.Category -eq 'LocalEvidence' -and $_.Message -match '^Only this computer was checked' -and $_.Message -match 'Connect to the domain network' } | Should -BeTrue
+        & $has 'baseline' { $_.Message -match '^Only this computer was checked' } | Should -BeFalse
         & $has 'mixed-sample' { $_.StatusCode -eq 'DNS_FAIL' -and $_.Message -match 'legacy-pki' } | Should -BeTrue
         & $has 'mixed-sample' { $_.StatusCode -eq 'PUBLICATION_FAIL' -and $_.Message -match 'pki-dr' } | Should -BeTrue
     }
 
     It 'DS3: the output names only the demo world (hosts, addresses, e-mail) and nothing of the machine that built it' {
-        $hostRx = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b(?!\.exa)'
+        $hostRx = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b'
         $allowed = '(?i)^((?:[a-z0-9-]+\.)*(?:alcyone-orbital|flightops|launchpartner)\.example|learn\.microsoft\.com|docs\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|techcommunity\.microsoft\.com|github\.com|(?:[a-z0-9-]+\.)?specterops\.io|www\.w3\.org|system\.(?:[a-z]+\.)*(?:io|net))$'
         $me = @([Environment]::MachineName, [Environment]::UserName) | Where-Object { $_ -and $_.Length -ge 4 }
         foreach ($f in Get-ChildItem -LiteralPath $script:GenRoot -Recurse -File -Filter '*.json') {

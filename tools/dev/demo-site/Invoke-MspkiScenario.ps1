@@ -57,7 +57,9 @@ function Invoke-MspkiOneScenario {
     # Any question the world could not answer makes the scenario invalid, even when the engine turned it into an ordinary result.
     if ($world.Gaps.Count -gt 0) { throw ('SIMULATION: scenario {0} asked {1} question(s) the world has no answer for: {2}' -f $Id, $world.Gaps.Count, ((@($world.Gaps) | Select-Object -Unique) -join '; ')) }
     $doc = Read-MspkiResultsJson -Path $results
-    $err = @($doc.Findings | Where-Object { $_.Status -eq 'Error' })
+    # A scenario may expect Error findings by "Category:StatusCode" (off-network: no domain controller answers); any other Error fails it.
+    $okErr = @($world.Expect.errors | Where-Object { $_ })
+    $err = @($doc.Findings | Where-Object { $_.Status -eq 'Error' -and $okErr -notcontains ('{0}:{1}' -f $_.Category, $_.StatusCode) })
     if ($err.Count -gt 0) { throw ('Scenario {0}: unexpected Error finding(s): {1}' -f $Id, ((@($err) | ForEach-Object { '{0} {1}' -f $_.Category, $_.StatusCode }) -join '; ')) }
     $okDenied = @($world.Expect.permissionDenied | Where-Object { $_ })
     $denied = @($doc.Findings | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' -and $okDenied -notcontains [string]$_.Category })

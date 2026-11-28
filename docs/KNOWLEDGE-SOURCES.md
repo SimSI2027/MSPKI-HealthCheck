@@ -57,6 +57,8 @@ and a date, and that every source is used by at least one topic.
 | S40 | HTTP 500 errors on CertificateRegistrationSvc verify request in Intune | Microsoft Learn | `https://learn.microsoft.com/en-us/troubleshoot/mem/intune/certificates/certificateregistrationsvc-verify-request-error` | Search summary only (the page itself was not read) | 1 | 2026-11-22 |
 | S41 | Understanding and managing the certificate stores used for smart card logon (NTAuth) | Microsoft Learn (blog archive) | `https://docs.microsoft.com/en-us/archive/blogs/muaddib/understanding-and-managing-the-certificate-stores-used-for-smart-card-logon` | Search summary only (the page itself was not read) | 5 | 2026-11-22 |
 | S42 | Service overview and network port requirements for Windows | Microsoft Learn | `https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements` | Read (the page was fetched and the relevant parts read) | 17 | 2026-11-22 |
+| S43 | Configure certificate auto-enrollment for Network Policy Server (Group Policy: Certificate Services Client - Auto-Enrollment) | Microsoft Learn | `https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/configure-server-certificate-autoenrollment` | Read (the page was fetched and the relevant parts read) | 1 | 2026-11-28 |
+| S44 | Troubleshoot domain controller location issues in Windows | Microsoft Learn | `https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/troubleshoot-domain-controller-location-issues` | Read (the page was fetched and the relevant parts read) | 2 | 2026-11-28 |
 
 ## Subjects and the sources behind them
 

@@ -1,0 +1,78 @@
+{
+    "id":  "off-network",
+    "title":  "Laptop away from the office",
+    "summary":  "The tool runs on GROUND-LAPTOP, a domain laptop at home with no VPN: no domain controller answers, so the CAs, templates and publication cannot be checked. What the laptop shows on its own: its workstation certificate expires in 11 days, autoenrollment cannot renew it while the domain is out of reach, and its revocation list is published over LDAP only. Connect to the domain network and run again to see the PKI.",
+    "expect": { "permissionDenied": [  ], "errors": [ "ADContainer:DIRECTORY_UNAVAILABLE", "ADDependency:DIRECTORY_UNAVAILABLE" ] },
+    "world":  {
+                  "computer":  {
+                                   "name":  "GROUND-LAPTOP",
+                                   "user":  "ALCYONE\\ops-analyst",
+                                   "isAdmin":  false,
+                                   "partOfDomain":  true,
+                                   "domain":  "alcyone-orbital.example",
+                                   "dnsDomain":  "alcyone-orbital.example"
+                               },
+                  "directory":  { "offline":  true },
+                  "network":  { "dns":  { "ground-laptop.alcyone-orbital.example":  { "a":  [ "192.0.2.77" ] } }, "ptr":  { "192.0.2.77":  "ground-laptop.alcyone-orbital.example" } },
+                  "local":  {
+                                "stores":  {
+                                               "LocalMachine\\My":  [ "pki:ground-laptop.cer" ]
+                                           },
+                                "policy":  {
+                                               "templateCache":  { "Computer":  { "timestamp":  "2026-10-29T07:55:00Z" } },
+                                               "rdpTemplate":  null
+                                           },
+                                "lifecycleEvents":  [
+                                                        {
+                                                            "Log":  "Microsoft-Windows-CertificateServicesClient-Lifecycle-System/Operational",
+                                                            "Time":  "2025-12-01T08:12:40Z",
+                                                            "EventId":  1006,
+                                                            "Action":  "Enroll",
+                                                            "Process":  "taskhostw.exe",
+                                                            "Account":  "NT AUTHORITY\\SYSTEM",
+                                                            "Context":  "System",
+                                                            "Thumbprint":  "tp:ground-laptop.cer",
+                                                            "TemplateName":  "Workstation",
+                                                            "TemplateOid":  "1.3.6.1.4.1.311.21.8.4718263.9937315.12810493.16219837.6011209.1.33",
+                                                            "Subjects":  [ "CN=ground-laptop.alcyone-orbital.example" ],
+                                                            "NotAfter":  "2026-12-01T08:12:00Z"
+                                                        }
+                                                    ],
+                                "enrollmentEvents":  [
+                                                         {
+                                                             "Time":  "2026-11-20T08:41:12Z",
+                                                             "EventId":  6,
+                                                             "Provider":  "Microsoft-Windows-CertificateServicesClient-AutoEnrollment",
+                                                             "Level":  "Error",
+                                                             "Data":  { "Context":  "local system", "ErrorCode":  "0x8007054b" },
+                                                             "Message":  "Automatic certificate enrollment for local system failed (0x8007054b) The specified domain either does not exist or could not be contacted."
+                                                         },
+                                                         {
+                                                             "Time":  "2026-11-19T08:40:57Z",
+                                                             "EventId":  6,
+                                                             "Provider":  "Microsoft-Windows-CertificateServicesClient-AutoEnrollment",
+                                                             "Level":  "Error",
+                                                             "Data":  { "Context":  "local system", "ErrorCode":  "0x8007054b" },
+                                                             "Message":  "Automatic certificate enrollment for local system failed (0x8007054b) The specified domain either does not exist or could not be contacted."
+                                                         },
+                                                         {
+                                                             "Time":  "2026-11-18T08:42:03Z",
+                                                             "EventId":  6,
+                                                             "Provider":  "Microsoft-Windows-CertificateServicesClient-AutoEnrollment",
+                                                             "Level":  "Error",
+                                                             "Data":  { "Context":  "local system", "ErrorCode":  "0x8007054b" },
+                                                             "Message":  "Automatic certificate enrollment for local system failed (0x8007054b) The specified domain either does not exist or could not be contacted."
+                                                         }
+                                                     ],
+                                "services":  [
+                                                 {
+                                                     "Name":  "CertPropSvc",
+                                                     "DisplayName":  "Certificate Propagation",
+                                                     "State":  "Running",
+                                                     "StartMode":  "Manual",
+                                                     "ExecutablePath":  "C:\\Windows\\system32\\svchost.exe"
+                                                 }
+                                             ]
+                            }
+              }
+}

@@ -20,10 +20,12 @@ function Merge-MspkiSimData {
 
 function ConvertFrom-MspkiSimValue {
     # One fixture value: "pki:<file>" -> DER bytes, "b64pki:<file>" -> the Base64 TEXT of that file (what a CA COM property returns),
-    # "sddl:<sddl>" -> a binary security descriptor, "sid:<sid>" -> a binary SID, "time:<iso>" -> a UTC date. Anything else as is.
+    # "sddl:<sddl>" -> a binary security descriptor, "sid:<sid>" -> a binary SID, "time:<iso>" -> a UTC date, "tp:<file>" -> the thumbprint of
+    # that certificate (events name certificates by thumbprint, and the PKI is regenerated with new keys). Anything else as is.
     param($Value, [string]$Pki)
     if ($Value -isnot [string]) { return $Value }
     if ($Value.StartsWith('pki:')) { return , [System.IO.File]::ReadAllBytes((Join-Path $Pki $Value.Substring(4))) }
+    if ($Value.StartsWith('tp:')) { return (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList @(, [System.IO.File]::ReadAllBytes((Join-Path $Pki $Value.Substring(3))))).Thumbprint.ToUpperInvariant() }
     if ($Value.StartsWith('b64pki:')) { return [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $Pki $Value.Substring(7)))) }
     if ($Value.StartsWith('sddl:')) {
         $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor($Value.Substring(5))
@@ -92,6 +94,8 @@ function Read-MspkiSimWorld {
     $directory = @{
         Servers = @($w.directory.servers | ForEach-Object { ([string]$_).ToLowerInvariant() })
         Unreachable = @($w.directory.unreachable | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
+        # offline: no domain controller answers at all (a domain laptop away from the corporate network, off-network scenario).
+        Offline = [bool]$w.directory.offline
         RootDse = (ConvertTo-MspkiSimTable -Object $w.directory.rootDse -Pki $pki)
         Objects = $objs.ToArray(); ByDn = $byDn; Denied = $denied
         Absent = @($w.directory.absent | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
@@ -148,7 +152,7 @@ function Read-MspkiSimWorld {
     if ($null -ne $l.policyServers) { foreach ($p in $l.policyServers.PSObject.Properties) { $ps[$p.Name] = @($p.Value | ForEach-Object { @{ KeyName = [string]$_.keyName; Values = (ConvertTo-MspkiSimTable -Object $_.values -Pki $pki) } }) } }
     $tc = @{}; foreach ($p in $l.policy.templateCache.PSObject.Properties) { $tc[$p.Name] = @{ Timestamp = [string]$p.Value.timestamp; Templates = @($p.Value.templates) } }
     $aep = @{}; foreach ($p in $l.policy.aePolicy.PSObject.Properties) { $aep[$p.Name] = $p.Value }
-    $toHash = { param($o) $h = [ordered]@{}; foreach ($q in $o.PSObject.Properties) { $h[$q.Name] = $q.Value }; $h }
+    $toHash = { param($o) $h = [ordered]@{}; foreach ($q in $o.PSObject.Properties) { $h[$q.Name] = $(if ($q.Value -is [string] -and $q.Value.StartsWith('tp:')) { ConvertFrom-MspkiSimValue -Value $q.Value -Pki $pki } else { $q.Value }) }; $h }
     $local = @{
         Stores = $stores; Enterprise = $ent; TrustedRoots = $trusted; PolicyServers = $ps
         Policy = @{ TemplateCache = $tc; AEPolicy = $aep; RdpTemplate = [string]$l.policy.rdpTemplate }

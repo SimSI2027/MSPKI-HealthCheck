@@ -8,11 +8,11 @@
                       "Role":  "Root CA (Lodestar)",
                       "Subject":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
                       "Issuer":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "83E387F7E64CF3B34B69AF3302B343CC61D168B9",
-                      "Serial":  "00B64BA0B85A9054F1",
+                      "Thumbprint":  "D91AB5984C366F0CDB5026373C2EC139012C3F7C",
+                      "Serial":  "32AAA74F8C17467D",
                       "NotBefore":  "2024-03-04T10:12:00Z",
                       "NotAfter":  "2029-03-04T10:22:00Z",
-                      "KeyId":  "059ec959e6f3daf6fe33a37de9e2127760923efe"
+                      "KeyId":  "05d2878a43365dc22fa9dc22186dcf580947df13"
                   },
                   {
                       "File":  "meridian-g0.cer",
@@ -20,11 +20,11 @@
                       "Role":  "Meridian, older generation (V0.0)",
                       "Subject":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
                       "Issuer":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "EA6981498C625DAF10119B5561463D38A6E9E09B",
+                      "Thumbprint":  "C777E20F318C278020E0C1C244D42A5CF6E87B02",
                       "Serial":  "1B7E000063930000000A",
                       "NotBefore":  "2026-05-08T14:03:00Z",
                       "NotAfter":  "2028-05-08T14:13:00Z",
-                      "KeyId":  "b487ee12cc2d274933e1bb979e55eb1932ef3540"
+                      "KeyId":  "c091abbe1593627e2d29e845b4b43ce6a62d99fd"
                   },
                   {
                       "File":  "meridian-g1.cer",
@@ -32,11 +32,11 @@
                       "Role":  "Meridian, current generation (V1.1)",
                       "Subject":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
                       "Issuer":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "5CD92B992087060DB13945F526DF3C855294B6AF",
+                      "Thumbprint":  "58DD6A7CF0020E62181DF7673E7D575333AA5A54",
                       "Serial":  "1B7E000065860000000A",
                       "NotBefore":  "2026-05-19T09:41:00Z",
                       "NotAfter":  "2028-05-19T09:51:00Z",
-                      "KeyId":  "2a73f5e94d350229f27f59289b124e4d02213b2e"
+                      "KeyId":  "3ae7790d917e084c80411b82dd5f4c02638f3f29"
                   },
                   {
                       "File":  "meridian-healthy.cer",
@@ -44,11 +44,11 @@
                       "Role":  "Meridian, current generation with HTTP publication (healthy)",
                       "Subject":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
                       "Issuer":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "3015E2ABF61F816824D5DB926B2768FFC2787B48",
+                      "Thumbprint":  "0440EB78C946421C14A1E00F5B8B9B82C1E479AE",
                       "Serial":  "1B7E000067790000000A",
                       "NotBefore":  "2026-05-19T09:41:00Z",
                       "NotAfter":  "2028-05-19T09:51:00Z",
-                      "KeyId":  "2a73f5e94d350229f27f59289b124e4d02213b2e"
+                      "KeyId":  "3ae7790d917e084c80411b82dd5f4c02638f3f29"
                   },
                   {
                       "File":  "meridian-g2.cer",
@@ -56,11 +56,11 @@
                       "Role":  "Meridian, third generation (V2.2, renewal-drift)",
                       "Subject":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
                       "Issuer":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "8BDD4DE0EE5FBAAFC33D33F7920D2DBB5E0A49D9",
+                      "Thumbprint":  "EAF1C911291B8CCA36605BB58C5FD730215E2F72",
                       "Serial":  "1B7E0000696C0000000A",
                       "NotBefore":  "2026-10-02T08:00:00Z",
                       "NotAfter":  "2028-10-02T08:10:00Z",
-                      "KeyId":  "b260837b91300342cbb77ecf13254b85556dcc24"
+                      "KeyId":  "e5e8f6a73b9dda846b2c90943d93db49a13d2752"
                   },
                   {
                       "File":  "meridian-expired.cer",
@@ -68,11 +68,11 @@
                       "Role":  "Meridian, expired generation still published (renewal-drift)",
                       "Subject":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
                       "Issuer":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "935F8665AAE36C9DDF9DA1FF588BFCC9A892B635",
+                      "Thumbprint":  "81BCCDD7F10258507A041BCE6E3E277897D776B0",
                       "Serial":  "1B7E00006B5F0000000A",
                       "NotBefore":  "2024-03-11T11:00:00Z",
                       "NotAfter":  "2025-03-11T11:10:00Z",
-                      "KeyId":  "4a65db459d5a9058dd5789df94c349f9d7f8daba"
+                      "KeyId":  "16d738b38a5f5e8ee4b2c1cfc645435c9726e7c2"
                   },
                   {
                       "File":  "zenith.cer",
@@ -80,11 +80,11 @@
                       "Role":  "Zenith issuing CA (mixed-sample)",
                       "Subject":  "CN=Alcyone Zenith Issuing CA, DC=flightops, DC=example",
                       "Issuer":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "AB68460E3352A59334C81827CCAD611792C8B362",
+                      "Thumbprint":  "C0DEEA160BC28FAE15F9E2FDC2148A25CAC6E7DE",
                       "Serial":  "1B7E00006D520000000A",
                       "NotBefore":  "2025-09-01T07:30:00Z",
                       "NotAfter":  "2027-09-01T07:40:00Z",
-                      "KeyId":  "104f41a30d127c150d30e4c79ce0ef804211fbd7"
+                      "KeyId":  "54381091d98472f51da8538617f0904cc35166ae"
                   },
                   {
                       "File":  "lodestar-forged.cer",
@@ -92,11 +92,11 @@
                       "Role":  "Forged certificate with the root\u0027s name and another key (forged-aia)",
                       "Subject":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
                       "Issuer":  "CN=Alcyone Lodestar Root CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "D6D8D6E680F4ED498950F129B76173724AB086F3",
-                      "Serial":  "00EC36E521270B799B",
+                      "Thumbprint":  "34D0B09B796B8D538280D01F618986E053D1EC74",
+                      "Serial":  "00F139DD46CE0FE908",
                       "NotBefore":  "2024-03-04T10:12:00Z",
                       "NotAfter":  "2029-03-04T10:22:00Z",
-                      "KeyId":  "c6e4a8d9c296524b6749920b105ed78889c13802"
+                      "KeyId":  "bd625300e5691b5ad94751288315ba6396c05c7d"
                   },
                   {
                       "File":  "ground-web-rdp.cer",
@@ -104,11 +104,11 @@
                       "Role":  "RDP certificate on ground-web (Alcyone-RDPServerAuth)",
                       "Subject":  "CN=ground-web.alcyone-orbital.example",
                       "Issuer":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "014134DF1FCFF1983DC92079DD0939E4D2370483",
+                      "Thumbprint":  "C7EC19857BDC203C18334A0B022E47F5BD1EBF5B",
                       "Serial":  "1B7E00006F450000000A",
                       "NotBefore":  "2026-08-14T06:20:00Z",
                       "NotAfter":  "2027-08-14T06:20:00Z",
-                      "KeyId":  "eb5919829d3a8794ef630fd0918bc4780be601a7"
+                      "KeyId":  "674012f310bda3dd85301b8736c85d6cec03f461"
                   },
                   {
                       "File":  "ground-web-tls.cer",
@@ -116,11 +116,11 @@
                       "Role":  "Web certificate on ground-web with a dead alias (Alcyone-WebServer)",
                       "Subject":  "CN=ground-web.alcyone-orbital.example",
                       "Issuer":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "72D8A9737C6BB6F759CA11C623B065AFF036B47A",
+                      "Thumbprint":  "773528BB9224A58B0DF0C52FB863DC03314417C1",
                       "Serial":  "1B7E000071380000000A",
                       "NotBefore":  "2026-06-02T13:05:00Z",
                       "NotAfter":  "2027-06-02T13:05:00Z",
-                      "KeyId":  "6d15c4a2b929ad841880775cc09930e3dc4b7c14"
+                      "KeyId":  "6fc0a0c65a52b4859fc0e1f28e86292584dde889"
                   },
                   {
                       "File":  "ground-web-rdp-healthy.cer",
@@ -128,11 +128,11 @@
                       "Role":  "RDP certificate on ground-web (healthy)",
                       "Subject":  "CN=ground-web.alcyone-orbital.example",
                       "Issuer":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "397FA3B56BCB1E07D5EC982A400F1DAD44B5C792",
+                      "Thumbprint":  "896E9A229F2795BAC675AD0B7379825E32456312",
                       "Serial":  "1B7E0000732B0000000A",
                       "NotBefore":  "2026-08-14T06:20:00Z",
                       "NotAfter":  "2027-08-14T06:20:00Z",
-                      "KeyId":  "11719459c411648083d988ac3c86b4bda75738d9"
+                      "KeyId":  "3660da8cb45df64751e860749fd9ef7b6f1ad17c"
                   },
                   {
                       "File":  "scep-gateway-tls.cer",
@@ -140,11 +140,11 @@
                       "Role":  "HTTPS certificate of the NDES gateway (Alcyone-NDES-HTTPS)",
                       "Subject":  "CN=scep-gateway.vault.alcyone-orbital.example",
                       "Issuer":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "561BEAE813DED3BBC81396CD1BF6ECAD906EA5F1",
+                      "Thumbprint":  "F3385DDC28536A927F66D1CC4F7E32376726D6E8",
                       "Serial":  "1B7E0000751E0000000A",
                       "NotBefore":  "2026-06-01T10:00:00Z",
                       "NotAfter":  "2027-06-01T10:00:00Z",
-                      "KeyId":  "3c08d503cc272fa0a188aec75781c92db81c07ae"
+                      "KeyId":  "382243f09de1de695ab6e7095a060e01e79a98b7"
                   },
                   {
                       "File":  "root-ca-tls-healthy.cer",
@@ -152,11 +152,11 @@
                       "Role":  "HTTPS certificate of the PKI web host (healthy)",
                       "Subject":  "CN=root-ca.vault.alcyone-orbital.example",
                       "Issuer":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "DACA236BE1AF0DF0AE546D8472FCC73EBBE9C5CD",
+                      "Thumbprint":  "F4D9AFB5916C67E7EC09E065EEC261B01DC119F8",
                       "Serial":  "1B7E000077110000000A",
                       "NotBefore":  "2026-07-01T09:00:00Z",
                       "NotAfter":  "2027-07-01T09:00:00Z",
-                      "KeyId":  "8fd4f3e3e6fea05d8f968ed2312dbd73703c87a4"
+                      "KeyId":  "c73d5f999f5326d265ec6af803a89185f511e04a"
                   },
                   {
                       "File":  "ndes-ra-signing.cer",
@@ -164,11 +164,11 @@
                       "Role":  "NDES registration authority signing certificate (Alcyone-NDES-Agent)",
                       "Subject":  "CN=scep-gateway-mscep-ra, O=Alcyone Orbital Systems, C=US",
                       "Issuer":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "D12C5FDDC145BB2819654956A49A5B2F1F4C203D",
+                      "Thumbprint":  "A1B238D954FC5581956907CA03CA84A1D3EBA0A5",
                       "Serial":  "1B7E000079040000000A",
                       "NotBefore":  "2026-06-01T10:05:00Z",
                       "NotAfter":  "2028-05-18T10:05:00Z",
-                      "KeyId":  "52369cf11532ed0db7e6155768ed4f08f8b51056"
+                      "KeyId":  "115187e8c292370552f700a9b25694628d1b6f7a"
                   },
                   {
                       "File":  "ndes-ra-encryption.cer",
@@ -176,11 +176,23 @@
                       "Role":  "NDES registration authority encryption certificate (Alcyone-NDES-Encryption)",
                       "Subject":  "CN=scep-gateway-mscep-ra, O=Alcyone Orbital Systems, C=US",
                       "Issuer":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
-                      "Thumbprint":  "A4E1A3BA9D2A42B2D9EB4586E47FFBA41F94B018",
+                      "Thumbprint":  "DDEE0440271335AF6B9A074ABF91643C3F1821A7",
                       "Serial":  "1B7E00007AF70000000A",
                       "NotBefore":  "2026-06-01T10:05:00Z",
                       "NotAfter":  "2028-05-18T10:05:00Z",
-                      "KeyId":  "305b70dc10fab0ec52926c97e5e9d709ce5340c9"
+                      "KeyId":  "6978da83bcfc24223aa4ba28559e4a6ac4acf59d"
+                  },
+                  {
+                      "File":  "ground-laptop.cer",
+                      "Kind":  "Certificate",
+                      "Role":  "Workstation certificate of a domain laptop, 11 days left, LDAP-only CDP and AIA (off-network)",
+                      "Subject":  "CN=ground-laptop.alcyone-orbital.example",
+                      "Issuer":  "CN=Alcyone Meridian Issuing CA, DC=alcyone-orbital, DC=example",
+                      "Thumbprint":  "626272D21222C97E5DC3679CE5B3880F9C091B24",
+                      "Serial":  "1B7E00007CEA0000000A",
+                      "NotBefore":  "2025-12-01T08:12:00Z",
+                      "NotAfter":  "2026-12-01T08:12:00Z",
+                      "KeyId":  "66fadfadafc67559cba531507d2e327f0866d139"
                   },
                   {
                       "File":  "ndes-getcacert.p7b",
@@ -200,7 +212,7 @@
                       "Number":  "12",
                       "ThisUpdate":  "2026-11-14T09:00:00Z",
                       "NextUpdate":  "2026-12-14T21:00:00Z",
-                      "Sha256":  "4cea358421a21b4ddaa6ae2d723ac51089d2abaf3c18f36f475b04b2587d56ca"
+                      "Sha256":  "5c36eb0b78b54efe94310de5866321b3c1b0e968105e3088c19a6e61b43e4fdc"
                   },
                   {
                       "File":  "meridian.crl",
@@ -210,7 +222,7 @@
                       "Number":  "2B",
                       "ThisUpdate":  "2026-11-17T08:00:00Z",
                       "NextUpdate":  "2026-11-25T20:00:00Z",
-                      "Sha256":  "55756ad26e49f3257577a83246af1953bb6702f5cc1088a7f291febd8c176aee"
+                      "Sha256":  "3ce6edde3abbac0f4dc3bca3d9788f6568b3cb46c42e935a00857042827fc790"
                   },
                   {
                       "File":  "meridian+.crl",
@@ -220,7 +232,7 @@
                       "Number":  "2C",
                       "ThisUpdate":  "2026-11-20T06:00:00Z",
                       "NextUpdate":  "2026-11-21T18:00:00Z",
-                      "Sha256":  "1ad4b92408c26b1e117455165f9bd10b785cd0eaf479899034824676f77ced4c"
+                      "Sha256":  "43a7e1d976b387e036a39e289db7cc9388f36f6cb8a43229239b9c44f2f092e6"
                   },
                   {
                       "File":  "meridian-expired-crl.crl",
@@ -230,7 +242,7 @@
                       "Number":  "29",
                       "ThisUpdate":  "2026-11-09T08:00:00Z",
                       "NextUpdate":  "2026-11-17T09:00:00Z",
-                      "Sha256":  "fdd726887aebac76ca22ca932cc7a35afd6ce1e0bc576ba3d7da6a59629d6d6a"
+                      "Sha256":  "b3bc1625fadd8762748aebb6564ba8f697bb188fbcb0f600d4030997cc4ac6a5"
                   },
                   {
                       "File":  "meridian-expired-delta.crl",
@@ -240,7 +252,7 @@
                       "Number":  "2A",
                       "ThisUpdate":  "2026-11-12T06:00:00Z",
                       "NextUpdate":  "2026-11-13T18:00:00Z",
-                      "Sha256":  "166bf5d2524ca9f5d15088c8de20324dc55ed459a8cc2db29605a4b973f81f20"
+                      "Sha256":  "ef2bae93594cc94bb96fc171113007c0a5d2baf602941d3f22e5fa67658fba14"
                   },
                   {
                       "File":  "meridian-g2.crl",
@@ -250,7 +262,7 @@
                       "Number":  "2B",
                       "ThisUpdate":  "2026-11-17T08:00:00Z",
                       "NextUpdate":  "2026-11-25T20:00:00Z",
-                      "Sha256":  "8ef29f7db924c746fe5416c733f5f0a2cdb48ff6440b74d99f413de6b191f2d8"
+                      "Sha256":  "81f3af4d132fe21fe44122987143f522d8e8e50dc82181c4d45e7f9a4cffe81c"
                   },
                   {
                       "File":  "zenith.crl",
@@ -260,7 +272,7 @@
                       "Number":  "0E",
                       "ThisUpdate":  "2026-11-18T07:00:00Z",
                       "NextUpdate":  "2026-11-26T19:00:00Z",
-                      "Sha256":  "14d5644876a8db03201bc705dfd93c1c5df193ac9589bd30c2532542abb20340"
+                      "Sha256":  "4e2aa42be841b477665da8815d6d68a8e004adc78870adfaf8fa4194375ac7fb"
                   }
               ]
 }
