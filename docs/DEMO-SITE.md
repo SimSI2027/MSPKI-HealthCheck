@@ -20,7 +20,7 @@ The `baseline` world plus one change each (definitions in `docs/DEMO-WORLD.md`, 
 | As found (baseline) | a realistic estate: drift, LDAP-only publication, an unused responder, NDES |
 | Expired CRL | how revocation failures look, why clients fail, the exact read-only checks |
 | CA read refused (RPC blocked by permissions) | permission problems are reported apart from outages; owner steps |
-| LDAP-only publication seen from outside | why non-domain clients fail; HTTP CDP/AIA design |
+| Laptop away from the office (`off-network`) | what one computer shows without its domain: an expiring certificate, autoenrollment failing, an LDAP-only CRL; connect to see more |
 | ESC8: web enrollment over HTTP | an enrollment risk with evidence and sources, never overstated |
 | Forged certificate at an AIA URL | the signature check; why the tool never trusts a downloaded file by name |
 | NDES found | discovery without the CA database view: template permissions, SPNs, then GetCACaps |
@@ -111,5 +111,7 @@ touched a real network." The banner links to the scenario's fixture and to this 
 - **Motion:** `Start-MspkiHealthCheckGui.ps1 -Snapshot <out folder> -ResultsFile out\site-data\baseline\results.json -SnapshotReplayFrames 60`
   captures the window's own discovery build; `tools/dev/demo-site/New-MspkiDemoMotion.ps1` stitches the frames with ffmpeg into
   `site/assets/media/discovery.mp4` (hero, autoplay muted loop; a still with reduced motion) and `discovery.gif` (README).
-- **Not measured yet:** Lighthouse (no Lighthouse run on this machine). Phone frames below 500 px could not be rendered by headless Edge
-  (it keeps a 500 px window); 540 px frames show one column, the scrolling navigation and 44 px targets.
+- **Measured (2026-11-28, live site):** Lighthouse 12, mobile (412 px, slow 4G profile) and desktop, on home, overview, findings, one
+  finding and the map: 100 in Performance, Accessibility and Best Practices on every page. Its full-page captures are the phone check that
+  headless Edge could not do (500 px minimum window): one column, scrolling navigation, the bottom sheet, 44 px targets; the map scrolls
+  sideways, with a hint on narrow screens.

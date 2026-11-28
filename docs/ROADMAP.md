@@ -134,9 +134,9 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 | DS3 | Generator: real engine per scenario, recorded events, manifest, guards | DONE (2026-11-28; 10 scenarios in 33 s, gaps fatal, expectations, name scan, byte-identical) |
 | DS4 | Site shell, design tokens generated from Theme.xaml | DONE (2026-11-28; CSP, banner, tokens with a drift test) |
 | DS5 | Scenario view: mission control, map replay, findings, details with the walkthrough | DONE (2026-11-28; view computed by the window's helpers and tested against them; motion clip) |
-| DS6 | Mobile, accessibility, performance budget | PARTLY (one column, bottom sheet, 44 px, reduced motion, colour scheme, forced colours, size budget tested; Lighthouse not run) |
-| DS7 | GitHub Pages workflow (Windows PowerShell 5.1 generate job, deploy job) | READY (2026-11-28; committed locally, pushed once Pages uses GitHub Actions) |
-| DS8 | Launch check on the upgraded rubric; README link | TODO |
+| DS6 | Mobile, accessibility, performance budget | DONE (2026-11-28; Lighthouse on the live site, mobile and desktop, home and four scenario pages: 100 in Performance, Accessibility and Best Practices) |
+| DS7 | GitHub Pages workflow (Windows PowerShell 5.1 generate job, deploy job) | DONE (2026-11-28; first run green in 7 min; pins verified against their tags; least privilege; no secrets) |
+| DS8 | Launch check on the upgraded rubric; README link | DONE (2026-11-28; phone pages at 412 px via Lighthouse, README links the live site; off-network scenario teaches from local evidence) |
 
 **Acceptance criteria**
 - **DS1** A list of boundary functions, enforced by a test against the module (every function using an I/O API is listed); fixture schema

@@ -21,6 +21,11 @@ Every result states where it came from and how sure the tool is: **Confirmed**, 
 produced by the tool's real analysers against a simulated directory, CAs and network; nothing touched a real network. An MP4 version is
 in `site/assets/media/discovery.mp4`.*
 
+**Try it in a browser:** the [live demo](https://simsi2027.github.io/MSPKI-HealthCheck/) shows ten scenarios of the same fictional company
+(a healthy PKI, an expired CRL, a forged AIA certificate, a laptop away from the office and more), with the findings, the walkthrough
+for each problem and the discovery map. **All of its data is simulated**: it was produced by the real analysers against a simulated
+world, and the site never contacts anything but itself.
+
 ## Usage
 
 ```powershell

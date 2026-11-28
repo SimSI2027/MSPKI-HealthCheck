@@ -206,7 +206,7 @@ function mapCard(v, full) {
   }
   for (const n of m.nodes) {
     const kind = KIND[n.kind] ? n.kind : (n.kind === 'Cluster' ? 'Cluster' : 'Endpoint');
-    const g = s('g', { class: 'node node-' + n.tone, transform: `translate(${n.x} ${n.y})`, tabindex: 0, role: 'button', 'aria-label': `${n.label}, ${n.sub}` },
+    const g = s('g', { class: 'node node-' + n.tone, transform: `translate(${n.x} ${n.y})`, tabindex: 0, role: 'button', 'aria-label': `${n.label} ${n.sub}` + (n.full && n.full !== n.label ? ` (${n.full})` : '') },
       s('title', {}, [n.full, n.sub, n.where].filter(Boolean).join('\n')),
       s('circle', { class: 'ping', r: 12 }),
       s('circle', { class: 'disc', r: 13 }),
@@ -259,12 +259,13 @@ function mapCard(v, full) {
   };
   playBtn.addEventListener('click', () => setPlaying(!playing));
   range.addEventListener('input', () => { setPlaying(false); at = Number(range.value); draw(); });
-  const speeds = [1, 2, 4].map(x => h('button', { class: 'btn', type: 'button', 'aria-pressed': x === 1 ? 'true' : 'false', 'aria-label': 'Speed ' + x + ' times', onclick: e => { speed = x; for (const b of e.target.closest('.replay').querySelectorAll('[data-speed]')) b.setAttribute('aria-pressed', b.dataset.speed === String(x) ? 'true' : 'false'); } }, x + 'x'));
+  const speeds = [1, 2, 4].map(x => h('button', { class: 'btn', type: 'button', 'aria-pressed': x === 1 ? 'true' : 'false', 'aria-label': x + 'x speed', onclick: e => { speed = x; for (const b of e.target.closest('.replay').querySelectorAll('[data-speed]')) b.setAttribute('aria-pressed', b.dataset.speed === String(x) ? 'true' : 'false'); } }, x + 'x'));
   speeds.forEach((b, i) => { b.dataset.speed = String([1, 2, 4][i]); });
   card.append(h('div', { class: 'map-head' },
       h('div', { class: 'grow' }, h('h2', {}, full ? m.nodes.length + ' objects' : 'Discovery map'), h('div', { class: 'small muted' }, m.nodes.length + ' objects · ' + m.links.length + ' links · replay of the recorded run (' + (end / 1000).toFixed(1) + ' simulated seconds)')),
       h('div', { class: 'replay' }, playBtn, speeds, range, time)),
     h('div', { class: 'small muted' }, stage),
+    h('p', { class: 'muted map-hint' }, 'The map is wider than this screen: swipe sideways to see all of it.'),
     h('div', { class: 'map-scroll' + (full ? '' : ' map-card-scroll') }, svg),
     h('div', { class: 'legend' }, [['Good', 'Healthy'], ['Warn', 'Warning'], ['Bad', 'Failing'], ['Admin', 'Could not check'], ['Neutral', 'No finding']].map(([t, w]) => h('span', { class: 'tone tone-' + t }, w))));
   draw();

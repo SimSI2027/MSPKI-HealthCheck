@@ -706,3 +706,25 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   two scenarios, walkthrough and map present, first view < 150 KB and scenario data < 60 KB compressed).
 - Open: Lighthouse not run; headless Edge cannot render below a 500 px window (540 px frames checked). Next: DS7 (needs GitHub Pages set to
   "GitHub Actions"), DS8 launch check.
+
+## DS7-DS8 (2026-11-28): the demo site is live - DONE
+- DS7 pushed after the owner switched Pages to GitHub Actions: the first run generated all scenarios on Windows PowerShell 5.1, ran the
+  generator and site tests, and deployed (7 min). Checked: workflow `contents: read`, `pages: write` and `id-token: write` on the deploy
+  job only, every action is GitHub's own and pinned to the commit of its tag (verified, and the action nested in upload-pages-artifact is
+  pinned too), no secrets, repository token read-only by default.
+- Lighthouse 12 (dev tool, user install) on the live site: home, overview, findings, a finding and the map, mobile (412 px) and desktop:
+  100 in Performance, Accessibility and Best Practices everywhere. Fixed what its unscored checks found: the replay speed buttons and map
+  nodes now announce the text they show (WCAG 2.5.3), duplicate CEP/CES nodes announce their full URL, and a phone hint says the map
+  scrolls sideways. Remaining suggestions are GitHub Pages' 10-minute cache and a PNG poster.
+- `ldap-only` became `off-network` (owner request): a domain laptop at home. New engine behaviour, tested: when no domain controller
+  answered (`Inventory.AdRead`), local evidence reports this computer's Enterprise certificates (template extension) with a chain built
+  and signature-checked from the local stores only, LDAP-only CDP, expiry, and one "Only this computer was checked ... connect and run
+  again" finding; the window's headline and score note say the same instead of "No Enterprise CA was found". New diagnosis: an
+  autoenrollment failure with 0x8007054B ranks "could not reach its domain" first; LOCAL_CERT_EXPIRING for this computer's certificates.
+- Name scan: the ".exa" exception is now the one cut-off string in history (`pki28` + `.corp.exa...`), with a test that a real host
+  followed by ".exa..." is still caught; the e-mail pattern skips compressed media in history (random bytes in the MP4 matched it).
+- Knowledge: a cause may name its own fix owner (`FixOwner`; default the PKI owner), so "connect to the network" is an action for the
+  person using the computer; sources S43 (autoenrollment by Group Policy) and S44 (DC location), both read. The window's no-CA card says
+  that AD could not be read when that is the reason.
+- Demo PKI regenerated with a laptop certificate (new throw-away keys; certificates are referenced by file, `tp:` gives a thumbprint).
+- Next: the polish pass. Open from earlier: D-46, D-47; the GX11 independent discriminator session and focus frames (owner).

@@ -106,6 +106,7 @@ h3 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
 .replay { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .replay input[type="range"] { width: 180px; accent-color: var(--c-accent); }
 .replay .time { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--c-muted); min-width: 64px; }
+.map-hint { display: none; margin: 0 0 8px; font-size: 13px; }
 .map-scroll { overflow: auto; border-radius: var(--r-s); background: var(--c-card); touch-action: pan-x pan-y pinch-zoom; }
 .map { display: block; }
 .map .link { fill: none; stroke: var(--c-control-strong); stroke-width: 1.5; transition: opacity var(--t-med); }
@@ -178,6 +179,7 @@ h3 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
   .pane.open { position: fixed; left: 0; right: 0; bottom: 0; top: auto; max-height: 82vh; z-index: 40; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: 0 -8px 32px rgba(0, 0, 0, .25); }
   .pane:not(.open) { display: none; }
   .close-sheet { display: inline-flex; float: right; }
+  .map-hint { display: block; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
