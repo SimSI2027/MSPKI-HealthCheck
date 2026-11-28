@@ -28,12 +28,12 @@ BeforeAll {
         return $joined
     }
 
-    # The patterns of the repository scans (files, and the whole history in the Audit 2 M14 tests below). A match that continues into ".exa"
-    # is a reserved name cut off in prose (a fixture host shortened with an ellipsis), not a host of its own.
-        $script:hostCi = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b(?!\.exa)'
-        $script:hostLc = '(?-i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:domain|ad|ca|co|us|int|home|site|priv|private))\b(?!\.exa)'
+    # The patterns of the repository scans (files, and the whole history in the Audit 2 M14 tests below). One exception, exact: the GX11
+    # notes (already in history) quoted a fixture host cut off with an ellipsis (pki28 + .corp + .exa...); that one string is not a host.
+        $script:hostCi = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b(?!(?<=(?<![\w$.\\-])pki28\.corp)\.exa\.\.\.)'
+        $script:hostLc = '(?-i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:domain|ad|ca|co|us|int|home|site|priv|private))\b'
         # The demo world (docs/DEMO-WORLD.md) uses three names under the reserved .example TLD; any other .example name fails.
-        $script:hostAllowed = '(?i)^((?:[a-z0-9-]+\.)*example\.test|(?:[a-z0-9-]+\.)*(?:alcyone-orbital|flightops|launchpartner)\.example|system\.(?:[a-z]+\.)*(?:io|net)|asp\.net|learn\.microsoft\.com|docs\.microsoft\.com|github\.com|claude\.com|anthropic\.com|www\.w3\.org|schemas\.xmlsoap\.org|schemas\.microsoft\.com|techcommunity\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|(?:[a-z0-9-]+\.)?specterops\.io)$'
+        $script:hostAllowed = '(?i)^((?:[a-z0-9-]+\.)*example\.test|(?:[a-z0-9-]+\.)*(?:alcyone-orbital|flightops|launchpartner)\.example|system\.(?:[a-z]+\.)*(?:io|net)|asp\.net|simsi2027\.github\.io|learn\.microsoft\.com|docs\.microsoft\.com|github\.com|claude\.com|anthropic\.com|www\.w3\.org|schemas\.xmlsoap\.org|schemas\.microsoft\.com|techcommunity\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|(?:[a-z0-9-]+\.)?specterops\.io)$'
         $script:ipv4 = '(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])'
         $script:ipAllowed = '^(127\.|0\.0\.0\.0$|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|2\.5\.29\.|2\.5\.4\.)'
         $script:email = '(?i)[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+'
@@ -229,6 +229,17 @@ Describe 'Public repository hygiene' {
         $sample = 'see pki01.sample' + '.local and 10.20.' + '30.40 and admin@sample' + '.org but not ca.corp.example.test'
         @([regex]::Matches($sample, $script:hostCi) | Where-Object { $_.Groups[1].Value -notmatch $script:hostAllowed }).Count | Should -Be 2
         @([regex]::Matches($sample, $script:ipv4) | Where-Object { $_.Value -notmatch $script:ipAllowed }).Count | Should -Be 1
+    }
+
+    It 'exempts only the exact cut-off string already in history; a real host followed by ".exa..." is still caught' {
+        $dots = '.exa' + '...'
+        $hits = { param($s) @([regex]::Matches($s, $script:hostCi) | Where-Object { $_.Groups[1].Value -notmatch $script:hostAllowed } | ForEach-Object { $_.Groups[1].Value }) }
+        $c = '.co' + 'rp'
+        @(& $hits ('"http://pki28' + $c + $dots + '"')).Count | Should -Be 0
+        foreach ($s in ('http://pki29' + $c + $dots), ('http://xpki28' + $c + $dots), ('http://a.pki28' + $c + $dots), ('pki28' + $c + '.exa..'), ('pki28' + $c + '.exa'), ('ca01.sample' + '.local' + $dots), ('srv.sample' + '.com' + $dots)) {
+            @(& $hits $s).Count | Should -Be 1 -Because $s
+        }
+        @(& $hits ('ca01.sample' + '.lan' + '.exa')).Count | Should -Be 1
     }
 
 Context 'Audit 2 M14: more of the hard rules are enforced by the hygiene tests' {
@@ -459,11 +470,13 @@ Describe 'Audit 2 M14: the whole history is checked, author and committer, messa
                 # The full content of every file in every commit, found with git grep over the revisions (text and binary files).
                 # The matches are collected here and never leave this function; only the count does.
                 $found = New-Object System.Collections.Generic.HashSet[string]
-                $patterns = @(@('host', $script:hostCi), @('host', $script:hostLc), @('ip', $script:ipv4), @('email', $script:email))
+                # The e-mail pattern skips compressed media (.png, .gif, .mp4): their pixel data holds random byte runs that look like e-mail addresses. Host and IP patterns still read them.
+                $media = @(':(exclude)*.png', ':(exclude)*.gif', ':(exclude)*.mp4')
+                $patterns = @(@('host', $script:hostCi, @()), @('host', $script:hostLc, @()), @('ip', $script:ipv4, @()), @('email', $script:email, $media))
                 for ($i = 0; $i -lt $revs.Count; $i += 40) {
                     $batch = @($revs[$i..([math]::Min($i + 39, $revs.Count - 1))])
                     foreach ($pt in $patterns) {
-                        foreach ($m in @(& git grep -a -h -o -P -e $pt[1] @batch -- 2>$null)) {
+                        $spec = @($pt[2]); foreach ($m in @(& git grep -a -h -o -P -e $pt[1] @batch -- @spec 2>$null)) {
                             if ($m -and (& $isReal $pt[0] ([string]$m))) { [void]$found.Add([string]$m) }
                         }
                     }
