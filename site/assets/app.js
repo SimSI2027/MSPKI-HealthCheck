@@ -207,16 +207,16 @@ function mapCard(v, full) {
   for (const n of m.nodes) {
     const kind = KIND[n.kind] ? n.kind : (n.kind === 'Cluster' ? 'Cluster' : 'Endpoint');
     const g = s('g', { class: 'node node-' + n.tone, transform: `translate(${n.x} ${n.y})`, tabindex: 0, role: 'button', 'aria-label': `${n.label} ${n.sub}` + (n.full && n.full !== n.label ? ` (${n.full})` : '') },
-      s('title', {}, [n.full, n.sub, n.where].filter(Boolean).join('\n')),
       s('circle', { class: 'ping', r: 12 }),
       s('circle', { class: 'disc', r: 13 }),
-      n.kind === 'Cluster' ? s('text', { class: 'glyph', 'text-anchor': 'middle', y: 4, 'font-size': 11, 'font-weight': 700 }, String(n.count || '')) : s('path', { class: 'glyph', d: KIND[kind] || KIND.Endpoint, transform: 'translate(-8 -8)' }),
-      s('text', { class: 'label', x: 20, y: -1 }, n.label),
+      n.kind === 'Cluster' ? s('text', { class: 'glyph', 'aria-hidden': 'true', 'text-anchor': 'middle', y: 4, 'font-size': 11, 'font-weight': 700 }, String(n.count || '')) : s('path', { class: 'glyph', d: KIND[kind] || KIND.Endpoint, transform: 'translate(-8 -8)' }),
+      s('text', { class: 'label', x: 20, y: -1 }, n.label + ' '),   // the space (not drawn) separates label and sub in the text a screen reader compares with the name
       s('text', { class: 'sub', x: 20, y: 13 }, n.sub));
     const open = () => { const fid = firstFindingFor(v, n); location.hash = '#/s/' + encodeURIComponent(v.id) + (fid ? '/finding/' + encodeURIComponent(fid) : '/findings'); };
     g.addEventListener('click', open);
     g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
-    svg.append(g); nodeEls.set(n.id, { el: g, n });
+    // The tooltip sits on a wrapper: inside the button its text would count as visible text the accessible name lacks (WCAG 2.5.3).
+    svg.append(s('g', {}, s('title', {}, [n.full, n.sub, n.where].filter(Boolean).join('\n')), g)); nodeEls.set(n.id, { el: g, n });
   }
   // Replay: objects appear when the run reported them (entity events), probes pulse, links follow their two ends.
   const appear = new Map(); const pulses = [];
