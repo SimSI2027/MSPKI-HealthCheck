@@ -261,6 +261,8 @@ function Set-MspkiGuiBusy {
     $ui.BtnWelcomeOpen.IsEnabled = -not $Busy
     $ui.BtnCancel.IsEnabled = $Busy
     $ui.BtnOpenResults.IsEnabled = -not $Busy
+    # F-23: the summary is of results; during a run there are none yet.
+    $ui.BtnExecSummary.IsEnabled = -not $Busy
     foreach ($n in @('TxtTimeout', 'ChkSkipNetwork', 'ChkProxy', 'ChkNdesAdmin')) { $ui[$n].IsEnabled = -not $Busy }
     # While busy the Overview is the live mission control (same hero, live map); when the run ends, the results or the welcome state take over.
     if ($Busy) { Enter-MspkiGuiRunningMode }
@@ -805,7 +807,7 @@ function Clear-MspkiGuiResult {
     $ui.PanelResults.Visibility = 'Collapsed'
     $ui.PanelWelcome.Visibility = 'Visible'
     Set-MspkiGuiHeroMode -Mode Results
-    $ui.WelcomeError.Visibility = 'Collapsed'
+    $ui.WelcomeError.Visibility = 'Collapsed'; $ui.WelcomeSteps.Visibility = 'Visible'
     $ui.TxtNote.Visibility = 'Collapsed'
     $ui.TxtShowing.Text = ''
     $ui.TxtTabFindings.Text = ''
@@ -853,7 +855,7 @@ function Show-MspkiGuiResult {
     $g.Index = New-MspkiGuiGraphIndex -Graph $graph -Findings $findings
 
     # Summary
-    $s = Get-MspkiGuiSummary -RunInfo $Data.RunInfo -Inventory $Data.Inventory -Findings $findings -ExitCode $Data.ExitCode
+    $s = Get-MspkiGuiSummary -RunInfo $Data.RunInfo -Inventory $Data.Inventory -Findings $findings -ExitCode $Data.ExitCode -Graph $Data.Graph
     $g.Summary = $s
     [void](Update-MspkiGuiHeader -Summary $s)
     $h = $s.Health
@@ -959,11 +961,14 @@ function Show-MspkiGuiResult {
 
     # PKI services (one card per service kind; without a graph they are built from the findings alone)
     # @($g.Rows) on the generic list throws "Argument types do not match" in Windows PowerShell 5.1; the pipeline does not.
-    $svc = @(Get-MspkiGuiServiceSection -Index $g.Index -Rows @($g.Rows | Where-Object { $null -ne $_ }))
+    $adRead = Test-MspkiGuiAdRead -Data $Data
+    $svc = @(Get-MspkiGuiServiceSection -Index $g.Index -Rows @($g.Rows | Where-Object { $null -ne $_ }) -AdRead $adRead)
     $ui.SvcList.ItemsSource = $svc
     $found = @($svc | Where-Object { $_.Found }).Count
     $notes = @($svc | Where-Object { $_.RiskCount -gt 0 }).Count
     $ui.TxtSvcSummary.Text = '{0} of {1} service types confirmed in this run{2}{3}.' -f $found, $svc.Count, $script:MspkiGuiDot, $(if ($notes -gt 0) { '{0} with findings that need attention' -f $notes } else { 'no service has a finding that needs attention' })
+    # F-08: without Active Directory nothing could have a finding; say why instead of "no service has a finding".
+    if (-not $adRead) { $ui.TxtSvcSummary.Text = 'Services are listed in Active Directory, which this run could not read. Only what this computer holds was checked.' }
     if ($null -eq $g.Index) { $ui.TxtSvcSummary.Text += ' These results have no object graph (older version), so only the findings are shown.' }
     $ui.TxtSvcEmpty.Visibility = 'Collapsed'
 
@@ -1304,12 +1309,14 @@ function Show-MspkiGuiRunError {
     if ($cancelled) { $why = 'The run was cancelled before it produced results. Start it again when you are ready.' }
     $ui.TxtWelcomeError.Text = $why
     $tsec = 0; [void][int]::TryParse([string]$ui.TxtTimeout.Text, [ref]$tsec)
-    $ev = Get-MspkiGuiRunErrorView -Problem $(if ($cancelled) { '' } else { [string]$problem }) -TimeoutSeconds $tsec
+    # F-25: the checks name this computer's own domain (known from the Windows session) instead of a placeholder.
+    $dom = [string][System.Environment]::GetEnvironmentVariable('USERDNSDOMAIN')
+    $ev = Get-MspkiGuiRunErrorView -Problem $(if ($cancelled) { '' } else { [string]$problem }) -TimeoutSeconds $tsec -Domain $dom.ToLowerInvariant()
     $ui.TxtWelcomeErrorMeaning.Text = $(if ($cancelled) { '' } else { $ev.Meaning })
     $ui.TxtWelcomeErrorMeaning.Visibility = $(if ($cancelled) { 'Collapsed' } else { 'Visible' })
     $ui.WelcomeErrorCauses.ItemsSource = $(if ($cancelled) { @() } else { @($ev.Causes) })
     $ui.TxtWelcomeErrorCausesLabel.Visibility = $(if (-not $cancelled -and $ev.HasCauses) { 'Visible' } else { 'Collapsed' })
-    $ui.WelcomeError.Visibility = 'Visible'
+    $ui.WelcomeError.Visibility = 'Visible'; $ui.WelcomeSteps.Visibility = 'Collapsed'
 }
 
 function Open-MspkiGuiPath {

@@ -29,6 +29,16 @@ Describe 'ConvertTo-MspkiGuiExecutiveSummaryHtml' {
         ([regex]::Matches($h, '<li><b>')).Count | Should -BeLessOrEqual 3
         $h | Should -Not -Match 'This summary is of an earlier run'
     }
+    It 'tells a manager the truth when Active Directory was not read: the headline first, and why each area is not scored (F-01)' {
+        $f = [pscustomobject]@{ Id = 'F1'; Category = 'ADDependency'; Status = 'Error'; Severity = 'None'; Message = 'No domain controller answered.'; Target = '' }
+        $sc = Get-MspkiGuiHealthScore -Findings @($f) -HasCa $false -AdRead $false
+        $h = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $sc -Actions $null -Headline 'Only this computer was checked: Active Directory could not be read.' -Limits @('A long technical limit about TLS and AIA.')
+        $h | Should -Not -Match 'No finding in this run belongs to this area'
+        $h | Should -Match 'Not scored: Active Directory was not read \(1 finding listed in Findings\)'
+        $h.IndexOf('Only this computer was checked') | Should -BeLessThan $h.IndexOf('class="hero"')
+        $h | Should -Not -Match 'TLS and AIA'
+        $h | Should -Match 'the full HTML report lists them'
+    }
     It 'puts the earlier-run notice first when the run on show was opened from disk' {
         $h = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:Score -Actions $script:Actions -AsOf '6 Nov 2026, 09:30 UTC' -IsEarlierRun $true
         $h.IndexOf('This summary is of an earlier run') | Should -BeLessThan $h.IndexOf('class="hero"')

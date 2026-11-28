@@ -55,7 +55,27 @@ Describe 'Get-MspkiGuiHealthScore' {
         $o = Get-MspkiGuiHealthScore -Findings @((& $script:F 'F1' 'ADDependency' 'Error')) -HasCa $false -AdRead $false
         $o.HasScore | Should -BeFalse
         $o.Reason | Should -Match '^Active Directory could not be read'
-        @($o.Areas | Where-Object { $_.Detail -eq 'Not scored: Active Directory was not read' }).Count | Should -Be @($o.Areas).Count
+        @($o.Areas | Where-Object { $_.Detail -like 'Not scored: Active Directory was not read*' }).Count | Should -Be @($o.Areas).Count
+        # F-01: an unscored area that holds findings says how many, never "no finding belongs to this area".
+        @($o.Areas | Where-Object { $_.Key -eq 'Directory' })[0].Detail | Should -Be 'Not scored: Active Directory was not read (1 finding listed in Findings)'
+        # F-22: no score, so no "partial" note either.
+        $o.PartialText | Should -BeNullOrEmpty
+    }
+    It 'marks every area partial when the run stopped, and never says "All checks passed" for it (F-06)' {
+        $s = Get-MspkiGuiHealthScore -Findings @((& $script:F 'P1' 'CRL' 'Pass'), (& $script:F 'P2' 'Template' 'Pass')) -Completed $false
+        foreach ($a in @($s.Areas | Where-Object { $null -ne $_.Score })) { $a.Partial | Should -BeTrue; $a.Detail | Should -Not -Match 'All checks passed'; $a.Detail | Should -Match 'stopped before all checks ran' }
+        (Get-MspkiGuiHealthScore -Findings @((& $script:F 'P1' 'CRL' 'Pass'))).Areas[1].Detail | Should -Be 'All checks passed'
+    }
+    It 'treats checks a standard user is expected not to run as notes that keep a healthy run quiet (F-03)' {
+        $gap = & $script:F 'S1' 'NDES' 'Skipped'; $gap | Add-Member -NotePropertyName StatusCode -NotePropertyValue 'PERMISSION_DENIED' -Force; $gap | Add-Member -NotePropertyName Sources -NotePropertyValue @('CA:CertificateAuthority.View') -Force
+        $uns = & $script:F 'S2' 'IntuneConnector' 'Skipped'; $uns | Add-Member -NotePropertyName StatusCode -NotePropertyValue 'UNSUPPORTED' -Force
+        $s = Get-MspkiGuiHealthScore -Findings @((& $script:F 'P1' 'CRL' 'Pass'), $gap, $uns)
+        $s.Partial | Should -BeTrue; $s.OnlyExpectedGaps | Should -BeTrue; $s.Quiet | Should -BeTrue
+        $s.PartialText | Should -Be 'Partial: 2 checks need more rights or are not supported on this computer; everything else was checked.'
+        $caRead = & $script:F 'S3' 'CA' 'Skipped'; $caRead | Add-Member -NotePropertyName StatusCode -NotePropertyValue 'PERMISSION_DENIED' -Force; $caRead | Add-Member -NotePropertyName Sources -NotePropertyValue @('CA:GetCAProperty') -Force
+        (Test-MspkiGuiExpectedGap -Finding $caRead) | Should -BeFalse
+        $s2 = Get-MspkiGuiHealthScore -Findings @((& $script:F 'P1' 'CRL' 'Pass'), $caRead)
+        $s2.OnlyExpectedGaps | Should -BeFalse; $s2.Quiet | Should -BeFalse
     }
     It 'does not score run or local-evidence findings, and an area without findings has no score' {
         $s = Get-MspkiGuiHealthScore -Findings @((& $script:F 'R1' 'Run' 'Fail'), (& $script:F 'L1' 'LocalEvidence' 'Warning'))
@@ -240,15 +260,24 @@ Describe 'Get-MspkiGuiHeadline (journey J2: the sentence that answers "is my PKI
     }
     It 'says everything checked is healthy only for a healthy run with nothing to do' {
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Green') -Actions (& $script:Act 0) -Score (& $script:Sc 100) | Should -Be 'Everything checked is healthy.'
-        Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber' 'Needs review') -Actions (& $script:Act 0) -Score (& $script:Sc 100) | Should -Be 'Needs review'
+        # F-03: one status voice; the banner's title ("Needs review") is never the headline.
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber' 'Needs review') -Actions (& $script:Act 0) -Score (& $script:Sc 100) | Should -Be 'Everything checked is healthy.'
+        $part = [pscustomobject]@{ HasScore = $true; Overall = 100; NotChecked = 2; OnlyExpectedGaps = $true }
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Green') -Actions (& $script:Act 0) -Score $part | Should -Be 'Everything checked is healthy; 2 checks need more rights or are not supported here (see Discovery coverage).'
+        $part.OnlyExpectedGaps = $false
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber') -Actions (& $script:Act 0) -Score $part | Should -Be 'Everything checked is healthy; 2 checks could not run (see Discovery coverage).'
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Green') -Actions (& $script:Act 0) -Score (& $script:Sc 85) | Should -Not -Be 'Everything checked is healthy.'
     }
     It 'says so when there is no CA, and when the run did not finish' {
-        Get-MspkiGuiHeadline -Health (& $script:Hl 'Green') -Actions (& $script:Act 0) -Score $null -HasCa $false | Should -Be 'No Enterprise CA was found'
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Green') -Actions (& $script:Act 0) -Score $null -HasCa $false | Should -Be 'No Enterprise CA was found in Active Directory.'
+        # F-20: findings that still need attention are named next to it.
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 3) -Score $null -HasCa $false | Should -Be 'No Enterprise CA was found in Active Directory; 3 actions still need attention. Most urgent: A CRL has expired.'
+        # F-21: a CA that could not be read is in the headline.
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber') -Actions (& $script:Act 2) -Score (& $script:Sc 80) -UnreadCa @('Example Root CA') | Should -Be '2 actions need attention. Most urgent: A CRL has expired. Example Root CA could not be read, so its CRLs and certificates were not checked.'
         # No domain controller answered: "no CA was found" would claim more than the run knows.
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 2) -Score $null -HasCa $false -AdRead $false | Should -BeLike 'Only this computer was checked: Active Directory could not be read. Connect to the domain*'
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 2) -Score $null -HasCa $false -AdRead $false -Completed $false | Should -BeLike 'This run did not finish before Active Directory was read*'
-        Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber') -Actions (& $script:Act 0) -Score (& $script:Sc 100) -Completed $false | Should -BeLike 'This run did not finish*'
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber') -Actions (& $script:Act 0) -Score (& $script:Sc 100) -Completed $false | Should -Be 'The run stopped early: nothing it checked needs attention, but the rest was not checked.'
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 2) -Score (& $script:Sc 70) -Completed $false | Should -BeLike 'Partial run: 2 actions need attention*'
     }
 

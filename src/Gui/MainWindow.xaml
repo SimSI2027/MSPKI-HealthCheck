@@ -934,8 +934,45 @@
                         <TextBlock Style="{StaticResource Glyph}" Text="&#xE83D;" FontSize="24" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center"/>
                       </Border>
                       <TextBlock Text="Check the health of your certificate services" FontSize="24" FontWeight="SemiBold"/>
-                      <TextBlock Style="{StaticResource Muted}" FontSize="14" Margin="0,6,0,24" Text="A read-only check of Microsoft Active Directory Certificate Services. It finds your CAs, templates and endpoints by itself: there is nothing to configure."/>
-                      <UniformGrid Columns="3" Margin="0,0,-16,0">
+                      <TextBlock Style="{StaticResource Muted}" FontSize="14" Margin="0,6,0,20" Text="A read-only check of Microsoft Active Directory Certificate Services. It finds your CAs, templates and endpoints by itself: there is nothing to configure."/>
+                      <!-- F-10: the primary action sits right under the promise, so it is in the first screen at the minimum size. -->
+                      <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
+                        <Button x:Name="BtnWelcomeRun" AutomationProperties.Name="Run health check" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Padding="16,0">
+                          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Run health check"/></StackPanel>
+                        </Button>
+                        <Button x:Name="BtnWelcomeOpen" AutomationProperties.Name="Open an earlier results.json" Padding="16,0">
+                          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8E5;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Open an earlier results.json"/></StackPanel>
+                        </Button>
+                      </StackPanel>
+                      <!-- F-10: an error comes before the three steps (which fold away while it is shown). -->
+                      <Border x:Name="WelcomeError" Visibility="Collapsed" Background="{DynamicResource B.BadBack}" BorderBrush="{DynamicResource B.BadLine}" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,20">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xEA39;" Foreground="{DynamicResource B.BadFore}" VerticalAlignment="Top" Margin="0,1,10,0"/>
+                          <StackPanel>
+                            <TextBlock Text="The last run ended without results" FontWeight="SemiBold" Foreground="{DynamicResource B.BadFore}"/>
+                            <TextBlock x:Name="TxtWelcomeError" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <!-- D-08: what it means, the likely causes with a read-only check each, and the next step as buttons. -->
+                            <TextBlock x:Name="TxtWelcomeErrorMeaning" TextWrapping="Wrap" Margin="0,8,0,0" Style="{StaticResource Small}"/>
+                            <TextBlock x:Name="TxtWelcomeErrorCausesLabel" Text="Likely causes, most common first" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <ItemsControl x:Name="WelcomeErrorCauses" Focusable="False">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <StackPanel Margin="0,4,0,0">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="&#x2022; "/><Run Text="{Binding Text, Mode=OneWay}"/></TextBlock>
+                                    <TextBlock Text="{Binding Check}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="10,1,0,0"/>
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <WrapPanel Margin="0,12,0,0">
+                              <Button x:Name="BtnErrLog" Margin="0,0,8,0" Padding="12,0" AutomationProperties.Name="Open the run log"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8A5;"/><TextBlock Text="Open run log"/></StackPanel></Button>
+                              <Button x:Name="BtnErrRun" Margin="0,0,8,0" Padding="12,0" IsEnabled="{Binding IsEnabled, ElementName=BtnRun}" AutomationProperties.Name="Run again"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE768;"/><TextBlock Text="Run again"/></StackPanel></Button>
+                              <Button x:Name="BtnErrOptions" Padding="12,0" AutomationProperties.Name="Change the run options"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE713;"/><TextBlock Text="Change options"/></StackPanel></Button>
+                            </WrapPanel>
+                          </StackPanel>
+                        </DockPanel>
+                      </Border>
+                      <UniformGrid x:Name="WelcomeSteps" Columns="3" Margin="0,0,-16,0">
                         <Border Background="{DynamicResource B.Hover}" CornerRadius="6" Padding="16,14" Margin="0,0,16,0">
                           <StackPanel>
                             <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource B.Accent}" HorizontalAlignment="Left" Margin="0,0,0,10"><TextBlock Text="1" Foreground="{DynamicResource B.OnAccent}" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
@@ -963,47 +1000,12 @@
                         <TextBlock Style="{StaticResource Glyph}" DockPanel.Dock="Left" Text="&#xE946;" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="0,1,8,0" VerticalAlignment="Top"/>
                         <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Text="What it never does: change anything in Active Directory, on a CA or on any server; send your password to a web address; scan networks or hosts it was not pointed to by your PKI."/>
                       </DockPanel>
-                      <Border x:Name="WelcomeError" Visibility="Collapsed" Background="{DynamicResource B.BadBack}" BorderBrush="{DynamicResource B.BadLine}" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,20,0,0">
-                        <DockPanel>
-                          <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xEA39;" Foreground="{DynamicResource B.BadFore}" VerticalAlignment="Top" Margin="0,1,10,0"/>
-                          <StackPanel>
-                            <TextBlock Text="The last run ended without results" FontWeight="SemiBold" Foreground="{DynamicResource B.BadFore}"/>
-                            <TextBlock x:Name="TxtWelcomeError" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            <!-- D-08: what it means, the likely causes with a read-only check each, and the next step as buttons. -->
-                            <TextBlock x:Name="TxtWelcomeErrorMeaning" TextWrapping="Wrap" Margin="0,8,0,0" Style="{StaticResource Small}"/>
-                            <TextBlock x:Name="TxtWelcomeErrorCausesLabel" Text="Likely causes, most common first" FontWeight="SemiBold" Margin="0,10,0,2"/>
-                            <ItemsControl x:Name="WelcomeErrorCauses" Focusable="False">
-                              <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                  <StackPanel Margin="0,4,0,0">
-                                    <TextBlock TextWrapping="Wrap"><Run Text="&#x2022; "/><Run Text="{Binding Text, Mode=OneWay}"/></TextBlock>
-                                    <TextBlock Text="{Binding Check}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="10,1,0,0"/>
-                                  </StackPanel>
-                                </DataTemplate>
-                              </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <WrapPanel Margin="0,12,0,0">
-                              <Button x:Name="BtnErrLog" Margin="0,0,8,0" Padding="12,0" AutomationProperties.Name="Open the run log"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8A5;"/><TextBlock Text="Open run log"/></StackPanel></Button>
-                              <Button x:Name="BtnErrRun" Margin="0,0,8,0" Padding="12,0" IsEnabled="{Binding IsEnabled, ElementName=BtnRun}" AutomationProperties.Name="Run again"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE768;"/><TextBlock Text="Run again"/></StackPanel></Button>
-                              <Button x:Name="BtnErrOptions" Padding="12,0" AutomationProperties.Name="Change the run options"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE713;"/><TextBlock Text="Change options"/></StackPanel></Button>
-                            </WrapPanel>
-                          </StackPanel>
-                        </DockPanel>
-                      </Border>
                       <Border Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,20,0,0">
                         <DockPanel>
                           <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE946;" Foreground="{DynamicResource B.InfoFore}" VerticalAlignment="Top" Margin="0,1,10,0"/>
                           <TextBlock x:Name="TxtWelcomeContext" TextWrapping="Wrap"/>
                         </DockPanel>
                       </Border>
-                      <StackPanel Orientation="Horizontal" Margin="0,24,0,0">
-                        <Button x:Name="BtnWelcomeRun" AutomationProperties.Name="Run health check" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Padding="16,0">
-                          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Run health check"/></StackPanel>
-                        </Button>
-                        <Button x:Name="BtnWelcomeOpen" AutomationProperties.Name="Open an earlier results.json" Padding="16,0">
-                          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8E5;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Open an earlier results.json"/></StackPanel>
-                        </Button>
-                      </StackPanel>
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -1128,7 +1130,7 @@
                         </Button>
                         <StackPanel>
                           <TextBlock Text="Discovery map" Style="{StaticResource H2}"/>
-                          <TextBlock Style="{StaticResource Small}" Margin="0,2,0,0" TextWrapping="Wrap" Text="How this run found your PKI: each CA, the addresses it publishes in its certificates and properties, and what serves them. Select a node to open it."/>
+                          <TextBlock x:Name="TxtMapSub" Style="{StaticResource Small}" Margin="0,2,0,0" TextWrapping="Wrap" Text="How this run found your PKI: each CA, the addresses it publishes in its certificates and properties, and what serves them. Select a node to open it."/>
                         </StackPanel>
                       </DockPanel>
                       <Grid Margin="0,16,0,0">
@@ -1178,7 +1180,7 @@
                       </ItemsControl>
                       <TextBlock Text="By severity" Style="{StaticResource Label}" Margin="0,4,0,8"/>
                       <ItemsControl x:Name="SevTileList" ItemTemplate="{StaticResource CountTile}" IsTabStop="False" Focusable="False">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="5"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                       </ItemsControl>
                       <TextBlock x:Name="TxtNoSeverity" Visibility="Collapsed" Style="{StaticResource Small}" Margin="0,0,12,12" Text="No finding in this run carries a severity rating. Severity is only set for findings that name a risk (for example template permissions or an open NDES admin page)."/>
                     </StackPanel>

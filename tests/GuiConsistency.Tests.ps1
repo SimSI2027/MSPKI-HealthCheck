@@ -89,7 +89,7 @@ Describe 'D-20 / D-30: coverage in words, one time format' {
         $c = Get-MspkiGuiCoverage -RunInfo $ri -Findings @($f)
         $i = $c.Items[0]
         $i.MethodText | Should -Be 'Reading the CA''s properties'
-        $i.Reason | Should -Match 'was refused \(access denied, 0x80070005\)'
+        $i.Reason | Should -Match 'not allowed to read it \(0x80070005: access denied\)'
         $i.Reason | Should -Not -Match '\\'
         $i.FindingTag | Should -Be 'F1'
         $i.Pill.Text | Should -Be 'Access denied'

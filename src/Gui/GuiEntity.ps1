@@ -207,7 +207,7 @@ function Get-MspkiGuiEntityPane {
         $missing = ([string]$o.Kind -eq 'ExpectedMissing')
         [pscustomobject][ordered]@{
             KindText = $(switch ([string]$o.Kind) { 'Seen' { 'Seen here' } 'Referenced' { 'Named here' } default { 'Missing' } })
-            Source = [string]$o.Source; Location = [string]$o.Location; Detail = [string]$o.Detail; HasDetail = [bool]$o.Detail; Time = [string]$o.Timestamp; IsMissing = $missing
+            Source = [string]$o.Source; Location = [string]$o.Location; Detail = (Format-MspkiGuiTextTimes -Text ([string]$o.Detail)); HasDetail = [bool]$o.Detail; Time = [string]$o.Timestamp; IsMissing = $missing
             TimeText = $(if ($null -ne ($t = ConvertTo-MspkiGuiDateTime -Value $o.Timestamp)) { Format-MspkiGuiTime -Value $t } else { '' })
             ConfidencePill = (Get-MspkiGuiStatusPill -Value ([string]$o.Confidence) -Kind Confidence)
             Glyph = $(if ($missing) { [string][char]0xE7BA } elseif ([string]$o.Kind -eq 'Seen') { [string][char]0xE73E } else { [string][char]0xE71B })
@@ -510,7 +510,7 @@ function Get-MspkiGuiServiceSection {
     state, the instances found (state, confidence, host, evidence; each opens its object), the findings about it and what this run can see.
     #>
     [CmdletBinding()]
-    param($Index, [AllowEmptyCollection()][object[]]$Rows = @())
+    param($Index, [AllowEmptyCollection()][object[]]$Rows = @(), [bool]$AdRead = $true)
     $out = New-Object System.Collections.ArrayList
     $quiet = @('Pass', 'Information', 'Skipped', 'NotApplicable')
     foreach ($kind in @($script:MspkiGuiServiceKind.Keys)) {
@@ -557,10 +557,12 @@ function Get-MspkiGuiServiceSection {
         elseif ($answeringN -gt 0) { $st = New-MspkiGuiPill -Text 'Something answers (not confirmed)' -Tone Warn -Code 0xE946; $why = 'Something answers at the standard path, but nothing confirms that it is this service (an IP restriction or a site-wide rule gives the same answer).' }
         elseif ($inst.Count -gt 0) { $st = New-MspkiGuiPill -Text 'Named, not confirmed' -Tone Info -Code 0xE946; $why = 'Something names this service, but it did not answer this run.' }
         elseif (@($codes | Where-Object { $_ -in @('NOT_DISCOVERED', 'NOT_CONFIGURED') }).Count -gt 0) {
-            $st = New-MspkiGuiPill -Text $k.NotFound -Tone Neutral -Code 0xE711
+            # F-35: "not there" is not a failure: the dash (not applicable), never the cross.
+            $st = New-MspkiGuiPill -Text $k.NotFound -Tone Neutral -Code 0xE738
             $why = $(if ($cannot) { 'Not there where this run could look; some places could not be checked from here, so it may still exist elsewhere (see the findings).' } else { 'Looked for in this run; nothing was there.' })
         }
         elseif ($cannot) { $st = New-MspkiGuiPill -Text 'Cannot be checked from here' -Tone Admin -Code 0xE72E; $why = 'This run could not look (permission, unsupported or unreachable): not found is not the same as not present.' }
+        elseif (-not $AdRead) { $st = New-MspkiGuiPill -Text 'Not checked: Active Directory was not read' -Tone Neutral -Code 0xE738; $why = 'Active Directory could not be read, and the CAs and the services they name are found there. Connect to the domain network and run again.' }
         else { $st = New-MspkiGuiPill -Text 'Not checked in this run' -Tone Neutral -Code 0xE738; $why = 'No check in this run covered it (for example a run with the network checks turned off, or a cancelled run).' }
         $risk = @($mine | Where-Object { $quiet -notcontains [string]$_.Status -or [string]$_.Finding.StatusCode -eq 'CONFIG_RISK' })
         [void]$out.Add([pscustomobject][ordered]@{

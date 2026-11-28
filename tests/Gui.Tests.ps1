@@ -313,7 +313,7 @@ Describe 'GUI model helpers' {
         $s.Health.Level | Should -Be 'Red'
         $s.Health.Tone | Should -Be 'Bad'
         $s.Health.Title | Should -Be 'Action needed'
-        $s.Health.Text | Should -BeLike '*1 failed*6 warning*'
+        $s.Health.Text | Should -BeLike '*1 failing*6 warning*'
         $warnOnly = @($script:data.Findings | Where-Object { $_.Status -notin @('Fail', 'Critical') })
         (Get-MspkiGuiHealth -Findings $warnOnly).Level | Should -Be 'Amber'
         $clean = @($script:data.Findings | Where-Object { $_.Status -in @('Pass', 'Information') -and $_.Severity -in @('None', 'Information') })
@@ -331,14 +331,22 @@ Describe 'GUI model helpers' {
         $s.Kpis[1].Value | Should -Be 3
         $s.Kpis[3].Sub | Should -BeLike '*in Active Directory*'
         foreach ($k in $s.Kpis) { $k.Sub | Should -Not -BeNullOrEmpty; $k.Glyph | Should -Not -BeNullOrEmpty }
-        $s.SeverityTiles.Count | Should -Be 5
+        $s.Kpis[1].Sub | Should -Not -Match 'historical'
+        # F-02: when Active Directory was not read, no tile claims a count; CA certificates this computer holds are counted as such.
+        $inv = $script:data.Inventory | Select-Object *; $inv | Add-Member -NotePropertyName AdRead -NotePropertyValue $false -Force
+        $graph = [pscustomobject]@{ Entities = @([pscustomobject]@{ Id = 'cacert:1'; Type = 'CACertificate' }, [pscustomobject]@{ Id = 'cacert:2'; Type = 'CACertificate' }) }
+        $n = Get-MspkiGuiSummary -RunInfo $script:data.RunInfo -Inventory $inv -Findings $script:data.Findings -Graph $graph
+        foreach ($i in 0, 2, 3) { $n.Kpis[$i].Value | Should -Be ([string][char]0x2014); $n.Kpis[$i].Sub | Should -Be 'Not read: Active Directory could not be reached' }
+        $n.Kpis[1].Value | Should -Be 2; $n.Kpis[1].Sub | Should -BeLike 'seen on this computer*'
+        @($n.Kpis | Where-Object { $_.Sub -match 'none with problems' }).Count | Should -Be 0
+        $s.SeverityTiles.Count | Should -Be 4
         foreach ($c in $s.CAs) {
             foreach ($f in @('Name', 'Host', 'Role', 'Certificate', 'Facts')) { $c.$f | Should -Not -BeNullOrEmpty }
             foreach ($f in @('ExpiryPill', 'CrlPill', 'StatusPill')) { $c.$f.Text | Should -Not -BeNullOrEmpty }
         }
         $c1 = @($s.CAs | Where-Object { $_.Name -eq 'Example Issuing CA 01' })[0]
         $c1.Role | Should -Be 'Enterprise subordinate CA'
-        $c1.Certificate | Should -Be 'Certificate expires 2029-05-02'
+        $c1.Certificate | Should -Be 'Certificate expires 2 May 2029'
         $c1.ExpiryPill.Text | Should -Be '912 days left'
         $c1.ExpiryPill.Tone | Should -Be 'Good'
         $c1.CrlPill.Text | Should -BeLike 'CRL*'
@@ -631,7 +639,7 @@ Describe 'GUI window (single-threaded runspace)' {
         $r.GridCount | Should -Be 30
         $r.Kpis | Should -Be 4
         $r.Tiles | Should -Be 9
-        $r.SevTiles | Should -Be 5
+        $r.SevTiles | Should -Be 4
         $r.Cas | Should -Be 2
         $r.Top | Should -BeGreaterThan 0
         $r.Coverage | Should -Be 1

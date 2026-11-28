@@ -98,7 +98,20 @@ function Get-MspkiGuiReadableName {
     return [regex]::Replace($Name, '(?i)\bCN=((?:[^,\\]|\\.)+?)(?=\s*,|\s*$|\s+(?:at|in|on|from|has|is|was|for|and|with)\b)(?:\s*,\s*(?:(?:CN|OU|O|L|ST|S|C)=(?:[^,=\\]|\\.)+?(?=\s*,|\s*$)|DC=[^,\s]+))*', '$1')
 }
 
-$script:MspkiGuiCategoryWord = @{ ADContainer = 'AD container'; ADContainerObjects = 'AD objects'; EnrollmentServices = 'Enrollment services'; LocalEvidence = 'This computer'; StaleReference = 'Stale reference' }
+# F-15: one display name per finding category, for every visible string (titles, actions, the executive summary, the map, the demo site).
+$script:MspkiGuiCategoryWord = @{ ADContainer = 'AD container'; ADContainerObjects = 'AD objects'; EnrollmentServices = 'Enrollment services'; LocalEvidence = 'This computer'; StaleReference = 'Stale reference'
+    StaleRef = 'Stale reference'; ADDependency = 'Directory access'; IntuneConnector = 'Intune connector'; WebEnrollment = 'Web enrollment'; Hierarchy = 'CA chain'; Identity = 'Host identity'; Template = 'Template' }
+
+function Get-MspkiGuiCategoryName {
+    <#
+    .SYNOPSIS
+    A finding category in words ("ADDependency" -> "Directory access"); short categories that are already words (CA, CRL, CDP) stay. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Category)
+    if ($script:MspkiGuiCategoryWord.ContainsKey($Category)) { return [string]$script:MspkiGuiCategoryWord[$Category] }
+    return $Category
+}
 
 function Get-MspkiGuiShortTarget {
     <#
@@ -405,7 +418,8 @@ function ConvertTo-MspkiGuiRow {
         SeverityRank   = (Get-MspkiGuiRank -Kind Severity -Value ([string]$f.Severity))
         Category       = [string]$f.Category
         Target         = [string]$f.Target
-        TargetText     = $(if ($qual -like '(*') { '{0} {1}' -f $readable, $qual } elseif ($qual) { '{0} {1} {2}' -f $readable, [char]0x00B7, $qual } else { $readable })
+        # F-16: the part that tells copies apart comes first, so a narrow Target column still shows it ("at pki (HTTP) · Meridian Issuing CA").
+        TargetText     = $(if ($qual -like '(*') { '{0} {1}' -f $readable, $qual } elseif ($qual) { '{0} {1} {2}' -f $qual, [char]0x00B7, $readable } else { $readable })
         TargetTip      = $(if ($f.Endpoint) { '{0}{1}{2}' -f [string]$f.Target, "`r`n", [string]$f.Endpoint } else { [string]$f.Target })
         Title          = (Get-MspkiGuiFindingTitle -Finding $f)
         Endpoint       = [string]$f.Endpoint
@@ -563,6 +577,41 @@ function Test-MspkiGuiTimeout {
     $n = 0
     if ([int]::TryParse($Text.Trim(), [ref]$n) -and $n -ge 1 -and $n -le 120) { return $n }
     return $null
+}
+
+function Test-MspkiGuiExpectedGap {
+    <#
+    .SYNOPSIS
+    True for a check a standard user is expected not to run (F-03): the CA database view refused (PERMISSION_DENIED from
+    CA:CertificateAuthority.View), or a check the tool does not support here (UNSUPPORTED). Such a gap stays visible in Discovery coverage
+    and keeps the score partial, but it is a note, not "needs review".
+    #>
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding -or [string]$Finding.Status -ne 'Skipped') { return $false }
+    $code = [string]$Finding.StatusCode
+    if ($code -eq 'UNSUPPORTED') { return $true }
+    if ($code -eq 'PERMISSION_DENIED') {
+        $src = @($Finding.Sources | ForEach-Object { [string]$_ })
+        return ($src -contains 'CA:CertificateAuthority.View' -and $src -notcontains 'CA:GetCAProperty')
+    }
+    return $false
+}
+
+function Test-MspkiGuiAdRead {
+    <#
+    .SYNOPSIS
+    Whether a domain controller answered the run (Inventory.AdRead; in older results Inventory.AdContext.Ready). Results without either
+    field count as read. Pure.
+    #>
+    [CmdletBinding()]
+    param($Data)
+    if ($null -eq $Data -or $null -eq $Data.Inventory) { return $true }
+    if ($null -ne $Data.Inventory.PSObject.Properties['AdRead'] -and $null -ne $Data.Inventory.AdRead) { return [bool]$Data.Inventory.AdRead }
+    if ($null -eq $Data.Inventory.PSObject.Properties['AdContext'] -or $null -eq $Data.Inventory.AdContext) { return $true }
+    $p = $Data.Inventory.AdContext.PSObject.Properties['Ready']
+    if ($null -eq $p) { return $true }
+    return [bool]$p.Value
 }
 
 function Format-MspkiGuiCount {

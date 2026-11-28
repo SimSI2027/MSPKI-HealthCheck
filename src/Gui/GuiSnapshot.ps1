@@ -402,7 +402,7 @@ function Invoke-MspkiGuiSnapshot {
         # A run that ended without results.
         Clear-MspkiGuiResult
         Show-MspkiGuiRunError -Problem 'The domain controller could not be reached (LDAP bind timed out after 5 s).'
-        $ui.WelcomeError.Visibility = 'Visible'
+        $ui.WelcomeError.Visibility = 'Visible'; $ui.WelcomeSteps.Visibility = 'Collapsed'
         Set-MspkiGuiState -Text 'The run ended without results. See the Run log page.' -State Bad
         & $shot '04-error'
         Clear-MspkiGuiResult

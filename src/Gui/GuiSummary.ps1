@@ -47,7 +47,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [AllowEmptyCollection()][object[]]$Trend = @(),
         [AllowEmptyCollection()][string[]]$Limits = @(),
         [string]$ToolVersion = '',
-        [string]$Generated = ''
+        [string]$Generated = '',
+        [string]$Headline = ''
     )
     $e = { param($t) ConvertTo-MspkiGuiHtmlText $t }
     $sb = New-Object System.Text.StringBuilder
@@ -55,7 +56,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.Append('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">')
     [void]$sb.AppendFormat('<title>{0}</title><style>', (& $e $title))
     [void]$sb.Append('@page{size:A4;margin:16mm}body{font-family:"Segoe UI",system-ui,sans-serif;color:#242424;margin:0 auto;max-width:760px;padding:24px;font-size:13px;line-height:1.45}')
-    [void]$sb.Append('h1{font-size:22px;margin:0 0 4px}h2{font-size:14px;margin:22px 0 8px;color:#424242;text-transform:none}.sub{color:#616161}')
+    [void]$sb.Append('h1{font-size:22px;margin:0 0 4px}.headline{font-size:16px;font-weight:600;margin:14px 0 0}h2{font-size:14px;margin:22px 0 8px;color:#424242;text-transform:none}.sub{color:#616161}')
     [void]$sb.Append('.asof{display:inline-block;margin-top:10px;padding:4px 10px;border:1px solid #B4D6FA;background:#EBF3FC;color:#0F548C;border-radius:4px;font-weight:600}')
     [void]$sb.Append('.earlier{margin-top:10px;padding:10px 12px;border:1px solid #F2CF7A;background:#FFF8E6;color:#7A4F00;border-radius:6px;font-weight:600}')
     [void]$sb.Append('.hero{display:flex;gap:24px;align-items:center;margin-top:18px;padding:16px;border:1px solid #E0E0E0;border-radius:8px}.score{font-size:44px;font-weight:600;line-height:1}.of{color:#616161;white-space:nowrap}.hero>div:first-child{min-width:96px;text-align:center}')
@@ -68,6 +69,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.AppendFormat('<h1>{0}</h1><div class="sub">Microsoft Active Directory Certificate Services, as one read-only health check saw it.</div>', (& $e $title))
     if ($AsOf) { [void]$sb.AppendFormat('<div class="asof">As of {0}</div>', (& $e $AsOf)) }
     if ($IsEarlierRun) { [void]$sb.Append('<div class="earlier">This summary is of an earlier run opened from disk. Nothing was scanned for it: it shows what that run saw on the date above.</div>') }
+    # F-01: the same one-sentence answer as the window's headline, first.
+    if ($Headline) { [void]$sb.AppendFormat('<p class="headline">{0}</p>', (& $e ($Headline -replace '^As of [^:]+:\s*', ''))) }
     # Score
     [void]$sb.Append('<div class="hero">')
     if ($Score.HasScore) {
@@ -75,7 +78,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [void]$sb.AppendFormat('<span class="band {0}">{1}</span>', (& $e ([string]$Score.Tone)), (& $e ([string]$Score.Band)))
         if ($Score.HeldText) { [void]$sb.AppendFormat('<p>{0}. {1}</p>', (& $e ([string]$Score.HeldText)), (& $e ([string]$Score.HeldTip))) }
         if ($Score.Partial -and $Score.PartialText) { [void]$sb.AppendFormat('<p><b>Partial score.</b> {0}</p>', (& $e (([string]$Score.PartialText) -replace '^Partial:\s*', ''))) }
-        if ($null -ne $Health -and $Health.Title) { [void]$sb.AppendFormat('<p class="muted">{0}</p>', (& $e ([string]$Health.Title))) }
+        if ($null -ne $Health -and $Health.Text) { [void]$sb.AppendFormat('<p class="muted">{0}</p>', (& $e ([string]$Health.Text))) }
         [void]$sb.Append('</div>')
     }
     else { [void]$sb.AppendFormat('<div><b>Not scored.</b> {0}</div>', (& $e ([string]$Score.Reason))) }
@@ -87,7 +90,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
             $cls = $(switch ([string]$a.Tone) { 'Good' { 'fGood' } 'Bad' { 'fBad' } default { 'fWarn' } })
             [void]$sb.AppendFormat('<tr><td>{0}</td><td><div class="bar"><div class="fill {1}" style="width:{2}%"></div></div></td><td class="num">{3}</td><td class="muted">{4}</td></tr>', (& $e ([string]$a.Name)), $cls, [int]$a.Score, [int]$a.Score, (& $e ([string]$a.Detail)))
         }
-        else { [void]$sb.AppendFormat('<tr><td>{0}</td><td></td><td class="num muted">not scored</td><td class="muted">No finding in this run belongs to this area.</td></tr>', (& $e ([string]$a.Name))) }
+        else { [void]$sb.AppendFormat('<tr><td>{0}</td><td></td><td class="num muted">not scored</td><td class="muted">{1}.</td></tr>', (& $e ([string]$a.Name)), (& $e ([string]$a.Detail))) }
     }
     [void]$sb.Append('</table>')
     # Top three actions
@@ -113,7 +116,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     # Not checked
     $gaps = New-Object System.Collections.ArrayList
     if ($null -ne $Coverage) { foreach ($c in @($Coverage.Attention)) { $t = [string]$c.Reason; if ($t -notlike ([string]$c.MethodText + '*')) { $t = '{0}: {1}' -f $c.MethodText, $t }; [void]$gaps.Add($t) } }
-    foreach ($l in @($Limits)) { if ($l) { [void]$gaps.Add([string]$l) } }
+    # F-19: the technical limits stay in the HTML report; a manager gets one sentence.
+    if (@($Limits | Where-Object { $_ }).Count -gt 0) { [void]$gaps.Add('Some checks have technical limits; the full HTML report lists them.') }
     [void]$sb.Append('<h2>What this run did not check</h2>')
     if ($gaps.Count -eq 0) { [void]$sb.Append('<p>Every discovery method succeeded.</p>') }
     else { [void]$sb.Append('<ul>'); foreach ($x in $gaps) { [void]$sb.AppendFormat('<li>{0}</li>', (& $e $x)) }; [void]$sb.Append('</ul>') }
@@ -139,7 +143,7 @@ function Invoke-MspkiGuiExecutiveSummary {
     if (-not $asOf -and $null -ne $g.Data.RunInfo) { $d = ConvertTo-MspkiGuiDateTime -Value $g.Data.RunInfo.StartedUtc; if ($null -ne $d) { $asOf = Format-MspkiGuiTime -Value $d } }
     $forest = ''; if ($null -ne $g.Summary -and $null -ne $g.Summary.PSObject.Properties['Forest']) { $forest = [string]$g.Summary.Forest }
     $html = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $g.Score -Actions $g.Actions -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Coverage $cov `
-        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow))
+        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow)) -Headline ([string]$g.Ui.BannerTitle.Text)
     $folder = [string]$g.Data.OutputFolder
     if (-not $folder -or -not (Test-MspkiGuiPathInside -Path (Join-Path $folder 'x') -Root ([string]$g.OutputRoot))) { $folder = [string]$g.OutputRoot }
     $path = Join-Path $folder 'executive-summary.html'

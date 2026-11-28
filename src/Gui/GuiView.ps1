@@ -147,12 +147,12 @@ function Get-MspkiGuiRunErrorView {
     the knowledge base (the same topics as the findings), plus a timeout hint when the text says something timed out.
     #>
     [CmdletBinding()]
-    param([AllowEmptyString()][string]$Problem = '', [int]$TimeoutSeconds = 0)
+    param([AllowEmptyString()][string]$Problem = '', [int]$TimeoutSeconds = 0, [string]$Domain = '', [string]$DomainController = '')
     $code = 'INTERNAL_ERROR'
     if ($Problem -match '(?i)access is denied|permission|0x80070005|unauthori[sz]ed') { $code = 'PERMISSION_DENIED' }
     elseif ($Problem -match '(?i)domain controller|ldap|directory|rootdse|bind|not joined|forest') { $code = 'DIRECTORY_UNAVAILABLE' }
     elseif ($Problem -match '(?i)timed? ?out') { $code = 'TIMEOUT' }
-    $f = [pscustomobject]@{ Id = 'run'; Status = 'Error'; StatusCode = $code; Category = 'Run'; Target = 'Run'; Message = $Problem; Evidence = @(); Sources = @(); Severity = 'None'; Confidence = 'Inferred' }
+    $f = [pscustomobject]@{ Id = 'run'; Status = 'Error'; StatusCode = $code; Category = 'Run'; Target = 'Run'; Message = $Problem; Evidence = @(); Sources = @(); Severity = 'None'; Confidence = 'Inferred'; Domain = $Domain }
     $d = $null
     try { $d = Get-MspkiFindingDiagnosis -Finding $f -Recompute } catch { $d = $null }
     $causes = New-Object System.Collections.ArrayList
@@ -160,7 +160,7 @@ function Get-MspkiGuiRunErrorView {
     if ($null -ne $d) {
         $meaning = '{0}. {1}' -f ([string]$d.Title).TrimEnd('.'), [string]$d.Summary
         foreach ($c in @($d.Causes | Select-Object -First 3)) {
-            [void]$causes.Add([pscustomobject]@{ Text = [string]$c.Cause; Check = ('Check (read-only): {0}' -f (@($c.Confirm) | Select-Object -First 1)) })
+            [void]$causes.Add([pscustomobject]@{ Text = [string]$c.Cause; Check = ('Check (read-only): {0}' -f (Expand-MspkiGuiCheckText -Text ([string](@($c.Confirm) | Select-Object -First 1)) -Finding $f -DomainController $DomainController)) })
         }
     }
     if ($Problem -match '(?i)timed? ?out') {
@@ -498,7 +498,7 @@ function Get-MspkiGuiCaCard {
         $days = [int][math]::Floor([double]$cert.Info.DaysLeft)
         $end = ConvertTo-MspkiGuiDateTime -Value $cert.Info.NotAfter
         $endText = $dash
-        if ($null -ne $end) { $endText = $end.ToString('yyyy-MM-dd') }
+        if ($null -ne $end) { $endText = $end.ToUniversalTime().ToString('d MMM yyyy', [System.Globalization.CultureInfo]::InvariantCulture) }
         $isRoot = ([string]$cert.Role) -like '*Root*'
         $warn = 180; $crit = 90
         if ($isRoot) { $warn = 730; $crit = 365 }
@@ -592,49 +592,96 @@ function Get-MspkiGuiCoverage {
     param([AllowNull()]$RunInfo = $null, [AllowEmptyCollection()][object[]]$Findings = @())
     $methods = @()
     if ($null -ne $RunInfo -and $null -ne $RunInfo.Methods) { $methods = @($RunInfo.Methods | Where-Object { $null -ne $_ }) }
-    $items = @(foreach ($m in $methods) {
+    # F-09: one formatter for every coverage reason: the method in words, the cause in words, the code once in brackets; no exception
+    # class names. Rows of the same method with the same outcome are merged with a count, and every problem row opens a finding.
+    $codeWords = @{ '0x8007054B' = 'the domain could not be contacted'; '0x8007203A' = 'the directory server did not answer'; '0x800706BA' = 'the RPC server is unavailable'
+        '0x80070005' = 'access denied'; '0x800706D9' = 'no endpoint is listening'; '0x80072EE2' = 'timed out'; '0x80070035' = 'the network path was not found'; '0x8007200A' = 'the attribute is not there' }
+    $live = @($Findings | Where-Object { $null -ne $_ -and (Get-MspkiGuiFindingStatusKey -Finding $_) -ne 'Pass' })
+    $raw = @(foreach ($m in $methods) {
         $o = [string]$m.Outcome
         $st = $script:MspkiGuiOutcomeStyle[$o]
         if ($null -eq $st) { $st = @($o, 'Neutral', 0xE897, $o, 1) }
         $detail = [string]$m.Detail
-        $what = Get-MspkiGuiMethodText -Method ([string]$m.Method)
-        $subject = ''; $code = ''
-        $dm = [regex]::Match($detail, '^(?<s>.+?):\s*(?<c>0x[0-9A-Fa-f]{8})\s*$')
-        if ($dm.Success) { $subject = $dm.Groups['s'].Value; $code = $dm.Groups['c'].Value }
-        # D-20: the reason in words; the raw code stays at the end for people who search for it.
-        $reason = $detail
-        if ($code) {
-            $name = ($subject -replace '^.*\\', '')
-            switch ($o) {
-                'PermissionDenied' { $reason = ('{0} for {1} was refused (access denied, {2}). The account running the check is not allowed to read it.' -f $what, $name, $code) }
-                'Timeout' { $reason = ('{0} for {1} timed out ({2}).' -f $what, $name, $code) }
-                default { $reason = ('{0} for {1} did not work ({2}).' -f $what, $name, $code) }
+        $method = [string]$m.Method
+        $what = Get-MspkiGuiMethodText -Method $method
+        $code = ''
+        $cm = [regex]::Match($detail, '0x[0-9A-Fa-f]{8}')
+        if ($cm.Success) { $code = '0x' + $cm.Value.Substring(2).ToUpperInvariant() }
+        $subject = ''
+        $sm = [regex]::Match($detail, '^(?<s>[^\s:]+\\[^:>]+?)\s*(?:->|:\s*0x)')
+        if ($sm.Success) { $subject = $sm.Groups['s'].Value.Trim() }
+        $name = ($subject -replace '^.*\\', '')
+        # The cause in words: a known code, else the message without class names, codes, the subject or timings.
+        $cause = ''
+        if ($code -and $codeWords.ContainsKey($code)) { $cause = $codeWords[$code] }
+        else {
+            $t = $detail
+            $pm = [regex]::Match($t, '\(([^()]+)\)')
+            if ($pm.Success) { $t = $pm.Groups[1].Value }
+            $t = $t -replace '^[^\s]+\\[^:>]+?\s*(->|:)\s*', '' -replace '(?:[A-Za-z_]\w*\.)+\w*Exception:?\s*', '' -replace '\b0x[0-9A-Fa-f]{8}\b:?\s*', '' -replace '\bFailed\b\s*(in \d+ ms)?\s*', ''
+            $t = $t.Trim().TrimEnd('.').Trim()
+            if ($t) { $cause = $t.Substring(0, 1).ToLowerInvariant() + $t.Substring(1) }
+        }
+        $codeText = $(if ($code -and $cause) { '{0}: {1}' -f $code, $cause } elseif ($code) { $code } else { $cause })
+        # The finding that explains it: the same source (and subject), else one of the same discovery source, else of the same subsystem.
+        $fid = ''
+        if ($o -ne 'Success') {
+            $pick = {
+                param([scriptblock]$Test)
+                foreach ($f in $live) {
+                    $fs = @($f.Sources | ForEach-Object { [string]$_ })
+                    if (& $Test $f $fs) { return [string]$f.Id }
+                }
+                return ''
+            }
+            $fid = & $pick { param($f, $fs) ($fs -contains $method) -and (-not $subject -or ([string]$f.Endpoint) -eq $subject -or ([string]$f.Target) -eq $name) }
+            if (-not $fid) { $fid = & $pick { param($f, $fs) @($fs | Where-Object { $_ -and ($method -eq $_ -or $method.StartsWith($_ + ':')) }).Count -gt 0 } }
+            if (-not $fid) {
+                $top = ($method -split ':')[0]
+                $cats = $(switch ($top) { 'AD' { @('ADDependency', 'ADContainer') } 'CA' { @('CA') } default { @() } })
+                if ($cats.Count -gt 0) { $fid = & $pick { param($f, $fs) ($cats -contains [string]$f.Category) -and (@($fs | Where-Object { ([string]$_).StartsWith($top + ':') }).Count -gt 0) } }
+            }
+        }
+        [pscustomobject]@{ Method = $method; What = $what; Outcome = $o; St = $st; Name = $name; Code = $code; CodeText = $codeText; Detail = $detail; Fid = $fid; ElapsedMs = [string]$m.ElapsedMs }
+    })
+    $groups = [ordered]@{}
+    foreach ($r in $raw) {
+        $k = '{0}|{1}|{2}' -f $r.What, $r.Outcome, $r.Name
+        if (-not $groups.Contains($k)) { $groups[$k] = New-Object System.Collections.ArrayList }
+        [void]$groups[$k].Add($r)
+    }
+    $items = @(foreach ($k in $groups.Keys) {
+        $rs = @($groups[$k]); $r = $rs[0]; $o = $r.Outcome; $st = $r.St
+        $codes = @($rs | ForEach-Object { $_.CodeText } | Where-Object { $_ } | Select-Object -Unique)
+        $why = $(if ($codes.Count -gt 0) { ' ({0})' -f ($codes -join '; ') } else { '' })
+        $on = $(if ($r.Name) { ' for {0}' -f $r.Name } else { '' })
+        $reason = switch ($o) {
+            'Success' { $(if ($r.Detail) { $r.Detail } else { 'Read.' }) }
+            'PermissionDenied' { 'Refused{0}: the account running the check is not allowed to read it{1}.' -f $on, $why }
+            'Timeout' { 'No answer in time{0}{1}.' -f $on, $why }
+            'Skipped' { $d = ([string]$r.Detail).Trim().TrimEnd('.'); $(if ($d) { 'Not tried: {0}.' -f ($d.Substring(0, 1).ToLowerInvariant() + $d.Substring(1)) -replace 'answered for RootDSE', 'answered' } else { 'Not tried in this run.' }) }
+            default {
+                if ($r.Method -like 'AD:*') { 'Could not reach a domain controller{0}.' -f $why }
+                elseif ($r.Method -like 'CA:*') { 'Could not read the CA{0}{1}.' -f $(if ($r.Name) { ' ' + $r.Name } else { '' }), $why }
+                elseif ($why) { 'Did not work{0}{1}.' -f $on, $why }
+                else { 'Did not work{0}.' -f $on }
             }
         }
         if (-not $reason) { $reason = 'No further detail was recorded.' }
-        # The finding that explains it (its walkthrough says why and what to do).
-        $fid = ''
-        if ($o -ne 'Success') {
-            $src = [string]$m.Method
-            foreach ($f in @($Findings | Where-Object { $null -ne $_ })) {
-                if ((Get-MspkiGuiFindingStatusKey -Finding $f) -eq 'Pass') { continue }
-                $fs = @($f.Sources | ForEach-Object { [string]$_ })
-                if ($fs -notcontains $src) { continue }
-                if ($subject -and ([string]$f.Endpoint) -ne $subject -and ([string]$f.Target) -ne ($subject -replace '^.*\\', '')) { continue }
-                $fid = [string]$f.Id; break
-            }
-        }
+        $fid = @($rs | ForEach-Object { $_.Fid } | Where-Object { $_ })[0]
+        $methodText = $(if ($rs.Count -gt 1) { '{0} ({1} attempts)' -f $r.What, $rs.Count } else { $r.What })
         [pscustomobject][ordered]@{
-            Method = [string]$m.Method
-            MethodText = $what
-            FindingTag = $fid
+            Method = [string]$r.Method
+            MethodText = $methodText
+            FindingTag = [string]$fid
             HasFinding = [bool]$fid
             Outcome = $o
             Bucket = [string]$st[0]
             Pill = (New-MspkiGuiPill -Text ([string]$st[3]) -Tone $st[1] -Code $st[2])
             Reason = $reason
             Order = [int]$st[4]
-            ElapsedMs = [string]$m.ElapsedMs
+            ElapsedMs = [string]$r.ElapsedMs
+            Attempts = $rs.Count
         }
     })
     $sorted = @($items | Sort-Object Order, Method)
@@ -666,7 +713,8 @@ function Get-MspkiGuiHealth {
     param(
         [AllowEmptyCollection()][object[]]$Findings = @(),
         [AllowNull()]$RunInfo = $null,
-        [int]$CoverageProblems = 0
+        [int]$CoverageProblems = 0,
+        [int]$ExpectedGaps = 0
     )
     $all = @($Findings | Where-Object { $null -ne $_ })
     $n = { param($s) @($all | Where-Object { $_.Status -eq $s }).Count }
@@ -676,7 +724,7 @@ function Get-MspkiGuiHealth {
     $partial = ($null -ne $RunInfo -and $null -ne $RunInfo.Completed -and -not [bool]$RunInfo.Completed)
     $bits = New-Object 'System.Collections.Generic.List[string]'
     if ($crit -gt 0) { $bits.Add(('{0} critical' -f $crit)) }
-    if ($fail -gt 0) { $bits.Add(('{0} failed' -f $fail)) }
+    if ($fail -gt 0) { $bits.Add(('{0} failing' -f $fail)) }
     if ($err -gt 0) { $bits.Add($(if ($err -eq 1) { '1 check failed' } else { '{0} checks failed' -f $err })) }
     if ($warn -gt 0) { $bits.Add((Format-MspkiGuiCount -Count $warn -Singular 'warning')) }
     $extra = ''
@@ -701,6 +749,8 @@ function Get-MspkiGuiHealth {
     $msg = 'No problems found.'
     if ($all.Count -eq 0) { $msg = 'No findings were recorded.' }
     elseif ($pass -gt 0) { $msg = 'No problems found. {0} passed.' -f (Format-MspkiGuiCount -Count $pass -Singular 'check') }
+    # F-03: checks a standard user is expected not to run keep a healthy run green (the headline names them; not said twice here).
+    $null = $ExpectedGaps
     return [pscustomobject][ordered]@{ Tone = 'Good'; Glyph = [string][char]0xE73E; Title = 'Healthy'; Text = $msg; Level = 'Green' }
 }
 
@@ -715,7 +765,8 @@ function Get-MspkiGuiSummary {
         [AllowNull()]$RunInfo = $null,
         [AllowNull()]$Inventory = $null,
         [AllowEmptyCollection()][object[]]$Findings = @(),
-        [AllowNull()]$ExitCode = $null
+        [AllowNull()]$ExitCode = $null,
+        [AllowNull()]$Graph = $null
     )
     $all = @($Findings | Where-Object { $null -ne $_ })
     $dash = [string][char]0x2014
@@ -743,7 +794,8 @@ function Get-MspkiGuiSummary {
             AccessibleName = ('{0}: {1}' -f $p.Text, @($all | Where-Object { (Get-MspkiGuiFindingStatusKey -Finding $_) -eq $s }).Count)
         }
     })
-    $sevTiles = @(foreach ($s in @('High', 'Medium', 'Low', 'ReviewRequired', 'Information')) {
+    # F-40: the Information severity tile repeated the Information status tile beside it; severities that need a look only.
+    $sevTiles = @(foreach ($s in @('High', 'Medium', 'Low', 'ReviewRequired')) {
         $p = Get-MspkiGuiStatusPill -Value $s -Kind Severity
         [pscustomobject][ordered]@{
             Status = $s; Count = @($all | Where-Object { $_.Severity -eq $s }).Count
@@ -765,7 +817,7 @@ function Get-MspkiGuiSummary {
     $curCerts = @($certs | Where-Object { $_.Lifecycle -eq 'Current' })
     $histCerts = @($certs | Where-Object { $_.Lifecycle -eq 'Historical' })
     $days = @($curCerts | Where-Object { $null -ne $_.Info -and '' -ne [string]$_.Info.DaysLeft } | ForEach-Object { [double]$_.Info.DaysLeft })
-    $certSub = '{0} current, {1} historical' -f $curCerts.Count, $histCerts.Count
+    $certSub = '{0} current, {1} replaced' -f $curCerts.Count, $histCerts.Count
     if ($days.Count -gt 0) {
         $min = [int][math]::Floor(($days | Measure-Object -Minimum).Minimum)
         if ($min -lt 0) { $certSub += ', one current certificate has expired' } else { $certSub += ', next expiry in {0} days' -f $min }
@@ -792,9 +844,22 @@ function Get-MspkiGuiSummary {
         [pscustomobject][ordered]@{ Label = 'Published addresses'; Value = $leadCount; Sub = ('AIA, CDP, OCSP and enrollment addresses; {0}' -f $epSub); Glyph = [string][char]0xE71B; Tag = 'type:Endpoint' }
         [pscustomobject][ordered]@{ Label = 'Certificate templates'; Value = $published.Count; Sub = $tplSub; Glyph = [string][char]0xE8A5; Tag = 'type:Template' }
     )
+    # F-02: when no domain controller answered, a count of 0 would claim the PKI is empty. Unknown is a dash with the reason; CA
+    # certificates this computer holds (local evidence, in the results graph) are counted as what they are.
+    if (-not (Test-MspkiGuiAdRead -Data ([pscustomobject]@{ Inventory = $Inventory }))) {
+        $notRead = 'Not read: Active Directory could not be reached'
+        $localCa = 0
+        if ($null -ne $Graph -and $null -ne $Graph.Entities) { $localCa = @($Graph.Entities | Where-Object { $null -ne $_ -and [string]$_.Type -eq 'CACertificate' }).Count }
+        foreach ($k in $kpis) { $k.Value = $dash; $k.Sub = $notRead }
+        if ($localCa -gt 0) { $kpis[1].Value = $localCa; $kpis[1].Sub = 'seen on this computer; Active Directory was not read' }
+    }
+    foreach ($k in $kpis) { $k | Add-Member -NotePropertyName AccessibleName -NotePropertyValue ('{0}: {1}, {2}' -f $k.Label, $k.Value, $k.Sub) -Force }
 
     $coverage = Get-MspkiGuiCoverage -RunInfo $RunInfo -Findings $all
-    $health = Get-MspkiGuiHealth -Findings $all -RunInfo $RunInfo -CoverageProblems $coverage.Problems
+    # F-03: the CA database view refused to a standard user is an expected gap; it stays in coverage, not in the health level.
+    $expCov = @($coverage.Items | Where-Object { $_.Outcome -eq 'PermissionDenied' -and ([string]$_.Method).StartsWith('CA:CertificateAuthority.View') }).Count
+    $expFind = @($all | Where-Object { Test-MspkiGuiExpectedGap -Finding $_ }).Count
+    $health = Get-MspkiGuiHealth -Findings $all -RunInfo $RunInfo -CoverageProblems ([math]::Max(0, $coverage.Problems - $expCov)) -ExpectedGaps $expFind
 
     $top = @($all | Where-Object { (Get-MspkiGuiRank -Kind Status -Value ([string]$_.Status)) -ge 4 } |
         Sort-Object @{ Expression = { -1 * (Get-MspkiGuiRank -Kind Status -Value ([string]$_.Status)) } }, @{ Expression = { -1 * (Get-MspkiGuiRank -Kind Severity -Value ([string]$_.Severity)) } }, Id |

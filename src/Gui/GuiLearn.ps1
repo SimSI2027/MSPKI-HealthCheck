@@ -132,12 +132,14 @@ function Test-MspkiGuiCelebrate {
     <#
     .SYNOPSIS
     True once per healthy run: a finished live run (not an earlier run opened from disk) with a score of 90 or more, the Green level and no
-    partial score, not celebrated before (RunKey = the run's results path or start time).
+    partial score (F-03: a score that is partial only through gaps a standard user is expected to have, OnlyExpectedGaps, still counts),
+    not celebrated before (RunKey = the run's results path or start time).
     #>
     [CmdletBinding()]
     param($Score, $Health, [string]$RunKey, $Settings, [bool]$IsEarlierRun = $false)
     if ($IsEarlierRun -or -not $RunKey -or $null -eq $Score -or -not $Score.HasScore) { return $false }
-    if ([int]$Score.Overall -lt 90 -or [bool]$Score.Partial) { return $false }
+    $onlyExpected = ($null -ne $Score.PSObject.Properties['OnlyExpectedGaps'] -and [bool]$Score.OnlyExpectedGaps)
+    if ([int]$Score.Overall -lt 90 -or ([bool]$Score.Partial -and -not $onlyExpected)) { return $false }
     if ($null -eq $Health -or [string]$Health.Level -ne 'Green') { return $false }
     if ($null -ne $Settings -and @($Settings.Celebrated) -contains $RunKey) { return $false }
     return $true

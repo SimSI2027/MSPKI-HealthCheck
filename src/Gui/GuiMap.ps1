@@ -48,6 +48,14 @@ function Get-MspkiGuiEndpointLabel {
     $path = ($u -replace '^[a-zA-Z]+://[^/]*', '').TrimEnd('/')
     $leaf = ($path -split '/')[-1]
     if (-not $leaf) { $leaf = ($u -replace '^[a-zA-Z]+://', '') -replace '/.*$', '' }
+    # F-12: every CEP/CES address ends in service.svc; its folder names the service and the way it authenticates.
+    if ($leaf -ieq 'service.svc') {
+        $m = [regex]::Match($path, '(?i)_(CEP|CES)_(Kerberos|UsernamePassword|Certificate)/service\.svc$')
+        if ($m.Success) {
+            $auth = switch ($m.Groups[2].Value.ToLowerInvariant()) { 'kerberos' { 'Kerberos' } 'usernamepassword' { 'user name' } default { 'certificate' } }
+            return ('{0} {1} {2}' -f $m.Groups[1].Value.ToUpperInvariant(), [char]0x00B7, $auth)
+        }
+    }
     return $leaf
 }
 
@@ -270,7 +278,7 @@ function Get-MspkiGuiMapModel {
             if (-not $nodes.Contains($h)) {
                 $e = $ent[$h]
                 $isForest = ([string]$e.Type -eq 'Forest')
-                $sub = $(if ($isForest) { 'Active Directory' } elseif ($svcOnHost.ContainsKey($h) -and $svcOnHost[$h]) { $svcOnHost[$h] + ' host' } else { 'Web host' })
+                $sub = $(if ($isForest) { 'Active Directory' } elseif ($svcOnHost.ContainsKey($h) -and $svcOnHost[$h]) { (Get-MspkiGuiCategoryName -Category ([string]$svcOnHost[$h])) + ' host' } else { 'Web host' })
                 $n = & $newNode $h $h $(if ($isForest) { 'Directory' } else { 'Host' }) $(if ($isForest) { [string]$e.Name } else { Get-MspkiGuiShortHost -Name ([string]$e.Name) }) $sub $(if ($isForest) { [string][char]0xE8D4 } else { [string][char]0xE968 }) $hostLayer
                 [void]$n.Members.Add($h)
             }
@@ -893,7 +901,7 @@ function Get-MspkiGuiMapWhereText {
     foreach ($o in $obs) {
         if ($rows.Count -ge 4) { break }
         $k = switch ([string]$o.Kind) { 'Seen' { 'Seen in' } 'Referenced' { 'Named in' } default { 'Missing from' } }
-        $loc = [string]$o.Location
+        $loc = Format-MspkiGuiTextTimes -Text ([string]$o.Location)
         if ($loc.Length -gt 70) { $loc = $loc.Substring(0, 67) + '...' }
         $rows.Add(('{0} {1}: {2}' -f $k, [string]$o.Source, $loc))
     }

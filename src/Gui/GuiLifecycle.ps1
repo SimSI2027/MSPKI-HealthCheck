@@ -131,7 +131,7 @@ function Get-MspkiGuiLifecycleModel {
         $groups[$key]
     }
     # One pass over the entities (hot loops use foreach and array sorts, no pipelines: a 300-object estate stays well under 50 ms).
-    $byType = @{ CA = (New-Object System.Collections.ArrayList); CACertificate = (New-Object System.Collections.ArrayList); CRL = (New-Object System.Collections.ArrayList) }
+    $byType = @{ CA = (New-Object System.Collections.ArrayList); CACertificate = (New-Object System.Collections.ArrayList); CRL = (New-Object System.Collections.ArrayList); LocalCertificate = (New-Object System.Collections.ArrayList) }
     foreach ($e in $ent.Values) { $ty = [string]$e.Type; if ($byType.ContainsKey($ty)) { [void]$byType[$ty].Add($e) } }
     $caList = [object[]]$byType.CA.ToArray()
     $caKeys = [string[]]@(foreach ($e in $caList) { [string]$e.Name + '|' + [string]$e.Id })
@@ -206,6 +206,30 @@ function Get-MspkiGuiLifecycleModel {
                 Countdown = $count; CountdownTone = $countTone; Current = (-not $historical); Tip = $tip; Findings = @(& $findIds $id); Copies = @(); SortKey = $(if ($nb) { $nb.Ticks } else { 0 }) })
     }
 
+    # F-07: certificates on this computer that this PKI issued (local evidence) are rows of their own group, so the Timeline and "Runs out
+    # first" show them; away from the office they are often what runs out first. Warning inside 30 days, failing once expired.
+    foreach ($c in $byType.LocalCertificate) {
+        $id = [string]$c.Id
+        $gp = & $newGroup 'local:this-computer' 'This computer' ''
+        $gp.Depth = 9
+        $nb = ConvertTo-MspkiGuiDateTime -Value (& $prop $c 'NotBefore')
+        $na = ConvertTo-MspkiGuiDateTime -Value (& $prop $c 'NotAfter')
+        $tone = 'Neutral'; $state = ''; $count = 'End date unknown'; $countTone = 'Neutral'
+        if ($null -ne $na) {
+            $left = ($na - $Now).TotalDays
+            if ($left -lt 0) { $count = 'Expired {0} ago' -f (Get-MspkiGuiSpanText -Days $left); $state = 'Expired'; $tone = 'Bad'; $countTone = 'Bad' }
+            else {
+                $count = 'Expires in {0}' -f (Get-MspkiGuiSpanText -Days $left)
+                if ($left -le 30) { $state = 'Renew soon'; $tone = 'Warn'; $countTone = 'Warn' } else { $state = 'Valid'; $tone = 'Good'; $countTone = 'Good' }
+            }
+        }
+        $tone = Get-MspkiGuiWorseTone $tone (& $findTone $id)
+        $cn = Get-MspkiGuiCnOf ([string]$c.Name)
+        $tip = 'Certificate on this computer ({0}): valid from {1} to {2}. {3}.' -f $cn, $(if ($nb) { Format-MspkiGuiTimelineDate -Date $nb } else { 'an unknown date' }), $(if ($na) { Format-MspkiGuiTimelineDate -Date $na } else { 'an unknown date' }), $count
+        [void]$gp.Certs.Add([pscustomobject]@{ Id = $id; Kind = 'Certificate'; Group = $gp.Key; Label = 'Certificate on this computer'; Sub = $cn; Start = $nb; End = $na; Mark = $null; Tone = $tone; State = $state
+                Countdown = $count; CountdownTone = $countTone; Current = $true; Tip = $tip; Findings = @(& $findIds $id); Copies = @(); SortKey = $(if ($nb) { $nb.Ticks } else { 0 }) })
+    }
+
     # CRLs: by the CA key that signs them (signedBy), else by the issuer name.
     foreach ($e in $byType.CRL) {
         $id = [string]$e.Id
@@ -275,14 +299,14 @@ function Get-MspkiGuiLifecycleModel {
     [Array]::Sort([Array]$oKeys, [Array]$ordered, [System.Collections.IComparer][StringComparer]::Ordinal)
     # Short names for tight places: the first word every CA name shares (usually the organisation) is left out, as on the map.
     $prefix = ''
-    $names = [string[]]@(foreach ($gp in $ordered) { [string]$gp.Name })
+    $names = [string[]]@(foreach ($gp in $ordered) { if ([string]$gp.Key -ne 'local:this-computer') { [string]$gp.Name } })
     if ($names.Count -ge 2) {
         $w = ($names[0] -split ' ')[0]
         $all = $true
         foreach ($n in $names) { if (-not ($n.StartsWith($w + ' ') -and ($n -split ' ').Count -ge 3)) { $all = $false; break } }
         if ($w -and $all) { $prefix = $w + ' ' }
     }
-    foreach ($gp in $ordered) { $gp | Add-Member -NotePropertyName Short -NotePropertyValue $(if ($prefix) { ([string]$gp.Name).Substring($prefix.Length) } else { [string]$gp.Name }) -Force }
+    foreach ($gp in $ordered) { $gp | Add-Member -NotePropertyName Short -NotePropertyValue $(if ($prefix -and ([string]$gp.Name).StartsWith($prefix)) { ([string]$gp.Name).Substring($prefix.Length) } else { [string]$gp.Name }) -Force }
     $lapse = New-Object System.Collections.ArrayList
     foreach ($gp in $ordered) {
         # Never an empty group: a CA whose certificate this run could not read says so in a row of its own.
@@ -323,7 +347,7 @@ function Get-MspkiGuiLifecycleModel {
         foreach ($r in @($gp.Certs) + @($gp.Crls)) {
             if ($r.Current -and $null -ne $r.End) { $gen = ''; $same = 0; if ($r.Kind -eq 'Crl') { foreach ($x in $gp.Crls) { if ($x.Label -eq $r.Label) { $same++ } } }; if ($same -gt 1 -and [string]$r.Sub -match 'generation (\S+)') { $gen = ' (' + $Matches[1] + ')' }
                 $low = $r.Countdown.Substring(0, 1).ToLowerInvariant() + $r.Countdown.Substring(1)
-                [void]$lapse.Add([pscustomobject]@{ Id = $r.Id; Kind = $r.Kind; Group = $gp.Name; Short = $gp.Short; Label = ($r.Label + $gen); Due = $r.Countdown; End = $r.End; Tone = $r.Tone; Text = ('{0}{1} of {2}: {3}' -f $r.Label, $gen, $gp.Name, $low) }) }
+                [void]$lapse.Add([pscustomobject]@{ Id = $r.Id; Kind = $r.Kind; Group = $gp.Name; Short = $gp.Short; Label = ($r.Label + $gen); Due = $r.Countdown; End = $r.End; Tone = $r.Tone; Text = $(if ($gp.Key -eq 'local:this-computer') { '{0} ({1}): {2}' -f $r.Label, $r.Sub, $low } else { '{0}{1} of {2}: {3}' -f $r.Label, $gen, $gp.Name, $low }) }) }
         }
     }
     $la = [object[]]$lapse.ToArray()
@@ -758,7 +782,7 @@ function ConvertTo-MspkiGuiTimelineItem {
                 $item.HasOutside = $true
                 if ($b.Outside -eq 'Before') { $item.Outside = 'Ended before this range'; $item.OutsideAlign = 'Left' } else { $item.Outside = 'Starts after this range'; $item.OutsideAlign = 'Right' }
             }
-            elseif (-not $item.HasOutside) { $item.Outside = 'No dates in the results'; $item.HasOutside = $true }
+            elseif (-not $item.HasOutside) { $item.Outside = $(if ($null -ne $bar.End -and $null -eq $bar.Start) { 'No issue date in the results' } else { 'No dates in the results' }); $item.HasOutside = $true }
         }
     }
     return [pscustomobject]$item
@@ -774,6 +798,7 @@ function Get-MspkiGuiTimelineItemList {
     $items = New-Object 'System.Collections.Generic.List[object]'
     $first = $true
     foreach ($gp in $Model.Groups) {
+        if ($View -ne 'Certificates' -and [string]$gp.Key -eq 'local:this-computer') { continue }   # F-07: this computer's certificates have no CRLs of their own
         $items.Add((ConvertTo-MspkiGuiTimelineItem -Kind Group -Source $gp -Range $Range -Now $Model.Now -First $first -Summary $(if ($View -eq 'Certificates') { [string]$gp.CertSummary } else { [string]$gp.CrlSummary }) -GroupTone $(if ($View -eq 'Certificates') { [string]$gp.CertTone } else { [string]$gp.CrlTone })))
         $first = $false
         if ($View -eq 'Certificates') {

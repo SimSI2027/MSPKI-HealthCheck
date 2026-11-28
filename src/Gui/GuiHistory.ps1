@@ -318,7 +318,7 @@ function Get-MspkiGuiCompareView {
         $glyph = $glyphOf[$tone]
         $msg = [string]$x.Message
         $before = Get-MspkiGuiHistoryStatusWord -Status ([string]$x.Before); $after = Get-MspkiGuiHistoryStatusWord -Status ([string]$x.After)
-        $msg = Get-MspkiGuiReadableName -Name $msg
+        $msg = Format-MspkiGuiTextTimes -Text (Get-MspkiGuiReadableName -Name $msg)
         $sub = $msg
         # D-11 / D-12: the same title as everywhere else (readable name and where the copy was read), so three CRL lines are told apart.
         $title = Get-MspkiGuiFindingTitle -Finding $x

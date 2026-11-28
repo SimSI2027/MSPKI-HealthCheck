@@ -291,6 +291,7 @@ function Invoke-MspkiGuiCelebration {
         $st.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $a)
         $st.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $a)
     }
-    [void](Show-MspkiGuiToast -Title 'Everything checked is healthy' -Text ('Score {0}. Nothing this run could check needs attention; what it could not check is listed under Discovery coverage.' -f $g.Score.Overall) -Tone Good)
+    $what = $(if ([bool]$g.Score.Partial) { 'Healthy as far as this account can see' } else { 'Everything checked is healthy' })
+    [void](Show-MspkiGuiToast -Title $what -Text ('Score {0}. Nothing this run could check needs attention; what it could not check is listed under Discovery coverage.' -f $g.Score.Overall) -Tone Good)
     return $true
 }

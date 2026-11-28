@@ -594,12 +594,12 @@ function Update-MspkiGuiMission {
     if ($null -ne $Data.RunInfo -and $null -ne $Data.RunInfo.PSObject.Properties['Completed']) { $completed = [bool]$Data.RunInfo.Completed }
     $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
     $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data)
-    $g.Actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000
+    $g.Actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $Data)
     $g.ActionsExpanded = $false
     Update-MspkiGuiScoreView -Score $g.Score
     Update-MspkiGuiActionView -Actions $g.Actions
     # The headline: one sentence that answers "is my PKI healthy?" (journey J2).
-    $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data)
+    $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $findings)
     $status = @{}
     foreach ($f in $findings) { $status[[string]$f.Id] = [string]$f.Status }
     # The map is computed by the background map worker (GuiMapPage.ps1); a new generation drops anything still pending for the last results.
@@ -620,6 +620,9 @@ function Update-MspkiGuiMission {
     $ui.TxtMapEmpty.Visibility = $(if ($hasMap) { 'Collapsed' } else { 'Visible' })
     $ui.TxtMapEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph, so there is no map. Run the health check again to see it.' } else { 'This run found no CA certificate or published address to draw.' })
     $ui.BtnReplay.IsEnabled = $hasMap
+    # F-18: without Active Directory the map holds only what this computer has; it says so instead of leaving two nodes unexplained.
+    $ui.TxtMapSub.Text = $(if (Test-MspkiGuiAdRead -Data $Data) { 'How this run found your PKI: each CA, the addresses it publishes in its certificates and properties, and what serves them. Select a node to open it.' }
+        else { 'Active Directory was not read, so only what this computer holds is drawn: the CA certificates of its own certificate''s chain. Connect to the domain network and run again to see the PKI.' })
     $ui.MapLegend.Visibility = $(if ($hasMap) { 'Visible' } else { 'Collapsed' })
     $ui.TxtMapStats.Text = ''
     Invoke-MspkiGuiMapDraw -Force

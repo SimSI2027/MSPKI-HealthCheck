@@ -69,5 +69,15 @@
            More = 'An Inferred result is never shown as Confirmed.'; Related = @('finding') }
         @{ Term = 'PKI services'; Also = @('Web Enrollment', 'Intune connector'); Short = 'The services around the CAs: Web Enrollment, CES, CEP, NDES/SCEP, OCSP and the Intune Certificate Connector.'
            More = 'Each one shows whether it was found, where, and what this run could see of it from this computer.'; Related = @('CES', 'CEP', 'NDES', 'OCSP') }
+        @{ Term = 'Observed'; Also = @('Observed in this run'); Short = 'This run saw evidence for this cause itself (a code, a time-out, a missing object), so it is more than the usual likelihood.'
+           More = 'A cause without the mark is Most common or Most likely from experience: probable, never proven. Confirm it with the read-only checks.'; Related = @('finding', 'confidence') }
+        @{ Term = 'not scored'; Also = @('unscored'); Short = 'There is nothing to score: no Enterprise CA was found, Active Directory could not be read, or no finding of this area exists.'
+           More = 'An unknown is shown as a dash with its reason, never as 0 or 100.'; Related = @('health score', 'area') }
+        @{ Term = 'Discovery coverage'; Also = @('coverage', 'discovery method', 'discovery methods'); Short = 'Every way the run tried to find things (AD, the CAs, this computer) and whether it worked, could not check, failed or was skipped.'
+           More = 'What a method could not read is not checked, so it is not counted for or against the score. Each problem row opens the finding that explains it.'; Related = @('could not check', 'partial score') }
+        @{ Term = 'domain controller'; Also = @('domain controllers'); Short = 'A server that holds Active Directory. The run reads the PKI''s configuration (CAs, templates, AIA, CDP, NTAuth) from one.'
+           More = 'When no domain controller answers (away from the office, VPN down), only what this computer holds can be checked.'; Related = @('NTAuth', 'Enrollment Services container') }
+        @{ Term = 'autoenrollment'; Also = @('autoenroll'); Short = 'Windows requesting and renewing certificates by itself, from the templates Group Policy and the template permissions allow.'
+           More = 'It needs a domain controller and the CA; a computer away from the network cannot renew, so its certificates can run out.'; Related = @('certificate template', 'domain controller') }
     )
 }

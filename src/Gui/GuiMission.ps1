@@ -73,14 +73,17 @@ function Get-MspkiGuiHealthScore {
     $areas = New-Object System.Collections.ArrayList
     foreach ($a in $script:MspkiGuiScoreAreas) {
         $mine = @($all | Where-Object { $a.Categories -contains [string]$_.Category })
-        $pen = 0.0; $fail = 0; $warn = 0; $skip = 0
+        $pen = 0.0; $fail = 0; $warn = 0; $skip = 0; $expected = 0
         foreach ($f in $mine) {
             $pen += (Get-MspkiGuiFindingPenalty -Finding $f)
             switch ([string]$f.Status) { 'Critical' { $fail++ } 'Fail' { $fail++ } 'Warning' { $warn++ } 'Error' { $skip++ } 'Skipped' { $skip++ } }
+            if (Test-MspkiGuiExpectedGap -Finding $f) { $expected++ }
         }
         $score = $null; $tone = 'Neutral'; $glyph = [string][char]0xE738; $detail = 'Nothing found to check'
-        if (-not $AdRead) { $detail = 'Not scored: Active Directory was not read' }
-        elseif (-not $HasCa) { $detail = 'Not scored: no CA was found' }
+        # F-01: an area that is not scored says why, and how many findings it still holds.
+        $held = $(if ($mine.Count -gt 0) { ' ({0} listed in Findings)' -f (Format-MspkiGuiCount -Count $mine.Count -Singular 'finding') } else { '' })
+        if (-not $AdRead) { $detail = 'Not scored: Active Directory was not read' + $held }
+        elseif (-not $HasCa) { $detail = 'Not scored: no CA was found' + $held }
         elseif ($mine.Count -gt 0) {
             $score = [int][math]::Round(100.0 * [math]::Pow(0.5, $pen / $script:MspkiGuiScoreHalfLife))
             $b = Get-MspkiGuiScoreBand -Score $score
@@ -88,14 +91,17 @@ function Get-MspkiGuiHealthScore {
             $parts = @()
             if ($fail -gt 0) { $parts += (Format-MspkiGuiCount -Count $fail -Singular 'failure') }
             if ($warn -gt 0) { $parts += (Format-MspkiGuiCount -Count $warn -Singular 'warning') }
-            if ($skip -gt 0) { $parts += ('{0} not checked' -f $skip) }
-            $detail = $(if ($parts.Count -gt 0) { $parts -join ', ' } else { 'All checks passed' })
+            if ($skip -gt 0 -and $expected -eq $skip) { $parts += ('{0} not checked (more rights needed or not supported here)' -f $skip) }
+            elseif ($skip -gt 0) { $parts += ('{0} not checked' -f $skip) }
+            # F-06: "All checks passed" only when every check of the area ran; a stopped run never claims it.
+            $detail = $(if ($parts.Count -gt 0) { $parts -join ', ' } elseif ($Completed) { 'All checks passed' } else { 'No problem in what was checked' })
+            if (-not $Completed) { $detail += '; partial: the run stopped before all checks ran' }
         }
         [void]$areas.Add([pscustomobject][ordered]@{
             Key = $a.Key; Name = $a.Name; Score = $score
             ScoreText = $(if ($null -eq $score) { [string][char]0x2014 } else { [string]$score })
-            Tone = $tone; Glyph = $glyph; Detail = $detail; Fail = $fail; Warn = $warn; NotChecked = $skip; Count = $mine.Count
-            Partial = ($skip -gt 0); Tag = ('area:' + $a.Key)
+            Tone = $tone; Glyph = $glyph; Detail = $detail; Fail = $fail; Warn = $warn; NotChecked = $skip; ExpectedGaps = $expected; Count = $mine.Count
+            Partial = ($skip -gt 0 -or (-not $Completed -and $null -ne $score)); Tag = ('area:' + $a.Key)
             AccessibleName = ('{0}: {1}' -f $a.Name, $(if ($null -eq $score) { 'not scored' } else { '{0} of 100, {1}' -f $score, $detail }))
         })
     }
@@ -105,6 +111,7 @@ function Get-MspkiGuiHealthScore {
     $result = [ordered]@{
         HasScore = $false; Overall = $null; OverallText = [string][char]0x2014; Band = ''; Tone = 'Neutral'; Glyph = ''
         Partial = $partial; PartialText = ''; Reason = ''; Areas = @($areas); HowText = $how; HeldText = ''; HeldTip = ''
+        NotChecked = 0; ExpectedGaps = 0; OnlyExpectedGaps = $false; Quiet = $false
     }
     if (-not $AdRead) { $result.Reason = 'Active Directory could not be read, so the CAs were not checked and there is nothing to score.' }
     elseif (-not $HasCa) { $result.Reason = 'No Enterprise CA was found, so there is nothing to score.' }
@@ -123,11 +130,19 @@ function Get-MspkiGuiHealthScore {
             $result.HeldTip = ('The overall score is at most the weakest area + 30, so {0} at {1} holds it at {2} (the average of the areas is {3}).' -f $weak.Name, $weak.Score, $overall, [int][math]::Round($mean))
         }
     }
-    if ($partial) {
-        $nc = (@($areas | ForEach-Object { $_.NotChecked }) | Measure-Object -Sum).Sum
+    $nc = [int](@($areas | ForEach-Object { $_.NotChecked }) | Measure-Object -Sum).Sum
+    $ex = [int](@($areas | ForEach-Object { $_.ExpectedGaps }) | Measure-Object -Sum).Sum
+    $result.NotChecked = $nc; $result.ExpectedGaps = $ex
+    $result.OnlyExpectedGaps = ($Completed -and $nc -gt 0 -and $ex -eq $nc)
+    # F-22: a run with no score has nothing for a "partial" note to qualify; the Reason says it all.
+    if ($partial -and $result.HasScore) {
         $result.PartialText = $(if (-not $Completed) { 'Partial: the run did not finish, so the score covers only what was checked.' }
-                                else { 'Partial: {0} could not run, so the score covers only what was checked.' -f (Format-MspkiGuiCount -Count ([int]$nc) -Singular 'check') })
+                                elseif ($result.OnlyExpectedGaps) { 'Partial: {0} more rights or {1} not supported on this computer; everything else was checked.' -f $(if ($nc -eq 1) { '1 check needs' } else { '{0} checks need' -f $nc }), $(if ($nc -eq 1) { 'is' } else { 'are' }) }
+                                else { 'Partial: {0} could not run, so the score covers only what was checked.' -f (Format-MspkiGuiCount -Count $nc -Singular 'check') })
     }
+    # F-03: healthy with nothing to do, every area checked except gaps a standard user is expected to have.
+    $result.Quiet = ($result.HasScore -and [int]$result.Overall -ge 90 -and $Completed -and
+        @($areas | Where-Object { $_.Fail -gt 0 -or $_.Warn -gt 0 }).Count -eq 0 -and ($nc -eq 0 -or $result.OnlyExpectedGaps))
     return [pscustomobject]$result
 }
 
@@ -167,8 +182,10 @@ function Get-MspkiGuiNextAction {
     Returns Total (all actions) and Items (the first -Max).
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$Findings = @(), [int]$Max = 5)
+    param([AllowEmptyCollection()][object[]]$Findings = @(), [int]$Max = 5, [bool]$AdRead = $true)
     $weight = @{ Critical = 100; Fail = 80; Error = 50; Warning = 30 }
+    # F-37: when no domain controller answered, "no DC could be found" and "a DC did not answer" are one cause, and the run observed it.
+    $noDc = @('DIRECTORY_UNAVAILABLE', 'DC_NOT_FOUND')
     $groups = [ordered]@{}
     foreach ($f in @($Findings | Where-Object { $null -ne $_ })) {
         $st = [string]$f.Status
@@ -177,7 +194,9 @@ function Get-MspkiGuiNextAction {
         try { $d = Get-MspkiFindingDiagnosis -Finding $f } catch { $d = $null }
         # D-21: a finding without a knowledge topic joins the others of its category and status ("22 AIA addresses failing"), never one action each.
         $key = $(if ($null -ne $d -and $d.Topic) { 'topic:' + $d.Topic } else { 'plain:{0}:{1}' -f [string]$f.Category, $st })
+        if (-not $AdRead -and $null -ne $d -and $noDc -contains [string]$d.Topic) { $key = 'topic:DIRECTORY_UNAVAILABLE' }
         if (-not $groups.Contains($key)) { $groups[$key] = [pscustomobject]@{ Diagnosis = $d; Findings = (New-Object System.Collections.ArrayList) } }
+        elseif ($null -ne $d -and [string]$d.Topic -eq 'DIRECTORY_UNAVAILABLE') { $groups[$key].Diagnosis = $d }
         [void]$groups[$key].Findings.Add($f)
     }
     $actions = foreach ($k in $groups.Keys) {
@@ -196,6 +215,7 @@ function Get-MspkiGuiNextAction {
             $top = @($d.Causes)[0]
             if ($null -ne $top) { $cause = '{0}: {1}' -f $top.Likelihood, $top.Cause }
             $observed = ($null -ne $top -and (Test-MspkiGuiCauseSupported -Cause $top))
+            if (-not $AdRead -and $noDc -contains [string]$d.Topic -and $null -ne $top) { $observed = $true; $cause = 'Most likely: {0}' -f $top.Cause }
         }
         if ($title.Length -gt 110) { $title = $title.Substring(0, 107) + '...' }
         $area = @($script:MspkiGuiScoreAreas | Where-Object { $_.Categories -contains [string]$worst.Category })[0]
@@ -204,7 +224,7 @@ function Get-MspkiGuiNextAction {
             Priority = $prio; Title = $title; Cause = $cause; HasCause = [bool]$cause; Observed = $observed
             ObservedText = $(if ($observed) { 'Observed' } else { '' })
             Count = $n; CountText = (Format-MspkiGuiCount -Count $n -Singular 'finding')
-            AreaName = $(if ($null -ne $area) { $area.Name } else { [string]$worst.Category })
+            AreaName = $(if ($null -ne $area) { $area.Name } else { Get-MspkiGuiCategoryName -Category ([string]$worst.Category) })
             Tone = $pill.Tone; Glyph = $pill.Glyph; StatusText = $pill.Text; Tag = [string]$worst.Id
         }
     }
@@ -214,20 +234,17 @@ function Get-MspkiGuiNextAction {
     return [pscustomobject]@{ Total = $sorted.Count; Items = @($sorted | Select-Object -First $Max) }
 }
 
-function Test-MspkiGuiAdRead {
+function Get-MspkiGuiUnreadCa {
     <#
     .SYNOPSIS
-    Whether a domain controller answered the run (Inventory.AdRead; in older results Inventory.AdContext.Ready). Results without either
-    field count as read. Pure.
+    The names of the CAs whose properties could not be read (a CA finding, Skipped or Error, from CA:GetCAProperty). Pure.
     #>
     [CmdletBinding()]
-    param($Data)
-    if ($null -eq $Data -or $null -eq $Data.Inventory) { return $true }
-    if ($null -ne $Data.Inventory.PSObject.Properties['AdRead'] -and $null -ne $Data.Inventory.AdRead) { return [bool]$Data.Inventory.AdRead }
-    if ($null -eq $Data.Inventory.PSObject.Properties['AdContext'] -or $null -eq $Data.Inventory.AdContext) { return $true }
-    $p = $Data.Inventory.AdContext.PSObject.Properties['Ready']
-    if ($null -eq $p) { return $true }
-    return [bool]$p.Value
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    return [string[]]@($Findings | Where-Object {
+            $null -ne $_ -and [string]$_.Category -eq 'CA' -and [string]$_.Status -in @('Skipped', 'Error') -and
+            @($_.Sources | ForEach-Object { [string]$_ }) -contains 'CA:GetCAProperty' -and [string]$_.StatusCode -ne 'NOT_APPLICABLE'
+        } | ForEach-Object { [string]$_.Target } | Where-Object { $_ } | Select-Object -Unique)
 }
 
 function Get-MspkiGuiHeadline {
@@ -242,27 +259,44 @@ function Get-MspkiGuiHeadline {
     all, "no CA was found" would claim more than the run knows, so the sentence says that only this computer was checked instead.
     #>
     [CmdletBinding()]
-    param($Health = $null, $Actions = $null, $Score = $null, [bool]$Completed = $true, [bool]$HasCa = $true, [string]$AsOf = '', [bool]$AdRead = $true)
+    param($Health = $null, $Actions = $null, $Score = $null, [bool]$Completed = $true, [bool]$HasCa = $true, [string]$AsOf = '', [bool]$AdRead = $true,
+        [AllowEmptyCollection()][string[]]$UnreadCa = @())
     # D-02: an earlier run on show says when it is from, first.
-    if ($AsOf) { $h = Get-MspkiGuiHeadline -Health $Health -Actions $Actions -Score $Score -Completed $Completed -HasCa $HasCa -AdRead $AdRead; return ('As of {0}: {1}' -f $AsOf, ($h.Substring(0, 1).ToLowerInvariant() + $h.Substring(1))) }
-    $fallback = $(if ($null -ne $Health -and $Health.Title) { [string]$Health.Title } else { 'Overview' })
+    if ($AsOf) { $h = Get-MspkiGuiHeadline -Health $Health -Actions $Actions -Score $Score -Completed $Completed -HasCa $HasCa -AdRead $AdRead -UnreadCa $UnreadCa; return ('As of {0}: {1}' -f $AsOf, ($h.Substring(0, 1).ToLowerInvariant() + $h.Substring(1))) }
     if (-not $AdRead) {
         if ($Completed) { return 'Only this computer was checked: Active Directory could not be read. Connect to the domain network and run again to see the PKI.' }
-        return 'This run did not finish before Active Directory was read, so nothing can be said about the PKI'
+        return 'This run did not finish before Active Directory was read, so nothing can be said about the PKI.'
     }
-    if (-not $HasCa) { return 'No Enterprise CA was found' }
     $total = $(if ($null -ne $Actions) { [int]$Actions.Total } else { 0 })
+    $first = ''
+    if ($total -gt 0) { $first = ([string]@($Actions.Items)[0].Title).Trim().TrimEnd('.') }
+    $n = $(if ($total -eq 1) { '1 action needs attention' } else { '{0} actions need attention' -f $total })
+    # F-21: a CA whose properties could not be read is named in the headline, not only in a small pill.
+    $unread = @($UnreadCa | Where-Object { $_ } | Select-Object -Unique)
+    $unreadText = ''
+    if ($unread.Count -eq 1) { $unreadText = ' {0} could not be read, so its CRLs and certificates were not checked.' -f $unread[0] }
+    elseif ($unread.Count -gt 1) { $unreadText = ' {0} CAs could not be read ({1}), so their CRLs and certificates were not checked.' -f $unread.Count, ($unread -join ', ') }
+    if (-not $HasCa) {
+        # F-20: no CA, but findings about published CRLs or addresses still need attention.
+        if ($total -gt 0) { return ('No Enterprise CA was found in Active Directory; {0} still need{1} attention. Most urgent: {2}.' -f $(if ($total -eq 1) { '1 action' } else { '{0} actions' -f $total }), $(if ($total -eq 1) { 's' } else { '' }), $first) }
+        return 'No Enterprise CA was found in Active Directory.'
+    }
     if ($total -gt 0) {
-        $first = [string]@($Actions.Items)[0].Title
-        $first = $first.Trim().TrimEnd('.')
-        $n = $(if ($total -eq 1) { '1 action needs attention' } else { '{0} actions need attention' -f $total })
         $s = '{0}. Most urgent: {1}.' -f $n, $first
         if (-not $Completed) { $s = 'Partial run: ' + $s.Substring(0, 1).ToLowerInvariant() + $s.Substring(1) }
-        return $s
+        return ($s + $unreadText)
     }
-    if (-not $Completed) { return 'This run did not finish, so nothing can be said about the rest' }
-    if ($null -ne $Score -and $Score.HasScore -and [int]$Score.Overall -ge 90 -and $null -ne $Health -and [string]$Health.Level -eq 'Green') { return 'Everything checked is healthy.' }
-    return $fallback
+    if (-not $Completed) { return 'The run stopped early: nothing it checked needs attention, but the rest was not checked.' }
+    # F-03: one status voice. With nothing to do the sentence says healthy, and names the gaps instead of "needs review".
+    if ($null -ne $Score -and $Score.HasScore -and [int]$Score.Overall -ge 90) {
+        $nc = 0; if ($null -ne $Score.PSObject.Properties['NotChecked']) { $nc = [int]$Score.NotChecked }
+        if ($unreadText) { return ('Nothing this run could check needs attention.' + $unreadText) }
+        if ($nc -le 0) { return 'Everything checked is healthy.' }
+        $why = $(if ([bool]$Score.OnlyExpectedGaps) { 'need more rights or are not supported here' } else { 'could not run' })
+        if ($nc -eq 1) { $why = $(if ([bool]$Score.OnlyExpectedGaps) { 'needs more rights or is not supported here' } else { 'could not run' }) }
+        return ('Everything checked is healthy; {0} {1} (see Discovery coverage).' -f (Format-MspkiGuiCount -Count $nc -Singular 'check'), $why)
+    }
+    return 'Nothing this run could check needs attention.'
 }
 
 function New-MspkiGuiLiveState {

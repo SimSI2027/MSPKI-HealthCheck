@@ -52,7 +52,7 @@ Describe 'J5: no term on the Overview unexplained' {
         (Find-MspkiGuiGlossaryTerm -Text 'Partial score' -Glossary $script:Glossary).Term | Should -Be 'partial score'
     }
     It 'never matches inside a word or a sentence' {
-        foreach ($l in 'Cancel', 'Discovery coverage', 'Local', 'Scan') { Find-MspkiGuiGlossaryTerm -Text $l -Glossary $script:Glossary | Should -BeNullOrEmpty -Because $l }
+        foreach ($l in 'Cancel', 'Discovery', 'Local', 'Scan') { Find-MspkiGuiGlossaryTerm -Text $l -Glossary $script:Glossary | Should -BeNullOrEmpty -Because $l }
         Find-MspkiGuiGlossaryTerm -Text ('A sentence that mentions the CDP but is far too long to underline as a label in the window' ) -Glossary $script:Glossary | Should -BeNullOrEmpty
     }
 }
