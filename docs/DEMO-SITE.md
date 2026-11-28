@@ -115,3 +115,12 @@ touched a real network." The banner links to the scenario's fixture and to this 
   finding and the map: 100 in Performance, Accessibility and Best Practices on every page. Its full-page captures are the phone check that
   headless Edge could not do (500 px minimum window): one column, scrolling navigation, the bottom sheet, 44 px targets; the map scrolls
   sideways, with a hint on narrow screens.
+
+## 8. After the final review (2026-11-28)
+- The build stamps `site/index.html`: version, commit (`<meta name="mspki-commit">` too), the site and repository addresses (parameters
+  `-SiteUrl`, `-RepoUrl` of `Build-MspkiDemoSite.ps1`; the source files carry no absolute URL) and a static scenario list. Without
+  JavaScript, a crawler or a link unfurler sees the intro, the calls to action, the poster and every scenario as a plain link.
+- Open Graph and Twitter tags point at `assets/media/og-overview.png` (1200 x 630, cropped from the window's Overview of the Expired CRL
+  scenario by `New-MspkiDemoMotion.ps1 -OgFrame`); the hero clip and the JPEG poster are cropped to the window's discovery map card.
+- Scenarios are grouped (Start here, Healthy and as found, Something broke, Security risks, Where the tool runs) in `scenarios.json`.
+- The Pages workflow installs Pester only from the 5.7.1 package whose SHA-256 is recorded in the workflow, after checking its signature.

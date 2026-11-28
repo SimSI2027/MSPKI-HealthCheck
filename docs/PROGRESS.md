@@ -736,3 +736,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   problems" when AD was not read), F-04 (the site has no link to the tool). Seven Highs, among them F-03 (healthy run headline "needs review").
 - REVIEW-GX re-check: D-09, D-20 and D-30 reopened; D-05, D-11, D-14 partly fixed; D-46 raised to Medium with a cheap fix; D-47 kept as Polish.
 - Next: fix pass for every Blocker and High (frames as proof), the owner's keyboard-focus session (F-43), then regenerate the site.
+
+## Fix pass after REVIEW-FINAL (2026-11-28)
+- Every Blocker and High fixed (F-01-F-07, F-09-F-11), most Mediums and Lows; status per ID with its commit in `docs/REVIEW-FINAL.md` §11.
+  Commits 8b27716 (engine: expired CRL Critical/High, plain CRL/LDAP wording), ac42837 (Pages: Pester by verified SHA-256), d6e4915 and
+  aaf8f78 (window), 19b4e62 (site: Get the tool, static first view, Open Graph image from the real window, stamped version, cropped clip).
+- Proof: fresh frames (expired-crl with replay, off-network at minimum size, healthy) and site captures; Lighthouse 100 on all four categories,
+  live, mobile and desktop. Tests: new `tests/ReviewFinal.Tests.ps1`; GUI, site, generator, engine-area and hygiene files pass.
+- Open: F-13 (LARGE map bundling), F-14/D-46 link routing, F-45, F-41, F-42 (Polish); D-47 accepted. Owner: F-43 keyboard focus session,
+  F-44 real high-contrast render. Next: the final audit.

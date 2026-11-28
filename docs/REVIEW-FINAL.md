@@ -339,3 +339,58 @@ session; **Medium** = noticed with use, weakens trust or speed; **Low** = small 
   issues if the owner accepts them in writing.
 
 FINAL REVIEW DONE: run the fixes.
+
+## 11. Fix pass (2026-11-28): status per defect
+Commits on `main`: **8b27716** engine, **ac42837** Pages workflow, **d6e4915** window, **19b4e62** demo site, **aaf8f78** window (live map,
+summary gaps). Proof frames were rendered fresh after the fixes (Alcyone `expired-crl` 1360 x 860 with replay frames, `off-network` at the
+minimum size, `healthy` 1360 x 860; site captures desktop and Lighthouse 412 px phone; all under `out\fix\`, not committed) and checked
+against §6. Lighthouse on the **live** site after deploy (19b4e62): 100 in performance, accessibility, best practices and SEO on home and a
+scenario, mobile and desktop.
+
+| ID | Status | Commit | What changed / proof |
+|---|---|---|---|
+| F-01 | Fixed | d6e4915 | Summary prints the headline first; unscored areas say why and how many findings they hold; test `GuiSummary` F-01 |
+| F-02 | Fixed | d6e4915 | Tiles show "—, Not read: Active Directory could not be reached"; "2 seen on this computer" for CA certificates; frame `off-network` minimum |
+| F-04 | Fixed | 19b4e62 | Title-bar "Get the tool", hero "Get MSPKI Health Check on GitHub" and "Explore a scenario", footer link, static HTML; site test |
+| F-03 | Fixed | d6e4915 | Expected standard-user gaps keep the band green; headline "Everything checked is healthy; 2 checks need more rights …"; celebration allowed; site Healthy H1 regenerated |
+| F-05 | Fixed | 8b27716 | Expired CRL signed by a discovered CA: Critical / High; "A CRL has expired" is action 1 in Expired CRL (no separate topic urgency table was needed) |
+| F-06 | Fixed | d6e4915 | Stopped run: every scored area partial, "No problem in what was checked; partial: …"; coverage clause in the healthy headline |
+| F-07 | Fixed | d6e4915 | "This computer" group on the Timeline (Certificates view) and first in "Runs out first"; "No issue date in the results"; frame 35a |
+| F-09 | Fixed | d6e4915 | Coverage reasons in words, code once, attempts merged with a count, every problem row opens a finding; test `ReviewFinal` |
+| F-10 | Fixed | d6e4915 | Run/Open buttons under the promise; error card above the steps, steps fold away; frames 00 and 04 at 1080 x 700 |
+| F-11 | Fixed | 19b4e62 | Static first view with scenario links and calls to action; Open Graph/Twitter tags; 1200 x 630 preview from the real window |
+| F-08 | Fixed | d6e4915 | PKI services: "Not checked: Active Directory was not read"; header says why; frame 80 |
+| F-12 | Fixed | d6e4915 | CEP/CES nodes "CES · Kerberos", "CEP · user name", "… · certificate" (app and site) |
+| F-13 | **Open** | | LARGE map bundling and focus dimming not done in this pass |
+| F-14 / D-46 | **Open** (partly) | | Labels already sit on opaque plates; routing column-skipping links through a free band is not done |
+| F-15 | Fixed | d6e4915 | One category display-name map (`Get-MspkiGuiCategoryName`); "failing" in counts; "replaced" tile; "Web enrollment host" |
+| F-16 | Fixed | d6e4915 | Target column puts the qualifier first ("at pki (HTTP) · …") |
+| F-17 | Fixed | d6e4915, 19b4e62 | CA card date, History lines, "Where this exists", observation details and the site's demo clock use the one format |
+| F-18 | Fixed (sentence) | d6e4915, 19b4e62 | The map card says AD was not read and what is drawn; a "This computer" map node is not added (its certificate is on the Timeline) |
+| F-19 | Fixed | d6e4915, aaf8f78 | Display names; every not-checked finding listed; technical limits replaced by one sentence |
+| F-20 | Fixed | d6e4915 | "No Enterprise CA was found in Active Directory; 3 actions still need attention. Most urgent: …" |
+| F-21 | Fixed | d6e4915 | Headline names the CA that could not be read |
+| F-22 | Fixed | d6e4915 | No partial note without a score (shared rule, app and site) |
+| F-26 | Fixed | 19b4e62 | "No result on this site is written by hand"; "the same simulated company with something changed" |
+| F-27 | Fixed | 19b4e62 | Clip cropped to the map card of the Expired CRL run, full width, caption |
+| F-28 | Fixed | 19b4e62 | Groups, Expired CRL first as "Start here", "Open →" |
+| F-37 | Fixed | d6e4915 | One observed action for "no domain controller" when AD was not read |
+| F-38 | Fixed | d6e4915 | Glossary: Observed, not scored, Discovery coverage, domain controller, autoenrollment (CRL existed) |
+| F-43 | **Owner** | | Needs real key input on a desktop session; not possible from the off-window snapshot |
+| F-44 | **Owner** | | Needs a real Windows high-contrast theme on a dev VM user |
+| F-23 | Fixed | d6e4915 | Executive summary link disabled while a run is busy |
+| F-24 | Fixed | aaf8f78 | Live "did not answer" is Info with a dashed ring |
+| F-25 | Fixed | d6e4915 | Error-state checks get the session's DNS domain |
+| F-29 | Fixed | 19b4e62 | Version and commit stamped at build; site test: no placeholder, same commit as the manifest |
+| F-30 | Fixed | 19b4e62 | "There is no scenario called '…'." with the scenario list |
+| F-31 | Fixed | 19b4e62 | Findings intro uses the scenario title |
+| F-32 | Fixed | 19b4e62 | Grid icon for All scenarios |
+| F-33 | Fixed (legend) | 19b4e62 | Legend with glyphs; column captions and area glyphs on the site not added |
+| F-35 | Fixed | d6e4915 | Dash for "not there" services |
+| F-39 | Fixed | 8b27716 | "as the CA … holds it", "1 address", "The only CDP URL …" |
+| F-40 | Fixed | d6e4915 | Information severity tile dropped (4 severity tiles) |
+| F-45 | **Open** | | Findings chip and filter rows not folded below 760 px |
+| F-34 | Fixed | 19b4e62 | JPEG poster, 60 KB |
+| F-41, F-42 | **Open** (Polish) | | Not done |
+| D-47 | **Accepted** | | Not touched: colouring links at their target's grading time needs a colour animation that a stopped storyboard would leave in the wrong colour; the replay was not changed again in this pass |
+| Site supply chain | Fixed | ac42837 | Pester 5.7.1 package checked against a recorded SHA-256 and its Authenticode signature before use; the Pages run passed with it |
