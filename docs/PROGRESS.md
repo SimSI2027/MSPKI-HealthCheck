@@ -745,3 +745,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   live, mobile and desktop. Tests: new `tests/ReviewFinal.Tests.ps1`; GUI, site, generator, engine-area and hygiene files pass.
 - Open: F-13 (LARGE map bundling), F-14/D-46 link routing, F-45, F-41, F-42 (Polish); D-47 accepted. Owner: F-43 keyboard focus session,
   F-44 real high-contrast render. Next: the final audit.
+
+## Audit 4 (2026-11-28): release audit before human testing - docs/AUDIT-4.md (review only, no product code changed)
+- Verdict: ready for human testing with conditions. Safety, credentials, privacy (0 names in all history), CI and every REVIEW-FINAL
+  Blocker/High hold; suite 1887/1887 twice; lab tally of HEAD equals the audit-3 commit.
+- High H-1: away from the office, a forged/broken/expired-issuer certificate is reported as a Confirmed, healthy Enterprise certificate
+  (the local chain is right, but status, confidence, summary and graph ignore it). No download was proven with a positive control.
+- Medium: M-1 link preview lacks "simulated"; M-2 developer snapshots show the real session domain/user; M-3 executive summary of an
+  opened run starts "00 UTC:" (F-01 regression); M-4 TESTING/README describe the old window; M-5 no tests for no-download and forged chains.
+- Next: fix H-1, M-3, M-4 (TESTING), owner's F-43 keyboard session; then the test round. M-1, M-2 before the next media build.
