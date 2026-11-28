@@ -177,7 +177,7 @@ Describe 'Test-MspkiCaCrlPublication' {
         $f = @($r.Findings)
         $f.Count | Should -Be 1
         $f[0].Status | Should -Be 'Critical'
-        $f[0].Message | Should -Match '^CA''s own current'
+        $f[0].Message | Should -Match '^The CA''s own current'
         @($f[0].Sources) | Should -Contain 'CA:Example Issuing CA:GetCAProperty:BaseCRL'
     }
 

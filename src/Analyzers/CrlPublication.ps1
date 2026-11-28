@@ -65,7 +65,8 @@ function Test-MspkiCaCrlPublication {
             Lead = $pseudo; Crl = $own.Crl; ExpectedIssuer = @()
         }
         $h = Test-MspkiCrlHealth -Record $rec -Certificates $Certificates -Thresholds $Thresholds -Now $now
-        $h.Message = 'CA''s own current ' + $h.Message
+        # F-39: the message names the CA in words; the Endpoint keeps the technical property name for the GUI and the graph.
+        $h.Message = 'The CA''s own current ' + $h.Message.Replace(('at ' + $rec.Url), ('(as the CA {0} holds it)' -f $own.Config))
         [void]$findings.Add($h)
     }
 

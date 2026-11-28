@@ -607,9 +607,16 @@ function Test-MspkiCrlHealth {
     if ($null -eq $sigOk) { $notes = 'The signature and the issuer could not be validated (no usable issuer certificate was discovered, or the signature could not be checked): this is not a bad signature.' }
     $sc = Resolve-MspkiScopeStatus -Status $status -Scope $lead.Scope
     if ($sc.Capped) { $status = $sc.Status; $ev += $sc.Evidence }
+    $severity = $sc.Severity
+    # F-05: an expired CRL whose signature verifies with a discovered CA certificate is an outage now: every client that checks
+    # revocation against it fails. Graded like the offline root's expired CRL (HierarchyHealth): Critical, severity High.
+    if ($code -eq 'OBJECT_EXPIRED' -and $status -eq 'Fail' -and $sigOk -eq $true -and -not $sc.Capped) {
+        $status = 'Critical'; $severity = 'High'
+        $ev += 'Graded Critical: the CRL is signed by a discovered CA certificate, so clients that check revocation against it fail now.'
+    }
     $finding = New-MspkiFinding -Stage 'Analysis' -Category 'CRL' -Role 'CDPEndpoint' -Target $crl.Issuer -Endpoint $Record.Url `
         -RelatedCA (@($lead.RelatedCAs) -join ', ') -Status $status -StatusCode $code -Confidence $confidence -Sources @($lead.Sources) `
-        -Scope $lead.Scope -Severity $sc.Severity -Message $msg -Evidence $ev -Notes $notes -Layers @{ ContentStatus = 'Pass'; ChainStatus = $chain }
+        -Scope $lead.Scope -Severity $severity -Message $msg -Evidence $ev -Notes $notes -Layers @{ ContentStatus = 'Pass'; ChainStatus = $chain }
     if ($Record.PSObject.Properties['ReviewOnly'] -and $Record.ReviewOnly) { $finding = ConvertTo-MspkiReviewFinding -Finding $finding -Reason $Record.ReviewReason }
     return $finding
 }

@@ -206,7 +206,7 @@ Describe 'Hierarchy analysis on a discovery' {
             Invoke-MspkiHierarchyAnalysis -Discovery $D -Findings @([pscustomobject]@{ Endpoint = $A; Category = 'CDP'; Status = 'Pass' }) -SkipNetwork })
         $aia = @($fs | Where-Object { $_.Category -eq 'AIA' -and $_.StatusCode -eq 'CONFIG_RISK' })
         $aia.Count | Should -Be 1
-        $aia[0].Message | Should -Match '\(1 URL\(s\)'
+        $aia[0].Message | Should -Match '\(1 address, no HTTP address\)'
         ($aia[0].Evidence -join "`n") | Should -Not -Match 'certificateRevocationList'
         (@($fs | Where-Object { $_.Category -eq 'CDP' -and $_.Sources -contains 'Analysis:RetrievalOrder' }))[0].Status | Should -Be 'Pass'
         @($fs | Where-Object { $_.Category -eq 'OCSP' }).Count | Should -Be 0

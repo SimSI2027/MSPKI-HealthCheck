@@ -48,7 +48,7 @@ function Test-MspkiPublicationProtocol {
         return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
     }
     $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Medium'
-        Message = ('{0} publishes its {1} only over LDAP ({2} URL(s), no HTTP URL). Only computers that can query this forest''s Active Directory can fetch it.' -f $IssuerName, $what, $ldap.Count)
+        Message = ('{0} publishes its {1} only over LDAP ({2}, no HTTP address). Only computers that can query this forest''s Active Directory can fetch it.' -f $IssuerName, $what, $(if ($ldap.Count -eq 1) { '1 address' } else { '{0} addresses' -f $ldap.Count }))
         Notes = $(if ($Kind -eq 'CDP') { 'Devices that are not domain members (phones, Intune/SCEP devices, partners, VPN or web clients outside the network, Linux and appliances) cannot download the CRL, so they cannot check revocation: depending on their settings they reject the certificate or skip the check.' } else { 'Devices that are not domain members cannot download the issuing CA certificate, so they cannot build the chain unless the certificate is already installed on them.' })
         Remediation = ('On {0} (Extensions tab): add an HTTP {1} location on a web server that every client can reach, publish the file there, and keep the LDAP location after it if you want. It only affects certificates issued after the change; existing certificates keep their URLs until they are renewed.' -f $IssuerName, $(if ($Kind -eq 'CDP') { 'CRL distribution point (with "Include in the CDP extension of issued certificates")' } else { 'AIA (with "Include in the AIA extension of issued certificates")' })) }
     return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
@@ -141,7 +141,7 @@ function Test-MspkiRetrievalOrder {
         Sources = @('Analysis:RetrievalOrder'); Confidence = 'Confirmed'; Evidence = @($ev) }
     if ($tested -eq 0) {
         $p.Confidence = 'Referenced'
-        $p += @{ Status = 'Skipped'; StatusCode = 'NOT_APPLICABLE'; Message = ('None of the {0} {1} URLs of {2} was tested from here, so the order Windows uses could not be checked.' -f $list.Count, $Kind, $IssuerName) }
+        $p += @{ Status = 'Skipped'; StatusCode = 'NOT_APPLICABLE'; Message = $(if ($list.Count -eq 1) { 'The only {0} URL of {1} was not tested from here, so the order Windows uses could not be checked.' -f $Kind, $IssuerName } else { 'None of the {0} {1} URLs of {2} was tested from here, so the order Windows uses could not be checked.' -f $list.Count, $Kind, $IssuerName }) }
     }
     elseif ($first -eq 0) {
         $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('Windows clients get the {0} of {1} from the first {2} URL they try ({3}).' -f $what, $IssuerName, $Kind, $list[0]) }
@@ -162,6 +162,7 @@ function Test-MspkiRetrievalOrder {
     else {
         if ($untested -gt 0) { $p.Confidence = 'Referenced' }
         if ($untested -gt 0) { $msg = '{0} of the {1} {2} URLs of {3} could be tested from here, and none of them returned the {4}.' -f $tested, $list.Count, $Kind, $IssuerName, $what }
+        elseif ($list.Count -eq 1) { $msg = 'The only {0} URL of {1} did not return the {2} from here.' -f $Kind, $IssuerName, $what }
         else { $msg = 'None of the {0} {1} URLs of {2} returned the {3} from here.' -f $list.Count, $Kind, $IssuerName, $what }
         $p += @{ Status = 'Fail'; StatusCode = 'RETRIEVAL_ORDER'; Severity = $(if ($Kind -eq 'CDP') { 'High' } else { 'Medium' })
             Message = $msg
