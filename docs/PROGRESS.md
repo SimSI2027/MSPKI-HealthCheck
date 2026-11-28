@@ -728,3 +728,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   that AD could not be read when that is the reason.
 - Demo PKI regenerated with a laptop certificate (new throw-away keys; certificates are referenced by file, `tp:` gives a thumbprint).
 - Next: the polish pass. Open from earlier: D-46, D-47; the GX11 independent discriminator session and focus frames (owner).
+
+## Final review (2026-11-28): docs/REVIEW-FINAL.md - verdict: not yet ready for human testing
+- Fresh snapshots (1,157 frames: light, dark, minimum, 1920, reduced motion, LARGE, healthy, rpc-denied, the new away-from-office state),
+  executive summaries for three scenarios, and the live demo site on desktop and phone. No product code changed; frames under out\ only.
+- Blockers: F-01 (executive summary says "no finding belongs to this area" when AD was not read), F-02 (KPI tiles show 0 CAs/"none with
+  problems" when AD was not read), F-04 (the site has no link to the tool). Seven Highs, among them F-03 (healthy run headline "needs review").
+- REVIEW-GX re-check: D-09, D-20 and D-30 reopened; D-05, D-11, D-14 partly fixed; D-46 raised to Medium with a cheap fix; D-47 kept as Polish.
+- Next: fix pass for every Blocker and High (frames as proof), the owner's keyboard-focus session (F-43), then regenerate the site.
