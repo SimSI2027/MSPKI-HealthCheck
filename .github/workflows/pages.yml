@@ -39,12 +39,31 @@ jobs:
           $PSVersionTable.PSVersion.ToString()
           .\tools\dev\demo-site\Build-MspkiDemoSite.ps1 -Commit $env:GITHUB_SHA.Substring(0, 7)
 
+      # Supply chain: the exact Pester 5.7.1 package, used only when its SHA-256 matches the hash recorded here (computed from the
+      # PowerShell Gallery package on 2026-11-28; its module files carry Pester's Authenticode signature). A version pin alone is not enough.
+      - name: Get Pester 5.7.1 (verified by SHA-256)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expected = '4A27904C6814A5FBE4758F8E49861F6A1994AEE77B71165A5C43C0371BA6C580'
+          $pkg = Join-Path $env:RUNNER_TEMP 'pester.5.7.1.nupkg'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://www.powershellgallery.com/api/v2/package/Pester/5.7.1' -OutFile $pkg
+          $actual = (Get-FileHash -LiteralPath $pkg -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw ('Pester package hash mismatch: {0}' -f $actual) }
+          $dir = Join-Path $env:RUNNER_TEMP 'pester571\Pester'
+          $zip = Join-Path $env:RUNNER_TEMP 'pester.5.7.1.zip'
+          Copy-Item -LiteralPath $pkg -Destination $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $dir 'Pester.psm1')).Status -ne 'Valid') { throw 'Pester.psm1 is not validly signed.' }
+          ('PESTER_PSD1=' + (Join-Path $dir 'Pester.psd1')) | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding ascii
+
       - name: Generator and site tests
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Install-Module Pester -RequiredVersion 5.7.1 -Force -SkipPublisherCheck -Scope CurrentUser
-          Import-Module Pester -RequiredVersion 5.7.1
+          Import-Module $env:PESTER_PSD1 -Force
+          if ((Get-Module Pester).Version.ToString() -ne '5.7.1') { throw 'Unexpected Pester version.' }
           $r = Invoke-Pester -Path tests\DemoGenerator.Tests.ps1, tests\DemoSite.Tests.ps1 -PassThru -Output Detailed
           if ($r.FailedCount -gt 0) { exit 1 }
 
