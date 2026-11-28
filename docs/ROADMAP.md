@@ -135,7 +135,7 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 | DS4 | Site shell, design tokens generated from Theme.xaml | DONE (2026-11-28; CSP, banner, tokens with a drift test) |
 | DS5 | Scenario view: mission control, map replay, findings, details with the walkthrough | DONE (2026-11-28; view computed by the window's helpers and tested against them; motion clip) |
 | DS6 | Mobile, accessibility, performance budget | PARTLY (one column, bottom sheet, 44 px, reduced motion, colour scheme, forced colours, size budget tested; Lighthouse not run) |
-| DS7 | GitHub Pages workflow (Windows PowerShell 5.1 generate job, deploy job) | TODO |
+| DS7 | GitHub Pages workflow (Windows PowerShell 5.1 generate job, deploy job) | READY (2026-11-28; committed locally, pushed once Pages uses GitHub Actions) |
 | DS8 | Launch check on the upgraded rubric; README link | TODO |
 
 **Acceptance criteria**
