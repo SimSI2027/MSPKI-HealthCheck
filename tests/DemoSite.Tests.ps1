@@ -49,9 +49,9 @@ Describe 'DS4: the site shell and its design tokens' {
 
     It 'shows the simulated-environment banner with the version and commit on every page' {
         $html = [System.IO.File]::ReadAllText((Join-Path $script:Site 'index.html'))
-        $html | Should -Match 'Simulated environment\.'
-        $html | Should -Match 'Alcyone Orbital Systems is fictional'
-        $html | Should -Match 'Nothing here touched a real network'
+        $html | Should -Match 'Real tool, simulated company\.'
+        $html | Should -Match 'Alcyone Orbital Systems, and its\s+network are simulated'
+        $html | Should -Match 'nothing here touched a real network'
         $html | Should -Match 'id="sim-version"'
         $html | Should -Match 'id="sim-commit"'
         $idx = Get-Content -Raw -LiteralPath (Join-Path $script:Built 'data\scenarios.json') | ConvertFrom-Json
@@ -59,6 +59,42 @@ Describe 'DS4: the site shell and its design tokens' {
         $idx.version | Should -Not -BeNullOrEmpty
         $js = [System.IO.File]::ReadAllText((Join-Path $script:Site 'assets\app.js'))
         $js | Should -Match "getElementById\('sim-version'\)\.textContent = site\.version"
+    }
+
+    It 'stamps the version and commit into the built page, with no placeholder left (F-29, REVIEW-FINAL 6.4)' {
+        $built = [System.IO.File]::ReadAllText((Join-Path $script:Built 'index.html'))
+        $idx = Get-Content -Raw -LiteralPath (Join-Path $script:Built 'data\scenarios.json') | ConvertFrom-Json
+        $built | Should -Not -Match '@[A-Z_]+@'
+        $built | Should -Not -Match ('id="sim-(version|commit)">' + [char]0x2026)
+        $built | Should -Match ('<span id="sim-commit">{0}</span>' -f [regex]::Escape([string]$idx.commit))
+        $built | Should -Match ('<meta name="mspki-commit" content="{0}">' -f [regex]::Escape([string]$idx.commit))
+        $built | Should -Match ('<span id="sim-version">{0}</span>' -f [regex]::Escape([string]$idx.version))
+    }
+
+    It 'links to the tool and works without JavaScript: a call to action and every scenario as a plain link (F-04, F-11)' {
+        $built = [System.IO.File]::ReadAllText((Join-Path $script:Built 'index.html'))
+        @([regex]::Matches($built, 'href="https://github\.com/[^"/]+/MSPKI-HealthCheck"')).Count | Should -BeGreaterOrEqual 2
+        $built | Should -Match 'Get MSPKI Health Check on GitHub'
+        $built | Should -Match 'Try the interactive demo'
+        $idx = Get-Content -Raw -LiteralPath (Join-Path $script:Built 'data\scenarios.json') | ConvertFrom-Json
+        foreach ($s in $idx.scenarios) { $built | Should -Match ('href="#/s/{0}"' -f [regex]::Escape($s.id)) -Because $s.id }
+        $built | Should -Match '<img src="assets/media/discovery-poster\.jpg"[^>]* alt="[^"]{40,}"'
+        $idx.repo | Should -Match '^https://github\.com/'
+        [System.IO.File]::ReadAllText((Join-Path $script:Site 'assets\app.js')) | Should -Match 'href: site\.repo'
+    }
+
+    It 'has Open Graph and Twitter tags with an absolute preview image that exists (F-11)' {
+        $built = [System.IO.File]::ReadAllText((Join-Path $script:Built 'index.html'))
+        foreach ($p in 'og:title', 'og:description', 'og:type', 'og:url', 'og:image', 'og:image:alt') { $built | Should -Match ('<meta property="{0}" content="[^"]+">' -f [regex]::Escape($p)) -Because $p }
+        foreach ($n in 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image') { $built | Should -Match ('<meta name="{0}" content="[^"]+">' -f [regex]::Escape($n)) -Because $n }
+        $built | Should -Match '<meta property="og:image" content="https://[^"]+/assets/media/og-overview\.png">'
+        $built | Should -Match '<link rel="canonical" href="https://'
+        $img = Join-Path $script:Site 'assets\media\og-overview.png'
+        Test-Path -LiteralPath $img | Should -BeTrue
+        (Get-Item -LiteralPath $img).Length | Should -BeLessThan 300KB
+        $b = [System.IO.File]::ReadAllBytes($img)
+        ([int]$b[16] * 16777216 + [int]$b[17] * 65536 + [int]$b[18] * 256 + [int]$b[19]) | Should -Be 1200
+        ([int]$b[20] * 16777216 + [int]$b[21] * 65536 + [int]$b[22] * 256 + [int]$b[23]) | Should -Be 630
     }
 
     It 'parses as JavaScript (node --check, when node is installed)' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
@@ -79,6 +115,11 @@ Describe 'DS7: the Pages workflow' -Skip:(-not (Test-Path -LiteralPath (Join-Pat
         $y | Should -Match 'shell: powershell'
         $y | Should -Match 'persist-credentials: false'
         $y | Should -Not -Match '(?i)secrets\.|pull_request_target'
+        # Supply chain: Pester comes from one exact package checked against a recorded SHA-256, never by version alone.
+        $y | Should -Not -Match 'Install-Module'
+        $y | Should -Match "\`$expected = '[0-9A-F]{64}'"
+        $y | Should -Match 'Get-FileHash -LiteralPath \$pkg -Algorithm SHA256'
+        $y | Should -Match 'if \(\$actual -ne \$expected\) \{ throw'
     }
     It 'never commits generated site data' {
         [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot '.gitignore')) | Should -Match '(?m)^site/data/\s*$'

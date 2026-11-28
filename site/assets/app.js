@@ -41,6 +41,8 @@ const ICON = {
   Skipped: 'M2 7.2h12v1.6H2z',
   NotApplicable: 'M2 7.2h12v1.6H2z',
   overview: 'M8 1.5 1 7.3V15h5v-4.5h4V15h5V7.3L8 1.5Z',
+  grid: 'M2 2h5v5H2V2Zm7 0h5v5H9V2ZM2 9h5v5H2V9Zm7 0h5v5H9V9Z',
+  get: 'M7.2 1.5h1.6v7.1l2.5-2.5 1.1 1.1L8 11.6 3.6 7.2l1.1-1.1 2.5 2.5V1.5ZM2 12.8h12v1.7H2v-1.7Z',
   findings: 'M2 3h1.8v1.8H2V3Zm3.5.2h8.5v1.4H5.5V3.2ZM2 7.1h1.8v1.8H2V7.1Zm3.5.2h8.5v1.4H5.5V7.3ZM2 11.2h1.8V13H2v-1.8Zm3.5.2h8.5v1.4H5.5v-1.4Z',
   map: 'M3 2.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm10 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM8 9.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM4.6 5.6l3 4.2-1 .7-3-4.2 1-.7Zm6.8 0 1 .7-3 4.2-1-.7 3-4.2ZM5 4h6v1.2H5V4Z',
   play: 'M4 2.5v11l9-5.5-9-5.5Z', pause: 'M4 2.5h3v11H4zm5 0h3v11H9z', copy: 'M5 1h8v10H5V1Zm1.3 1.3v7.4h5.4V2.3H6.3ZM2.5 4.5h1.3v8.2h6.4V14H2.5V4.5Z',
@@ -73,32 +75,46 @@ async function route() {
   try {
     await loadSite();
     if (parts[0] === 's' && parts[1]) {
+      // F-30: an unknown scenario is said in words, with the list to choose from (no raw path or HTTP code).
+      if (!site.scenarios.some(sc => sc.id === parts[1])) { renderUnknown('There is no scenario called “' + parts[1] + '”.'); main.focus({ preventScroll: true }); return; }
       const v = await loadScenario(parts[1]);
       const page = parts[2] === 'finding' ? 'findings' : (parts[2] || 'overview');
       renderScenario(v, page, parts[2] === 'finding' ? parts[3] : null);
     } else if (parts[0] === 'how') renderHow();
+    else if (parts.length) renderUnknown('There is no page at this address.');
     else renderHome();
   } catch (e) {
-    main.replaceChildren(h('div', { class: 'wrap' }, h('div', { class: 'card' }, h('h1', {}, 'This page could not load its data'), h('p', { class: 'muted' }, String(e.message)), h('a', { class: 'btn', href: '#/' }, 'Back to the scenarios'))));
+    main.replaceChildren(h('div', { class: 'wrap' }, h('div', { class: 'card' }, h('h1', {}, 'This page could not load its data'),
+      h('p', { class: 'muted' }, 'The scenario data did not arrive. Check the connection and reload the page; nothing is sent anywhere.'), h('a', { class: 'btn', href: '#/' }, 'Back to the scenarios'))));
   }
   main.focus({ preventScroll: true });
 }
 
 // ---- home ---------------------------------------------------------------------------------------------------------------------------
+function scenarioCards(list) {
+  // F-28: grouped, in an order of interest, each card with a visible "Open" affordance; Expired CRL first as "Start here".
+  const out = []; let group = null, box = null;
+  for (const sc of list) {
+    if (sc.group !== group) { group = sc.group; out.push(h('h3', { class: 'group' }, group || 'Scenarios')); box = h('div', { class: 'cards' }); out.push(box); }
+    box.append(h('a', { class: 'scard' + (sc.group === 'Start here' ? ' scard-start' : ''), href: '#/s/' + encodeURIComponent(sc.id) },
+      h('div', { class: 'scard-top' }, h('span', { class: 'scard-score' }, sc.score && sc.score !== '—' ? sc.score : '–'), h('span', { class: 'tone tone-' + (sc.tone || 'Neutral') }, sc.band || 'Not scored')),
+      h('h3', {}, sc.title), h('p', {}, sc.summary), h('span', { class: 'scard-open' }, 'Open ', h('span', { 'aria-hidden': 'true' }, '→'))));
+  }
+  return out;
+}
+function getButton(cls, text) { return h('a', { class: ('btn ' + cls).trim(), href: site.repo }, icon(ICON.get), text); }
 function renderHome() {
   document.title = 'MSPKI Health Check · interactive demo';
-  // The window replaying discovery of the As found scenario (a short clip of the real window; a still frame with reduced motion).
-  const alt = 'The MSPKI Health Check window building its discovery map for the As found scenario: the CAs, the addresses they publish and the hosts that serve them appear as the run finds them.';
+  // F-27: the window's Overview building itself for the Expired CRL scenario (a short clip of the real window; a still with reduced motion).
+  const alt = 'The MSPKI Health Check window for the Expired CRL scenario: the score settles at At risk while the discovery map draws the CAs, the addresses they publish and the hosts that serve them.';
   const media = h('figure', { class: 'hero-media' });
-  if (reduceMotion.matches) media.append(h('img', { src: 'assets/media/discovery-poster.png', alt, width: 960, height: 583 }));
+  if (reduceMotion.matches) media.append(h('img', { src: 'assets/media/discovery-poster.jpg', alt, width: 960, height: 540 }));
   else {
-    const vid = h('video', { src: 'assets/media/discovery.mp4', poster: 'assets/media/discovery-poster.png', autoplay: true, muted: true, loop: true, playsinline: true, preload: 'auto', 'aria-label': alt, width: 960, height: 583 });
+    const vid = h('video', { src: 'assets/media/discovery.mp4', poster: 'assets/media/discovery-poster.jpg', autoplay: true, muted: true, loop: true, playsinline: true, preload: 'auto', 'aria-label': alt, width: 960, height: 540 });
     vid.muted = true;
     media.append(vid);
   }
-  const cards = site.scenarios.map(sc => h('a', { class: 'scard', href: '#/s/' + encodeURIComponent(sc.id) },
-    h('div', { class: 'scard-top' }, h('span', { class: 'scard-score' }, sc.score || '–'), h('span', { class: 'tone tone-' + (sc.tone || 'Neutral') }, sc.band || 'not scored')),
-    h('h3', {}, sc.title), h('p', {}, sc.summary)));
+  media.append(h('figcaption', { class: 'small muted' }, 'The map builds itself as the tool finds your CAs and checks each address.'));
   main.replaceChildren(h('div', { class: 'wrap' },
     h('section', { class: 'hero' },
       h('div', {},
@@ -106,19 +122,25 @@ function renderHome() {
         h('p', {}, 'MSPKI Health Check discovers an AD CS estate by itself (CAs, certificates, CRLs, publication points, templates, NDES) and explains every problem it finds: what it means, the likely causes, how to confirm each one, and how to fix it.'),
         h('ul', { class: 'promise', 'aria-label': 'What it never does' },
           h('li', {}, icon(ICON.check), 'Read-only'), h('li', {}, icon(ICON.check), 'No configuration'), h('li', {}, icon(ICON.check), 'No install'), h('li', {}, icon(ICON.check), 'Windows PowerShell 5.1')),
-        h('p', { class: 'muted small' }, 'Pick a scenario of the fictional company Alcyone Orbital Systems. Each one was produced by the real analysers against a simulated network.')),
+        h('div', { class: 'cta' }, getButton('btn-primary', 'Get MSPKI Health Check on GitHub'), h('a', { class: 'btn', href: '#/s/expired-crl' }, 'Explore a scenario')),
+        h('p', { class: 'muted small' }, 'Each scenario was produced by the real tool against a simulated company, Alcyone Orbital Systems.')),
       media),
     h('h2', {}, 'Scenarios'),
-    h('p', { class: 'muted' }, 'Each changes one thing in the same simulated estate.'),
-    h('div', { class: 'cards' }, cards),
-    h('p', { class: 'footer' }, 'Get the tool on GitHub: everything runs on your own domain-joined computer and never writes anywhere except its own output folder.')));
+    h('p', { class: 'muted' }, 'Each scenario is the same simulated company with something changed.'),
+    scenarioCards(site.scenarios),
+    h('p', { class: 'footer' }, h('a', { href: site.repo }, 'Get the tool on GitHub'), ': everything runs on your own domain-joined computer and never writes anywhere except its own output folder.')));
 }
 
+function renderUnknown(text) {
+  document.title = 'Not found · MSPKI Health Check demo';
+  main.replaceChildren(h('div', { class: 'wrap' }, h('div', { class: 'card' }, h('h1', {}, text), h('p', { class: 'muted' }, 'Pick one of the scenarios below, or go back to the start.'),
+    h('a', { class: 'btn btn-primary', href: '#/' }, 'Back to the start')), scenarioCards(site.scenarios)));
+}
 function renderHow() {
   document.title = 'How this demo is made · MSPKI Health Check';
   main.replaceChildren(h('div', { class: 'wrap how' }, h('div', { class: 'card' },
     h('h1', {}, 'How this demo is made'),
-    h('p', {}, 'Nothing on this site is written by hand. For each scenario, the build:'),
+    h('p', {}, 'Real tool, simulated company. No result on this site is written by hand: only the company, Alcyone Orbital Systems, and its network are simulated. For each scenario, the build:'),
     h('ol', {},
       h('li', {}, 'imports the real MSPKI Health Check module, unchanged;'),
       h('li', {}, 'replaces only its input and output boundary (directory reads, CA calls, DNS, TCP, TLS, HTTP, this computer’s stores and the clock) with answers from a simulated world described as data;'),
@@ -126,8 +148,8 @@ function renderHow() {
       h('li', {}, 'computes this page’s score, areas, actions, findings, walkthroughs and map with the window’s own helpers.')),
     h('p', {}, 'A question the simulated world has no answer for stops the build: it can never fall back to a real network. The world’s certificates and CRLs are real cryptographic objects, generated with throw-away keys that never left memory, and the tool checks their signatures for itself.'),
     h('p', {}, 'Names use the reserved .example domain and addresses the documentation range 192.0.2.0/24.'),
-    h('p', { class: 'muted small' }, 'Tool ' + site.version + ', commit ' + (site.commit || 'local build') + ', demo clock ' + site.demoClock + '.'),
-    h('a', { class: 'btn btn-primary', href: '#/' }, 'Back to the scenarios'))));
+    h('p', { class: 'muted small' }, 'Tool ' + site.version + ', commit ' + (site.commit || 'local build') + ', demo clock ' + (site.demoClockText || site.demoClock) + '.'),
+    h('div', { class: 'cta' }, h('a', { class: 'btn btn-primary', href: '#/' }, 'Back to the scenarios'), getButton('', 'Get the tool on GitHub')))));
 }
 
 // ---- scenario view ------------------------------------------------------------------------------------------------------------------
@@ -142,7 +164,7 @@ function renderScenario(v, page, findingId) {
     h('a', { href: base, 'aria-current': page === 'overview' ? 'page' : null }, icon(ICON.overview), 'Overview'),
     h('a', { href: base + '/findings', 'aria-current': page === 'findings' ? 'page' : null }, icon(ICON.findings), 'Findings', h('span', { class: 'count', title: bad + ' need attention' }, String(v.findings.length))),
     h('a', { href: base + '/map', 'aria-current': page === 'map' ? 'page' : null }, icon(ICON.map), 'Discovery map'),
-    h('a', { href: '#/' }, icon(ICON.overview), 'All scenarios'));
+    h('a', { href: '#/' }, icon(ICON.grid), 'All scenarios'));
   const content = h('div', { class: 'content' });
   main.replaceChildren(h('div', { class: 'shell' }, nav, content));
   if (page === 'findings') renderFindings(v, content, findingId);
@@ -181,14 +203,26 @@ function renderOverview(v, el) {
         sc.held ? h('div', { class: 'small muted' }, sc.held) : null, sc.partial ? h('div', { class: 'small muted' }, sc.partialText) : null, sc.reason ? h('div', { class: 'small muted' }, sc.reason) : null,
         areas, h('details', { class: 'small muted' }, h('summary', {}, 'How the score works'), h('p', {}, sc.how))),
       h('div', { class: 'card' }, h('h2', {}, 'What to do next'),
-        v.actions.total ? h('p', { class: 'small muted' }, v.actions.total + ' action' + (v.actions.total === 1 ? '' : 's') + ', most urgent first. Select one to see why and how to fix it.') : h('p', {}, 'Nothing needs attention in what was checked.'),
+        v.actions.total ? h('p', { class: 'small muted' }, v.actions.total + ' action' + (v.actions.total === 1 ? '' : 's') + ', most urgent first. Select one to see why and how to fix it.') : quietNext(v),
         actions,
         v.actions.total > 5 ? h('a', { class: 'btn', href: '#/s/' + encodeURIComponent(v.id) + '/findings' }, 'All findings') : null)),
     mapCard(v, false),
-    h('p', { class: 'small muted' }, 'As run on ' + v.run.computer + ' as ' + v.run.user + ' in ' + (v.run.forest || 'no forest') + ' · demo clock ' + v.manifest.demoClock + ' · ' + v.run.findings + ' findings · tool ' + v.manifest.version));
+    h('p', { class: 'small muted' }, 'As run on ' + v.run.computer + ' as ' + v.run.user + ' in ' + (v.run.forest || 'no forest') + ' · demo clock ' + (site.demoClockText || v.manifest.demoClock) + ' · ' + v.run.findings + ' findings · tool ' + v.manifest.version));
 }
 
-function renderMapPage(v, el) { el.append(h('h1', {}, 'Discovery map'), h('p', { class: 'muted' }, 'How this run found the PKI: each CA, the addresses it publishes in its certificates and properties, and what serves them. Select an object to see its findings.'), mapCard(v, true)); }
+// A run with nothing to do still says what it checked and where to look next (REVIEW-FINAL §7: the healthy "What to do next").
+function quietNext(v) {
+  const n = st => v.findings.filter(f => f.status === st).length;
+  const pass = n('Pass'), cannot = n('CouldNotCheck') + n('Error');
+  const base = '#/s/' + encodeURIComponent(v.id);
+  return h('div', { class: 'quiet' },
+    h('p', { class: 'quiet-title' }, icon(ICON.Pass, 'st-Pass'), 'Nothing needs attention in what was checked.'),
+    h('p', { class: 'small muted' }, pass + ' check' + (pass === 1 ? '' : 's') + ' passed' + (cannot ? '; ' + cannot + ' could not run as this account (see Could not check on the Findings page).' : '.')),
+    h('div', { class: 'cta' }, h('a', { class: 'btn', href: base + '/findings' }, 'See every finding'), h('a', { class: 'btn', href: base + '/map' }, 'Open the discovery map')));
+}
+
+function mapIntro(v) { return v.run.adRead === false ? 'Active Directory was not read, so only what this computer holds is drawn: the CA certificates of its own certificate’s chain. Connect to the domain network and run again to see the PKI.' : 'How this run found the PKI: each CA, the addresses it publishes in its certificates and properties, and what serves them. Select an object to see its findings.'; }
+function renderMapPage(v, el) { el.append(h('h1', {}, 'Discovery map'), h('p', { class: 'muted' }, mapIntro(v)), mapCard(v, true)); }
 
 // ---- the map and its replay -----------------------------------------------------------------------------------------------------------
 function mapCard(v, full) {
@@ -262,12 +296,12 @@ function mapCard(v, full) {
   const speeds = [1, 2, 4].map(x => h('button', { class: 'btn', type: 'button', 'aria-pressed': x === 1 ? 'true' : 'false', 'aria-label': x + 'x speed', onclick: e => { speed = x; for (const b of e.target.closest('.replay').querySelectorAll('[data-speed]')) b.setAttribute('aria-pressed', b.dataset.speed === String(x) ? 'true' : 'false'); } }, x + 'x'));
   speeds.forEach((b, i) => { b.dataset.speed = String([1, 2, 4][i]); });
   card.append(h('div', { class: 'map-head' },
-      h('div', { class: 'grow' }, h('h2', {}, full ? m.nodes.length + ' objects' : 'Discovery map'), h('div', { class: 'small muted' }, m.nodes.length + ' objects · ' + m.links.length + ' links · replay of the recorded run (' + (end / 1000).toFixed(1) + ' simulated seconds)')),
+      h('div', { class: 'grow' }, h('h2', {}, full ? m.nodes.length + ' objects' : 'Discovery map'), h('div', { class: 'small muted' }, m.nodes.length + ' objects · ' + m.links.length + ' links · replay of the recorded run (' + (end / 1000).toFixed(1) + ' simulated seconds)'), !full && v.run.adRead === false ? h('p', { class: 'small' }, mapIntro(v)) : null),
       h('div', { class: 'replay' }, playBtn, speeds, range, time)),
     h('div', { class: 'small muted' }, stage),
     h('p', { class: 'muted map-hint' }, 'The map is wider than this screen: swipe sideways to see all of it.'),
     h('div', { class: 'map-scroll' + (full ? '' : ' map-card-scroll') }, svg),
-    h('div', { class: 'legend' }, [['Good', 'Healthy'], ['Warn', 'Warning'], ['Bad', 'Failing'], ['Admin', 'Could not check'], ['Neutral', 'No finding']].map(([t, w]) => h('span', { class: 'tone tone-' + t }, w))));
+    h('div', { class: 'legend' }, [['Good', 'Healthy', 'Pass'], ['Warn', 'Warning', 'Warning'], ['Bad', 'Failing', 'Fail'], ['Admin', 'Could not check', 'CouldNotCheck'], ['Neutral', 'No finding', 'Skipped']].map(([t, w, k]) => h('span', { class: 'tone tone-' + t }, icon(ICON[k]), w))));
   draw();
   // Opaque plates behind the labels, as in the window, so links pass behind the text (measured once the map is on screen).
   requestAnimationFrame(() => { for (const { el } of nodeEls.values()) { try { const a = el.querySelector('.label').getBBox(), b = el.querySelector('.sub').getBBox(); const x = Math.min(a.x, b.x) - 3, y = a.y - 2, w = Math.max(a.x + a.width, b.x + b.width) - x + 3, hh = b.y + b.height - y + 2; el.insertBefore(s('rect', { class: 'plate', x: x.toFixed(1), y: y.toFixed(1), width: w.toFixed(1), height: hh.toFixed(1), rx: 3 }), el.querySelector('.label')); } catch (e) { /* not rendered */ } } });
@@ -305,7 +339,7 @@ function renderFindings(v, el, findingId) {
     icon(ICON[st], 'st-' + st), wordOf(st) + ' ' + v.findings.filter(f => f.status === st).length)));
   search.addEventListener('input', () => { state.q = search.value; fill(); });
   drawChips(); fill();
-  el.append(h('h1', {}, 'Findings'), h('p', { class: 'muted' }, v.findings.length + ' findings from ' + v.title.toLowerCase() + '. Every one carries its sources, evidence and confidence.'),
+  el.append(h('h1', {}, 'Findings'), h('p', { class: 'muted' }, v.findings.length + ' findings in the scenario “' + v.title + '”. Every one carries its sources, evidence and confidence.'),
     h('div', { class: 'split' }, h('div', {}, chips, search, list), pane));
   if (findingId && v.details[findingId]) { showDetail(v, findingId, pane); const b = list.querySelector('[aria-current="true"]'); if (b) b.scrollIntoView({ block: 'nearest' }); }
 }

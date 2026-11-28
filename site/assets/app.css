@@ -54,10 +54,12 @@ h3 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
 .tone-Neutral { background: var(--c-neutral-back); color: var(--c-neutral-fore); border-color: var(--c-neutral-line); }
 
 /* Home */
-.hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; margin-bottom: 32px; }
+/* F-27: the clip gets the full width so the map's labels are readable (about the window's own size); the text sits above it. */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; margin-bottom: 32px; }
+.hero-media { max-width: 1040px; }
 .hero p { font-size: 16px; max-width: 60ch; }
-.hero-media { margin: 0; border-radius: var(--r-m); overflow: hidden; border: 1px solid var(--c-border); background: var(--c-card); aspect-ratio: 960 / 583; box-shadow: 0 8px 28px rgba(0, 0, 0, .14); }
-.hero-media img, .hero-media video { display: block; width: 100%; max-width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.hero-media { margin: 0; border-radius: var(--r-m); overflow: hidden; border: 1px solid var(--c-border); background: var(--c-card); box-shadow: 0 8px 28px rgba(0, 0, 0, .14); }
+.hero-media img, .hero-media video { display: block; width: 100%; max-width: 100%; height: auto; aspect-ratio: 960 / 540; object-fit: cover; object-position: top left; }
 .promise { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; padding: 0; list-style: none; }
 .promise li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 14px; background: var(--c-good-back); color: var(--c-good-fore); border: 1px solid var(--c-good-line); font-size: 13px; font-weight: 600; }
 .promise svg { width: 14px; height: 14px; fill: currentColor; }
@@ -163,10 +165,22 @@ h3 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
 .close-sheet { display: none; }
 .footer { padding: 24px 20px; text-align: center; font-size: 12px; color: var(--c-muted); }
 
+/* Calls to action (F-04), grouped scenario cards (F-28), the hero caption (F-27) and the static first view (F-11). */
+.cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 8px; }
+.btn-get { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.titlebar .btn-get:hover { background: var(--c-accent-dark); }
+.hero-media figcaption { padding: 8px 12px; border-top: 1px solid var(--c-border); background: var(--c-card); }
+h3.group { margin: 22px 0 10px; font-size: 14px; font-weight: 600; color: var(--c-muted); }
+.scard-open { margin-top: auto; font-size: 13px; font-weight: 600; color: var(--c-accent-dark); }
+.scard-start { border-color: var(--c-accent-stroke); box-shadow: 0 0 0 1px var(--c-accent-stroke); }
+.footer a { font-weight: 600; }
+#static-home .promise li::before { content: "\2713"; font-weight: 700; }
 /* One column below 720 px; the details pane becomes a bottom sheet. */
 @media (max-width: 980px) { .mission { grid-template-columns: minmax(0, 1fr); } .split { grid-template-columns: minmax(0, 1fr); } .pane { position: static; max-height: none; } }
 @media (max-width: 720px) {
   .hero { grid-template-columns: minmax(0, 1fr); }
+  .btn-get { min-height: 44px; }
+  .btn-get-text { display: none; }
   h1 { font-size: 24px; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--c-border); padding: 6px; position: sticky; top: 48px; z-index: 10; }
@@ -189,3 +203,6 @@ h3 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
   .map .link { stroke: CanvasText; } .map .node circle.disc { stroke: CanvasText; }
   .ring .arc, .bar > span { stroke: Highlight; background: Highlight; }
 }
+.quiet-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; margin: 4px 0 6px; } .quiet-title svg { width: 20px; height: 20px; fill: var(--c-good-fore); }
+.brand span { white-space: nowrap; }
+@media (max-width: 480px) { .titlebar .pill-header { display: none; } .titlebar { gap: 6px; padding: 0 6px 0 10px; } }

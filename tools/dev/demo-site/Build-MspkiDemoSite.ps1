@@ -17,7 +17,10 @@ param(
     [switch]$TokensOnly,
     [string]$TokensPath = '',
     [string]$DataRoot = '',
-    [string]$Commit = ''
+    [string]$Commit = '',
+    # The public addresses stamped into the built index.html (link previews need absolute URLs; the source page has none).
+    [string]$SiteUrl = 'https://simsi2027.github.io/MSPKI-HealthCheck/',
+    [string]$RepoUrl = 'https://github.com/SimSI2027/MSPKI-HealthCheck'
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -101,9 +104,9 @@ function Get-MspkiDemoView {
     $completed = [bool]$data.RunInfo.Completed
     $hasCa = (@($data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
     $score = Get-MspkiGuiHealthScore -Findings $f -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $data)
-    $actions = Get-MspkiGuiNextAction -Findings $f -Max 1000
-    $summary = Get-MspkiGuiSummary -RunInfo $data.RunInfo -Inventory $data.Inventory -Findings $f -ExitCode $data.ExitCode
-    $headline = Get-MspkiGuiHeadline -Health $summary.Health -Actions $actions -Score $score -Completed $completed -HasCa $hasCa -AsOf '' -AdRead (Test-MspkiGuiAdRead -Data $data)
+    $actions = Get-MspkiGuiNextAction -Findings $f -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $data)
+    $summary = Get-MspkiGuiSummary -RunInfo $data.RunInfo -Inventory $data.Inventory -Findings $f -ExitCode $data.ExitCode -Graph $data.Graph
+    $headline = Get-MspkiGuiHeadline -Health $summary.Health -Actions $actions -Score $score -Completed $completed -HasCa $hasCa -AsOf '' -AdRead (Test-MspkiGuiAdRead -Data $data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $f)
     $rows = New-Object System.Collections.ArrayList
     foreach ($r in (ConvertTo-MspkiGuiRowList -Findings $f)) { [void]$rows.Add($r) }
     $details = [ordered]@{}
@@ -148,7 +151,7 @@ function Get-MspkiDemoView {
         id = [string]$m.Scenario; title = [string]$m.Title; summary = [string]$m.Summary
         manifest = [ordered]@{ tool = [string]$m.Tool; version = [string]$m.ToolVersion; commit = [string]$m.Commit; demoClock = [string]$m.DemoClock; simulatedSeconds = $m.SimulatedSeconds; note = [string]$m.Note }
         run = [ordered]@{ forest = [string]$summary.Forest; domain = [string]$summary.Domain; dc = [string]$summary.DomainController; computer = [string]$summary.Computer; user = [string]$summary.User
-            started = [string]$summary.Started; duration = [string]$summary.Duration; findings = $f.Count; completed = $completed }
+            started = [string]$summary.Started; duration = [string]$summary.Duration; findings = $f.Count; completed = $completed; adRead = (Test-MspkiGuiAdRead -Data $data) }
         headline = [string]$headline
         score = [ordered]@{ has = [bool]$score.HasScore; overall = $score.Overall; text = [string]$score.OverallText; band = [string]$score.Band; tone = [string]$score.Tone
             partial = [bool]$score.Partial; partialText = [string]$score.PartialText; how = [string]$score.HowText; held = [string]$score.HeldText; reason = [string]$score.Reason
@@ -177,9 +180,38 @@ foreach ($d in Get-ChildItem -LiteralPath $dataRoot -Directory | Where-Object { 
     [System.IO.File]::WriteAllText((Join-Path $dir 'view.json'), (ConvertTo-Json -InputObject $view -Depth 12 -Compress), $utf8)
     [void]$index.Add([ordered]@{ id = $view.id; title = $view.title; summary = $view.summary; score = $view.score.text; band = $view.score.band; tone = $view.score.tone; headline = $view.headline; findings = $view.run.findings })
 }
-$order = @('healthy', 'baseline', 'expired-crl', 'rpc-denied', 'off-network', 'esc8', 'forged-aia', 'ndes-found', 'renewal-drift', 'mixed-sample')
+# F-28: an order of interest and groups; Expired CRL first, as "Start here".
+$order = @('expired-crl', 'healthy', 'baseline', 'ndes-found', 'renewal-drift', 'rpc-denied', 'mixed-sample', 'esc8', 'forged-aia', 'off-network')
+$groups = [ordered]@{ 'expired-crl' = 'Start here'; healthy = 'Healthy and as found'; baseline = 'Healthy and as found'; 'ndes-found' = 'Healthy and as found'; 'renewal-drift' = 'Healthy and as found'
+    'rpc-denied' = 'Something broke'; 'mixed-sample' = 'Something broke'; esc8 = 'Security risks'; 'forged-aia' = 'Security risks'; 'off-network' = 'Where the tool runs' }
+foreach ($x in $index) { $x.group = $(if ($groups.Contains($x.id)) { $groups[$x.id] } else { 'More scenarios' }) }
 $sorted = @($index | Sort-Object { $i = [array]::IndexOf($order, $_.id); if ($i -lt 0) { 99 } else { $i } })
 $first = Get-Content -Raw -LiteralPath (Join-Path $dataRoot 'baseline\manifest.json') | ConvertFrom-Json
-$site = [ordered]@{ version = [string]$first.ToolVersion; commit = [string]$first.Commit; demoClock = [string]$first.DemoClock; scenarios = $sorted }
+$version = [string]$first.ToolVersion; $commitText = $(if ([string]$first.Commit) { [string]$first.Commit } else { 'local build' })
+$site = [ordered]@{ version = $version; commit = [string]$first.Commit; demoClock = [string]$first.DemoClock; demoClockText = (Format-MspkiGuiTime -Value ([string]$first.DemoClock)); repo = $RepoUrl; scenarios = $sorted }
 [System.IO.File]::WriteAllText((Join-Path $outFull 'data\scenarios.json'), (ConvertTo-Json -InputObject $site -Depth 6 -Compress), $utf8)
+
+# F-11 / Â§6.3-6.4: the built index.html carries the version, the commit, the absolute addresses for link previews and a static scenario
+# list (for readers without JavaScript, crawlers and link unfurlers). Every value is HTML-encoded; no code is added (the CSP stays).
+$enc = { param([string]$s) [System.Net.WebUtility]::HtmlEncode($s) }
+$list = New-Object System.Text.StringBuilder
+$lastGroup = ''
+foreach ($x in $sorted) {
+    if ($x.group -ne $lastGroup) {
+        if ($lastGroup) { [void]$list.Append('</div>') }
+        [void]$list.AppendFormat('<h3 class="group">{0}</h3><div class="cards">', (& $enc $x.group)); $lastGroup = $x.group
+    }
+    $band = $(if ($x.band) { $x.band } else { 'Not scored' })
+    $score = $(if ($x.score -and $x.score -ne [string][char]0x2014) { $x.score } else { [string][char]0x2013 })
+    [void]$list.AppendFormat('<a class="scard{0}" href="#/s/{1}"><div class="scard-top"><span class="scard-score">{2}</span><span class="tone tone-{3}">{4}</span></div><h3>{5}</h3><p>{6}</p><span class="scard-open">Open <span aria-hidden="true">&#8594;</span></span></a>',
+        $(if ($x.group -eq 'Start here') { ' scard-start' } else { '' }), [uri]::EscapeDataString($x.id), (& $enc $score), (& $enc $(if ($x.tone) { $x.tone } else { 'Neutral' })), (& $enc $band), (& $enc $x.title), (& $enc $x.summary))
+}
+if ($lastGroup) { [void]$list.Append('</div>') }
+$indexPath = Join-Path $outFull 'index.html'
+$html = [System.IO.File]::ReadAllText($indexPath)
+$html = $html.Replace('<!--@SCENARIO_LIST@-->', $list.ToString()).Replace('@VERSION@', (& $enc $version)).Replace('@COMMIT@', (& $enc $commitText))
+$html = $html.Replace('@SITE_URL@', (& $enc $SiteUrl)).Replace('@REPO_URL@', (& $enc $RepoUrl))
+$html = [regex]::Replace($html, '\s*<!-- The @\.\.\.@ values[^>]*-->', '')
+if ($html -match '@[A-Z_]+@') { throw ('index.html still has a placeholder: {0}' -f $Matches[0]) }
+[System.IO.File]::WriteAllText($indexPath, $html, $utf8)
 Write-Host ('Site built in {0} ({1} scenarios)' -f $outFull, $sorted.Count)
