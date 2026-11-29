@@ -819,3 +819,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Published 2026-11-29: GitHub pre-release "v0.1.0-test1 (test round 1)", tag at `8a4c36e` (the commit stamped in the zip), assets
   `MSPKI-HealthCheck-v0.1.0-test1.zip` and `SHA256SUMS` (2e00611f...1c3f). Downloaded back: same SHA-256, content check clean.
   Next: test round 1 (docs/TEST-ROUND-1.md), including F-44; then sort reports by severity against the exit criteria.
+
+## Test round 0: automated tester on the real lab (2026-11-29): docs/TEST-ROUND-0-AUTOMATED.md
+- Harness `tools\dev\tester\` (developer only): drives the real window from outside with in-box UI Automation (names), SendKeys, the
+  clipboard, screenshots and the in-box Windows OCR; lab-specific expectations live in a private file. Ran TESTING.md 1-13 as a standard
+  user, non-elevated (light, follow-Windows/dark, explicit dark), 13 real runs, 0 INTERNAL_ERROR; step 14 via the off-network simulation.
+- Result: 12 of 15 steps pass; Start fails (blank Overview, B-2); 10 partly; 14, 15, F-44 high contrast and mouse-only parts need a human.
+  Accuracy: 6/6 warnings true, 0 false positives, 1 wrong severity (NDES HTTP 500 as Information, B-3), 3 missed (B-3, issuing-CA CRLs B-4,
+  Web Enrollment unusable).
+- Defects (no product code changed): 2 High (A-1 page content invisible to UI Automation: TabControl template lacks
+  PART_SelectedContentHost; B-3), 3 Medium (B-2, B-4, B-5 "Healthy" band), 11 Low, 2 Polish. Next session: fix A-1 and B-2 first, then
+  B-3/B-4, then the Lows; rerun the harness (it then finds page controls by name). Then the persona review.

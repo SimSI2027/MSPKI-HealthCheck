@@ -1,0 +1,133 @@
+# Test round 0: automated tester on the real lab (2026-11-29)
+
+No human testers were available, so a developer-only harness (`tools\dev\tester\`) acted as the tester. It ran TESTING.md against the
+**real lab** from the dev computer as a **standard domain user, not elevated**, and drove the **real window** from outside its process,
+the way a person would. Version under test: **v0.1.0-test1** (the build of the published release). The lab was only observed; nothing was
+changed on any server.
+
+This page is sanitised: roles only, no host, domain, CA or account names. The evidence pack (screenshots, OCR text, step log, checks,
+timings, results and the accuracy table with real names) is private and stays outside git.
+
+## How the harness works (and what it could not do)
+
+- It starts the window as a user would (Windows PowerShell 5.1, STA), finds controls by their **accessible names** with the in-box UI
+  Automation client, presses them, sends keys (F5, Ctrl+K, F6, Tab, Alt+Left, Esc, Shift+F10), reads the clipboard and the run's files,
+  and takes a screenshot for every check.
+- **The page content is not exposed to UI Automation at all** (defect A-1 below). So the harness reads what is on screen with the in-box
+  Windows OCR, reaches page controls with the keyboard and the command palette, and finds a copy button or check box in the details pane
+  by pressing Space on each Tab stop and watching the clipboard and `gui-state.json`. Everything outside the pages (navigation, command
+  bar, status bar, title bar, tour, palette, context menu) was found by a clear name.
+- No mouse: wheel zoom, drag, hover tooltips and clicking a column heading were not tested.
+- Sessions: main pass in light theme (steps 0 to 7, 10, 12), a restart session (3.5, 13.3, 13.4), a follow-Windows session (8, 9, 11,
+  high contrast, 13.1, 13.2), a dark-theme repeat (1, 3, 5) and a robustness session. The computer follows Windows in dark mode, so
+  "follow Windows" was dark as well. Some checks were re-run after harness fixes; only valid runs are counted below.
+
+## Results per step
+
+**Summary:** 12 of 15 steps pass (two with an open sub-check for a human), "Start the window" fails (blank Overview), step 10 passes
+only in part, steps 14 and 15 need a human (step 14's logic passes in the simulation). 18 defects: 2 High (A-1 accessibility, B-3 NDES
+severity), 3 Medium, 11 Low, 2 Polish. Accuracy: 6 of 6 warnings true, 0 false positives, 1 wrong severity, 3 missed facts.
+
+| Step | Result | What was seen |
+|---|---|---|
+| Start the window | **Fail** | The window opens with **no page selected and a blank Overview**: no welcome card, no buttons. After Ctrl+1 the welcome card appears with both buttons. Environment panel (domain, "Known after a run") and the "Standard user" badge are right. (B-2) |
+| 1. First run | **Pass** (3 notes) | F5: Cancel on after 0.34-0.39 s, Run greys out; the live map, area rows and progress line fill; the status bar named 16-18 steps, 11-12 with an address; Ctrl+8 showed the log filling (25 lines) and Ctrl+1 went back; the window moved and switched pages during the run. Finished in 24.6-26.5 s. Headline sentence, score 92 "Healthy" with **Partial score**, all six area bars, "What to do next" (five actions), map card with Replay discovery (below the fold). "How is this scored?" opens a plain explanation. 84 findings, **0 INTERNAL_ERROR**, exit code 6 (expected for a standard user), the two expected CAs. Notes: the window does not answer for about 2 s when each run finishes (B-9); the score explanation does not close with Esc (B-7) and blocks a system close (B-8). |
+| 2. Tour | **Pass** | "New here?" notice right after the first run; four distinct stops; Next and Back by name, Enter advances, Esc closes. |
+| 3. What to do about a problem | **Pass** | First Overview action opened through the Findings page (the palette found nothing for the action's title, B-16). Details show "What to do about it", **Most likely** with **Observed in this run**. The copy button next to a check put `certutil -viewstore -enterprise NTAuth` on the clipboard, the same text as on screen; the window started no process. The tick was written to `gui-state.json`, and after closing, restarting and Ctrl+O on the same run it was still ticked (proved by unticking and ticking it again). 76 "how to confirm" steps in the run: none asks for a change. |
+| 4. Findings | **Pass** (1 note) | Search "crl": 84 to 10 findings; Esc brings 84 back; two rows Ctrl+C copied; Shift+F10 opens a menu with four copy commands; Export filtered view wrote a CSV in the run folder and said so in a notice (no message box). Note: 3 findings say confidence **Unknown**, which TESTING.md does not list (B-12). Status chips, the three lists, Group by category and column sort: **Needs a human** (inside the page, A-1; a heading needs a mouse). |
+| 5. Discovery map | **Pass** (light and dark) | Map with root CA, issuing CA, addresses and hosts; Ctrl+plus, Ctrl+minus and Ctrl+0 each change the picture; Only problems (palette) reduces the map and Esc clears it; Ctrl+F "ndes" shows the matches; a node opened with Tab/Enter shows its details; Replay plays; Export writes a PNG in the run folder with a notice. **Tree**, wheel and drag: **Needs a human**. |
+| 6. Timeline | **Pass** (1 open) | Opens on what runs out first (root CA delta CRL, next update in 20 hours), open on the right. CA certificate end dates match the lab (root, issuing, older issuing generation). CRL rows with next update and the copy per address; "As of the run" shows the run time. Chain view works. **Alt+Left** after opening two rows did not visibly return to the first one in the OCR text: **Needs a human**. |
+| 7. Objects and PKI services | **Pass** | 94 objects with a count; search for the root CA host gives 22 of 94; the host shows what it is, addresses, DNS, TLS, web server and an amber "Missing in 1 expected place". Six service cards (Web Enrollment, CES, CEP, NDES, OCSP, Intune connector); they match the lab (see the accuracy section for NDES). Related-object path and Back: **Needs a human** (A-1). |
+| 8. History and compare | **Pass** | Second run 24.8 s. Both runs listed under the forest, newest first, with scores; What changed: 0 new, 0 resolved, 6 still open. Older run + Enter: the comparison changes; **no file in an earlier run folder changed**. |
+| 9. Executive summary | **Pass** | Written to the run folder and opened in the browser (the harness closed only that tab). First line is the page title, then the whole headline sentence (no stray time). Score, areas, actions and what was not checked are there. Printed with Edge headless: **2 pages**. For an earlier run: "As of <date>" and "This summary is of an earlier run opened from disk". |
+| 10. Explain and Learn | **Partly** | The Explain button works by name, but on the Overview **nothing is underlined** (B-10). Pointing at a word: **Needs a human** (mouse). Learn: search "CRL" filters (12 of 51), nonsense shows "No term or concept matches the search" and **Clear the search**. "CRL" ranks below "Certification authority" (B-14). Related words: **Needs a human**. |
+| 11. Themes | **Pass**; high contrast **Needs a human** | The button cycles follow Windows, light, dark, follow Windows. All nine pages captured in light and dark (spot-checked readable). **High contrast (F-44):** Left Alt + Left Shift + Print Screen sent as synthetic keys did not start the Windows prompt, so it **needs a human**. The setting was checked unchanged afterwards. |
+| 12. Palette and keyboard | **Pass** (1 open) | Ctrl+K "crl" + Enter opens a finding with its details; F6 cycles navigation, command bar, list, details; Ctrl+K "services" opens PKI services; Ctrl+K then Esc returns the focus exactly (same list item); "export" gives a notice, no message box. Palette opens in 0.33-0.45 s. **Tab through the Overview: Needs a human** (focus inside pages is invisible to UI Automation, A-1; the owner's F-43 session covered it). |
+| 13. Cancel, close, open | **Pass** (2 notes) | Esc 5 s into a run stopped it in **0.25 s**: "Cancelled. Partial results are shown and were saved", files written. X during a run: the window closed by itself in 2.1 s and the newest folder holds results.json (the "stopping" text was too quick to capture). Ctrl+O of an earlier run: no scan, **all 9 pages** say "Showing an earlier run", no file changed. Wrong file: a notice "Could not open the results", the window stays as it was, but the notice shows a raw .NET exception (B-11). |
+| 14. Away from the office | **Needs a human**; simulated **Pass** (1 note) | Not disconnected. Covered with the demo simulation's off-network scenario (real engine, simulated world) opened in the real window: the headline is word for word TESTING.md's (prefixed "As of <date>:" because it is an opened run); ring "Not scored: Active Directory could not be read..."; areas say "not scored". The exact text TESTING.md quotes, "Not scored: Active Directory was not read", is not on screen (B-12). |
+| 15. Administrator | **Needs a human** | Not elevated by design of this round. |
+| Dark theme repeat (1, 3, 5) | **Pass** | Same results as in light; the same 2 s stall at the end of the run and the same Esc issue. |
+
+## Accuracy against the real lab
+
+Ground truth: the private lab facts plus read-only observations made today as the same standard user (`certutil -ping` to both CAs,
+anonymous GETs to the same addresses the tool probes, DNS-only reverse lookups).
+
+| | Count | Detail |
+|---|---|---|
+| Findings in the run | 84 | 6 Warning, 3 Could not check, 2 Skipped, 45 Information, 24 Pass, 4 Not applicable; exit 6 |
+| True positives (warnings) | **6 of 6** | Older issuing-CA generation in NTAuth but not in AIA; root CA AIA and CDP only over LDAP (2); Online Responder that nothing names; TLS handshake closed on the root CA host's 443; certificate SAN with a dead alias |
+| Correct "could not check" / skipped | 5 of 5 | Both CAs refuse this account (DCOM 0x800706BA, confirmed with `certutil -ping`; the admin account works); NDES database and remote Intune check honestly skipped |
+| False positives | **0** | No Fail at all; no warning about something that is fine |
+| Wrong severity | **1** | The NDES host answers **HTTP 500** to every anonymous GetCACaps and GetCACert (http and https, confirmed today). The tool reports it as **Information / Inferred** ("did not answer as a SCEP service"), not in "What to do next". SCEP enrollment is broken (B-3) |
+| Wrong confidence | 0 | Inferred and Unknown are used where the tool concluded or could not see |
+| Unclear wording | 2 | Web Enrollment "answers" on the root CA host, but it returns 403 over HTTP and HTTPS is broken there (the PKI services card does say "not confirmed") (B-6); the Online Responder "answers" means HTTP 500 |
+| False negatives (missed) | **3** | (1) NDES failure not raised as a problem (same as the wrong severity); (2) **the issuing CA's base and delta CRLs are never checked** although they are in AD and readable by any user, and their address is in certificates on this computer: the Timeline says "Could not check" (B-4); (3) Web Enrollment unusable (403 + broken HTTPS) is not raised |
+| Overall verdict | 1 issue | Band "Healthy" (92) while both CAs could not be read and NDES fails; the "Partial score" badge is there, the band still reads as good news (B-5) |
+
+**"What to do about it", top cause against the real cause:**
+
+| Finding | Top cause given | Verdict |
+|---|---|---|
+| Older CA generation in NTAuth, not in AIA | Renewed with a new key; old generation left in NTAuth | Close (the lab CA was reinstalled); the fix offers both actions, including removing it from NTAuth, which fits |
+| CA data only over LDAP (2) | Deliberate or inherited default | Matches |
+| Online Responder nothing names | Role installed, URL never added to AIA | Matches |
+| TLS handshake closed | HTTPS binding without a usable certificate | Matches |
+| SAN name without DNS | Planned alias never added to DNS | Matches |
+| CA refuses this account (2) | "Certificate Service DCOM Access" lost Authenticated Users in a rebuild or upgrade | Plausible: both CAs were rebuilt and the admin works. **Not confirmed**; the owner can check the group on the CA hosts |
+| NDES HTTP 500 | Application pool identity cannot read what it needs | The classic cause of this symptom; unconfirmed. Right diagnosis, wrong severity |
+
+## Robustness
+
+| Scenario | Result |
+|---|---|
+| 5 runs back to back in one window | **Pass** for stability: all five finished (24.5, 21.6, 21.3, 21.3, 21.4 s); the slowest answer of the window per run was 1.2-2.0 s, always at the finish. Private memory after each run: 313, 323, 376, 417, 469 MB (+156 MB, B-17) |
+| 3 cancels at different stages (Esc at 1 s while reading CA properties, the Cancel button at 6 s during the CEP/CES checks, Esc at 14 s during the web checks) | **Pass**: each stopped in 2.2-2.3 s, the window lived, every one wrote results.json (exit 6, 0 INTERNAL_ERROR). The late one wrote its files 3.5 s after the Cancel button had turned off |
+| Open each of the last 5 runs (Ctrl+O) | **4 of 5**: four opened (6.9-7.7 s including typing the path into the file dialog); the first, sent while the cancelled run was still writing its files, was ignored without a message (B-18). No error, no freeze, no crash |
+| Whole round | 13 real runs (exit code 6 each, as expected for a standard user), **0 INTERNAL_ERROR**, the window never crashed and never stopped answering for more than 2.5 s |
+
+## Timings (standard user, real lab)
+
+| What | Measured |
+|---|---|
+| Window start to Overview (new process) | 2.5 s (3.5-4.9 s when it opens a results file at start) |
+| Run, F5 to finished | 21.3-24.8 s (8 full runs in the counted sessions; peak private memory 320-470 MB) |
+| F5 to Cancel on | 0.34-0.39 s |
+| Page switch (Ctrl+1..9 to navigation updated) | 0.21-0.23 s |
+| Command palette open (Ctrl+K to search box shown) | 0.33-0.45 s |
+| Open the details of a finding (selection to "What to do about it" on screen, incl. one OCR pass) | about 0.4 s |
+| Cancel (Esc to Cancel off) | 0.25 s |
+| Close during a run (X to process gone) | 2.1 s |
+| Open an earlier run (Ctrl+O, path typed into the dialog, to "Showing an earlier run") | about 8 s, mostly typing; see also the robustness table |
+| Longest moment without an answer from the window | 2.0-2.5 s, each time at the end of a run (B-9) |
+
+## Defects found (for the next session; no product code changed)
+
+| Id | Severity | Defect | Evidence / probable cause |
+|---|---|---|---|
+| A-1 | **High** | **Page content is invisible to assistive technology.** UI Automation sees the navigation, command bar and status bar, but nothing inside any page (no text, no buttons, no lists); with the focus inside a page, UI Automation reports only the bare window. A screen-reader user cannot read a finding or reach a page control. | The TabControl template in `Theme.xaml` has a `ContentPresenter ContentSource="SelectedContent"` **without** `x:Name="PART_SelectedContentHost"`, so WPF's TabItem automation peer has no children. Naming it should fix it. Tree dumps in the pack. |
+| B-2 | **Medium** | At start no page is selected and the Overview is blank (no welcome card) until a page is chosen. First impression and TESTING.md "Start the window" fail. | `NavList.SelectedIndex` is bound two-way to `Tabs.SelectedIndex`; the empty list probably pushes -1 into the tabs at load. Seen on every start without a results file. |
+| B-3 | **High** | NDES answering **HTTP 500** to GetCACaps and GetCACert is reported as Information, not a warning or failure, and is not in "What to do next". | Accuracy table. The evidence (Enroll on the RA templates, SPN on the NDES account, the mscep.dll path exists: 500 not 404) is strong enough to say NDES is failing. |
+| B-4 | **Medium** | The issuing CA's CRLs are not checked for a standard user although they are readable in AD and named in local certificates. | Timeline: "Could not check, CRLs not read". The CDP container count is in the run. |
+| B-5 | Medium | Band "Healthy" while both CAs could not be read and NDES fails. | Overview. "Partial score" is shown; the band should not read as healthy, or should say why it is limited. |
+| B-6 | Low | Web Enrollment finding says "answers" for HTTP 403 plus broken HTTPS. | The PKI services card already says "Something answers (not confirmed)". |
+| B-7 | Low | "How the score works" does not close with Esc (keyboard users); only a mouse click elsewhere closes it. | Reproduced in 4 sessions. |
+| B-8 | Low | While that explanation is open, the window ignores a system close request (taskbar "Close window", UI Automation Close, WM_CLOSE) for 10 s or more; the title-bar X still works. | Reproduced in 4 sessions. |
+| B-9 | Low | The window does not answer for 2.0-2.5 s at the end of every run (results loading on the UI thread). | UI Automation answer time sampled every second, 4 of 4 runs, always at the finish. |
+| B-10 | Low | Explain mode underlines nothing on the Overview (only labels that are exactly a glossary term are decorated), so step 10.1 seems not to work there. | Zoomed screenshot. Fix the doc (try it on Findings) or decorate terms inside sentences. |
+| B-11 | Low | The wrong-file notice shows a raw .NET exception ("Exception calling "DeserializeObject" with "1" argument(s): "Invalid JSON primitive ..."). | Say "This file is not a results.json written by MSPKI Health Check" instead. |
+| B-12 | Low | TESTING.md does not match the window: "up to three actions" (the Overview shows five); confidence "Confirmed, Referenced or Inferred" (3 findings say Unknown); step 14's quoted "Not scored: Active Directory was not read" (areas say "not scored"). | Testers will report these as failures. |
+| B-13 | Low | The Run options expander header has no accessible name (empty button and group). | UI Automation tree. |
+| B-14 | Polish | Learn search "CRL" ranks "Certification authority" first; the exact term "CRL" is sixth. | Screenshot. |
+| B-15 | Polish | Timeline footer "2 CRLs · 3 CAs" counts CA certificate generations as CAs (the forest has 2 CAs). | Screenshot. |
+| B-16 | Low | The command palette finds nothing for the words of a "What to do next" action title. | Step 3 log. Actions are not in the palette index. |
+| B-17 | Low (to check) | Private memory of the window grows about 40 MB per run from the third run on (313 to 469 MB over 5 runs). | Robustness table. May be garbage not yet collected; the memory check of 2026-11-29 used a stand-in engine, so repeat it with real runs and a full collection. |
+| B-18 | Low | Ctrl+O right after a cancel, while the partial results are still being written, is ignored without a message. | Seen once (robustness, first open). The Cancel button turns off about 3 s before the files are written. |
+
+Not product defects: the high-contrast shortcut could not be driven by synthetic keys (F-44 still needs a human).
+
+## What a human still has to do
+
+F-44 high contrast (step 11.2); step 14 on a laptop away from the office; step 15 as an administrator; the mouse-only parts (wheel zoom
+and drag on the map, hover in Explain mode, column sort, status chips and lists, Tree view, related-object path and Back); Alt+Left in
+the Timeline details; whether the focus outline is visible at every Tab stop inside pages (A-1 hides it from automation).
