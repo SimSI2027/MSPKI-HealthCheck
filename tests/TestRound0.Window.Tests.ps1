@@ -74,6 +74,48 @@ BeforeAll {
     }
 }
 
+Describe 'P9: a map search brings its first match into view' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'GuiMapFixture.ps1')
+        $doc = New-MspkiTestLargeResults -CaCount 6 -EndpointCount 60 -ObjectCount 80
+        $outRoot = Join-Path $TestDrive 'out-map'
+        $runDir = Join-Path $outRoot 'large-run'
+        New-Item -ItemType Directory -Path $runDir -Force | Out-Null
+        $res = Join-Path $runDir 'results.json'
+        [IO.File]::WriteAllText($res, ($doc | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding $false))
+        $script:MapSearch = Invoke-InStaRunspace -Arguments @($script:GuiFolder, $script:ModulePath, $res, $outRoot) -Script {
+            param($folder, $module, $results, $outRoot)
+            Import-Module $module -Force
+            . (Join-Path $folder 'GuiModel.ps1'); . (Join-Path $folder 'GuiView.ps1'); . (Join-Path $folder 'GuiEntity.ps1'); . (Join-Path $folder 'GuiApp.ps1'); . (Join-Path $folder 'GuiSnapshot.ps1')
+            Import-MspkiGuiAssembly
+            $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot -OpenResults $results
+            $g = $script:MspkiGui; $ui = $g.Ui
+            $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = 1360; $win.Height = 860; $win.Show()
+            Wait-MspkiGuiIdle -Rounds 4; Wait-MspkiGuiMapIdle
+            $ui.Tabs.SelectedItem = $ui.TabMap; Wait-MspkiGuiIdle -Rounds 2; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
+            $inView = {
+                param($d)
+                $y = ([double]$d.Node.Y + [double]$g.MapPageDrawn.Top) * $g.MapZoom + $g.MapOffY
+                ($y -ge 0 -and $y -le $ui.MapViewport.ActualHeight)
+            }
+            $last = @($g.MapPageDrawn.Nodes | Where-Object { $_.Node.Kind -eq 'Endpoint' } | Sort-Object { [double]$_.Node.Y } -Descending)[0]
+            $r = [ordered]@{ Label = [string]$last.Node.Label; VisibleBefore = (& $inView $last) }
+            $ui.FltMap.Text = [string]$last.Node.Label
+            $g.MapSearchTimer.Stop(); Update-MspkiGuiMapPage; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
+            $hit = @($g.MapPageDrawn.Nodes | Where-Object { $_.Node.Match -and [string]$_.Node.Label -eq $r.Label } | Sort-Object { [double]$_.Node.Y })[0]
+            $r.Stats = $ui.TxtMapPageStats.Text
+            $r.VisibleAfter = (& $inView $hit)
+            $win.Close(); Wait-MspkiGuiIdle -Rounds 2
+            [pscustomobject]$r
+        }
+    }
+    It 'scrolls the first match into view (it started below the fold)' {
+        $script:MapSearch.VisibleBefore | Should -BeFalse
+        $script:MapSearch.Stats | Should -Match 'match'
+        $script:MapSearch.VisibleAfter | Should -BeTrue
+    }
+}
+
 Describe 'B-2: the window opens on the Overview with content' {
     It 'selects the Overview page and the navigation item' {
         $script:Win.StartTab | Should -Be 0

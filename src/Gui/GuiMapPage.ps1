@@ -432,6 +432,13 @@ function Complete-MspkiGuiMapPageDraw {
     $ui.MiniMapImage.Fill = $(if ($null -ne $Draw.Canvas) { $vb = New-Object System.Windows.Media.VisualBrush($Draw.Canvas); $vb.Stretch = 'Uniform'; $vb.AlignmentX = 'Left'; $vb.AlignmentY = 'Top'; $vb } else { $null })
     if ($g.MapFitPending -or $g.MapZoom -le 0) { $g.MapFitPending = $false; Set-MspkiGuiMapFit -Readable }
     else { Set-MspkiGuiMapTransform -Scale $g.MapZoom -X $g.MapOffX -Y $g.MapOffY }
+    # Test round 0 (P9): a new search brings its first match into view, so a match below the fold is not mistaken for "nothing matches".
+    $q = $ui.FltMap.Text.Trim()
+    if ($q -and $m.Matches -gt 0 -and [string]$g.MapRevealedSearch -ne $q) {
+        $first = @($Draw.Drawn.Nodes | Where-Object { $null -ne $_.Node -and $_.Node.Match } | Sort-Object { [double]$_.Node.Y }, { [double]$_.Node.X }) | Select-Object -First 1
+        if ($null -ne $first) { Show-MspkiGuiMapNodeInView -Drawn $first }
+    }
+    $g.MapRevealedSearch = $q
     if ($g.MapFocusId -and -not $Draw.Drawn.ById.ContainsKey($g.MapFocusId)) { $g.MapFocusId = '' }
     if ($g.MapPendingSelect) { $id = $g.MapPendingSelect; $g.MapPendingSelect = ''; Select-MspkiGuiMapNode -Id $id -Open -Reveal }
     else { Update-MspkiGuiMapSelectionLook }
