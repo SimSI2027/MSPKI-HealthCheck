@@ -101,7 +101,7 @@ Describe 'The lifecycle model (scenario expired-crl)' {
         $z.Certs[0].Tone | Should -Be 'Admin'
         $z.Certs[0].Tip | Should -Match 'could not read'
         $z.Tone | Should -Be 'Admin'
-        $z.CrlSummary | Should -Be 'CRLs not read'
+        $z.CrlSummary | Should -Be 'CRLs not checked'
     }
     It 'gives each view its own CA status: the CRL fails, the certificates do not' {
         $script:Mer.CrlTone | Should -Be 'Bad'

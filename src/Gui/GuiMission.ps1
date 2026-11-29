@@ -212,6 +212,25 @@ function Get-MspkiGuiScoreReasonLine {
     return ($parts -join ' ')
 }
 
+function Get-MspkiGuiAreaFilterText {
+    <#
+    .SYNOPSIS
+    The Findings page's note for an area filter (opened from an area bar): the area's name and, from the same coverage facts as the bar,
+    how much of it was checked ("area: Enrollment security (1 of 2 checks ran; ...)"). Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$AreaKey, $Score = $null)
+    $area = @($script:MspkiGuiScoreAreas | Where-Object { $_.Key -eq $AreaKey })[0]
+    if ($null -eq $area) { return '' }
+    $short = ''
+    if ($null -ne $Score -and $null -ne $Score.PSObject.Properties['Areas']) {
+        $sa = @($Score.Areas | Where-Object { $null -ne $_ -and [string]$_.Key -eq $AreaKey })[0]
+        if ($null -ne $sa -and $null -ne $sa.PSObject.Properties['CoverageShort'] -and [string]$sa.CoverageShort) { $short = [string]$sa.CoverageShort }
+    }
+    if ($short) { return ('area: {0} ({1})' -f $area.Name, $short) }
+    return ('area: {0}' -f $area.Name)
+}
+
 function Get-MspkiGuiPlainActionTitle {
     <#
     .SYNOPSIS

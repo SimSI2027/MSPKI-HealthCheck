@@ -395,7 +395,7 @@ function Update-MspkiGuiFilter {
     $g.View.Refresh()
     $shown = @($ui.FindingsGrid.Items).Count
     $ui.TxtShowing.Text = 'Showing {0} of {1}' -f $shown, (Format-MspkiGuiCount -Count $g.Rows.Count -Singular 'finding')
-    if ($null -ne $g.Filter.Area) { $ui.TxtShowing.Text += ('{0}area: {1}' -f $script:MspkiGuiDot, $g.Filter.Area.Name) }
+    if ($null -ne $g.Filter.Area) { $ui.TxtShowing.Text += ('{0}{1}' -f $script:MspkiGuiDot, (Get-MspkiGuiAreaFilterText -AreaKey ([string]$g.Filter.Area.Key) -Score $g.Score)) }
     $ui.TxtGridEmpty.Visibility = 'Collapsed'
     $ui.BtnGridClear.Visibility = 'Collapsed'
     if ($g.Rows.Count -gt 0 -and $shown -eq 0) {

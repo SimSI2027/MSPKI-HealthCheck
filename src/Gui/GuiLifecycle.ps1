@@ -101,7 +101,7 @@ function Get-MspkiGuiLifecycleModel {
     than the newest CRL this run saw.
     #>
     [CmdletBinding()]
-    param([AllowNull()]$Index, [hashtable]$FindingStatus = @{}, [Parameter(Mandatory = $true)][datetime]$Now, [AllowNull()]$RunInfo = $null)
+    param([AllowNull()]$Index, [hashtable]$FindingStatus = @{}, [Parameter(Mandatory = $true)][datetime]$Now, [AllowNull()]$RunInfo = $null, [AllowNull()]$Coverage = $null)
     if ($null -eq $Index) { return $null }
     if ($Now.Kind -eq [DateTimeKind]::Local) { $Now = $Now.ToUniversalTime() }
     $ent = $Index.Entities
@@ -140,6 +140,13 @@ function Get-MspkiGuiLifecycleModel {
         $gp = & $newGroup ([string]$e.Id) ([string]$e.Name) ([string]$e.Id)
         $read = & $prop $e 'PropertiesRead'
         $gp.Unread = ($null -ne $read -and -not [bool]$read)
+        # Batch 2 item 4: with the run's coverage model, whether the CA was read and why not come from the same per-CA facts as the headline.
+        $gp | Add-Member -NotePropertyName WhyUnread -NotePropertyValue '' -Force
+        if ($null -ne $Coverage) {
+            foreach ($cf in @($Coverage.Cas)) {
+                if ($null -ne $cf -and [string]$cf.Name -eq [string]$e.Name) { $gp.Unread = -not (ConvertTo-MspkiGuiFlag $cf.Read); $gp.WhyUnread = [string]$cf.WhyText; break }
+            }
+        }
     }
     $certGroup = @{}
     $certs = $byType.CACertificate.ToArray()
@@ -340,7 +347,7 @@ function Get-MspkiGuiLifecycleModel {
         if ($cur.Count -gt 0) { $certPart = 'Certificate: ' + $cur[0].Countdown.Substring(0, 1).ToLowerInvariant() + $cur[0].Countdown.Substring(1) }
         elseif ($gp.Unread) { $certPart = 'Certificate not read' }
         if ($base.Count -gt 0) { $crlPart = 'Base CRL: ' + $base[0].Countdown.Substring(0, 1).ToLowerInvariant() + $base[0].Countdown.Substring(1) }
-        elseif ($gp.Unread) { $crlPart = 'CRLs not read' }
+        elseif ($gp.Unread) { $crlPart = 'CRLs not checked' }
         $gp.Summary = $(if ($certPart -and $crlPart) { $certPart + '  ' + [char]0x00B7 + '  ' + $crlPart } elseif ($certPart) { $certPart } else { $crlPart })
         $gp | Add-Member -NotePropertyName CertSummary -NotePropertyValue $(if ($certPart) { $certPart } else { $gp.Summary }) -Force
         $gp | Add-Member -NotePropertyName CrlSummary -NotePropertyValue $(if ($crlPart) { $crlPart } else { 'No CRL read' }) -Force
@@ -806,7 +813,7 @@ function Get-MspkiGuiTimelineItemList {
             continue
         }
         if (@($gp.Crls).Count -eq 0) {
-            $why = $(if ($gp.Unread) { 'This run could not read the CA, so its CRLs are unknown.' } else { 'This run read no CRL signed by this CA: none was published where the run looked, or the run did not reach it.' })
+            $why = $(if ($gp.Unread) { 'This run could not read the CA{0}, and found no CRL of it where it publishes them (Active Directory or its addresses), so its CRLs were not checked.' -f $(if ([string]$gp.WhyUnread) { ' (' + [string]$gp.WhyUnread + ')' } else { '' }) } else { 'This run read no CRL signed by this CA: none was published where the run looked, or the run did not reach it.' })
             $items.Add((ConvertTo-MspkiGuiTimelineItem -Kind Note -Source ([pscustomobject]@{ Id = $gp.CaId; Group = $gp.Key; Tone = $(if ($gp.Unread) { 'Admin' } else { 'Neutral' }); Title = 'No CRL read'; Tip = $why; Lane = $why }) -Range $Range -Now $Model.Now))
             continue
         }
@@ -841,7 +848,7 @@ function Invoke-MspkiGuiTimelineJob {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $o = $Request.Options
     if (-not $Cache.ContainsKey('TlGen') -or $Cache.TlGen -ne $Request.Gen) {
-        $Cache.TlModel = Get-MspkiGuiLifecycleModel -Index $Index -FindingStatus $Status -Now ([datetime]$o.Now) -RunInfo $o.RunInfo
+        $Cache.TlModel = Get-MspkiGuiLifecycleModel -Index $Index -FindingStatus $Status -Now ([datetime]$o.Now) -RunInfo $o.RunInfo -Coverage $o.Coverage
         $Cache.TlGen = $Request.Gen
     }
     $modelMs = $sw.ElapsedMilliseconds

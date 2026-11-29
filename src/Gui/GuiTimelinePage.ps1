@@ -131,6 +131,7 @@ function Update-MspkiGuiTimelineData {
     if ($null -eq $now) { $now = [DateTime]::UtcNow }
     $g.TlNow = $now
     $g.TlRunInfo = $Data.RunInfo
+    $g.TlCoverage = Get-MspkiGuiCoverageOf -Data $Data
     $st = @{}; foreach ($r in $g.Rows) { $st[[string]$r.Id] = [string]$r.Status }
     $g.TlStatus = $st
     $g.TlModel = $null; $g.TlItems = $null; $g.TlFirst = $true; $g.TlHasGraph = ($null -ne $g.Index)
@@ -155,7 +156,7 @@ function Request-MspkiGuiTimelineRow {
     $key = [string]$ui.FltTlSpan.SelectedItem
     if ($key -and $script:MspkiGuiTimelineSpans.Contains($key)) { $span = [double]$script:MspkiGuiTimelineSpans[$key] }
     $g.TlPending = $View
-    Request-MspkiGuiMapJob -Kind Timeline -Options @{ Now = $g.TlNow; RunInfo = $g.TlRunInfo; View = $View; SpanDays = $span; Copies = [bool]$ui.ChkTlCopies.IsChecked }
+    Request-MspkiGuiMapJob -Kind Timeline -Options @{ Now = $g.TlNow; RunInfo = $g.TlRunInfo; Coverage = $g.TlCoverage; View = $View; SpanDays = $span; Copies = [bool]$ui.ChkTlCopies.IsChecked }
 }
 
 function Complete-MspkiGuiTimelineJob {
