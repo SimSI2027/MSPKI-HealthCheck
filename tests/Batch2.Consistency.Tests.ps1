@@ -93,4 +93,15 @@ Describe 'Item 4: headline, Timeline and summary state the same coverage facts' 
         $t | Should -Match '^area: Enrollment security \('
         $t | Should -Match ([regex]::Escape([string](@($r.Coverage.Areas | Where-Object { $_.Key -eq 'Security' })[0].Short)))
     }
+
+    It 'never shows "CRL not ..." on a CA card while the coverage says its CRLs were checked' {
+        $r = & $script:Load @('Alcyone Meridian Issuing CA')
+        foreach ($ca in @($r.Data.Inventory.EnterpriseCAs)) {
+            $ca.Properties = $null
+            $card = Get-MspkiGuiCaCard -CA $ca -Findings @($r.Data.Findings) -Inventory $r.Data.Inventory -RunInfo $r.Data.RunInfo
+            $fact = @($r.Coverage.Cas | Where-Object { $_.Name -eq [string]$ca.Name })[0]
+            if (ConvertTo-MspkiGuiFlag $fact.CrlChecked) { $card.CrlPill.Text | Should -Not -Match 'not (read|checked)' -Because $ca.Name }
+            else { $card.CrlPill.Text | Should -Match 'not checked' -Because $ca.Name }
+        }
+    }
 }
