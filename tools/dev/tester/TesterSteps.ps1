@@ -188,7 +188,10 @@ function Invoke-TesterStep1 {
     Send-TesterKeys '{PGDN}' -KeepFocus -AfterMs 800
     $o2 = Get-TesterScreenText -Label "$Label-overview-scrolled"
     Send-TesterKeys '^{HOME}' -KeepFocus -AfterMs 300
-    Add-TesterCheck -Id '1.4-map' -Expect 'The finished map card with Replay discovery (below the fold: Page Down)' -Result $(if ($o2.Text -match 'Replay discovery' -and $o2.Text -match 'Discovery map') { 'Pass' } else { 'Fail' }) -Seen ('After Page Down: ' + (($o2.Text -split "`n" | Where-Object { $_ -match 'Replay|Discovery map|Root CAs|Issuing' }) -join ' | ')) -Shot $o2.Shot
+    # Since A-1 was fixed the page is in the UIA tree: when Page Down leaves the card's button out of the OCR picture, find it by name.
+    $uiaReplay = [bool](Get-TesterControl -Name 'Replay discovery' -TimeoutSec 2)
+    $okMap = $o2.Text -match 'Discovery map' -and ($o2.Text -match 'Replay discovery' -or $uiaReplay)
+    Add-TesterCheck -Id '1.4-map' -Expect 'The finished map card with Replay discovery (below the fold: Page Down)' -Result $(if ($okMap) { 'Pass' } else { 'Fail' }) -Seen ('After Page Down: ' + (($o2.Text -split "`n" | Where-Object { $_ -match 'Replay|Discovery map|Root CAs|Issuing' }) -join ' | ') + "; Replay discovery in the UIA tree: $uiaReplay") -Shot $o2.Shot
     [void](Get-TesterControl -Name 'Replay discovery' -TimeoutSec 1)
     [void](Get-TesterControl -Name 'How is this scored?' -TimeoutSec 1)
     Send-TesterKeys '{PGUP}' -KeepFocus -AfterMs 200; Send-TesterKeys '{PGUP}' -KeepFocus -AfterMs 200; Send-TesterKeys '{PGUP}' -KeepFocus -AfterMs 400

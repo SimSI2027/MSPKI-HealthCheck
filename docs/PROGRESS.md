@@ -881,3 +881,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   addresses until the run ends; results opened from before batch 2 keep their stored "Observed" marks (verdicts are filled in).
   Harness: 9.2 notice check still covered by the browser window; 6.4 Alt+Left needs a human.
 - Full suite in one process before the last commit: 2062 run, 2060 passed, 1 failed (a GUI test still expecting the old CA-card wording "CRL not read"; updated, file rerun 47/47), 1 skipped (the private-list history scan). Name grep clean. Next: test round 1 / persona re-test.
+
+## 2026-11-29: test round 0B, automated re-test after batches 1 and 2 (docs/TEST-ROUND-0B-AUTOMATED.md)
+- Same harness, lab, standard user and sessions as round 0; no product code changed. 15 of 17 rows pass (start window now passes);
+  of round 0's 18 defects 16 are fixed, B-8 no longer reproduces, B-10 regressed (Explain underlines nothing on the Overview; Findings fine).
+  Accuracy: 8 of 8 warnings/failures true, 0 false positives, 0 wrong severity; 15 runs, 0 INTERNAL_ERROR; memory falls back (no leak).
+- New: N-1 Medium (issuing CA's delta CRL ~32 h past next publish: Timeline "overdue", findings Pass, Overview silent), N-2 unfinished
+  run scored 100 in History/trend and used as default comparison, N-3 summary 2 pages from 4 runs on, N-4 late cancel saves ~3.5 s after
+  Cancel turns off, N-5 "Could not che" cut in the Status column, N-6 History slow to fill with 7 runs.
+- Harness (tools\dev only): `Test-TesterInPage` (focus inside pages is now a real control), UIA text for below-the-fold checks, new
+  wordings (Web Enrollment, Unknown, "not scored", wrong-file notice), History Compare by button. Next: persona review of the evidence.

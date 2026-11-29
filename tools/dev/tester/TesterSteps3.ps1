@@ -65,7 +65,7 @@ function Invoke-TesterStep7 {
     $cnt = { param($t) [regex]::Match(($t -replace '\s+', ' '), '(?i)\b\d+\s+(of\s+\d+\s+)?objects?\b|\b\d+\s+objects?\s+of\s+\d+').Value }
     $c0 = & $cnt $o0.Text
     Add-TesterCheck -Id '7.1-list' -Expect 'Every object listed by type with a count at the bottom' -Result $(if ($c0) { 'Pass' } else { 'Fail' }) -Seen ("count '{0}'; types seen: {1}" -f $c0, ((@('Forest', 'Domain', 'CA', 'Host', 'Template', 'Address', 'URL', 'Certificate', 'CRL') | Where-Object { $o0.Text -match $_ }) -join ', ')) -Shot $o0.Shot
-    $hostWord = @((Read-TesterResults (Get-TesterLatestRun).Results)['Findings'] | Where-Object { $_['Category'] -eq 'WebEnrollment' -and $_['Status'] -eq 'Information' } | ForEach-Object { if ([string]$_['Message'] -match 'answers on ([^ ]+?)[.]?$') { ($Matches[1] -split '[.]')[0] } } | Select-Object -First 1)
+    $hostWord = @((Read-TesterResults (Get-TesterLatestRun).Results)['Findings'] | Where-Object { $_['Category'] -eq 'WebEnrollment' -and @('Information', 'Warning') -contains $_['Status'] } | ForEach-Object { if ([string]$_['Message'] -match '(?:answers|installed) on ([^ ]+?)(?:[.]?$| but )') { ($Matches[1] -split '[.]')[0] } } | Select-Object -First 1)
     if (-not $hostWord) { $hostWord = 'ca' }
     Send-TesterKeys '^f' -AfterMs 300; [System.Windows.Forms.SendKeys]::SendWait($hostWord); Start-Sleep -Milliseconds 900
     $o1 = Get-TesterScreenText -Label 'objects-search'
@@ -87,7 +87,8 @@ function Invoke-TesterStep7 {
     [void](Move-TesterFocusRegion -Hops 2)
     $more = ''
     for ($i = 0; $i -lt 4; $i++) { Send-TesterKeys '{PGDN}' -KeepFocus -AfterMs 600; $more += "`n" + (Get-TesterScreenText -Label "services-down$i").Text }
-    $s = [pscustomobject]@{ Shot = $s.Shot; Text = $s.Text + $more; Lines = $s.Lines }
+    $uiaText = ''; try { $uiaText = Get-TesterTextBlob -IncludeOffscreen } catch { }   # page text in the UIA tree since A-1 was fixed
+    $s = [pscustomobject]@{ Shot = $s.Shot; Text = $s.Text + $more + "`n" + $uiaText; Lines = $s.Lines }
     $cards = @('Web Enrollment', 'CES', 'CEP', 'NDES', 'OCSP|Online Responder', 'Intune' | Where-Object { $s.Text -match $_ })
     Add-TesterCheck -Id '7.3-cards' -Expect 'One card per PKI service: Web Enrollment, CES, CEP, NDES, OCSP, Intune connector' -Result $(if ($cards.Count -eq 6) { 'Pass' } else { 'Fail' }) -Seen ("{0}/6: {1}" -f $cards.Count, ($cards -join ', ')) -Shot $s.Shot
     $intune = ($s.Text -split "`n" | Where-Object { $_ -match '(?i)this computer|only checked' } | Select-Object -First 2) -join ' | '
@@ -109,9 +110,17 @@ function Invoke-TesterStep8 {
     Add-TesterCheck -Id '8.2-list' -Expect 'Both runs listed under the forest, newest first, with scores and a score-over-time line' -Result $(if ($h.All -match ('(?i)forest|' + [regex]::Escape($forestName)) -and $dates.Count -ge 2) { 'Pass' } else { 'Fail' }) -Seen ("run lines: {0}" -f ($dates -join ' // ')) -Shot $h.Shot
     $wc = @('What changed', 'New problems', 'Resolved' | Where-Object { $h.All -match $_ })
     Add-TesterCheck -Id '8.3-what-changed' -Expect 'What changed compares the run on show with the run before: New problems, Resolved, and what changed' -Result $(if ($wc.Count -ge 2) { 'Pass' } else { 'Fail' }) -Seen ("{0}; right pane: {1}" -f ($wc -join ', '), (($h.Right -split "`n" | Select-Object -First 15) -join ' | ')) -Shot $h.Shot
-    [void](Move-TesterFocusRegion -Hops 2)
-    Send-TesterKeys '{DOWN}' -KeepFocus -AfterMs 300
-    Send-TesterKeys '{ENTER}' -KeepFocus -AfterMs 1500
+    # Since A-1 was fixed each run row's Compare button is in the UIA tree: focus the oldest one and press Enter, as a keyboard user would.
+    $cmp = @(Find-TesterAll -Like 'Compare*' -Type Button | Where-Object { $_.Current.IsEnabled })
+    if ($cmp.Count -gt 0) {
+        try { $cmp[$cmp.Count - 1].SetFocus() } catch { }
+        Write-TesterLog ("8.4: {0} Compare buttons; focused the oldest" -f $cmp.Count)
+        Send-TesterKeys '{ENTER}' -KeepFocus -AfterMs 1500
+    } else {
+        [void](Move-TesterFocusRegion -Hops 2)
+        Send-TesterKeys '{DOWN}' -KeepFocus -AfterMs 300
+        Send-TesterKeys '{ENTER}' -KeepFocus -AfterMs 1500
+    }
     $h2 = Get-TesterDetailsText -Label 'history-compare-older'
     $snap1 = Get-TesterRunSnapshot -Exclude @($f.Folder)
     $diff = @(Compare-Object $snap0 $snap1 | ForEach-Object { $_.InputObject })
@@ -322,7 +331,7 @@ function Invoke-TesterStep13c {
     $st0 = Get-TesterStatusText
     [void](Open-TesterResultsFile -Path $bad)
     $dlg = Find-TesterDialog -TimeoutSec 5
-    $msg = $(if ($dlg) { Get-TesterTextBlob -Root $dlg } else { '' })
+    $msg = $(if ($dlg) { Get-TesterTextBlob -Root $dlg } else { ((@(Get-TesterToasts) | Where-Object { $_ -match "(?i)could not open|not a results" }) -join " | ") })   # the window says it in a notice since B-11
     $shot = Save-TesterShot -Label 'wrong-file' -Element $(if ($dlg) { $dlg } else { $null })
     if ($dlg) { $okb = Find-TesterElement -Root $dlg -Name 'OK' -Type Button; if ($okb) { [void](Invoke-TesterElement $okb) } else { Send-TesterKeys '{ENTER}' -KeepFocus } ; Start-Sleep -Milliseconds 600 }
     $st1 = Get-TesterStatusText

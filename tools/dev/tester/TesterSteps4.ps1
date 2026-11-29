@@ -11,8 +11,8 @@ function Invoke-TesterStepS14 {
     $flat = ($o.Text -replace '\s+', ' ')
     $want = 'Only this computer was checked: Active Directory could not be read. Connect to the domain network and run again to see the PKI.'
     Add-TesterCheck -Id '14.3-headline' -Expect "Headline word for word: $want" -Result $(if ($flat -like "*$want*") { 'Pass' } else { 'Fail' }) -Seen (($o.Text -split "`n" | Where-Object { $_ -match '(?i)only this computer|active directory|connect to' } | Select-Object -First 4) -join ' | ') -Shot $o.Shot
-    $ns = ([regex]::Matches($flat, 'Not scored: Active Directory was not read')).Count
-    Add-TesterCheck -Id '14.3-areas' -Expect 'Areas that need AD say "Not scored: Active Directory was not read"; the score is not given as if the whole PKI was checked' -Result $(if ($ns -ge 1) { 'Pass' } else { 'Fail' }) -Seen ("'Not scored: Active Directory was not read' seen {0} time(s); score text: {1}" -f $ns, ([regex]::Match($flat, '\d{1,3} out of 100|Partial score|Not scored').Value)) -Shot $o.Shot
+    $ns = ([regex]::Matches($flat, '(?i)\bnot scored\b')).Count - 1   # the ring's own "Not scored" excluded; area wording per TESTING.md since B-12
+    Add-TesterCheck -Id '14.3-areas' -Expect 'Areas that need AD say "not scored" (TESTING.md since B-12); the score is not given as if the whole PKI was checked' -Result $(if ($ns -ge 1) { 'Pass' } else { 'Fail' }) -Seen ("areas saying 'not scored': {0}; score text: {1}" -f $ns, ([regex]::Match($flat, '\d{1,3} out of 100|Partial score|Not scored').Value)) -Shot $o.Shot
     $nr = $flat -match 'Not read: Active Directory could not be reached'
     Add-TesterCheck -Id '14.3-tiles' -Expect 'The tiles say "Not read: Active Directory could not be reached" instead of 0' -Result $(if ($nr) { 'Pass' } else { 'Info' }) -Seen ("text seen: {0}" -f $nr) -Shot $o.Shot
     Send-TesterKeys '^2' -AfterMs 900

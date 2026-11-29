@@ -22,6 +22,14 @@ function Get-TesterFocusRegion {
     } catch { return 'unknown' }
 }
 
+function Test-TesterInPage {
+    <# True when the focus is inside page content. Before A-1 was fixed UIA reported the bare window ('page'); since then it reports the
+       control itself ('other:<type>:<name>'), which is also inside a page (nav, bar and palette are named above). #>
+    param([string]$Region = '')
+    if (-not $Region) { $Region = Get-TesterFocusRegion }
+    return ($Region -eq 'page' -or $Region -like 'other:*')
+}
+
 function Move-TesterFocusRegion {
     <# F6 until the focus is in the navigation column, then F6 -Hops more times (1 = command bar, 2 = page content, 3 = details pane). #>
     param([int]$Hops = 2)
@@ -29,8 +37,8 @@ function Move-TesterFocusRegion {
     for ($i = 0; $i -lt 6; $i++) { if ((Get-TesterFocusRegion) -eq 'nav') { break }; Send-TesterKeys '{F6}' -KeepFocus -AfterMs 200 }
     $atNav = (Get-TesterFocusRegion) -eq 'nav'
     for ($i = 0; $i -lt $Hops; $i++) { Send-TesterKeys '{F6}' -KeepFocus -AfterMs 250 }
-    if ($Hops -ge 2) { for ($i = 0; $i -lt 4 -and (Get-TesterFocusRegion) -ne 'page'; $i++) { Send-TesterKeys '{F6}' -KeepFocus -AfterMs 250 } }
-    if ($Hops -ge 2 -and (Get-TesterFocusRegion) -ne 'page') { Write-TesterLog "F6 did not reach the page content (focus: $(Get-TesterFocusRegion))" }
+    if ($Hops -ge 2) { for ($i = 0; $i -lt 4 -and -not (Test-TesterInPage); $i++) { Send-TesterKeys '{F6}' -KeepFocus -AfterMs 250 } }
+    if ($Hops -ge 2 -and -not (Test-TesterInPage)) { Write-TesterLog "F6 did not reach the page content (focus: $(Get-TesterFocusRegion))" }
     return $atNav
 }
 
@@ -45,7 +53,7 @@ function Find-TesterBySpace {
     for ($k = 1; $k -le $MaxTabs; $k++) {
         if (-not $NoTab) { Send-TesterKeys '{TAB}' -KeepFocus -AfterMs 150 }
         $reg = Get-TesterFocusRegion
-        if ($reg -ne 'page') { continue }
+        if (-not (Test-TesterInPage $reg)) { continue }
         Set-TesterClipboard 'TESTER-SENTINEL'
         $st0 = $(if ($StateFile -and (Test-Path -LiteralPath $StateFile)) { [System.IO.File]::ReadAllText($StateFile) } else { '' })
         Send-TesterKeys ' ' -KeepFocus -AfterMs 350
@@ -112,6 +120,8 @@ function Invoke-TesterStep3 {
     $d = $null
     while ($sw.ElapsedMilliseconds -lt 8000) { $d = Get-TesterDetailsText -Label 'details'; if ($d.Right -match 'What to do about it|Likely causes|How to confirm') { break }; Start-Sleep -Milliseconds 300 }
     Add-TesterTiming -What 'Time to open the details of a finding (until "What to do about it" is on screen, incl. OCR)' -Ms $sw.ElapsedMilliseconds
+    # Since A-1 was fixed the details pane is in the UIA tree: add its text (also below the fold) to what OCR read on screen.
+    try { $uiaDetails = Get-TesterTextBlob -IncludeOffscreen; if ($d -and $uiaDetails -match 'What to do about it') { $d.Right = $d.Right + "`n" + $uiaDetails } } catch { }
     $need = @('What to do about it', 'Most likely|Most common|Possible', 'How to confirm', '(?i)fix', '(?i)who', '(?i)source')
     $have = @($need | Where-Object { $d.Right -match $_ })
     Add-TesterCheck -Id '3.2-walkthrough' -Expect 'What to do about it: meaning, likely causes in order, observed facts, how to check, how to fix, who fixes, sources' -Result $(if ($have.Count -ge 5) { 'Pass' } else { 'Fail' }) -Seen ("opened via {0}; action '{1}'; parts found {2}/6: {3}; details OCR: {4}" -f $how, $action, $have.Count, ($have -join ', '), (($d.Right -split "`n" | Select-Object -First 30) -join ' | ')) -Shot $d.Shot
@@ -223,8 +233,8 @@ function Invoke-TesterStep4 {
     Add-TesterCheck -Id '4.3-export' -Expect 'Export filtered view: a notice at the bottom right says where the CSV was written (inside the run folder)' -Result $(if ($csv1.Count -ge 1 -and -not $dlg) { 'Pass' } else { 'Fail' }) -Seen ("new CSV in the run folder: {0}; notice: {1}; message box: {2}" -f (($csv1 | ForEach-Object { $_.Name }) -join ','), ($toast -replace "`n", ' | '), [bool]$dlg) -Shot 'auto'
     $r = Read-TesterResults $run.Results
     $conf = @($r['Findings'] | ForEach-Object { $_['Confidence'] } | Group-Object | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count })
-    $odd = @($r['Findings'] | Where-Object { @('Confirmed', 'Referenced', 'Inferred') -notcontains $_['Confidence'] })
-    Add-TesterCheck -Id '4.good-confidence' -Expect 'Every result says how sure it is: Confirmed, Referenced or Inferred' -Result $(if ($odd.Count -eq 0) { 'Pass' } else { 'Fail' }) -Seen ("confidence values: {0}; other values: {1} ({2})" -f ($conf -join ', '), $odd.Count, ((@($odd | ForEach-Object { $_['Confidence'] }) | Sort-Object -Unique) -join ','))
+    $odd = @($r['Findings'] | Where-Object { @('Confirmed', 'Referenced', 'Inferred', 'Unknown') -notcontains $_['Confidence'] })
+    Add-TesterCheck -Id '4.good-confidence' -Expect 'Every result says how sure it is: Confirmed, Referenced, Inferred or Unknown (TESTING.md since B-12)' -Result $(if ($odd.Count -eq 0) { 'Pass' } else { 'Fail' }) -Seen ("confidence values: {0}; other values: {1} ({2})" -f ($conf -join ', '), $odd.Count, ((@($odd | ForEach-Object { $_['Confidence'] }) | Sort-Object -Unique) -join ','))
     $vis = @('Confirmed', 'Referenced', 'Inferred' | Where-Object { $all.Text -match $_ })
     Add-TesterCheck -Id '4.good-confidence-shown' -Expect 'The confidence is shown in the list' -Result $(if ($vis.Count -ge 1) { 'Pass' } else { 'Info' }) -Seen ("words on screen: {0} (the list shows confidence as an icon; the word is in the details and the tool tip)" -f ($vis -join ', ')) -Shot $all.Shot
     Add-TesterCheck -Id '4.1-chips-sort' -Expect 'Status chips, Severity/Category/Confidence lists, Group by category, column sort' -Result 'Human' -Seen 'Not automated: these controls are inside the page and not reachable by UI Automation (A-1); a column heading needs a mouse.'
@@ -255,7 +265,7 @@ function Invoke-TesterStep5 {
     Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 600
     [void](Move-TesterFocusRegion -Hops 2)
     Send-TesterKeys '{TAB}' -KeepFocus -AfterMs 300
-    if ((Get-TesterFocusRegion) -ne 'page') { Write-TesterLog "5.5: focus not in the map ($(Get-TesterFocusRegion)); not pressing Enter"; Send-TesterKeys '{F6}' -KeepFocus -AfterMs 300 }
+    if (-not (Test-TesterInPage)) { Write-TesterLog "5.5: focus not in the map ($(Get-TesterFocusRegion)); not pressing Enter"; Send-TesterKeys '{F6}' -KeepFocus -AfterMs 300 }
     Send-TesterKeys '{ENTER}' -KeepFocus -AfterMs 1000
     $md = Get-TesterDetailsText -Label 'map-node-details'
     Add-TesterCheck -Id '5.5-node' -Expect 'Select a node (keyboard: Tab, Enter): its details open on the right' -Result $(if ($md.Right.Length -gt 80 -and $md.Right -notmatch 'Nothing selected') { 'Pass' } else { 'Fail' }) -Seen (($md.Right -split "`n" | Select-Object -First 15) -join ' | ') -Shot $md.Shot
