@@ -765,4 +765,6 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   Unverified, refused AD read keeps its reason (Inventory.AdReadIssue); relative perf budgets with the Perf tag (AST-enforced); planted-
   media self-test; DATA-MODEL/How page; Dependabot. F-43 (57edac0): the owner's 15-minute keyboard-focus checklist in TESTING.md.
 - Lab (standard user, counts only): exit 6, 84 findings, 0 INTERNAL_ERROR, as in audit 4. Pages runs green; live preview tags checked.
+- Full suite: run 1 1940/1943 (3 timing checks failed under memory pressure, 807 s; one missed bare budget fixed); run 2 was stopped by
+  Claude Code for low memory. Open: two clean full runs on an idle machine.
 - Owner: repository settings (protect main, select actions with SHA pins, Dependabot alerts), the F-43 session, F-44. Next: verification.

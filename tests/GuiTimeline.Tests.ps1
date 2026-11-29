@@ -268,7 +268,7 @@ Describe 'Chain link headings (GX7 round 2: an address that answered with a warn
 }
 
 Describe 'Performance budget (GX7: the timeline is computed off the UI thread)' {
-    It 'computes the model and the rows of a 300-object estate (8 CAs, 60 addresses) in well under 300 ms (the background worker''s job)' {
+    It 'computes the model and the rows of a 300-object estate (8 CAs, 60 addresses) in well under 300 ms (the background worker''s job)' -Tag 'Perf' {
         $doc = New-MspkiTestLargeResults -CaCount 8 -EndpointCount 60 -ObjectCount 300 -WithUnreadCa -WithLifecycle
         $ix = New-MspkiGuiGraphIndex -Graph $doc.Graph -Findings $doc.Findings
         $st = @{}; foreach ($f in $doc.Findings) { $st[[string]$f.Id] = [string]$f.Status }
@@ -280,7 +280,8 @@ Describe 'Performance budget (GX7: the timeline is computed off the UI thread)' 
             $best = [math]::Min($best, $sw.Elapsed.TotalMilliseconds)
         }
         @($r.Items).Count | Should -BeGreaterThan 80
-        $best | Should -BeLessThan 300
+        $bestMs = $best
+        $bestMs | Should -BeLessThan (Get-TestPerfBudget 300)
         Write-Host ('    timeline job (model and {0} CRL rows, 300-object estate): {1:0} ms, best of 3' -f @($r.Items).Count, $best)
     }
 }
