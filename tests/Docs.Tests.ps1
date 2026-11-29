@@ -86,3 +86,15 @@ Describe 'Repository and Pages hardening that lives in the repository (audit 4 L
         }
     }
 }
+
+Describe 'The owner''s keyboard-focus checklist (REVIEW-FINAL F-43)' {
+    It 'TESTING.md has the checklist: example data, what focus looks like, numbered key presses with what to see, light and dark' {
+        $s = [regex]::Match($script:testing, '(?s)## For the project owner: the keyboard-focus check.*?(?=\n## )').Value
+        $s | Should -Not -BeNullOrEmpty
+        $s | Should -Match ([regex]::Escape('tests\fixtures\demo-results.json'))
+        $s | Should -Match 'What focus looks like'
+        @([regex]::Matches($s, '(?m)^\| \d+ \| ')).Count | Should -BeGreaterOrEqual 12
+        foreach ($k in @('F6', 'Tab', 'Ctrl+K', 'Esc', 'Alt+Left', 'Space', 'Enter')) { $s | Should -Match ([regex]::Escape($k)) }
+        $s | Should -Match 'light and in dark'
+    }
+}

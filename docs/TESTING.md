@@ -193,6 +193,39 @@ say "permission denied": that is expected and is not a fault.
 2. **You should see:** the badge in the title bar says Administrator, and fewer checks say "permission denied".
 3. History (Ctrl+7) shows both runs; **What changed** lists what the extra rights revealed.
 
+## For the project owner: the keyboard-focus check (REVIEW-FINAL F-43, about 15 minutes)
+
+The developer snapshots cannot show keyboard focus (they are drawn without a keyboard). This check needs a person with a real keyboard.
+**What focus looks like:** a 2-pixel rounded outline in the focus colour around the control (inside the edge on list rows and cards). At
+every step below, you must be able to say which control has the focus **without moving the mouse**. If you cannot, note the step number.
+
+**Setup (2 minutes).** Use the example results so that every screenshot holds only `example.test` names and may be shared:
+1. Start the window (see "Start the window"). Put the mouse aside and do not touch it until the end.
+2. Press **Ctrl+O**, type the full path of `tests\fixtures\demo-results.json` in the tool's folder, press Enter.
+3. If you want screenshots: **Win+Shift+S**, then the window, after each step marked with a camera (📷). Name them `f43-<step>.png`.
+
+| # | Press | You should see |
+|---|---|---|
+| 1 | **Ctrl+1**, then **F6** until the outline is in the left column | The outline on the selected page (Overview) in the navigation column 📷 |
+| 2 | **Down** three times, then **Up** once | The outline moves page by page (Findings, Discovery map, Timeline, then back to Discovery map); the page shown may follow it |
+| 3 | **Enter** | The Discovery map page opens. Press **Ctrl+1** to go back to the Overview |
+| 4 | **F6** until the outline is in the command bar (Run health check, Open results, ...) | The outline on one button of the command bar 📷 |
+| 5 | **Tab** five times, slowly | The outline moves button by button from left to right; a greyed-out button (Cancel) is skipped |
+| 6 | **F6** until the outline is on the Overview content, then **Tab** | The outline reaches the score ring, "How is this scored?", "Executive summary", the area bars and the actions in reading order 📷 |
+| 7 | On an area bar: **Enter** | The Findings page opens filtered to that area. Note where the outline is now 📷 |
+| 8 | **Tab** until a status chip (Fail, Warning ...) has the outline, then **Space** | The chip turns on or off; the outline stays on it 📷 |
+| 9 | **Tab** into the findings list, **Down** twice, **Enter** | The outline is on a row (an outline inside the row edge); the details open on the right |
+| 10 | **F6** until the outline is in the details on the right, then **Tab** | The outline reaches the links and copy buttons of "What to do about it" one by one 📷 |
+| 11 | **Alt+Left** | The details go back one step; the outline is still visible somewhere sensible (note where) |
+| 12 | **Ctrl+K**, type `time`, **Down**, **Down** | The palette opens with the outline (or highlight) on its search box, then on the second result row 📷 |
+| 13 | **Esc** | The palette closes and the outline is back exactly where it was before step 12 |
+| 14 | **Ctrl+3**, then **Tab** until a node of the map has the outline | The outline on one map node (CA, address or host) 📷 |
+| 15 | Select the **Explain** button with Tab and press **Space** twice | Explain mode turns on and off; the outline stays on the button |
+
+**Report back:** for each step, OK or what you saw instead (and the screenshot if there is one). The steps where the outline disappears,
+jumps to a place you did not expect, or is too faint to see in light and in dark theme (switch with the theme button in the title bar and
+repeat steps 1, 6 and 12) are the findings. When done, record "F-43 done" with the date in `docs/REVIEW-FINAL.md`.
+
 ## What to report
 
 For each step that did not behave as described: the step number, what you did, what you expected and what you saw. Also report:
