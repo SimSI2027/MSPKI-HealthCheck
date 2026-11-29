@@ -101,6 +101,23 @@ in WPF on Windows PowerShell 5.1 (details in §8).
 - **Bands**: 90-100 *Healthy* (good tone), 60-89 *Needs attention* (warning tone), 0-59 *At risk* (danger tone).
 - **Coverage**: an area with a not-checked finding shows "partial" and the count; the overall score says "partial" when any area is partial
   or the run was cancelled. With no CA found there is no score (overall or per area), only the reason, shown as text under the ring.
+- **Coverage model (batch 2).** Every area has a fixed list of checks (`Get-MspkiRunCoverage`, `src/Model/Coverage.ps1`; results.json
+  `Coverage`, see DATA-MODEL). Each check is *Ran*, *Partial*, *Refused* or *Not attempted* (these count), *Not applicable* (nothing to check)
+  or *Beyond* (this tool never checks it from here, for example the CA's registry flags for ESC6/7/11/16 or AD object permissions for ESC5:
+  listed under "Not covered by this tool", never counted). An area is **Full** only when every counted check ran. The score ring, the area
+  bars, the headline, the Timeline and the executive summary read this one model.
+- **Band rules (B-5, honest by construction).** In this order:
+  1. No score (Active Directory not read, no CA): no band, only the reason.
+  2. The score band is computed (90-100 Healthy, 60-89 Needs attention, 0-59 At risk).
+  3. *Healthy* with any Fail or Critical finding becomes **Needs attention** ("1 check fails, so it cannot be called healthy").
+  4. *Healthy* with coverage that is not Full (an unread CA, a refused read, network checks off, a stopped run) becomes **Partial**
+     (could-not-check colour): "Partial: not enough was checked to call it healthy." followed by the first coverage reason.
+  5. Only a run with Full coverage and no failure can be *Healthy*; only then does the celebration play and the headline say "Everything
+     checked is healthy". The status bar says "Partly checked", never "Healthy", in case 4.
+- **Area rules.** An area that is not Full never shows 100 or "All checks passed". Without problems it says "No problems found in what was
+  checked (X of Y checks)", its number is the word "partial" and its bar shows the share of checks that ran, in the could-not-check colour.
+  With problems it names them and the coverage ("1 warning; 2 of 3 checks ran"). Under every bar a small line says what ran and the first
+  gap. Every combination (full, partial, stopped, AD not read x none, warning, failure, critical) is tested in `tests/Batch2.Score.Tests.ps1`.
 - The ring's tooltip and a "How is this scored?" link show this formula in plain words. The score summarises findings; it is not a
   certification. The formula lives in one GUI helper (`Get-MspkiGuiHealthScore`) with tests.
 

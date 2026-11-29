@@ -101,9 +101,11 @@ function Update-MspkiGuiScoreView {
     $ui.BtnScoreHow.ToolTip = $Score.HowText
     # "Partial score" pill under the band; the full sentence is its tooltip. Without a score the reason replaces the band's tooltip.
     $ui.ScorePartial.ToolTip = $Score.PartialText
-    $ui.ScorePartial.Visibility = $(if ($Score.Partial -and $Score.HasScore) { 'Visible' } else { 'Collapsed' })
+    # Batch 2 item 2: when the band itself says "Partial", the small pill would only repeat it.
+    $ui.ScorePartial.Visibility = $(if ($Score.Partial -and $Score.HasScore -and [string]$Score.Band -ne 'Partial') { 'Visible' } else { 'Collapsed' })
     [System.Windows.Automation.AutomationProperties]::SetName($ui.ScorePartial, [string]$Score.PartialText)
-    $ui.ScoreBand.ToolTip = $(if ($Score.HasScore) { $Score.HowText } else { $Score.Reason })
+    $ui.ScoreBand.ToolTip = $(if ($Score.HasScore -and [string]$Score.BandReason) { [string]$Score.BandReason } elseif ($Score.HasScore) { $Score.HowText } else { $Score.Reason })
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.ScoreBand, $(if ([string]$Score.BandReason) { [string]$Score.BandReason } elseif ($Score.HasScore) { [string]$Score.Band } else { 'Not scored' }))
     # D-24: when the cap holds the overall down, say which area does it, in the first screen.
     # Batch 2 item 1: the score says how much of the run's checks it rests on, from the same coverage facts as the areas and the headline.
     $ui.TxtScoreReason.Text = Get-MspkiGuiScoreReasonLine -Score $Score
@@ -140,8 +142,10 @@ function Update-MspkiGuiScoreView {
         [System.Windows.Controls.Grid]::SetColumn($track, 2)
         if ($null -ne $a.Score) {
             $inner = New-Object System.Windows.Controls.Grid
-            $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = New-Object System.Windows.GridLength([math]::Max(0.5, [double]$a.Score), [System.Windows.GridUnitType]::Star)
-            $c2 = New-Object System.Windows.Controls.ColumnDefinition; $c2.Width = New-Object System.Windows.GridLength([math]::Max(0.0, 100.0 - [double]$a.Score), [System.Windows.GridUnitType]::Star)
+            # Batch 2 item 2: a partly checked area without problems shows the share of its checks that ran, not a full bar.
+            $bv = $(if ($null -ne $a.PSObject.Properties['BarValue'] -and $null -ne $a.BarValue) { [double]$a.BarValue } else { [double]$a.Score })
+            $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = New-Object System.Windows.GridLength([math]::Max(0.5, $bv), [System.Windows.GridUnitType]::Star)
+            $c2 = New-Object System.Windows.Controls.ColumnDefinition; $c2.Width = New-Object System.Windows.GridLength([math]::Max(0.0, 100.0 - $bv), [System.Windows.GridUnitType]::Star)
             $inner.ColumnDefinitions.Add($c1); $inner.ColumnDefinitions.Add($c2)
             $fill = New-Object System.Windows.Controls.Border
             $fill.CornerRadius = New-Object System.Windows.CornerRadius(3); $fill.Background = $g.Window.FindResource($k[3])
@@ -154,6 +158,7 @@ function Update-MspkiGuiScoreView {
         $sc.Text = [string]$a.ScoreText; $sc.FontWeight = 'SemiBold'; $sc.HorizontalAlignment = 'Right'; $sc.VerticalAlignment = 'Center'
         # D-25: an area without findings says "not scored" in words, quietly, with the reason in the row tooltip.
         if ($null -eq $a.Score) { $sc.Text = 'not scored'; $sc.FontWeight = 'Normal'; $sc.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.Muted') }
+        elseif ([string]$a.ScoreText -eq 'partial') { $sc.FontWeight = 'Normal'; $sc.Foreground = $g.Window.FindResource($k[2]) }
         # The bar and its number appear together in the build animation.
         [void]$g.AreaFills.Add([pscustomobject]@{ Fill = $(if ($null -ne $a.Score) { $fill } else { $null }); Text = $sc })
         [System.Windows.Controls.Grid]::SetColumn($sc, 3)

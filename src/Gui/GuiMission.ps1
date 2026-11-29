@@ -99,26 +99,44 @@ function Get-MspkiGuiHealthScore {
             $detail = $(if ($parts.Count -gt 0) { $parts -join ', ' } elseif ($Completed) { 'All checks passed' } else { 'No problem in what was checked' })
             if (-not $Completed) { $detail += '; partial: the run stopped before all checks ran' }
         }
-        # Batch 2 item 1: what this area's checks covered, from the run's coverage model (results.json "Coverage").
+        # Batch 2 item 2 (B-5): with the run's coverage model, an area whose checks did not all run never claims 100 or "All checks passed".
+        # It says what it found in what was checked and how much that was; without problems its bar shows the share of checks that ran,
+        # in the "could not check" colour, and its number is the word "partial".
         $cov = $null
         if ($null -ne $Coverage) { $cov = @($Coverage.Areas | Where-Object { $null -ne $_ -and [string]$_.Key -eq $a.Key })[0] }
+        $bar = $score; $scoreText = $(if ($null -eq $score) { [string][char]0x2014 } else { [string]$score }); $covPartial = $false
+        if ($null -ne $cov -and [string]$cov.State -eq 'Full' -and $null -ne $score -and $fail + $warn -eq 0) { $detail = 'All checks passed' }
+        if ($null -ne $cov -and $null -ne $score -and [string]$cov.State -in @('Partial', 'NotChecked')) {
+            $covPartial = $true
+            $probs = @()
+            if ($fail -gt 0) { $probs += (Format-MspkiGuiCount -Count $fail -Singular 'failure') }
+            if ($warn -gt 0) { $probs += (Format-MspkiGuiCount -Count $warn -Singular 'warning') }
+            if ($probs.Count -gt 0) { $detail = '{0}; {1} of {2} checks ran' -f ($probs -join ', '), [int]$cov.Ran, [int]$cov.Total }
+            else {
+                $detail = 'No problems found in what was checked ({0} of {1} checks)' -f [int]$cov.Ran, [int]$cov.Total
+                $tone = 'Admin'; $glyph = [string][char]0xE72E; $scoreText = 'partial'
+                $bar = $(if ([int]$cov.Total -gt 0) { [int][math]::Round(100.0 * [int]$cov.Ran / [int]$cov.Total) } else { 0 })
+            }
+            if ($scoreText -eq '100') { $scoreText = 'partial' }
+        }
+        # Batch 2 item 1: what this area's checks covered, from the run's coverage model (results.json "Coverage").
         [void]$areas.Add([pscustomobject][ordered]@{
             Key = $a.Key; Name = $a.Name; Score = $score
             CoverageState = $(if ($null -ne $cov) { [string]$cov.State } else { '' }); CoverageShort = $(if ($null -ne $cov) { [string]$cov.Short } else { '' })
             CoverageText = $(if ($null -ne $cov) { [string]$cov.Text } else { '' })
             ChecksRan = $(if ($null -ne $cov) { [int]$cov.Ran } else { 0 }); ChecksTotal = $(if ($null -ne $cov) { [int]$cov.Total } else { 0 })
-            ScoreText = $(if ($null -eq $score) { [string][char]0x2014 } else { [string]$score })
+            ScoreText = $scoreText; BarValue = $bar
             Tone = $tone; Glyph = $glyph; Detail = $detail; Fail = $fail; Warn = $warn; NotChecked = $skip; ExpectedGaps = $expected; Count = $mine.Count
-            Partial = ($skip -gt 0 -or (-not $Completed -and $null -ne $score)); Tag = ('area:' + $a.Key)
-            AccessibleName = ('{0}: {1}{2}' -f $a.Name, $(if ($null -eq $score) { 'not scored' } else { '{0} of 100, {1}' -f $score, $detail }), $(if ($null -ne $cov -and [string]$cov.Short) { '. ' + [string]$cov.Short } else { '' }))
+            Partial = $(if ($null -ne $cov) { $covPartial -or (-not $Completed -and $null -ne $score) } else { $skip -gt 0 -or (-not $Completed -and $null -ne $score) }); Tag = ('area:' + $a.Key)
+            AccessibleName = ('{0}: {1}{2}' -f $a.Name, $(if ($null -eq $score) { 'not scored' } elseif ($scoreText -eq 'partial') { 'partly checked, ' + $detail } elseif ($covPartial) { '{0} of 100, partly checked, {1}' -f $score, $detail } else { '{0} of 100, {1}' -f $score, $detail }), $(if ($null -ne $cov -and [string]$cov.Short) { '. ' + [string]$cov.Short } else { '' }))
         })
     }
     $scored = @($areas | Where-Object { $null -ne $_.Score })
     $partial = (-not $Completed) -or (@($areas | Where-Object { $_.Partial }).Count -gt 0)
-    $how = 'How it is scored: each area starts at 100. A failure costs 20 points, a critical finding 35 and a warning 6 (high severity x1.4, low x0.6); every 40 points halve the area''s score. The overall score is the average of the areas, at most 30 above the weakest one. Checks that could not run cost nothing but make the score partial. It summarises the findings; it is not a certification.'
+    $how = 'How it is scored: each area starts at 100. A failure costs 20 points, a critical finding 35 and a warning 6 (high severity x1.4, low x0.6); every 40 points halve the area''s score. The overall score is the average of the areas, at most 30 above the weakest one. Checks that could not run cost nothing but make the score partial: an area that was not fully checked never shows 100, and the band says "Partial" instead of "Healthy". Anything failing makes it "Needs attention". It summarises the findings; it is not a certification.'
     $result = [ordered]@{
         HasScore = $false; Overall = $null; OverallText = [string][char]0x2014; Band = ''; Tone = 'Neutral'; Glyph = ''
-        Partial = $partial; PartialText = ''; Reason = ''; Areas = @($areas); HowText = $how; HeldText = ''; HeldTip = ''
+        Partial = $partial; PartialText = ''; Reason = ''; Areas = @($areas); HowText = $how; HeldText = ''; HeldTip = ''; BandReason = ''
         NotChecked = 0; ExpectedGaps = 0; OnlyExpectedGaps = $false; Quiet = $false
         CoverageState = $(if ($null -ne $Coverage) { [string]$Coverage.State } else { '' }); CoverageText = $(if ($null -ne $Coverage) { [string]$Coverage.Text } else { '' })
         CoverageReasons = $(if ($null -ne $Coverage) { [string[]]@($Coverage.Reasons) } else { [string[]]@() })
@@ -133,6 +151,20 @@ function Get-MspkiGuiHealthScore {
         $b = Get-MspkiGuiScoreBand -Score $overall
         $result.HasScore = $true; $result.Overall = $overall; $result.OverallText = [string]$overall
         $result.Band = $b.Band; $result.Tone = $b.Tone; $result.Glyph = $b.Glyph
+        # Batch 2 item 2 (B-5): "Healthy" only when nothing fails and every check ran. A failure makes it "Needs attention"; checks that
+        # did not run (an unread CA, a stopped run, a refused read) make it "Partial", with the first reason (docs/GUI-EXPERIENCE.md section 6).
+        $failing = [int](@($areas | ForEach-Object { $_.Fail }) | Measure-Object -Sum).Sum
+        if ($b.Band -eq 'Healthy' -and $failing -gt 0) {
+            $w = Get-MspkiGuiScoreBand -Score 89
+            $result.Band = $w.Band; $result.Tone = $w.Tone; $result.Glyph = $w.Glyph
+            $result.BandReason = ('Needs attention: {0}, so it cannot be called healthy.' -f $(if ($failing -eq 1) { '1 check fails' } else { '{0} checks fail' -f $failing }))
+        }
+        elseif ($b.Band -eq 'Healthy' -and (($null -ne $Coverage -and [string]$Coverage.State -ne 'Full') -or ($null -eq $Coverage -and -not $Completed))) {
+            $first = $(if ($null -ne $Coverage) { ([string]@($Coverage.Reasons)[0]).Trim().TrimEnd('.') } else { 'the run did not finish' })
+            if (-not $first) { $first = 'not every check ran' }
+            $result.Band = 'Partial'; $result.Tone = 'Admin'; $result.Glyph = [string][char]0xE72E
+            $result.BandReason = 'Partial: not enough was checked to call it healthy. {0}{1}.' -f $first.Substring(0, 1).ToUpperInvariant(), $first.Substring(1)
+        }
         # D-24: the cap is the most confusing part of the number; name the area that holds the overall down.
         if ([math]::Round($mean) -gt $overall) {
             $weak = @($scored | Sort-Object -Property @{ Expression = { [double]$_.Score } }, Name)[0]
@@ -151,7 +183,9 @@ function Get-MspkiGuiHealthScore {
                                 else { 'Partial: {0} could not run, so the score covers only what was checked.' -f (Format-MspkiGuiCount -Count $nc -Singular 'check') })
     }
     # F-03: healthy with nothing to do, every area checked except gaps a standard user is expected to have.
-    $result.Quiet = ($result.HasScore -and [int]$result.Overall -ge 90 -and $Completed -and
+    if ($null -ne $Coverage) { $result.Partial = ([string]$Coverage.State -ne 'Full'); if (-not $result.Partial) { $result.PartialText = '' } }
+    if ($result.Partial -and $result.HasScore -and -not $result.PartialText -and $null -ne $Coverage) { $result.PartialText = 'Partial: {0}' -f ([string]$Coverage.Text).Substring(0, 1).ToLowerInvariant() + ([string]$Coverage.Text).Substring(1) }
+    $result.Quiet = ($result.HasScore -and $result.Band -eq 'Healthy' -and [int]$result.Overall -ge 90 -and $Completed -and ($null -eq $Coverage -or [string]$Coverage.State -eq 'Full') -and
         @($areas | Where-Object { $_.Fail -gt 0 -or $_.Warn -gt 0 }).Count -eq 0 -and ($nc -eq 0 -or $result.OnlyExpectedGaps))
     return [pscustomobject]$result
 }

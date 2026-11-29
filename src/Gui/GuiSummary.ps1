@@ -94,10 +94,12 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     if ($Score.HasScore) {
         [void]$sb.AppendFormat('<div><div class="score">{0}</div><div class="of">out of 100</div></div><div>', (& $e ([string]$Score.Overall)))
         [void]$sb.AppendFormat('<span class="band {0}">{1}</span>', (& $e ([string]$Score.Tone)), (& $e ([string]$Score.Band)))
+        # Batch 2 item 2: why the band is not "Healthy", in words, before anything else.
+        if ($null -ne $Score.PSObject.Properties['BandReason'] -and [string]$Score.BandReason) { [void]$sb.AppendFormat('<p><b>{0}</b></p>', (& $e ([string]$Score.BandReason))) }
         if ($Score.HeldText) { [void]$sb.AppendFormat('<p>{0}. {1}</p>', (& $e ([string]$Score.HeldText)), (& $e ([string]$Score.HeldTip))) }
         # Batch 2 item 1: how much the score rests on, from the run's coverage model.
         if ($null -ne $RunCoverage -and [string]$RunCoverage.State -ne 'Full' -and [string]$RunCoverage.Text) { [void]$sb.AppendFormat('<p class="cov">Coverage: {0}</p>', (& $e ([string]$RunCoverage.Text))) }
-        if ($Score.Partial -and $Score.PartialText) { [void]$sb.AppendFormat('<p><b>Partial score.</b> {0}</p>', (& $e (([string]$Score.PartialText) -replace '^Partial:\s*', ''))) }
+        if ($Score.Partial -and $Score.PartialText -and [string]$Score.Band -ne 'Partial') { [void]$sb.AppendFormat('<p><b>Partial score.</b> {0}</p>', (& $e (([string]$Score.PartialText) -replace '^Partial:\s*', ''))) }
         # M6 (test round 0): a printed page cannot point to a section of the window.
         if ($null -ne $Health -and $Health.Text) { [void]$sb.AppendFormat('<p class="muted">{0}</p>', (& $e (([string]$Health.Text).Replace(' (see Discovery coverage)', ' (listed under "What this run did not check" below)')))) }
         [void]$sb.Append('</div>')
@@ -108,8 +110,9 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.Append('<h2>By area</h2><table>')
     foreach ($a in @($Score.Areas)) {
         if ($null -ne $a.Score) {
-            $cls = $(switch ([string]$a.Tone) { 'Good' { 'fGood' } 'Bad' { 'fBad' } default { 'fWarn' } })
-            [void]$sb.AppendFormat('<tr><td>{0}</td><td><div class="bar"><div class="fill {1}" style="width:{2}%"></div></div></td><td class="num">{3}</td><td class="muted">{4}{5}</td></tr>', (& $e ([string]$a.Name)), $cls, [int]$a.Score, (& $e ([string]$a.ScoreText)), (& $e ([string]$a.Detail)), $(Get-MspkiGuiSummaryCoverageCell -Area $a))
+            $cls = $(switch ([string]$a.Tone) { 'Good' { 'fGood' } 'Bad' { 'fBad' } 'Admin' { 'fAdmin' } default { 'fWarn' } })
+            $bw = $(if ($null -ne $a.PSObject.Properties['BarValue'] -and $null -ne $a.BarValue) { [int]$a.BarValue } else { [int]$a.Score })
+            [void]$sb.AppendFormat('<tr><td>{0}</td><td><div class="bar"><div class="fill {1}" style="width:{2}%"></div></div></td><td class="num">{3}</td><td class="muted">{4}{5}</td></tr>', (& $e ([string]$a.Name)), $cls, $bw, (& $e ([string]$a.ScoreText)), (& $e ([string]$a.Detail)), $(Get-MspkiGuiSummaryCoverageCell -Area $a))
         }
         else { [void]$sb.AppendFormat('<tr><td>{0}</td><td></td><td class="num muted">not scored</td><td class="muted">{1}.{2}</td></tr>', (& $e ([string]$a.Name)), (& $e ([string]$a.Detail)), $(Get-MspkiGuiSummaryCoverageCell -Area $a)) }
     }

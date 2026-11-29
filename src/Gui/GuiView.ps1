@@ -719,7 +719,8 @@ function Get-MspkiGuiHealth {
         [AllowEmptyCollection()][object[]]$Findings = @(),
         [AllowNull()]$RunInfo = $null,
         [int]$CoverageProblems = 0,
-        [int]$ExpectedGaps = 0
+        [int]$ExpectedGaps = 0,
+        [string]$RunCoverageState = ''
     )
     $all = @($Findings | Where-Object { $null -ne $_ })
     $n = { param($s) @($all | Where-Object { $_.Status -eq $s }).Count }
@@ -756,6 +757,10 @@ function Get-MspkiGuiHealth {
     elseif ($pass -gt 0) { $msg = 'No problems found. {0} passed.' -f (Format-MspkiGuiCount -Count $pass -Singular 'check') }
     # F-03: checks a standard user is expected not to run keep a healthy run green (the headline names them; not said twice here).
     $null = $ExpectedGaps
+    # Batch 2 item 2: the status bar and the "Run finished" notice never say "Healthy" while the band says "Partial".
+    if ($RunCoverageState -and $RunCoverageState -ne 'Full') {
+        return [pscustomobject][ordered]@{ Tone = 'Admin'; Glyph = [string][char]0xE72E; Title = 'Partly checked'; Text = ('No problems found in what was checked, but not every check ran. {0}' -f $msg).Trim(); Level = 'Amber' }
+    }
     return [pscustomobject][ordered]@{ Tone = 'Good'; Glyph = [string][char]0xE73E; Title = 'Healthy'; Text = $msg; Level = 'Green' }
 }
 
@@ -864,7 +869,8 @@ function Get-MspkiGuiSummary {
     # F-03: the CA database view refused to a standard user is an expected gap; it stays in coverage, not in the health level.
     $expCov = @($coverage.Items | Where-Object { $_.Outcome -eq 'PermissionDenied' -and ([string]$_.Method).StartsWith('CA:CertificateAuthority.View') }).Count
     $expFind = @($all | Where-Object { Test-MspkiGuiExpectedGap -Finding $_ }).Count
-    $health = Get-MspkiGuiHealth -Findings $all -RunInfo $RunInfo -CoverageProblems ([math]::Max(0, $coverage.Problems - $expCov)) -ExpectedGaps $expFind
+    $runCov = Get-MspkiRunCoverage -Findings $all -RunInfo $RunInfo -Inventory $Inventory
+    $health = Get-MspkiGuiHealth -Findings $all -RunInfo $RunInfo -CoverageProblems ([math]::Max(0, $coverage.Problems - $expCov)) -ExpectedGaps $expFind -RunCoverageState ([string]$runCov.State)
 
     $top = @($all | Where-Object { (Get-MspkiGuiRank -Kind Status -Value ([string]$_.Status)) -ge 4 } |
         Sort-Object @{ Expression = { -1 * (Get-MspkiGuiRank -Kind Status -Value ([string]$_.Status)) } }, @{ Expression = { -1 * (Get-MspkiGuiRank -Kind Severity -Value ([string]$_.Severity)) } }, Id |
