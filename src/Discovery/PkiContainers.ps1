@@ -86,6 +86,21 @@ function Get-MspkiPkiContainer {
     return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $true; Answered = $true; ReadIssue = ''; Containers = @($list) }; Findings = @($findings) }
 }
 
+function Test-MspkiLdapCrlValue {
+    <#
+    .SYNOPSIS
+    True when one value of a CRL attribute (certificateRevocationList, deltaRevocationList) holds more than a byte: a CA without delta
+    CRLs keeps a one-byte placeholder in AD, which is not a CRL.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyCollection()][object[]]$Values = @())
+    foreach ($v in @($Values)) {
+        if ($v -is [byte[]] -and $v.Length -gt 1) { return $true }
+        if ($v -is [string] -and $v.Length -gt 1) { return $true }
+    }
+    return $false
+}
+
 function Get-MspkiAdCdpObject {
     <#
     .SYNOPSIS
@@ -113,8 +128,9 @@ function Get-MspkiAdCdpObject {
             if ($cn -match '^(.*)\((\d+)\)$') { $ca = $Matches[1]; $idx = [int]$Matches[2] }
             $parent = ''; if ($odn -match '^CN=[^,]+,CN=([^,]+),CN=CDP,') { $parent = $Matches[1] }
             [pscustomobject]@{ DistinguishedName = $odn; Name = $cn; CAName = $ca; KeyIndex = $idx; HostName = $parent
-                HasBase = (@(Get-MspkiLdapValues -Record $r -Name 'certificateRevocationList').Count -gt 0)
-                HasDelta = (@(Get-MspkiLdapValues -Record $r -Name 'deltaRevocationList').Count -gt 0) }
+                # A CA without delta CRLs keeps an empty placeholder value (one zero byte) in AD: only a value with content is a CRL.
+                HasBase = (Test-MspkiLdapCrlValue -Values (Get-MspkiLdapValues -Record $r -Name 'certificateRevocationList'))
+                HasDelta = (Test-MspkiLdapCrlValue -Values (Get-MspkiLdapValues -Record $r -Name 'deltaRevocationList')) }
         }
         Add-MspkiMethodOutcome -Method 'AD:CDP:Objects' -Outcome 'Success' -Detail ('{0} CRL object(s)' -f @($list).Count) -ElapsedMs $sw.ElapsedMilliseconds
         return [pscustomobject]@{ Data = @($list); Findings = @() }

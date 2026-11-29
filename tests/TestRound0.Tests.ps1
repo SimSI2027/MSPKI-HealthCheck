@@ -157,3 +157,22 @@ Describe 'G5: a finding lists only the layers its check tested' {
         $d.HasLayers | Should -BeTrue
     }
 }
+
+Describe 'Batch 1 refinements found by the full suite' {
+    It 'B-4: a one-byte placeholder in deltaRevocationList is not a delta CRL (no lead, no false PUBLICATION_FAIL)' {
+        InModuleScope MspkiHealthCheck {
+            Test-MspkiLdapCrlValue -Values @(, [byte[]]@(0)) | Should -BeFalse
+            Test-MspkiLdapCrlValue -Values @() | Should -BeFalse
+            Test-MspkiLdapCrlValue -Values @(, [byte[]]@(48, 130, 1, 10)) | Should -BeTrue
+        }
+    }
+    It 'Item 4: HTTP 403 with HTTPS 403 is not called unusable (an HTTPS restriction may be deliberate)' {
+        $f = @(InModuleScope MspkiHealthCheck {
+            $http403 = [pscustomobject]@{ Url = 'http://ca01.corp.example.test/certsrv/'; HttpStatus = 403; AuthSchemes = @(); Code = 'HTTP_401_403' }
+            $https403 = [pscustomobject]@{ Url = 'https://ca01.corp.example.test/certsrv/'; HttpStatus = 403; AuthSchemes = @(); Code = 'HTTP_401_403' }
+            @(Test-MspkiWebEnrollment -HostName 'ca01.corp.example.test' -Http $http403 -Https $https403)
+        })
+        $f[0].Status | Should -Be 'Information'
+        $f[0].Message | Should -Not -Match 'not usable'
+    }
+}

@@ -257,7 +257,9 @@ Describe 'GUI model helpers' {
         @($d.Fields | Where-Object { $_.Name -eq 'Finding id' })[0].Value | Should -Be $f.Id
         @($d.Fields | Where-Object { -not $_.Value -or $_.Value -eq [string][char]0x2014 }).Count | Should -Be 0
         @($d.Fields | Where-Object { $_.Name -in @('RelatedCA', 'StatusCode') }).Count | Should -Be 0
-        @($d.Layers | ForEach-Object { $_.Name }) | Should -Be @('DNS', 'TCP', 'TLS', 'HTTP', 'Redirect', 'Content', 'Chain', 'Discovery')
+        # Test round 0 G5: only the layers this check tested, in the fixed order.
+        $want = @(foreach ($p in @(@('DNS', 'DnsStatus'), @('TCP', 'TcpStatus'), @('TLS', 'TlsStatus'), @('HTTP', 'HttpStatus'), @('Redirect', 'RedirectStatus'), @('Content', 'ContentStatus'), @('Chain', 'ChainStatus'), @('Discovery', 'DiscoveryStatus'))) { $v = [string]$f.($p[1]); if ($v -and $v -ne 'NotTested') { $p[0] } })
+        @($d.Layers | ForEach-Object { $_.Name }) | Should -Be $want
         $d.Sources.Count | Should -BeGreaterThan 0
         $d.Evidence | Should -Not -BeNullOrEmpty
         $d.Remediation | Should -Be $f.Remediation

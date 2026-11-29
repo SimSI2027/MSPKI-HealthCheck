@@ -63,12 +63,15 @@ function Get-MspkiWebEnrollmentState {
 function Test-MspkiWebEnrollmentUsable {
     <#
     .SYNOPSIS
-    True when at least one answer of /certsrv/ lets a user in: the page (200), a sign-in prompt (401) or a redirect. 403 and server errors
-    on every scheme mean the application is there but nobody can use it.
+    True unless Web Enrollment is installed but nobody can use it: HTTP refuses (403) or fails (5xx), and HTTPS gives no HTTP answer at all
+    (closed, a failed TLS handshake, no answer) or fails too. A page (200), a sign-in prompt (401) or a redirect on either scheme is usable; an
+    HTTPS 403 may be a deliberate restriction (client certificate, address filter) and is not called unusable from here.
+
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$States = @())
-    foreach ($s in @($States | Where-Object { $null -ne $_ })) {
+    param($Http = $null, $Https = $null)
+    if ($null -ne $Https -and [int]$Https.HttpStatus -eq 403) { return $true }
+    foreach ($s in @(@($Http, $Https) | Where-Object { $null -ne $_ })) {
         $c = [int]$s.HttpStatus
         if ($c -eq 200 -or $c -eq 401 -or ($c -ge 300 -and $c -lt 400)) { return $true }
     }
@@ -99,7 +102,7 @@ function Test-MspkiWebEnrollment {
     $base = @{ Category = 'WebEnrollment'; Role = 'WebEnrollmentEndpoint'; Target = ('http(s)://{0}{1}' -f $HostName, (Get-MspkiWebEnrollmentPath)); Sources = @('HTTP:StandardPath', 'AD:EnrollmentServices:dNSHostName')
         Confidence = 'Inferred'; RelatedCA = $CAName; Stage = 'Probe'; Scope = 'Local' }
     $p = $base.Clone()
-    if (Test-MspkiWebEnrollmentUsable -States @($sh, $ss)) {
+    if (Test-MspkiWebEnrollmentUsable -Http $sh -Https $ss) {
         $p += @{ Status = 'Information'; StatusCode = 'OK'; Message = ('Web Enrollment ({1}) answers on {0}.' -f $HostName, (Get-MspkiWebEnrollmentPath)); Evidence = [string[]]$ev
             Notes = 'Found at the standard Microsoft path on the host of an Enterprise CA. Inferred: any answer other than 404 means an application exists there; the page was not read. Web Enrollment is the old browser enrollment pages; Microsoft recommends HTTPS with Extended Protection for Authentication, or removing the role when nobody uses it.' }
     }
@@ -352,7 +355,7 @@ function Invoke-MspkiEndpointIdentityAnalysis {
             $eid = Add-MspkiEndpointEntity -Url (New-MspkiWebEnrollmentUrl -HostName $h -Scheme http) -Kind 'WebEnrollment'
             $sid = Add-MspkiEntity -Type 'Service' -Key ('webenrollment:' + $eid) -Name ('Web Enrollment on {0}' -f $h) -Properties @{
                 Kind = 'WebEnrollment'; Url = (New-MspkiWebEnrollmentUrl -HostName $h -Scheme http); Answers = @($states | ForEach-Object { '{0}: HTTP {1}, {2}' -f $_[0].Url, $_[1].HttpStatus, $_[1].Meaning })
-                Usable = (Test-MspkiWebEnrollmentUsable -States @($states | ForEach-Object { $_[1] })) }
+                Usable = (Test-MspkiWebEnrollmentUsable -Http (Get-MspkiWebEnrollmentState -Http $http) -Https (Get-MspkiWebEnrollmentState -Http $https)) }
             foreach ($s in $states) { Add-MspkiObservation -EntityId $sid -Kind 'Seen' -Source 'HTTP' -Location $s[0].Url -Confidence 'Inferred' -Detail ('HTTP {0}: {1} (standard path on a CA host)' -f $s[1].HttpStatus, $s[1].Meaning) }
             Add-MspkiRelation -From $eid -Type 'servedBy' -To $sid -Source 'HTTP:StandardPath' -Confidence 'Inferred'
             Add-MspkiRelation -From $sid -Type 'hostedOn' -To $hid -Source 'HTTP:StandardPath'
