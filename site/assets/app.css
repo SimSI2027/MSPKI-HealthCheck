@@ -93,6 +93,7 @@ h3 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
 .arc-Good { stroke: var(--c-good-data); } .arc-Warn { stroke: var(--c-warn-data); } .arc-Bad { stroke: var(--c-bad-data); } .arc-Neutral { stroke: var(--c-neutral-data); }
 .areas { display: grid; gap: 8px; margin-top: 8px; width: 100%; }
 .area { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; font-size: 13px; }
+.area-cov { grid-column: 1 / -1; font-size: 11.5px; }
 .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--c-divider); overflow: hidden; }
 .bar > span { display: block; height: 100%; border-radius: 3px; transition: width var(--t-slow) var(--ease); }
 .bar-Good { background: var(--c-good-data); } .bar-Warn { background: var(--c-warn-data); } .bar-Bad { background: var(--c-bad-data); } .bar-Neutral { background: var(--c-neutral-data); }

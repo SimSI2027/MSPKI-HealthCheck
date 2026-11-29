@@ -189,7 +189,7 @@ function renderOverview(v, el) {
   const areas = h('div', { class: 'areas' }, sc.areas.map(a => {
     const span = h('span', { class: 'bar-' + a.tone });
     requestAnimationFrame(() => requestAnimationFrame(() => { span.style.width = (a.score === null ? 0 : Number(a.score)) + '%'; }));
-    return h('div', { class: 'area', title: a.detail }, h('span', {}, a.name), h('strong', {}, a.text), h('div', { class: 'bar', 'aria-hidden': 'true' }, span));
+    return h('div', { class: 'area', title: a.detail }, h('span', {}, a.name), h('strong', {}, a.text), h('div', { class: 'bar', 'aria-hidden': 'true' }, span), a.cov ? h('div', { class: 'small muted area-cov' }, a.cov) : null);
   }));
   const actions = h('ol', { class: 'actions' }, v.actions.items.slice(0, 5).map((a, i) => h('li', {},
     h('button', { class: 'action', type: 'button', onclick: () => { location.hash = '#/s/' + encodeURIComponent(v.id) + '/finding/' + encodeURIComponent(a.tag); } },

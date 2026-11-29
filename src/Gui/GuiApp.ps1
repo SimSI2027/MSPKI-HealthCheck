@@ -1340,6 +1340,7 @@ function Complete-MspkiGuiRun {
         $data = [pscustomobject][ordered]@{
             RunInfo = $result.RunInfo; Inventory = $result.Inventory; Findings = @($result.Findings); ExitCode = $result.ExitCode; Graph = $graph
             OutputFolder = [string]$result.OutputFolder; ResultsPath = [string]$result.ResultsPath; ReportPath = [string]$result.ReportPath; LogPath = $log
+            Coverage = (Get-MspkiRunCoverage -Findings @($result.Findings) -RunInfo $result.RunInfo -Inventory $result.Inventory)
         }
         Show-MspkiGuiResult -Data $data -Defer
         Update-MspkiGuiLogView -Scroll

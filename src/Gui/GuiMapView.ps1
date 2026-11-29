@@ -105,8 +105,9 @@ function Update-MspkiGuiScoreView {
     [System.Windows.Automation.AutomationProperties]::SetName($ui.ScorePartial, [string]$Score.PartialText)
     $ui.ScoreBand.ToolTip = $(if ($Score.HasScore) { $Score.HowText } else { $Score.Reason })
     # D-24: when the cap holds the overall down, say which area does it, in the first screen.
-    $ui.TxtScoreReason.Text = $(if ($Score.HasScore) { [string]$Score.HeldText } else { [string]$Score.Reason })
-    $ui.TxtScoreReason.Visibility = $(if (-not $Score.HasScore -or $Score.HeldText) { 'Visible' } else { 'Collapsed' })
+    # Batch 2 item 1: the score says how much of the run's checks it rests on, from the same coverage facts as the areas and the headline.
+    $ui.TxtScoreReason.Text = Get-MspkiGuiScoreReasonLine -Score $Score
+    $ui.TxtScoreReason.Visibility = $(if ($ui.TxtScoreReason.Text) { 'Visible' } else { 'Collapsed' })
     $ui.TxtScoreReason.ToolTip = $(if ($Score.HasScore -and $Score.HeldTip) { [string]$Score.HeldTip } else { $null })
 
     $ui.AreaPanel.Children.Clear()
@@ -157,6 +158,17 @@ function Update-MspkiGuiScoreView {
         [void]$g.AreaFills.Add([pscustomobject]@{ Fill = $(if ($null -ne $a.Score) { $fill } else { $null }); Text = $sc })
         [System.Windows.Controls.Grid]::SetColumn($sc, 3)
         foreach ($c in @($gl, $nm, $track, $sc)) { [void]$grid.Children.Add($c) }
+        # Batch 2 item 1: under the bar, how much of the area was checked ("2 of 3 checks ran; CA settings not read ..."), in small type.
+        if ([string]$a.CoverageShort) {
+            foreach ($h in @('Auto', 'Auto')) { $rd = New-Object System.Windows.Controls.RowDefinition; $rd.Height = [System.Windows.GridLength]::Auto; $grid.RowDefinitions.Add($rd) }
+            $cv = New-Object System.Windows.Controls.TextBlock
+            $cv.Text = [string]$a.CoverageShort; $cv.FontSize = 11; $cv.TextTrimming = 'CharacterEllipsis'; $cv.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
+            $cv.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.Muted')
+            [System.Windows.Controls.Grid]::SetRow($cv, 1); [System.Windows.Controls.Grid]::SetColumn($cv, 1); [System.Windows.Controls.Grid]::SetColumnSpan($cv, 3)
+            [void]$grid.Children.Add($cv)
+            $b.Padding = New-Object System.Windows.Thickness(8, 4, 8, 4)
+            $b.ToolTip = ('{0}{1}' -f $b.ToolTip, $(if ($a.CoverageText) { ' What was checked: ' + [string]$a.CoverageText } else { '' }))
+        }
         $b.Content = $grid
         [void]$ui.AreaPanel.Children.Add($b)
     }
@@ -597,13 +609,14 @@ function Update-MspkiGuiMission {
     $completed = $true
     if ($null -ne $Data.RunInfo -and $null -ne $Data.RunInfo.PSObject.Properties['Completed']) { $completed = [bool]$Data.RunInfo.Completed }
     $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
-    $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data)
+    $g.Coverage = Get-MspkiGuiCoverageOf -Data $Data
+    $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage $g.Coverage
     $g.Actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $Data)
     $g.ActionsExpanded = $false
     Update-MspkiGuiScoreView -Score $g.Score
     Update-MspkiGuiActionView -Actions $g.Actions
     # The headline: one sentence that answers "is my PKI healthy?" (journey J2).
-    $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $findings) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data)
+    $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $findings) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage $g.Coverage
     $status = @{}
     foreach ($f in $findings) { $status[[string]$f.Id] = [string]$f.Status }
     # The map is computed by the background map worker (GuiMapPage.ps1); a new generation drops anything still pending for the last results.

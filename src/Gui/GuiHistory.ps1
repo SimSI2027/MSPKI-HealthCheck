@@ -57,7 +57,7 @@ function Get-MspkiGuiRunSummary {
     $findings = @($Data.Findings | Where-Object { $null -ne $_ })
     $hasCa = $false
     if ($null -ne $Data.Inventory -and $null -ne $Data.Inventory.PSObject.Properties['EnterpriseCAs']) { $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0) }
-    $sc = Get-MspkiGuiHealthScore -Findings $findings -Completed $s.Completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data)
+    $sc = Get-MspkiGuiHealthScore -Findings $findings -Completed $s.Completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage (Get-MspkiGuiCoverageOf -Data $Data)
     if ($sc.HasScore) { $s.Score = [int]$sc.Overall; $s.Band = [string]$sc.Band; $s.Tone = [string]$sc.Tone }
     $s.Areas = @(foreach ($a in $sc.Areas) { [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Score = $a.Score } })
     $s.Total = $findings.Count
@@ -383,12 +383,4 @@ function Get-MspkiGuiHistoryStatusWord {
         '' { return 'not reported' }
     }
     return $Status.ToLowerInvariant()
-}
-
-function ConvertTo-MspkiGuiFlag {
-    # A yes/no value from a results file: true/false, or the text "True"/"False" ([bool]'False' would be true in PowerShell).
-    param($Value)
-    if ($Value -is [bool]) { return $Value }
-    if ($null -eq $Value) { return $false }
-    return [string]::Equals(([string]$Value).Trim(), 'True', [System.StringComparison]::OrdinalIgnoreCase)
 }

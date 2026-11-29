@@ -103,10 +103,10 @@ function Get-MspkiDemoView {
     $f = @($data.Findings | Where-Object { $null -ne $_ })
     $completed = [bool]$data.RunInfo.Completed
     $hasCa = (@($data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
-    $score = Get-MspkiGuiHealthScore -Findings $f -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $data)
+    $score = Get-MspkiGuiHealthScore -Findings $f -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $data) -Coverage (Get-MspkiGuiCoverageOf -Data $data)
     $actions = Get-MspkiGuiNextAction -Findings $f -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $data)
     $summary = Get-MspkiGuiSummary -RunInfo $data.RunInfo -Inventory $data.Inventory -Findings $f -ExitCode $data.ExitCode -Graph $data.Graph
-    $headline = Get-MspkiGuiHeadline -Health $summary.Health -Actions $actions -Score $score -Completed $completed -HasCa $hasCa -AsOf '' -AdRead (Test-MspkiGuiAdRead -Data $data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $f)
+    $headline = Get-MspkiGuiHeadline -Health $summary.Health -Actions $actions -Score $score -Completed $completed -HasCa $hasCa -AsOf '' -AdRead (Test-MspkiGuiAdRead -Data $data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $f) -Coverage (Get-MspkiGuiCoverageOf -Data $data)
     $rows = New-Object System.Collections.ArrayList
     foreach ($r in (ConvertTo-MspkiGuiRowList -Findings $f)) { [void]$rows.Add($r) }
     $details = [ordered]@{}
@@ -156,7 +156,7 @@ function Get-MspkiDemoView {
         score = [ordered]@{ has = [bool]$score.HasScore; overall = $score.Overall; text = [string]$score.OverallText; band = [string]$score.Band; tone = [string]$score.Tone
             partial = [bool]$score.Partial; partialText = [string]$score.PartialText; how = [string]$score.HowText; held = [string]$score.HeldText; reason = [string]$score.Reason
             areas = @(foreach ($a in @($score.Areas)) { [ordered]@{ key = [string]$a.Key; name = [string]$a.Name; score = $a.Score; text = [string]$a.ScoreText; tone = [string]$a.Tone
-                    detail = [string]$a.Detail; fail = [int]$a.Fail; warn = [int]$a.Warn; notChecked = [int]$a.NotChecked; count = [int]$a.Count; partial = [bool]$a.Partial } }) }
+                    detail = [string]$a.Detail; fail = [int]$a.Fail; warn = [int]$a.Warn; notChecked = [int]$a.NotChecked; count = [int]$a.Count; partial = [bool]$a.Partial; cov = [string]$a.CoverageShort } }) }
         actions = [ordered]@{ total = [int]$actions.Total
             items = @(foreach ($a in @($actions.Items)) { [ordered]@{ title = [string]$a.Title; cause = [string]$a.Cause; observed = [string]$a.ObservedText; count = [string]$a.CountText
                     area = [string]$a.AreaName; tone = [string]$a.Tone; status = [string]$a.StatusText; tag = [string]$a.Tag; rank = [string]$a.RankText } }) }

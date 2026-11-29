@@ -544,6 +544,7 @@ function Read-MspkiGuiResults {
         Graph        = $j.Graph
         SchemaVersion = $j.SchemaVersion
         Notice       = $j.Notice
+        Coverage     = $j.Coverage
         OutputFolder = $folder
         ResultsPath  = $full
         ReportPath   = $htmlPath
@@ -597,6 +598,31 @@ function Test-MspkiGuiExpectedGap {
         return ($src -contains 'CA:CertificateAuthority.View' -and $src -notcontains 'CA:GetCAProperty')
     }
     return $false
+}
+
+function ConvertTo-MspkiGuiFlag {
+    # A yes/no value from a results file: true/false, or the text "True"/"False" ([bool]'False' would be true in PowerShell).
+    param($Value)
+    if ($Value -is [bool]) { return $Value }
+    if ($null -eq $Value) { return $false }
+    return [string]::Equals(([string]$Value).Trim(), 'True', [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function Get-MspkiGuiCoverageOf {
+    <#
+    .SYNOPSIS
+    The run's coverage model (batch 2 item 1): results.json "Coverage" when the data has it, else built from the same facts with the
+    engine's Get-MspkiRunCoverage, so the score, the area bars, the headline, the Timeline and the summary all read one set of facts.
+    #>
+    [CmdletBinding()]
+    param($Data)
+    if ($null -eq $Data) { return $null }
+    if ($null -ne $Data.PSObject.Properties['Coverage'] -and $null -ne $Data.Coverage) { return $Data.Coverage }
+    $inv = $null; if ($null -ne $Data.PSObject.Properties['Inventory']) { $inv = $Data.Inventory }
+    $ri = $null; if ($null -ne $Data.PSObject.Properties['RunInfo']) { $ri = $Data.RunInfo }
+    $c = Get-MspkiRunCoverage -Findings @($Data.Findings) -RunInfo $ri -Inventory $inv
+    if ($null -ne $Data.PSObject.Properties['Coverage']) { $Data.Coverage = $c } else { $Data | Add-Member -NotePropertyName Coverage -NotePropertyValue $c -Force }
+    return $c
 }
 
 function Test-MspkiGuiAdRead {

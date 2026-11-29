@@ -65,7 +65,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [string]$ToolVersion = '',
         [string]$Generated = '',
         [string]$Headline = '',
-        [AllowEmptyCollection()][object[]]$Findings = @()
+        [AllowEmptyCollection()][object[]]$Findings = @(),
+        $RunCoverage = $null
     )
     $e = { param($t) ConvertTo-MspkiGuiHtmlText $t }
     $sb = New-Object System.Text.StringBuilder
@@ -79,7 +80,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.Append('.hero{display:flex;gap:24px;align-items:center;margin-top:18px;padding:16px;border:1px solid #E0E0E0;border-radius:8px}.score{font-size:44px;font-weight:600;line-height:1}.of{color:#616161;white-space:nowrap}.hero>div:first-child{min-width:96px;text-align:center}')
     [void]$sb.Append('.band{font-weight:600;padding:2px 8px;border-radius:4px;border:1px solid #D1D1D1}.Good{color:#0E700E;background:#F1FAF1;border-color:#9FD89F}.Warn{color:#7A4F00;background:#FFF8E6;border-color:#F2CF7A}.Bad{color:#B10E1C;background:#FDF3F4;border-color:#EEACB2}.Neutral{color:#424242;background:#F5F5F5}')
     [void]$sb.Append('table{border-collapse:collapse;width:100%}td{padding:5px 6px;border-bottom:1px solid #EEE;vertical-align:top}.bar{background:#EEE;height:6px;border-radius:3px;width:160px}.fill{height:6px;border-radius:3px}')
-    [void]$sb.Append('.fGood{background:#107C10}.fWarn{background:#C27C0E}.fBad{background:#D13438}.num{text-align:right;font-weight:600;width:70px}.muted{color:#616161}')
+    [void]$sb.Append('.fGood{background:#107C10}.fWarn{background:#C27C0E}.fBad{background:#D13438}.num{text-align:right;font-weight:600;width:70px}.muted{color:#616161}.cov{color:#616161;font-size:11.5px;margin-top:2px}.Admin{color:#5C2E91;background:#F7F4FB;border-color:#C6B1DE}.fAdmin{background:#8764B8}')
     [void]$sb.Append('ol{padding-left:20px;margin:0}li{margin:0 0 10px}.cause{color:#424242}.trend polyline{fill:none;stroke:#0F6CBD;stroke-width:2}.trend circle{fill:#0F6CBD}.trend .band{stroke:#D1D1D1;stroke-dasharray:3 3}')
     [void]$sb.Append('footer{margin-top:26px;padding-top:10px;border-top:1px solid #E0E0E0;color:#616161;font-size:11px}@media print{body{padding:0;font-size:11.5px;line-height:1.35}h1{font-size:19px}.headline{font-size:14px;margin-top:8px}h2{margin:12px 0 5px}.hero{break-inside:avoid;margin-top:10px;padding:10px 12px}.score{font-size:36px}li{break-inside:avoid;margin:0 0 5px}footer{margin-top:12px;padding-top:6px}}')
     [void]$sb.Append('</style></head><body>')
@@ -94,6 +95,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [void]$sb.AppendFormat('<div><div class="score">{0}</div><div class="of">out of 100</div></div><div>', (& $e ([string]$Score.Overall)))
         [void]$sb.AppendFormat('<span class="band {0}">{1}</span>', (& $e ([string]$Score.Tone)), (& $e ([string]$Score.Band)))
         if ($Score.HeldText) { [void]$sb.AppendFormat('<p>{0}. {1}</p>', (& $e ([string]$Score.HeldText)), (& $e ([string]$Score.HeldTip))) }
+        # Batch 2 item 1: how much the score rests on, from the run's coverage model.
+        if ($null -ne $RunCoverage -and [string]$RunCoverage.State -ne 'Full' -and [string]$RunCoverage.Text) { [void]$sb.AppendFormat('<p class="cov">Coverage: {0}</p>', (& $e ([string]$RunCoverage.Text))) }
         if ($Score.Partial -and $Score.PartialText) { [void]$sb.AppendFormat('<p><b>Partial score.</b> {0}</p>', (& $e (([string]$Score.PartialText) -replace '^Partial:\s*', ''))) }
         # M6 (test round 0): a printed page cannot point to a section of the window.
         if ($null -ne $Health -and $Health.Text) { [void]$sb.AppendFormat('<p class="muted">{0}</p>', (& $e (([string]$Health.Text).Replace(' (see Discovery coverage)', ' (listed under "What this run did not check" below)')))) }
@@ -106,9 +109,9 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     foreach ($a in @($Score.Areas)) {
         if ($null -ne $a.Score) {
             $cls = $(switch ([string]$a.Tone) { 'Good' { 'fGood' } 'Bad' { 'fBad' } default { 'fWarn' } })
-            [void]$sb.AppendFormat('<tr><td>{0}</td><td><div class="bar"><div class="fill {1}" style="width:{2}%"></div></div></td><td class="num">{3}</td><td class="muted">{4}</td></tr>', (& $e ([string]$a.Name)), $cls, [int]$a.Score, [int]$a.Score, (& $e ([string]$a.Detail)))
+            [void]$sb.AppendFormat('<tr><td>{0}</td><td><div class="bar"><div class="fill {1}" style="width:{2}%"></div></div></td><td class="num">{3}</td><td class="muted">{4}{5}</td></tr>', (& $e ([string]$a.Name)), $cls, [int]$a.Score, (& $e ([string]$a.ScoreText)), (& $e ([string]$a.Detail)), $(Get-MspkiGuiSummaryCoverageCell -Area $a))
         }
-        else { [void]$sb.AppendFormat('<tr><td>{0}</td><td></td><td class="num muted">not scored</td><td class="muted">{1}.</td></tr>', (& $e ([string]$a.Name)), (& $e ([string]$a.Detail))) }
+        else { [void]$sb.AppendFormat('<tr><td>{0}</td><td></td><td class="num muted">not scored</td><td class="muted">{1}.{2}</td></tr>', (& $e ([string]$a.Name)), (& $e ([string]$a.Detail)), $(Get-MspkiGuiSummaryCoverageCell -Area $a)) }
     }
     [void]$sb.Append('</table>')
     # Top three actions
@@ -136,6 +139,17 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     # Not checked
     $gaps = New-Object System.Collections.ArrayList
     $linked = @{}
+    $beyond = New-Object System.Collections.ArrayList
+    # Batch 2 item 1: every check of the coverage model that did not fully run, by area, and what this tool never checks.
+    if ($null -ne $RunCoverage) {
+        foreach ($ar in @($RunCoverage.Areas)) {
+            foreach ($c in @($ar.Checks | Where-Object { $null -ne $_ -and [string]$_.State -in @('Partial', 'Refused', 'NotAttempted') })) {
+                $t = '{0}: {1}' -f [string]$ar.Name, $(if ([string]$c.Detail) { [string]$c.Detail } else { [string]$c.What })
+                if (-not $gaps.Contains($t)) { [void]$gaps.Add($t) }
+            }
+            foreach ($b in @($ar.Beyond | Where-Object { $null -ne $_ })) { $t = '{0}: {1}' -f [string]$ar.Name, [string]$b.Text; if (-not $beyond.Contains($t)) { [void]$beyond.Add($t) } }
+        }
+    }
     if ($null -ne $Coverage) { foreach ($c in @($Coverage.Attention)) { $t = [string]$c.Reason; if ($t -notlike ([string]$c.MethodText + '*')) { $t = '{0}: {1}' -f $c.MethodText, $t }; [void]$gaps.Add($t); if ($c.FindingTag) { $linked[[string]$c.FindingTag] = $true } } }
     # F-19: every check that could not run is listed, not only the discovery methods (a healthy run counts 2 and now lists 2).
     foreach ($f in @($Findings | Where-Object { $null -ne $_ -and [string]$_.Status -in @('Skipped', 'Error') -and [string]$_.StatusCode -ne 'NOT_APPLICABLE' -and -not $linked.ContainsKey([string]$_.Id) })) {
@@ -146,9 +160,17 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.Append('<h2>What this run did not check</h2>')
     if ($gaps.Count -eq 0) { [void]$sb.Append('<p>Every discovery method succeeded.</p>') }
     else { [void]$sb.Append('<ul>'); foreach ($x in $gaps) { [void]$sb.AppendFormat('<li>{0}</li>', (& $e $x)) }; [void]$sb.Append('</ul>') }
+    if ($beyond.Count -gt 0) { [void]$sb.Append('<h2>Not covered by this tool</h2><ul>'); foreach ($x in $beyond) { [void]$sb.AppendFormat('<li>{0}</li>', (& $e $x)) }; [void]$sb.Append('</ul>') }
     [void]$sb.AppendFormat('<footer>Generated {0} by MSPKI Health Check {1}. The tool only reads: it changed nothing in Active Directory, on a CA or on any server. The score summarises the findings; it is not a certification. Causes are probable, never proven: the full findings, evidence and read-only checks are in the window and the HTML report.</footer>', (& $e $Generated), (& $e $ToolVersion))
     [void]$sb.Append('</body></html>')
     return $sb.ToString()
+}
+
+function Get-MspkiGuiSummaryCoverageCell {
+    # The coverage line under an area's detail in the summary's area table (HTML, encoded), or '' without coverage.
+    param($Area)
+    if ($null -eq $Area -or $null -eq $Area.PSObject.Properties['CoverageShort'] -or -not [string]$Area.CoverageShort) { return '' }
+    return ('<div class="cov">{0}</div>' -f (ConvertTo-MspkiGuiHtmlText ([string]$Area.CoverageShort)))
 }
 
 function Invoke-MspkiGuiExecutiveSummary {
@@ -168,7 +190,7 @@ function Invoke-MspkiGuiExecutiveSummary {
     if (-not $asOf -and $null -ne $g.Data.RunInfo) { $d = ConvertTo-MspkiGuiDateTime -Value $g.Data.RunInfo.StartedUtc; if ($null -ne $d) { $asOf = Format-MspkiGuiTime -Value $d } }
     $forest = ''; if ($null -ne $g.Summary -and $null -ne $g.Summary.PSObject.Properties['Forest']) { $forest = [string]$g.Summary.Forest }
     $html = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $g.Score -Actions $g.Actions -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Coverage $cov `
-        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow)) -Headline ([string]$g.Ui.BannerTitle.Text) -Findings @($g.Data.Findings)
+        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow)) -Headline ([string]$g.Ui.BannerTitle.Text) -Findings @($g.Data.Findings) -RunCoverage (Get-MspkiGuiCoverageOf -Data $g.Data)
     $folder = [string]$g.Data.OutputFolder
     if (-not $folder -or -not (Test-MspkiGuiPathInside -Path (Join-Path $folder 'x') -Root ([string]$g.OutputRoot))) { $folder = [string]$g.OutputRoot }
     $path = Join-Path $folder 'executive-summary.html'

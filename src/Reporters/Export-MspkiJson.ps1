@@ -54,6 +54,7 @@ function Export-MspkiJson {
         Summary       = (Get-MspkiFindingSummary -Findings $Findings)
         Inventory     = $Inventory
         Graph         = $Graph
+        Coverage      = (Get-MspkiRunCoverage -Findings @($Findings) -RunInfo $RunInfo -Inventory $Inventory)
         Findings      = @($Findings)
     }
     $json = ConvertTo-Json -InputObject $doc -Depth 12

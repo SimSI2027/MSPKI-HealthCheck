@@ -79,6 +79,13 @@ this computer when there is no forest), so the list is never empty.
   why not (`Unreachable` or `Refused`, audit 4 L-7; empty once read). The window and the local-evidence stage word their advice from them.
 - `Schema` = `mspki-healthcheck/2`, `SchemaVersion` = 2, new `Graph` = `{ SchemaVersion; Counts { Entities, Observations, Relations,
   ExpectedMissing, ByType }; Entities[]; Observations[]; Relations[] }`, sorted by id. Entity = `{ Id; Type; Name; Properties }`.
+- `Coverage` (batch 2): what the run checked, per score area, built by `Get-MspkiRunCoverage` (`src/Model/Coverage.ps1`, pure) from the
+  findings, `RunInfo.Methods` and the inventory. `{ SchemaVersion; State (Full | Partial | NotChecked); Completed; AdRead; ChecksRan;
+  ChecksTotal; Text; Reasons[]; Cas[] { Name; Read; Why; WhyText; CrlChecked; CrlCount; CertChecked }; Areas[] { Key; Name; State (Full |
+  Partial | NotChecked | NotApplicable); Ran; Total; Short; Text; Checks[] { Id; What; State; Detail; Done; Gap; Counted }; Beyond[] { Short;
+  Text } } }`. Check states: `Ran`, `Partial`, `Refused`, `NotAttempted` (these count), `NotApplicable` (nothing to check) and `Beyond` (this
+  tool never checks it from here, for example the CA's registry flags: listed, never counted). The adapter rebuilds it for a file written
+  before the field existed, so every reader (score, area bars, headline, Timeline, executive summary) uses one set of coverage facts.
 - Readers go through `ConvertFrom-MspkiResultsDocument` (exported): format 1 is accepted (no graph, empty `EntityIds`, a `Notice` the
   GUI shows in its banner); a newer format throws a plain-language message. The report re-export uses the same adapter.
 - Size: every reader (GUI, report re-export, tests) goes through `ConvertFrom-MspkiJson` (`src/Model/JsonReader.ps1`: in-box JavaScriptSerializer,

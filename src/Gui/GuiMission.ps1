@@ -68,7 +68,8 @@ function Get-MspkiGuiHealthScore {
         [bool]$Completed = $true,
         [bool]$HasCa = $true,
         [string]$AdIssue = '',
-        [bool]$AdRead = $true
+        [bool]$AdRead = $true,
+        $Coverage = $null
     )
     $all = @($Findings | Where-Object { $null -ne $_ })
     $areas = New-Object System.Collections.ArrayList
@@ -98,12 +99,18 @@ function Get-MspkiGuiHealthScore {
             $detail = $(if ($parts.Count -gt 0) { $parts -join ', ' } elseif ($Completed) { 'All checks passed' } else { 'No problem in what was checked' })
             if (-not $Completed) { $detail += '; partial: the run stopped before all checks ran' }
         }
+        # Batch 2 item 1: what this area's checks covered, from the run's coverage model (results.json "Coverage").
+        $cov = $null
+        if ($null -ne $Coverage) { $cov = @($Coverage.Areas | Where-Object { $null -ne $_ -and [string]$_.Key -eq $a.Key })[0] }
         [void]$areas.Add([pscustomobject][ordered]@{
             Key = $a.Key; Name = $a.Name; Score = $score
+            CoverageState = $(if ($null -ne $cov) { [string]$cov.State } else { '' }); CoverageShort = $(if ($null -ne $cov) { [string]$cov.Short } else { '' })
+            CoverageText = $(if ($null -ne $cov) { [string]$cov.Text } else { '' })
+            ChecksRan = $(if ($null -ne $cov) { [int]$cov.Ran } else { 0 }); ChecksTotal = $(if ($null -ne $cov) { [int]$cov.Total } else { 0 })
             ScoreText = $(if ($null -eq $score) { [string][char]0x2014 } else { [string]$score })
             Tone = $tone; Glyph = $glyph; Detail = $detail; Fail = $fail; Warn = $warn; NotChecked = $skip; ExpectedGaps = $expected; Count = $mine.Count
             Partial = ($skip -gt 0 -or (-not $Completed -and $null -ne $score)); Tag = ('area:' + $a.Key)
-            AccessibleName = ('{0}: {1}' -f $a.Name, $(if ($null -eq $score) { 'not scored' } else { '{0} of 100, {1}' -f $score, $detail }))
+            AccessibleName = ('{0}: {1}{2}' -f $a.Name, $(if ($null -eq $score) { 'not scored' } else { '{0} of 100, {1}' -f $score, $detail }), $(if ($null -ne $cov -and [string]$cov.Short) { '. ' + [string]$cov.Short } else { '' }))
         })
     }
     $scored = @($areas | Where-Object { $null -ne $_.Score })
@@ -113,6 +120,8 @@ function Get-MspkiGuiHealthScore {
         HasScore = $false; Overall = $null; OverallText = [string][char]0x2014; Band = ''; Tone = 'Neutral'; Glyph = ''
         Partial = $partial; PartialText = ''; Reason = ''; Areas = @($areas); HowText = $how; HeldText = ''; HeldTip = ''
         NotChecked = 0; ExpectedGaps = 0; OnlyExpectedGaps = $false; Quiet = $false
+        CoverageState = $(if ($null -ne $Coverage) { [string]$Coverage.State } else { '' }); CoverageText = $(if ($null -ne $Coverage) { [string]$Coverage.Text } else { '' })
+        CoverageReasons = $(if ($null -ne $Coverage) { [string[]]@($Coverage.Reasons) } else { [string[]]@() })
     }
     if (-not $AdRead) { $result.Reason = '{0}, so the CAs were not checked and there is nothing to score.' -f (Get-MspkiGuiAdNotReadReason -Issue $AdIssue).Why }
     elseif (-not $HasCa) { $result.Reason = 'No Enterprise CA was found, so there is nothing to score.' }
@@ -151,6 +160,22 @@ $script:MspkiGuiPlainNoun = @{
     AIA = @('AIA address', 'AIA addresses'); CDP = @('CRL address', 'CRL addresses'); OCSP = @('OCSP responder', 'OCSP responders'); CRL = @('CRL', 'CRLs')
     CA = @('CA', 'CAs'); Hierarchy = @('CA chain', 'CA chains'); Template = @('certificate template', 'certificate templates'); ADContainer = @('AD container', 'AD containers')
     CES = @('enrollment web service', 'enrollment web services'); CEP = @('enrollment policy service', 'enrollment policy services'); NDES = @('NDES service', 'NDES services')
+}
+
+function Get-MspkiGuiScoreReasonLine {
+    <#
+    .SYNOPSIS
+    The line under the score ring: why there is no score, what holds the score down, and (batch 2 item 1) how much of the run's checks it
+    rests on when not every check ran. One sentence each, joined. Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Score)
+    if (-not $Score.HasScore) { return [string]$Score.Reason }
+    $parts = @()
+    if ($null -ne $Score.PSObject.Properties['BandReason'] -and [string]$Score.BandReason) { $parts += [string]$Score.BandReason }
+    if ([string]$Score.HeldText) { $parts += [string]$Score.HeldText }
+    if ($null -ne $Score.PSObject.Properties['CoverageState'] -and [string]$Score.CoverageState -and [string]$Score.CoverageState -ne 'Full' -and [string]$Score.CoverageText) { $parts += [string]$Score.CoverageText }
+    return ($parts -join ' ')
 }
 
 function Get-MspkiGuiPlainActionTitle {
@@ -261,9 +286,9 @@ function Get-MspkiGuiHeadline {
     #>
     [CmdletBinding()]
     param($Health = $null, $Actions = $null, $Score = $null, [bool]$Completed = $true, [bool]$HasCa = $true, [string]$AsOf = '', [bool]$AdRead = $true,
-        [AllowEmptyCollection()][string[]]$UnreadCa = @(), [string]$AdIssue = '')
+        [AllowEmptyCollection()][string[]]$UnreadCa = @(), [string]$AdIssue = '', $Coverage = $null)
     # D-02: an earlier run on show says when it is from, first.
-    if ($AsOf) { $h = Get-MspkiGuiHeadline -Health $Health -Actions $Actions -Score $Score -Completed $Completed -HasCa $HasCa -AdRead $AdRead -UnreadCa $UnreadCa -AdIssue $AdIssue; return ('As of {0}: {1}' -f $AsOf, ($h.Substring(0, 1).ToLowerInvariant() + $h.Substring(1))) }
+    if ($AsOf) { $h = Get-MspkiGuiHeadline -Health $Health -Actions $Actions -Score $Score -Completed $Completed -HasCa $HasCa -AdRead $AdRead -UnreadCa $UnreadCa -AdIssue $AdIssue -Coverage $Coverage; return ('As of {0}: {1}' -f $AsOf, ($h.Substring(0, 1).ToLowerInvariant() + $h.Substring(1))) }
     if (-not $AdRead) {
         # Audit 4 V-5: a refused read says so, with the reason, instead of sending the user to the domain network they are already on.
         $r = Get-MspkiGuiAdNotReadReason -Issue $AdIssue
@@ -281,6 +306,10 @@ function Get-MspkiGuiHeadline {
     # settings are not.
     if ($unread.Count -eq 1) { $unreadText = ' {0} could not be read, so only what it publishes (in Active Directory and at its addresses) was checked.' -f $unread[0] }
     elseif ($unread.Count -gt 1) { $unreadText = ' {0} CAs could not be read ({1}), so only what they publish (in Active Directory and at their addresses) was checked.' -f $unread.Count, ($unread -join ', ') }
+    # Batch 2 items 1 and 4: with the run's coverage model the sentence is built from its per-CA facts, so it can only claim what the
+    # Timeline and the findings show (a CRL is "checked" only when a CRL finding of that CA exists).
+    $covGap = ''
+    if ($null -ne $Coverage) { $unreadText = Get-MspkiGuiCoverageHeadlinePart -Coverage $Coverage; $covGap = Get-MspkiGuiCoverageGapPart -Coverage $Coverage }
     if (-not $HasCa) {
         # F-20: no CA, but findings about published CRLs or addresses still need attention.
         if ($total -gt 0) { return ('No Enterprise CA was found in Active Directory; {0} still need{1} attention. Most urgent: {2}.' -f $(if ($total -eq 1) { '1 action' } else { '{0} actions' -f $total }), $(if ($total -eq 1) { 's' } else { '' }), $first) }
@@ -289,9 +318,16 @@ function Get-MspkiGuiHeadline {
     if ($total -gt 0) {
         $s = '{0}. Most urgent: {1}.' -f $n, $first
         if (-not $Completed) { $s = 'Partial run: ' + $s.Substring(0, 1).ToLowerInvariant() + $s.Substring(1) }
-        return ($s + $unreadText)
+        return ($s + $unreadText + $covGap)
     }
     if (-not $Completed) { return 'The run stopped early: nothing it checked needs attention, but the rest was not checked.' }
+    # Batch 2 item 2: with coverage known, "healthy" is said only when every check ran.
+    if ($null -ne $Coverage -and [string]$Coverage.State -ne 'Full') {
+        $why = ([string]@($Coverage.Reasons)[0]).Trim().TrimEnd('.')
+        if ($unreadText) { return ('Nothing this run checked needs attention, but not enough was checked to call it healthy.' + $unreadText + $covGap) }
+        return ('Nothing this run checked needs attention, but not enough was checked to call it healthy{0}.' -f $(if ($why) { ': ' + $why } else { '' }))
+    }
+    if ($null -ne $Coverage -and $null -ne $Score -and $Score.HasScore -and [int]$Score.Overall -ge 90) { return 'Everything checked is healthy.' }
     # F-03: one status voice. With nothing to do the sentence says healthy, and names the gaps instead of "needs review".
     if ($null -ne $Score -and $Score.HasScore -and [int]$Score.Overall -ge 90) {
         $nc = 0; if ($null -ne $Score.PSObject.Properties['NotChecked']) { $nc = [int]$Score.NotChecked }
@@ -303,6 +339,54 @@ function Get-MspkiGuiHeadline {
     }
     return 'Nothing this run could check needs attention.'
 }
+
+function Get-MspkiGuiCoverageHeadlinePart {
+    <#
+    .SYNOPSIS
+    The headline's sentence about CAs this run could not read, from the coverage model's per-CA facts only (batch 2 item 4): what was
+    still checked (CRLs and certificates, where they publish them) and what was not. Empty when every CA was read. Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Coverage)
+    $unread = @($Coverage.Cas | Where-Object { $null -ne $_ -and -not (ConvertTo-MspkiGuiFlag $_.Read) })
+    if ($unread.Count -eq 0) { return '' }
+    $one = ($unread.Count -eq 1)
+    $names = ($unread | ForEach-Object { [string]$_.Name }) -join ', '
+    $whys = @($unread | ForEach-Object { [string]$_.WhyText } | Where-Object { $_ } | Select-Object -Unique)
+    $why = $(if ($whys.Count -eq 1 -and -not $one) { $whys[0] -replace '^the CA host ', 'the CA hosts ' -replace '^the CA could', 'the CAs could' } else { $whys -join '; ' })
+    $lead = $(if ($one) { '{0} could not be read' -f $names } else { '{0} CAs could not be read ({1})' -f $unread.Count, $names })
+    if ($why) { $lead += (': {0}' -f $why) }
+    $crlYes = @($unread | Where-Object { ConvertTo-MspkiGuiFlag $_.CrlChecked })
+    $crlNo = @($unread | Where-Object { -not (ConvertTo-MspkiGuiFlag $_.CrlChecked) })
+    $certYes = @($unread | Where-Object { ConvertTo-MspkiGuiFlag $_.CertChecked })
+    $own = $(if ($one) { 'its' } else { 'their' })
+    $checked = @()
+    if ($crlYes.Count -eq $unread.Count) { $checked += ('{0} CRLs' -f $own) } elseif ($crlYes.Count -gt 0) { $checked += ('the CRLs of {0}' -f (($crlYes | ForEach-Object { $_.Name }) -join ', ')) }
+    if ($certYes.Count -eq $unread.Count) { $checked += ('{0} CA certificate{1}' -f $own, $(if ($one) { '' } else { 's' })) } elseif ($certYes.Count -gt 0) { $checked += ('the CA certificates of {0}' -f (($certYes | ForEach-Object { $_.Name }) -join ', ')) }
+    $s = ' {0}.' -f $lead
+    if ($checked.Count -gt 0) {
+        $c = ($checked -join ' and ')
+        $s += (' {0}{1} were checked where {2} publish{3} them; {4} own settings were not' -f $c.Substring(0, 1).ToUpperInvariant(), $c.Substring(1), $(if ($one) { 'it' } else { 'they' }), $(if ($one) { 'es' } else { '' }), $own)
+    }
+    else { $s += (' {0} own settings were not checked' -f $(if ($one) { 'Its' } else { 'Their' })) }
+    if ($crlNo.Count -gt 0) { $s += ('; no CRL of {0} was found to check' -f (($crlNo | ForEach-Object { $_.Name }) -join ', ')) }
+    return ($s + '.')
+}
+
+function Get-MspkiGuiCoverageGapPart {
+    <#
+    .SYNOPSIS
+    The headline's note on what else the run could not check, beyond unread CAs (the first coverage reason that is not about them), or ''. Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Coverage)
+    if ([string]$Coverage.State -eq 'Full') { return '' }
+    $other = @(@($Coverage.Reasons) | Where-Object { $_ -and [string]$_ -notmatch ' could not be read( \(|: )' })
+    if ($other.Count -eq 0) { return '' }
+    $t = ([string]$other[0]).Trim().TrimEnd('.')
+    return (' Also not checked: {0}{1}.' -f $t.Substring(0, 1).ToLowerInvariant(), $t.Substring(1))
+}
+
 
 function New-MspkiGuiLiveState {
     <#

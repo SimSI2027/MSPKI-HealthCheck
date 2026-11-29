@@ -295,5 +295,8 @@ function ConvertFrom-MspkiResultsDocument {
         ExitCode      = $Document.ExitCode
         Graph         = $graph
         Notice        = $notice
+        # Batch 2 item 1: the coverage the engine wrote, or for a file written before it existed, the same model built from its facts.
+        Coverage      = $(if ($null -ne $Document.PSObject.Properties['Coverage'] -and $null -ne $Document.Coverage -and [int]$Document.Coverage.SchemaVersion -eq $script:MspkiCoverageSchemaVersion) { $Document.Coverage }
+                          else { Get-MspkiRunCoverage -Findings $findings -RunInfo $Document.RunInfo -Inventory $Document.Inventory })
     }
 }
