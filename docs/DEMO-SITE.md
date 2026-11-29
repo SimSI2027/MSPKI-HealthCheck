@@ -127,3 +127,18 @@ touched a real network." The banner links to the scenario's fixture and to this 
   score card (`-OgLabel`), so the label covers nothing and no status bar or local folder is in the crop (`tests/DemoSite.Tests.ps1`).
 - Scenarios are grouped (Start here, Healthy and as found, Something broke, Security risks, Where the tool runs) in `scenarios.json`.
 - The Pages workflow installs Pester only from the 5.7.1 package whose SHA-256 is recorded in the workflow, after checking its signature.
+
+## 9. Hosting limits and repository hardening (audit 4 L-9, 2026-11-29)
+- **GitHub Pages headers (a platform limit).** Pages serves HTTPS with HSTS but lets a site set no response headers: there is no
+  `X-Frame-Options`, no CSP `frame-ancestors` (ignored in a `<meta>` CSP) and no `X-Content-Type-Options: nosniff`. Another site can
+  therefore frame the demo. The demo has no state, no sign-in, no form and no state-changing action, so framing it gains an attacker
+  nothing (no clickjacking target); the `<meta>` CSP still limits every script, style, image and connection to the site itself. Moving to a
+  host that sets headers would close it; it is recorded, not fixed.
+- **In the repository:** `.github/dependabot.yml` opens weekly pull requests that move the SHA pins of the workflow's actions (and their tag
+  comments) to new releases. The workflow does not run on pull requests, so nothing runs until the owner merges.
+- **Repository settings only the owner can change** (they are not files):
+  1. Settings > Rules > Rulesets (or Branches > branch protection) for `main`: block force pushes and block deletion (a force push could
+     rewrite public history). Requiring pull requests is optional for a single maintainer.
+  2. Settings > Actions > General: "Allow select actions" (GitHub-owned actions are enough today) and "Require actions to be pinned to a full-length
+     commit SHA".
+  3. Settings > Code security: turn on Dependabot alerts and Dependabot security updates (version updates come from `dependabot.yml`).

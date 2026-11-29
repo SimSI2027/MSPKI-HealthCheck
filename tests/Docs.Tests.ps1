@@ -67,3 +67,22 @@ Describe 'DATA-MODEL and the demo site''s How page describe away from the office
         }
     }
 }
+
+Describe 'Repository and Pages hardening that lives in the repository (audit 4 L-9)' {
+    It 'Dependabot keeps the pinned GitHub Actions current (weekly version updates)' {
+        $p = Join-Path $script:RepoRoot '.github\dependabot.yml'
+        Test-Path -LiteralPath $p | Should -BeTrue
+        $y = [System.IO.File]::ReadAllText($p)
+        $y | Should -Match '(?m)^version:\s*2\s*$'
+        $y | Should -Match '(?m)^\s*-\s*package-ecosystem:\s*"?github-actions"?\s*$'
+        $y | Should -Match '(?m)^\s*directory:\s*"?/"?\s*$'
+        $y | Should -Match '(?m)^\s*interval:\s*"?weekly"?\s*$'
+    }
+
+    It 'DEMO-SITE.md records the GitHub Pages header limits and the settings only the owner can change' {
+        $d = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\DEMO-SITE.md'))
+        foreach ($w in @('X-Frame-Options', 'frame-ancestors', 'X-Content-Type-Options', 'branch protection', 'SHA', 'Dependabot')) {
+            $d | Should -Match ([regex]::Escape($w)) -Because "DEMO-SITE.md must say $w"
+        }
+    }
+}

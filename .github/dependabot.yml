@@ -1,0 +1,12 @@
+# Audit 4 L-9: keep the GitHub Actions of .github/workflows current. Every action there is pinned to a full commit SHA with its tag in a
+# comment; Dependabot opens a pull request that moves the SHA and the comment together. The Pages workflow runs only on a push to main
+# (and by hand), never on a pull request, so a Dependabot pull request runs nothing until the owner reviews and merges it.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "CI"
