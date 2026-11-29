@@ -27,6 +27,38 @@ BeforeAll {
     $script:ndesIndex = New-MspkiGuiGraphIndex -Graph $script:ndesGraph -Findings @($f)
 }
 
+Describe 'B-4: the CRLs every CA publishes to AD are checked, even when the CA cannot be read' {
+    It 'registers the base and delta CRL objects of each known CA as CDP leads; an unknown object is never fetched' {
+        $r = InModuleScope MspkiHealthCheck {
+            Reset-MspkiLeadRegistry
+            $pks = 'CN=Public Key Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test'
+            $inv = [pscustomobject]@{
+                EnterpriseCAs = @([pscustomobject]@{ Name = 'Example Issuing CA'; Properties = $null; EnrollmentServers = @() })
+                CACertificates = @()
+                CdpObjects = @(
+                    [pscustomobject]@{ DistinguishedName = "CN=Example Issuing CA,CN=ca01,CN=CDP,$pks"; Name = 'Example Issuing CA'; CAName = 'Example Issuing CA'; KeyIndex = 0; HostName = 'ca01'; HasBase = $true; HasDelta = $true },
+                    [pscustomobject]@{ DistinguishedName = "CN=Example Issuing CA(1),CN=ca01,CN=CDP,$pks"; Name = 'Example Issuing CA(1)'; CAName = 'Example Issuing CA'; KeyIndex = 1; HostName = 'ca01'; HasBase = $true; HasDelta = $false },
+                    [pscustomobject]@{ DistinguishedName = "CN=Retired CA,CN=old01,CN=CDP,$pks"; Name = 'Retired CA'; CAName = 'Retired CA'; KeyIndex = 0; HostName = 'old01'; HasBase = $true; HasDelta = $true })
+            }
+            Register-MspkiDiscoveredLead -Discovery ([pscustomobject]@{ Inventory = $inv; Certificates = @{} })
+            $leads = @(Get-MspkiLead)
+            [pscustomobject]@{
+                Leads = $leads
+                Grades = @($leads | ForEach-Object { [pscustomobject]@{ Url = $_.Url; Review = (Get-MspkiLeadGrading -Lead $_ -Inventory $inv).ReviewOnly } })
+            }
+        }
+        $urls = @($r.Leads | ForEach-Object { [string]$_.Url })
+        $urls.Count | Should -Be 3
+        @($urls | Where-Object { $_ -match 'Retired CA' }).Count | Should -Be 0
+        @($r.Leads | Where-Object { $_.Kind -eq 'CDP' }).Count | Should -Be 2
+        @($r.Leads | Where-Object { $_.Kind -eq 'FreshestCRL' -and $_.Url -match 'deltaRevocationList' }).Count | Should -Be 1
+        @($r.Leads | ForEach-Object { @($_.RelatedCAs) } | Select-Object -Unique) | Should -Be @('Example Issuing CA')
+        # The current (highest-index) key's CRL is graded normally; the older key's CRL is a review item when it is stale.
+        @($r.Grades | Where-Object { $_.Url -match 'CA\(1\)' })[0].Review | Should -BeFalse
+        @($r.Grades | Where-Object { $_.Url -notmatch 'CA\(1\)' -and $_.Url -match 'certificateRevocationList' })[0].Review | Should -BeTrue
+    }
+}
+
 Describe 'B-3: a failing NDES is shown as failing everywhere' {
     It 'PKI services card: Failing, not "Named, not confirmed"' {
         $s = @(Get-MspkiGuiServiceSection -Index $script:ndesIndex -Rows @($script:ndesRow) | Where-Object { $_.Kind -eq 'NDES' })[0]

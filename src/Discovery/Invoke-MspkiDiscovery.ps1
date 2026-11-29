@@ -103,6 +103,7 @@ function Invoke-MspkiDiscovery {
         AdRead         = $false   # a domain controller answered the read of the Configuration partition (Public Key Services found or missing)
         PksExists      = $null
         Containers     = @()
+        CdpObjects     = @()   # CRL objects under CN=CDP (B-4): checked for every CA, even one that could not be read
         EnterpriseCAs  = @()
         CACertificates = @()
         Templates      = @()
@@ -144,6 +145,9 @@ function Invoke-MspkiDiscovery {
         $cas = @($ec.Data)
         $adCerts = Get-MspkiAdCACertificate -Context $ctx -TimeoutSeconds $TimeoutSeconds
         foreach ($f in $adCerts.Findings) { [void]$findings.Add($f) }
+        $cdp = Get-MspkiAdCdpObject -Context $ctx -TimeoutSeconds $TimeoutSeconds
+        foreach ($f in $cdp.Findings) { [void]$findings.Add($f) }
+        $inventory.CdpObjects = @($cdp.Data)
         Add-MspkiStageTiming -Stage 'Discovery:EnterpriseCAs' -Stopwatch $sw
 
         $sw = Start-MspkiStageTimer -Stage 'Discovery:TemplatesKraOid'

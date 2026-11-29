@@ -56,6 +56,7 @@ function Get-MspkiLeadGrading {
             elseif ($life -eq 'Historical') { [void]$hist.Add(('the historical certificate {0}' -f $subject)) }
             else { [void]$live.Add(('the certificate {0}' -f $subject)) }
         }
+        elseif ($s -eq 'AD:CDP') { if ($carriers.Count -eq 0) { [void]$live.Add('a CRL object in the CDP container of Active Directory') } }
         else { [void]$live.Add(('source {0}' -f $s)) }
     }
     $reviewOnly = ($live.Count -eq 0 -and $hist.Count -gt 0)

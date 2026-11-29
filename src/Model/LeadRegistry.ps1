@@ -382,5 +382,31 @@ function Register-MspkiDiscoveredLead {
             }
         }
     }
+    # B-4 (test round 0): the CRL objects a CA publishes to AD (CN=CDP) are readable by any user, so they are checked for every CA this
+    # forest knows (an Enterprise CA, or a CA certificate in AD by its common name), even when the CA itself refused this account. An object
+    # whose name matches no known CA is left to the stale-reference checks, never fetched (it may belong to a CA retired long ago).
+    $known = @{}
+    foreach ($ca in @($inv.EnterpriseCAs)) { if ($ca.Name) { $known[([string]$ca.Name).ToLowerInvariant()] = [string]$ca.Name } }
+    foreach ($c in @($inv.CACertificates)) {
+        $subj = $(if ($null -ne $c.PSObject.Properties['Info'] -and $null -ne $c.Info) { [string]$c.Info.Subject } else { [string]$c.Subject })
+        if ($subj -match '(?i)(?:^|,\s*)CN=([^,]+)') { $cn = $Matches[1].Trim(); if (-not $known.ContainsKey($cn.ToLowerInvariant())) { $known[$cn.ToLowerInvariant()] = $(if ($c.CAName) { [string]$c.CAName } else { '' }) } }
+    }
+    $cdpProp = $inv.PSObject.Properties['CdpObjects']
+    $cdpObjs = @($(if ($null -ne $cdpProp) { $cdpProp.Value } else { @() }) | Where-Object { $null -ne $_ })
+    # The highest key index of a CA is its current key; the CRL objects of older keys carry historical CRLs (a review item when stale).
+    $top = @{}
+    foreach ($o in $cdpObjs) { $k = ([string]$o.CAName).ToLowerInvariant(); if (-not $top.ContainsKey($k) -or [int]$o.KeyIndex -gt $top[$k]) { $top[$k] = [int]$o.KeyIndex } }
+    foreach ($o in $cdpObjs) {
+        $key = ([string]$o.CAName).ToLowerInvariant()
+        if (-not $known.ContainsKey($key)) { continue }
+        $origin = 'CRL object {0} in the CDP container of Active Directory' -f $o.Name
+        $carrier = @(('CAIndex|{0}|{1}|{2}' -f $o.CAName, $o.KeyIndex, $(if ([int]$o.KeyIndex -eq $top[$key]) { 'Current' } else { 'Historical' })))
+        if ($o.HasBase) {
+            if ($null -ne (Add-MspkiLead -Url ('ldap:///{0}?certificateRevocationList?base?objectClass=cRLDistributionPoint' -f $o.DistinguishedName) -Kind 'CDP' -Source 'AD:CDP' -Origin $origin -RelatedCA $known[$key] -Carrier $carrier -Trust 'Authoritative')) { $n++ }
+        }
+        if ($o.HasDelta) {
+            if ($null -ne (Add-MspkiLead -Url ('ldap:///{0}?deltaRevocationList?base?objectClass=cRLDistributionPoint' -f $o.DistinguishedName) -Kind 'FreshestCRL' -Source 'AD:CDP' -Origin $origin -RelatedCA $known[$key] -Carrier $carrier -Trust 'Authoritative')) { $n++ }
+        }
+    }
     Write-MspkiLog -Message ('Registered {0} lead reference(s); {1} unique lead(s).' -f $n, $script:MspkiLeads.Count)
 }

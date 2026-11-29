@@ -86,6 +86,48 @@ function Get-MspkiPkiContainer {
     return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $true; Answered = $true; ReadIssue = ''; Containers = @($list) }; Findings = @($findings) }
 }
 
+function Get-MspkiAdCdpObject {
+    <#
+    .SYNOPSIS
+    The CRL objects (cRLDistributionPoint) under CN=CDP in the Configuration partition: one per CA key, holding the base and delta CRL
+    the CA publishes to AD. Any authenticated user may read them, so they are checked even when a CA itself cannot be read (test round
+    0, B-4).
+
+    .OUTPUTS
+    Data: list of { DistinguishedName, Name (the object's cn, the CA name with an optional "(n)" key index), CAName (cn without the
+    index), KeyIndex, HostName (the parent container, the CA's host short name), HasBase, HasDelta }. Findings: a read failure only.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Context, [int]$TimeoutSeconds = 5)
+    $dn = 'CN=CDP,{0}' -f $Context.PksDN
+    $t = [math]::Max(10, $TimeoutSeconds * 3)
+    $sw = (New-MspkiStopwatch)
+    try {
+        $rows = @(Get-MspkiLdapObject -Server $Context.DomainController -BaseDN $dn -Scope Subtree -Filter '(objectClass=cRLDistributionPoint)' `
+            -Properties @('cn', 'distinguishedName', 'certificateRevocationList', 'deltaRevocationList') -TimeoutSeconds $t)
+        $list = foreach ($r in $rows) {
+            $cn = [string](Get-MspkiLdapValue -Record $r -Name 'cn')
+            $odn = [string](Get-MspkiLdapValue -Record $r -Name 'distinguishedName')
+            if (-not $cn -or -not $odn) { continue }
+            $ca = $cn; $idx = 0
+            if ($cn -match '^(.*)\((\d+)\)$') { $ca = $Matches[1]; $idx = [int]$Matches[2] }
+            $parent = ''; if ($odn -match '^CN=[^,]+,CN=([^,]+),CN=CDP,') { $parent = $Matches[1] }
+            [pscustomobject]@{ DistinguishedName = $odn; Name = $cn; CAName = $ca; KeyIndex = $idx; HostName = $parent
+                HasBase = (@(Get-MspkiLdapValues -Record $r -Name 'certificateRevocationList').Count -gt 0)
+                HasDelta = (@(Get-MspkiLdapValues -Record $r -Name 'deltaRevocationList').Count -gt 0) }
+        }
+        Add-MspkiMethodOutcome -Method 'AD:CDP:Objects' -Outcome 'Success' -Detail ('{0} CRL object(s)' -f @($list).Count) -ElapsedMs $sw.ElapsedMilliseconds
+        return [pscustomobject]@{ Data = @($list); Findings = @() }
+    }
+    catch {
+        $ei = Get-MspkiErrorInfo $_
+        Add-MspkiMethodOutcome -Method 'AD:CDP:Objects' -Outcome $ei.Class -Detail $ei.Message -ElapsedMs $sw.ElapsedMilliseconds
+        $f = New-MspkiErrorFinding -ErrorInfo $ei -Category 'ADContainer' -Role 'ADContainer' -Target 'CDP' -Endpoint $dn -Sources 'AD:CDP' `
+            -Action 'reading the CRL objects in the CDP container' -NotFoundCode 'NOT_CONFIGURED' -Scope 'Local'
+        return [pscustomobject]@{ Data = @(); Findings = @($f) }
+    }
+}
+
 function Get-MspkiAdCACertificate {
     <#
     .SYNOPSIS
