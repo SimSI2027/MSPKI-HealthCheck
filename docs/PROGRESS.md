@@ -830,3 +830,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Defects (no product code changed): 2 High (A-1 page content invisible to UI Automation: TabControl template lacks
   PART_SelectedContentHost; B-3), 3 Medium (B-2, B-4, B-5 "Healthy" band), 11 Low, 2 Polish. Next session: fix A-1 and B-2 first, then
   B-3/B-4, then the Lows; rerun the harness (it then finds page controls by name). Then the persona review.
+
+## Test round 0: persona review (2026-11-29): docs/TEST-ROUND-0-PERSONAS.md
+- Four TEST-ROUND-1 personas role-played from the round-0 evidence only (screens, OCR text, findings, executive summary PDF, private
+  accuracy table). Scores (looks/ease/usefulness): PKI admin 4/4/3, generalist 5/3/3, security 4/4/2, manager 4/4/2; average ease 3.75.
+- New issues beyond round 0: "Enrollment security 100 / All checks passed" with both CAs unread; map shows 12 constructed CEP/CES URLs as
+  "Addresses the CAs publish" and a host with no web server as "Web host"; headline says the unread CAs' CRLs and certificates were not
+  checked while the window shows them checked; "Observed" evidence on the NTAuth renewal cause cites the CA although it was not read;
+  NDES host absent from the map; no act/accept/owner verdict per action; raw internals (0x800706BA, ProbableCandidate) on screen.
+- Exit criteria today: High open (fail), ease 3.75 (fail), F-44 (not done), false positives at risk. Next: fix ranks 1-4 (B-5, B-3,
+  security coverage, map candidates), then A-1/B-2, then the rest; then rerun the harness and the persona pass.
