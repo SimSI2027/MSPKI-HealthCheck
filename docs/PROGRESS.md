@@ -816,3 +816,6 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   v0.1.0-test1 (pre-release) after the owner's "OK release".
 - Owner (2026-11-29): "OK release"; and the owner approves all pending items (F-13, F-14/D-46, F-45, F-41, F-42, V-3, F-44), F-44 to be
   checked during test round 1. Recorded in REVIEW-FINAL; the items stay open.
+- Published 2026-11-29: GitHub pre-release "v0.1.0-test1 (test round 1)", tag at `8a4c36e` (the commit stamped in the zip), assets
+  `MSPKI-HealthCheck-v0.1.0-test1.zip` and `SHA256SUMS` (2e00611f...1c3f). Downloaded back: same SHA-256, content check clean.
+  Next: test round 1 (docs/TEST-ROUND-1.md), including F-44; then sort reports by severity against the exit criteria.
