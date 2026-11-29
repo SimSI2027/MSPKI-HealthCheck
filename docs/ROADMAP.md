@@ -4,6 +4,15 @@ Statuses: **DONE**, **BLOCKER**, **DISCOVERY** (top priority), **GUI**, **HOUSEK
 Product rule that never changes: a normal user on a clean machine with Windows PowerShell 5.1 only. Research tools (packet
 capture, RSAT, PSPKI, Sysinternals) are for understanding on the lab machine; the product never depends on them (D5).
 
+## Test round 1 (2026-11-29): release conditions met
+
+- Audit 4 passed with conditions; all four are met (`docs/AUDIT-4-VERIFY.md`): H-1, M-4, M-3 fixed and verified; the owner's keyboard-focus
+  session (F-43) done on 2026-11-29; real high contrast (F-44) accepted in writing to be checked during the round (still pending).
+- Verification Lows V-1, V-2, V-4, V-5, V-6 fixed with tests; V-3 (Polish) open. Memory: closed windows released, test servers end;
+  the full suite runs in one process again (1974 run, 0 failed, peak 1.0 GB).
+- Release v0.1.0-test1: builder `tools\dev\New-MspkiRelease.ps1` (reproducible zip, SHA256SUMS, content checks), MIT LICENSE, testers'
+  plan `docs/TEST-ROUND-1.md`, feedback template. **Ready for test round 1**; the GitHub Release is published after the owner's "OK release".
+- Known open items going into the round: F-13, F-14/D-46, F-45, F-41, F-42, V-3, F-44 (checked in the round), unsigned scripts.
 ## Work packages (plan of record)
 From 2026-11-22 this section is the plan of record. Statuses: DONE, IN PROGRESS, TODO.
 

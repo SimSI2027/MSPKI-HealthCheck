@@ -812,3 +812,5 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Full suite in ONE process again: 1974 run, 1973 passed, 0 failed, 1 skipped, 430 s, peak private 1.0 GB (before: 11.7 GB and stopped).
   The skipped test (private-list history scan) run on its own with the private list: passed, no name in the history. The six batches
   stay a fallback (pattern in this file).
+- Release conditions met; ROADMAP says "Ready for test round 1". Next: rebuild the zip at this commit, publish the GitHub Release
+  v0.1.0-test1 (pre-release) after the owner's "OK release".
