@@ -826,12 +826,12 @@ function Clear-MspkiGuiResult {
     # D-35: no count before the first result.
     $ui.TxtCount.Text = ''
     $ui.CountBlock.Visibility = 'Collapsed'
-    $ui.TxtOutputPath.Text = $g.OutputRoot
-    $ui.TxtOutputPath.ToolTip = $g.OutputRoot
+    $ui.TxtOutputPath.Text = (Format-MspkiGuiShownPath -Path $g.OutputRoot)
+    $ui.TxtOutputPath.ToolTip = (Format-MspkiGuiShownPath -Path $g.OutputRoot)
     [void](Update-MspkiGuiHeader -Summary $null)
     $c = Get-MspkiGuiContext -Summary $null
     $ui.TxtWelcomeContext.Text = 'This window runs as {0} ({1}). Administrator rights are not required; some local checks on a CA server need them. Output goes to: {2}' -f `
-        $c.Items[3].Value, $c.Badge.Text.ToLowerInvariant(), $g.OutputRoot
+        $c.Items[3].Value, $c.Badge.Text.ToLowerInvariant(), (Format-MspkiGuiShownPath -Path $g.OutputRoot)
 }
 
 function Show-MspkiGuiResult {
@@ -976,8 +976,8 @@ function Show-MspkiGuiResult {
     Update-MspkiGuiReportButton
     $where = [string]$Data.OutputFolder
     if (-not $where) { $where = $g.OutputRoot }
-    $ui.TxtOutputPath.Text = $where
-    $ui.TxtOutputPath.ToolTip = $where
+    $ui.TxtOutputPath.Text = (Format-MspkiGuiShownPath -Path $where)
+    $ui.TxtOutputPath.ToolTip = (Format-MspkiGuiShownPath -Path $where)
     $notes = New-Object 'System.Collections.Generic.List[string]'
     if ($Banner) { $notes.Add($Banner) }
     # A partial run is already called out in the health banner (text and state), so it gets no second note here.
@@ -1310,8 +1310,8 @@ function Show-MspkiGuiRunError {
     $ui.TxtWelcomeError.Text = $why
     $tsec = 0; [void][int]::TryParse([string]$ui.TxtTimeout.Text, [ref]$tsec)
     # F-25: the checks name this computer's own domain (known from the Windows session) instead of a placeholder.
-    $dom = [string][System.Environment]::GetEnvironmentVariable('USERDNSDOMAIN')
-    $ev = Get-MspkiGuiRunErrorView -Problem $(if ($cancelled) { '' } else { [string]$problem }) -TimeoutSeconds $tsec -Domain $dom.ToLowerInvariant()
+    # Audit 4 M-2: through the session-identity helper, so a developer snapshot shows the demo domain, never this computer's.
+    $ev = Get-MspkiGuiRunErrorView -Problem $(if ($cancelled) { '' } else { [string]$problem }) -TimeoutSeconds $tsec -Domain (Get-MspkiGuiSessionIdentity).DnsDomain
     $ui.TxtWelcomeErrorMeaning.Text = $(if ($cancelled) { '' } else { $ev.Meaning })
     $ui.TxtWelcomeErrorMeaning.Visibility = $(if ($cancelled) { 'Collapsed' } else { 'Visible' })
     $ui.WelcomeErrorCauses.ItemsSource = $(if ($cancelled) { @() } else { @($ev.Causes) })
@@ -1882,11 +1882,13 @@ function Initialize-MspkiGuiApplication {
         [Parameter(Mandatory = $true)][string]$XamlPath,
         [Parameter(Mandatory = $true)][string]$OutputPath,
         [string]$OpenResults = '',
-        [ValidateSet('Auto', 'Light', 'Dark')][string]$Theme = 'Auto'
+        [ValidateSet('Auto', 'Light', 'Dark')][string]$Theme = 'Auto',
+        # Developer snapshots (GuiSnapshot.ps1): set before anything is rendered, so no frame shows this session's identity (audit 4 M-2).
+        [switch]$SnapshotMode
     )
     $w = New-MspkiGuiWindow -XamlPath $XamlPath
     $script:MspkiGui = @{
-        Window = $w.Window; Ui = $w.Ui; ModulePath = $ModulePath; OutputRoot = $OutputPath
+        Window = $w.Window; Ui = $w.Ui; ModulePath = $ModulePath; OutputRoot = $OutputPath; SnapshotMode = [bool]$SnapshotMode
         Run = $null; Timer = $null; Data = $null; Summary = $null; Rows = (New-Object 'System.Collections.Generic.List[object]'); View = $null; RowById = @{}
         Chips = @(); MapPane = $null; LastExport = ''
         Index = $null; PaletteItems = @(); PaletteFixed = @(); PaletteReturn = $null; PaletteTimer = $null; PaletteSilent = $false; PaletteOpenMs = 0; LastToast = ''; ThemeMode = $Theme; ThemeEffective = ''; ThemeTimer = $null; ForceReducedMotion = $false; ObjRows = @(); ObjView = $null; ObjFilter = @{ Text = ''; Type = ''; Attention = $false }; Nav = @{}
@@ -1918,7 +1920,7 @@ function Initialize-MspkiGuiApplication {
 
     $m = Get-Module -Name MspkiHealthCheck
     if ($null -ne $m) { $ui.HdrVersion.Text = 'v{0}' -f $m.Version }
-    $ui.TxtOutput.Text = $OutputPath
+    $ui.TxtOutput.Text = (Format-MspkiGuiShownPath -Path $OutputPath)
     $ui.TxtElapsed.Text = ''
     Clear-MspkiGuiResult
     Update-MspkiGuiLogView

@@ -917,6 +917,47 @@ function Get-MspkiGuiSummary {
     }
 }
 
+function Get-MspkiGuiSessionIdentity {
+    <#
+    .SYNOPSIS
+    This Windows session's account (DOMAIN\user), its DNS domain (lower case) and whether it is an administrator (null when unknown), for the
+    window before a run. In developer snapshot mode it is the demo world's identity instead (audit 4 M-2): snapshot frames are the raw
+    material of public media and must never carry this computer's names. No network access.
+    #>
+    [CmdletBinding()]
+    param([switch]$Snapshot)
+    $snap = [bool]$Snapshot
+    if (-not $snap -and $null -ne $script:MspkiGui -and $script:MspkiGui -is [hashtable] -and $script:MspkiGui.ContainsKey('SnapshotMode')) { $snap = [bool]$script:MspkiGui['SnapshotMode'] }
+    if ($snap) { return [pscustomobject]@{ User = 'ALCYONE\ops-analyst'; DnsDomain = 'alcyone-orbital.example'; IsAdmin = $false; Snapshot = $true } }
+    $user = ''; $admin = $null
+    try {
+        $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+        $user = $id.Name
+        $admin = (New-Object System.Security.Principal.WindowsPrincipal($id)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
+    }
+    catch { $admin = $null }
+    $dom = [string][System.Environment]::GetEnvironmentVariable('USERDNSDOMAIN')
+    return [pscustomobject]@{ User = $user; DnsDomain = $dom.ToLowerInvariant(); IsAdmin = $admin; Snapshot = $false }
+}
+
+function Format-MspkiGuiShownPath {
+    <#
+    .SYNOPSIS
+    A folder path as the window shows it. In developer snapshot mode the user's profile folder becomes %USERPROFILE% and any other
+    "\Users\<name>\" becomes "\Users\user\" (audit 4 M-2: a path under the profile carries the user name). Otherwise unchanged. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Path, [switch]$Snapshot)
+    if (-not $Path) { return '' }
+    $snap = [bool]$Snapshot
+    if (-not $snap -and $null -ne $script:MspkiGui -and $script:MspkiGui -is [hashtable] -and $script:MspkiGui.ContainsKey('SnapshotMode')) { $snap = [bool]$script:MspkiGui['SnapshotMode'] }
+    if (-not $snap) { return $Path }
+    $p = $Path
+    $prof = [string][System.Environment]::GetEnvironmentVariable('USERPROFILE')
+    if ($prof -and $p.StartsWith($prof, [System.StringComparison]::OrdinalIgnoreCase)) { $p = '%USERPROFILE%' + $p.Substring($prof.Length) }
+    return ($p -replace '(?i)\\Users\\[^\\]+', '\Users\user')
+}
+
 function Get-MspkiGuiContext {
     <#
     .SYNOPSIS
@@ -931,16 +972,11 @@ function Get-MspkiGuiContext {
         $forest = $Summary.Forest; $domain = $Summary.Domain; $dc = $Summary.DomainController; $user = $Summary.User; $badge = $Summary.AdminPill
     }
     else {
-        try {
-            $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
-            $user = $id.Name
-            $p = New-Object System.Security.Principal.WindowsPrincipal($id)
-            if ($p.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) { $badge = New-MspkiGuiPill -Text 'Administrator' -Tone Admin -Code 0xE7EF }
-            else { $badge = New-MspkiGuiPill -Text 'Standard user' -Tone Neutral -Code 0xE77B }
-        }
-        catch { $badge = New-MspkiGuiPill -Text 'User unknown' -Tone Neutral }
-        $dom = [string][System.Environment]::GetEnvironmentVariable('USERDNSDOMAIN')
-        if ($dom) { $domain = $dom.ToLowerInvariant() }
+        $me = Get-MspkiGuiSessionIdentity
+        $user = $me.User; $domain = $me.DnsDomain
+        if ($null -eq $me.IsAdmin) { $badge = New-MspkiGuiPill -Text 'User unknown' -Tone Neutral }
+        elseif ($me.IsAdmin) { $badge = New-MspkiGuiPill -Text 'Administrator' -Tone Admin -Code 0xE7EF }
+        else { $badge = New-MspkiGuiPill -Text 'Standard user' -Tone Neutral -Code 0xE77B }
     }
     # Before the first run the forest and domain controller are not known yet: say so instead of showing a dash.
     if ($null -eq $Summary) { $dash = 'Known after a run' }

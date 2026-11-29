@@ -34,6 +34,47 @@ function Find-MspkiGuiSnapshotVisual {
     return $null
 }
 
+function Get-MspkiGuiSessionNameList {
+    <#
+    .SYNOPSIS
+    The names of this Windows session that a developer snapshot must never show (audit 4 M-2): the DNS domain, the NetBIOS domain and the
+    user name, from the environment and from the Windows identity. Names shorter than 3 characters are left out (they would match words).
+    #>
+    [CmdletBinding()]
+    param()
+    $n = New-Object System.Collections.Generic.List[string]
+    foreach ($v in @('USERDNSDOMAIN', 'USERDOMAIN', 'USERNAME')) { $x = [string][System.Environment]::GetEnvironmentVariable($v); if ($x) { $n.Add($x) } }
+    try { foreach ($x in ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name -split '\\')) { if ($x) { $n.Add($x) } } } catch { $null = $_ }
+    return @($n | Where-Object { $_.Length -ge 3 } | Sort-Object -Unique)
+}
+
+function Measure-MspkiGuiSnapshotName {
+    <#
+    .SYNOPSIS
+    How many visible texts below Root (TextBlock and TextBox, skipping hidden or collapsed parts) contain one of Names, as a whole word,
+    ignoring case. Only the count is returned, so no name is ever written down.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Root, [string[]]$Names = @())
+    if (@($Names).Count -eq 0) { return 0 }
+    $rx = New-Object System.Text.RegularExpressions.Regex(('(?<![\w.-])(?:{0})(?![\w-])' -f ((@($Names) | ForEach-Object { [regex]::Escape($_) }) -join '|')), 'IgnoreCase')
+    $hits = 0
+    $q = New-Object System.Collections.Queue
+    $q.Enqueue($Root)
+    while ($q.Count -gt 0) {
+        $v = $q.Dequeue()
+        if ($v -is [System.Windows.UIElement] -and $v.Visibility -ne [System.Windows.Visibility]::Visible) { continue }
+        $t = $null
+        if ($v -is [System.Windows.Controls.TextBlock]) { $t = $v.Text } elseif ($v -is [System.Windows.Controls.TextBox]) { $t = $v.Text }
+        if ($t -and $rx.IsMatch($t)) { $hits++ }
+        if ($v -is [System.Windows.Media.Visual]) {
+            $c = [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($v)
+            for ($i = 0; $i -lt $c; $i++) { $q.Enqueue([System.Windows.Media.VisualTreeHelper]::GetChild($v, $i)) }
+        }
+    }
+    return $hits
+}
+
 function Wait-MspkiGuiIdle {
     <#
     .SYNOPSIS
@@ -255,8 +296,14 @@ function Invoke-MspkiGuiSnapshot {
     )
     if (-not (Test-MspkiGuiSnapshotFolder -Folder $Folder -AllowedRoot $AllowedRoot)) { throw ('Snapshots can only be written inside {0} (they can contain real names).' -f $AllowedRoot) }
     $g = $script:MspkiGui
+    $wasSnapshot = [bool]$g.SnapshotMode
     $g.SnapshotMode = $true
     $ui = $g.Ui
+    # Audit 4 M-2: a window made without -SnapshotMode drew its welcome state with this session's identity; draw it again with the demo one.
+    if (-not $wasSnapshot) {
+        $ui.TxtOutput.Text = (Format-MspkiGuiShownPath -Path ([string]$g.OutputRoot))
+        if ($null -eq $g.Data) { Clear-MspkiGuiResult }
+    }
     [void][System.IO.Directory]::CreateDirectory($Folder)
     $Window.WindowStartupLocation = 'Manual'
     $Window.ShowInTaskbar = $false
@@ -281,6 +328,7 @@ function Invoke-MspkiGuiSnapshot {
     }
     $files = New-Object 'System.Collections.Generic.List[string]'
     $frames = New-Object 'System.Collections.Generic.List[object]'
+    $sessionNames = @(Get-MspkiGuiSessionNameList)
     $shot = {
         param([string]$Name)
         $p = Join-Path $Folder ($Name + '.png')
@@ -290,7 +338,11 @@ function Invoke-MspkiGuiSnapshot {
         $files.Add($p)
         # D-07: every frame records the page it really shows and the score text, so a test can prove each frame shows what its name claims.
         $tabName = ''; if ($null -ne $ui.Tabs.SelectedItem) { $tabName = [string]$ui.Tabs.SelectedItem.Name }
-        $frames.Add([pscustomobject][ordered]@{ Name = $Name; Page = $tabName; Expected = (Get-MspkiGuiSnapshotExpectedPage -Name $Name); Score = [string]$ui.TxtScore.Text })
+        # Audit 4 M-2: how many visible texts in the frame name this Windows session (its domain or user). Always 0 for demo results; a
+        # frame of a real run can show names from its results file, which is why snapshots stay under out\.
+        $leak = 0; try { $leak = Measure-MspkiGuiSnapshotName -Root $Window -Names $sessionNames } catch { $leak = -1 }
+        if ($leak -ne 0) { Write-Warning ('Snapshot {0}: {1} text(s) name this Windows session (domain or user). Do not publish this frame.' -f $Name, $leak) }
+        $frames.Add([pscustomobject][ordered]@{ Name = $Name; Page = $tabName; Expected = (Get-MspkiGuiSnapshotExpectedPage -Name $Name); Score = [string]$ui.TxtScore.Text; SessionNames = $leak })
     }
     # Scroll targets are computed in the same fixed layout the frame is rendered in.
     $scrollTo = {
@@ -511,7 +563,7 @@ function Invoke-MspkiGuiSnapshot {
             $ui.PaletteText.Text = 'zzzz-no-such-thing'; Update-MspkiGuiPalette; Wait-MspkiGuiIdle -Rounds 3
             & $shot '28-palette-nomatch'
             Close-MspkiGuiPalette -NoReturn
-            $toastsShown = (Show-MspkiGuiToast -Title 'Export finished' -Text ('12 findings written to {0}' -f (Join-Path $g.OutputRoot 'findings-filtered.csv')) -Tone Good)
+            $toastsShown = (Show-MspkiGuiToast -Title 'Export finished' -Text ('12 findings written to {0}' -f (Format-MspkiGuiShownPath -Path (Join-Path $g.OutputRoot 'findings-filtered.csv'))) -Tone Good)
             [void](Show-MspkiGuiToast -Text 'The clipboard is in use by another program. Try again.' -Tone Warn)
             Wait-MspkiGuiIdle -Rounds 3
             foreach ($tc in @($ui.ToastHost.Children)) { $tc.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null); $tc.Opacity = 1 }

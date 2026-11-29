@@ -108,7 +108,7 @@ if ($Snapshot) {
         exit 5
     }
     try {
-        $window = Initialize-MspkiGuiApplication -ModulePath $modulePath -XamlPath (Join-Path $guiFolder 'MainWindow.xaml') -OutputPath $OutputPath -Theme $Theme
+        $window = Initialize-MspkiGuiApplication -ModulePath $modulePath -XamlPath (Join-Path $guiFolder 'MainWindow.xaml') -OutputPath $OutputPath -Theme $Theme -SnapshotMode
         $files = Invoke-MspkiGuiSnapshot -Window $window -Folder $Snapshot -AllowedRoot (Join-Path $PSScriptRoot 'out') -ResultsFile $ResultsFile -Width $SnapshotWidth -Height $SnapshotHeight -Scale $SnapshotScale -Maximized:$SnapshotMaximized -Minimum:$SnapshotMinimum -ReplayFrames $SnapshotReplayFrames
         foreach ($f in $files) { Write-Host $f }
     }

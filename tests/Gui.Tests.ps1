@@ -983,6 +983,50 @@ Describe 'GUI window (single-threaded runspace)' {
             $fr.Score | Should -Not -BeNullOrEmpty -Because $nm
         }
         @($frames | Where-Object { $_.Name -like '3[1-4]-*' }).Count | Should -BeGreaterOrEqual 2
+        # Audit 4 M-2: no frame of the demo results shows a name of this Windows session.
+        foreach ($fr in $frames) { [int]$fr.SessionNames | Should -Be 0 -Because ('frame {0} must not show this session''s domain or user' -f $fr.Name) }
+    }
+
+    It 'in snapshot mode shows the demo identity, never this session''s domain or user, in the welcome, error and environment texts (audit 4 M-2)' {
+        $saved = @{}; foreach ($v in @('USERDNSDOMAIN', 'USERDOMAIN')) { $saved[$v] = [System.Environment]::GetEnvironmentVariable($v) }
+        [System.Environment]::SetEnvironmentVariable('USERDNSDOMAIN', 'PLANTED-DNS.EXAMPLE.TEST')
+        [System.Environment]::SetEnvironmentVariable('USERDOMAIN', 'PLANTEDDOM')
+        try {
+            $out = Invoke-InStaRunspace -Arguments @($script:GuiFolder, $script:ModulePath, (Join-Path $TestDrive 'out')) -Script {
+                param($folder, $module, $outRoot)
+                Import-Module $module -Force
+                . (Join-Path $folder 'GuiModel.ps1'); . (Join-Path $folder 'GuiView.ps1'); . (Join-Path $folder 'GuiEntity.ps1'); . (Join-Path $folder 'GuiApp.ps1'); . (Join-Path $folder 'GuiSnapshot.ps1')
+                Import-MspkiGuiAssembly
+                function Show-MspkiGuiMessage { param([string]$Text, [string]$Title, [string]$Icon) }
+                $names = @(Get-MspkiGuiSessionNameList)
+                # Self-test of the frame scanner: a visible text with a session name counts, a collapsed one does not.
+                $sp = New-Object System.Windows.Controls.StackPanel
+                $a = New-Object System.Windows.Controls.TextBlock; $a.Text = 'runs as PLANTEDDOM\x'; [void]$sp.Children.Add($a)
+                $b = New-Object System.Windows.Controls.TextBlock; $b.Text = 'PLANTEDDOM'; $b.Visibility = 'Collapsed'; [void]$sp.Children.Add($b)
+                $selfTest = Measure-MspkiGuiSnapshotName -Root $sp -Names @('PLANTEDDOM')
+                # The developer snapshot path: the window is made in snapshot mode before anything is drawn (Start-MspkiHealthCheckGui.ps1).
+                $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot -SnapshotMode
+                $ui = $script:MspkiGui.Ui
+                $texts = New-Object System.Collections.Generic.List[string]
+                $texts.Add([string]$ui.TxtWelcomeContext.Text)
+                foreach ($i in @((Get-MspkiGuiContext -Summary $null).Items)) { $texts.Add([string]$i.Value) }
+                Show-MspkiGuiRunError -Problem 'No domain controller answered.'
+                $texts.Add([string]$ui.TxtWelcomeErrorMeaning.Text)
+                $texts.Add((@($ui.WelcomeErrorCauses.ItemsSource) | ConvertTo-Json -Depth 4 -Compress))
+                $win.Close()
+                [pscustomobject]@{ Names = $names; Texts = @($texts); SelfTest = $selfTest }
+            }
+        }
+        finally { foreach ($v in $saved.Keys) { [System.Environment]::SetEnvironmentVariable($v, $saved[$v]) } }
+        $r = @($out)[0]
+        $r.SelfTest | Should -Be 1
+        @($r.Names) | Should -Contain 'PLANTEDDOM'
+        $all = (@($r.Texts) -join "`n")
+        $all | Should -Match 'ALCYONE\\ops-analyst' -Because 'the welcome text and the environment panel show the demo identity'
+        $all | Should -Match 'alcyone-orbital\.example' -Because 'the error checks name the demo domain'
+        foreach ($n in @($r.Names)) {
+            $all -match ('(?i)(?<![\w.-]){0}(?![\w-])' -f [regex]::Escape($n)) | Should -BeFalse -Because 'a snapshot must never show this session''s domain or user name'
+        }
     }
     It 'D-07: maps every snapshot frame name to the page it must show' {
         . (Join-Path $script:GuiFolder 'GuiSnapshot.ps1')
