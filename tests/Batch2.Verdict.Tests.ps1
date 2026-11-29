@@ -31,6 +31,7 @@ Describe 'Item 6: a verdict and a one-line reason for every action' {
             ([string]$i.VerdictWhy).Split([char]10).Count | Should -Be 1
             $i.VerdictPill.Text | Should -Be $i.Verdict
             $i.AccessibleName | Should -Match ([regex]::Escape($i.Verdict + ': '))
+            if ($i.Cause) { $i.RowTip | Should -Match ([regex]::Escape([string]$i.Cause)) -Because 'the probable cause moved from the row into its tooltip' }
         }
     }
 

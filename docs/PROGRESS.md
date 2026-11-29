@@ -859,3 +859,25 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   harness's Down-key scrolling on PKI services no longer moves the page (use the now-visible UI Automation names instead). Next: batch 2.
 - Full suite in one process before the last commit: 2011 run, 2010 passed, 0 failed, 1 skipped (the private-list history scan). The first
   full run found two refinements (AD delta-CRL placeholder; HTTPS 403 on Web Enrollment), fixed with tests. Name grep clean. Next: batch 2.
+
+## Test round 0 fixes, batch 2 (2026-11-29): the verdict never claims more than was checked (Fix log in docs/TEST-ROUND-0-AUTOMATED.md)
+- Item 1 coverage model (b3ca498): `Get-MspkiRunCoverage` (src/Model/Coverage.ps1, pure) and results.json `Coverage` (the adapter rebuilds
+  it for older files): per area the checks Ran / Partial / Refused / Not attempted, "Beyond" (never checked by this tool: CA-side
+  ESC6/7/11/16, ESC5), per-CA facts. Shown under each area bar, under the ring, in the headline and the summary.
+- Item 2 band (8de33af, B-5): "Partial: not enough was checked to call it healthy" when coverage is not Full; a failure is never Healthy;
+  a partly checked area never shows 100 or "All checks passed". Rules in GUI-EXPERIENCE §6; every combination tested.
+- Item 3 map (5d362ef): guessed CEP/CES addresses that never answered form one dashed "Candidates (not confirmed)" group at the bottom of
+  the column; "Web host" only after an HTTP answer; the Published addresses tile does not count guesses.
+- Item 4 (37d4324, 3146295): headline, Timeline, Findings area filter, CA cards and summary read one coverage model; a test checks every
+  headline claim against it and the Timeline rows. Item 5 (e07b42d): NTAuth evidence says where the lifecycle came from and compares CA
+  versions; "Observed" only on this run's evidence (both V0.0 = reinstall). Item 6 (1413148): a verdict and a one-line reason per action.
+- Item 7, lab rerun (harness steps 0, 1, 5, 6, 9, standard user): headline names both CAs as refused with their CRLs and certificates
+  checked where they publish them (matches LAB-FACTS), band "Needs attention" (NDES fails), no area at 100 (two "partial"), 13 of 19
+  checks ran, NTAuth's observed cause is the reinstall, map shows the candidates group and no "Web host" for the issuing CA host.
+  Found and fixed in the rerun: summary printed on 2 pages and repeated the CA reason 8 times (fb69642, now 1 page); hero rows grew to 3
+  lines and pushed the map card down (cause moved to the row tooltip, rows back to 2 lines).
+- Open: the demo world's "healthy" scenario now shows the band "Partial" (its simulated account may not read the CA database for NDES):
+  honest, but the owner may want the scenario's account to have read rights; the live map during a run still shows candidates as
+  addresses until the run ends; results opened from before batch 2 keep their stored "Observed" marks (verdicts are filled in).
+  Harness: 9.2 notice check still covered by the browser window; 6.4 Alt+Left needs a human.
+- Full suite in one process before the last commit: 2062 run, 2060 passed, 1 failed (a GUI test still expecting the old CA-card wording "CRL not read"; updated, file rerun 47/47), 1 skipped (the private-list history scan). Name grep clean. Next: test round 1 / persona re-test.

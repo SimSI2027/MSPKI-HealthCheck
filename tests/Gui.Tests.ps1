@@ -357,7 +357,7 @@ Describe 'GUI model helpers' {
         # The CA that did not answer still gets an honest card, not empty fields.
         $c2 = @($s.CAs | Where-Object { $_.Name -eq 'Example Issuing CA 02' })[0]
         $c2.Certificate | Should -Not -BeNullOrEmpty
-        $c2.CrlPill.Text | Should -BeLike 'CRL not read*'
+        $c2.CrlPill.Text | Should -BeLike 'CRL not checked*'
         # Top issues: worst first, never more than ten, never a pass or information.
         $s.TopIssues.Count | Should -BeLessOrEqual 10
         $s.TopIssues[0].StatusPill.Text | Should -Be 'Failing'

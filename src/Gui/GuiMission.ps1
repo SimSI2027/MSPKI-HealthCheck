@@ -336,6 +336,9 @@ function Get-MspkiGuiNextAction {
         [pscustomobject][ordered]@{
             Priority = $prio; Title = $title; Cause = $cause; HasCause = [bool]$cause; Observed = $observed
             Verdict = $vd.Verdict; VerdictWhy = $vd.Why; VerdictPill = $vd.Pill; AccessibleName = ('{0}. {1}: {2}' -f $title, $vd.Verdict, $vd.Why)
+            # The row shows the title and the verdict; the probable cause is in its tooltip (and in full in the walkthrough), so the hero
+            # and the top of the map still share the first screen.
+            RowTip = $(if ($cause) { '{0}{1}{2}{1}Select to open the probable causes and the checks.' -f $cause, [Environment]::NewLine, '' } else { 'Select to open the probable causes and the checks.' })
             ObservedText = $(if ($observed) { 'Observed' } else { '' })
             Count = $n; CountText = (Format-MspkiGuiCount -Count $n -Singular 'finding')
             AreaName = $(if ($null -ne $area) { $area.Name } else { Get-MspkiGuiCategoryName -Category ([string]$worst.Category) })
