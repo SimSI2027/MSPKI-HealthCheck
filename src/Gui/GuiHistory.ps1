@@ -57,7 +57,7 @@ function Get-MspkiGuiRunSummary {
     $findings = @($Data.Findings | Where-Object { $null -ne $_ })
     $hasCa = $false
     if ($null -ne $Data.Inventory -and $null -ne $Data.Inventory.PSObject.Properties['EnterpriseCAs']) { $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0) }
-    $sc = Get-MspkiGuiHealthScore -Findings $findings -Completed $s.Completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data)
+    $sc = Get-MspkiGuiHealthScore -Findings $findings -Completed $s.Completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data)
     if ($sc.HasScore) { $s.Score = [int]$sc.Overall; $s.Band = [string]$sc.Band; $s.Tone = [string]$sc.Tone }
     $s.Areas = @(foreach ($a in $sc.Areas) { [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Score = $a.Score } })
     $s.Total = $findings.Count

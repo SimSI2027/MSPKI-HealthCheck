@@ -182,6 +182,7 @@ function Get-MspkiGuiEntityPane {
         return [pscustomobject][ordered]@{ Kind = 'Entity'; Known = $false; Title = $Id; TypeText = 'Not in this run'; TypeGlyph = [string][char]0xE783; About = $why; HasAbout = $true
             Facts = @(); HasProperties = $false; HostFacts = @(); HasHostFacts = $false; Seen = @(); SeenCount = 0; Missing = @(); MissingCount = 0; HasMissing = $false; NoSeen = $true
             Related = @(); RelatedCount = 0; NoRelated = $true; Findings = @(); FindingCount = 0; NoFindings = $true; MissingBadge = ''; SeenBadge = 'Not in this run'; FindingBadge = '0 findings'
+            HasTrust = $false; TrustBadge = ''; TrustText = ''
             Breadcrumbs = $nav.Breadcrumbs; ShowCrumbs = $nav.ShowCrumbs; CanGoBack = $nav.CanGoBack; BackText = $nav.BackText; Id = $Id; CopyText = $Id }
     }
     $e = $Index.Entities[$Id]
@@ -194,7 +195,7 @@ function Get-MspkiGuiEntityPane {
     $props = @()
     if ($null -ne $e.Properties) {
         # A host's DNS / TLS / HTTP facts are shown once, under Host identity.
-        $skip = @(); if ([string]$e.Type -eq 'Host') { $skip = @('A', 'AAAA', 'Ptr', 'AliasChain', 'CanonicalName', 'QueryName', 'DnsMethod', 'DnsLookup', 'TlsCertificates', 'HttpServer', 'Addresses') }
+        $skip = @('TrustNote'); if ([string]$e.Type -eq 'Host') { $skip = @('A', 'AAAA', 'Ptr', 'AliasChain', 'CanonicalName', 'QueryName', 'DnsMethod', 'DnsLookup', 'TlsCertificates', 'HttpServer', 'Addresses') }
         $props = @($e.Properties.PSObject.Properties | Where-Object { $null -ne $_.Value -and [string]$_.Value -ne '' -and $skip -notcontains $_.Name } | Sort-Object Name | ForEach-Object { [pscustomobject]@{ Name = (Get-MspkiGuiPropertyLabel -Name $_.Name); Value = (ConvertTo-MspkiGuiValueText $_.Value) } } | Where-Object { $_.Value })
     }
     # D-31: a CRL number is always written as hexadecimal (0x2B), as on the Timeline.
@@ -253,6 +254,10 @@ function Get-MspkiGuiEntityPane {
     foreach ($r in $related) { $copy.Add(('{0}: {1}' -f $r.Label, $r.Name)) }
     # D-44: a service is titled by what it is and where ("CES on enroll"); its address stays in the properties.
     $paneTitle = Get-MspkiGuiReadableName -Name (Get-MspkiGuiEntityName -Index $Index -Id $Id)
+    # Audit 4 V-2: a CA certificate whose chain ends at an untrusted root (a look-alike of a real CA) says so at the top, in amber.
+    $trust = ''; $trustNote = ''
+    if ($null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['Trust']) { $trust = [string]$e.Properties.Trust; if ($null -ne $e.Properties.PSObject.Properties['TrustNote']) { $trustNote = [string]$e.Properties.TrustNote } }
+    if ($trust) { $copy.Insert(1, ('{0}: {1}' -f $trust, $trustNote)) }
     if ([string]$e.Type -eq 'Service' -and $null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['Url'] -and $null -ne $e.Properties.PSObject.Properties['Kind']) { $um = [regex]::Match([string]$e.Properties.Url, '^(?i)[a-z]+://([^/:?#]+)'); if ($um.Success) { $paneTitle = '{0} on {1}' -f [string]$e.Properties.Kind, ($um.Groups[1].Value -split '\.')[0] } }
     return [pscustomobject][ordered]@{
         Kind = 'Entity'; Known = $true; Id = $Id; Title = $paneTitle; TypeText = $ti.Label; TypeGlyph = $ti.Glyph; About = $ti.About; HasAbout = [bool]$ti.About
@@ -261,6 +266,7 @@ function Get-MspkiGuiEntityPane {
         Related = $related; RelatedCount = $related.Count; NoRelated = ($related.Count -eq 0); Findings = [object[]]$rows; FindingCount = $rows.Count; NoFindings = ($rows.Count -eq 0)
         MissingBadge = ('Missing in {0}' -f (Format-MspkiGuiCount -Count $miss.Count -Singular 'expected place'))
         SeenBadge = ('Seen or named in {0}' -f (Format-MspkiGuiCount -Count $seen.Count -Singular 'place')); FindingBadge = (Format-MspkiGuiCount -Count $rows.Count -Singular 'finding')
+        HasTrust = [bool]$trust; TrustBadge = $trust; TrustText = $trustNote
         Breadcrumbs = $nav.Breadcrumbs; ShowCrumbs = $nav.ShowCrumbs; CanGoBack = $nav.CanGoBack; BackText = $nav.BackText; CopyText = ($copy -join "`r`n")
     }
 }
@@ -510,7 +516,8 @@ function Get-MspkiGuiServiceSection {
     state, the instances found (state, confidence, host, evidence; each opens its object), the findings about it and what this run can see.
     #>
     [CmdletBinding()]
-    param($Index, [AllowEmptyCollection()][object[]]$Rows = @(), [bool]$AdRead = $true)
+    param($Index, [AllowEmptyCollection()][object[]]$Rows = @(), [bool]$AdRead = $true, [string]$AdIssue = '')
+    $adWhy = Get-MspkiGuiAdNotReadReason -Issue $AdIssue
     $out = New-Object System.Collections.ArrayList
     $quiet = @('Pass', 'Information', 'Skipped', 'NotApplicable')
     foreach ($kind in @($script:MspkiGuiServiceKind.Keys)) {
@@ -562,7 +569,7 @@ function Get-MspkiGuiServiceSection {
             $why = $(if ($cannot) { 'Not there where this run could look; some places could not be checked from here, so it may still exist elsewhere (see the findings).' } else { 'Looked for in this run; nothing was there.' })
         }
         elseif ($cannot) { $st = New-MspkiGuiPill -Text 'Cannot be checked from here' -Tone Admin -Code 0xE72E; $why = 'This run could not look (permission, unsupported or unreachable): not found is not the same as not present.' }
-        elseif (-not $AdRead) { $st = New-MspkiGuiPill -Text 'Not checked: Active Directory was not read' -Tone Neutral -Code 0xE738; $why = 'Active Directory could not be read, and the CAs and the services they name are found there. Connect to the domain network and run again.' }
+        elseif (-not $AdRead) { $st = New-MspkiGuiPill -Text 'Not checked: Active Directory was not read' -Tone Neutral -Code 0xE738; $why = ('{0}, and the CAs and the services they name are found there. {1}.' -f $adWhy.Why, $adWhy.Advice) }
         else { $st = New-MspkiGuiPill -Text 'Not checked in this run' -Tone Neutral -Code 0xE738; $why = 'No check in this run covered it (for example a run with the network checks turned off, or a cancelled run).' }
         $risk = @($mine | Where-Object { $quiet -notcontains [string]$_.Status -or [string]$_.Finding.StatusCode -eq 'CONFIG_RISK' })
         [void]$out.Add([pscustomobject][ordered]@{

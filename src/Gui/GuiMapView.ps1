@@ -215,6 +215,9 @@ function New-MspkiGuiMapNodeVisual {
     $tip = '{0}{1}{2}{1}Status: {3}{4}' -f [string]$n.FullName, [Environment]::NewLine, [string]$n.Sub, $word, $(if ($n.Kind -eq 'Cluster') { '' } elseif ($n.Kind -eq 'Unknown') { [Environment]::NewLine + [string]$n.Explain } else { '. Select to open it.' })
     if ($n.Kind -eq 'Cluster') { $tip = '{0}{1}Worst status: {2}. Select to expand the group.' -f [string]$n.FullName, [Environment]::NewLine, $word }
     if ($null -ne $n.PSObject.Properties['WhereText'] -and $n.WhereText) { $tip += [Environment]::NewLine + [Environment]::NewLine + [string]$n.WhereText }
+    # Audit 4 V-2: an untrusted look-alike CA says so in its tooltip, a dashed ring and an amber second line (its Sub names it).
+    $untrusted = ($null -ne $n.PSObject.Properties['Untrusted'] -and [bool]$n.Untrusted)
+    if ($untrusted -and $n.Explain) { $tip += [Environment]::NewLine + [Environment]::NewLine + [string]$n.Explain }
     $acc = '{0}, {1}, {2}' -f [string]$n.Label, [string]$n.Sub, $word
 
     # Probe pulse: at most the row spacing across, so it never reaches a neighbouring label (owner review item 3).
@@ -240,7 +243,7 @@ function New-MspkiGuiMapNodeVisual {
     $circle.Fill = New-MspkiGuiBrushOf -Key $keys[0]
     $circle.Stroke = New-MspkiGuiBrushOf -Key $keys[1]
     $circle.StrokeThickness = 1.5
-    if ($n.Kind -eq 'Unknown' -or ($null -ne $n.PSObject.Properties['NoAnswer'] -and [bool]$n.NoAnswer)) { $circle.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('2.0 2.0') }
+    if ($n.Kind -eq 'Unknown' -or $untrusted -or ($null -ne $n.PSObject.Properties['NoAnswer'] -and [bool]$n.NoAnswer)) { $circle.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('2.0 2.0') }
     $icon = New-Object System.Windows.Controls.TextBlock
     if ($n.Kind -eq 'Cluster') { $icon.Text = [string]$n.Count; $icon.FontSize = $(if ($n.Count -ge 100) { 9 } else { 11 }); $icon.FontWeight = 'Bold' }
     else { $icon.Style = $w.FindResource('Glyph'); $icon.Text = [string]$n.Glyph; $icon.FontSize = 12 }
@@ -273,6 +276,7 @@ function New-MspkiGuiMapNodeVisual {
     $t1.Text = [string]$n.Label; $t1.FontWeight = 'SemiBold'; $t1.FontSize = 12; $t1.TextTrimming = 'CharacterEllipsis'; $t1.TextWrapping = 'NoWrap'; $t1.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.Text')
     $t2 = New-Object System.Windows.Controls.TextBlock
     $t2.Text = $(if ($n.Context) { [string]$n.Sub + ' ' + [char]0x00B7 + ' shown for context' } else { [string]$n.Sub }); $t2.Style = $w.FindResource('Small'); $t2.TextTrimming = 'CharacterEllipsis'; $t2.TextWrapping = 'NoWrap'
+    if ($untrusted) { $t2.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.WarnFore'); $t2.FontWeight = 'SemiBold' }
     [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2)
     $max = [math]::Max(40.0, [double]$n.LabelWidth)
     $used = [math]::Min($max, [math]::Max((Measure-MspkiGuiTextWidth -TextBlock $t1), (Measure-MspkiGuiTextWidth -TextBlock $t2)))
@@ -593,13 +597,13 @@ function Update-MspkiGuiMission {
     $completed = $true
     if ($null -ne $Data.RunInfo -and $null -ne $Data.RunInfo.PSObject.Properties['Completed']) { $completed = [bool]$Data.RunInfo.Completed }
     $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
-    $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data)
+    $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data)
     $g.Actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $Data)
     $g.ActionsExpanded = $false
     Update-MspkiGuiScoreView -Score $g.Score
     Update-MspkiGuiActionView -Actions $g.Actions
     # The headline: one sentence that answers "is my PKI healthy?" (journey J2).
-    $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $findings)
+    $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $findings) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data)
     $status = @{}
     foreach ($f in $findings) { $status[[string]$f.Id] = [string]$f.Status }
     # The map is computed by the background map worker (GuiMapPage.ps1); a new generation drops anything still pending for the last results.
@@ -621,8 +625,7 @@ function Update-MspkiGuiMission {
     $ui.TxtMapEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph, so there is no map. Run the health check again to see it.' } else { 'This run found no CA certificate or published address to draw.' })
     $ui.BtnReplay.IsEnabled = $hasMap
     # F-18: without Active Directory the map holds only what this computer has; it says so instead of leaving two nodes unexplained.
-    $ui.TxtMapSub.Text = $(if (Test-MspkiGuiAdRead -Data $Data) { 'How this run found your PKI: each CA, the addresses it publishes in its certificates and properties, and what serves them. Select a node to open it.' }
-        else { 'Active Directory was not read, so only what this computer holds is drawn: the CA certificates of its own certificate''s chain. Connect to the domain network and run again to see the PKI.' })
+    $ui.TxtMapSub.Text = Get-MspkiGuiMapSubtitle -Data $Data
     $ui.MapLegend.Visibility = $(if ($hasMap) { 'Visible' } else { 'Collapsed' })
     $ui.TxtMapStats.Text = ''
     Invoke-MspkiGuiMapDraw -Force

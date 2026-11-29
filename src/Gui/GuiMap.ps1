@@ -165,13 +165,21 @@ function Get-MspkiGuiMapModel {
         $id = [string]$e.Id
         if ($certToCa.ContainsKey($id)) { $certNode[$id] = $certToCa[$id]; continue }
         $subj = [string]$e.Name
-        $nid = 'cagroup:' + $subj.ToLowerInvariant()
+        # Audit 4 V-2: a CA certificate whose chain ends at an untrusted root (a look-alike of a real CA) never shares the real CA's node.
+        $trust = ''; if ($null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['Trust']) { $trust = [string]$e.Properties.Trust }
+        $nid = $(if ($trust) { 'cagroup:untrusted:' + $id.ToLowerInvariant() } else { 'cagroup:' + $subj.ToLowerInvariant() })
         $certNode[$id] = $nid
         if (-not $nodes.Contains($nid)) {
             $cn = $subj; if ($subj -match '(?i)CN=([^,]+)') { $cn = $Matches[1].Trim() }
-            $n = & $newNode $nid $id 'CA' $cn 'Certificate only' ([string][char]0xEB95) 0
+            $n = & $newNode $nid $id 'CA' $cn $(if ($trust) { $trust } else { 'Certificate only' }) ([string][char]0xEB95) 0
             $role = ''; if ($null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['Role']) { $role = [string]$e.Properties.Role }
             $n.CAType = $role
+            if ($trust) {
+                $n | Add-Member -NotePropertyName Untrusted -NotePropertyValue $true
+                $note = ''; if ($null -ne $e.Properties.PSObject.Properties['TrustNote']) { $note = [string]$e.Properties.TrustNote }
+                $tp = ''; if ($null -ne $e.Properties.PSObject.Properties['Thumbprint']) { $tp = [string]$e.Properties.Thumbprint }
+                $n.Explain = ('{0}: {1}{2}' -f $trust, $note, $(if ($tp) { ' Thumbprint ' + $tp + '.' } else { '' })).Trim()
+            }
         }
         [void]$nodes[$nid].Members.Add($id)
     }
@@ -301,6 +309,8 @@ function Get-MspkiGuiMapModel {
         $tone = Get-MspkiGuiNodeHealth -Statuses $st.ToArray()
         # A CA whose properties this run could not read was not checked: say so instead of showing "no finding".
         if ($n.Unread -and $tone -in @('Neutral', 'Good')) { $tone = 'Admin' }
+        # V-2: a CA that is not trusted here is never drawn as healthy or neutral.
+        if ($null -ne $n.PSObject.Properties['Untrusted'] -and $n.Untrusted -and $tone -in @('Neutral', 'Good', 'Admin')) { $tone = 'Warn' }
         $n.Tone = $tone
         if ($n.EntityId -and $ent.ContainsKey([string]$n.EntityId)) { $n.FullName = [string]$ent[[string]$n.EntityId].Name }
         if ($prefix -and $n.Kind -in @('CA', 'Endpoint') -and ([string]$n.Label).StartsWith($prefix)) { $n.Label = ([string]$n.Label).Substring($prefix.Length) }

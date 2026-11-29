@@ -95,8 +95,7 @@ function Show-MspkiGuiHistoryList {
     $forests = @(Get-MspkiGuiHistoryForest -Runs $runs -Prefer $curForest)
     $bad = @($runs | Where-Object { $_.Error }).Count
     if ($forests.Count -eq 0) {
-        $why = $(if ($runs.Count -eq 0 -and $g.HistPending -eq 0) { 'No earlier run was found in {0}. Each run saves its results there; after two runs, this page shows what changed between them.' -f $g.OutputRoot }
-            elseif ($g.HistPending -gt 0) { 'Reading the runs in the output folder...' } else { 'The runs in {0} could not be read ({1} files). They may come from a newer version of this tool.' -f $g.OutputRoot, $bad })
+        $why = Get-MspkiGuiHistoryEmptyText -RunCount $runs.Count -Pending ([int]$g.HistPending) -Unreadable $bad -OutputRoot $g.OutputRoot
         Show-MspkiGuiHistoryEmpty -Text $why
         Show-MspkiGuiHistoryCompareEmpty -Text 'There is nothing to compare yet.'
         $ui.TxtHistCount.Text = ''

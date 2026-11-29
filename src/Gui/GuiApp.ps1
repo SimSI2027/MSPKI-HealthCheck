@@ -143,7 +143,7 @@ function Invoke-MspkiGuiUnhandledError {
                     try { Stop-MspkiGuiRunspace -Run $run } catch { }
                     $g.Run = $null
                     try { Set-MspkiGuiBusy -Busy $false } catch { }
-                    try { Set-MspkiGuiState -Text ('The results could not be shown (see the Run log). The run finished; its files are in {0}. Use Open results to try again.' -f $g.OutputRoot) -State Warn } catch { }
+                    try { Set-MspkiGuiState -Text ('The results could not be shown (see the Run log). The run finished; its files are in {0}. Use Open results to try again.' -f (Format-MspkiGuiShownPath -Path $g.OutputRoot)) -State Warn } catch { }
                     $runNote = ' The run had finished; its files are in the output folder.'
                 }
             }
@@ -962,13 +962,14 @@ function Show-MspkiGuiResult {
     # PKI services (one card per service kind; without a graph they are built from the findings alone)
     # @($g.Rows) on the generic list throws "Argument types do not match" in Windows PowerShell 5.1; the pipeline does not.
     $adRead = Test-MspkiGuiAdRead -Data $Data
-    $svc = @(Get-MspkiGuiServiceSection -Index $g.Index -Rows @($g.Rows | Where-Object { $null -ne $_ }) -AdRead $adRead)
+    $adIssue = Get-MspkiGuiAdReadIssue -Data $Data
+    $svc = @(Get-MspkiGuiServiceSection -Index $g.Index -Rows @($g.Rows | Where-Object { $null -ne $_ }) -AdRead $adRead -AdIssue $adIssue)
     $ui.SvcList.ItemsSource = $svc
     $found = @($svc | Where-Object { $_.Found }).Count
     $notes = @($svc | Where-Object { $_.RiskCount -gt 0 }).Count
     $ui.TxtSvcSummary.Text = '{0} of {1} service types confirmed in this run{2}{3}.' -f $found, $svc.Count, $script:MspkiGuiDot, $(if ($notes -gt 0) { '{0} with findings that need attention' -f $notes } else { 'no service has a finding that needs attention' })
     # F-08: without Active Directory nothing could have a finding; say why instead of "no service has a finding".
-    if (-not $adRead) { $ui.TxtSvcSummary.Text = 'Services are listed in Active Directory, which this run could not read. Only what this computer holds was checked.' }
+    if (-not $adRead) { $ui.TxtSvcSummary.Text = $(if ($adIssue -eq 'Refused') { 'Services are listed in Active Directory, which refused this account the read (permission denied). Only what this computer holds was checked.' } else { 'Services are listed in Active Directory, which this run could not read. Only what this computer holds was checked.' }) }
     if ($null -eq $g.Index) { $ui.TxtSvcSummary.Text += ' These results have no object graph (older version), so only the findings are shown.' }
     $ui.TxtSvcEmpty.Visibility = 'Collapsed'
 
@@ -1050,9 +1051,8 @@ function Open-MspkiGuiResultsFile {
     try {
         $data = Read-MspkiGuiResults -Path $Path
         $when = ConvertTo-MspkiGuiDateTime -Value $(if ($null -ne $data.RunInfo) { $data.RunInfo.StartedUtc } else { $null })
-        $banner = 'Earlier run{0}. Nothing was scanned: this is what that run saw ({1}).' -f $(if ($null -ne $when) { ' from ' + (Format-MspkiGuiTime -Value $when) } else { '' }), $data.ResultsPath
+        $banner = Get-MspkiGuiEarlierRunNote -When $when -ResultsPath ([string]$data.ResultsPath) -Notice ([string]$data.Notice)
         $g.NoteIsLoaded = $true
-        if ($data.Notice) { $banner = '{0} {1}' -f $banner, $data.Notice }
         Show-MspkiGuiResult -Data $data -Banner $banner
         Show-MspkiGuiLogFile -Path $data.LogPath
         $g.Ui.Progress.Value = 0
@@ -1711,6 +1711,11 @@ function Invoke-MspkiGuiCommand {
         'histrefresh' { Select-MspkiGuiTab -Index 6; Update-MspkiGuiHistoryPage -Force; Set-MspkiGuiFocusLater -Element $ui.HistList }
         'tour' { Start-MspkiGuiTour }
         'execsummary' { [void](Invoke-MspkiGuiExecutiveSummary) }
+        'about' {
+            $about = Get-MspkiGuiAboutText -Build $g.Build -RunInfo $(if ($null -ne $g.Data) { $g.Data.RunInfo } else { $null }) -PsVersion ([string]$PSVersionTable.PSVersion)
+            $copied = Set-MspkiGuiClipboard -Text $about
+            [void](Show-MspkiGuiToast -Title 'About MSPKI Health Check' -Text ($about + $(if ($copied) { [Environment]::NewLine + 'Copied to the clipboard: paste it into your report.' } else { '' })) -Tone Info -Seconds 12)
+        }
         'explain' { Set-MspkiGuiExplainMode -On (-not [bool]$ui.TglExplain.IsChecked) }
         'mapexport' { Select-MspkiGuiTab -Index 2; $ui.RbMapCanvas.IsChecked = $true; Export-MspkiGuiMapPng }
         'mapproblems' { Select-MspkiGuiTab -Index 2; $ui.RbMapCanvas.IsChecked = $true; $ui.ChkMapProblems.IsChecked = $true; $g.MapExpanded = @{}; Update-MspkiGuiMapPage }
@@ -1919,7 +1924,9 @@ function Initialize-MspkiGuiApplication {
     $ui.FltLogLevel.SelectedIndex = 0
 
     $m = Get-Module -Name MspkiHealthCheck
-    if ($null -ne $m) { $ui.HdrVersion.Text = 'v{0}' -f $m.Version }
+    # The release stamp (src\BuildInfo.psd1, only in a release zip) names the test build in the title bar; Ctrl+K About gives the rest.
+    $g.Build = Get-MspkiGuiBuildInfo -SrcRoot (Split-Path -Parent $PSScriptRoot) -ModuleVersion $(if ($null -ne $m) { [string]$m.Version } else { '' })
+    if ($g.Build.Version) { $ui.HdrVersion.Text = 'v{0}' -f $g.Build.Version }
     $ui.TxtOutput.Text = (Format-MspkiGuiShownPath -Path $OutputPath)
     $ui.TxtElapsed.Text = ''
     Clear-MspkiGuiResult

@@ -626,6 +626,33 @@ function Get-MspkiGuiAdReadIssue {
     return 'Unreachable'
 }
 
+function Get-MspkiGuiAdNotReadReason {
+    <#
+    .SYNOPSIS
+    Why Active Directory was not read and what to do, as two sentence parts every window text uses (audit 4 V-5): Refused says the read was
+    refused and to ask the directory owner; anything else says it could not be read and to connect to the domain network. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Issue = '')
+    if ($Issue -eq 'Refused') {
+        return [pscustomobject]@{ Issue = 'Refused'; Why = 'Active Directory refused this account the read of the PKI configuration (permission denied)'
+            Advice = 'Ask the directory owner why this account may not read the Public Key Services container, then run again' }
+    }
+    return [pscustomobject]@{ Issue = 'Unreachable'; Why = 'Active Directory could not be read'; Advice = 'Connect to the domain network and run again' }
+}
+
+function Get-MspkiGuiMapSubtitle {
+    <#
+    .SYNOPSIS
+    The sentence under the Discovery map's title: what the map shows, or (F-18, V-5) why only this computer's own chain is drawn. Pure.
+    #>
+    [CmdletBinding()]
+    param($Data)
+    if (Test-MspkiGuiAdRead -Data $Data) { return 'How this run found your PKI: each CA, the addresses it publishes in its certificates and properties, and what serves them. Select a node to open it.' }
+    $r = Get-MspkiGuiAdNotReadReason -Issue (Get-MspkiGuiAdReadIssue -Data $Data)
+    return ('{0}, so only what this computer holds is drawn: the CA certificates of its own certificate''s chain. {1} to see the PKI.' -f $r.Why, $r.Advice)
+}
+
 function Get-MspkiGuiAdNotReadText {
     <#
     .SYNOPSIS

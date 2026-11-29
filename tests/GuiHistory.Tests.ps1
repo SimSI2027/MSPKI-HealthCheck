@@ -173,7 +173,7 @@ Describe 'The run list of a forest' {
 }
 
 Describe 'Performance budget (GX8: reading and comparing runs is off the UI thread)' {
-    It 'compares two 300-object estates well within a second (the background worker''s job)' {
+    It 'compares two 300-object estates well within a second (the background worker''s job)' -Tag 'Perf' {
         $root = Join-Path $TestDrive 'perf'
         $a = New-MspkiTestLargeResults -CaCount 8 -EndpointCount 60 -ObjectCount 300 -WithLifecycle
         $b = New-MspkiTestLargeResults -CaCount 8 -EndpointCount 60 -ObjectCount 300 -WithLifecycle
@@ -182,7 +182,7 @@ Describe 'Performance budget (GX8: reading and comparing runs is off the UI thre
         $best = [double]::MaxValue
         for ($i = 0; $i -lt 3; $i++) { $r = Invoke-MspkiGuiHistoryJob -Request @{ Kind = 'HistoryCompare'; Gen = 1; Options = @{ OldPath = $pa; NewPath = $pb } } -Cache @{}; $best = [math]::Min($best, [double]$r.Ms) }
         Write-Host ('    history compare (two 300-object estates, read and compared): {0} ms, best of 3' -f $best)
-        $best | Should -BeLessThan 3000
+        $best | Should -BeLessThan (Get-TestPerfBudget 3000)
         @($r.Compare.NewProblems).Count | Should -Be 0
     }
 }

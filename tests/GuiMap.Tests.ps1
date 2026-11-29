@@ -233,7 +233,7 @@ Describe 'Keyboard neighbours and zoom arithmetic' {
 }
 
 Describe 'Performance budget (GX6 acceptance: 500 objects lay out in under 300 ms)' {
-    It 'lays the grouped view of a generated 500-object estate out in under 300 ms (best of five)' {
+    It 'lays the grouped view of a generated 500-object estate out in under 300 ms (best of five)' -Tag 'Perf' {
         $doc = $script:Large
         @($doc.Graph.Entities).Count | Should -BeGreaterOrEqual 500
         $views = @(); $layouts = @()
@@ -244,8 +244,8 @@ Describe 'Performance budget (GX6 acceptance: 500 objects lay out in under 300 m
             [void](Set-MspkiGuiMapLayout -Model $v -Natural -LabelWidth 200 -Gap 46)
             $layouts += $sw.ElapsedMilliseconds
         }
-        ($layouts | Measure-Object -Minimum).Minimum | Should -BeLessThan 300
-        ($views | Measure-Object -Minimum).Minimum | Should -BeLessThan 300
+        ($layouts | Measure-Object -Minimum).Minimum | Should -BeLessThan (Get-TestPerfBudget 300)
+        ($views | Measure-Object -Minimum).Minimum | Should -BeLessThan (Get-TestPerfBudget 300)
         Write-Host ('    500-object estate: view {0} ms, layout {1} ms (best of five)' -f ($views | Measure-Object -Minimum).Minimum, ($layouts | Measure-Object -Minimum).Minimum)
     }
     It 'runs the whole page job (model once, then view and layout) the same way inline and in a worker' {

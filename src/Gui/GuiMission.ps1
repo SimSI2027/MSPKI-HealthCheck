@@ -67,6 +67,7 @@ function Get-MspkiGuiHealthScore {
         [AllowEmptyCollection()][object[]]$Findings = @(),
         [bool]$Completed = $true,
         [bool]$HasCa = $true,
+        [string]$AdIssue = '',
         [bool]$AdRead = $true
     )
     $all = @($Findings | Where-Object { $null -ne $_ })
@@ -113,7 +114,7 @@ function Get-MspkiGuiHealthScore {
         Partial = $partial; PartialText = ''; Reason = ''; Areas = @($areas); HowText = $how; HeldText = ''; HeldTip = ''
         NotChecked = 0; ExpectedGaps = 0; OnlyExpectedGaps = $false; Quiet = $false
     }
-    if (-not $AdRead) { $result.Reason = 'Active Directory could not be read, so the CAs were not checked and there is nothing to score.' }
+    if (-not $AdRead) { $result.Reason = '{0}, so the CAs were not checked and there is nothing to score.' -f (Get-MspkiGuiAdNotReadReason -Issue $AdIssue).Why }
     elseif (-not $HasCa) { $result.Reason = 'No Enterprise CA was found, so there is nothing to score.' }
     elseif ($scored.Count -eq 0) { $result.Reason = 'No finding in this run can be scored.' }
     else {
@@ -260,11 +261,13 @@ function Get-MspkiGuiHeadline {
     #>
     [CmdletBinding()]
     param($Health = $null, $Actions = $null, $Score = $null, [bool]$Completed = $true, [bool]$HasCa = $true, [string]$AsOf = '', [bool]$AdRead = $true,
-        [AllowEmptyCollection()][string[]]$UnreadCa = @())
+        [AllowEmptyCollection()][string[]]$UnreadCa = @(), [string]$AdIssue = '')
     # D-02: an earlier run on show says when it is from, first.
-    if ($AsOf) { $h = Get-MspkiGuiHeadline -Health $Health -Actions $Actions -Score $Score -Completed $Completed -HasCa $HasCa -AdRead $AdRead -UnreadCa $UnreadCa; return ('As of {0}: {1}' -f $AsOf, ($h.Substring(0, 1).ToLowerInvariant() + $h.Substring(1))) }
+    if ($AsOf) { $h = Get-MspkiGuiHeadline -Health $Health -Actions $Actions -Score $Score -Completed $Completed -HasCa $HasCa -AdRead $AdRead -UnreadCa $UnreadCa -AdIssue $AdIssue; return ('As of {0}: {1}' -f $AsOf, ($h.Substring(0, 1).ToLowerInvariant() + $h.Substring(1))) }
     if (-not $AdRead) {
-        if ($Completed) { return 'Only this computer was checked: Active Directory could not be read. Connect to the domain network and run again to see the PKI.' }
+        # Audit 4 V-5: a refused read says so, with the reason, instead of sending the user to the domain network they are already on.
+        $r = Get-MspkiGuiAdNotReadReason -Issue $AdIssue
+        if ($Completed) { return ('Only this computer was checked: {0}. {1} to see the PKI.' -f $r.Why, $r.Advice) }
         return 'This run did not finish before Active Directory was read, so nothing can be said about the PKI.'
     }
     $total = $(if ($null -ne $Actions) { [int]$Actions.Total } else { 0 })

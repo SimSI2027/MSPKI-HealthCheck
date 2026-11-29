@@ -958,6 +958,76 @@ function Format-MspkiGuiShownPath {
     return ($p -replace '(?i)\\Users\\[^\\]+', '\Users\user')
 }
 
+function Get-MspkiGuiEarlierRunNote {
+    <#
+    .SYNOPSIS
+    The note shown over an earlier run opened from a results.json: when it ran and which file it is, the path as the window shows paths
+    (audit 4 V-4: in snapshot mode a path under the user profile never shows the user name). Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$When, [AllowEmptyString()][string]$ResultsPath, [AllowEmptyString()][string]$Notice = '')
+    $s = 'Earlier run{0}. Nothing was scanned: this is what that run saw ({1}).' -f $(if ($null -ne $When) { ' from ' + (Format-MspkiGuiTime -Value $When) } else { '' }), (Format-MspkiGuiShownPath -Path $ResultsPath)
+    if ($Notice) { $s = '{0} {1}' -f $s, $Notice }
+    return $s
+}
+
+function Get-MspkiGuiBuildInfo {
+    <#
+    .SYNOPSIS
+    Which build of the tool this is: a release zip carries src\BuildInfo.psd1 (written by the release script: Version, Commit, Built), read
+    as DATA with Import-PowerShellDataFile; a copy without it is a development copy of -ModuleVersion. Never fails. Pure but for the read.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$SrcRoot, [AllowEmptyString()][string]$ModuleVersion = '')
+    $b = [pscustomobject]@{ Version = $ModuleVersion; Commit = ''; Built = ''; Release = $false }
+    $p = $(if ($SrcRoot) { Join-Path $SrcRoot 'BuildInfo.psd1' } else { '' })
+    if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) {
+        try {
+            $d = Import-PowerShellDataFile -LiteralPath $p
+            if ($d.Version -match '^[0-9A-Za-z.\-]{1,40}$') { $b.Version = [string]$d.Version; $b.Release = $true }
+            if ($d.Commit -match '^[0-9a-f]{7,40}$') { $b.Commit = [string]$d.Commit }
+            if ($d.Built -match '^\d{4}-\d{2}-\d{2}$') { $b.Built = [string]$d.Built }
+        }
+        catch { }
+    }
+    return $b
+}
+
+function Get-MspkiGuiAboutText {
+    <#
+    .SYNOPSIS
+    The About text (Ctrl+K, About): the tool's version and commit, the run on show and when it ran, and the PowerShell version. Testers copy
+    it into every report. Pure.
+    #>
+    [CmdletBinding()]
+    param($Build, $RunInfo = $null, [AllowEmptyString()][string]$PsVersion = '')
+    $l = New-Object System.Collections.Generic.List[string]
+    $v = $(if ($null -ne $Build -and $Build.Version) { [string]$Build.Version } else { 'unknown' })
+    $c = $(if ($null -ne $Build -and $Build.Commit) { 'commit {0}' -f ([string]$Build.Commit).Substring(0, [math]::Min(12, ([string]$Build.Commit).Length)) } else { 'development copy (no release stamp)' })
+    $l.Add(('MSPKI Health Check {0}, {1}{2}' -f $v, $c, $(if ($null -ne $Build -and $Build.Built) { ', built ' + $Build.Built } else { '' })))
+    if ($null -ne $RunInfo) {
+        $when = ConvertTo-MspkiGuiDateTime -Value $RunInfo.StartedUtc
+        $l.Add(('Run on show: {0}{1}' -f $(if ($null -ne $when) { Format-MspkiGuiTime -Value $when } else { 'time unknown' }), $(if ($RunInfo.ToolVersion) { ' (made by tool {0})' -f $RunInfo.ToolVersion } else { '' })))
+    }
+    else { $l.Add('Run on show: none yet') }
+    if ($PsVersion) { $l.Add(('Windows PowerShell {0}' -f $PsVersion)) }
+    return ($l -join [Environment]::NewLine)
+}
+
+function Get-MspkiGuiHistoryEmptyText {
+    <#
+    .SYNOPSIS
+    The History page's text when no forest can be listed: no run yet, still reading, or unreadable files. The output folder is shown as the
+    window shows paths (audit 4 V-4). Pure.
+    #>
+    [CmdletBinding()]
+    param([int]$RunCount, [int]$Pending, [int]$Unreadable, [AllowEmptyString()][string]$OutputRoot)
+    $shown = Format-MspkiGuiShownPath -Path $OutputRoot
+    if ($RunCount -eq 0 -and $Pending -eq 0) { return ('No earlier run was found in {0}. Each run saves its results there; after two runs, this page shows what changed between them.' -f $shown) }
+    if ($Pending -gt 0) { return 'Reading the runs in the output folder...' }
+    return ('The runs in {0} could not be read ({1} files). They may come from a newer version of this tool.' -f $shown, $Unreadable)
+}
+
 function Get-MspkiGuiContext {
     <#
     .SYNOPSIS

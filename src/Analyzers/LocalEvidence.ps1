@@ -345,6 +345,23 @@ function Invoke-MspkiLocalEvidenceAnalysis {
         foreach ($sp in @('Cert:\LocalMachine\Root', 'Cert:\LocalMachine\CA')) { if ($null -eq $stores[$sp].Error) { foreach ($c in @($stores[$sp].Certificates)) { if ($null -ne $c) { [void]$pool.Add([pscustomobject]@{ Certificate = $c; Store = $sp }) } } } }
         $rootTps = @(); if ($null -eq $stores['Cert:\LocalMachine\Root'].Error) { $rootTps = @($stores['Cert:\LocalMachine\Root'].Certificates | Where-Object { $null -ne $_ } | ForEach-Object { $_.Thumbprint.ToUpperInvariant() }) }
         $soonDays = 30
+        # Audit 4 V-2: a CA certificate in a chain that ends at an untrusted root is marked, so the map, the details and the finding tell it
+        # from the real CA. When another certificate with the same name chains to a trusted root here, it is an untrusted look-alike.
+        $trustedName = @{}
+        $hasTrustedTwin = {
+            param($subject)
+            if (-not $trustedName.ContainsKey($subject)) {
+                $hit = $false
+                foreach ($pe in @($pool)) {
+                    if ($pe.Certificate.Subject -ne $subject) { continue }
+                    if ($rootTps -contains $pe.Certificate.Thumbprint.ToUpperInvariant()) { $hit = $true; break }
+                    $pch = Get-MspkiLocalChain -Certificate $pe.Certificate -Pool @($pool) -RootThumbprints $rootTps -Now $Now
+                    if ($pch.End -eq 'TrustedRoot' -and @($pch.Steps | Where-Object { $_.Signature -ne 'Valid' }).Count -eq 0) { $hit = $true; break }
+                }
+                $trustedName[$subject] = $hit
+            }
+            return [bool]$trustedName[$subject]
+        }
         $nEnt = 0; $atRisk = 0; $ldapOnly = 0; $nVerified = 0
         foreach ($sp in @('Cert:\CurrentUser\My', 'Cert:\LocalMachine\My')) {
             $st = $stores[$sp]
@@ -378,7 +395,12 @@ function Invoke-MspkiLocalEvidenceAnalysis {
                 }
                 if ($i.Expired) { [void]$problems.Add(@{ Status = 'Warning'; Code = 'OBJECT_EXPIRED'; Severity = 'Medium'; Text = ('it expired on {0}' -f $i.NotAfter) }) }
                 if ($chain.SelfSigned) { [void]$problems.Add(@{ Status = 'Warning'; Code = 'CHAIN_UNTRUSTED_ROOT'; Severity = 'Medium'; Text = 'it is self-signed: no CA issued it, although it claims an Enterprise template' }) }
-                elseif ($chain.End -eq 'UntrustedRoot') { [void]$problems.Add(@{ Status = 'Warning'; Code = 'CHAIN_UNTRUSTED_ROOT'; Severity = 'Medium'; Text = 'its chain ends at a root that is not in this computer''s trusted Root store' }) }
+                elseif ($chain.End -eq 'UntrustedRoot') {
+                    $twins = @($steps | Where-Object { $_.Signature -ne 'Invalid' -and (& $hasTrustedTwin $_.Subject) } | ForEach-Object { '{0} (thumbprint {1})' -f (ConvertTo-MspkiLocalCommonName $_.Subject), $_.Thumbprint.Substring(0, 8) })
+                    $utext = 'its chain ends at a root that is not in this computer''s trusted Root store'
+                    if ($twins.Count) { $utext += ('; it was issued through an untrusted look-alike: {0} has the same name as a CA that chains to a trusted root here, but another key' -f ($twins -join ', ')) }
+                    [void]$problems.Add(@{ Status = 'Warning'; Code = 'CHAIN_UNTRUSTED_ROOT'; Severity = 'Medium'; Text = $utext })
+                }
                 if ($expiredCa.Count) { [void]$problems.Add(@{ Status = 'Warning'; Code = 'CHAIN_INVALID'; Severity = 'Medium'; Text = ('a CA certificate in its chain has expired ({0})' -f ($expiredCa -join ', ')) }) }
                 if ($notYet) { [void]$problems.Add(@{ Status = 'Warning'; Code = 'CHAIN_INVALID'; Severity = 'Medium'; Text = ('it is not valid before {0}' -f $i.NotBefore) }) }
                 if ($chain.End -eq 'TooLong') { [void]$problems.Add(@{ Status = 'Warning'; Code = 'CHAIN_INVALID'; Severity = 'Low'; Text = 'its chain is looping or longer than 6 certificates' }) }
@@ -387,7 +409,13 @@ function Invoke-MspkiLocalEvidenceAnalysis {
                 $status = 'Information'; $code = 'OK'; $sev = 'None'
                 if ($problems.Count) { $status = $problems[0].Status; $code = $problems[0].Code; $sev = $problems[0].Severity; $atRisk++ }
                 if ($verified) { $nVerified++ }
-                $chainWords = $(if ($verified) { 'chains to a trusted root in this computer''s stores, every signature verified' } elseif ($chain.End -eq 'TrustedRoot' -and -not $chain.SelfSigned) { 'chains to a trusted root in this computer''s stores, but a signature could not be checked here' } else { '' })
+                # Audit 4 V-1: "could not be checked" only when a step really is Unchecked; an expired CA or a not-yet-valid certificate
+                # spoils the chain's dates, not its signatures, and the problems above already say which date is wrong.
+                $unchecked = @($steps | Where-Object { $_.Signature -eq 'Unchecked' }).Count
+                $chainWords = $(if ($verified) { 'chains to a trusted root in this computer''s stores, every signature verified' }
+                    elseif ($chain.End -eq 'TrustedRoot' -and -not $chain.SelfSigned -and $unchecked -gt 0) { 'chains to a trusted root in this computer''s stores, but a signature could not be checked here' }
+                    elseif ($chain.End -eq 'TrustedRoot' -and -not $chain.SelfSigned -and $steps.Count -gt 0) { 'chains to a trusted root in this computer''s stores, every signature verified; only the dates are wrong' }
+                    else { '' })
                 $msg = $(if ($problems.Count) { 'The certificate {0} ({1}) {2}, but {3}.' -f $cn, $sp, $claim, (@($problems | ForEach-Object { $_.Text }) -join '; ') }
                     else { 'Certificate {0} ({1}) {2} and {3}; valid until {4}.' -f $cn, $sp, $claim, $chainWords, $i.NotAfter })
                 if ($problems.Count -and $chainWords) { $msg += (' It {0}.' -f $chainWords) }
@@ -407,7 +435,13 @@ function Invoke-MspkiLocalEvidenceAnalysis {
                 $ids = @($id); $from = $id
                 foreach ($s in $steps) {
                     if ($s.Signature -eq 'Invalid') { break }
-                    $cid = Add-MspkiEntity -Type 'CACertificate' -Key $s.Thumbprint -Name $s.Subject -Properties @{ Subject = $s.Subject; NotAfter = $s.NotAfter }
+                    $cprops = @{ Subject = $s.Subject; NotAfter = $s.NotAfter }
+                    if ($chain.End -eq 'UntrustedRoot' -and -not $chain.SelfSigned) {
+                        if (& $hasTrustedTwin $s.Subject) { $cprops.Trust = 'Untrusted look-alike'; $cprops.TrustNote = 'Another CA certificate with this name chains to a trusted root on this computer; this one has another key and its chain ends at a root that is not trusted here. It is not the real CA.' }
+                        else { $cprops.Trust = 'Root not trusted here'; $cprops.TrustNote = 'Its chain ends at a root that is not in this computer''s trusted Root store.' }
+                        $cprops.Thumbprint = $s.Thumbprint
+                    }
+                    $cid = Add-MspkiEntity -Type 'CACertificate' -Key $s.Thumbprint -Name $s.Subject -Properties $cprops
                     Add-MspkiObservation -EntityId $cid -Kind 'Seen' -Source 'LocalStore' -Location $s.Store -Confidence 'Confirmed' -Detail ('valid until {0}' -f $s.NotAfter)
                     if ($s.Signature -eq 'Valid') { Add-MspkiRelation -From $from -Type 'issuedBy' -To $cid -Source 'LocalStore:SignatureVerified' -Confidence 'Confirmed' }
                     else { Add-MspkiRelation -From $from -Type 'issuedBy' -To $cid -Source 'LocalStore:SignatureUnchecked' -Confidence 'Inferred' }

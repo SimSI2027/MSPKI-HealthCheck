@@ -293,7 +293,7 @@ Describe 'Away from the office: the verdict follows the local chain (audit 4 H-1
                 $leaf = @($f | Where-Object { $_.Target -like ('*' + @($My)[0].Thumbprint + '*') })
                 $sum = @($f | Where-Object { $_.Target -eq 'This computer, without Active Directory' })
                 $lid = Get-MspkiEntityId -Type 'LocalCertificate' -Key @($My)[0].Thumbprint
-                [pscustomobject]@{ Leaf = $leaf; Summary = $sum; Relations = @(Get-MspkiRelation); LeafRelations = @(Get-MspkiRelation | Where-Object { $_.From -eq $lid -and $_.Type -eq 'issuedBy' }) }
+                [pscustomobject]@{ Leaf = $leaf; Summary = $sum; Relations = @(Get-MspkiRelation); LeafRelations = @(Get-MspkiRelation | Where-Object { $_.From -eq $lid -and $_.Type -eq 'issuedBy' }); All = $f; Graph = (Get-MspkiEntityGraphExport) }
             }
         }
     }
@@ -326,6 +326,55 @@ Describe 'Away from the office: the verdict follows the local chain (audit 4 H-1
         $r.Summary[0].Message | Should -Match ('\({0} need attention\)' -f $Attention)
         @($r.LeafRelations).Count | Should -Be $Links
         if ($Status -eq 'Fail') { $f.Severity | Should -Be 'High' }
+    }
+
+    It 'V-1: <Case> says every signature was verified, never that a signature could not be checked' -TestCases @(
+        @{ Case = 'ExpiredIssuer' }
+        @{ Case = 'NotYetValid' }
+    ) {
+        $r = & $script:runOff @($script:cases[$Case]) @($script:cRoot) @($script:cCa, $script:cOld)
+        $f = $r.Leaf[0]
+        $f.Message | Should -Not -Match 'could not be checked' -Because 'every signature in this chain was checked and verified'
+        $f.Message | Should -Match 'every signature verified'
+        $f.Confidence | Should -Be 'Inferred' -Because 'the chain is in date only in part, so it is not verified overall'
+    }
+
+    It 'V-2: a look-alike CA and its untrusted root are told apart from the real ones in the finding, on the map and in the details' {
+        # The real chain (Example Root CA -> Example Issuing CA, root trusted) and a look-alike pair with the same names and other keys.
+        $kLr = [System.Security.Cryptography.RSA]::Create(2048); $kLc = [System.Security.Cryptography.RSA]::Create(2048)
+        $rn = $script:cRoot.Subject; $cn = $script:cCa.Subject
+        $lRoot = New-LocalTestCert -Subject $rn -Key $kLr -IsCA $true -FromDays -100 -ToDays 3000
+        $lCa = New-LocalTestCert -Subject $cn -Key $kLc -IssuerName $rn -SigningKey $kLr -AuthorityKey $kLr -IsCA $true -FromDays -90 -ToDays 2000
+        $real = New-LocalTestCert -Subject 'CN=real.corp.example.test' -IssuerName $cn -SigningKey $script:kCa -AuthorityKey $script:kCa -Extensions @($script:tpl) -FromDays -10 -ToDays 300
+        $fake = New-LocalTestCert -Subject 'CN=lookalike.corp.example.test' -IssuerName $cn -SigningKey $kLc -AuthorityKey $kLc -Extensions @($script:tpl) -FromDays -10 -ToDays 300
+        $r = & $script:runOff @($fake, $real) @($script:cRoot) @($script:cCa, $lCa, $lRoot)
+        $f = $r.Leaf[0]
+        $f.StatusCode | Should -Be 'CHAIN_UNTRUSTED_ROOT'
+        $f.Message | Should -Match 'untrusted look-alike' -Because 'the finding names the look-alike, not just the shared CA name'
+        $f.Message | Should -Match ([regex]::Escape($lCa.Thumbprint.Substring(0, 8)))
+        # The graph: the look-alike CA and root are marked; the real CA and root are not.
+        $graph = $r.Graph | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+
+        $look = @($graph.Entities | Where-Object { $_.Type -eq 'CACertificate' -and $_.Properties.Trust -eq 'Untrusted look-alike' })
+        $look.Count | Should -Be 2 -Because 'the look-alike issuing CA and the look-alike root both have a trusted twin with the same name'
+        @($graph.Entities | Where-Object { $_.Type -eq 'CACertificate' -and -not $_.Properties.Trust }).Count | Should -Be 2 -Because 'the real CA and root stay unmarked'
+        # The window: separate map nodes with a distinct second line and tooltip text, and an amber label in the details.
+        foreach ($g in 'GuiModel.ps1', 'GuiView.ps1', 'GuiEntity.ps1', 'GuiMission.ps1', 'GuiState.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $g)) }
+        $fs = @($r.All | ConvertTo-Json -Depth 8 | ConvertFrom-Json)
+        $ix = New-MspkiGuiGraphIndex -Graph $graph -Findings $fs
+        $st = @{}; foreach ($x in $fs) { $st[[string]$x.Id] = [string]$x.Status }
+        $m = Get-MspkiGuiMapModel -Index $ix -FindingStatus $st
+        $caNodes = @($m.Nodes | Where-Object { $_.Kind -eq 'CA' })
+        $caNodes.Count | Should -Be 4 -Because 'a look-alike never shares the real CA''s node'
+        $lookNodes = @($caNodes | Where-Object { $_.Sub -eq 'Untrusted look-alike' })
+        $lookNodes.Count | Should -Be 2
+        foreach ($n in $lookNodes) { $n.Tone | Should -BeIn @('Warn', 'Bad'); $n.Explain | Should -Match 'not the real CA' }
+        @($caNodes | Where-Object { $_.Sub -ne 'Untrusted look-alike' } | Where-Object { $_.Tone -eq 'Warn' }).Count | Should -Be 0
+        $p = Get-MspkiGuiEntityPane -Index $ix -Id ([string]$look[0].Id)
+        $p.HasTrust | Should -BeTrue
+        $p.TrustBadge | Should -Be 'Untrusted look-alike'
+        $p.CopyText | Should -Match 'Untrusted look-alike'
+        (Get-MspkiGuiEntityPane -Index $ix -Id ([string](@($graph.Entities | Where-Object { $_.Type -eq 'CACertificate' -and -not $_.Properties.Trust })[0].Id))).HasTrust | Should -BeFalse
     }
 
     It 'never creates an issuedBy link from a signature that failed, and only Valid signatures give Confirmed links' {

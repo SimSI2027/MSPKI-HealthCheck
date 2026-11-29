@@ -152,7 +152,7 @@ files to send back (they contain real names and must never be committed or poste
 
 ## Status
 
-The tool has been run against real AD CS many times and passed its fourth audit ([docs/AUDIT-4.md](docs/AUDIT-4.md)); it is going into a
+The tool has been run against real AD CS many times and passed its fourth audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)); the last condition, the owner's keyboard-focus session, is still open. It is going into a
 round of human testing. The plan of record is [docs/ROADMAP.md](docs/ROADMAP.md);
 history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
