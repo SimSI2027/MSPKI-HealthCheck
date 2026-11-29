@@ -4,6 +4,24 @@ Statuses: **DONE**, **BLOCKER**, **DISCOVERY** (top priority), **GUI**, **HOUSEK
 Product rule that never changes: a normal user on a clean machine with Windows PowerShell 5.1 only. Research tools (packet
 capture, RSAT, PSPKI, Sysinternals) are for understanding on the lab machine; the product never depends on them (D5).
 
+## AUDIT-5 work package (2026-11-29): fixes from `docs/AUDIT-5.md`, each in its own session (no self-grading)
+
+Audit 5 found no Blocker, 3 High, 12 Medium, 16 Low, and the window fails the fixed rubric (A1, A3, A5, A9, A10, B5, C4 below 8).
+Status of every package: **TODO**. Each fix needs a test that fails on the old behaviour; the auditor of a fix is never its author.
+
+| WP | Scope | Findings | Fix type | Done when |
+|---|---|---|---|---|
+| A5-WP1 | One truth for CRL publication: an engine finding when a CRL's next-publish time has passed and no newer CRL was seen; Timeline, CA card, score, report and summary read it | A5-02 | design, then mechanical | The lab's overdue delta CRL is a Warning in `results.json`; the four outputs agree; a test per output |
+| A5-WP2 | Every surface agrees with the finding: method outcome class, CA card state, counts from the coverage model, History scores, report.html coverage | A5-04, A5-05, A5-06, A5-07, A5-08, A5-30 | mechanical (A5-30: design) | A consistency test over the lab-shaped fixture checks each surface against `Coverage` and the findings |
+| A5-WP3 | Wording and evidence honesty: "Observed" only when a signal separates causes; NTAuth and OCSP sentences; ESC list complete; severity on every Fail; one CRL number notation; no duplicate CRL rows; no internal words on screen | A5-09, A5-12, A5-16, A5-17, A5-18, A5-19, A5-20, A5-26 | design (A5-09), mechanical | Tests on the knowledge data and on the messages; the lab accuracy table has no unsupported statement left |
+| A5-WP4 | Window quality for the rubric: no cut key text at 1920 x 1080 or minimum size, short headline, results opened off the UI thread, map links and columns, accessible names, keyboard gaps | A5-03, A5-13, A5-14, A5-21, A5-22, A5-31 | GUI | A fresh **independent** rubric round on lab and demo frames: every category 8 or more |
+| A5-WP5 | Decisions for the owner: issuing CA addresses from local certificates; NDES candidates through group members; redirect to another port | A5-10, A5-24, A5-25 | design | Each decision recorded in REQUIREMENTS; code and a test follow it |
+| A5-WP6 | Tests and CI: the suite in CI, a live-path Explain test, absolute freeze budget, one test through real key events | A5-15, A5-23, A5-28 | mechanical | CI runs the suite on push; the new tests fail on the current code where it is wrong |
+| A5-WP7 | Public face: re-render the demo media, `.gitignore` patterns, README and PROGRESS corrections, then a new pre-release | A5-01, A5-11, A5-27, A5-29 | mechanical | A new pre-release built from the fixed commit, notes list its known issues, SHA-256 checked; the old one marked superseded |
+
+Order: WP1 and WP2 first (they decide what testers are told), WP3, WP4, then WP6, WP5 after the owner's decisions, WP7 last.
+Also still owed: a live run and an administrator run by a standard-user session (audit 5 could not make them), F-44 by a human.
+
 ## Test round 1 (2026-11-29): release conditions met
 
 - Audit 4 passed with conditions; all four are met (`docs/AUDIT-4-VERIFY.md`): H-1, M-4, M-3 fixed and verified; the owner's keyboard-focus

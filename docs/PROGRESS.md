@@ -3,6 +3,19 @@
 Newest entry first. Keep each entry to 3–6 lines: phase, what was done, what is next, open issues.
 Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 
+## 2026-11-29: audit 5, status check and full independent audit (docs/AUDIT-5.md; review only, no product code or test changed)
+- Status: batch 1 and batch 2 are in the code; 6 of 18 items only partly (Explain after a live run, raw codes, coverage in report.html,
+  band honesty in History, headline consistency, "Observed"). Re-tests 3a/3b ran (round 0B). v0.1.0-test1 is published and its SHA-256
+  matches, but it predates both batches. Full suite, one run: 2062 passed, 0 failed, 0 skipped, 565 s, peak 1.07 GB.
+- Result: no Blocker; 3 High (stale release A5-01; overdue CRL publication shown only on the Timeline A5-02; rubric FAIL A5-03), 12
+  Medium, 16 Low. Safety, credentials, bounded discovery and privacy hold (0 names in history; workflow pins match their tags).
+- Lab accuracy on the newest standard-user run of this commit: 8 of 10 known issues fully detected, 2 partly, 0 false positives, no
+  Inferred shown as Confirmed; 10 statements the evidence does not support. Rubric: A3 and A10 at 6; A1, A5, A9, B5, C4 at 7.
+- Limit: the session ran as the domain Administrator, so no fresh live run and no administrator run were made (ruled out by the session
+  rules); B4 to B6 rest on the round 0B run of the same product code. Decision recorded in AUDIT-5 "How this audit was done".
+- Next: the AUDIT-5 work packages in ROADMAP (WP1 and WP2 first), each fix in its own session; then a new pre-release. Note: this file
+  says "newest entry first" but later entries were appended at the end (A5-29); this entry is at the top as asked.
+
 ## Fact-finding session (RPC blocker, lab map, admin vs standard) - done, no features (746 tests)
 - Setup: elevated terminal confirmed; Pester 5.7.1 installed for the current user; CLAUDE.md got the "lab dev machine" rule; `docs/ROADMAP.md`, `docs/RESEARCH.md` written; real names only in `C:\ClaudeCode\private\LAB-FACTS.md` (outside the repo).
 - RPC 0x800706BA: not reproducible as admin (CA hosts were rebuilt after the last failing run); `pktmon` capture shows 135 + dynamic ports answering; CR_PROP ids verified live (23/24). Open: the same run as the standard-user account (steps in RESEARCH.md).
