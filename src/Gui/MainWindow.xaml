@@ -930,7 +930,7 @@
         <ProgressBar x:Name="Progress" Opacity="0" DockPanel.Dock="Top" Minimum="0" Maximum="100" Value="0" Visibility="Hidden" AutomationProperties.Name="Run progress"/>
 
         <!-- ===== Pages ===== -->
-        <TabControl x:Name="Tabs">
+        <TabControl x:Name="Tabs" SelectedIndex="0">
           <!-- Overview -->
           <TabItem x:Name="TabSummary" Header="Overview">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">

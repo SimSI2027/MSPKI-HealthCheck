@@ -962,7 +962,8 @@
         <ControlTemplate TargetType="TabControl">
           <Grid>
             <TabPanel IsItemsHost="True" Visibility="Collapsed"/>
-            <ContentPresenter ContentSource="SelectedContent"/>
+            <!-- A-1: the name PART_SelectedContentHost lets the TabItem automation peer expose the page content to UI Automation. -->
+            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
           </Grid>
         </ControlTemplate>
       </Setter.Value>

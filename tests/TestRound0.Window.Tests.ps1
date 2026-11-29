@@ -1,0 +1,104 @@
+# Test round 0 fixes, the real window (off-screen, STA runspace): A-1 (page content reachable by UI Automation) and B-2 (opens on the
+# Overview with content). Fixture: tests\fixtures\demo-results-v2.json (example.test only).
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    $script:GuiFolder = Join-Path $script:RepoRoot 'src\Gui'
+
+    function Invoke-InStaRunspace {
+        param([string]$Script, [object[]]$Arguments = @())
+        $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+        $rs.ApartmentState = [System.Threading.ApartmentState]::STA
+        $rs.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+        $rs.Open()
+        $ps = [System.Management.Automation.PowerShell]::Create()
+        $ps.Runspace = $rs
+        [void]$ps.AddScript($Script)
+        foreach ($a in $Arguments) { [void]$ps.AddArgument($a) }
+        try {
+            $out = @($ps.Invoke())
+            if ($ps.Streams.Error.Count -gt 0) { throw ($ps.Streams.Error | ForEach-Object { $_.ToString() }) -join '; ' }
+            return $out
+        }
+        finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
+    }
+
+    $script:Win = Invoke-InStaRunspace -Arguments @($script:GuiFolder, $script:ModulePath, (Join-Path $script:FixturePath 'demo-results-v2.json'), $TestDrive) -Script {
+        param($folder, $module, $results, $outRoot)
+        Import-Module $module -Force
+        . (Join-Path $folder 'GuiModel.ps1'); . (Join-Path $folder 'GuiView.ps1'); . (Join-Path $folder 'GuiEntity.ps1'); . (Join-Path $folder 'GuiApp.ps1'); . (Join-Path $folder 'GuiSnapshot.ps1')
+        Import-MspkiGuiAssembly
+        $r = [ordered]@{}
+        $names = {
+            param($peer, [int]$depth)
+            $acc = New-Object System.Collections.Generic.List[string]
+            $queue = New-Object System.Collections.Generic.Queue[object]
+            $queue.Enqueue(@($peer, 0))
+            while ($queue.Count -gt 0) {
+                $item = $queue.Dequeue(); $p = $item[0]; $d = $item[1]
+                $n = $p.GetName(); if ($n) { $acc.Add($n) }
+                if ($d -ge $depth) { continue }
+                $p.ResetChildrenCache(); $kids = $p.GetChildren()
+                if ($null -ne $kids) { foreach ($k in $kids) { $queue.Enqueue(@($k, ($d + 1))) } }
+            }
+            $acc.ToArray()
+        }
+
+        # B-2: a fresh window with no results file.
+        $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot
+        $ui = $script:MspkiGui.Ui
+        $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = 1360; $win.Height = 860; $win.Show()
+        Wait-MspkiGuiIdle -Rounds 4
+        $r.StartTab = $ui.Tabs.SelectedIndex
+        $r.StartNav = $ui.NavList.SelectedIndex
+        $r.WelcomeShown = $ui.PanelWelcome.IsVisible
+        $r.WelcomeRunShown = $ui.BtnWelcomeRun.IsVisible
+        $tabsPeer = [System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($ui.Tabs)
+        $r.StartUiaNames = @(& $names $tabsPeer 14)
+        $win.Close(); Wait-MspkiGuiIdle -Rounds 2
+
+        # A-1: with results, every page's controls are found by name through UI Automation.
+        $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot -OpenResults $results
+        $ui = $script:MspkiGui.Ui
+        $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = 1360; $win.Height = 860; $win.Show()
+        Wait-MspkiGuiIdle -Rounds 4
+        $pages = [ordered]@{}
+        for ($i = 0; $i -lt $ui.Tabs.Items.Count; $i++) {
+            $ui.Tabs.SelectedIndex = $i; Wait-MspkiGuiIdle -Rounds 3
+            $peer = [System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($ui.Tabs)
+            $pages[[string]$ui.Tabs.Items[$i].Name] = @(& $names $peer 16)
+        }
+        $r.Pages = $pages
+        $win.Close(); Wait-MspkiGuiIdle -Rounds 2
+        [pscustomobject]$r
+    }
+}
+
+Describe 'B-2: the window opens on the Overview with content' {
+    It 'selects the Overview page and the navigation item' {
+        $script:Win.StartTab | Should -Be 0
+        $script:Win.StartNav | Should -Be 0
+    }
+    It 'shows the welcome card with its Run button' {
+        $script:Win.WelcomeShown | Should -BeTrue
+        $script:Win.WelcomeRunShown | Should -BeTrue
+    }
+}
+
+Describe 'A-1: page content is exposed to UI Automation' {
+    It 'exposes the welcome buttons by name before any run' {
+        $script:Win.StartUiaNames | Should -Contain 'Run health check'
+        $script:Win.StartUiaNames | Should -Contain 'Open an earlier results.json'
+    }
+    It 'exposes named controls inside every page' {
+        foreach ($k in $script:Win.Pages.Keys) {
+            $n = @($script:Win.Pages[$k])
+            # The page itself plus at least a few named controls inside it.
+            $n.Count | Should -BeGreaterThan 3 -Because "page $k must expose its content"
+        }
+    }
+    It 'exposes known controls of the Overview and the Findings page' {
+        ($script:Win.Pages['TabSummary'] -join '|') | Should -Match 'How is this scored'
+        ($script:Win.Pages['TabFindings'] -join '|') | Should -Match 'Search'
+    }
+}

@@ -131,3 +131,13 @@ Not product defects: the high-contrast shortcut could not be driven by synthetic
 F-44 high contrast (step 11.2); step 14 on a laptop away from the office; step 15 as an administrator; the mouse-only parts (wheel zoom
 and drag on the map, hover in Explain mode, column sort, status chips and lists, Tree view, related-object path and Back); Alt+Left in
 the Timeline details; whether the focus outline is visible at every Tab stop inside pages (A-1 hides it from automation).
+
+## Fix log (batch 1, 2026-11-29)
+
+Each fix has a test that fails on the old behaviour (checked by running it against the old `src`) and passes now. "Harness" means the
+fix was confirmed in the real window from outside the process with `tools\dev\tester\` on the lab, as a standard user.
+
+| Id | Status | Commit | Test | Confirmed in the real window |
+|---|---|---|---|---|
+| A-1 | Fixed: the TabControl template names its `ContentPresenter` `PART_SelectedContentHost` | (A-1/B-2 commit) | `tests/TestRound0.Window.Tests.ps1` (UI Automation peers expose named controls on every page) | Harness `Probe-MspkiTesterWindow -AllPages`: every page's controls found by name (Overview "How is this scored?", "Search findings", "Search the map", "Search objects", "Search terms and concepts", ...) |
+| B-2 | Fixed: the TabControl starts with `SelectedIndex="0"`, so the two-way bound navigation starts on the Overview | (A-1/B-2 commit) | `tests/TestRound0.Window.Tests.ps1` (Overview selected, welcome card and Run button visible at start) | Harness step 0: PASS (Overview selected, welcome card with both buttons); screenshot checked |
