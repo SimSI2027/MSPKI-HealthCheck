@@ -754,3 +754,15 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Medium: M-1 link preview lacks "simulated"; M-2 developer snapshots show the real session domain/user; M-3 executive summary of an
   opened run starts "00 UTC:" (F-01 regression); M-4 TESTING/README describe the old window; M-5 no tests for no-download and forged chains.
 - Next: fix H-1, M-3, M-4 (TESTING), owner's F-43 keyboard session; then the test round. M-1, M-2 before the next media build.
+
+## Audit 4 fix pass (2026-11-29): every finding fixed or prepared for the owner; Fix log in docs/AUDIT-4.md
+- H-1/M-5 (a8a67d5): away from the office the verdict follows the signature-checked local chain (forged/wrong issuer Fail, untrusted
+  root, expired issuer, not yet valid, loop, missing issuer Warning; Confirmed only when verified to a trusted root); no link from a failed
+  signature; topic LOCAL_CERT_CHAIN; hygiene bans the chain engine and download APIs; a loopback test proves no request. M-3 (476a177)
+  headline prefix; M-4 (431be63) TESTING.md and README rewritten for the current window, with a docs test; M-2 (6887482) snapshot mode
+  shows the demo identity and masks the profile path, frames.csv counts session names; M-1 (96aea03) previews say "simulated", new image.
+- Lows (59aa334, 7d6fd1c, d6b5131): odd event records kept or counted, unnamed expiry warning, unknown Lifecycle action, HKCU CEP leads
+  Unverified, refused AD read keeps its reason (Inventory.AdReadIssue); relative perf budgets with the Perf tag (AST-enforced); planted-
+  media self-test; DATA-MODEL/How page; Dependabot. F-43 (57edac0): the owner's 15-minute keyboard-focus checklist in TESTING.md.
+- Lab (standard user, counts only): exit 6, 84 findings, 0 INTERNAL_ERROR, as in audit 4. Pages runs green; live preview tags checked.
+- Owner: repository settings (protect main, select actions with SHA pins, Dependabot alerts), the F-43 session, F-44. Next: verification.
