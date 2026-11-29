@@ -857,3 +857,5 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Open: persona ranks 1, 3, 4 (B-5 "Healthy" on partial coverage, "Enrollment security 100" with CAs unread, constructed CEP/CES shown as
   published addresses), "Observed" on the NTAuth cause (P4), per-action verdict and owner (G2/M3), the six "not sure" labels (G4); the
   harness's Down-key scrolling on PKI services no longer moves the page (use the now-visible UI Automation names instead). Next: batch 2.
+- Full suite in one process before the last commit: 2011 run, 2010 passed, 0 failed, 1 skipped (the private-list history scan). The first
+  full run found two refinements (AD delta-CRL placeholder; HTTPS 403 on Web Enrollment), fixed with tests. Name grep clean. Next: batch 2.
