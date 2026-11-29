@@ -31,7 +31,7 @@ BeforeAll {
         [void]$ps.AddScript({
             param($listener, $cert, $protocols, $mode)
             while ($true) {
-                $client = $listener.AcceptTcpClient()
+                try { $client = $listener.AcceptTcpClient() } catch { break }   # the listener was stopped: end (memory check 2026-11-29)
                 try {
                     if ($mode -eq 'tls') {
                         $ssl = New-Object System.Net.Security.SslStream($client.GetStream(), $false)
@@ -45,7 +45,7 @@ BeforeAll {
         $h = $ps.BeginInvoke()
         [pscustomobject]@{ Listener = $listener; PowerShell = $ps; Handle = $h; Port = $listener.LocalEndpoint.Port }
     }
-    $script:stopTls = { param($S) try { $S.Listener.Stop() } catch { }; try { [void]$S.PowerShell.BeginStop($null, $null) } catch { } }
+    $script:stopTls = { param($S) try { $S.Listener.Stop() } catch { }; Stop-TestBackgroundPowerShell -PowerShell $S.PowerShell -Handle $S.Handle }
 }
 
 AfterAll {

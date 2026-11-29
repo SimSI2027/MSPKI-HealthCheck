@@ -787,3 +787,28 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - No LICENSE file in the repository, so none in the zip (owner decision). Waiting on: the owner's F-43/F-44 results, then the release.
 - Full suite at `224c66a`: stopped by Claude Code for low memory (the one runner grew to 11.6 GB, 0.8 GB free; ended by hand, nothing
   left running). Not yet rerun. The affected areas passed: GUI/docs batch 654/655 (1 skipped), Docs/Palette/Hygiene 471/472, Release 9/9.
+
+## Memory check (2026-11-29)
+- The window itself does not grow: real window off-screen, a stand-in engine replaying the demo world (no network). Managed MB after a full
+  GC: start 72; runs 1-5: 113, 116, 118, 119, 120 (15 runs: 125, the last runs +0.2-0.5 each, what History keeps per run folder);
+  5 opened results 119-122; 20 page switches with the palette 126-127; private bytes 214 at start, 235-290 throughout; the run runspaces
+  are disposed (count constant). Same before and after the fix (the leak was not in a running window).
+- The leak: two process-wide registrations were never removed, `AppDomain.CurrentDomain.UnhandledException` (crash guard) and
+  `DependencyPropertyDescriptor.AddValueChanged` (map pane watch). Each kept a CLOSED window alive with its session and results. One
+  window per process in normal use, so users never saw it; every window test leaked it: before 32.7 MB kept over three windows
+  (about 11 MB each with results), GuiKeyboard.Tests repeated in one process +22 MB and +4 threads per repeat; 11.6 GB over a full suite.
+- Fix: both removed when the window closes (`Unregister-MspkiGuiCrashGuard`, `RemoveValueChanged`), its timers stopped; window tests close
+  their windows and shut their STA dispatcher down (`Close-TestStaRunspace` in TestHelpers). After: 2.8 MB over three windows, +2-3 MB per
+  repeat (Pester's own result tree), threads constant. `tests/GuiMemory.Tests.ps1` (tag Memory) fails on the old code (32.7 MB; no unregister).
+- Full suite in six batches (separate processes, each with the key-store baseline and leftover check): 385/385, 492/492, 104/104, 110/110,
+  563/564 (1 skipped), 338/338; total 1993 run, 1992 passed, 0 failed, 1 skipped (the private-list history scan, which runs only
+  when MSPKI_PRIVATE_NAMES_FILE is set; run on its own below); peaks 1.6 GB (garbage before a collection: 154 MB managed after GC), 0.4, 0.7, 0.5, 0.8, 0.4 GB.
+- The 11.7 GB itself (found with a single-process run under a 3 GB watchdog, detailed log): a TEST bug, not the window. The loopback test
+  servers (`Start-TestHttpServer`, the TLS listener of Audit.Probes.Tests) called `AcceptTcpClient()` outside their try: once the listener
+  was stopped every call threw at once, PowerShell went on, and the loop spun for the rest of the process, adding an error record per turn
+  (about 25 MB/s, growing with time, not with tests). Each batch ended its process before it mattered. Fix: the loop ends when Accept
+  throws; the stop helpers wait and dispose the background PowerShell; each test file starts with one full collection (certificates and
+  keys free native memory only by finalizers). Self-test in TestQuality.Tests (fails on the old helper: the loop never ends).
+- Full suite in ONE process again: 1974 run, 1973 passed, 0 failed, 1 skipped, 430 s, peak private 1.0 GB (before: 11.7 GB and stopped).
+  The skipped test (private-list history scan) run on its own with the private list: passed, no name in the history. The six batches
+  stay a fallback (pattern in this file).

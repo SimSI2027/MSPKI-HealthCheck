@@ -205,7 +205,7 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
                 if ($ps.Streams.Error.Count -gt 0) { throw ($ps.Streams.Error | ForEach-Object { $_.ToString() }) -join '; ' }
                 return $out
             }
-            finally { $ps.Dispose(); $rs.Dispose() }
+            finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
         }
         $outRoot = Join-Path $TestDrive 'hout'
         $pair = & $script:MakePair $outRoot

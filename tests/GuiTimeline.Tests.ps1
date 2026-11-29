@@ -304,7 +304,7 @@ Describe 'The Timeline page in the real window (scenario expired-crl, keyboard, 
                 if ($ps.Streams.Error.Count -gt 0) { throw ($ps.Streams.Error | ForEach-Object { $_.ToString() }) -join '; ' }
                 return $out
             }
-            finally { $ps.Dispose(); $rs.Dispose() }
+            finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
         }
         $outRoot = Join-Path $TestDrive 'out'
         New-Item -ItemType Directory -Path $outRoot -Force | Out-Null

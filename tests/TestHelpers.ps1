@@ -2,6 +2,11 @@
 # CertificateRequest class (.NET Framework 4.7.2+). They use example.test names only and are never
 # written to a certificate store.
 
+# Memory (2026-11-29): the tests make thousands of certificates and RSA/ECDsa keys whose native memory is freed only by finalizers. The
+# managed heap stays small, so the garbage collector seldom runs and a full suite in one process grew to 11.7 GB of native memory. Every
+# test file loads this file first, so one full collection here frees what the previous file left.
+[GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
+
 $script:RepoRoot = Split-Path -Parent $PSScriptRoot
 $script:ModulePath = Join-Path $script:RepoRoot 'src\MspkiHealthCheck.psd1'
 $script:FixturePath = Join-Path $PSScriptRoot 'fixtures'
@@ -264,7 +269,9 @@ function Start-TestHttpServer {
     [void]$ps.AddScript({
         param($listener, $routes, $log)
         while ($true) {
-            $client = $listener.AcceptTcpClient()
+            # Memory (2026-11-29): once the listener is stopped every Accept throws at once; without this break the loop spun for the rest
+            # of the test process, adding an error record per turn (about 25 MB/s): 11.7 GB over a full suite in one process.
+            try { $client = $listener.AcceptTcpClient() } catch { break }
             try {
                 $stream = $client.GetStream()
                 $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII, $false, 4096, $true)
@@ -297,7 +304,16 @@ function Start-TestHttpServer {
 function Stop-TestHttpServer {
     param($Server)
     try { $Server.Listener.Stop() } catch { }
-    try { [void]$Server.PowerShell.BeginStop($null, $null) } catch { }
+    Stop-TestBackgroundPowerShell -PowerShell $Server.PowerShell -Handle $Server.Handle
+}
+
+function Stop-TestBackgroundPowerShell {
+    # Ends a background PowerShell (a loopback server's loop) for good: waits up to two seconds for it to finish after its listener was
+    # stopped, stops it otherwise, and disposes it, so nothing of it outlives the test.
+    param($PowerShell, $Handle)
+    if ($null -eq $PowerShell) { return }
+    try { if ($null -eq $Handle -or -not $Handle.AsyncWaitHandle.WaitOne(2000)) { $PowerShell.Stop() } } catch { $null = $_ }
+    try { $PowerShell.Dispose() } catch { $null = $_ }
 }
 
 function New-TestSecurityDescriptor {
@@ -399,4 +415,28 @@ function Measure-TestMedian {
     param([Parameter(Mandatory = $true)][scriptblock]$Script)
     $v = @(foreach ($i in 1..3) { [double](& $Script) })
     return (@($v | Sort-Object)[1])
+}
+
+function Close-TestStaRunspace {
+    # Window tests: closes every WPF window the STA runspace opened and shuts its dispatcher down, on the runspace's own thread, before
+    # the runspace is disposed. Without it each window test left its window, timers, workers and loaded results alive in the test
+    # process (memory check 2026-11-29: about 24 MB and 4 threads kept per window test file; 11.6 GB over a full suite in one process).
+    param([Parameter(Mandatory = $true)]$PowerShell)
+    try {
+        $PowerShell.Commands.Clear()
+        $PowerShell.Streams.ClearStreams()
+        [void]$PowerShell.AddScript({
+                $closed = 0
+                try {
+                    foreach ($s in @([System.Windows.PresentationSource]::CurrentSources)) {
+                        try { if ($s.RootVisual -is [System.Windows.Window] -and $s.CheckAccess()) { $s.RootVisual.Close(); $closed++ } } catch { $null = $_ }
+                    }
+                }
+                catch { $null = $_ }
+                try { [System.Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() } catch { $null = $_ }
+                $closed
+            }.ToString())
+        return @($PowerShell.Invoke())[0]
+    }
+    catch { return $null }
 }

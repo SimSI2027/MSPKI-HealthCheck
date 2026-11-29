@@ -180,10 +180,27 @@ function Register-MspkiGuiCrashGuard {
         $e.Handled = [bool](Invoke-MspkiGuiUnhandledError -Exception $e.Exception -Source 'Dispatcher')
     })
     # Only a log entry is possible here: the runtime ends the process after this event for an error on a non-UI thread.
-    [System.AppDomain]::CurrentDomain.add_UnhandledException({
+    # Memory check (2026-11-29): the AppDomain event is process-wide, so the handler (and through it the window's whole session and
+    # results) stays alive until it is removed: Unregister-MspkiGuiCrashGuard does that when the window closes.
+    $h = [System.UnhandledExceptionEventHandler]{
         param($sender, $e)
         [void](Invoke-MspkiGuiUnhandledError -Exception ([System.Exception]$e.ExceptionObject) -Source 'AppDomain' -Fatal:([bool]$e.IsTerminating))
-    })
+    }
+    [System.AppDomain]::CurrentDomain.add_UnhandledException($h)
+    $script:MspkiGuiDomainGuard = $h
+}
+
+function Unregister-MspkiGuiCrashGuard {
+    <#
+    .SYNOPSIS
+    Removes the process-wide handler of Register-MspkiGuiCrashGuard (called when the window closes).
+    #>
+    [CmdletBinding()]
+    param()
+    if ($null -ne $script:MspkiGuiDomainGuard) {
+        try { [System.AppDomain]::CurrentDomain.remove_UnhandledException($script:MspkiGuiDomainGuard) } catch { $null = $_ }
+        $script:MspkiGuiDomainGuard = $null
+    }
 }
 
 function Get-MspkiGuiBrush {
@@ -2162,6 +2179,11 @@ function Initialize-MspkiGuiApplication {
         if ($null -ne $s.ThemeTimer) { $s.ThemeTimer.Stop() }
         Stop-MspkiGuiMapWorker
         if ($null -ne $s.Timer) { $s.Timer.Stop() }
+        foreach ($t in @($s.PaletteTimer, $s.MapTimer, $s.MapSearchTimer)) { if ($null -ne $t) { try { $t.Stop() } catch { $null = $_ } } }
+        # Memory check (2026-11-29): AddValueChanged is held by a static WPF table; without this the closed window, its handlers and the
+        # results it showed stay in memory for the life of the process (each window test kept about 22 MB).
+        Unregister-MspkiGuiCrashGuard
+        try { [System.ComponentModel.DependencyPropertyDescriptor]::FromProperty([System.Windows.Controls.ContentControl]::ContentProperty, [System.Windows.Controls.ContentControl]).RemoveValueChanged($s.Ui.MapHost, $script:MspkiGuiMapPaneWatch) } catch { $null = $_ }
     })
 
     if ($OpenResults) { Open-MspkiGuiResultsFile -Path $OpenResults }

@@ -116,7 +116,7 @@ Describe 'GX9 in the real window: Explain mode, Learn page, tour' {
                 if ($ps.Streams.Error.Count -gt 0) { throw ($ps.Streams.Error | ForEach-Object { $_.ToString() }) -join '; ' }
                 return $out
             }
-            finally { $ps.Dispose(); $rs.Dispose() }
+            finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
         }
         $outRoot = Join-Path $TestDrive 'lout'
         [void](New-Item -ItemType Directory -Path $outRoot -Force)

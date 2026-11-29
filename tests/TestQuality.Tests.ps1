@@ -138,3 +138,15 @@ It 'e' { $script:R.Switch | Should -BeLessThan 150 }
         (Get-TestPerfBudget 50) | Should -Be (50 * $s)
     }
 }
+
+Describe 'Test helpers leave nothing running (memory check 2026-11-29)' -Tag 'Memory' {
+    It 'a loopback test server''s loop ends by itself once its listener stops, with no error storm' {
+        $s = Start-TestHttpServer -Routes @{}
+        $s.Listener.Stop()
+        $ended = $s.Handle.AsyncWaitHandle.WaitOne(3000)
+        $errors = $s.PowerShell.Streams.Error.Count
+        Stop-TestHttpServer -Server $s
+        $ended | Should -BeTrue -Because 'before the fix the loop spun forever, adding an error record per turn (11.7 GB in one process)'
+        $errors | Should -BeLessThan 3
+    }
+}
