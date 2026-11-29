@@ -152,7 +152,7 @@ files to send back (they contain real names and must never be committed or poste
 
 ## Status
 
-The tool has been run against real AD CS many times and passed its fourth audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)); the last condition, the owner's keyboard-focus session, is still open. It is going into a
+The tool has been run against real AD CS many times and passed its fourth audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)). The conditions are now met: the last one, the owner's keyboard-focus session, was done on 2026-11-29; the real high-contrast check was accepted in writing for the test round. It is going into a
 round of human testing. The plan of record is [docs/ROADMAP.md](docs/ROADMAP.md);
 history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
@@ -161,3 +161,7 @@ history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in [docs/REQUIREME
 Tests use Pester 5 or later on the development machine only: `Invoke-Pester .\tests`.
 
 Author: ED
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 ED. The release zip includes the same file.

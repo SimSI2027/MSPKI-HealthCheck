@@ -149,3 +149,26 @@ Describe 'Test round 1 plan and the tester feedback issue template' {
         }
     }
 }
+
+Describe 'The owner''s session and the release conditions are recorded as confirmed (2026-11-29)' {
+    It 'REVIEW-FINAL records F-43 done with its date and keeps F-44 pending (accepted for the round), never done' {
+        $rf = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\REVIEW-FINAL.md'))
+        $rf | Should -Match '\| F-43 \| \*\*Done \(2026-11-29\)\*\*'
+        $rf | Should -Match '\| F-44 \| \*\*Pending \(accepted for test round 1\)\*\*'
+        $rf | Should -Not -Match '\| F-44 \| \*\*Done'
+        $rf | Should -Match 'Light \| 1 to 15 \| All OK \| 2026-11-29'
+        $rf | Should -Match 'Dark \| 1, 6, 12 \| All OK \| 2026-11-29'
+    }
+    It 'README says audit 4 passed with conditions and that they are met, and names the MIT licence' {
+        $script:readme | Should -Match 'with conditions'
+        $script:readme | Should -Match 'conditions are now met'
+        $script:readme | Should -Match 'MIT'
+        Get-Content -Raw (Join-Path $script:RepoRoot 'LICENSE') | Should -Match '(?s)^MIT License.*Copyright \(c\) 2026 ED'
+    }
+    It 'TESTING marks the owner''s check done with its date; the round plan keeps F-44 as a task and an exit criterion' {
+        $script:testing | Should -Match '\*\*Done on 2026-11-29\*\*'
+        $round = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\TEST-ROUND-1.md'))
+        $round | Should -Match 'high-contrast check \(F-44\)'
+        $round | Should -Match 'has not been done yet'
+    }
+}

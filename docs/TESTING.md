@@ -219,6 +219,8 @@ say "permission denied": that is expected and is not a fault.
 
 ## For the project owner: the keyboard-focus check (REVIEW-FINAL F-43, about 15 minutes)
 
+**Done on 2026-11-29**: light theme, all 15 steps OK; dark theme, steps 1, 6 and 12 OK (recorded in docs/REVIEW-FINAL.md Â§12). Kept here so it can be repeated after changes to the window.
+
 The developer snapshots cannot show keyboard focus (they are drawn without a keyboard). This check needs a person with a real keyboard.
 **What focus looks like:** a 2-pixel rounded outline in the focus colour around the control (inside the edge on list rows and cards). At
 every step below, you must be able to say which control has the focus **without moving the mouse**. If you cannot, note the step number.

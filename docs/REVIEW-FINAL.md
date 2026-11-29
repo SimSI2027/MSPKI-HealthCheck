@@ -376,8 +376,8 @@ scenario, mobile and desktop.
 | F-28 | Fixed | 19b4e62 | Groups, Expired CRL first as "Start here", "Open →" |
 | F-37 | Fixed | d6e4915 | One observed action for "no domain controller" when AD was not read |
 | F-38 | Fixed | d6e4915 | Glossary: Observed, not scored, Discovery coverage, domain controller, autoenrollment (CRL existed) |
-| F-43 | **Owner** | | Needs real key input on a desktop session; not possible from the off-window snapshot |
-| F-44 | **Owner** | | Needs a real Windows high-contrast theme on a dev VM user |
+| F-43 | **Done (2026-11-29)** | | The owner's keyboard-focus session (TESTING.md checklist, example data): light theme, all 15 steps OK; dark theme repeat of steps 1, 6 and 12, all OK. No step failed, so there is nothing to fix. See Â§12 |
+| F-44 | **Pending (accepted for test round 1)** | | Not yet checked. The owner accepted in writing (2026-11-29) that the real high-contrast check (Night sky) is done during test round 1. See Â§12 |
 | F-23 | Fixed | d6e4915 | Executive summary link disabled while a run is busy |
 | F-24 | Fixed | aaf8f78 | Live "did not answer" is Info with a dashed ring |
 | F-25 | Fixed | d6e4915 | Error-state checks get the session's DNS domain |
@@ -394,3 +394,15 @@ scenario, mobile and desktop.
 | F-41, F-42 | **Open** (Polish) | | Not done |
 | D-47 | **Accepted** | | Not touched: colouring links at their target's grading time needs a colour animation that a stopped storyboard would leave in the wrong colour; the replay was not changed again in this pass |
 | Site supply chain | Fixed | ac42837 | Pester 5.7.1 package checked against a recorded SHA-256 and its Authenticode signature before use; the Pages run passed with it |
+
+## 12. The owner's session (recorded 2026-11-29)
+Recorded exactly as the owner confirmed it:
+
+| Check | Theme | Steps | Result | Date |
+|---|---|---|---|---|
+| F-43 keyboard focus | Light | 1 to 15 | All OK | 2026-11-29 |
+| F-43 keyboard focus, repeat | Dark | 1, 6, 12 | All OK | 2026-11-29 |
+| F-44 real high contrast (Night sky) | High contrast | | **Pending.** The owner accepts it being checked during test round 1 | Accepted 2026-11-29 |
+
+Findings from the session: none (every step was OK), so no fix and no commit was needed for them. F-43 done. F-44 stays pending: it is
+listed in the test round (`docs/TEST-ROUND-1.md`) and must be checked there; it is not done.

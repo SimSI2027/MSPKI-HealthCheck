@@ -37,7 +37,7 @@ Describe 'Release zip for test round 1 (tools\dev\New-MspkiRelease.ps1)' {
 
     It 'holds only what testers need: entry scripts, src, README, TESTING, TEST-ROUND-1 and the example results' {
         $e = @(& $script:Entries $script:ZipA)
-        foreach ($need in @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/Gui/MainWindow.xaml', 'src/BuildInfo.psd1')) {
+        foreach ($need in @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/Gui/MainWindow.xaml', 'src/BuildInfo.psd1', 'LICENSE')) {
             $e | Should -Contain ('MSPKI-HealthCheck/' + $need)
         }
         @($e | Where-Object { $_ -match '/(tests/(?!fixtures/demo-results\.json$)|tools/|site/|out/|private/|ref/|demo/|\.github/)' }) | Should -BeNullOrEmpty

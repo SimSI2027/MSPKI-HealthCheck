@@ -776,3 +776,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - New Lows: V-1 expired-issuer/not-yet-valid text says "a signature could not be checked" (all verified); V-2 same-named look-alike CA
   nodes; gaps V-4 (two raw paths in snapshot mode), V-5 (three "connect to the network" texts when AD refused), V-6 (three bare timing budgets).
 - Release conditions: H-1, M-4, M-3 met; **F-43 not recorded as done** (F-44 no written acceptance). Next: owner's F-43 session, one more full run.
+
+## Test round 1 preparation (2026-11-29)
+- Verification Lows fixed with red-then-green tests (`4e64825`, Fix log in AUDIT-4-VERIFY.md): V-1 chain wording, V-2 "Untrusted look-alike"
+  on map/details/finding (own map node, dashed amber; snapshot checked), V-4 neutral paths, V-5 one shared "refused" reason, V-6 usage-based
+  timing-budget scan (three bare budgets fixed). V-3 left (Polish). Ctrl+K About (version, commit, run date; copied for reports).
+- TESTING.md (`7883c70`): release zip, SHA-256 check, unblock, version, exact step-14 headlines, AllSigned/AppLocker row.
+  TEST-ROUND-1.md and the tester-feedback issue template (`41139a9`). Release builder `tools\dev\New-MspkiRelease.ps1` (`224c66a`):
+  reproducible zip (same SHA-256 twice), BuildInfo stamp, content checks (allowlist, name map, host scan, forbidden code, keys).
+- No LICENSE file in the repository, so none in the zip (owner decision). Waiting on: the owner's F-43/F-44 results, then the release.
+- Full suite at `224c66a`: stopped by Claude Code for low memory (the one runner grew to 11.6 GB, 0.8 GB free; ended by hand, nothing
+  left running). Not yet rerun. The affected areas passed: GUI/docs batch 654/655 (1 skipped), Docs/Palette/Hygiene 471/472, Release 9/9.

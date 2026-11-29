@@ -42,6 +42,9 @@ One person can cover two roles. The manager needs only TESTING.md step 9 (about 
 - Windows computers **joined to the domain**, with **normal user accounts** (no administrator rights needed or wanted for most steps).
 - **At least one laptop away from the office** (at home, without VPN: TESTING.md step 14).
 - **At least one run as an administrator** (TESTING.md step 15), to see what extra rights reveal.
+- **At least one run with a Windows high-contrast theme** (Settings > Accessibility > Contrast themes, for example **Night sky**: TESTING.md
+  step 11.2). This check (REVIEW-FINAL F-44) has not been done yet; the round must do it. Report whether every page stays readable and
+  where the focus outline is hard to see.
 - Different sites or network segments are a bonus: the tool contacts only addresses it finds, and what answers can differ by place.
 
 ## Setup (about 10 minutes, nothing to install)
@@ -110,6 +113,7 @@ The project owner assigns a severity to each report:
 
 - **No Blocker and no High** report is open.
 - The **average ease score is 4 or higher**.
+- The **high-contrast check (F-44)** has been done by at least one tester, and anything it found is sorted by severity like any other report.
 - **Every reported false positive is explained or fixed** (explained means: the tool was right and the tester agrees, or the wording now
   makes it clear).
 

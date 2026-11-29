@@ -8,7 +8,7 @@ reference to tools\dev). Never shipped; the product never references it.
 The files come from the commit itself (git archive), never from the working tree, so the same commit and version give the same bytes:
 entries sorted, every time stamp the commit's time, text with CRLF line ends (core.autocrlf pinned). The zip holds one folder,
 MSPKI-HealthCheck\, with only what testers need: the two entry scripts, src\, README.md, docs\TESTING.md, docs\TEST-ROUND-1.md,
-tests\fixtures\demo-results.json (the example data of the keyboard check) and LICENSE when the commit has one. It adds one file,
+tests\fixtures\demo-results.json (the example data of the keyboard check) and LICENSE (MIT; required). It adds one file,
 src\BuildInfo.psd1 (Version, Commit, Built: data only, read by the window's Ctrl+K About).
 
 The checks read their patterns from tests\Hygiene.Tests.ps1 (string constants only, nothing is run) so that the zip is held to the same
@@ -47,7 +47,7 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $top = 'MSPKI-HealthCheck'
 $allowed = '^' + $top + '/(Invoke-MspkiHealthCheck\.ps1|Start-MspkiHealthCheckGui\.ps1|README\.md|LICENSE(\.(txt|md))?|docs/TESTING\.md|docs/TEST-ROUND-1\.md|tests/fixtures/demo-results\.json|src/[^\\]+)$'
-$required = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/MspkiHealthCheck.psm1', 'src/BuildInfo.psd1')
+$required = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/MspkiHealthCheck.psm1', 'src/BuildInfo.psd1', 'LICENSE')
 
 function Get-ReleaseHygieneRule {
     # The repository's own scan patterns, read as string constants from tests\Hygiene.Tests.ps1 (no code is run).
