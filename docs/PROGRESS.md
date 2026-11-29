@@ -768,3 +768,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Full suite: run 1 1940/1943 (3 timing checks failed under memory pressure, 807 s; one missed bare budget fixed); run 2 was stopped by
   Claude Code for low memory. Open: two clean full runs on an idle machine.
 - Owner: repository settings (protect main, select actions with SHA pins, Dependabot alerts), the F-43 session, F-44. Next: verification.
+
+## Audit 4 verification (2026-11-29): docs/AUDIT-4-VERIFY.md (review only, no product code changed)
+- Every Fix log item verified in code; each fix's tests fail on its parent commit's behaviour and pass at HEAD (M-2 by a behaviour probe;
+  M-5 and L-5 by mutation). H-1 end to end through the engine, reports and window: forged/wrong issuer Fail Inferred, look-alike and
+  expired issuer Warning Inferred, valid Confirmed; 0 downloads. Full suite 1943/1943 (379 s).
+- New Lows: V-1 expired-issuer/not-yet-valid text says "a signature could not be checked" (all verified); V-2 same-named look-alike CA
+  nodes; gaps V-4 (two raw paths in snapshot mode), V-5 (three "connect to the network" texts when AD refused), V-6 (three bare timing budgets).
+- Release conditions: H-1, M-4, M-3 met; **F-43 not recorded as done** (F-44 no written acceptance). Next: owner's F-43 session, one more full run.
