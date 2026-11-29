@@ -406,3 +406,7 @@ Recorded exactly as the owner confirmed it:
 
 Findings from the session: none (every step was OK), so no fix and no commit was needed for them. F-43 done. F-44 stays pending: it is
 listed in the test round (`docs/TEST-ROUND-1.md`) and must be checked there; it is not done.
+
+**Owner's approval (2026-11-29), recorded as given:** "the owner approves all pending items, including F-44, which will be checked
+during test round 1." The pending items going into the round are F-13, F-14/D-46, F-45, F-41, F-42 (this review), V-3
+(`docs/AUDIT-4-VERIFY.md`) and F-44. They stay open (approved as known items for the round, not done); F-44 is checked during test round 1.
