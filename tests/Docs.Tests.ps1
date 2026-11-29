@@ -45,3 +45,25 @@ Describe 'docs\TESTING.md and README.md match the window (audit 4 M-4)' {
         $script:readme | Should -Match 'no `Add-Type` that compiles code'
     }
 }
+
+Describe 'DATA-MODEL and the demo site''s How page describe away from the office and the whole boundary (audit 4 L-8)' {
+    It 'DATA-MODEL.md documents the local certificates, their chain links and why AD was not read' {
+        $dm = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\DATA-MODEL.md'))
+        foreach ($w in @('CurrentUser\My', 'template extension', 'LocalStore:SignatureVerified', 'LocalStore:SignatureUnchecked', 'Inventory.AdRead', 'AdReadIssue')) {
+            $dm | Should -Match ([regex]::Escape($w)) -Because "DATA-MODEL must say $w"
+        }
+        $dm | Should -Not -Match 'certificates issued by a discovered CA \(public part only\); more with D3'
+    }
+
+    It 'the How page names every kind of input the demo replaces (tools\dev\demo-site\Boundary.psd1)' {
+        $b = Import-PowerShellDataFile -LiteralPath (Join-Path $script:RepoRoot 'tools\dev\demo-site\Boundary.psd1')
+        $how = [regex]::Match([System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'site\assets\app.js')), "replaces only its input and output boundary \(([^)]+)\)").Groups[1].Value
+        $how | Should -Not -BeNullOrEmpty
+        $words = @{ 'Get-MspkiLdapObject' = 'directory reads'; 'Invoke-MspkiTimeLimitedScript' = 'CA calls'; 'Resolve-MspkiDnsName' = 'DNS'; 'Test-MspkiTcpPort' = 'TCP'
+            'Test-MspkiTlsEndpoint' = 'TLS'; 'Invoke-MspkiHttpRequest' = 'HTTP'; 'Read-MspkiLocalStore' = 'certificate stores'; 'Get-MspkiLifecycleEvent' = 'event logs'
+            'Get-MspkiEnrollmentPolicyState' = 'enrollment policy'; 'Get-MspkiLocalServiceInfo' = 'services'; 'ConvertTo-MspkiAccountName' = 'account lookups'; 'Get-MspkiUtcNow' = 'clock' }
+        foreach ($k in $words.Keys) {
+            if (@($b.Replaced) -contains $k) { $how | Should -Match ([regex]::Escape($words[$k])) -Because ('the demo replaces {0}' -f $k) }
+        }
+    }
+}

@@ -392,17 +392,17 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
         $script:WinR.NoteRun | Should -Be 'Visible'
         $script:WinR.ReportOn | Should -BeTrue
     }
-    It 'draws the Overview map grouped and the full-page map from the worker, in slices: 99 % under 50 ms (full garbage collections counted apart)' {
+    It 'draws the Overview map grouped and the full-page map from the worker, in slices: 99 % under 50 ms (full garbage collections counted apart)' -Tag 'Perf' {
         $script:WinR.OverviewDrawn | Should -BeTrue
         $script:WinR.OverviewGroups | Should -BeGreaterThan 0
         $script:WinR.Worker | Should -BeTrue
         $script:WinR.Total | Should -BeGreaterThan 200
         $script:WinR.PageGroups | Should -BeGreaterThan 0
-        $script:WinR.P99Ms | Should -BeLessThan 50
+        $script:WinR.P99Ms | Should -BeLessThan (Get-TestPerfBudget 50)
         # A single tick can be stretched by the machine (a loaded full test run measured 54 ms once); it stays far from a freeze.
-        $script:WinR.MaxSliceMs | Should -BeLessThan 100
-        $script:WinR.PageSwitchMs | Should -BeLessThan 150
-        $script:WinR.PanMs | Should -BeLessThan 5
+        $script:WinR.MaxSliceMs | Should -BeLessThan (Get-TestPerfBudget 100)
+        $script:WinR.PageSwitchMs | Should -BeLessThan (Get-TestPerfBudget 150)
+        $script:WinR.PanMs | Should -BeLessThan (Get-TestPerfBudget 5)
         $script:WinR.Mini | Should -Be 'Visible'
         $script:WinR.Replay | Should -BeTrue
         $script:WinR.Export | Should -BeTrue

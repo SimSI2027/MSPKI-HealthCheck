@@ -128,12 +128,12 @@ BeforeAll {
 }
 
 Describe 'Command palette (Ctrl+K)' {
-    It 'opens with the focus in its search box in under 100 ms and closes on Esc, returning the focus' {
+    It 'opens with the focus in its search box in under 100 ms and closes on Esc, returning the focus' -Tag 'Perf' {
         $r = $script:Replay[0]
         $r.FocusBefore | Should -Be 'FltText'
         $r.Open | Should -Be 'Visible'
         $r.FocusInPalette | Should -Be 'PaletteText'
-        $r.OpenMaxMs | Should -BeLessThan 100
+        $r.OpenMaxMs | Should -BeLessThan (Get-TestPerfBudget 100)
         $r.Closed | Should -Be 'Collapsed'
         $r.FocusAfter | Should -Be 'FltText'
     }

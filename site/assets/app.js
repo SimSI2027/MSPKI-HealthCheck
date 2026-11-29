@@ -143,7 +143,7 @@ function renderHow() {
     h('p', {}, 'Real tool, simulated company. No result on this site is written by hand: only the company, Alcyone Orbital Systems, and its network are simulated. For each scenario, the build:'),
     h('ol', {},
       h('li', {}, 'imports the real MSPKI Health Check module, unchanged;'),
-      h('li', {}, 'replaces only its input and output boundary (directory reads, CA calls, DNS, TCP, TLS, HTTP, this computer’s stores and the clock) with answers from a simulated world described as data;'),
+      h('li', {}, 'replaces only its input and output boundary (directory reads, CA calls, DNS, TCP, TLS, HTTP, this computer’s certificate stores, event logs, enrollment policy and services, account lookups and the clock) with answers from a simulated world described as data;'),
       h('li', {}, 'runs the full health check, records the events the window would receive, and keeps the results file;'),
       h('li', {}, 'computes this page’s score, areas, actions, findings, walkthroughs and map with the window’s own helpers.')),
     h('p', {}, 'A question the simulated world has no answer for stops the build: it can never fall back to a real network. The world’s certificates and CRLs are real cryptographic objects, generated with throw-away keys that never left memory, and the tool checks their signatures for itself.'),

@@ -293,9 +293,9 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
         $script:WinMsg = @($script:Win | Where-Object { $_ -is [string] })
     }
     It 'opened without a Windows message box' { $script:WinMsg.Count | Should -Be 0 }
-    It 'J4 click 1: Ctrl+7 opens History within the page-switch budget, with the run on show compared with the run before it' {
+    It 'J4 click 1: Ctrl+7 opens History within the page-switch budget, with the run on show compared with the run before it' -Tag 'Perf' {
         $script:WinR.OnHistory | Should -BeTrue
-        $script:WinR.SwitchMs | Should -BeLessThan 150
+        $script:WinR.SwitchMs | Should -BeLessThan (Get-TestPerfBudget 150)
         $script:WinR.Rows | Should -Be 3
         $script:WinR.Forests | Should -Be 2
         $script:WinR.FirstIsCurrent | Should -BeTrue
@@ -320,7 +320,7 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
         $script:WinR.F6List | Should -BeTrue
         $script:WinR.Unnamed | Should -Be ''
     }
-    It 'puts a big comparison on screen in under 50 ms of UI-thread work' { $script:WinR.BigApplyMs | Should -BeLessThan 50 }
+    It 'puts a big comparison on screen in under 50 ms of UI-thread work' -Tag 'Perf' { $script:WinR.BigApplyMs | Should -BeLessThan (Get-TestPerfBudget 50) }
 }
 
 Describe 'GUI files share one script scope' {

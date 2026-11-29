@@ -20,7 +20,7 @@ computer, so two runs can be compared by id. Keys are trimmed and lower-cased.
 | Host | `host` | DNS name without trailing dot | `Roles`, `Addresses`; D2 identity (stage Analysis:Identity): `A`, `AAAA`, `Ptr` (`{Address, Names, Lookup}`), `AliasChain` + `CanonicalName` (CNAME chain), `QueryName`, `DnsMethod` (DnsClient = DNS only, DotNet = Inferred), `DnsLookup`, `TlsCertificates` (`{Port, Subject, Issuer, DnsNames, Thumbprint, NotAfter, Result}` or `{Port, Result, Detail}`), `HttpServer` |
 | Service | `service` | `<kind>:<endpoint id or host>` | kinds: WebEnrollment, CES, CEP, NDES, OCSP, IntuneConnector |
 | Template | `template` | template `cn` | |
-| LocalCertificate | `localcert` | thumbprint | `LocalMachine\My` certificates issued by a discovered CA (public part only); more with D3 |
+| LocalCertificate | `localcert` | thumbprint | a certificate in `CurrentUser\My` or `LocalMachine\My` (public part only). With AD read: one issued by a discovered CA or from a template that exists in AD. Away from the office (`Inventory.AdRead` false, DS8): one that carries a certificate template extension, with `Template`, `Stores` and its local chain; the CA certificates of that chain, read from `LocalMachine\Root` and `LocalMachine\CA`, become CACertificate entities |
 | ADObject | `adobject` | distinguished name | PKI containers and objects |
 | Account | `account` | SID | an account named in the Enroll permissions of an NDES RA template (WP3), or a member of such a group / a computer allowed to use such a gMSA (audit 2 M12; keyed by SID, or by DN when AD returned none): `SamAccountName`, `AccountClass` (user / computer / group / gmsa / msa), `Spns`, `DnsHostName`, `Lookup` (Found / NotFound / Error) |
 | RACertificate | `racert` | SHA-1 thumbprint | an NDES RA certificate returned by GetCACert: `Subject`, `Issuer`, `Eku`, `KeyUsage`, `Template`, validity |
@@ -51,7 +51,7 @@ ExpectedMissing is recorded only when the place was really checked:
 
 | Type | From → To | Meaning |
 |---|---|---|
-| `issuedBy` | CACertificate → CACertificate | chain, by AKI = SKI (Confirmed); by issuer name only when there is no AKI (Inferred) |
+| `issuedBy` | CACertificate → CACertificate; LocalCertificate → CACertificate | chain, by AKI = SKI (Confirmed); by issuer name only when there is no AKI (Inferred). Away from the office the local chain: Source `LocalStore:SignatureVerified` (Confirmed, the signature verified with the issuer's key) or `LocalStore:SignatureUnchecked` (Inferred, an algorithm this computer cannot check); never from a signature that failed (audit 4 H-1) |
 | `signedBy` | CRL → CACertificate | the CA key that signs the CRL (CRL AKI) |
 | `publishedAt` | CACertificate/CRL → Endpoint or ADObject | the object was read at that place |
 | `references` | CACertificate/CA → Endpoint | a URL in the certificate's AIA/CDP, or in the CA's URL properties |
@@ -75,6 +75,8 @@ or domain named in Target, and for CRL findings the CRL served at that URL. A fi
 this computer when there is no forest), so the list is never empty.
 
 ## results.json
+- `Inventory.AdRead`: whether a domain controller answered the read of Public Key Services (found or missing); `Inventory.AdReadIssue`:
+  why not (`Unreachable` or `Refused`, audit 4 L-7; empty once read). The window and the local-evidence stage word their advice from them.
 - `Schema` = `mspki-healthcheck/2`, `SchemaVersion` = 2, new `Graph` = `{ SchemaVersion; Counts { Entities, Observations, Relations,
   ExpectedMissing, ByType }; Entities[]; Observations[]; Relations[] }`, sorted by id. Entity = `{ Id; Type; Name; Properties }`.
 - Readers go through `ConvertFrom-MspkiResultsDocument` (exported): format 1 is accepted (no graph, empty `EntityIds`, a `Notice` the

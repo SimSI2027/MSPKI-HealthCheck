@@ -1,6 +1,7 @@
 # Command palette (GX4): pages, commands, objects and findings in one search (src/Gui/GuiPalette.ps1). Pure functions: no window needed.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')   # Get-TestPerfBudget, Measure-TestMedian (audit 4 L-4)
     $script:RepoRoot = Split-Path -Parent $PSScriptRoot
     Import-Module (Join-Path $script:RepoRoot 'src\MspkiHealthCheck.psd1') -Force
     foreach ($f in 'GuiModel.ps1', 'GuiView.ps1', 'GuiPalette.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $f)) }
@@ -86,14 +87,14 @@ Describe 'Find-MspkiGuiPaletteItem' {
     It 'stops at Max' {
         @(Find-MspkiGuiPaletteItem -Query 'e' -Fixed $script:Fixed -Items $script:Items -Max 3).Count | Should -Be 3
     }
-    It 'searches 5000 items quickly enough to run on each key press (under 400 ms here, a debounce covers the rest)' {
+    It 'searches 5000 items quickly enough to run on each key press (under 400 ms here, a debounce covers the rest)' -Tag 'Perf' {
         $rows = @(foreach ($i in 1..2500) { & $script:Row ('F{0}' -f $i) 'CRL' ('Target {0}' -f $i) ('Message number {0} about a CRL' -f $i) })
         $objs = @(foreach ($i in 1..2500) { & $script:Obj ('o{0}' -f $i) ('host{0}.example.test' -f $i) 'Host' })
         $big = Get-MspkiGuiPaletteIndex -Rows $rows -ObjRows $objs
-        $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $r = @(Find-MspkiGuiPaletteItem -Query 'host12' -Fixed $script:Fixed -Items $big)
-        $sw.Stop()
         $r.Count | Should -BeGreaterThan 0
-        $sw.ElapsedMilliseconds | Should -BeLessThan 400
+        # Audit 4 L-4: the median of three searches against a budget scaled to this machine's speed.
+        $medianMs = Measure-TestMedian { $sw = [System.Diagnostics.Stopwatch]::StartNew(); [void](Find-MspkiGuiPaletteItem -Query 'host12' -Fixed $script:Fixed -Items $big); $sw.Elapsed.TotalMilliseconds }
+        $medianMs | Should -BeLessThan (Get-TestPerfBudget 400)
     }
 }

@@ -395,9 +395,9 @@ Describe 'The Timeline page in the real window (scenario expired-crl, keyboard, 
         $script:WinMsg = @($script:Win | Where-Object { $_ -is [string] })
     }
     It 'opened without a Windows message box' { $script:WinMsg.Count | Should -Be 0 }
-    It 'is page 4 (Ctrl+4) and opens within the page-switch budget; the run log is Ctrl+8' {
+    It 'is page 4 (Ctrl+4) and opens within the page-switch budget; the run log is Ctrl+8' -Tag 'Perf' {
         $script:WinR.OnTimeline | Should -BeTrue
-        $script:WinR.SwitchMs | Should -BeLessThan 150
+        $script:WinR.SwitchMs | Should -BeLessThan (Get-TestPerfBudget 150)
         $script:WinR.Ctrl7 | Should -BeTrue
         Write-Host ('    window: switch to the Timeline {0} ms; LARGE estate rows ({1}) put on screen in {2:0} ms' -f $script:WinR.SwitchMs, $script:WinR.LargeRows, $script:WinR.LargeApplyMs)
     }
@@ -431,8 +431,8 @@ Describe 'The Timeline page in the real window (scenario expired-crl, keyboard, 
         foreach ($c in 'cmd:tlcerts', 'cmd:tlcrls', 'cmd:tlchain') { $script:WinR.Commands | Should -Match ([regex]::Escape($c)) }
         $script:WinR.Unnamed | Should -Be ''
     }
-    It 'puts the rows of the LARGE estate on screen in under 50 ms of UI-thread work' {
+    It 'puts the rows of the LARGE estate on screen in under 50 ms of UI-thread work' -Tag 'Perf' {
         $script:WinR.LargeRows | Should -BeGreaterThan 80
-        $script:WinR.LargeApplyMs | Should -BeLessThan 50
+        $script:WinR.LargeApplyMs | Should -BeLessThan (Get-TestPerfBudget 50)
     }
 }

@@ -368,3 +368,35 @@ function Get-TestKeyStoreSnapshot {
     foreach ($c in @(Get-ChildItem -LiteralPath 'Cert:\CurrentUser\My' -ErrorAction SilentlyContinue)) { [void]$lines.Add(('cert:{0}' -f $c.Thumbprint)) }
     return @($lines | Sort-Object)
 }
+
+# Audit 4 L-4: wall-clock budgets are relative to how fast this machine is at the moment the tests run. A fixed CPU workload is timed three
+# times; its median against the reference (132 ms on the idle dev VM, 2026-11-29) scales every budget, never below 1 and at most 4.
+# MSPKI_PERF_FACTOR multiplies it further for a known slow runner. Timed tests carry the tag Perf (Invoke-Pester -TagFilter Perf runs them
+# in a pass of their own; -ExcludeTagFilter Perf leaves them out).
+function Get-TestPerfScale {
+    if ($null -ne $script:TestPerfScale) { return $script:TestPerfScale }
+    $samples = foreach ($i in 1..3) {
+        $sw = [System.Diagnostics.Stopwatch]::StartNew(); $x = 0
+        for ($j = 0; $j -lt 200000; $j++) { $x += $j % 7 }
+        $sw.Elapsed.TotalMilliseconds
+    }
+    $median = @($samples | Sort-Object)[1]
+    $s = [math]::Min(4.0, [math]::Max(1.0, $median / 132.0))
+    $f = 0.0
+    if ($env:MSPKI_PERF_FACTOR -and [double]::TryParse($env:MSPKI_PERF_FACTOR, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$f) -and $f -gt 0) { $s = $s * $f }
+    $script:TestPerfScale = $s
+    return $s
+}
+
+function Get-TestPerfBudget {
+    # A time budget (in the unit given) scaled by Get-TestPerfScale.
+    param([Parameter(Mandatory = $true)][double]$Budget)
+    return ($Budget * (Get-TestPerfScale))
+}
+
+function Measure-TestMedian {
+    # Runs the script block three times and returns the median of the numbers it returns (a time in ms or s).
+    param([Parameter(Mandatory = $true)][scriptblock]$Script)
+    $v = @(foreach ($i in 1..3) { [double](& $Script) })
+    return (@($v | Sort-Object)[1])
+}

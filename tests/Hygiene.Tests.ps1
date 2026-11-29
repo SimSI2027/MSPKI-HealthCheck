@@ -591,6 +591,25 @@ Describe 'Audit 2 M14: the whole history is checked, author and committer, messa
         $r.Message | Should -BeGreaterThan 0
     }
 
+    # Audit 4 L-5: the media exception is as narrow as stated: the e-mail pattern skips .png, .gif and .mp4; host and address patterns read them,
+    # and other binary types (.jpg) are read by every pattern.
+    It 'reads media for host names and addresses; only the e-mail pattern skips .png, .gif and .mp4 (planted media: <File>)' -Skip:(-not (Get-Command git -ErrorAction SilentlyContinue)) -TestCases @(
+        @{ File = 'shot.png'; Kind = 'host'; Found = $true }
+        @{ File = 'clip.mp4'; Kind = 'ip'; Found = $true }
+        @{ File = 'anim.gif'; Kind = 'host'; Found = $true }
+        @{ File = 'photo.jpg'; Kind = 'email'; Found = $true }
+        @{ File = 'anim.gif'; Kind = 'email'; Found = $false }
+        @{ File = 'shot.png'; Kind = 'email'; Found = $false }
+    ) {
+        # The e-mail plant has a domain the host patterns do not match (an unlisted top-level domain), so only the e-mail pattern can see it.
+        $plant = switch ($Kind) { 'host' { $script:plantHost } 'ip' { '10.' + '20.30.40' } default { 'admin@sample' + '.zz' } }
+        $d = & $script:newRepo ('media-{0}-{1}' -f $Kind, ($File -replace '\W', ''))
+        & $script:commit $d 'add media' @{ $File = ('IHDR binary ' + $plant + ' tail') }
+        $r = & $script:scanHistory $d
+        if ($Found) { $r.Content | Should -BeGreaterThan 0 -Because ('a {0} in {1} must be found' -f $Kind, $File) }
+        else { $r.Content | Should -Be 0 -Because ('the e-mail pattern skips {0} (random pixel data looks like addresses)' -f $File) }
+    }
+
     It 'finds nothing in a clean history (example.test names and the noreply identity)' -Skip:(-not (Get-Command git -ErrorAction SilentlyContinue)) {
         $d = & $script:newRepo 'clean'
         & $script:commit $d 'add ca.corp.example.test' @{ 'a.txt' = 'host pki.example.test, 192.0.2.10 and 127.0.0.1' }

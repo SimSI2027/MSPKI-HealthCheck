@@ -252,15 +252,16 @@ Describe 'Probes' {
         }
     }
 
-    It 'returns the output of a time-limited script and stops waiting after the limit' {
-        InModuleScope MspkiHealthCheck {
+    It 'returns the output of a time-limited script and stops waiting after the limit' -Tag 'Perf' {
+        InModuleScope MspkiHealthCheck -Parameters @{ Budget = (Get-TestPerfBudget 10) } {
+            param($Budget)
             $ok = Invoke-MspkiTimeLimitedScript -ScriptBlock { param($a) @{ Value = $a * 2 } } -ArgumentList @(21) -TimeoutSeconds 10
             $ok.Completed | Should -BeTrue
             $ok.Output[0].Value | Should -Be 42
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
             $slow = Invoke-MspkiTimeLimitedScript -ScriptBlock { Start-Sleep -Seconds 20 } -TimeoutSeconds 1
             $slow.TimedOut | Should -BeTrue
-            $sw.Elapsed.TotalSeconds | Should -BeLessThan 10
+            $sw.Elapsed.TotalSeconds | Should -BeLessThan $Budget
         }
     }
 }

@@ -170,9 +170,9 @@ Describe 'GX9 in the real window: Explain mode, Learn page, tour' {
         $script:Win.OfferedOnce | Should -BeTrue
         $script:Win.TourAutoStarted | Should -BeFalse
     }
-    It 'underlines the terms of the page with their meaning, within budget, and restores them' {
+    It 'underlines the terms of the page with their meaning, within budget, and restores them' -Tag 'Perf' {
         $script:Win.Explained | Should -BeGreaterThan 5
-        $script:Win.ExplainMs | Should -BeLessThan 400
+        $script:Win.ExplainMs | Should -BeLessThan (Get-TestPerfBudget 400)
         $script:Win.Tip | Should -Match 'Learn page \(Ctrl\+9\)'
         $script:Win.After | Should -Be 0
         $script:Win.Restored | Should -BeTrue

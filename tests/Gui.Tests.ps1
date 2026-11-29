@@ -95,8 +95,9 @@ Describe 'Run control (cancel flag and progress queue)' {
         }
     }
 
-    It 'a DNS/TCP/TLS wait ends within a fraction of a second of the cancel request, not after the probe timeout' {
-        InModuleScope MspkiHealthCheck {
+    It 'a DNS/TCP/TLS wait ends within a fraction of a second of the cancel request, not after the probe timeout' -Tag 'Perf' {
+        InModuleScope MspkiHealthCheck -Parameters @{ Budget = (Get-TestPerfBudget 2) } {
+            param($Budget)
             $c = New-MspkiRunControl
             Set-MspkiRunControl -Control $c
             $never = New-Object System.Threading.ManualResetEvent($false)
@@ -107,14 +108,15 @@ Describe 'Run control (cancel flag and progress queue)' {
                 $c.Cancel = $true
                 $sw = [System.Diagnostics.Stopwatch]::StartNew()
                 { Wait-MspkiAsyncResult -AsyncResult $fake -TimeoutMs 30000 } | Should -Throw
-                $sw.Elapsed.TotalSeconds | Should -BeLessThan 2
+                $sw.Elapsed.TotalSeconds | Should -BeLessThan $Budget
             }
             finally { Set-MspkiRunControl -Control $null; $never.Dispose() }
         }
     }
 
-    It 'ends a long time-limited call within a second of the cancel request' {
-        InModuleScope MspkiHealthCheck {
+    It 'ends a long time-limited call within a second of the cancel request' -Tag 'Perf' {
+        InModuleScope MspkiHealthCheck -Parameters @{ Budget = (Get-TestPerfBudget 5) } {
+            param($Budget)
             $c = New-MspkiRunControl
             Set-MspkiRunControl -Control $c
             $t = New-Object System.Timers.Timer 600
@@ -124,7 +126,7 @@ Describe 'Run control (cancel flag and progress queue)' {
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
             try {
                 { Invoke-MspkiTimeLimitedScript -ScriptBlock { Start-Sleep -Seconds 20 } -TimeoutSeconds 30 } | Should -Throw
-                $sw.Elapsed.TotalSeconds | Should -BeLessThan 5
+                $sw.Elapsed.TotalSeconds | Should -BeLessThan $Budget
             }
             finally { Set-MspkiRunControl -Control $null; $t.Dispose(); Get-EventSubscriber | Unregister-Event -ErrorAction SilentlyContinue }
         }
