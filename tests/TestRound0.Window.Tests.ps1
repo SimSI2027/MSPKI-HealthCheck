@@ -53,6 +53,9 @@ BeforeAll {
         $r.StartNav = $ui.NavList.SelectedIndex
         $r.WelcomeShown = $ui.PanelWelcome.IsVisible
         $r.WelcomeRunShown = $ui.BtnWelcomeRun.IsVisible
+        # B-13: the Run options header has an accessible name.
+        $hd = $ui.ExpOptions.Template.FindName('Hd', $ui.ExpOptions)
+        $r.OptionsName = [System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($hd).GetName()
         $tabsPeer = [System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($ui.Tabs)
         $r.StartUiaNames = @(& $names $tabsPeer 14)
         $win.Close(); Wait-MspkiGuiIdle -Rounds 2
@@ -89,8 +92,91 @@ BeforeAll {
         $sample = $long[0]; $orig = [string]$script:MspkiGui.ExplainSaved[$sample].Text
         $ui.TglExplain.IsChecked = $false; [void](Update-MspkiGuiExplain)
         $r.RestoredText = ([string]$sample.Text -eq $orig) -and (@($sample.Inlines | Where-Object { $_ -is [System.Windows.Documents.Hyperlink] }).Count -eq 0)
+        # B-14: the Learn search puts the exact term first.
+        $ui.Tabs.SelectedIndex = 8; Wait-MspkiGuiIdle -Rounds 2
+        $ui.FltLearn.Text = 'CRL'; Update-MspkiGuiLearnFilter; Wait-MspkiGuiIdle -Rounds 2
+        $r.LearnFirst = [string]@($ui.LearnList.Items)[0].Title
+        $r.LearnSelected = [string]$ui.LearnList.SelectedItem.Title
+        $ui.FltLearn.Text = ''; Update-MspkiGuiLearnFilter
         $win.Close(); Wait-MspkiGuiIdle -Rounds 2
         [pscustomobject]$r
+    }
+}
+
+Describe 'B-9: the end of a run does not block the window' {
+    BeforeAll {
+        $script:Defer = Invoke-InStaRunspace -Arguments @($script:GuiFolder, $script:ModulePath, (Join-Path $script:FixturePath 'demo-results-v2.json'), (Join-Path $TestDrive 'out-defer')) -Script {
+            param($folder, $module, $results, $outRoot)
+            Import-Module $module -Force
+            . (Join-Path $folder 'GuiModel.ps1'); . (Join-Path $folder 'GuiView.ps1'); . (Join-Path $folder 'GuiEntity.ps1'); . (Join-Path $folder 'GuiApp.ps1'); . (Join-Path $folder 'GuiSnapshot.ps1')
+            Import-MspkiGuiAssembly
+            $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot
+            $g = $script:MspkiGui; $ui = $g.Ui
+            $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = 1360; $win.Height = 860; $win.Show()
+            Wait-MspkiGuiIdle -Rounds 4
+            $d = Read-MspkiGuiResults -Path $results
+            $r = [ordered]@{}
+            # Warm up once, then compare the synchronous part of a full show with a deferred one.
+            Show-MspkiGuiResult -Data $d; Wait-MspkiGuiIdle -Rounds 4
+            $full = @(foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d; $sw.ElapsedMilliseconds; Wait-MspkiGuiIdle -Rounds 4 })
+            $sync = @(foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d -Defer; $sw.ElapsedMilliseconds; Wait-MspkiGuiIdle -Rounds 8 })
+            $r.FullMs = ($full | Measure-Object -Minimum).Minimum
+            $r.SyncMs = ($sync | Measure-Object -Minimum).Minimum
+            # Right after a deferred show only the Overview is built; once idle every page is.
+            Show-MspkiGuiResult -Data $d -Defer
+            $r.RowsAtOnce = $g.Rows.Count
+            $r.Headline = [string]$g.Summary.Health.Title
+            Wait-MspkiGuiIdle -Rounds 8
+            $r.Rows = $g.Rows.Count; $r.Obj = @($g.ObjRows).Count; $r.Svc = @($ui.SvcList.ItemsSource).Count; $r.Palette = @($g.PaletteItems).Count
+            # A newer result cancels the steps still queued for the older one.
+            Show-MspkiGuiResult -Data $d -Defer
+            $g.Data = $null; $g.ShowGeneration = 1 + [int]$g.ShowGeneration
+            Wait-MspkiGuiIdle -Rounds 8
+            $r.StaleSkipped = ($g.Rows.Count -eq 0)
+            # B-16: the words of a "What to do next" action title find its finding in the command palette.
+            Show-MspkiGuiResult -Data $d; Wait-MspkiGuiIdle -Rounds 4
+            $act = @($ui.ActionList.ItemsSource)[0]
+            $r.ActionTitle = [string]$act.Title
+            $hits = @(Find-MspkiGuiPaletteItem -Query ([string]$act.Title) -Items $g.PaletteItems)
+            $r.PaletteFindsAction = (@($hits | Where-Object { [string]$_.Action -eq ('finding:' + [string]$act.Tag) }).Count -gt 0)
+            # B-7 / B-8: the score explanation closes with Esc, and it holds no mouse capture that could swallow a system close.
+            Show-MspkiGuiResult -Data $d; Wait-MspkiGuiIdle -Rounds 4
+            $ui.Tabs.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 2
+            $ui.BtnScoreHow.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-MspkiGuiIdle -Rounds 2
+            $r.ScoreOpen = [bool]$ui.PopScore.IsOpen
+            $r.EscHandled = [bool](Invoke-MspkiGuiShortcut -Key 'Escape' -Ctrl $false -Alt $false -Shift $false); Wait-MspkiGuiIdle -Rounds 2
+            $r.ScoreClosedByEsc = -not [bool]$ui.PopScore.IsOpen
+            $r.StaysOpenControlled = [bool]$ui.PopScore.StaysOpen
+            $ui.BtnScoreHow.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-MspkiGuiIdle -Rounds 2
+            $r.CaptureWhileOpen = ($null -ne [System.Windows.Input.Mouse]::Captured)
+            $win.Close(); Wait-MspkiGuiIdle -Rounds 2
+            [pscustomobject]$r
+        }
+    }
+    It 'builds only the Overview at once (well under the time of the whole show)' {
+        $script:Defer.SyncMs | Should -BeLessThan (0.75 * $script:Defer.FullMs)
+        $script:Defer.RowsAtOnce | Should -Be 0
+        $script:Defer.Headline | Should -Not -BeNullOrEmpty
+    }
+    It 'fills every page once the window is idle' {
+        $script:Defer.Rows | Should -BeGreaterThan 0
+        $script:Defer.Obj | Should -BeGreaterThan 0
+        $script:Defer.Svc | Should -Be 6
+        $script:Defer.Palette | Should -BeGreaterThan 0
+    }
+    It 'B-7 / B-8: the score explanation closes with Esc and captures no mouse (a system close is not swallowed)' {
+        $script:Defer.ScoreOpen | Should -BeTrue
+        $script:Defer.EscHandled | Should -BeTrue
+        $script:Defer.ScoreClosedByEsc | Should -BeTrue
+        $script:Defer.StaysOpenControlled | Should -BeTrue
+        $script:Defer.CaptureWhileOpen | Should -BeFalse
+    }
+    It 'B-16: the command palette finds the finding of a "What to do next" action by the action title' {
+        $script:Defer.ActionTitle | Should -Not -BeNullOrEmpty
+        $script:Defer.PaletteFindsAction | Should -BeTrue
+    }
+    It 'drops the queued steps of an older result' {
+        $script:Defer.StaleSkipped | Should -BeTrue
     }
 }
 
@@ -148,6 +234,10 @@ Describe 'B-10 / item 6: Explain mode on the Overview, by keyboard' {
         $script:Win.TipClosedOnBlur | Should -BeTrue
         $script:Win.LinkHelp | Should -Match 'Learn page'
     }
+    It 'B-14: the Learn search for "CRL" shows the term CRL first and selects it' {
+        $script:Win.LearnFirst | Should -Be 'CRL'
+        $script:Win.LearnSelected | Should -Be 'CRL'
+    }
     It 'gives every text its own content back when Explain mode is turned off' {
         $script:Win.RestoredText | Should -BeTrue
     }
@@ -157,6 +247,9 @@ Describe 'B-2: the window opens on the Overview with content' {
     It 'selects the Overview page and the navigation item' {
         $script:Win.StartTab | Should -Be 0
         $script:Win.StartNav | Should -Be 0
+    }
+    It 'B-13: names the Run options header for assistive technology' {
+        $script:Win.OptionsName | Should -Be 'Run options'
     }
     It 'shows the welcome card with its Run button' {
         $script:Win.WelcomeShown | Should -BeTrue

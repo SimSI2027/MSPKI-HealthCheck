@@ -859,7 +859,10 @@ function Show-MspkiGuiResult {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]$Data,
-        [string]$Banner = ''
+        [string]$Banner = '',
+        # B-9 (test round 0): after a live run the Overview is built at once and the other pages one by one at background priority, so the
+        # window keeps answering while they are built. Without it every page is built before this returns (opening a file, tests).
+        [switch]$Defer
     )
     $g = $script:MspkiGui
     $ui = $g.Ui
@@ -910,86 +913,6 @@ function Show-MspkiGuiResult {
     $ui.PanelWelcome.Visibility = 'Collapsed'
     $ui.PanelResults.Visibility = 'Visible'
 
-    # Findings grid with filters, chips, sorting and grouping
-    $g.Rows = (ConvertTo-MspkiGuiRowList -Findings $findings)
-    $g.RowById = @{}
-    foreach ($r in $g.Rows) { $g.RowById[$r.Id] = $r }
-    $ui.FindingsGrid.ItemsSource = $g.Rows
-    $g.View = [System.Windows.Data.CollectionViewSource]::GetDefaultView($g.Rows)
-    $g.View.Filter = [System.Predicate[object]]{
-        param($row)
-        $f = $script:MspkiGui.Filter
-        if ($null -ne $f.Area -and $f.Area.Categories -notcontains [string]$row.Category) { return $false }
-        return (Test-MspkiGuiRowFilter -Row $row -Text $f.Text -Status $f.Status -Category $f.Category -Confidence $f.Confidence -Severity $f.Severity)
-    }
-    [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('StatusRank', [System.ComponentModel.ListSortDirection]::Descending)))
-    [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('Id', [System.ComponentModel.ListSortDirection]::Ascending)))
-    $ui.FltSeverity.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Severity)
-    $ui.FltCategory.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Category)
-    $ui.FltConfidence.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Confidence)
-    foreach ($n in @('FltSeverity', 'FltCategory', 'FltConfidence')) { $ui[$n].SelectedIndex = 0 }
-    $chips = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($st in (Get-MspkiGuiStatusOrder)) {
-        $n = @($g.Rows | Where-Object { $_.StatusKey -eq $st }).Count
-        if ($n -gt 0) { $chips.Add((New-MspkiGuiChip -Status $st -Count $n)) }
-    }
-    $g.Chips = $chips.ToArray()
-    $ui.ChipList.ItemsSource = $g.Chips
-    $ui.TxtTabFindings.Text = '{0}' -f $g.Rows.Count
-    $ui.TxtCount.Text = '{0} finding{1}' -f $g.Rows.Count, $(if ($g.Rows.Count -eq 1) { '' } else { 's' })
-    $ui.CountBlock.Visibility = 'Visible'
-    Update-MspkiGuiFilter
-    if ($g.Rows.Count -gt 0) { $ui.FindingsGrid.SelectedIndex = 0 }
-
-    # Discovery Map
-    $tree = Get-MspkiDiscoveryTree -Inventory $Data.Inventory -Findings $findings -RunInfo $Data.RunInfo
-    $root = ConvertTo-MspkiGuiTreeNode -Node $tree
-    $ui.MapTree.ItemsSource = @($root)
-    $ui.TxtMapCount.Text = Format-MspkiGuiCount -Count (Get-MspkiGuiNodeCount -Node $root) -Singular 'item'
-    Show-MspkiGuiNodePane -Node $root
-    $ui.MapTree.UpdateLayout()
-    $rc = $ui.MapTree.ItemContainerGenerator.ContainerFromIndex(0)
-    if ($null -ne $rc) { $rc.IsSelected = $true }
-    if ($ui.RbMapCanvas.IsChecked) { Set-MspkiGuiMapViewMode -Mode Map }
-
-    # Objects (the entity graph; results written before format 2 have none)
-    $g.ObjRows = @(Get-MspkiGuiObjectList -Index $g.Index -RowById $g.RowById)
-    $g.PaletteItems = Get-MspkiGuiPaletteIndex -Rows ($g.Rows.ToArray()) -ObjRows $g.ObjRows
-    $ui.ObjList.ItemsSource = $g.ObjRows
-    $g.ObjView = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.ObjList.ItemsSource)
-    if ($null -ne $g.ObjView) {
-        $g.ObjView.Filter = [System.Predicate[object]]{
-            param($row)
-            $f = $script:MspkiGui.ObjFilter
-            return (Test-MspkiGuiObjectFilter -Row $row -Text $f.Text -Type $f.Type -AttentionOnly:([bool]$f.Attention))
-        }
-        $g.ObjView.GroupDescriptions.Clear()
-        [void]$g.ObjView.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('TypeText')))
-    }
-    $ui.FltObjType.ItemsSource = @(Get-MspkiGuiObjectTypeChoice -Rows $g.ObjRows)
-    $ui.FltObjType.SelectedIndex = 0
-    if ($g.ObjRows.Count -eq 0) {
-        $ui.TxtObjEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph. Run the health check again to see every object.' } else { 'This run recorded no objects.' })
-        $ui.TxtObjEmpty.Visibility = 'Visible'
-    }
-    else { $ui.TxtObjEmpty.Visibility = 'Collapsed' }
-    Update-MspkiGuiObjectFilter
-    if ($g.ObjRows.Count -gt 0) { $ui.ObjList.SelectedIndex = 0 }
-
-    # PKI services (one card per service kind; without a graph they are built from the findings alone)
-    # @($g.Rows) on the generic list throws "Argument types do not match" in Windows PowerShell 5.1; the pipeline does not.
-    $adRead = Test-MspkiGuiAdRead -Data $Data
-    $adIssue = Get-MspkiGuiAdReadIssue -Data $Data
-    $svc = @(Get-MspkiGuiServiceSection -Index $g.Index -Rows @($g.Rows | Where-Object { $null -ne $_ }) -AdRead $adRead -AdIssue $adIssue)
-    $ui.SvcList.ItemsSource = $svc
-    $found = @($svc | Where-Object { $_.Found }).Count
-    $notes = @($svc | Where-Object { $_.RiskCount -gt 0 }).Count
-    $ui.TxtSvcSummary.Text = '{0} of {1} service types confirmed in this run{2}{3}.' -f $found, $svc.Count, $script:MspkiGuiDot, $(if ($notes -gt 0) { '{0} with findings that need attention' -f $notes } else { 'no service has a finding that needs attention' })
-    # F-08: without Active Directory nothing could have a finding; say why instead of "no service has a finding".
-    if (-not $adRead) { $ui.TxtSvcSummary.Text = $(if ($adIssue -eq 'Refused') { 'Services are listed in Active Directory, which refused this account the read (permission denied). Only what this computer holds was checked.' } else { 'Services are listed in Active Directory, which this run could not read. Only what this computer holds was checked.' }) }
-    if ($null -eq $g.Index) { $ui.TxtSvcSummary.Text += ' These results have no object graph (older version), so only the findings are shown.' }
-    $ui.TxtSvcEmpty.Visibility = 'Collapsed'
-
     # Buttons, folder and notes
     Update-MspkiGuiReportButton
     $where = [string]$Data.OutputFolder
@@ -1012,11 +935,124 @@ function Show-MspkiGuiResult {
     Request-MspkiGuiExplainUpdate
     Request-MspkiGuiTourOffer
 
-    # Timeline and chains (GX7): computed by the map worker after the Overview asked for its map (a new results generation starts there).
-    Update-MspkiGuiTimelineData -Data $Data
-
     # History (GX8): the run on show changed; the list and the comparison follow it when the page is shown.
     Set-MspkiGuiHistoryStale
+
+    # The other pages, in an order where each step has what it needs (the Timeline uses the finding rows). A newer result cancels the rest.
+    $g.ShowGeneration = 1 + [int]$g.ShowGeneration
+    $gen = $g.ShowGeneration
+    foreach ($stage in @('Findings', 'Tree', 'Objects', 'Services', 'Timeline')) {
+        if ($Defer) {
+            $act = [System.Action[string, int]]{ param($st, $gn) try { Invoke-MspkiGuiResultStage -Stage $st -Generation $gn } catch { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('WARNING Showing the results ({0}) stopped: {1}' -f $st, $_.Exception.Message) -Level 'Warning') } }
+            [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, $act, $stage, $gen)
+        }
+        else { Invoke-MspkiGuiResultStage -Stage $stage -Generation $gen }
+    }
+}
+
+function Invoke-MspkiGuiResultStage {
+    <#
+    .SYNOPSIS
+    Builds one page of the results on show (B-9): Findings, Tree (the discovery tree), Objects (with the command palette index), Services or
+    Timeline. Does nothing when a newer result was shown since it was queued.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][ValidateSet('Findings', 'Tree', 'Objects', 'Services', 'Timeline')][string]$Stage, [int]$Generation = 0)
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -eq $g.Data -or ($Generation -and [int]$g.ShowGeneration -ne $Generation)) { return }
+    $ui = $g.Ui
+    $Data = $g.Data
+    $findings = @($Data.Findings | Where-Object { $null -ne $_ })
+    switch ($Stage) {
+        'Findings' {
+            # Findings grid with filters, chips, sorting and grouping
+            $g.Rows = (ConvertTo-MspkiGuiRowList -Findings $findings)
+            $g.RowById = @{}
+            foreach ($r in $g.Rows) { $g.RowById[$r.Id] = $r }
+            $ui.FindingsGrid.ItemsSource = $g.Rows
+            $g.View = [System.Windows.Data.CollectionViewSource]::GetDefaultView($g.Rows)
+            $g.View.Filter = [System.Predicate[object]]{
+                param($row)
+                $f = $script:MspkiGui.Filter
+                if ($null -ne $f.Area -and $f.Area.Categories -notcontains [string]$row.Category) { return $false }
+                return (Test-MspkiGuiRowFilter -Row $row -Text $f.Text -Status $f.Status -Category $f.Category -Confidence $f.Confidence -Severity $f.Severity)
+            }
+            [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('StatusRank', [System.ComponentModel.ListSortDirection]::Descending)))
+            [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('Id', [System.ComponentModel.ListSortDirection]::Ascending)))
+            $ui.FltSeverity.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Severity)
+            $ui.FltCategory.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Category)
+            $ui.FltConfidence.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Confidence)
+            foreach ($n in @('FltSeverity', 'FltCategory', 'FltConfidence')) { $ui[$n].SelectedIndex = 0 }
+            $chips = New-Object 'System.Collections.Generic.List[object]'
+            foreach ($st in (Get-MspkiGuiStatusOrder)) {
+                $n = @($g.Rows | Where-Object { $_.StatusKey -eq $st }).Count
+                if ($n -gt 0) { $chips.Add((New-MspkiGuiChip -Status $st -Count $n)) }
+            }
+            $g.Chips = $chips.ToArray()
+            $ui.ChipList.ItemsSource = $g.Chips
+            $ui.TxtTabFindings.Text = '{0}' -f $g.Rows.Count
+            $ui.TxtCount.Text = '{0} finding{1}' -f $g.Rows.Count, $(if ($g.Rows.Count -eq 1) { '' } else { 's' })
+            $ui.CountBlock.Visibility = 'Visible'
+            Update-MspkiGuiFilter
+            if ($g.Rows.Count -gt 0) { $ui.FindingsGrid.SelectedIndex = 0 }
+        }
+        'Tree' {
+            # Discovery Map
+            $tree = Get-MspkiDiscoveryTree -Inventory $Data.Inventory -Findings $findings -RunInfo $Data.RunInfo
+            $root = ConvertTo-MspkiGuiTreeNode -Node $tree
+            $ui.MapTree.ItemsSource = @($root)
+            $ui.TxtMapCount.Text = Format-MspkiGuiCount -Count (Get-MspkiGuiNodeCount -Node $root) -Singular 'item'
+            Show-MspkiGuiNodePane -Node $root
+            $ui.MapTree.UpdateLayout()
+            $rc = $ui.MapTree.ItemContainerGenerator.ContainerFromIndex(0)
+            if ($null -ne $rc) { $rc.IsSelected = $true }
+            if ($ui.RbMapCanvas.IsChecked) { Set-MspkiGuiMapViewMode -Mode Map }
+        }
+        'Objects' {
+            # Objects (the entity graph; results written before format 2 have none)
+            $g.ObjRows = @(Get-MspkiGuiObjectList -Index $g.Index -RowById $g.RowById)
+            $g.PaletteItems = Get-MspkiGuiPaletteIndex -Rows ($g.Rows.ToArray()) -ObjRows $g.ObjRows
+            $ui.ObjList.ItemsSource = $g.ObjRows
+            $g.ObjView = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.ObjList.ItemsSource)
+            if ($null -ne $g.ObjView) {
+                $g.ObjView.Filter = [System.Predicate[object]]{
+                    param($row)
+                    $f = $script:MspkiGui.ObjFilter
+                    return (Test-MspkiGuiObjectFilter -Row $row -Text $f.Text -Type $f.Type -AttentionOnly:([bool]$f.Attention))
+                }
+                $g.ObjView.GroupDescriptions.Clear()
+                [void]$g.ObjView.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('TypeText')))
+            }
+            $ui.FltObjType.ItemsSource = @(Get-MspkiGuiObjectTypeChoice -Rows $g.ObjRows)
+            $ui.FltObjType.SelectedIndex = 0
+            if ($g.ObjRows.Count -eq 0) {
+                $ui.TxtObjEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph. Run the health check again to see every object.' } else { 'This run recorded no objects.' })
+                $ui.TxtObjEmpty.Visibility = 'Visible'
+            }
+            else { $ui.TxtObjEmpty.Visibility = 'Collapsed' }
+            Update-MspkiGuiObjectFilter
+            if ($g.ObjRows.Count -gt 0) { $ui.ObjList.SelectedIndex = 0 }
+        }
+        'Services' {
+            # PKI services (one card per service kind; without a graph they are built from the findings alone)
+            # @($g.Rows) on the generic list throws "Argument types do not match" in Windows PowerShell 5.1; the pipeline does not.
+            $adRead = Test-MspkiGuiAdRead -Data $Data
+            $adIssue = Get-MspkiGuiAdReadIssue -Data $Data
+            $svc = @(Get-MspkiGuiServiceSection -Index $g.Index -Rows @($g.Rows | Where-Object { $null -ne $_ }) -AdRead $adRead -AdIssue $adIssue)
+            $ui.SvcList.ItemsSource = $svc
+            $found = @($svc | Where-Object { $_.Found }).Count
+            $notes = @($svc | Where-Object { $_.RiskCount -gt 0 }).Count
+            $ui.TxtSvcSummary.Text = '{0} of {1} service types confirmed in this run{2}{3}.' -f $found, $svc.Count, $script:MspkiGuiDot, $(if ($notes -gt 0) { '{0} with findings that need attention' -f $notes } else { 'no service has a finding that needs attention' })
+            # F-08: without Active Directory nothing could have a finding; say why instead of "no service has a finding".
+            if (-not $adRead) { $ui.TxtSvcSummary.Text = $(if ($adIssue -eq 'Refused') { 'Services are listed in Active Directory, which refused this account the read (permission denied). Only what this computer holds was checked.' } else { 'Services are listed in Active Directory, which this run could not read. Only what this computer holds was checked.' }) }
+            if ($null -eq $g.Index) { $ui.TxtSvcSummary.Text += ' These results have no object graph (older version), so only the findings are shown.' }
+            $ui.TxtSvcEmpty.Visibility = 'Collapsed'
+        }
+        'Timeline' {
+            # Timeline and chains (GX7): computed by the map worker after the Overview asked for its map (a new results generation starts there).
+            Update-MspkiGuiTimelineData -Data $Data
+        }
+    }
 }
 
 function Update-MspkiGuiReportButton {
@@ -1080,7 +1116,13 @@ function Open-MspkiGuiResultsFile {
         $g.Ui.Tabs.SelectedItem = $g.Ui.TabSummary
     }
     catch {
-        Show-MspkiGuiMessage -Text $_.Exception.Message -Title 'Could not open the results' -Icon 'Warning'
+        # B-11: the notice says what is wrong in plain words; the technical detail (a parser or .NET message) goes to the run log only.
+        $ex = $_.Exception
+        $plain = $(if ($ex -is [System.IO.InvalidDataException] -or [string]$ex.Message -like 'The file was not found:*' -or [string]$ex.Message -like 'This is not a results.json*' -or [string]$ex.Message -like 'This results file uses format*') { [string]$ex.Message }
+            else { 'The results in this file could not be shown. The Run log page has the technical details.' })
+        $detail = @($ex.Message); if ($null -ne $ex.InnerException) { $detail += $ex.InnerException.Message }
+        try { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('WARNING Could not open {0}: {1}' -f $Path, ($detail -join ' | ')) -Level 'Warning') } catch { $null = $_ }
+        Show-MspkiGuiMessage -Text $plain -Title 'Could not open the results' -Icon 'Warning'
     }
 }
 
@@ -1284,7 +1326,7 @@ function Complete-MspkiGuiRun {
             RunInfo = $result.RunInfo; Inventory = $result.Inventory; Findings = @($result.Findings); ExitCode = $result.ExitCode; Graph = $graph
             OutputFolder = [string]$result.OutputFolder; ResultsPath = [string]$result.ResultsPath; ReportPath = [string]$result.ReportPath; LogPath = $log
         }
-        Show-MspkiGuiResult -Data $data
+        Show-MspkiGuiResult -Data $data -Defer
         Update-MspkiGuiLogView -Scroll
         $g.LastFolder = [string]$result.OutputFolder
         $state = 'Done'
@@ -1854,6 +1896,8 @@ function Invoke-MspkiGuiShortcut {
     if ($Key -eq 'F5' -and $u.BtnRun.IsEnabled) { Start-MspkiGuiRun; return $true }
     if ($Key -eq 'F6') { Move-MspkiGuiRegionFocus -Back:$Shift; return $true }
     if ($Key -eq 'Escape') {
+        # B-7: Esc closes the score explanation first.
+        if ($u.PopScore.IsOpen) { $u.PopScore.IsOpen = $false; [void]$u.BtnScoreHow.Focus(); return $true }
         $f = [System.Windows.Input.Keyboard]::FocusedElement
         if (($f -eq $u.FltText -and $u.FltText.Text) -or ($f -eq $u.FltLog -and $u.FltLog.Text) -or ($f -eq $u.FltObj -and $u.FltObj.Text) -or ($f -eq $u.FltMap -and $u.FltMap.Text)) { $f.Text = ''; return $true }
         # On the map: Esc first clears the search, then the filters (the focus stays where it is).
@@ -2066,7 +2110,7 @@ function Initialize-MspkiGuiApplication {
     $ui.AreaPanel.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) Show-MspkiGuiArea -Tag (& $script:MspkiGuiTagOf $e) })
     $ui.BtnAllActions.Add_Click({ Switch-MspkiGuiActionList })
     $ui.BtnScoreRing.Add_Click({ Show-MspkiGuiAllActions })
-    $ui.BtnScoreHow.Add_Click({ $sc = $script:MspkiGui.Score; if ($null -ne $sc) { $script:MspkiGui.Ui.TxtScoreHow.Text = $sc.HowText; $script:MspkiGui.Ui.PopScore.IsOpen = $true } })
+    $ui.BtnScoreHow.Add_Click({ $sc = $script:MspkiGui.Score; $p = $script:MspkiGui.Ui.PopScore; if ($p.IsOpen) { $p.IsOpen = $false } elseif ($null -ne $sc) { $script:MspkiGui.Ui.TxtScoreHow.Text = $sc.HowText; $p.IsOpen = $true } })
     $ui.BtnReplay.Add_Click({ Start-MspkiGuiMissionAnimation })
     $ui.FindingsGrid.Add_SizeChanged({ try { Update-MspkiGuiGridColumns } catch { [void](Invoke-MspkiGuiUnhandledError -Exception $_.Exception -Source 'grid') } })
     # D-06: the map pane opens and closes with what it shows (a property change of the host, no polling).
@@ -2157,6 +2201,13 @@ function Initialize-MspkiGuiApplication {
         while ($null -ne $src -and $src -isnot [System.Windows.Controls.ListBoxItem]) { $src = [System.Windows.Media.VisualTreeHelper]::GetParent($src) }
         if ($null -ne $src) { Invoke-MspkiGuiPaletteAction -Action ([string]$src.DataContext.Action); $e.Handled = $true }
     })
+
+    # B-7 / B-8: the score explanation stays open under the window's control (no mouse capture, so a system close is never swallowed): a
+    # click anywhere in the window, leaving the window, moving it or closing it closes the explanation.
+    $g.Window.Add_PreviewMouseDown({ param($sender, $e) $u = $script:MspkiGui.Ui; if ($u.PopScore.IsOpen -and -not $u.BtnScoreHow.IsMouseOver) { $u.PopScore.IsOpen = $false } })
+    $g.Window.Add_Deactivated({ $script:MspkiGui.Ui.PopScore.IsOpen = $false })
+    $g.Window.Add_LocationChanged({ $script:MspkiGui.Ui.PopScore.IsOpen = $false })
+    $g.Window.Add_Closing({ $script:MspkiGui.Ui.PopScore.IsOpen = $false })
 
     $g.Window.Add_Closing({
         param($sender, $e)

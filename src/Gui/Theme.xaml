@@ -896,7 +896,8 @@
       <Setter.Value>
         <ControlTemplate TargetType="Expander">
           <DockPanel>
-            <ToggleButton x:Name="Hd" DockPanel.Dock="Top" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Cursor="Hand" Focusable="True" FocusVisualStyle="{StaticResource FocusRingInset}">
+            <!-- B-13: the header button carries the expander's accessible name (the header itself is a panel of icons and texts). -->
+            <ToggleButton x:Name="Hd" DockPanel.Dock="Top" AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Cursor="Hand" Focusable="True" FocusVisualStyle="{StaticResource FocusRingInset}">
               <ToggleButton.Template>
                 <ControlTemplate TargetType="ToggleButton">
                   <Border x:Name="B" Background="Transparent" Padding="4,6" CornerRadius="4">

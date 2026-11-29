@@ -168,7 +168,7 @@ Describe 'GUI model helpers' {
         { Read-MspkiGuiResults -Path (Join-Path $TestDrive 'missing.json') } | Should -Throw '*not found*'
         $bad = Join-Path $TestDrive 'bad.json'
         [System.IO.File]::WriteAllText($bad, '{ not json')
-        { Read-MspkiGuiResults -Path $bad } | Should -Throw '*not valid JSON*'
+        { Read-MspkiGuiResults -Path $bad } | Should -Throw '*not a results.json written by MSPKI Health Check*not readable as JSON*'
         $other = Join-Path $TestDrive 'other.json'
         [System.IO.File]::WriteAllText($other, '{"Schema":"something-else/1"}')
         { Read-MspkiGuiResults -Path $other } | Should -Throw '*not a results.json*'
@@ -813,7 +813,8 @@ Describe 'GUI window (single-threaded runspace)' {
             $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot -OpenResults $bad
             [pscustomobject]@{ Messages = ($script:messages -join '|'); Rows = $script:MspkiGui.Rows.Count; RunEnabled = [bool]$script:MspkiGui.Ui.BtnRun.IsEnabled; Welcome = [string]$script:MspkiGui.Ui.PanelWelcome.Visibility }
         }
-        $out[0].Messages | Should -BeLike '*not valid JSON*'
+        $out[0].Messages | Should -BeLike '*not a results.json written by MSPKI Health Check*'
+        $out[0].Messages | Should -Not -Match 'Exception calling|DeserializeObject|Invalid JSON primitive' # B-11: no raw .NET text
         $out[0].Rows | Should -Be 0
         $out[0].RunEnabled | Should -BeTrue
         $out[0].Welcome | Should -Be 'Visible'

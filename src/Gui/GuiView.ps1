@@ -652,7 +652,9 @@ function Get-MspkiGuiCoverage {
     }
     $items = @(foreach ($k in $groups.Keys) {
         $rs = @($groups[$k]); $r = $rs[0]; $o = $r.Outcome; $st = $r.St
-        $codes = @($rs | ForEach-Object { $_.CodeText } | Where-Object { $_ } | Select-Object -Unique)
+        # Test round 0 (raw internals on screen): the reason is in words; the error codes are in the tooltip (Detail) only.
+        $codes = @($rs | ForEach-Object { $(if ($_.Code -and $codeWords.ContainsKey($_.Code)) { $codeWords[$_.Code] } elseif ($_.CodeText -match '^0x[0-9A-F]{8}(: )?(?<w>.*)$') { $Matches['w'] } else { $_.CodeText }) } | Where-Object { $_ } | Select-Object -Unique)
+        $tech = @($rs | ForEach-Object { $_.CodeText } | Where-Object { $_ } | Select-Object -Unique)
         $why = $(if ($codes.Count -gt 0) { ' ({0})' -f ($codes -join '; ') } else { '' })
         $on = $(if ($r.Name) { ' for {0}' -f $r.Name } else { '' })
         $reason = switch ($o) {
@@ -679,6 +681,7 @@ function Get-MspkiGuiCoverage {
             Bucket = [string]$st[0]
             Pill = (New-MspkiGuiPill -Text ([string]$st[3]) -Tone $st[1] -Code $st[2])
             Reason = $reason
+            Technical = $(if ($tech.Count -gt 0) { 'Technical detail: ' + ($tech -join '; ') } else { $null })
             Order = [int]$st[4]
             ElapsedMs = [string]$r.ElapsedMs
             Attempts = $rs.Count

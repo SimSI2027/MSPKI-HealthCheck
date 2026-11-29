@@ -278,7 +278,9 @@ Describe 'Invoke-MspkiDiscovery' {
         $p.Confidence | Should -Be 'Inferred'
         $p.TcpStatus | Should -Be 'Pass'
         $p.Message | Should -Match 'turned down this account'
-        $p.Message | Should -Match '25 ms'
+        $p.Message | Should -Not -Match '0x800706BA'   # test round 0: plain words in the message
+        ($p.Evidence -join ' ') | Should -Match '25 ms'
+        ($p.Evidence -join ' ') | Should -Match '0x800706BA'
         $p.Remediation | Should -Match 'Certificate Service DCOM Access'
     }
 

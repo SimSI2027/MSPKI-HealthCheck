@@ -110,7 +110,17 @@ function Get-MspkiGuiPaletteIndex {
         if (-not $title) { $title = [string]$r.Id }
         $detail = (@([string]$r.Message, [string]$r.Id) | Where-Object { $_ }) -join (' ' + [string][char]0x00B7 + ' ')
         $fg = [string][char]0xE8FD; if ($null -ne $r.StatusPill -and $r.StatusPill.Glyph) { $fg = [string]$r.StatusPill.Glyph }
-        $list.Add((New-MspkiGuiPaletteEntry -Kind Finding -Title $title -Detail $detail -Glyph $fg -Action ('finding:' + [string]$r.Id) -Extra ([string]$r.SearchText) -Pill $r.StatusPill -Seq (100000 - [int]$r.StatusRank)))
+        # B-16: the title of its "What to do next" action (the diagnosis topic) finds the finding too.
+        $extra = [string]$r.SearchText
+        $f = $r.PSObject.Properties['Finding']
+        $dt = ''
+        if ($null -ne $f -and $null -ne $f.Value) {
+            $fv = $f.Value
+            if ($null -ne $fv.PSObject.Properties['Diagnosis'] -and $null -ne $fv.Diagnosis -and $fv.Diagnosis.Title) { $dt = [string]$fv.Diagnosis.Title }
+            elseif (@('Pass', 'Information', 'NotApplicable') -notcontains [string]$fv.Status) { try { $d = Get-MspkiFindingDiagnosis -Finding $fv; if ($null -ne $d) { $dt = [string]$d.Title } } catch { $dt = '' } }
+        }
+        if ($dt) { $extra += ' ' + $dt.ToLowerInvariant() }
+        $list.Add((New-MspkiGuiPaletteEntry -Kind Finding -Title $title -Detail $detail -Glyph $fg -Action ('finding:' + [string]$r.Id) -Extra $extra -Pill $r.StatusPill -Seq (100000 - [int]$r.StatusRank)))
     }
     foreach ($o in @($ObjRows)) {
         if ($null -eq $o) { continue }

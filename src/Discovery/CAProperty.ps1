@@ -312,16 +312,17 @@ function Get-MspkiCaRpcFailureDiagnosis {
     if ($ElapsedMs -ge 0 -and $ElapsedMs -le $FastLimitMs) {
         return [pscustomobject]@{
             Kind = 'RejectedQuickly'; Status = 'Skipped'; StatusCode = 'PERMISSION_DENIED'; Confidence = 'Inferred'; Layer = 'PermissionDenied'
-            Message = ('The CA host {0} turned down this account''s request to read the CA (DCOM reported "RPC server unavailable", error 0x800706BA, but it answered within {1} ms on TCP 135). The CA was not read; this is most likely a permission on the CA host for the account running the tool, not a network or CA outage.' -f $HostName, $ElapsedMs)
-            Evidence = @($timing, ('Answered within {0} ms after TCP 135 was reachable: a blocked dynamic RPC port would have taken many seconds (connection time-out). The permission verdict rests on the timing alone.' -f $FastLimitMs))
+            # Test round 0 (raw internals on screen): the message is plain; the error code and the timing are in the evidence.
+            Message = ('The CA host {0} turned down this account''s request to read the CA, so the CA was not read. This is most likely a permission on the CA host for the account running the tool (the CA owner can check it), not a network or CA outage.' -f $HostName)
+            Evidence = @(('DCOM reported "RPC server unavailable" (error 0x800706BA) after {0} ms, while TCP 135 on the CA host answered.' -f $ElapsedMs), $timing, ('Answered within {0} ms after TCP 135 was reachable: a blocked dynamic RPC port would have taken many seconds (connection time-out). The permission verdict rests on the timing alone.' -f $FastLimitMs))
             Notes = 'Windows DCOM shows "RPC server unavailable" when the remote RPC endpoint mapper refuses the activation request itself. On a lab CA this was RPC fault 5 (access denied) for one ordinary domain account, while an administrator account read the same CA. Confidence is Inferred: the tool cannot see the fault code. Less likely causes with the same signature: the CA host''s DCOM hardening rejects the authentication level, Certificate Services is being reinstalled, or a firewall or other network device rejects the dynamic RPC port with an immediate reset instead of dropping the packets (that also comes back within a few seconds). The tool tells these apart only by timing, which is why the permission verdict is Inferred.'
             Remediation = 'On the CA host (owner): check that the account (normally through Authenticated Users or Domain Users) is in the local group "Certificate Service DCOM Access" and that the machine-wide DCOM limits (dcomcnfg > My Computer > COM Security) grant it Remote Access and Remote Activation; look for DCOM events 10027/10028 or 10036 in the CA host''s System log at the time of this run. Also check the CA''s Security tab grants Read or Request Certificates. Then run the tool again.'
         }
     }
     return [pscustomobject]@{
         Kind = 'NoAnswer'; Status = 'Fail'; StatusCode = 'RPC_FAIL'; Confidence = 'Referenced'; Layer = 'Fail'
-        Message = ('The CA host {0} answered on TCP 135 but the CA could not be reached over its dynamic RPC port (error 0x800706BA, RPC server unavailable).' -f $HostName)
-        Evidence = @($timing)
+        Message = ('The CA host {0} answers, but the CA itself could not be reached from this computer (its RPC port did not answer).' -f $HostName)
+        Evidence = @('DCOM error 0x800706BA (RPC server unavailable) after TCP 135 on the CA host answered.', $timing)
         Notes = 'A slow "RPC server unavailable" after TCP 135 answered usually means a firewall blocks the dynamic RPC ports (49152-65535, or the port the CA is fixed to) between this computer and the CA, or the Certificate Services service is hung.'
         Remediation = 'Allow the CA''s RPC dynamic ports from client networks (or fix the CA to a known port and allow that), and check that Certificate Services is running on the CA host.'
     }

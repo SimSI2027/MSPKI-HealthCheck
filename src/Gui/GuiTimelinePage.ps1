@@ -251,7 +251,9 @@ function Show-MspkiGuiTimelineRow {
                 Tip = ('{0} ({1}). Select to show it.' -f $n.Text, (Format-MspkiGuiTimelineDate -Date $n.End -WithTime)) } })
     $ui.TlNext.ItemsSource = $next
     $ui.TlNextBar.Visibility = $(if ($next.Count -gt 0) { 'Visible' } else { 'Collapsed' })
-    $nCa = @($m.Groups).Count
+    # B-15: CAs, not CA certificate generations: groups of the same CA (an older generation the run could not tie to its CA) count once, and
+    # this computer's own certificates are not a CA.
+    $nCa = @($m.Groups | Where-Object { [string]$_.Key -ne 'local:this-computer' } | ForEach-Object { ([string]$_.Name).ToLowerInvariant() } | Select-Object -Unique).Count
     $ui.TxtTlStats.Text = $(if ($mode -eq 'Certificates') { '{0} {1} {2}' -f (Format-MspkiGuiCount -Count $real -Singular 'certificate generation'), [char]0x00B7, (Format-MspkiGuiCount -Count $nCa -Singular 'CA') }
         else { '{0} {1} {2}' -f (Format-MspkiGuiCount -Count $real -Singular 'CRL'), [char]0x00B7, (Format-MspkiGuiCount -Count $nCa -Singular 'CA') })
     if ($keep) { Select-MspkiGuiTimelineRow -Id $keep -Silent }

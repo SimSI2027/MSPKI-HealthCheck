@@ -90,7 +90,7 @@ Tick each step off. If something is not as described, write down the step number
    - the **health score ring** (0 to 100) with a band (for example Healthy, Needs attention, At risk) and, if one area limits the
      score, "Held down by ...". If some checks could not run (for example for lack of rights), it says **Partial score**;
    - **area bars** (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory). Select a bar: the Findings page opens filtered to that area;
-   - **What to do next**: up to three actions, most urgent first, each with its most probable cause;
+   - **What to do next**: up to five actions, most urgent first (with "All N actions" when there are more), each with its most probable cause;
    - the finished **map** card, with **Replay discovery** to watch the run again.
 5. Select **How is this scored?** next to the ring: a plain-language explanation opens.
 
@@ -118,7 +118,7 @@ Tick each step off. If something is not as described, write down the step number
 3. **Export filtered view**: a notice at the bottom right says where the CSV was written (inside the run folder).
 4. **Remove every filter** brings the full list back.
 
-**Good means:** every result says how sure it is: **Confirmed** (seen), **Referenced** (named somewhere) or **Inferred** (concluded).
+**Good means:** every result says how sure it is: **Confirmed** (seen), **Referenced** (named somewhere), **Inferred** (concluded) or **Unknown** (the tool could not see enough to say, for example a check that could not run).
 A guess must never say Confirmed.
 
 ### 5. Discovery map (3 minutes)
@@ -199,7 +199,7 @@ This checks what the tool says when it cannot reach the domain, for example at h
 2. Start the window and run the health check.
 3. **You should see** this headline at the top of the Overview, word for word:
    "Only this computer was checked: Active Directory could not be read. Connect to the domain network and run again to see the PKI."
-   The score is not given as if the whole PKI was checked: areas that need AD say "Not scored: Active Directory was not read". The tiles
+   The score is not given as if the whole PKI was checked: the ring says "Not scored" with the reason (Active Directory could not be read) and the areas that need AD say "not scored". The tiles
    say "Not read: Active Directory could not be reached" instead of 0.
    (If you are on the office network and a domain controller **refuses** your account instead, the headline says "Only this computer was
    checked: Active Directory refused this account the read of the PKI configuration (permission denied). Ask the directory owner why this

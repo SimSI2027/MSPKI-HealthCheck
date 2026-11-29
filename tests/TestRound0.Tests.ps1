@@ -127,3 +127,13 @@ Describe 'B-3: a failing NDES is shown as failing everywhere' {
         (@($d.Causes | ForEach-Object { $_.Cause }) -join ' ') | Should -Match 'private key'
     }
 }
+
+Describe 'B-12: TESTING.md agrees with the window' {
+    It 'says five actions, lists Unknown confidence and quotes the not-scored wording the window uses' {
+        $t = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\TESTING.md'))
+        $t | Should -Not -Match 'up to three actions'
+        $t | Should -Match 'up to five actions'
+        $t | Should -Match '\*\*Unknown\*\*'
+        $t | Should -Not -Match 'Not scored: Active Directory was not read'
+    }
+}

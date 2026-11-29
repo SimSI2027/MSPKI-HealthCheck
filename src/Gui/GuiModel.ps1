@@ -523,9 +523,10 @@ function Read-MspkiGuiResults {
     $j = $null
     # In-box JavaScriptSerializer with no size limit (ConvertFrom-Json in Windows PowerShell 5.1 stops at about 2 MB).
     try { $j = ConvertFrom-MspkiJson -Text $text }
-    catch { throw ('This file is not valid JSON: {0}' -f $_.Exception.Message) }
+    # B-11: plain words on screen; the parser's own message is kept as the inner exception for the run log.
+    catch { throw (New-Object System.IO.InvalidDataException('This file is not a results.json written by MSPKI Health Check: it is not readable as JSON (it may be another file, or cut short).', $_.Exception)) }
     if ($null -eq $j -or -not $j.Schema -or ([string]$j.Schema) -notlike 'mspki-healthcheck/*') {
-        throw 'This is not a results.json written by the MSPKI Health Check.'
+        throw (New-Object System.IO.InvalidDataException('This file is not a results.json written by MSPKI Health Check: it is JSON, but not the results of a run.'))
     }
     # Adapter for every format version this tool has written (format 1 has no graph); a newer format throws a plain message.
     $j = ConvertFrom-MspkiResultsDocument -Document $j

@@ -92,7 +92,21 @@ function Initialize-MspkiGuiLearn {
 function Update-MspkiGuiLearnFilter {
     $g = $script:MspkiGui
     $ui = $g.Ui
+    $before = [string]$g.LearnQuery
     $g.LearnQuery = ([string]$ui.FltLearn.Text).Trim().ToLowerInvariant()
+    # B-14: with a search, the best matches come first: the exact term, then titles that start with it, then titles that contain it.
+    if ($g.LearnQuery -ne $before) {
+        $q = $g.LearnQuery
+        $all = @($g.LearnItems)
+        $ordered = $all
+        if ($q) {
+            $pos = @{}; for ($i = 0; $i -lt $all.Count; $i++) { $pos[[string]$all[$i].Key] = $i }
+            $rank = { param($it) $t = ([string]$it.Title).ToLowerInvariant(); if ($t -eq $q) { 0 } elseif ($t.StartsWith($q)) { 1 } elseif ($t.Contains($q)) { 2 } else { 3 } }
+            $ordered = @($all | Sort-Object @{ Expression = { & $rank $_ } }, @{ Expression = { $pos[[string]$_.Key] } })
+        }
+        $g.LearnList.Clear()
+        foreach ($it in $ordered) { $g.LearnList.Add($it) }
+    }
     $g.LearnView.Refresh()
     $n = @($ui.LearnList.Items).Count
     $ui.TxtLearnCount.Text = $(if ($g.LearnQuery) { '{0} of {1}' -f $n, (Format-MspkiGuiCount -Count @($g.LearnItems).Count -Singular 'item') } else { '{0} concept cards and {1} terms' -f @($g.LearnItems | Where-Object { $_.Kind -eq 'Concept' }).Count, @($g.LearnItems | Where-Object { $_.Kind -eq 'Term' }).Count })
