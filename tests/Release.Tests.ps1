@@ -1,0 +1,74 @@
+# The testers' release (tools\dev\New-MspkiRelease.ps1): reproducible, only what testers need, stamped, and its content checks catch
+# what must never ship. Builds into TestDrive from the commit at HEAD, with a planted name map (example names only); example.test only.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $script:Tool = Join-Path $script:RepoRoot 'tools\dev\New-MspkiRelease.ps1'
+    $script:Map = Join-Path $TestDrive 'NAME-MAP.txt'
+    # The guard needs a map; this one holds a planted name that no file in the repository contains.
+    [System.IO.File]::WriteAllText($script:Map, "# test map`nplantedrealname7 => host-a`n")
+    $script:Build = { param($Out) & powershell.exe -NoProfile -File $script:Tool -Version '0.1.0-test1' -OutFolder $Out -NameMap $script:Map 2>&1 | Out-String }
+    $script:Check = { param($Zip) $o = & powershell.exe -NoProfile -File $script:Tool -CheckZip $Zip -NameMap $script:Map 2>&1 | Out-String; [pscustomobject]@{ Out = $o; Code = $LASTEXITCODE } }
+    $script:Entries = { param($Zip) $z = [System.IO.Compression.ZipFile]::OpenRead($Zip); try { @($z.Entries | ForEach-Object { $_.FullName }) } finally { $z.Dispose() } }
+    # A copy of a zip with one entry added (a planted problem).
+    $script:Plant = {
+        param($From, $To, $Entry, [string]$Text)
+        Copy-Item -LiteralPath $From -Destination $To
+        $z = [System.IO.Compression.ZipFile]::Open($To, [System.IO.Compression.ZipArchiveMode]::Update)
+        try { $e = $z.CreateEntry($Entry); $w = New-Object System.IO.StreamWriter($e.Open()); try { $w.Write($Text) } finally { $w.Dispose() } } finally { $z.Dispose() }
+    }
+    $script:OutA = Join-Path $TestDrive 'a'; $script:OutB = Join-Path $TestDrive 'b'
+    $script:LogA = & $script:Build $script:OutA
+    $script:LogB = & $script:Build $script:OutB
+    $script:ZipA = Join-Path $script:OutA 'MSPKI-HealthCheck-v0.1.0-test1.zip'
+}
+
+Describe 'Release zip for test round 1 (tools\dev\New-MspkiRelease.ps1)' {
+    It 'builds the zip and SHA256SUMS, and the same commit gives the same bytes' {
+        $script:ZipA | Should -Exist -Because $script:LogA
+        $sumA = [System.IO.File]::ReadAllText((Join-Path $script:OutA 'SHA256SUMS'))
+        $sumB = [System.IO.File]::ReadAllText((Join-Path $script:OutB 'SHA256SUMS'))
+        $sumA | Should -Match '^[0-9a-f]{64}  MSPKI-HealthCheck-v0\.1\.0-test1\.zip\n$'
+        $sumB | Should -Be $sumA -Because 'the build is reproducible'
+        $sumA.Substring(0, 64) | Should -Be ((Get-FileHash -LiteralPath $script:ZipA -Algorithm SHA256).Hash.ToLowerInvariant())
+    }
+
+    It 'holds only what testers need: entry scripts, src, README, TESTING, TEST-ROUND-1 and the example results' {
+        $e = @(& $script:Entries $script:ZipA)
+        foreach ($need in @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/Gui/MainWindow.xaml', 'src/BuildInfo.psd1')) {
+            $e | Should -Contain ('MSPKI-HealthCheck/' + $need)
+        }
+        @($e | Where-Object { $_ -match '/(tests/(?!fixtures/demo-results\.json$)|tools/|site/|out/|private/|ref/|demo/|\.github/)' }) | Should -BeNullOrEmpty
+        @($e | Where-Object { $_ -match '\.Tests\.ps1$' }) | Should -BeNullOrEmpty
+        @($e | Where-Object { $_ -notmatch '^MSPKI-HealthCheck/' }) | Should -BeNullOrEmpty
+    }
+
+    It 'stamps the version and the commit in src\BuildInfo.psd1, which the window reads for Ctrl+K About' {
+        $x = Join-Path $TestDrive 'x'
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($script:ZipA, $x)
+        $d = Import-PowerShellDataFile -LiteralPath (Join-Path $x 'MSPKI-HealthCheck\src\BuildInfo.psd1')
+        $d.Version | Should -Be '0.1.0-test1'
+        $d.Commit | Should -Be ((& git -C $script:RepoRoot rev-parse HEAD) | Out-String).Trim()
+        . (Join-Path $script:RepoRoot 'src\Gui\GuiView.ps1')
+        (Get-MspkiGuiBuildInfo -SrcRoot (Join-Path $x 'MSPKI-HealthCheck\src') -ModuleVersion '0.1.0').Version | Should -Be '0.1.0-test1'
+    }
+
+    It 'the content check passes the real zip and catches <What>' -TestCases @(
+        @{ What = 'a test file'; Entry = 'MSPKI-HealthCheck/tests/Extra.Tests.ps1'; Text = '# x'; Expect = 'not allowed' }
+        @{ What = 'a developer tool'; Entry = 'MSPKI-HealthCheck/tools/dev/x.ps1'; Text = '# x'; Expect = 'not allowed' }
+        @{ What = 'a name from the private map'; Entry = 'MSPKI-HealthCheck/src/Notes.md'; Text = 'seen on PlantedRealName7 today'; Expect = 'name guard' }
+        @{ What = 'a host that is not reserved'; Entry = 'MSPKI-HealthCheck/src/Notes.md'; Text = ('see pki01.sample' + '.local'); Expect = 'host name' }
+        @{ What = 'a private key'; Entry = 'MSPKI-HealthCheck/src/k.pfx'; Text = 'x'; Expect = 'private-key file' }
+        @{ What = 'forbidden code'; Entry = 'MSPKI-HealthCheck/src/Model/Extra.ps1'; Text = ('Invoke-' + 'Expression $x'); Expect = 'forbidden pattern' }
+    ) {
+        (& $script:Check $script:ZipA).Code | Should -Be 0
+        $p = Join-Path $TestDrive ('planted-{0}.zip' -f [guid]::NewGuid().ToString('N'))
+        & $script:Plant $script:ZipA $p $Entry $Text
+        $r = & $script:Check $p
+        $r.Code | Should -Be 1
+        $r.Out | Should -Match $Expect
+        $r.Out | Should -Not -Match 'plantedrealname7' -Because 'the guard never prints a name, only its shape'
+    }
+}
