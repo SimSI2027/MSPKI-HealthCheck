@@ -130,3 +130,19 @@ Describe 'J6 in the real window: Executive summary from the Overview' {
         $r.Commands | Should -Match 'cmd:execsummary'
     }
 }
+
+Describe 'Test round 0: M6 and M7 on the printed page' {
+    It 'M6: never points to "Discovery coverage", a section of the window the reader of a page cannot see' {
+        $hl = [pscustomobject]@{ Level = 'Amber'; Title = 'Needs attention'; Text = '1 warning. 2 discovery methods could not read their source (see Discovery coverage).' }
+        $h = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:Score -Actions $script:Actions -Health $hl -Forest 'corp.example.test' -ToolVersion 'v0.1.0' -Generated '28 Nov 2026, 10:00 UTC'
+        $h | Should -Not -Match 'see Discovery coverage'
+        $h | Should -Match 'listed under &quot;What this run did not check&quot; below|listed under "What this run did not check" below'
+    }
+    It 'M7: two runs are "too few for a trend yet"; four or more are a trend' {
+        $two = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:Score -Actions $script:Actions -Forest 'corp.example.test' -ToolVersion 'v0.1.0' -Generated 'x' -Trend @([pscustomobject]@{ Score = 92 }, [pscustomobject]@{ Score = 92 })
+        $two | Should -Match 'too few for a trend yet'
+        $four = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:Score -Actions $script:Actions -Forest 'corp.example.test' -ToolVersion 'v0.1.0' -Generated 'x' -Trend @(1..4 | ForEach-Object { [pscustomobject]@{ Score = 80 + $_ } })
+        $four | Should -Not -Match 'too few for a trend'
+        $four | Should -Match '4 runs of this forest, oldest first: from 81 to 84'
+    }
+}

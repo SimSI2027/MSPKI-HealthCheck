@@ -137,3 +137,23 @@ Describe 'B-12: TESTING.md agrees with the window' {
         $t | Should -Not -Match 'Not scored: Active Directory was not read'
     }
 }
+
+Describe 'P3: the headline does not say an unread CA''s CRLs and certificates were not checked' {
+    It 'says only what the CA publishes was checked' {
+        $h = Get-MspkiGuiHeadline -Health ([pscustomobject]@{ Level = 'Amber'; Title = 'Needs attention' }) -Actions ([pscustomobject]@{ Total = 1; Items = @([pscustomobject]@{ Title = 'A CRL has expired' }) }) `
+            -Score ([pscustomobject]@{ HasScore = $true; Overall = 80 }) -UnreadCa @('Example Root CA', 'Example Issuing CA')
+        $h | Should -Not -Match 'CRLs and certificates were not checked'
+        $h | Should -Match '2 CAs could not be read \(Example Root CA, Example Issuing CA\), so only what they publish \(in Active Directory and at their addresses\) was checked\.'
+    }
+}
+
+Describe 'G5: a finding lists only the layers its check tested' {
+    It 'shows Discovery: Pass alone, not seven "Not tested" lines' {
+        $f = [pscustomobject]@{ Id = 'F-1'; Category = 'Run'; Role = 'Run'; Status = 'Information'; StatusCode = 'OK'; Severity = 'None'; Confidence = 'Confirmed'; Target = 'dc01.corp.example.test'
+            Message = 'Using domain controller dc01.corp.example.test.'; Sources = @('AD:RootDSE'); Evidence = @(); Notes = ''; Remediation = ''; DiscoveryStatus = 'Pass' }
+        $d = Get-MspkiGuiFindingDetail -Finding $f
+        @($d.Layers).Count | Should -Be 1
+        @($d.Layers)[0].Name | Should -Be 'Discovery'
+        $d.HasLayers | Should -BeTrue
+    }
+}

@@ -77,11 +77,14 @@ function Start-TesterRunAndWatch {
     $startMs = $sw.ElapsedMilliseconds
     $runBtn = Find-TesterElement -Name 'Run health check' -Type Button
     $runOff = $false; try { $runOff = -not $runBtn.Current.IsEnabled } catch { }
-    $facts = [pscustomobject]@{ Started = $started; StartMs = $startMs; RunButtonOff = $runOff; CancelOn = $started; Statuses = @(); MaxUiaMs = 0; UiaSamples = 0
+    $facts = [pscustomobject]@{ Started = $started; StartMs = $startMs; RunButtonOff = $runOff; CancelOn = $started; Statuses = @(); MaxUiaMs = 0; MaxPingMs = 0; MaxPingAt = ''; UiaSamples = 0
         Moved = $null; MaxUiaAt = ''; Shots = @(); DurationMs = 0; Finished = $false; PeakMB = 0; Folder = ''; LogLines = 0; MidPagesOk = $null }
     $statuses = New-Object System.Collections.ArrayList
     $lastStatus = ''; $nextShot = 3; $did = @{}
     while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec) {
+        # Batch 1: a cheap ping (one round trip to the window's UI thread) apart from the name searches, whose cost grew with the tree (A-1).
+        $p0 = [Diagnostics.Stopwatch]::StartNew(); try { $null = $script:TesterState.Window.Current.Name } catch { }; $ping = $p0.ElapsedMilliseconds
+        if ($ping -gt [int]$facts.MaxPingMs) { $facts.MaxPingMs = $ping; $facts.MaxPingAt = ("{0:N1}s" -f $sw.Elapsed.TotalSeconds) }
         $t0 = [Diagnostics.Stopwatch]::StartNew()
         $running = Test-TesterRunning
         $st = Get-TesterStatusText
@@ -162,7 +165,7 @@ function Invoke-TesterStep1 {
     Add-TesterCheck -Id '1.2-live' -Expect 'Overview shows the run as it happens: a growing map and a progress line' -Result $(if ($mapSeen) { 'Pass' } else { 'Fail' }) -Seen $(if ($first) { 'OCR during the run: ' + (($first[0].Text -split "`n" | Select-Object -Skip 20 -First 25) -join ' | ') } else { 'no screenshot during the run (run too short?)' }) -Shot $(if ($first) { $first[0].Shot } else { '' })
     $named = @($f.Statuses | Where-Object { $_ -match 'https?://|ldap://|\\\\|\.[a-z0-9-]+\.[a-z0-9]+' }).Count
     Add-TesterCheck -Id '1.2-status' -Expect 'Status bar names the current step and address' -Result $(if ($f.Statuses.Count -ge 3 -and $named -gt 0) { 'Pass' } else { 'Fail' }) -Seen ("{0} different status texts, {1} with an address; first: {2}" -f $f.Statuses.Count, $named, (($f.Statuses | Select-Object -First 6) -join ' // '))
-    Add-TesterCheck -Id '1.2-responsive' -Expect 'Window can be moved and pages switched while it runs; it never freezes' -Result $(if ($f.Moved -and $f.MidPagesOk -and $f.MaxUiaMs -lt 2000) { 'Pass' } else { 'Fail' }) -Seen ("moved by UIA: {0}; page switch to Run log during the run: {1}; slowest UIA answer {2} ms over {3} samples, at {4}" -f $f.Moved, $f.MidPagesOk, $f.MaxUiaMs, $f.UiaSamples, $f.MaxUiaAt)
+    Add-TesterCheck -Id '1.2-responsive' -Expect 'Window can be moved and pages switched while it runs; it never freezes' -Result $(if ($f.Moved -and $f.MidPagesOk -and $f.MaxPingMs -lt 1000) { 'Pass' } else { 'Fail' }) -Seen ("moved by UIA: {0}; page switch to Run log during the run: {1}; slowest window ping {5} ms at {6}; slowest UIA search {2} ms over {3} samples, at {4}" -f $f.Moved, $f.MidPagesOk, $f.MaxUiaMs, $f.UiaSamples, $f.MaxUiaAt, $f.MaxPingMs, $f.MaxPingAt)
     $log = @($f.Shots | Where-Object { $_.Shot -match 'during-runlog' } | Select-Object -First 1)
     Add-TesterCheck -Id '1.3-runlog' -Expect 'Ctrl+8 during the run: the Run log fills with lines' -Result $(if ($f.LogLines -ge 3) { 'Pass' } else { 'Fail' }) -Seen ("{0} log lines read by OCR" -f $f.LogLines) -Shot $(if ($log) { $log[0].Shot } else { '' })
     Add-TesterCheck -Id '1.run-finished' -Expect 'The run finished' -Result $(if ($f.Finished -and $f.Folder) { 'Pass' } else { 'Fail' }) -Seen ("{0:N1} s; folder {1}; peak private memory {2} MB" -f ($f.DurationMs / 1000), (Split-Path -Leaf $f.Folder), $f.PeakMB)

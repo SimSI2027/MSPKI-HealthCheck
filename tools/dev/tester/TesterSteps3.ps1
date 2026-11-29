@@ -331,10 +331,11 @@ function Invoke-TesterStep13c {
 
 # ======================================================================== robustness
 function Invoke-TesterStepR1 {
-    <# Five runs back to back in one window: time and memory per run. #>
+    <# Runs back to back in one window (five, or MSPKI_TESTER_RUNS): time and memory per run. #>
     Set-TesterStep 'R1-five-runs'
     $rows = @()
-    for ($i = 1; $i -le 5; $i++) {
+    $count = [int]$env:MSPKI_TESTER_RUNS; if ($count -le 0) { $count = 5 }
+    for ($i = 1; $i -le $count; $i++) {
         $f = Start-TesterRunAndWatch -Label "loop$i"
         Start-Sleep -Seconds 2
         $script:TesterState.Process.Refresh()
@@ -343,7 +344,7 @@ function Invoke-TesterStepR1 {
     }
     $rows | Export-Csv -LiteralPath (Join-Path $script:TesterState.Evidence 'robust-five-runs.csv') -NoTypeInformation -Encoding UTF8
     $growth = $rows[-1].AfterMB - $rows[0].AfterMB
-    Add-TesterCheck -Id 'R1-five-runs' -Expect '5 back-to-back runs: all finish, the window stays responsive, memory does not keep growing' -Result $(if (@($rows | Where-Object { -not $_.Finished }).Count -eq 0 -and $growth -lt 150) { 'Pass' } else { 'Fail' }) -Seen (($rows | ForEach-Object { "#$($_.Run) $($_.Seconds)s peak $($_.PeakMB) after $($_.AfterMB) MB, slowest UIA $($_.MaxUiaMs) ms" }) -join ' // ')
+    Add-TesterCheck -Id 'R1-five-runs' -Expect (('{0} back-to-back runs: all finish' -f $count) + ', the window stays responsive, memory does not keep growing') -Result $(if (@($rows | Where-Object { -not $_.Finished }).Count -eq 0 -and $growth -lt 150) { 'Pass' } else { 'Fail' }) -Seen (($rows | ForEach-Object { "#$($_.Run) $($_.Seconds)s peak $($_.PeakMB) after $($_.AfterMB) MB, slowest UIA $($_.MaxUiaMs) ms" }) -join ' // ')
 }
 
 function Invoke-TesterStepR2 {

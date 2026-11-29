@@ -150,13 +150,16 @@ function Test-MspkiCACertificateHealth {
             [void]$chainEv.Add('Basic Constraints does not mark this certificate as a CA.')
         }
         if ($e.Lifecycle -eq 'Historical' -and $chainStatus -eq 'Warning') { $chainStatus = 'Information' }
+        # P7 (test round 0): with several generations of one CA, each chain line says which certificate it is about.
+        $who = $target
+        if (@($Entries | Where-Object { ($(if ($_.CAName) { $_.CAName } else { $_.Info.Subject })) -eq $target }).Count -gt 1) { $gen = $(switch ([string]$e.Lifecycle) { 'Historical' { ', older generation' } 'Current' { ', current generation' } default { '' } }); $who = '{0} (certificate valid to {1}{2})' -f $target, ([datetime]$c.NotAfter).ToUniversalTime().ToString('yyyy-MM-dd'), $gen }
         $chainMsg = switch ($chainCode) {
-            'OK' { 'Chain of {0} is complete and every signature verifies.' -f $target }
-            'CHAIN_UNTRUSTED_ROOT' { 'Chain of {0} ends in a root that this computer does not trust.' -f $target }
-            'CHAIN_PARTIAL' { 'Chain of {0} is incomplete: an issuer certificate was not found in AD or on the CA.' -f $target }
-            'SIGNATURE_INVALID' { 'Chain of {0} has a signature that does not verify.' -f $target }
-            'UNSUPPORTED' { 'The signatures in the chain of {0} could not be checked on this computer.' -f $target }
-            default { 'Chain of {0} needs review.' -f $target }
+            'OK' { 'Chain of {0} is complete and every signature verifies.' -f $who }
+            'CHAIN_UNTRUSTED_ROOT' { 'Chain of {0} ends in a root that this computer does not trust.' -f $who }
+            'CHAIN_PARTIAL' { 'Chain of {0} is incomplete: an issuer certificate was not found in AD or on the CA.' -f $who }
+            'SIGNATURE_INVALID' { 'Chain of {0} has a signature that does not verify.' -f $who }
+            'UNSUPPORTED' { 'The signatures in the chain of {0} could not be checked on this computer.' -f $who }
+            default { 'Chain of {0} needs review.' -f $who }
         }
         $notes = ''
         if ($chainCode -eq 'CHAIN_UNTRUSTED_ROOT') { $notes = 'This is local trust on this computer, not an endpoint failure. Domain members normally receive AD roots through Group Policy.' }

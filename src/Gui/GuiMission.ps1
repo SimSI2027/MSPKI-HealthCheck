@@ -277,8 +277,10 @@ function Get-MspkiGuiHeadline {
     # F-21: a CA whose properties could not be read is named in the headline, not only in a small pill.
     $unread = @($UnreadCa | Where-Object { $_ } | Select-Object -Unique)
     $unreadText = ''
-    if ($unread.Count -eq 1) { $unreadText = ' {0} could not be read, so its CRLs and certificates were not checked.' -f $unread[0] }
-    elseif ($unread.Count -gt 1) { $unreadText = ' {0} CAs could not be read ({1}), so their CRLs and certificates were not checked.' -f $unread.Count, ($unread -join ', ') }
+    # P3 (test round 0): an unread CA's CRLs and certificates are still checked where it publishes them (AD, its addresses); only its own
+    # settings are not.
+    if ($unread.Count -eq 1) { $unreadText = ' {0} could not be read, so only what it publishes (in Active Directory and at its addresses) was checked.' -f $unread[0] }
+    elseif ($unread.Count -gt 1) { $unreadText = ' {0} CAs could not be read ({1}), so only what they publish (in Active Directory and at their addresses) was checked.' -f $unread.Count, ($unread -join ', ') }
     if (-not $HasCa) {
         # F-20: no CA, but findings about published CRLs or addresses still need attention.
         if ($total -gt 0) { return ('No Enterprise CA was found in Active Directory; {0} still need{1} attention. Most urgent: {2}.' -f $(if ($total -eq 1) { '1 action' } else { '{0} actions' -f $total }), $(if ($total -eq 1) { 's' } else { '' }), $first) }

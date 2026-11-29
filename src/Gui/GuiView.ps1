@@ -356,6 +356,8 @@ function Get-MspkiGuiFindingDetail {
         $pill = Get-MspkiGuiStatusPill -Value $v -Text ('{0}: {1}' -f $l[0], (Get-MspkiGuiStatusLabel -Value $v))
         [pscustomobject][ordered]@{ Name = $l[0]; Status = $v; Pill = $pill }
     })
+    # G5 (test round 0): only the layers this check really tested are listed; seven "Not tested" lines on a fine finding read as failures.
+    $layers = @($layers | Where-Object { $_.Status -ne 'NotTested' })
     $sources = [string[]]@($f.Sources | Where-Object { $_ })
     $evidence = ((@($f.Evidence) | Where-Object { $null -ne $_ }) -join "`r`n")
     $title = Get-MspkiGuiFindingTitle -Finding $f
@@ -394,7 +396,7 @@ function Get-MspkiGuiFindingDetail {
         Fields         = $fields
         Sources        = $sources
         Layers         = $layers
-        HasLayers      = (@($layers | Where-Object { $_.Status -ne 'NotTested' }).Count -gt 0)
+        HasLayers      = (@($layers).Count -gt 0)
         Evidence       = $evidence
         HasEvidence    = [bool]$evidence
         Remediation    = [string]$f.Remediation

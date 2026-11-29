@@ -139,6 +139,14 @@ Describe 'B-9: the end of a run does not block the window' {
             $r.ActionTitle = [string]$act.Title
             $hits = @(Find-MspkiGuiPaletteItem -Query ([string]$act.Title) -Items $g.PaletteItems)
             $r.PaletteFindsAction = (@($hits | Where-Object { [string]$_.Action -eq ('finding:' + [string]$act.Tag) }).Count -gt 0)
+            # B-18: Ctrl+O while a cancelled run is still saving says so and is remembered (never ignored without a word).
+            $script:toasts = New-Object System.Collections.ArrayList
+            function Show-MspkiGuiToast { param([string]$Title, [string]$Text, [string]$Tone) [void]$script:toasts.Add($Text); return $true }
+            $g.Run = [pscustomobject]@{ CancelRequested = [DateTime]::Now }; $ui.BtnOpenResults.IsEnabled = $false
+            $r.CtrlOHandled = [bool](Invoke-MspkiGuiShortcut -Key 'O' -Ctrl $true -Alt $false -Shift $false)
+            $r.OpenQueued = [bool]$g.OpenAfterRun
+            $r.OpenToast = ($script:toasts -join '|')
+            $g.Run = $null; $g.OpenAfterRun = $false; $ui.BtnOpenResults.IsEnabled = $true
             # B-7 / B-8: the score explanation closes with Esc, and it holds no mouse capture that could swallow a system close.
             Show-MspkiGuiResult -Data $d; Wait-MspkiGuiIdle -Rounds 4
             $ui.Tabs.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 2
@@ -174,6 +182,11 @@ Describe 'B-9: the end of a run does not block the window' {
     It 'B-16: the command palette finds the finding of a "What to do next" action by the action title' {
         $script:Defer.ActionTitle | Should -Not -BeNullOrEmpty
         $script:Defer.PaletteFindsAction | Should -BeTrue
+    }
+    It 'B-18: Ctrl+O while a cancelled run is still saving says why and opens the dialog when the run has finished' {
+        $script:Defer.CtrlOHandled | Should -BeTrue
+        $script:Defer.OpenQueued | Should -BeTrue
+        $script:Defer.OpenToast | Should -Match 'still saving its partial results'
     }
     It 'drops the queued steps of an older result' {
         $script:Defer.StaleSkipped | Should -BeTrue

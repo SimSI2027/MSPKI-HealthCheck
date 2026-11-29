@@ -840,3 +840,20 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   NDES host absent from the map; no act/accept/owner verdict per action; raw internals (0x800706BA, ProbableCandidate) on screen.
 - Exit criteria today: High open (fail), ease 3.75 (fail), F-44 (not done), false positives at risk. Next: fix ranks 1-4 (B-5, B-3,
   security coverage, map candidates), then A-1/B-2, then the rest; then rerun the harness and the persona pass.
+
+## Test round 0 fixes, batch 1 (2026-11-29): Fix log in docs/TEST-ROUND-0-AUTOMATED.md
+- A-1 (TabControl names PART_SelectedContentHost: every page's controls found by name by the harness), B-2 (opens on the Overview),
+  B-3 (NDES HTTP 500 to both SCEP requests = Fail / new code SERVICE_FAILING, topic NDES_SERVER_ERROR, services card Failing, NDES node
+  on the map), B-4 (CRL objects under CN=CDP checked for every known CA, even unread ones), item 4 (Web Enrollment 403 + broken HTTPS =
+  Warning "not usable", topic WEB_ENROLLMENT_UNUSABLE), P9 (map search reveals its first match; round-0 report claim corrected), B-10 /
+  item 6 (Explain underlines terms inside sentences; each term is a focusable inline whose tip opens on keyboard focus).
+- Lows: B-9 (after a live run the Overview is built first, the other pages as background steps), B-7/B-8 (score note: Esc, no mouse
+  capture), B-11 and raw internals (plain words; codes in evidence or a tooltip), B-12, B-13, B-14, B-15, B-16, B-18; persona P3, P7,
+  G5, M5, M6, M7. B-17 rechecked with 10 real runs: a sawtooth (329-528 MB, falls back after collections), not a leak; no change.
+- Every fix has a test that fails on the old behaviour (TestRound0.Tests, TestRound0.Window.Tests and the area files). Lab confirmed
+  with CLI runs, the harness (steps 0, 1, 5, 6, 7, R1 x10) and UI Automation tree dumps of the real window.
+- Decisions: an older key's CRL object in AD is graded as historical (review item when stale); objects of CAs the forest does not know
+  are never fetched. The related CA is no longer drawn as failing for an NDES finding. G6 left as is (already worst first).
+- Open: persona ranks 1, 3, 4 (B-5 "Healthy" on partial coverage, "Enrollment security 100" with CAs unread, constructed CEP/CES shown as
+  published addresses), "Observed" on the NTAuth cause (P4), per-action verdict and owner (G2/M3), the six "not sure" labels (G4); the
+  harness's Down-key scrolling on PKI services no longer moves the page (use the now-visible UI Automation names instead). Next: batch 2.

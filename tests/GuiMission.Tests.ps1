@@ -273,7 +273,7 @@ Describe 'Get-MspkiGuiHeadline (journey J2: the sentence that answers "is my PKI
         # F-20: findings that still need attention are named next to it.
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 3) -Score $null -HasCa $false | Should -Be 'No Enterprise CA was found in Active Directory; 3 actions still need attention. Most urgent: A CRL has expired.'
         # F-21: a CA that could not be read is in the headline.
-        Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber') -Actions (& $script:Act 2) -Score (& $script:Sc 80) -UnreadCa @('Example Root CA') | Should -Be '2 actions need attention. Most urgent: A CRL has expired. Example Root CA could not be read, so its CRLs and certificates were not checked.'
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber') -Actions (& $script:Act 2) -Score (& $script:Sc 80) -UnreadCa @('Example Root CA') | Should -Be '2 actions need attention. Most urgent: A CRL has expired. Example Root CA could not be read, so only what it publishes (in Active Directory and at its addresses) was checked.'
         # No domain controller answered: "no CA was found" would claim more than the run knows.
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 2) -Score $null -HasCa $false -AdRead $false | Should -BeLike 'Only this computer was checked: Active Directory could not be read. Connect to the domain*'
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Red') -Actions (& $script:Act 2) -Score $null -HasCa $false -AdRead $false -Completed $false | Should -BeLike 'This run did not finish before Active Directory was read*'

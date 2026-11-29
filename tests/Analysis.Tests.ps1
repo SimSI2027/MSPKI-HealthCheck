@@ -322,3 +322,20 @@ Describe 'CA certificate health' {
         }
     }
 }
+
+Describe 'P7 (test round 0): chain lines of two generations of one CA tell them apart' {
+    It 'names the certificate end date and the generation when a CA has several certificates' {
+        $old = New-TestCertificate -Subject 'CN=Example Issuing CA, DC=example, DC=test' -Signer $script:root.Full -DaysBefore 900 -DaysValid 300
+        $new = New-TestCertificate -Subject 'CN=Example Issuing CA, DC=example, DC=test' -Signer $script:root.Full -DaysBefore 10 -DaysValid 900
+        $entries = @((& $script:newEntry $old.Public 'EnterpriseSubordinate' 'Historical'), (& $script:newEntry $new.Public), (& $script:newEntry $script:root.Public 'StandaloneRoot' 'Current' 'Referenced' '' @('AD:AIA')))
+        $msgs = InModuleScope MspkiHealthCheck -Parameters @{ E = $entries; T = $script:trusted } {
+            param($E, $T)
+            @(Test-MspkiCACertificateHealth -Entries $E -TrustTest $T | ForEach-Object { $_ } | ForEach-Object { [string]$_.Message })
+        }
+        $msgs = @($msgs | Where-Object { $_ -like 'Chain of Example Issuing CA*' })
+        $msgs.Count | Should -Be 2
+        @($msgs | Select-Object -Unique).Count | Should -Be 2
+        ($msgs -join ' ') | Should -Match 'older generation'
+        ($msgs -join ' ') | Should -Match 'current generation'
+    }
+}

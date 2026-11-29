@@ -72,7 +72,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     $title = $(if ($Forest) { 'PKI health summary: {0}' -f $Forest } else { 'PKI health summary' })
     [void]$sb.Append('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">')
     [void]$sb.AppendFormat('<title>{0}</title><style>', (& $e $title))
-    [void]$sb.Append('@page{size:A4;margin:16mm}body{font-family:"Segoe UI",system-ui,sans-serif;color:#242424;margin:0 auto;max-width:760px;padding:24px;font-size:13px;line-height:1.45}')
+    [void]$sb.Append('@page{size:A4;margin:12mm}body{font-family:"Segoe UI",system-ui,sans-serif;color:#242424;margin:0 auto;max-width:760px;padding:24px;font-size:13px;line-height:1.45}')
     [void]$sb.Append('h1{font-size:22px;margin:0 0 4px}.headline{font-size:16px;font-weight:600;margin:14px 0 0}h2{font-size:14px;margin:22px 0 8px;color:#424242;text-transform:none}.sub{color:#616161}')
     [void]$sb.Append('.asof{display:inline-block;margin-top:10px;padding:4px 10px;border:1px solid #B4D6FA;background:#EBF3FC;color:#0F548C;border-radius:4px;font-weight:600}')
     [void]$sb.Append('.earlier{margin-top:10px;padding:10px 12px;border:1px solid #F2CF7A;background:#FFF8E6;color:#7A4F00;border-radius:6px;font-weight:600}')
@@ -81,7 +81,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.Append('table{border-collapse:collapse;width:100%}td{padding:5px 6px;border-bottom:1px solid #EEE;vertical-align:top}.bar{background:#EEE;height:6px;border-radius:3px;width:160px}.fill{height:6px;border-radius:3px}')
     [void]$sb.Append('.fGood{background:#107C10}.fWarn{background:#C27C0E}.fBad{background:#D13438}.num{text-align:right;font-weight:600;width:70px}.muted{color:#616161}')
     [void]$sb.Append('ol{padding-left:20px;margin:0}li{margin:0 0 10px}.cause{color:#424242}.trend polyline{fill:none;stroke:#0F6CBD;stroke-width:2}.trend circle{fill:#0F6CBD}.trend .band{stroke:#D1D1D1;stroke-dasharray:3 3}')
-    [void]$sb.Append('footer{margin-top:26px;padding-top:10px;border-top:1px solid #E0E0E0;color:#616161;font-size:11px}@media print{body{padding:0}.hero{break-inside:avoid}li{break-inside:avoid}}')
+    [void]$sb.Append('footer{margin-top:26px;padding-top:10px;border-top:1px solid #E0E0E0;color:#616161;font-size:11px}@media print{body{padding:0;font-size:11.5px;line-height:1.35}h1{font-size:19px}.headline{font-size:14px;margin-top:8px}h2{margin:12px 0 5px}.hero{break-inside:avoid;margin-top:10px;padding:10px 12px}.score{font-size:36px}li{break-inside:avoid;margin:0 0 5px}footer{margin-top:12px;padding-top:6px}}')
     [void]$sb.Append('</style></head><body>')
     [void]$sb.AppendFormat('<h1>{0}</h1><div class="sub">Microsoft Active Directory Certificate Services, as one read-only health check saw it.</div>', (& $e $title))
     if ($AsOf) { [void]$sb.AppendFormat('<div class="asof">As of {0}</div>', (& $e $AsOf)) }
@@ -95,7 +95,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [void]$sb.AppendFormat('<span class="band {0}">{1}</span>', (& $e ([string]$Score.Tone)), (& $e ([string]$Score.Band)))
         if ($Score.HeldText) { [void]$sb.AppendFormat('<p>{0}. {1}</p>', (& $e ([string]$Score.HeldText)), (& $e ([string]$Score.HeldTip))) }
         if ($Score.Partial -and $Score.PartialText) { [void]$sb.AppendFormat('<p><b>Partial score.</b> {0}</p>', (& $e (([string]$Score.PartialText) -replace '^Partial:\s*', ''))) }
-        if ($null -ne $Health -and $Health.Text) { [void]$sb.AppendFormat('<p class="muted">{0}</p>', (& $e ([string]$Health.Text))) }
+        # M6 (test round 0): a printed page cannot point to a section of the window.
+        if ($null -ne $Health -and $Health.Text) { [void]$sb.AppendFormat('<p class="muted">{0}</p>', (& $e (([string]$Health.Text).Replace(' (see Discovery coverage)', ' (listed under "What this run did not check" below)')))) }
         [void]$sb.Append('</div>')
     }
     else { [void]$sb.AppendFormat('<div><b>Not scored.</b> {0}</div>', (& $e ([string]$Score.Reason))) }
@@ -128,7 +129,9 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     $svg = Get-MspkiGuiTrendSvg -Trend $Trend
     if ($svg) {
         $tp = @($Trend | Where-Object { $null -ne $_ -and $null -ne $_.Score })
-        [void]$sb.AppendFormat('<h2>Score over time</h2>{0}<div class="muted">{1} runs of this forest, oldest first: from {2} to {3}. Dashed lines: 90 (healthy) and 60 (at risk below).</div>', $svg, $tp.Count, [int]$tp[0].Score, [int]$tp[$tp.Count - 1].Score)
+        # M7 (test round 0): two or three runs are not a trend yet; say so instead of "from 92 to 92".
+        $tt = $(if ($tp.Count -lt 4) { '{0} runs of this forest so far, from {1} to {2}: too few for a trend yet.' -f $tp.Count, [int]$tp[0].Score, [int]$tp[$tp.Count - 1].Score } else { '{0} runs of this forest, oldest first: from {1} to {2}.' -f $tp.Count, [int]$tp[0].Score, [int]$tp[$tp.Count - 1].Score })
+        [void]$sb.AppendFormat('<h2>Score over time</h2>{0}<div class="muted">{1} Dashed lines: 90 (healthy) and 60 (at risk below).</div>', $svg, (& $e $tt))
     }
     # Not checked
     $gaps = New-Object System.Collections.ArrayList

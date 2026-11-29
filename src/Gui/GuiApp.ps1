@@ -1167,6 +1167,21 @@ function Stop-MspkiGuiRunspace {
     try { [void]$Run.PowerShell.BeginStop($null, $null) } catch { }
 }
 
+function Request-MspkiGuiOpenAfterRun {
+    <#
+    .SYNOPSIS
+    B-18 (test round 0): Ctrl+O while a run is still going (or still saving its partial results after a cancel) is never ignored without a
+    word: the window says why and opens the file dialog as soon as the run has finished.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    if ($null -eq $g.Run) { return }
+    $g.OpenAfterRun = $true
+    $why = $(if ($null -ne $g.Run.CancelRequested) { 'The cancelled run is still saving its partial results.' } else { 'A run is in progress.' })
+    [void](Show-MspkiGuiToast -Title 'Open results' -Text ('{0} The file dialog opens as soon as it has finished.' -f $why) -Tone Info)
+}
+
 function Request-MspkiGuiCancel {
     <#
     .SYNOPSIS
@@ -1350,7 +1365,9 @@ function Complete-MspkiGuiRun {
         Show-MspkiGuiRunError -Problem ([string]$problem) -Cancelled ([bool]$cancelled)
         if ($problem -and -not $g.CloseRequested) { [void](Show-MspkiGuiToast -Title 'The run stopped with an error' -Text 'The Overview says what it means and what to try.' -Tone Bad) }
     }
-    if ($g.CloseRequested) { $g.Window.Close() }
+    if ($g.CloseRequested) { $g.Window.Close(); return }
+    # B-18: an Open results asked for during the run opens now.
+    if ($g.OpenAfterRun) { $g.OpenAfterRun = $false; [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{ Invoke-MspkiGuiOpenDialog }) }
 }
 
 function Show-MspkiGuiRunError {
@@ -1923,7 +1940,7 @@ function Invoke-MspkiGuiShortcut {
             'D7' { Select-MspkiGuiTab -Index 6; return $true }
             'D8' { Select-MspkiGuiTab -Index 7; return $true }
             'D9' { Select-MspkiGuiTab -Index 8; return $true }
-            'O' { if ($u.BtnOpenResults.IsEnabled) { Invoke-MspkiGuiOpenDialog }; return $true }
+            'O' { if ($u.BtnOpenResults.IsEnabled) { Invoke-MspkiGuiOpenDialog } else { Request-MspkiGuiOpenAfterRun }; return $true }
             { $_ -in @('OemPlus', 'Add', 'OemMinus', 'Subtract', 'D0', 'NumPad0') -and $u.Tabs.SelectedItem -eq $u.TabMap -and $u.MapCanvasPanel.IsVisible } { [void](Invoke-MspkiGuiMapKey -Key ([System.Windows.Input.Key]$Key)); return $true }
             'F' {
                 if ($u.Tabs.SelectedItem -eq $u.TabFindings) { [void]$u.FltText.Focus(); return $true }
