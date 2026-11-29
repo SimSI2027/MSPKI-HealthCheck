@@ -604,7 +604,7 @@
 
       <!-- "What to do next": one ranked action (a diagnosis topic) with its most probable cause; opens the worst finding behind it. -->
       <DataTemplate x:Key="NextAction">
-        <Button Style="{StaticResource RowButton}" Padding="8,8" Tag="{Binding Tag}" ToolTip="Open the probable causes and the checks for this" AutomationProperties.Name="{Binding Title}">
+        <Button Style="{StaticResource RowButton}" Padding="8,8" Tag="{Binding Tag}" ToolTip="Open the probable causes and the checks for this" AutomationProperties.Name="{Binding AccessibleName}">
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <Border Style="{StaticResource ToneBlock}" Width="24" Height="24" CornerRadius="12" VerticalAlignment="Top" Margin="0,0,12,0" ToolTip="{Binding StatusText}">
@@ -612,6 +612,11 @@
             </Border>
             <StackPanel Grid.Column="1">
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+              <!-- Batch 2 item 6: the verdict (Act now, Plan a fix, Accept and document, Ask the PKI owner) and its one-line reason. -->
+              <DockPanel Margin="0,3,0,0" ToolTip="{Binding VerdictWhy}">
+                <ContentPresenter DockPanel.Dock="Left" Content="{Binding VerdictPill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock Text="{Binding VerdictWhy}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              </DockPanel>
               <TextBlock Text="{Binding Cause}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" ToolTip="{Binding Cause}" Visibility="{Binding HasCause, Converter={StaticResource BoolToVis}}"/>
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">

@@ -250,6 +250,39 @@ function Get-MspkiGuiPlainActionTitle {
     return ('{0} {1} {2}' -f $Count, $what, $state)
 }
 
+# Batch 2 item 6: the four verdicts of "What to do next", their tone and icon.
+$script:MspkiGuiVerdictStyle = [ordered]@{
+    'Act now'             = @('Bad', 0xEA39)
+    'Plan a fix'          = @('Warn', 0xE787)
+    'Accept and document' = @('Neutral', 0xE73E)
+    'Ask the PKI owner'   = @('Info', 0xE77B)
+}
+
+function Get-MspkiGuiActionVerdict {
+    <#
+    .SYNOPSIS
+    The verdict of one "What to do next" action, with a one-line reason (batch 2 item 6): "Act now", "Plan a fix", "Accept and document" or
+    "Ask the PKI owner". The diagnosis topic's own verdict wins (src/Knowledge, data); otherwise the worst finding's status decides: a
+    failure is "Act now", a check that could not finish or a template review item is "Ask the PKI owner", any other warning "Plan a fix". Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Finding, $Diagnosis = $null)
+    $v = ''; $why = ''
+    if ($null -ne $Diagnosis -and $null -ne $Diagnosis.PSObject.Properties['Verdict'] -and $script:MspkiGuiVerdictStyle.Contains([string]$Diagnosis.Verdict)) {
+        $v = [string]$Diagnosis.Verdict; $why = [string]$Diagnosis.VerdictWhy
+    }
+    if (-not $v) {
+        $st = [string]$Finding.Status
+        if ($st -in @('Critical', 'Fail')) { $v = 'Act now'; $why = 'It is failing now, so the people or devices that depend on it are affected.' }
+        elseif ($st -eq 'Error') { $v = 'Ask the PKI owner'; $why = 'This run could not finish the check; the PKI owner can run it with the rights it needs.' }
+        elseif ([string]$Finding.Category -eq 'Template' -and [string]$Finding.StatusCode -eq 'CONFIG_RISK') { $v = 'Ask the PKI owner'; $why = 'Only the PKI owner can say whether this template is meant to allow it.' }
+        else { $v = 'Plan a fix'; $why = 'Nothing is failing yet: fix it in a planned change before it causes an outage.' }
+    }
+    if (-not $why) { $why = 'See the walkthrough for the checks and the fix.' }
+    $s = $script:MspkiGuiVerdictStyle[$v]
+    return [pscustomobject][ordered]@{ Verdict = $v; Why = $why; Pill = (New-MspkiGuiPill -Text $v -Tone $s[0] -Code $s[1]) }
+}
+
 function Get-MspkiGuiNextAction {
     <#
     .SYNOPSIS
@@ -299,8 +332,10 @@ function Get-MspkiGuiNextAction {
         if ($title.Length -gt 110) { $title = $title.Substring(0, 107) + '...' }
         $area = @($script:MspkiGuiScoreAreas | Where-Object { $_.Categories -contains [string]$worst.Category })[0]
         $pill = Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $worst)
+        $vd = Get-MspkiGuiActionVerdict -Finding $worst -Diagnosis $d
         [pscustomobject][ordered]@{
             Priority = $prio; Title = $title; Cause = $cause; HasCause = [bool]$cause; Observed = $observed
+            Verdict = $vd.Verdict; VerdictWhy = $vd.Why; VerdictPill = $vd.Pill; AccessibleName = ('{0}. {1}: {2}' -f $title, $vd.Verdict, $vd.Why)
             ObservedText = $(if ($observed) { 'Observed' } else { '' })
             Count = $n; CountText = (Format-MspkiGuiCount -Count $n -Singular 'finding')
             AreaName = $(if ($null -ne $area) { $area.Name } else { Get-MspkiGuiCategoryName -Category ([string]$worst.Category) })

@@ -37,6 +37,8 @@
 
         'NDES_SERVER_ERROR' = @{
             Title = 'NDES answers every SCEP request with a server error'
+            Verdict = 'Act now'
+            VerdictWhy = 'It is failing now: phones and network devices cannot get or renew certificates through NDES.'
             What = 'The NDES site and its SCEP path exist (a missing path answers 404, a protected one 401 or 403), but the NDES application fails while handling the request and IIS answers HTTP 500. Every device that enrolls through this server (network devices, and phones and laptops with Intune SCEP profiles) fails until it is fixed. The causes below are the ones Microsoft lists for this symptom, most common first; only the NDES server itself can tell which one it is.'
             Sources = @('S06', 'S05', 'S04', 'S40')
             Causes = @(
@@ -201,6 +203,8 @@
 
         'WEB_ENROLLMENT_UNUSABLE' = @{
             Title = 'Web Enrollment is installed on a CA host but nobody can use it'
+            Verdict = 'Plan a fix'
+            VerdictWhy = 'Nobody can use it as it is: remove the role if nobody needs it, or repair HTTPS in a planned change.'
             What = 'Something answers at the standard Web Enrollment path (/certsrv/), but over HTTP it refuses every request (403) or fails (500), and over HTTPS it does not work either (the TLS handshake fails, or it refuses too). Users cannot enroll with these pages. It is not an NTLM relay target in this state, but it is a half-configured role that tends to be "fixed" in a hurry later, often by allowing plain HTTP with Windows sign-in (ESC8).'
             Sources = @('S30', 'S34', 'S18')
             Causes = @(

@@ -194,7 +194,7 @@ function renderOverview(v, el) {
   const actions = h('ol', { class: 'actions' }, v.actions.items.slice(0, 5).map((a, i) => h('li', {},
     h('button', { class: 'action', type: 'button', onclick: () => { location.hash = '#/s/' + encodeURIComponent(v.id) + '/finding/' + encodeURIComponent(a.tag); } },
       h('span', { class: 'rank tone-' + a.tone }, String(i + 1)),
-      h('span', {}, h('strong', {}, a.title), h('div', { class: 'why' }, a.observed ? h('span', { class: 'obs' }, a.observed + ' ') : null, a.cause)),
+      h('span', {}, h('strong', {}, a.title), a.verdict ? h('div', { class: 'why verdict' }, h('span', { class: 'pill tone-' + (a.verdictTone || 'Neutral') }, a.verdict), ' ' + a.verdictWhy) : null, h('div', { class: 'why' }, a.observed ? h('span', { class: 'obs' }, a.observed + ' ') : null, a.cause)),
       h('span', { class: 'small muted' }, a.count)))));
   el.append(
     h('p', { class: 'headline' }, v.headline),

@@ -80,7 +80,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.Append('.hero{display:flex;gap:24px;align-items:center;margin-top:18px;padding:16px;border:1px solid #E0E0E0;border-radius:8px}.score{font-size:44px;font-weight:600;line-height:1}.of{color:#616161;white-space:nowrap}.hero>div:first-child{min-width:96px;text-align:center}')
     [void]$sb.Append('.band{font-weight:600;padding:2px 8px;border-radius:4px;border:1px solid #D1D1D1}.Good{color:#0E700E;background:#F1FAF1;border-color:#9FD89F}.Warn{color:#7A4F00;background:#FFF8E6;border-color:#F2CF7A}.Bad{color:#B10E1C;background:#FDF3F4;border-color:#EEACB2}.Neutral{color:#424242;background:#F5F5F5}')
     [void]$sb.Append('table{border-collapse:collapse;width:100%}td{padding:5px 6px;border-bottom:1px solid #EEE;vertical-align:top}.bar{background:#EEE;height:6px;border-radius:3px;width:160px}.fill{height:6px;border-radius:3px}')
-    [void]$sb.Append('.fGood{background:#107C10}.fWarn{background:#C27C0E}.fBad{background:#D13438}.num{text-align:right;font-weight:600;width:70px}.muted{color:#616161}.cov{color:#616161;font-size:11.5px;margin-top:2px}.Admin{color:#5C2E91;background:#F7F4FB;border-color:#C6B1DE}.fAdmin{background:#8764B8}')
+    [void]$sb.Append('.fGood{background:#107C10}.fWarn{background:#C27C0E}.fBad{background:#D13438}.num{text-align:right;font-weight:600;width:70px}.muted{color:#616161}.cov{color:#616161;font-size:11.5px;margin-top:2px}.verdict{margin:3px 0 2px}.verdict .band{font-size:11.5px;padding:0 6px}.Info{color:#0F548C;background:#EBF3FC;border-color:#B4D6FA}.Admin{color:#5C2E91;background:#F7F4FB;border-color:#C6B1DE}.fAdmin{background:#8764B8}')
     [void]$sb.Append('ol{padding-left:20px;margin:0}li{margin:0 0 10px}.cause{color:#424242}.trend polyline{fill:none;stroke:#0F6CBD;stroke-width:2}.trend circle{fill:#0F6CBD}.trend .band{stroke:#D1D1D1;stroke-dasharray:3 3}')
     [void]$sb.Append('footer{margin-top:26px;padding-top:10px;border-top:1px solid #E0E0E0;color:#616161;font-size:11px}@media print{body{padding:0;font-size:11.5px;line-height:1.35}h1{font-size:19px}.headline{font-size:14px;margin-top:8px}h2{margin:12px 0 5px}.hero{break-inside:avoid;margin-top:10px;padding:10px 12px}.score{font-size:36px}li{break-inside:avoid;margin:0 0 5px}footer{margin-top:12px;padding-top:6px}}')
     [void]$sb.Append('</style></head><body>')
@@ -125,6 +125,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [void]$sb.Append('<ol>')
         foreach ($i in $items) {
             [void]$sb.AppendFormat('<li><b>{0}</b> <span class="muted">({1}; {2})</span>', (& $e ([string]$i.Title)), (& $e ([string]$i.CountText)), (& $e ([string]$i.AreaName)))
+            # Batch 2 item 6: the verdict and its reason, before the probable cause.
+            if ($null -ne $i.PSObject.Properties['Verdict'] -and [string]$i.Verdict) { [void]$sb.AppendFormat('<div class="verdict"><span class="band {0}">{1}</span> {2}</div>', (& $e ([string]$i.VerdictPill.Tone)), (& $e ([string]$i.Verdict)), (& $e ([string]$i.VerdictWhy))) }
             if ($i.Cause) { [void]$sb.AppendFormat('<div class="cause">{0}</div>', (& $e ([string]$i.Cause))) }
             [void]$sb.Append('</li>')
         }

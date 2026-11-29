@@ -83,6 +83,8 @@
 
         'CDP_LDAP_ONLY' = @{
             Title = 'Revocation and CA certificate data is published only over LDAP'
+            Verdict = 'Accept and document'
+            VerdictWhy = 'Fine when every client is a domain member that reaches a domain controller: record that decision; otherwise add an HTTP address.'
             What = 'The CA lists only LDAP URLs for its CDP or AIA. Only computers that can query this forest''s directory can fetch the CRL or the CA certificate. Computers outside the domain, non-Windows systems, devices and other forests cannot, so their revocation checks fail or are skipped.'
             Sources = @('S14', 'S15')
             Causes = @(
@@ -213,6 +215,8 @@
             ) }
         'NTAUTH_AIA_MISMATCH' = @{
             Title = 'A CA certificate generation is in NTAuth but not in the AIA container'
+            Verdict = 'Ask the PKI owner'
+            VerdictWhy = 'Only the PKI owner knows whether anything issued under that older CA certificate is still in use, which decides the fix.'
             What = 'A generation of the CA''s certificate is listed in NTAuthCertificates (so AD trusts it for logon) but is missing from the AIA container (so clients cannot download it to build a chain). Certificates signed under that generation may fail chain building, or an old generation may stay trusted for logon longer than intended.'
             Sources = @('S24', 'S41', 'S26')
             Causes = @(

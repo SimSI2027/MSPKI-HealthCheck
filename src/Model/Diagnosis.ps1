@@ -161,7 +161,20 @@ function Get-MspkiFindingDiagnosis {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [switch]$Recompute, $Knowledge = $null)
-    if (-not $Recompute -and $null -ne $Finding.PSObject.Properties['Diagnosis'] -and $null -ne $Finding.Diagnosis) { return $Finding.Diagnosis }
+    if (-not $Recompute -and $null -ne $Finding.PSObject.Properties['Diagnosis'] -and $null -ne $Finding.Diagnosis) {
+        # Batch 2 item 6: a diagnosis stored by an earlier version has no verdict; the verdict is advice (not evidence of the run), so it comes
+        # from the current knowledge base.
+        $d = $Finding.Diagnosis
+        if ($null -eq $d.PSObject.Properties['Verdict'] -and $null -ne $d.PSObject.Properties['Topic'] -and [string]$d.Topic) {
+            if ($null -eq $Knowledge) { $Knowledge = Get-MspkiDiagnosisKnowledge }
+            $t = $Knowledge.Topics[[string]$d.Topic]
+            $v = ''; $w = ''
+            if ($null -ne $t) { if ($t.ContainsKey('Verdict')) { $v = [string]$t.Verdict }; if ($t.ContainsKey('VerdictWhy')) { $w = [string]$t.VerdictWhy } }
+            $d | Add-Member -NotePropertyName Verdict -NotePropertyValue $v -Force
+            $d | Add-Member -NotePropertyName VerdictWhy -NotePropertyValue $w -Force
+        }
+        return $d
+    }
     if (-not (Test-MspkiFindingNeedsDiagnosis -Finding $Finding)) { return $null }
     if ($null -eq $Knowledge) { $Knowledge = Get-MspkiDiagnosisKnowledge }
     $res = Resolve-MspkiDiagnosisTopic -Finding $Finding -Knowledge $Knowledge
@@ -209,6 +222,9 @@ function Get-MspkiFindingDiagnosis {
         Title     = [string]$topic.Title
         Summary   = [string]$topic.What
         Basis     = $(if ($observed) { 'Observed' } else { 'Typical' })
+        # Batch 2 item 6: the topic's own verdict for "What to do next" (Act now, Plan a fix, Accept and document, Ask the PKI owner), when it has one.
+        Verdict    = $(if ($topic.ContainsKey('Verdict')) { [string]$topic.Verdict } else { '' })
+        VerdictWhy = $(if ($topic.ContainsKey('VerdictWhy')) { [string]$topic.VerdictWhy } else { '' })
         BasisNote = $basisNote
         Causes    = @($out)
         Sources   = $srcs

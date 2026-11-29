@@ -159,6 +159,7 @@ function Get-MspkiDemoView {
                     detail = [string]$a.Detail; fail = [int]$a.Fail; warn = [int]$a.Warn; notChecked = [int]$a.NotChecked; count = [int]$a.Count; partial = [bool]$a.Partial; cov = [string]$a.CoverageShort } }) }
         actions = [ordered]@{ total = [int]$actions.Total
             items = @(foreach ($a in @($actions.Items)) { [ordered]@{ title = [string]$a.Title; cause = [string]$a.Cause; observed = [string]$a.ObservedText; count = [string]$a.CountText
+                    verdict = [string]$a.Verdict; verdictWhy = [string]$a.VerdictWhy; verdictTone = $(if ($null -ne $a.VerdictPill) { [string]$a.VerdictPill.Tone } else { '' })
                     area = [string]$a.AreaName; tone = [string]$a.Tone; status = [string]$a.StatusText; tag = [string]$a.Tag; rank = [string]$a.RankText } }) }
         findings = @(foreach ($r in $rows) { [ordered]@{ id = [string]$r.Id; status = [string]$r.StatusKey; word = [string]$r.StatusWord; severity = [string]$r.SeverityText; category = [string]$r.Category
                 title = [string]$r.Title; target = [string]$r.TargetText; message = [string]$r.Message; confidence = [string]$r.Confidence; code = [string]$r.StatusCode } })
