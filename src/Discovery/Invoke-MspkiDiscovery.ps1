@@ -99,6 +99,7 @@ function Invoke-MspkiDiscovery {
     $findings = New-Object System.Collections.ArrayList
     $inventory = [ordered]@{
         AdContext      = $null
+        AdReadIssue    = 'Unreachable'   # why AD was not read (audit 4 L-7): Unreachable or Refused; empty once it was read
         AdRead         = $false   # a domain controller answered the read of the Configuration partition (Public Key Services found or missing)
         PksExists      = $null
         Containers     = @()
@@ -132,6 +133,7 @@ function Invoke-MspkiDiscovery {
         foreach ($f in $pc.Findings) { [void]$findings.Add($f) }
         $inventory.PksExists = $pc.Data.PksExists
         $inventory.AdRead = [bool]$pc.Data.Answered
+        $inventory.AdReadIssue = [string]$pc.Data.ReadIssue
         $inventory.Containers = @($pc.Data.Containers)
         Add-MspkiStageTiming -Stage 'Discovery:PKIContainers' -Stopwatch $sw
         if (-not $pc.Data.PksExists) { return (& $result) }

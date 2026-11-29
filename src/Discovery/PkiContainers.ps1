@@ -42,7 +42,9 @@ function Get-MspkiPkiContainer {
             -Notes 'Without this container there are no Enterprise CAs, templates or AD-published CA certificates in this forest.'
         [void]$findings.Add($f)
         # Answered: a domain controller replied (the container is missing), as opposed to no directory answering at all.
-        return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $false; Answered = ($ei.Class -eq 'NotFound'); Containers = @() }; Findings = @($findings) }
+        # ReadIssue (audit 4 L-7): a refused read (permission denied) is kept apart from a directory that could not be reached.
+        $issue = $(if ($ei.Class -eq 'NotFound') { '' } elseif ($ei.Class -eq 'PermissionDenied') { 'Refused' } else { 'Unreachable' })
+        return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $false; Answered = ($ei.Class -eq 'NotFound'); ReadIssue = $issue; Containers = @() }; Findings = @($findings) }
     }
 
     foreach ($c in $script:MspkiPkiContainers) {
@@ -81,7 +83,7 @@ function Get-MspkiPkiContainer {
         }
         [void]$list.Add([pscustomobject]$item)
     }
-    return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $true; Answered = $true; Containers = @($list) }; Findings = @($findings) }
+    return [pscustomobject]@{ Data = [pscustomobject]@{ PksExists = $true; Answered = $true; ReadIssue = ''; Containers = @($list) }; Findings = @($findings) }
 }
 
 function Get-MspkiAdCACertificate {

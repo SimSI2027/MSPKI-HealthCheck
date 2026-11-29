@@ -16,6 +16,12 @@ function Get-MspkiCertificateOrigin {
     )
     $inst = @($Events | Where-Object { $_.Action -in @('Enroll', 'Installed', 'Replaced', 'Renew', 'Import') } | Sort-Object Time -Descending) | Select-Object -First 1
     $tname = $(if ($Info.TemplateName) { $Info.TemplateName } else { $Info.TemplateDisplay })
+    if ($null -eq $inst -and @($Events | Where-Object { $null -ne $_ }).Count -gt 0) {
+        # Audit 4 L-3: Lifecycle events exist, but with actions that do not say how it was installed (for example an export or archive).
+        $acts = @($Events | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.Action } | Where-Object { $_ } | Sort-Object -Unique)
+        $how = '{0}; a Lifecycle event on this computer names it (action {1}) but does not say how it was installed' -f $(if ($tname) { 'issued from the template {0} by {1}' -f $tname, $Info.Issuer } else { 'no template extension' }), $(if ($acts.Count) { $acts -join ', ' } else { 'not given' })
+        return [pscustomobject][ordered]@{ How = $how; Confidence = 'Inferred'; Installed = ''; By = '' }
+    }
     if ($null -eq $inst) {
         $how = $(if ($tname) { 'issued from the template {0} by {1}; no Lifecycle event on this computer says how it was installed (the log may have been cleared, or the certificate was imported)' -f $tname, $Info.Issuer } else { 'no template extension and no Lifecycle event: imported or requested outside the Windows enrollment client' })
         return [pscustomobject][ordered]@{ How = $how; Confidence = 'Inferred'; Installed = ''; By = '' }
@@ -187,7 +193,7 @@ function Invoke-MspkiLocalEvidenceAnalysis {
         Add-MspkiMethodOutcome -Method 'Local:EventLog:Application:CertificateServicesClient' -Outcome $ae.Error.Class -Detail $ae.Error.Message
         [void]$out.Add((New-MspkiErrorFinding -ErrorInfo $ae.Error -Category 'LocalEvidence' -Role 'Computer' -Target 'Application log' -Sources 'Local:EventLog:Application' -Action 'reading the autoenrollment events in the Application log' -Scope 'Local'))
     }
-    else { Add-MspkiMethodOutcome -Method 'Local:EventLog:Application:CertificateServicesClient' -Outcome 'Success' -Detail ('{0} event(s)' -f @($ae.Events).Count) }
+    else { Add-MspkiMethodOutcome -Method 'Local:EventLog:Application:CertificateServicesClient' -Outcome 'Success' -Detail ('{0} event(s){1}' -f @($ae.Events).Count, $(if ([int]$ae.Unread -gt 0) { ', {0} record(s) could not be read' -f $ae.Unread } else { '' })) }
     $pol = Get-MspkiEnrollmentPolicyState
     $aeOn = @($pol.AutoEnrollment | Where-Object { $_.Configured -and (([int64]$_.AEPolicy -band 1) -ne 0) -and (([int64]$_.AEPolicy -band 0x8000) -eq 0) }).Count -gt 0
     $rdpT = [string]$pol.RdpTemplate.Template
@@ -262,12 +268,13 @@ function Invoke-MspkiLocalEvidenceAnalysis {
     if ($readLogs.Count -gt 0) {
         $byAction = @($lc.Events | Group-Object Action | Sort-Object Name | ForEach-Object { '{0} {1}' -f $_.Count, $_.Name })
         $times = @($lc.Events | Where-Object { $_.Time } | ForEach-Object { $_.Time } | Sort-Object)
-        $ev = @($readLogs | ForEach-Object { '{0}: {1} event(s) read' -f $_.Name, $_.Count })
+        $ev = @($readLogs | ForEach-Object { $u = 0; if ($null -ne $_.PSObject.Properties['Unread']) { $u = [int]$_.Unread }; '{0}: {1} event(s) read{2}' -f $_.Name, $_.Count, $(if ($u -gt 0) { ', {0} record(s) could not be read' -f $u } else { '' }) })
+        $unreadLc = 0; foreach ($l in $readLogs) { if ($null -ne $l.PSObject.Properties['Unread']) { $unreadLc += [int]$l.Unread } }
         if ($byAction.Count) { $ev += ('By action: {0}' -f ($byAction -join ', ')) }
         if ($times.Count) { $ev += ('Oldest {0}, newest {1}' -f $times[0], $times[-1]) }
         foreach ($e in @($lc.Events | Sort-Object Time -Descending | Select-Object -First 25)) { $ev += ('{0} {1}: {2} [{3}] template {4}, by {5} as {6}' -f $e.Time, $e.Action, (@($e.Subjects) | Select-Object -First 1), $e.Thumbprint, $(if ($e.TemplateName) { $e.TemplateName } else { '-' }), $e.Process, $e.Account) }
         [void]$out.Add((& $mk @{ Target = 'Certificate lifecycle events'; Status = 'Information'; StatusCode = 'OK'; Confidence = 'Confirmed'; Sources = @('Local:EventLog:Lifecycle')
-            Message = ('Certificate lifecycle on this computer: {0} event(s) in the Lifecycle logs ({1}).' -f @($lc.Events).Count, $(if ($byAction.Count) { $byAction -join ', ' } else { 'none' })); Evidence = $ev
+            Message = ('Certificate lifecycle on this computer: {0} event(s) in the Lifecycle logs ({1}){2}.' -f @($lc.Events).Count, $(if ($byAction.Count) { $byAction -join ', ' } else { 'none' }), $(if ($unreadLc -gt 0) { '; {0} record(s) could not be read' -f $unreadLc } else { '' })); Evidence = $ev
             Notes = 'Windows writes one event when a certificate is enrolled, renewed, replaced, exported or deleted in a store, with the template, the process and the account. This is how the tool tells an autoenrolled certificate from a manual request.' }))
     }
     if ($ae.Read) {
@@ -285,6 +292,13 @@ function Invoke-MspkiLocalEvidenceAnalysis {
         foreach ($g in @($exp64 | Group-Object { ([string]$_.Data['ObjId']).ToUpperInvariant() -replace '\s', '' })) {
             $tp = $g.Name
             $last = @($g.Group | Sort-Object Time -Descending)[0]
+            if (-not $tp) {
+                # Audit 4 L-2: the event names no certificate, so the run cannot tell which one or whether it is still in a store.
+                [void]$out.Add((& $mk @{ Target = 'Autoenrollment expiry warning (no certificate named)'; Status = 'Warning'; StatusCode = 'OBJECT_EXPIRING'; Severity = 'Low'; Confidence = 'Confirmed'; Sources = @('Local:EventLog:Application')
+                    Message = ('Autoenrollment warned {0} time(s) (last {1}) that a certificate is about to expire or has expired; the event does not name the certificate, so the tool cannot tell which one or whether it is still in a store.' -f $g.Count, $last.Time)
+                    Evidence = @(('Context: {0}' -f $last.Data['Context']), ('Event text: {0}' -f $last.Message)) }))
+                continue
+            }
             $still = @($mine) -contains $tp
             [void]$out.Add((& $mk @{ Target = ('Certificate [{0}]' -f $tp); Status = $(if ($still) { 'Warning' } else { 'Information' }); StatusCode = $(if ($still) { 'OBJECT_EXPIRING' } else { 'OK' }); Severity = $(if ($still) { 'Low' } else { 'None' })
                 Confidence = 'Confirmed'; Sources = @('Local:EventLog:Application', 'Local:CertStore')
@@ -323,6 +337,10 @@ function Invoke-MspkiLocalEvidenceAnalysis {
     if ($null -ne $Inventory.PSObject.Properties['AdRead']) { $adRead = [bool]$Inventory.AdRead }
     elseif ($null -ne $Inventory.PSObject.Properties['AdContext'] -and $null -ne $Inventory.AdContext) { $adRead = [bool]$Inventory.AdContext.Ready }
     if (-not $adRead) {
+        # Audit 4 L-7: a domain controller that refused this account the read is not one that could not be reached; the advice differs.
+        $refused = ($null -ne $Inventory.PSObject.Properties['AdReadIssue'] -and [string]$Inventory.AdReadIssue -eq 'Refused')
+        $whyNot = $(if ($refused) { 'Active Directory refused this account the read of the PKI configuration (permission denied)' } else { 'Active Directory could not be read' })
+        $seeMore = $(if ($refused) { 'Ask the directory owner why this account may not read the Public Key Services container (Authenticated Users can read it by default), then run again' } else { 'Connect to the domain network (or VPN) and run again' })
         $pool = New-Object System.Collections.ArrayList
         foreach ($sp in @('Cert:\LocalMachine\Root', 'Cert:\LocalMachine\CA')) { if ($null -eq $stores[$sp].Error) { foreach ($c in @($stores[$sp].Certificates)) { if ($null -ne $c) { [void]$pool.Add([pscustomobject]@{ Certificate = $c; Store = $sp }) } } } }
         $rootTps = @(); if ($null -eq $stores['Cert:\LocalMachine\Root'].Error) { $rootTps = @($stores['Cert:\LocalMachine\Root'].Certificates | Where-Object { $null -ne $_ } | ForEach-Object { $_.Thumbprint.ToUpperInvariant() }) }
@@ -400,7 +418,7 @@ function Invoke-MspkiLocalEvidenceAnalysis {
                 [void]$out.Add((& $mk @{ Target = ('{0} [{1}]' -f $i.Subject, $i.Thumbprint); Status = $status; StatusCode = $code; Severity = $sev; Confidence = $conf
                     Sources = @(('Local:CertStore:{0}' -f $sp), 'Certificate:TemplateExtension', 'Local:CertStore:LocalMachine\Root', 'Local:CertStore:LocalMachine\CA')
                     Message = $msg; Evidence = $evd; EntityIds = @($ids)
-                    Notes = 'Read from this computer only: Active Directory could not be read, so the tool cannot say which CA in the forest issued it or whether the template still exists. Connect to the domain network and run again to see that.' }))
+                    Notes = ('Read from this computer only: {0}, so the tool cannot say which CA in the forest issued it or whether the template still exists. {1} to see that.' -f $whyNot, $seeMore) }))
             }
         }
         $nRoot = @($ent['Root']).Count
@@ -416,7 +434,7 @@ function Invoke-MspkiLocalEvidenceAnalysis {
             ('Certificate lifecycle events: {0}' -f @($lc.Events).Count))
         [void]$out.Add((& $mk @{ Target = 'This computer, without Active Directory'; Status = 'Information'; StatusCode = 'OK'; Confidence = 'Confirmed'
             Sources = @('Local:CertStore', 'Local:EventLog', 'Local:Registry:CertificateTemplateCache')
-            Message = ('Only this computer was checked: Active Directory could not be read. Locally: {0} certificate(s) with an Enterprise template ({1} need attention), {2} root(s) copied from AD earlier, template cache {3}. Connect to the domain network (or VPN) and run again to check the CAs, templates and publication.' -f $nEnt, $atRisk, $nRoot, $(if ($hkTs) { 'from ' + $hkTs } else { 'not present' }))
+            Message = ('Only this computer was checked: {4}. Locally: {0} certificate(s) with an Enterprise template ({1} need attention), {2} root(s) copied from AD earlier, template cache {3}. {5} to check the CAs, templates and publication.' -f $nEnt, $atRisk, $nRoot, $(if ($hkTs) { 'from ' + $hkTs } else { 'not present' }), $whyNot, $seeMore)
             Evidence = $sum
             Notes = 'Without Active Directory the tool cannot list the CAs, read their configuration, check the templates or test the CDP and AIA publication: those need the Configuration partition. Everything above was read from this computer''s certificate stores, event logs and registry.' }))
     }

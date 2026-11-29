@@ -112,10 +112,15 @@ function ConvertFrom-MspkiLifecycleEventXml {
     param([Parameter(Mandatory = $true)][string]$Xml, [string]$Log = '')
     $x = [xml]$Xml
     $ev = $x.Event
-    $id = [int]$ev.System.EventID
+    # Audit 4 L-1: with a Qualifiers attribute EventID is an element (its number is the text); a missing or non-numeric id is 0 and a time
+    # that does not parse is empty, so one odd record never throws.
+    $idNode = $ev.System.EventID
+    $idText = $(if ($idNode -is [System.Xml.XmlElement]) { $idNode.InnerText } else { [string]$idNode })
+    $id = 0; [void][int]::TryParse(([string]$idText).Trim(), [ref]$id)
     $time = ''
     $tc = $ev.System.TimeCreated
-    if ($null -ne $tc -and $tc.SystemTime) { $time = ([DateTime]::Parse([string]$tc.SystemTime, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]'AdjustToUniversal, AssumeUniversal')).ToString('yyyy-MM-ddTHH:mm:ssZ') }
+    $parsed = [DateTime]::MinValue
+    if ($null -ne $tc -and $tc.SystemTime -and [DateTime]::TryParse([string]$tc.SystemTime, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]'AdjustToUniversal, AssumeUniversal', [ref]$parsed)) { $time = $parsed.ToString('yyyy-MM-ddTHH:mm:ssZ') }
     $d = $null
     if ($null -ne $ev.UserData) { $d = $ev.UserData.CertNotificationData }
     $r = [pscustomobject][ordered]@{ Log = $Log; Time = $time; EventId = $id; Action = ''; Process = ''; Account = ''; Context = ''; Thumbprint = ''; TemplateName = ''; TemplateOid = ''; Subjects = @(); NotAfter = '' }
@@ -145,10 +150,11 @@ function Get-MspkiLifecycleEvent {
     $events = New-Object System.Collections.ArrayList
     $logs = New-Object System.Collections.ArrayList
     foreach ($l in $script:MspkiLifecycleLogs) {
-        $st = [pscustomobject]@{ Name = $l.Name; Read = $false; Count = 0; Error = $null }
+        $st = [pscustomobject]@{ Name = $l.Name; Read = $false; Count = 0; Unread = 0; Error = $null }
         try {
             $raw = @(Get-WinEvent -LogName $l.Name -MaxEvents $MaxEvents -ErrorAction Stop)
-            foreach ($e in $raw) { try { [void]$events.Add((ConvertFrom-MspkiLifecycleEventXml -Xml $e.ToXml() -Log $l.Name)) } catch { } }
+            # A record that cannot be parsed is counted (audit 4 L-1), so "N read" and the events shown never disagree unexplained.
+            foreach ($e in $raw) { try { [void]$events.Add((ConvertFrom-MspkiLifecycleEventXml -Xml $e.ToXml() -Log $l.Name)) } catch { $st.Unread++ } }
             $st.Read = $true; $st.Count = $raw.Count
         }
         catch {
@@ -169,17 +175,22 @@ function Get-MspkiEnrollmentEvent {
     #>
     [CmdletBinding()]
     param([ValidateRange(1, 5000)][int]$MaxEvents = 300)
-    $out = [pscustomobject]@{ Events = @(); Read = $false; Error = $null }
+    $out = [pscustomobject]@{ Events = @(); Read = $false; Error = $null; Unread = 0 }
     try {
         $raw = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = $script:MspkiEnrollmentEventProviders } -MaxEvents $MaxEvents -ErrorAction Stop)
         $list = New-Object System.Collections.ArrayList
         foreach ($e in $raw) {
-            $data = [ordered]@{}
-            try { foreach ($d in @(([xml]$e.ToXml()).Event.EventData.Data)) { if ($null -ne $d -and $d.Name) { $data[[string]$d.Name] = [string]$d.InnerText } } } catch { }
-            $lvl = $(switch ([int]$e.Level) { 1 { 'Error' } 2 { 'Error' } 3 { 'Warning' } default { 'Information' } })
-            $msg = ''
-            try { $msg = ([string]$e.Message -replace '\s+', ' ').Trim(); if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) + '...' } } catch { }
-            [void]$list.Add([pscustomobject][ordered]@{ Time = $e.TimeCreated.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); EventId = [int]$e.Id; Provider = [string]$e.ProviderName; Level = $lvl; Data = $data; Message = $msg })
+            # Audit 4 L-1: one record that cannot be read (no time, a broken property) is counted, never the end of the whole read.
+            try {
+                $data = [ordered]@{}
+                try { foreach ($d in @(([xml]$e.ToXml()).Event.EventData.Data)) { if ($null -ne $d -and $d.Name) { $data[[string]$d.Name] = [string]$d.InnerText } } } catch { }
+                $lvl = $(switch ([int]$e.Level) { 1 { 'Error' } 2 { 'Error' } 3 { 'Warning' } default { 'Information' } })
+                $msg = ''
+                try { $msg = ([string]$e.Message -replace '\s+', ' ').Trim(); if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) + '...' } } catch { }
+                $time = ''; if ($null -ne $e.TimeCreated) { $time = ([datetime]$e.TimeCreated).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+                [void]$list.Add([pscustomobject][ordered]@{ Time = $time; EventId = [int]$e.Id; Provider = [string]$e.ProviderName; Level = $lvl; Data = $data; Message = $msg })
+            }
+            catch { $out.Unread++ }
         }
         $out.Events = $list.ToArray(); $out.Read = $true
     }

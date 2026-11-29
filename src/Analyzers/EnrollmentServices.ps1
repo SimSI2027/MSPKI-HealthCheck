@@ -74,7 +74,7 @@ function Register-MspkiEnrollmentLead {
     if ($null -eq $Inventory) { return 0 }
     foreach ($p in @($Inventory.CepPolicies | Where-Object { $_ -and $_.IsWebService })) {
         $origin = 'Enrollment policy server on this computer ({0}, key {1}{2})' -f $p.Managed, $p.KeyName, $(if ($p.FriendlyName) { ', ' + $p.FriendlyName } else { '' })
-        if ($null -ne (Add-MspkiLead -Url $p.Url -Kind 'CEP' -Source $p.Source -Origin $origin -Trust 'Authoritative')) { $n++ }
+        if ($null -ne (Add-MspkiLead -Url $p.Url -Kind 'CEP' -Source $p.Source -Origin $origin -Trust $(if ($p.Source -eq 'Local:CEP:HKCU') { 'Unverified' } else { 'Authoritative' }))) { $n++ }
     }
     if ($SkipNetwork) { return $n }
     foreach ($ca in @($Inventory.EnterpriseCAs)) {

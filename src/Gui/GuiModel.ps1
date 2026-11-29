@@ -614,6 +614,34 @@ function Test-MspkiGuiAdRead {
     return [bool]$p.Value
 }
 
+function Get-MspkiGuiAdReadIssue {
+    <#
+    .SYNOPSIS
+    Why Active Directory was not read (audit 4 L-7): 'Refused' when a domain controller refused this account the read (Inventory.AdReadIssue),
+    otherwise 'Unreachable' (also for results written before the field existed). Only meaningful when Test-MspkiGuiAdRead is false. Pure.
+    #>
+    [CmdletBinding()]
+    param($Data)
+    if ($null -ne $Data -and $null -ne $Data.Inventory -and $null -ne $Data.Inventory.PSObject.Properties['AdReadIssue'] -and [string]$Data.Inventory.AdReadIssue -eq 'Refused') { return 'Refused' }
+    return 'Unreachable'
+}
+
+function Get-MspkiGuiAdNotReadText {
+    <#
+    .SYNOPSIS
+    The short reason shown where a number would be when Active Directory was not read, and what to do (audit 4 L-7). Pure.
+    #>
+    [CmdletBinding()]
+    param($Data, [switch]$WithAdvice)
+    if ((Get-MspkiGuiAdReadIssue -Data $Data) -eq 'Refused') {
+        $t = 'Not read: Active Directory refused this account'
+        if ($WithAdvice) { $t = 'Active Directory refused this account the read of the PKI configuration, so no CA was looked for. Ask the directory owner why this account may not read it, then run again.' }
+        return $t
+    }
+    if ($WithAdvice) { return 'Active Directory could not be read, so no CA was looked for. Connect to the domain network and run again.' }
+    return 'Not read: Active Directory could not be reached'
+}
+
 function Format-MspkiGuiCount {
     <#
     .SYNOPSIS

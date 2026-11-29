@@ -847,7 +847,7 @@ function Get-MspkiGuiSummary {
     # F-02: when no domain controller answered, a count of 0 would claim the PKI is empty. Unknown is a dash with the reason; CA
     # certificates this computer holds (local evidence, in the results graph) are counted as what they are.
     if (-not (Test-MspkiGuiAdRead -Data ([pscustomobject]@{ Inventory = $Inventory }))) {
-        $notRead = 'Not read: Active Directory could not be reached'
+        $notRead = Get-MspkiGuiAdNotReadText -Data ([pscustomobject]@{ Inventory = $Inventory })
         $localCa = 0
         if ($null -ne $Graph -and $null -ne $Graph.Entities) { $localCa = @($Graph.Entities | Where-Object { $null -ne $_ -and [string]$_.Type -eq 'CACertificate' }).Count }
         foreach ($k in $kpis) { $k.Value = $dash; $k.Sub = $notRead }
