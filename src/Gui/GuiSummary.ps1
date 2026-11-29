@@ -82,7 +82,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.Append('table{border-collapse:collapse;width:100%}td{padding:5px 6px;border-bottom:1px solid #EEE;vertical-align:top}.bar{background:#EEE;height:6px;border-radius:3px;width:160px}.fill{height:6px;border-radius:3px}')
     [void]$sb.Append('.fGood{background:#107C10}.fWarn{background:#C27C0E}.fBad{background:#D13438}.num{text-align:right;font-weight:600;width:70px}.muted{color:#616161}.cov{color:#616161;font-size:11.5px;margin-top:2px}.verdict{margin:3px 0 2px}.verdict .band{font-size:11.5px;padding:0 6px}.Info{color:#0F548C;background:#EBF3FC;border-color:#B4D6FA}.Admin{color:#5C2E91;background:#F7F4FB;border-color:#C6B1DE}.fAdmin{background:#8764B8}')
     [void]$sb.Append('ol{padding-left:20px;margin:0}li{margin:0 0 10px}.cause{color:#424242}.trend polyline{fill:none;stroke:#0F6CBD;stroke-width:2}.trend circle{fill:#0F6CBD}.trend .band{stroke:#D1D1D1;stroke-dasharray:3 3}')
-    [void]$sb.Append('footer{margin-top:26px;padding-top:10px;border-top:1px solid #E0E0E0;color:#616161;font-size:11px}@media print{body{padding:0;font-size:11.5px;line-height:1.35}h1{font-size:19px}.headline{font-size:14px;margin-top:8px}h2{margin:12px 0 5px}.hero{break-inside:avoid;margin-top:10px;padding:10px 12px}.score{font-size:36px}li{break-inside:avoid;margin:0 0 5px}footer{margin-top:12px;padding-top:6px}}')
+    [void]$sb.Append('footer{margin-top:26px;padding-top:10px;border-top:1px solid #E0E0E0;color:#616161;font-size:11px}@media print{body{padding:0;font-size:11.5px;line-height:1.35}h1{font-size:19px}.headline{font-size:14px;margin-top:8px}h2{margin:12px 0 5px}.hero{break-inside:avoid;margin-top:10px;padding:10px 12px}.score{font-size:36px}li{break-inside:avoid;margin:0 0 5px}footer{margin-top:12px;padding-top:6px}td{padding:3px 5px}.cov{font-size:10px}.hero p{margin:4px 0}.cause,.bt,.hero p.muted{display:none}ul{margin:4px 0}.beyond li{display:inline;margin-right:14px}.beyond{padding-left:0}}')
     [void]$sb.Append('</style></head><body>')
     [void]$sb.AppendFormat('<h1>{0}</h1><div class="sub">Microsoft Active Directory Certificate Services, as one read-only health check saw it.</div>', (& $e $title))
     if ($AsOf) { [void]$sb.AppendFormat('<div class="asof">As of {0}</div>', (& $e $AsOf)) }
@@ -147,15 +147,35 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     $beyond = New-Object System.Collections.ArrayList
     # Batch 2 item 1: every check of the coverage model that did not fully run, by area, and what this tool never checks.
     if ($null -ne $RunCoverage) {
+        # Checks that did not run because a CA could not be read share one line with the reason (one printed page, J6).
+        $caIds = @('hierarchy.caread', 'revocation.caside', 'publication.caurls', 'security.catemplates', 'directory.stale')
+        $byCa = New-Object System.Collections.ArrayList
+        $unreadCa = @($RunCoverage.Cas | Where-Object { $null -ne $_ -and -not (ConvertTo-MspkiGuiFlag $_.Read) })
         foreach ($ar in @($RunCoverage.Areas)) {
             foreach ($c in @($ar.Checks | Where-Object { $null -ne $_ -and [string]$_.State -in @('Partial', 'Refused', 'NotAttempted') })) {
+                if ($unreadCa.Count -gt 0 -and ($caIds -contains [string]$c.Id -or ([string]$c.Id -eq 'services.ndesdb' -and [string]$c.Detail -match 'the CA itself could not be read'))) {
+                    $w = [string]$c.What
+                    # Lower-case the first letter only for a word, never for an acronym ("CRL numbers", "NDES requests").
+                    if ($w.Length -gt 1 -and [char]::IsLower($w[1])) { $w = $w.Substring(0, 1).ToLowerInvariant() + $w.Substring(1) }
+                    if (-not $byCa.Contains($w)) { [void]$byCa.Add($w) }; continue
+                }
                 $t = '{0}: {1}' -f [string]$ar.Name, $(if ([string]$c.Detail) { [string]$c.Detail } else { [string]$c.What })
                 if (-not $gaps.Contains($t)) { [void]$gaps.Add($t) }
             }
-            foreach ($b in @($ar.Beyond | Where-Object { $null -ne $_ })) { $t = '{0}: {1}' -f [string]$ar.Name, [string]$b.Text; if (-not $beyond.Contains($t)) { [void]$beyond.Add($t) } }
+            foreach ($b in @($ar.Beyond | Where-Object { $null -ne $_ })) { $t = '{0}|{1}' -f [string]$b.Short, [string]$b.Text; if (-not $beyond.Contains($t)) { [void]$beyond.Add($t) } }
+        }
+        if ($byCa.Count -gt 0) {
+            $lead = ([string]@($RunCoverage.Reasons | Where-Object { [string]$_ -match ' could not be read' })[0]).TrimEnd('.')
+            if (-not $lead) { $lead = 'A CA could not be read' }
+            $gaps.Insert(0, ('{0}{1}. So these were not checked: {2}.' -f $lead.Substring(0, 1).ToUpperInvariant(), $lead.Substring(1), ($byCa -join '; ')))
+        }
+        # The discovery methods and skipped findings that the coverage model already explains are not listed twice.
+        foreach ($f in @($Findings | Where-Object { $null -ne $_ })) {
+            $src = @($f.Sources | ForEach-Object { [string]$_ })
+            if ($src -contains 'CA:GetCAProperty' -or $src -contains 'CA:CertificateAuthority.View' -or ([string]$f.Status -eq 'Skipped' -and [string]$f.StatusCode -eq 'UNSUPPORTED')) { $linked[[string]$f.Id] = $true }
         }
     }
-    if ($null -ne $Coverage) { foreach ($c in @($Coverage.Attention)) { $t = [string]$c.Reason; if ($t -notlike ([string]$c.MethodText + '*')) { $t = '{0}: {1}' -f $c.MethodText, $t }; [void]$gaps.Add($t); if ($c.FindingTag) { $linked[[string]$c.FindingTag] = $true } } }
+    if ($null -ne $Coverage -and $null -eq $RunCoverage) { foreach ($c in @($Coverage.Attention)) { $t = [string]$c.Reason; if ($t -notlike ([string]$c.MethodText + '*')) { $t = '{0}: {1}' -f $c.MethodText, $t }; [void]$gaps.Add($t); if ($c.FindingTag) { $linked[[string]$c.FindingTag] = $true } } }
     # F-19: every check that could not run is listed, not only the discovery methods (a healthy run counts 2 and now lists 2).
     foreach ($f in @($Findings | Where-Object { $null -ne $_ -and [string]$_.Status -in @('Skipped', 'Error') -and [string]$_.StatusCode -ne 'NOT_APPLICABLE' -and -not $linked.ContainsKey([string]$_.Id) })) {
         [void]$gaps.Add(('{0}: {1}' -f (Get-MspkiGuiFindingTitle -Finding $f), (Format-MspkiGuiTextTimes -Text (Get-MspkiGuiReadableName -Name ([string]$f.Message)))))
@@ -165,7 +185,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.Append('<h2>What this run did not check</h2>')
     if ($gaps.Count -eq 0) { [void]$sb.Append('<p>Every discovery method succeeded.</p>') }
     else { [void]$sb.Append('<ul>'); foreach ($x in $gaps) { [void]$sb.AppendFormat('<li>{0}</li>', (& $e $x)) }; [void]$sb.Append('</ul>') }
-    if ($beyond.Count -gt 0) { [void]$sb.Append('<h2>Not covered by this tool</h2><ul>'); foreach ($x in $beyond) { [void]$sb.AppendFormat('<li>{0}</li>', (& $e $x)) }; [void]$sb.Append('</ul>') }
+    # On paper only the short name of each item (one printed page, J6); the screen shows why.
+    if ($beyond.Count -gt 0) { [void]$sb.Append('<h2>Not covered by this tool</h2><ul class="beyond">'); foreach ($x in $beyond) { $p = $x -split '\|', 2; [void]$sb.AppendFormat('<li><b>{0}</b><span class="bt">: {1}</span></li>', (& $e $p[0]), (& $e $p[1])) }; [void]$sb.Append('</ul>') }
     [void]$sb.AppendFormat('<footer>Generated {0} by MSPKI Health Check {1}. The tool only reads: it changed nothing in Active Directory, on a CA or on any server. The score summarises the findings; it is not a certification. Causes are probable, never proven: the full findings, evidence and read-only checks are in the window and the HTML report.</footer>', (& $e $Generated), (& $e $ToolVersion))
     [void]$sb.Append('</body></html>')
     return $sb.ToString()
@@ -175,7 +196,11 @@ function Get-MspkiGuiSummaryCoverageCell {
     # The coverage line under an area's detail in the summary's area table (HTML, encoded), or '' without coverage.
     param($Area)
     if ($null -eq $Area -or $null -eq $Area.PSObject.Properties['CoverageShort'] -or -not [string]$Area.CoverageShort) { return '' }
-    return ('<div class="cov">{0}</div>' -f (ConvertTo-MspkiGuiHtmlText ([string]$Area.CoverageShort)))
+    $t = [string]$Area.CoverageShort
+    # The detail already says how many checks ran: the coverage line then only names what was not checked.
+    if ([string]$Area.Detail -match '\d+ of \d+ checks') { $t = $t -replace '^\d+ of \d+ checks ran; ', 'Not checked: ' }
+    if ($t -match '^(All \d+ checks ran|The 1 check ran)$') { return '' }
+    return ('<div class="cov">{0}</div>' -f (ConvertTo-MspkiGuiHtmlText $t))
 }
 
 function Invoke-MspkiGuiExecutiveSummary {

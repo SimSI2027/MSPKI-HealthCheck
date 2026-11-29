@@ -81,7 +81,8 @@ Describe 'Item 4: headline, Timeline and summary state the same coverage facts' 
         $html = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $s -Findings $f -RunCoverage $r.Coverage -Headline ('1 action needs attention. Most urgent: x.' + $r.Headline)
         foreach ($a in @($r.Coverage.Areas)) {
             foreach ($c in @($a.Checks | Where-Object { $_.State -in @('Partial', 'Refused', 'NotAttempted') })) {
-                $html | Should -Match ([regex]::Escape((ConvertTo-MspkiGuiHtmlText ('{0}: {1}' -f $a.Name, $c.Detail))))
+                $w = ([string]$c.What).Substring(0, 1).ToLowerInvariant() + ([string]$c.What).Substring(1)
+                $html | Should -Match ('(' + [regex]::Escape((ConvertTo-MspkiGuiHtmlText ('{0}: {1}' -f $a.Name, $c.Detail))) + '|' + [regex]::Escape((ConvertTo-MspkiGuiHtmlText $w)) + ')')
             }
         }
     }

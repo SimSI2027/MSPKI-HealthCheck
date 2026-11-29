@@ -106,8 +106,15 @@ Describe 'Item 1: the window and the summary show the coverage' {
         $s = Get-MspkiGuiHealthScore -Findings $f -Coverage $c
         $html = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $s -Findings $f -RunCoverage $c
         $html | Should -Match 'Coverage: \d+ of \d+ checks ran\.'
-        $html | Should -Match 'Enrollment security: The CAs&#39; own template lists not read for Example Root CA, Example Issuing CA|Enrollment security: The CAs'' own template lists not read for Example Root CA, Example Issuing CA'
+        $html | Should -Match '2 CAs could not be read \(Example Root CA, Example Issuing CA\): the CA hosts turned down this account\. So these were not checked: [^<]*which templates each CA really offers'
+        $gapPart = $html.Substring($html.IndexOf('<h2>What this run did not check</h2>'))
+        ([regex]::Matches($gapPart, 'turned down this account')).Count | Should -Be 1 -Because 'the reason is said once, not once per check'
         $html | Should -Match '<h2>Not covered by this tool</h2>'
-        $html | Should -Match 'class="cov">1 of 2 checks ran'
+        $html | Should -Match '<li><b>CA-side settings \(ESC6, ESC7, ESC11, ESC16\)</b><span class="bt">'
+        $html | Should -Match 'CRL numbers compared with what each CA itself reports' -Because 'an acronym keeps its capitals ("cRL" was printed in the lab run)'
+        $html | Should -Not -MatchExactly 'cRL|nDES'
+        $html | Should -Match 'Not checked: the CAs'' own template lists not read|Not checked: the CAs&#39; own template lists not read' -Because 'the detail already counts the checks, so the coverage line does not repeat it'
+        # One printed page (J6): on paper the causes, the long "not covered" texts and the repeated counts are left out.
+        $html | Should -Match '@media print\{[^}]*\}*[^@]*\.cause,\.bt,\.hero p\.muted\{display:none\}'
     }
 }
