@@ -127,23 +127,97 @@ function Set-MspkiGuiExplainMode {
     $g.Settings.ExplainMode = $On
     [void](Save-MspkiGuiSettings -Settings $g.Settings -AllowedRoot ([string]$g.OutputRoot))
     Update-MspkiGuiExplain
-    if ($On) { [void](Show-MspkiGuiToast -Title 'Explain mode is on' -Text 'Terms with a dotted underline say what they mean when you point at them. The Learn page (Ctrl+9) has them all.' -Tone Info) }
+    if ($On) { [void](Show-MspkiGuiToast -Title 'Explain mode is on' -Text 'Terms with a dotted underline say what they mean when you point at them or reach them with Tab; Enter opens the term on the Learn page (Ctrl+9).' -Tone Info) }
+}
+
+function Find-MspkiGuiExplainTerm {
+    <#
+    .SYNOPSIS
+    The glossary terms inside a sentence (B-10): each term once, at its first place, everyday words skipped, at most -Max, in text order.
+    Returns { Index; Length; Entry }.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Text, [int]$Max = 4)
+    $out = New-Object System.Collections.ArrayList
+    if (-not $Text) { return @() }
+    $ix = Get-MspkiGuiExplainIndex
+    $quiet = @('finding', 'findings', 'score', 'out of 100', 'address', 'addresses', 'host', 'hosts', 'web host', 'copy', 'copies', 'group', 'groups', 'template', 'templates', 'compare', 'partial', 'overlap', 'valid until', 'as of')
+    $hits = New-Object System.Collections.ArrayList
+    foreach ($rx in @($ix.Ci, $ix.Cs)) {
+        if ($null -eq $rx) { continue }
+        foreach ($m in $rx.Matches($Text)) {
+            $w = $m.Value.ToLowerInvariant()
+            if ($quiet -contains $w) { continue }
+            [void]$hits.Add([pscustomobject]@{ Index = $m.Index; Length = $m.Length; Entry = $ix.Map[$w] })
+        }
+    }
+    $seen = @{}; $end = -1
+    foreach ($h in @($hits | Sort-Object Index, @{ Expression = { $_.Length }; Descending = $true })) {
+        if ($null -eq $h.Entry -or $h.Index -lt $end) { continue }
+        $k = [string]$h.Entry.Term
+        if ($seen.ContainsKey($k)) { continue }
+        $seen[$k] = $true; $end = $h.Index + $h.Length
+        [void]$out.Add($h)
+        if ($out.Count -ge $Max) { break }
+    }
+    return $out.ToArray()
+}
+
+function New-MspkiGuiExplainLink {
+    # One explained term: a focusable inline with a dotted underline in the text colour, its meaning as tooltip and as the screen-reader help
+    # text, and the tooltip opened when the keyboard reaches it (item 6: every explanation can be reached without a mouse).
+    param([Parameter(Mandatory = $true)]$Owner, [Parameter(Mandatory = $true)][string]$Text, [Parameter(Mandatory = $true)]$Entry, $Decorations)
+    $tip = Get-MspkiGuiExplainTip -Entry $Entry
+    $h = New-Object System.Windows.Documents.Hyperlink
+    [void]$h.Inlines.Add((New-Object System.Windows.Documents.Run($Text)))
+    $h.TextDecorations = $Decorations
+    $b = New-Object System.Windows.Data.Binding('Foreground'); $b.Source = $Owner
+    [void]$h.SetBinding([System.Windows.Documents.TextElement]::ForegroundProperty, $b)
+    $h.Cursor = [System.Windows.Input.Cursors]::Help
+    # The tip is plain text until the keyboard reaches the term; then it becomes a ToolTip placed under its text (kept cheap: a page can hold hundreds).
+    $h.ToolTip = $tip
+    $h.Tag = [string]$Entry.Term
+    [System.Windows.Automation.AutomationProperties]::SetName($h, $Text)
+    [System.Windows.Automation.AutomationProperties]::SetHelpText($h, $tip)
+    if ($null -eq $script:MspkiGuiExplainHandlers) {
+        $script:MspkiGuiExplainHandlers = @{
+            Focus = [System.Windows.Input.KeyboardFocusChangedEventHandler]{ param($s, $e)
+                $t = $s.ToolTip
+                if ($t -isnot [System.Windows.Controls.ToolTip]) { $t = New-Object System.Windows.Controls.ToolTip; $t.Content = [string]$s.ToolTip; $t.PlacementTarget = $s.Parent; $t.Placement = [System.Windows.Controls.Primitives.PlacementMode]::Bottom; $s.ToolTip = $t }
+                $t.IsOpen = $true }
+            Blur = [System.Windows.Input.KeyboardFocusChangedEventHandler]{ param($s, $e) if ($s.ToolTip -is [System.Windows.Controls.ToolTip]) { $s.ToolTip.IsOpen = $false } }
+            Click = [System.Windows.RoutedEventHandler]{ param($s, $e) try { Show-MspkiGuiLearnItem -Name ([string]$s.Tag) } catch { $null = $_ }; $e.Handled = $true }
+        }
+    }
+    $h.add_GotKeyboardFocus($script:MspkiGuiExplainHandlers.Focus)
+    $h.add_LostKeyboardFocus($script:MspkiGuiExplainHandlers.Blur)
+    # Enter on a focused term opens it on the Learn page (a click with the mouse does the same).
+    $h.add_Click($script:MspkiGuiExplainHandlers.Click)
+    return $h
 }
 
 function Update-MspkiGuiExplain {
     <#
     .SYNOPSIS
-    Explain mode: every short label of the page on show that names a glossary term gets a dotted underline and a plain-words tooltip; off,
-    the labels get their own tooltips back. Returns how many labels are explained.
+    Explain mode: the glossary terms of the page on show get a dotted underline and a plain-words tooltip, both in short labels and inside
+    sentences (B-10), as focusable inlines whose tip opens when the keyboard reaches them (item 6); off, every text gets its own content,
+    binding and tooltip back. Returns how many terms are explained.
     #>
     [CmdletBinding()]
     param()
     $g = $script:MspkiGui
     $ui = $g.Ui
     if ($null -eq $g.ExplainSaved) { return 0 }
-    foreach ($k in @($g.ExplainSaved.Keys)) { try { $k.TextDecorations = $null; $k.ToolTip = $g.ExplainSaved[$k]; $k.Uid = '' } catch { $null = $_ } }
+    foreach ($k in @($g.ExplainSaved.Keys)) {
+        $s = $g.ExplainSaved[$k]
+        try {
+            $k.Inlines.Clear()
+            if ($null -ne $s.Binding) { [void]$k.SetBinding([System.Windows.Controls.TextBlock]::TextProperty, $s.Binding) } else { $k.Text = $s.Text }
+            $k.ToolTip = $s.ToolTip; $k.Uid = ''
+        }
+        catch { $null = $_ }
+    }
     $g.ExplainSaved.Clear()
-    if (-not [bool]$ui.TglExplain.IsChecked) { return 0 }
+    if (-not [bool]$ui.TglExplain.IsChecked) { $g.ExplainCount = 0; return 0 }
     $pen = New-Object System.Windows.Media.Pen($g.Window.FindResource('B.Accent'), 1)
     $pen.DashStyle = [System.Windows.Media.DashStyles]::Dot
     $dec = New-Object System.Windows.TextDecoration([System.Windows.TextDecorationLocation]::Underline, $pen, 1, [System.Windows.TextDecorationUnit]::FontRecommended, [System.Windows.TextDecorationUnit]::FontRecommended)
@@ -156,15 +230,24 @@ function Update-MspkiGuiExplain {
     while ($stack.Count -gt 0) {
         $v = $stack.Pop()
         if ($v -is [System.Windows.Controls.TextBox] -or $v -is [System.Windows.Controls.Primitives.TextBoxBase]) { continue }
-        if ($v -is [System.Windows.Controls.TextBlock] -and $v.IsVisible -and $v.Text -and $v.Inlines.Count -le 1) {
-            $e = Find-MspkiGuiExplainEntry -Text ([string]$v.Text)
-            if ($null -ne $e) {
-                $g.ExplainSaved[$v] = $v.ToolTip
-                $v.TextDecorations = $decs
-                $v.ToolTip = Get-MspkiGuiExplainTip -Entry $e
-                $v.Uid = 'explain'
+        if ($v -is [System.Windows.Controls.TextBlock]) {
+            $text = [string]$v.Text
+            if (-not $v.IsVisible -or -not $text -or $v.Inlines.Count -gt 1 -or $text.Length -gt 600) { continue }
+            $whole = Find-MspkiGuiExplainEntry -Text $text
+            $terms = $(if ($null -ne $whole) { @([pscustomobject]@{ Index = 0; Length = $text.Length; Entry = $whole }) } else { @(Find-MspkiGuiExplainTerm -Text $text) })
+            if ($terms.Count -eq 0) { continue }
+            $g.ExplainSaved[$v] = [pscustomobject]@{ Text = $text; ToolTip = $v.ToolTip; Binding = [System.Windows.Data.BindingOperations]::GetBindingBase($v, [System.Windows.Controls.TextBlock]::TextProperty) }
+            $v.Inlines.Clear()
+            $at = 0
+            foreach ($t in $terms) {
+                if ($t.Index -gt $at) { [void]$v.Inlines.Add((New-Object System.Windows.Documents.Run($text.Substring($at, $t.Index - $at)))) }
+                [void]$v.Inlines.Add((New-MspkiGuiExplainLink -Owner $v -Text $text.Substring($t.Index, $t.Length) -Entry $t.Entry -Decorations $decs))
+                $at = $t.Index + $t.Length
                 $n++
             }
+            if ($at -lt $text.Length) { [void]$v.Inlines.Add((New-Object System.Windows.Documents.Run($text.Substring($at)))) }
+            if ($null -ne $whole) { $v.ToolTip = Get-MspkiGuiExplainTip -Entry $whole }
+            $v.Uid = 'explain'
             continue
         }
         $c = 0

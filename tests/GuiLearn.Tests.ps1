@@ -140,9 +140,10 @@ Describe 'GX9 in the real window: Explain mode, Learn page, tour' {
             $ui.TglExplain.IsChecked = $true
             $sw = [Diagnostics.Stopwatch]::StartNew(); $r.Explained = Update-MspkiGuiExplain; $r.ExplainMs = $sw.ElapsedMilliseconds
             $tb = @($g.ExplainSaved.Keys)[0]
-            $r.Tip = [string]$tb.ToolTip
+            $hl = @($tb.Inlines | Where-Object { $_ -is [System.Windows.Documents.Hyperlink] })[0]
+            $r.Tip = [System.Windows.Automation.AutomationProperties]::GetHelpText($hl)
             $ui.TglExplain.IsChecked = $false; $r.After = Update-MspkiGuiExplain
-            $r.Restored = ($null -eq $tb.TextDecorations -or $tb.TextDecorations.Count -eq 0)
+            $r.Restored = (@($tb.Inlines | Where-Object { $_ -is [System.Windows.Documents.Hyperlink] }).Count -eq 0)
             # Ctrl+9 opens Learn; a term opens; the search narrows; Ctrl+F goes to the search.
             [void](Invoke-MspkiGuiShortcut -Key 'D9' -Ctrl $true -Alt $false -Shift $false)
             $r.OnLearn = ($ui.Tabs.SelectedItem -eq $ui.TabLearn)

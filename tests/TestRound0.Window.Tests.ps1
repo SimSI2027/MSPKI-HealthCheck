@@ -69,6 +69,26 @@ BeforeAll {
             $pages[[string]$ui.Tabs.Items[$i].Name] = @(& $names $peer 16)
         }
         $r.Pages = $pages
+
+        # B-10 / item 6: Explain mode on the Overview underlines terms inside sentences, and the keyboard reaches each one with its tip.
+        $ui.Tabs.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 3
+        $ui.TglExplain.IsChecked = $true
+        $r.ExplainCount = Update-MspkiGuiExplain
+        Wait-MspkiGuiIdle -Rounds 2
+        $blocks = @($script:MspkiGui.ExplainSaved.Keys)
+        $long = @($blocks | Where-Object { ([string]$script:MspkiGui.ExplainSaved[$_].Text).Length -gt 48 })
+        $r.InSentence = $long.Count
+        $link = @($blocks | ForEach-Object { @($_.Inlines | Where-Object { $_ -is [System.Windows.Documents.Hyperlink] }) } | Where-Object { $_.IsEnabled })[0]
+        $r.LinkFocusable = [bool]$link.Focusable
+        $r.LinkHelp = [System.Windows.Automation.AutomationProperties]::GetHelpText($link)
+        [void][System.Windows.Input.Keyboard]::Focus($link); Wait-MspkiGuiIdle -Rounds 3
+        $r.LinkFocused = [bool]$link.IsKeyboardFocused
+        $r.TipOpenOnFocus = [bool]$link.ToolTip.IsOpen
+        [void][System.Windows.Input.Keyboard]::Focus($ui.NavList); Wait-MspkiGuiIdle -Rounds 2
+        $r.TipClosedOnBlur = -not [bool]$link.ToolTip.IsOpen
+        $sample = $long[0]; $orig = [string]$script:MspkiGui.ExplainSaved[$sample].Text
+        $ui.TglExplain.IsChecked = $false; [void](Update-MspkiGuiExplain)
+        $r.RestoredText = ([string]$sample.Text -eq $orig) -and (@($sample.Inlines | Where-Object { $_ -is [System.Windows.Documents.Hyperlink] }).Count -eq 0)
         $win.Close(); Wait-MspkiGuiIdle -Rounds 2
         [pscustomobject]$r
     }
@@ -113,6 +133,23 @@ Describe 'P9: a map search brings its first match into view' {
         $script:MapSearch.VisibleBefore | Should -BeFalse
         $script:MapSearch.Stats | Should -Match 'match'
         $script:MapSearch.VisibleAfter | Should -BeTrue
+    }
+}
+
+Describe 'B-10 / item 6: Explain mode on the Overview, by keyboard' {
+    It 'underlines PKI terms on the Overview, including terms inside sentences' {
+        $script:Win.ExplainCount | Should -BeGreaterThan 5
+        $script:Win.InSentence | Should -BeGreaterThan 0
+    }
+    It 'lets the keyboard reach a term and shows its explanation on focus (and tells screen readers)' {
+        $script:Win.LinkFocusable | Should -BeTrue
+        $script:Win.LinkFocused | Should -BeTrue
+        $script:Win.TipOpenOnFocus | Should -BeTrue
+        $script:Win.TipClosedOnBlur | Should -BeTrue
+        $script:Win.LinkHelp | Should -Match 'Learn page'
+    }
+    It 'gives every text its own content back when Explain mode is turned off' {
+        $script:Win.RestoredText | Should -BeTrue
     }
 }
 
