@@ -58,64 +58,55 @@ To see what the report looks like without a domain, run the demo (it uses saniti
 Exit codes: `0` passed · `2` informational · `3` warnings · `4` failures · `5` incomplete (unsupported or
 error) · `6` incomplete (permissions).
 
-## Using the GUI
+## Using the window
 
-If you prefer a window to a command line, start it from a normal Windows PowerShell 5.1 prompt (the blue one, not PowerShell 7):
+Most people use the window. Start it from a normal Windows PowerShell 5.1 prompt (the blue one, not PowerShell 7):
 
 ```powershell
 .\Start-MspkiHealthCheckGui.ps1
 ```
 
 If it says it needs a single-threaded session, start it as `powershell.exe -STA -File .\Start-MspkiHealthCheckGui.ps1`.
+A step-by-step guide for testers is in [docs/TESTING.md](docs/TESTING.md).
 
-- **Run** starts the same read-only check as the command line and writes the same four files (`results.json`, `findings.csv`,
-  `report.html`, `run.log`) to a new folder under `out\`. The window stays usable while it runs: the progress bar and the line
-  under it show the current step, and the **Run Log** tab shows the log live (errors in red).
-- **Cancel** stops the run within a few seconds. What was found so far is still saved and shown, marked as partial. Closing the
-  window during a run does the same and then closes by itself.
-- **Open results.json...** shows an earlier run without scanning anything. **Open HTML report** and **Open output folder** open
-  the files of the run on screen.
-- **Options**: the timeout for each probe, *Skip network* (read Active Directory only), *Use the system proxy* and *Also probe the
-  NDES admin page*. These are the same switches as on the command line and all start switched off.
-- **Summary**: forest, domain, the domain controller used, who ran it and whether that account is an administrator, a coloured
-  tile per status, and the CAs that were found. **Discovery Map**: a tree of forest, CAs, CA certificates and their endpoints,
-  templates, CES and NDES, each with its status and confidence. **Findings**: every finding in a table you can search, filter
-  by status, category and confidence, and sort by clicking a column heading. **Details**: select a finding to see all of it
-  (sources, evidence, the DNS/TCP/TLS/HTTP/redirect/content/chain results, remediation, notes). Every finding that is not passing also has
-  **What to do about it**, a guided walkthrough: what it means in plain words, the likely causes in order (a cause the run saw evidence
-  for is marked **Observed in this run**), each read-only check on its own line with a copy button and a box to mark it as checked (kept
-  with the run in `gui-state.json` when the run is under the output folder), how to fix it (an action for the PKI owner: this tool changes
-  nothing) and the sources. Every button there only copies text: the window never runs a check. The same advice is in `results.json` and in `report.html`. The advice comes from src/Knowledge and is listed with its dates in
-  docs/KNOWLEDGE-SOURCES.md; a cause is probable, never proven.
-- **Timeline** (Ctrl+4): when each CA certificate and CRL runs out, counted from the time of the run (not from today). **Certificates**:
-  one row per CA certificate generation on a time axis with the run marked, replaced generations in grey. **CRLs**: each base and delta CRL
-  with its next update, the overlap from Next CRL Publish to Next Update, and the copy served at every address and at the CA, so an older
-  or expired copy stands out. **Chain**: from a certificate on this computer (or a CA certificate) up to its root, with the result of each
-  AIA and CDP address and where the chain breaks. "Runs out first" lists the nearest ends; every row and address opens in the details.
-- **Objects** (Ctrl+5): everything the run found (forest, domains, CAs, CA certificates, CRLs, URLs, hosts, PKI services,
-  templates, certificates on this computer, AD objects, accounts), grouped by type, with a search box, a type filter and
-  "Only objects that need attention". Select one to see what it is and why it matters, its properties, **where it exists** (every
-  place it was read or named, with confidence and time) and, in an amber block of its own, **where it is expected but missing**.
-  A host also shows its identity: addresses, reverse DNS, the alias (CNAME) chain, the names in its TLS certificate and its web
-  server header. Related objects are links (for example certificate > issuer > CRL > URL > host); a path at the top and **Back**
-  take you back.
-- The same object view opens from a finding (its objects are listed under "Objects this finding is about"), from a Discovery Map
-  item, from the Overview tiles (they open the Objects page for that type) and from a CA card.
-- **PKI services** (Ctrl+6): one card each for Web Enrollment, CES, CEP, NDES/SCEP, OCSP and the Intune Certificate Connector, with
-  what was found (host, confidence, evidence), the findings about it (for example the NTLM relay warning, ESC8, for Web
-  Enrollment on plain HTTP) and what this run can see. "Not found" (looked, nothing there), "cannot be checked from here" (for
-  example the Intune connector on another server) and "not checked in this run" are shown apart.
-- **History** (Ctrl+7): the runs saved in the output folder (only read, never changed), newest first, per forest, with the score over
-  time. **What changed** compares the run on show with the run before it, or with any run you choose (Compare): the score per area, new
-  problems, problems that changed (worse or better), problems resolved, and objects added or gone. It says what it cannot know (a run
-  that did not finish, a run without network checks). Each finding has a stable Key in results.json, so the same check matches across runs.
-- **Keyboard**: **Ctrl+K** opens the command palette: type part of a page, a command, an object name or a finding's text and press
-  Enter (Up and Down move, Esc closes and puts you back where you were). F5 runs, Ctrl+1 to Ctrl+8 switch pages (History is Ctrl+7, the Run log Ctrl+8), Ctrl+F searches the page,
-  Ctrl+O opens results, F6 and Shift+F6 move between the navigation, the command bar, the page and its details, Alt+Left goes back in the
-  details. Notices ("Export finished", "Run finished") appear briefly at the bottom right of the window and can be dismissed.
-- **Themes**: the window follows Windows (light or dark apps setting) and switches when Windows does. The button left of Minimise (or Ctrl+K
-  "theme") cycles follow Windows, light and dark. With Windows high contrast on, the window uses the high-contrast colours, whatever the
-  choice; with Windows animations off, nothing in the window moves.
+**Run health check** (F5) starts the same read-only check as the command line and writes the same files to a new folder under `out\`.
+While it runs, the Overview draws the discovery map as the run finds CAs, addresses and servers, and the window stays usable. **Esc**
+stops the run; what was found so far is kept and marked as partial. **Ctrl+O** opens an earlier `results.json` without scanning
+anything. **Run options**: the timeout for each probe, *Skip network* (read Active Directory only), *Use the system proxy* and *Also probe
+the NDES admin page*, all off by default, as on the command line.
+
+The window has nine pages, each one key away:
+
+| Page | Key | What it shows |
+|---|---|---|
+| Overview | Ctrl+1 | A one-line headline; the health score (0 to 100) with its band and what holds it down, or "Partial score" when some checks could not run; one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens its findings; **What to do next**, the most urgent actions with their probable cause; the discovery map with **Replay discovery**; **Executive summary** |
+| Findings | Ctrl+2 | Every finding, with search, status chips, severity, category and confidence filters, grouping, sorting, copy and CSV export of the filtered view |
+| Discovery map | Ctrl+3 | The whole map: zoom (Ctrl+plus, Ctrl+minus, Ctrl+0 fits), search, "Only problems", replay, PNG export, and the same objects as a tree for screen readers |
+| Timeline | Ctrl+4 | What runs out when, counted from the time of the run: CA certificates per generation, CRLs with the copy served at every address, and the chain of a certificate with the result of each AIA and CDP address |
+| Objects | Ctrl+5 | Everything the run found, by type, with search and "Only objects that need attention"; each object shows what it is, where it exists, where it is expected but missing, and its related objects |
+| PKI services | Ctrl+6 | Web Enrollment, CES, CEP, NDES/SCEP, OCSP and the Intune connector; "not found", "cannot be checked from here" and "not checked in this run" are kept apart |
+| History | Ctrl+7 | The runs saved in the output folder (only read), the score over time, and **What changed** between the run on show and the run before it or any run you choose (**Compare**) |
+| Run log | Ctrl+8 | The run step by step, with a filter |
+| Learn | Ctrl+9 | The PKI words of the window in plain language, with search |
+
+- **What to do about it.** Every finding that is not passing opens a guided walkthrough: what it means, the likely causes in order (a cause
+  the run saw evidence for is marked **Observed in this run**), each read-only check with a copy button and a box to tick (kept with the
+  run in `gui-state.json`), how to fix it and who fixes it, and the sources. Buttons there only copy text: the window never runs a check.
+  The advice is data in `src/Knowledge`, listed with its dates in `docs/KNOWLEDGE-SOURCES.md`; a cause is probable, never proven.
+- **Executive summary.** One printable page for a manager: the headline, the score, the areas, the first three actions and what was not
+  checked. It is written as `executive-summary.html` in the run folder and opens in the browser.
+- **Explain mode and the tour.** The **Explain** button underlines the PKI terms on the page and says what each one means when you point
+  at it. After the first run a four-stop tour of the Overview is offered once (Ctrl+K, "tour", to take it again).
+- **Command palette and keyboard.** **Ctrl+K** finds any page, command, object or finding by name (Up and Down move, Enter opens, Esc
+  closes and puts you back where you were). F6 and Shift+F6 move between the navigation, the command bar, the page and its details;
+  Alt+Left goes back in the details; Ctrl+F searches the page. Notices appear briefly at the bottom right instead of message boxes.
+- **Themes.** The window follows Windows (light or dark) by default; the theme button in the title bar (or Ctrl+K, "theme") cycles
+  follow Windows, light and dark. With Windows high contrast on, the window uses the high-contrast colours whatever the choice; with
+  Windows animations off, nothing moves.
+- **Away from the office.** When no domain controller answers (a laptop at home without VPN), the window says that only this computer
+  was checked and asks you to connect and run again. It still shows what this computer holds on its own: its certificates from the
+  company PKI, each with its chain checked from this computer's own stores (nothing is downloaded), the roots copied from AD earlier, the
+  enrollment history and the autoenrollment errors.
 
 The window only shows and filters what the engine found; it checks nothing itself, and it changes nothing on any server.
 
@@ -134,7 +125,8 @@ The window only shows and filters what the engine found; it checks nothing itsel
 - Read-only. It never enrolls, requests, revokes, publishes, restarts or changes anything. It writes only
   to its output folder.
 - It probes only hosts and URLs it found in authoritative sources. No network or port scans.
-- No `Invoke-Expression`, no `Add-Type`, no encoded commands, no downloaded code.
+- No `Invoke-Expression`, no `Add-Type` that compiles code (it only loads assemblies that come with Windows: the WPF assemblies for
+  the window and `System.Web.Extensions` to read large results files), no encoded commands, no downloaded code.
 - It never reads or exports private keys, passwords or challenge passwords.
 - NDES: by default it sends exactly two anonymous GET requests to a NDES host (SCEP GetCACaps and GetCACert). A third,
   anonymous request to the admin page is sent only with `-IncludeNdesAdminProbe`, because an admin page that is wrongly
@@ -152,15 +144,16 @@ The window only shows and filters what the engine found; it checks nothing itsel
 - Warn your security team before a run. The tool reads every template with its security descriptor, the CA properties,
   the CA database view and SCEP capabilities; directory and CA monitoring may see that as reconnaissance.
 
-## First live run
+## Testing on a real domain
 
-[docs/TESTING.md](docs/TESTING.md) explains in plain language how to run the tool as a normal user and as an administrator,
-what a good result looks like and which files to send back (they contain real names and must never be committed or
-posted publicly).
+[docs/TESTING.md](docs/TESTING.md) walks a tester through the window step by step in plain language (a first run, every page, the
+executive summary, keyboard only, themes, away from the office, a run as an administrator), says what each step should show and which
+files to send back (they contain real names and must never be committed or posted publicly).
 
 ## Status
 
-Work packages WP1-WP8 are done and the tool is ready for an audit. The plan of record is [docs/ROADMAP.md](docs/ROADMAP.md);
+The tool has been run against real AD CS many times and passed its fourth audit ([docs/AUDIT-4.md](docs/AUDIT-4.md)); it is going into a
+round of human testing. The plan of record is [docs/ROADMAP.md](docs/ROADMAP.md);
 history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
 ## Development
