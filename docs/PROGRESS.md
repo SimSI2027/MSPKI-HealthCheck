@@ -891,3 +891,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   Cancel turns off, N-5 "Could not che" cut in the Status column, N-6 History slow to fill with 7 runs.
 - Harness (tools\dev only): `Test-TesterInPage` (focus inside pages is now a real control), UIA text for below-the-fold checks, new
   wordings (Web Enrollment, Unknown, "not scored", wrong-file notice), History Compare by button. Next: persona review of the evidence.
+
+## 2026-11-29: test round 0B, persona review of the new evidence (docs/TEST-ROUND-0B-PERSONAS.md)
+- Review only, no product code changed. The four personas replayed on the 0B evidence: averages Looks 4.25 (=), Ease 3.75 -> 4.0,
+  Usefulness 2.5 -> 3.75. Every round 0 High is fixed; exit criteria 3 of 4 pass on the estimate (F-44 still needs a human).
+- New from the review: PR-1 Medium (13 of 19 checks ran vs "4 checks could not run"/"4 not checked"), PR-2 Medium (History compare shows
+  100 for areas the Overview calls partial), PR-3 to PR-9 Low/Polish (cut-off verdict reasons, one AD CRL shown twice, Fail with no
+  severity, "0 of 6 confirmed" beside a failing NDES, NTAuth wording, NDES in the publish column, no next step for the coverage gap).
+- Top remaining: N-1 (overdue CRL only on the Timeline), PR-1, PR-2 + N-2, S3 (RA enrollers not named), R-B10.
+- Open: the published v0.1.0-test1 zip predates rounds 0/0B and batches 1-2; round 1 needs a new release build. Next: batch 3 on the above.
