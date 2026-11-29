@@ -832,8 +832,14 @@ function Get-MspkiGuiSummary {
         $min = [int][math]::Floor(($days | Measure-Object -Minimum).Minimum)
         if ($min -lt 0) { $certSub += ', one current certificate has expired' } else { $certSub += ', next expiry in {0} days' -f $min }
     }
-    $leadCount = 0
-    if ($null -ne $Inventory -and $null -ne $Inventory.Leads) { $leadCount = @($Inventory.Leads | Where-Object { $_ }).Count }
+    $leadCount = 0; $guessed = 0
+    # Batch 2 item 3: an address this run only constructed (a standard path tried on a PKI host) is not a published address.
+    if ($null -ne $Inventory -and $null -ne $Inventory.Leads) {
+        foreach ($ld in @($Inventory.Leads | Where-Object { $_ })) {
+            $src = @($ld.Sources | Where-Object { $_ } | ForEach-Object { [string]$_ })
+            if ($src.Count -gt 0 -and @($src | Where-Object { -not $_.StartsWith('Constructed', [System.StringComparison]::OrdinalIgnoreCase) }).Count -eq 0) { $guessed++ } else { $leadCount++ }
+        }
+    }
     $epProblems = @($all | Where-Object {
         $_.Category -in @('AIA', 'CDP', 'OCSP', 'CES', 'CEP', 'NDES', 'CRL') -and $_.Endpoint -and (Get-MspkiGuiRank -Kind Status -Value ([string]$_.Status)) -ge 4
     } | ForEach-Object { $_.Endpoint } | Select-Object -Unique).Count
@@ -848,6 +854,7 @@ function Get-MspkiGuiSummary {
     if ($null -ne $adTemplates) { $tplSub += ', {0} in Active Directory' -f $adTemplates }
     $epSub = 'none with problems'
     if ($epProblems -gt 0) { $epSub = '{0} with problems' -f $epProblems }
+    if ($guessed -gt 0) { $epSub += ('; {0} guessed address{1} not counted' -f $guessed, $(if ($guessed -eq 1) { '' } else { 'es' })) }
     $kpis = @(
         [pscustomobject][ordered]@{ Label = 'Certification authorities'; Value = $caCount; Sub = 'Enterprise CAs found in Active Directory'; Glyph = [string][char]0xE83D; Tag = 'type:CA' }
         [pscustomobject][ordered]@{ Label = 'CA certificates'; Value = $certs.Count; Sub = $certSub; Glyph = [string][char]0xEB95; Tag = 'type:CACertificate' }

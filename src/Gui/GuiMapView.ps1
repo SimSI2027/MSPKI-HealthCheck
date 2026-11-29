@@ -229,7 +229,8 @@ function New-MspkiGuiMapNodeVisual {
     if ($null -eq $keys) { $keys = $script:MspkiGuiToneKeys['Neutral'] }
     $word = $script:MspkiGuiToneWord[[string]$n.Tone]
     $tag = 'node:' + [string]$n.Id
-    $tip = '{0}{1}{2}{1}Status: {3}{4}' -f [string]$n.FullName, [Environment]::NewLine, [string]$n.Sub, $word, $(if ($n.Kind -eq 'Cluster') { '' } elseif ($n.Kind -eq 'Unknown') { [Environment]::NewLine + [string]$n.Explain } else { '. Select to open it.' })
+    $cand = ($null -ne $n.PSObject.Properties['Candidate'] -and [bool]$n.Candidate)
+    $tip = '{0}{1}{2}{1}Status: {3}{4}' -f [string]$n.FullName, [Environment]::NewLine, [string]$n.Sub, $word, $(if ($cand) { [Environment]::NewLine + [string]$n.Explain } elseif ($n.Kind -eq 'Cluster') { '' } elseif ($n.Kind -eq 'Unknown') { [Environment]::NewLine + [string]$n.Explain } else { '. Select to open it.' })
     if ($n.Kind -eq 'Cluster') { $tip = '{0}{1}Worst status: {2}. Select to expand the group.' -f [string]$n.FullName, [Environment]::NewLine, $word }
     if ($null -ne $n.PSObject.Properties['WhereText'] -and $n.WhereText) { $tip += [Environment]::NewLine + [Environment]::NewLine + [string]$n.WhereText }
     # Audit 4 V-2: an untrusted look-alike CA says so in its tooltip, a dashed ring and an amber second line (its Sub names it).
@@ -260,7 +261,7 @@ function New-MspkiGuiMapNodeVisual {
     $circle.Fill = New-MspkiGuiBrushOf -Key $keys[0]
     $circle.Stroke = New-MspkiGuiBrushOf -Key $keys[1]
     $circle.StrokeThickness = 1.5
-    if ($n.Kind -eq 'Unknown' -or $untrusted -or ($null -ne $n.PSObject.Properties['NoAnswer'] -and [bool]$n.NoAnswer)) { $circle.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('2.0 2.0') }
+    if ($n.Kind -eq 'Unknown' -or $untrusted -or $cand -or ($null -ne $n.PSObject.Properties['NoAnswer'] -and [bool]$n.NoAnswer)) { $circle.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('2.0 2.0') }
     $icon = New-Object System.Windows.Controls.TextBlock
     if ($n.Kind -eq 'Cluster') { $icon.Text = [string]$n.Count; $icon.FontSize = $(if ($n.Count -ge 100) { 9 } else { 11 }); $icon.FontWeight = 'Bold' }
     else { $icon.Style = $w.FindResource('Glyph'); $icon.Text = [string]$n.Glyph; $icon.FontSize = 12 }
@@ -348,6 +349,7 @@ function New-MspkiGuiMapLinkVisual {
     $markGlyph = 0; $markKey = ''
     switch ([string]$Link.Kind) {
         'chain' { $p.Stroke = $w.FindResource('B.Accent'); $p.StrokeThickness = 2 }
+        'candidate' { $p.Stroke = $w.FindResource('B.ControlStrong'); $p.StrokeThickness = 1.2; $dashed = $true; $p.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('1.0 2.5') }
         'unconfirmed' { $p.Stroke = $w.FindResource('B.ControlStrong'); $p.StrokeThickness = 1.5; $dashed = $true; $p.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('3.0 3.0'); $markGlyph = 0xE9CE; $markKey = 'B.NeutralFore' }
         default {
             if ($Link.Tone -eq 'Bad') { $p.Stroke = $w.FindResource('B.BadData'); $p.StrokeThickness = 2; $dashed = $true; $p.StrokeDashArray = [System.Windows.Media.DoubleCollection]::Parse('4.0 3.0'); $markGlyph = 0xE711; $markKey = 'B.BadFore' }

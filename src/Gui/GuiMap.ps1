@@ -81,6 +81,7 @@ function Get-MspkiGuiMapLinkText {
     switch ([string]$Link.Kind) {
         'chain' { return ('{0} was issued by {1}: {1} signed the certificate of {0}.' -f $b, $a) }
         'unconfirmed' { return [string]$Link.Reason }
+        'candidate' { return ('{0} does not name these addresses. This run guessed them at the standard enrollment web service paths on the CA hosts, and none answered as a working service: they are candidates, not confirmed.' -f $a) }
         'enrolls' {
             $s = '{0} gives devices certificates from {1} over SCEP (NDES).' -f $b, $a
             switch ([string]$To.Tone) { 'Bad' { $s += ' It is failing: devices cannot enroll through it.' } 'Warn' { $s += ' It gave a warning in this run.' } 'Good' { $s += ' It answered correctly in this run.' } }
@@ -254,6 +255,23 @@ function Get-MspkiGuiMapModel {
     foreach ($id in $caIds) { if ($nodes[$id].Layer + 1 -gt $caLayers) { $caLayers = $nodes[$id].Layer + 1 } }
     $epLayer = $caLayers; $hostLayer = $caLayers + 1
 
+    # Batch 2 item 3: an address that no CA, certificate or CRL names, that this run only constructed (a standard CES/CEP path on a proven
+    # PKI host) and that never answered is a guess, not an address the CAs publish. It goes into one dashed, collapsed "Candidates (not
+    # confirmed)" group instead of the column of published addresses; a constructed address that answered is a real service and stays.
+    $isCandidate = {
+        param([string]$Id)
+        $refs = @(); if ($Index.In.ContainsKey($Id)) { $refs = @(foreach ($x in $Index.In[$Id]) { if ($null -ne $x -and [string]$x.Type -eq 'references') { $x } }) }
+        if ($refs.Count -eq 0) { return $false }
+        foreach ($x in $refs) {
+            $src = @($x.Sources | Where-Object { $_ })
+            if ($src.Count -eq 0) { return $false }
+            foreach ($s in $src) { if (-not ([string]$s).StartsWith('Constructed', [System.StringComparison]::OrdinalIgnoreCase)) { return $false } }
+        }
+        if ($Index.Obs.ContainsKey($Id)) { foreach ($o in $Index.Obs[$Id]) { if ($null -ne $o -and [string]$o.Kind -eq 'Seen') { return $false } } }
+        return $true
+    }
+    $cands = [ordered]@{}
+    $candOwners = New-Object System.Collections.ArrayList
     # Endpoints: referenced by a CA or one of its certificates.
     $svcKind = @{}
     foreach ($r in (& $relOf 'servedBy')) { $to = [string]$r.To; if ($ent.ContainsKey($to)) { $svcKind[[string]$r.From] = [string]$ent[$to].Properties.Kind } }
@@ -263,6 +281,7 @@ function Get-MspkiGuiMapModel {
         $from = [string]$r.From
         $owner = $(if ($nodes.Contains($from) -and $nodes[$from].Kind -eq 'CA') { $from } elseif ($certNode.ContainsKey($from)) { $certNode[$from] } else { '' })
         if (-not $owner) { continue }
+        if (-not $Live -and (& $isCandidate $ep)) { $cands[$ep] = $true; if (-not $candOwners.Contains($owner)) { [void]$candOwners.Add($owner) }; continue }
         if (-not $nodes.Contains($ep)) {
             $e = $ent[$ep]
             $url = [string]$e.Properties.Url; if (-not $url) { $url = [string]$e.Name }
@@ -274,6 +293,28 @@ function Get-MspkiGuiMapModel {
             [void]$n.Members.Add($ep)
         }
         & $addLink $owner $ep 'publishes' $(if ($certNode.ContainsKey($from)) { 'certificate' } else { 'properties' })
+    }
+    if ($cands.Count -gt 0) {
+        $ids = [string[]]@($cands.Keys); [Array]::Sort([Array]$ids, [System.Collections.IComparer][StringComparer]::Ordinal)
+        $urls = @(foreach ($id in $ids) { $u = [string]$ent[$id].Properties.Url; if (-not $u) { $u = [string]$ent[$id].Name }; $u })
+        $kinds = @(@(foreach ($id in $ids) { @($ent[$id].Properties.Kinds | Where-Object { $_ }) }) | Sort-Object -Unique)
+        $kindText = $(if ($kinds.Count -gt 0) { ($kinds -join '/') + ' ' } else { '' })
+        $cn = & $newNode 'candidates' '' 'Cluster' 'Candidates (not confirmed)' ('{0} guessed {1}address{2} {3} none answered' -f $ids.Count, $kindText, $(if ($ids.Count -eq 1) { '' } else { 'es' }), [char]0x00B7) ([string][char]0xE9CE) $epLayer
+        $cn.KindText = 'Candidates'; $cn.Count = $ids.Count; $cn.Owner = [string]$candOwners[0]
+        $cn.FullName = ('Candidates (not confirmed): {0} guessed address{1}' -f $ids.Count, $(if ($ids.Count -eq 1) { '' } else { 'es' }))
+        $cn.SearchText = ' candidates not confirmed ' + ($urls -join ' ')
+        $cn.Explain = ('Not published by any CA. This run tried the standard Certificate Enrollment Web Service (CES) and Policy (CEP) paths on the CA hosts, because a PKI host may serve them without naming them anywhere. None of these {0} address{1} answered as a working service, so they are not counted as published addresses: {2}' -f $ids.Count, $(if ($ids.Count -eq 1) { '' } else { 'es' }), (($urls | Select-Object -First 12) -join ', '))
+        $cn | Add-Member -NotePropertyName Candidate -NotePropertyValue $true
+        foreach ($id in $ids) { [void]$cn.Members.Add($id) }
+        foreach ($o in $candOwners) { & $addLink ([string]$o) 'candidates' 'candidate' }
+    }
+    # Batch 2 item 3: a host is a "Web host" only when a web server answered on it (its Server header, or an HTTP answer seen there).
+    $webSeen = {
+        param([string]$Id)
+        $e = $ent[$Id]
+        if ($null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['HttpServer'] -and [string]$e.Properties.HttpServer) { return $true }
+        if ($Index.Obs.ContainsKey($Id)) { foreach ($o in $Index.Obs[$Id]) { if ($null -ne $o -and [string]$o.Kind -eq 'Seen' -and [string]$o.Source -eq 'HTTP') { return $true } } }
+        return $false
     }
     # Hosts behind the endpoints; LDAP addresses without a host are served by the directory (the forest entity).
     $svcOnHost = @{}
@@ -291,7 +332,7 @@ function Get-MspkiGuiMapModel {
             if (-not $nodes.Contains($h)) {
                 $e = $ent[$h]
                 $isForest = ([string]$e.Type -eq 'Forest')
-                $sub = $(if ($isForest) { 'Active Directory' } elseif ($svcOnHost.ContainsKey($h) -and $svcOnHost[$h]) { (Get-MspkiGuiCategoryName -Category ([string]$svcOnHost[$h])) + ' host' } else { 'Web host' })
+                $sub = $(if ($isForest) { 'Active Directory' } elseif ($svcOnHost.ContainsKey($h) -and $svcOnHost[$h]) { (Get-MspkiGuiCategoryName -Category ([string]$svcOnHost[$h])) + ' host' } elseif (& $webSeen $h) { 'Web host' } else { 'Host' })
                 $n = & $newNode $h $h $(if ($isForest) { 'Directory' } else { 'Host' }) $(if ($isForest) { [string]$e.Name } else { Get-MspkiGuiShortHost -Name ([string]$e.Name) }) $sub $(if ($isForest) { [string][char]0xE8D4 } else { [string][char]0xE968 }) $hostLayer
                 [void]$n.Members.Add($h)
             }
@@ -520,6 +561,13 @@ function Set-MspkiGuiMapOrder {
         else { break }
     }
     $ids = $bestIds
+    # Batch 2 item 3: the "Candidates (not confirmed)" group always sits at the bottom of its column, apart from the published addresses.
+    foreach ($l in @($ids.Keys)) {
+        $col = New-Object System.Collections.ArrayList
+        foreach ($x in $ids[$l]) { [void]$col.Add($x) }
+        $cand = @(foreach ($x in $col) { $n = $byId[$x]; if ($null -ne $n.PSObject.Properties['Candidate'] -and [bool]$n.Candidate) { $x } })
+        if ($cand.Count -gt 0) { foreach ($x in $cand) { [void]$col.Remove($x) }; foreach ($x in $cand) { [void]$col.Add($x) }; $ids[$l] = $col.ToArray() }
+    }
     & $apply
     return [pscustomobject]@{ Before = $before; After = $best }
 }

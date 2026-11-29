@@ -621,7 +621,11 @@ function Select-MspkiGuiMapNode {
     if ($Open) {
         $n = $d.Node
         switch ([string]$n.Kind) {
-            'Cluster' { $g.MapExpanded[[string]$n.HostId] = $true; $g.MapFocusId = [string]@($n.Members)[0]; Update-MspkiGuiMapPage; return }
+            'Cluster' {
+                # Batch 2 item 3: the candidates group stays collapsed; it explains what was guessed and lists the addresses.
+                if ($null -ne $n.PSObject.Properties['Candidate'] -and [bool]$n.Candidate) { $g.MapSelectedId = $Id; $g.MapSelectedEntity = ''; $ui.MapHost.Content = Get-MspkiGuiEmptyPane -Text ([string]$n.Explain); break }
+                $g.MapExpanded[[string]$n.HostId] = $true; $g.MapFocusId = [string]@($n.Members)[0]; Update-MspkiGuiMapPage; return
+            }
             'Unknown' { $g.MapSelectedId = $Id; $g.MapSelectedEntity = ''; $ui.MapHost.Content = Get-MspkiGuiEmptyPane -Text ([string]$n.Explain) }
             default {
                 $g.MapSelectedId = $Id; $g.MapSelectedEntity = [string]$n.EntityId
