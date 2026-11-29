@@ -219,11 +219,17 @@
                 @{ Id = 'renewal-leftover'; Cause = 'The CA certificate was renewed with a new key. Windows adds each new generation to NTAuth and AIA, but an old generation was removed from AIA (or never added), while it stayed in NTAuth.'
                    Confirm = @('certutil -viewstore -enterprise NTAuth  (lists the NTAuth certificates)', 'certutil -viewstore "ldap:///CN=AIA,CN=Public Key Services,CN=Services,CN=Configuration,<ForestDN>?cACertificate?one?objectClass=certificationAuthority"  (or ADSI Edit, view only)', 'Compare thumbprints and note which generation is missing from AIA.')
                    Fix = @('If certificates issued under the old generation are still in use: publish that generation to AIA again. If none are: remove the old generation from NTAuth so logon does not trust it any longer. Both are actions for the PKI owner (Enterprise Admin rights).')
-                   Signals = @(@{ When = 'lifecycle: Historical'; Weight = 15; Because = 'the CA lists this generation as a historical one of its own signing certificates' }) }
+                   Signals = @(
+                       @{ When = 'lifecycle: Historical \(confirmed by the CA'; Weight = 15; Because = 'the CA itself lists this generation as an older one of its own signing certificates (this run read the CA)' }
+                       @{ When = 'the current one is a renewal of it'; Weight = 15; Because = 'the CA version read from the certificates is higher on the current generation, which is what a renewal does' }
+                   ) }
                 @{ Id = 'earlier-installation'; Cause = 'The CA was rebuilt or reinstalled with the same name (a new key) and the certificate of the earlier installation stayed in NTAuth, but was never put into AIA. This is not a renewal: the CA itself does not list that certificate.'
                    Confirm = @('Compare the key and start date of the certificate with the current one; an earlier installation has its own key, not a renewal of the same key.', 'The CA''s own list of signing certificates (CA console > Properties > General > CA certificates) names only the current certificate.', 'certutil -viewstore -enterprise NTAuth lists which generations AD trusts for logon.')
                    Fix = @('If nothing issued under the earlier installation is still in use, remove that certificate from NTAuth (and from the other AD containers that hold it), so logon no longer trusts it. If something still depends on it, publish it to AIA and note why. Both are actions for the PKI owner (Enterprise Admin rights).')
-                   Signals = @(@{ When = 'lifecycle: Unknown'; Weight = 25; Because = 'the CA does not list this generation among its own signing certificates (lifecycle Unknown), which fits an earlier installation better than a renewal' }) }
+                   Signals = @(
+                       @{ When = 'lifecycle: Unknown'; Weight = 25; Because = 'the CA does not list this generation among its own signing certificates (lifecycle Unknown), which fits an earlier installation better than a renewal' }
+                       @{ When = 'same version: fits a reinstall'; Weight = 25; Because = 'both generations carry the same CA version, read from the certificates in this run; a renewal raises the version, so this fits a CA that was rebuilt or reinstalled with the same name' }
+                   ) }
                 @{ Id = 'manual-ntauth-entry'; Cause = 'Someone added the certificate to NTAuth by hand (for a third-party or test CA) without publishing it to AIA.'
                    Confirm = @('Check which CA the certificate belongs to and who published it (the AD object change history, if auditing is on).')
                    Fix = @('Publish the CA''s certificate chain to AIA as well, or remove the NTAuth entry if the CA should not be trusted for logon.') }

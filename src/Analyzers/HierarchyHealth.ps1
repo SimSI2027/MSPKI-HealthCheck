@@ -242,11 +242,28 @@ function Test-MspkiNtAuthAiaMatch {
     $gap = @($nt | Where-Object { -not $_.InAIA -and $_.NotAfter -gt $Now })
     foreach ($c in $gap) {
         $name = Get-MspkiShortName $c.Subject
+        # Batch 2 item 5: the evidence says where the lifecycle came from (the CA itself, or an inference from AD), so the walkthrough marks a
+        # cause "observed" only on what this run read. The CA version of each generation (from the certificates) tells a renewal (the
+        # version rises) from a reinstall with the same name (the version starts again at V0.0).
+        $prop = { param($o, $n) if ($null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
+        $conf = [string](& $prop $c 'LifecycleConfidence'); $basis = [string](& $prop $c 'LifecycleBasis')
+        $life = $(if ($conf -eq 'Confirmed') { '{0} (confirmed by the CA: {1})' -f $c.Lifecycle, $basis } elseif ($conf -and $conf -ne 'Unknown') { '{0} ({1}: {2})' -f $c.Lifecycle, $conf, ($basis -replace '^Inferred:\s*', '') } elseif ($basis) { '{0} ({1})' -f $c.Lifecycle, $basis } else { [string]$c.Lifecycle })
+        $ev = @(('In NTAuth: yes; in AIA: no; lifecycle: {0}' -f $life), ('Valid {0:yyyy-MM-dd} to {1:yyyy-MM-dd}' -f $c.NotBefore, $c.NotAfter))
+        $mine = [string](& $prop $c 'CAVersion')
+        $cur = @($CACertificates | Where-Object { $_ -ne $c -and [string]$_.Lifecycle -eq 'Current' -and (([string]$_.CAName -and [string]$_.CAName -eq [string]$c.CAName) -or [string]$_.Subject -eq [string]$c.Subject) })[0]
+        if ($mine -and $null -ne $cur -and [string](& $prop $cur 'CAVersion')) {
+            $theirs = [string]$cur.CAVersion
+            $mi = & $prop $c 'CertIndex'; $ti = & $prop $cur 'CertIndex'
+            $how = $(if ($mine -eq $theirs) { 'same version: fits a reinstall with the same name, not a renewal (a renewal raises the version)' }
+                     elseif ($null -ne $mi -and $null -ne $ti -and [int]$ti -gt [int]$mi) { 'the current one is a renewal of it: a renewal raises the version' }
+                     else { 'the versions do not show how the two are related' })
+            $ev += ('CA versions read from the certificates: this generation {0}, current generation {1} ({2})' -f $mine, $theirs, $how)
+        }
         [void]$out.Add((New-MspkiHierarchyFinding -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $c.Thumbprint)) -P @{
             Category = 'Hierarchy'; Role = 'IssuingCA'; Target = ('{0} ({1})' -f $c.Subject, $c.Thumbprint); RelatedCA = $name
             Status = 'Warning'; StatusCode = 'CONFIG_MISMATCH'; Severity = 'Medium'; Confidence = 'Confirmed'; Sources = @('AD:NTAuthCertificates', 'AD:AIA')
             Message = ('A generation of {0} (valid to {1:yyyy-MM-dd}) is in NTAuth but not in the AIA container.' -f $name, $c.NotAfter)
-            Evidence = @(('In NTAuth: yes; in AIA: no; lifecycle: {0}' -f $c.Lifecycle), ('Valid {0:yyyy-MM-dd} to {1:yyyy-MM-dd}' -f $c.NotBefore, $c.NotAfter))
+            Evidence = $ev
             Notes = 'NTAuth decides which CAs may issue logon certificates (smart card, Windows Hello, NDES/Intune device logon); AIA is where domain clients find a CA certificate to build a chain. A generation in NTAuth only is usually an older CA certificate that was renewed: certificates still issued under it may fail to chain on clients that do not have it cached, or it is a leftover that is still trusted for logon.'
             Remediation = ('If certificates issued under this generation are still in use, publish it to the AIA container (owner, with the CA command-line tool: dspublish of the .cer file as type SubCA). If the generation is retired and nothing uses it, remove it from NTAuth (owner: the Enterprise PKI console, Manage AD Containers > NTAuthCertificates).') }))
     }
@@ -446,7 +463,8 @@ function Invoke-MspkiHierarchyAnalysis {
         $aki = ConvertTo-MspkiKeyIdHex (Get-MspkiCertificateAuthorityKeyId -Certificate $c)
         [pscustomobject]@{ Thumbprint = $c.Thumbprint; Subject = $c.Subject; Issuer = $c.Issuer; NotBefore = $c.NotBefore.ToUniversalTime(); NotAfter = $c.NotAfter.ToUniversalTime()
             KeyAlgorithm = $e.Info.KeyAlgorithm; KeySize = $e.Info.KeySize; SignatureAlgorithm = $c.SignatureAlgorithm.FriendlyName; SignatureOid = $c.SignatureAlgorithm.Value
-            SelfIssued = [bool]$e.Info.SelfIssued; Lifecycle = $e.Lifecycle; CAName = $e.CAName; Ski = $ski; Aki = $aki; Certificate = $c
+            SelfIssued = [bool]$e.Info.SelfIssued; Lifecycle = $e.Lifecycle; LifecycleConfidence = $e.LifecycleConfidence; LifecycleBasis = $e.LifecycleBasis
+            CAVersion = [string]$e.Info.CAVersion; CertIndex = $e.Info.CertIndex; CAName = $e.CAName; Ski = $ski; Aki = $aki; Certificate = $c
             InAIA = [bool]$e.InAIA; InNTAuth = [bool]$e.InNTAuth; Parents = @() }
     }
     $gens = @($gens)
