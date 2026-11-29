@@ -35,6 +35,26 @@
                    Fix = @('Grant the application pool identity read access to both RA certificates'' private keys.') }
             ) }
 
+        'NDES_SERVER_ERROR' = @{
+            Title = 'NDES answers every SCEP request with a server error'
+            What = 'The NDES site and its SCEP path exist (a missing path answers 404, a protected one 401 or 403), but the NDES application fails while handling the request and IIS answers HTTP 500. Every device that enrolls through this server (network devices, and phones and laptops with Intune SCEP profiles) fails until it is fixed. The causes below are the ones Microsoft lists for this symptom, most common first; only the NDES server itself can tell which one it is.'
+            Sources = @('S06', 'S05', 'S04', 'S40')
+            Causes = @(
+                @{ Id = 'ra-key-access'; Cause = 'The SCEP application pool identity (the NDES service account) cannot read the private key of one or both registration authority (RA) certificates, typically after the RA certificates were renewed or the service account was changed.'
+                   Confirm = @('On the NDES server (owner): Application event log, source NetworkDeviceEnrollmentService: event IDs 2 and 10 ("The parameter is incorrect") at the time of the request.', 'certlm.msc > Personal > the two RA certificates > All Tasks > Manage Private Keys: is the application pool identity listed with Read?')
+                   Fix = @('Grant the application pool identity read access to both RA certificates'' private keys, then recycle the SCEP application pool (Microsoft article on event IDs 2 and 10).') }
+                @{ Id = 'ra-expired-or-revocation'; Cause = 'An RA certificate has expired, was not issued by the CA NDES sends requests to, or fails its revocation check because a CRL in its chain (often the root CA''s) is expired or unreachable from the NDES server.'
+                   Confirm = @('On the NDES server (owner): certlm.msc > Personal: the Valid to dates of the two RA certificates.', 'certutil -verify -urlfetch <RaCertificateFile> on the NDES server (read only): every CRL must be fetched and current.')
+                   Fix = @('Renew the RA certificates from the NDES templates on the CA that NDES uses, or fix the CRL publication; then restart IIS so NDES loads them again.')
+                   Signals = @(@{ When = 'has expired|EXPIRED'; Weight = 20; Because = 'a certificate returned by this NDES server or in its chain is past its end date' }) }
+                @{ Id = 'service-account'; Cause = 'The NDES service account is locked out, its password expired or was changed without updating the application pool, so the application pool stops (System event 5009) and every request answers HTTP 500.'
+                   Confirm = @('On the NDES server (owner): IIS Manager > Application Pools: is the SCEP pool Started? System event log: event 5009 (WAS) at the time of the request.', 'In AD (read only): the service account''s lockoutTime and pwdLastSet.')
+                   Fix = @('Unlock the account or set the new password in the application pool identity, then start the pool.') }
+                @{ Id = 'iis-rights'; Cause = 'IIS_IUSRS lacks the "Impersonate a client after authentication" user right on the NDES server (Microsoft names this for an HTTP 500 on GetCACert), or the Intune policy module or connector is broken after an update.'
+                   Confirm = @('On the NDES server (owner): secpol.msc > Local Policies > User Rights Assignment > Impersonate a client after authentication: is IIS_IUSRS listed? (or gpresult /h for the policy that sets it)', 'Application event 1310 or the Intune connector logs at the time of the request.')
+                   Fix = @('Give IIS_IUSRS the user right (through the GPO that manages it), or repair or reinstall the Intune Certificate Connector.') }
+            ) }
+
         'NDES_ADMIN_OPEN' = @{
             Title = 'The NDES admin page answers an anonymous request'
             What = 'The NDES administration page is meant for the NDES administrator, because it can generate enrollment challenge passwords. An open page lets anyone who can reach it obtain a challenge and request certificates.'

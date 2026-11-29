@@ -112,6 +112,8 @@ function Test-MspkiNdesHost {
     $ms = $TimeoutSeconds * 1000
     $hostName = $Lead.Host
     $initial = switch ($Info.Origin) { 'Referenced' { 'ReferencedEndpoint' } 'Probable' { 'ProbableCandidate' } default { 'UnconfirmedCandidate' } }
+    # Test round 0 (raw internal text on screen): the message says in plain words why the host is an NDES lead; the classification stays in the evidence.
+    $why0 = switch ($Info.Origin) { 'Referenced' { 'named as an NDES address' } 'Probable' { 'named by the NDES certificates and accounts' } default { 'a possible NDES host' } }
     $conf = 'Inferred'; if ($Info.Origin -eq 'Referenced') { $conf = 'Referenced' }
     $related = (@($Info.RelatedCAs) -join ', ')
     $ev = New-Object System.Collections.ArrayList
@@ -132,7 +134,7 @@ function Test-MspkiNdesHost {
 
     if ($SkipNetwork) {
         $layers['DnsStatus'] = 'Skipped'
-        [void]$findings.Add((& $mk 'Skipped' 'NOT_APPLICABLE' ('NDES host {0} ({1}) was not probed because -SkipNetwork was used.' -f $hostName, $initial) $conf @() ''))
+        [void]$findings.Add((& $mk 'Skipped' 'NOT_APPLICABLE' ('NDES host {0} ({1}) was not probed because -SkipNetwork was used.' -f $hostName, $why0) $conf @() ''))
         return $result
     }
     $tr = Get-MspkiNdesTransport -HostName $hostName -Option (Get-MspkiNdesLeadOption -Lead $Lead) -TimeoutMs $ms
@@ -147,7 +149,7 @@ function Test-MspkiNdesHost {
         $what = 'did not answer'
         if ($tr.FailLayer -eq 'Tls') { $st = 'Warning'; $what = 'accepts connections but the TLS handshake failed, so no request was sent' }
         $code = $tr.FailCode; if (-not $code) { $code = 'RETRIEVAL_FAIL' }
-        [void]$findings.Add((& $mk $st $code ('NDES host {0} ({1}): {2}. No SCEP request was sent.' -f $hostName, $initial, $what) $conf @() `
+        [void]$findings.Add((& $mk $st $code ('NDES host {0} ({1}): {2}. No SCEP request was sent.' -f $hostName, $why0, $what) $conf @() `
             'A TLS trust problem seen from this computer is not the same as the service being down.'))
         return $result
     }
@@ -224,13 +226,23 @@ function Test-MspkiNdesHost {
         }
         return $result
     }
+    # B-3 (test round 0): a host that NDES evidence names (a reference, or the RA templates and accounts) and that answers BOTH SCEP requests
+    # with a server error is NDES failing, not a host that "did not answer": a missing site answers 404, a protected one 401/403. Devices
+    # cannot enroll. The host being NDES stays as sure as the evidence (Referenced or Inferred); the server errors were observed.
+    if ($caps.HttpStatus -ge 500 -and $cc.HttpStatus -ge 500 -and @('Referenced', 'Probable') -contains [string]$Info.Origin) {
+        $result.Classification = 'FailingEndpoint'
+        $ev[0] = 'Classification: FailingEndpoint (evidence classification before the probe: {0})' -f $initial
+        [void]$findings.Add((& $mk 'Fail' 'SERVICE_FAILING' ('NDES on {0} is failing: it answers every SCEP request with a server error (GetCACaps HTTP {1}, GetCACert HTTP {2}), so devices cannot get certificates through it.' -f $hostName, $caps.HttpStatus, $cc.HttpStatus) $conf @($extra) `
+            'A server error (HTTP 500) means the NDES application itself failed: the site and the SCEP path exist (a missing path answers 404). Only GetCACaps and GetCACert were sent; nothing was enrolled.'))
+        return $result
+    }
     $st = 'Information'; if ($Info.Origin -eq 'Referenced') { $st = 'Fail' }
     # HTTP 200 without a SCEP capability list is wrong content, not a failure to retrieve; every other answer keeps its own code.
     $code = 'CONTENT_WRONG_TYPE'
     if ($caps.Code -and $caps.Code -ne 'OK') { $code = $caps.Code }
     $why = 'The host may no longer run NDES, may use another site name, or may require a different scheme or port.'
     if ($adminExists) { $why = 'The admin path answered with an authentication request, but IIS does that for every path below a protected site, so it is not evidence of NDES. ' + $why }
-    [void]$findings.Add((& $mk $st $code ('NDES host {0} ({1}) accepts connections but did not answer as a SCEP service.' -f $hostName, $initial) $conf @($extra) $why))
+    [void]$findings.Add((& $mk $st $code ('NDES host {0} ({1}) accepts connections but did not answer as a SCEP service.' -f $hostName, $why0) $conf @($extra) $why))
     return $result
 }
 

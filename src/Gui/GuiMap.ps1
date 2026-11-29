@@ -81,6 +81,11 @@ function Get-MspkiGuiMapLinkText {
     switch ([string]$Link.Kind) {
         'chain' { return ('{0} was issued by {1}: {1} signed the certificate of {0}.' -f $b, $a) }
         'unconfirmed' { return [string]$Link.Reason }
+        'enrolls' {
+            $s = '{0} gives devices certificates from {1} over SCEP (NDES).' -f $b, $a
+            switch ([string]$To.Tone) { 'Bad' { $s += ' It is failing: devices cannot enroll through it.' } 'Warn' { $s += ' It gave a warning in this run.' } 'Good' { $s += ' It answered correctly in this run.' } }
+            return $s
+        }
         'hostedOn' {
             $s = $(if ([string]$To.Kind -eq 'Directory') { 'Active Directory serves this LDAP address: clients read it from a domain controller.' } else { '{0} serves this address: the address names this host.' -f $b })
             if ($Link.Tone -eq 'Bad') { $s += ' The address failed when this run fetched it from here.' }
@@ -294,6 +299,31 @@ function Get-MspkiGuiMapModel {
             & $addLink $ep $h 'hostedOn'
         }
     }
+    # B-3 / P9 (test round 0): an NDES server that this run probed is part of the PKI (it enrolls devices for a CA), so it is on the map,
+    # beside the addresses, linked to the issuing CA and to its host. Candidates that were never probed (no DNS name) stay off the map.
+    if (-not $Live) {
+        $issuing = @(foreach ($id in $caIds) { $n = $nodes[$id]; if ($n.Kind -eq 'CA' -and [int]$n.Layer -eq ($caLayers - 1)) { $n } })
+        foreach ($s in @(& $listOf 'Service')) {
+            if ($null -eq $s.Properties -or [string]$s.Properties.Kind -ne 'NDES') { continue }
+            $cls = [string]$s.Properties.Classification
+            if ($cls -notin @('ConfirmedEndpoint', 'FailingEndpoint', 'ReferencedEndpoint', 'ProbableCandidate')) { continue }
+            $sid = [string]$s.Id
+            $hn = [string]$s.Properties.HostName
+            $n = & $newNode $sid $sid 'Endpoint' 'NDES / SCEP' ('NDES on {0}' -f (Get-MspkiGuiShortHost -Name $hn)) ([string][char]0xE772) $epLayer
+            $n.KindText = 'NDES'; [void]$n.Members.Add($sid)
+            if ($issuing.Count -gt 0) { $n.Owner = [string]$issuing[0].Id; & $addLink $issuing[0].Id $sid 'enrolls' }
+            $hid = ''
+            if ($Index.Out.ContainsKey($sid)) { $hid = @($Index.Out[$sid] | Where-Object { $null -ne $_ -and [string]$_.Type -eq 'hostedOn' } | ForEach-Object { [string]$_.To }) | Select-Object -First 1 }
+            if ($hid -and $ent.ContainsKey($hid)) {
+                if (-not $nodes.Contains($hid)) {
+                    $h = & $newNode $hid $hid 'Host' (Get-MspkiGuiShortHost -Name ([string]$ent[$hid].Name)) 'NDES host' ([string][char]0xE968) $hostLayer
+                    [void]$h.Members.Add($hid)
+                }
+                $n.HostId = $hid
+                & $addLink $sid $hid 'hostedOn'
+            }
+        }
+    }
     # Short labels: the first word every CA name shares (usually the organisation) is left out; the full name stays in the tooltip.
     $labels = @(foreach ($n in $nodes.Values) { if ($n.Kind -eq 'CA') { [string]$n.Label } })
     $prefix = ''
@@ -325,7 +355,7 @@ function Get-MspkiGuiMapModel {
     # Path health (owner review item 5) and the meaning of every link (item 6).
     foreach ($l in $links) {
         $a = $nodes[$l.From]; $b = $nodes[$l.To]
-        if ($l.Kind -eq 'publishes' -and $b.Tone -in @('Bad', 'Warn')) { $l.Tone = $b.Tone }
+        if ($l.Kind -in @('publishes', 'enrolls') -and $b.Tone -in @('Bad', 'Warn')) { $l.Tone = $b.Tone }
         elseif ($l.Kind -eq 'hostedOn' -and $a.Tone -in @('Bad', 'Warn') -and $b.Tone -in @('Bad', 'Warn')) { $l.Tone = $a.Tone }
         $issuer = ''
         if ($l.Kind -eq 'publishes' -and $parent.ContainsKey($l.From)) { $issuer = [string]$nodes[$parent[$l.From]].DisplayName }

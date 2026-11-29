@@ -70,7 +70,7 @@ and a date, and that every source is used by at least one topic.
 | Delta CRLs | HTTP_BAD_REQUEST, CRL_NUMBER_MISMATCH, OFFLINE_ROOT_CRL_SHORT | S03, S13, S14 |
 | OCSP / Online Responder | OCSP_UNUSED, OCSP_ENDPOINT_FAIL | S25, S36 |
 | CES / CEP and Web Enrollment | CES_*, CEP_NOT_CONFIGURED, WEB_ENROLLMENT_NOT_FOUND | S11, S12, S18, S30 |
-| NDES / SCEP | NDES_* | S04, S05, S06 |
+| NDES / SCEP | NDES_* (NDES_SERVER_ERROR also S40; search summary 2026-11-29 of S05, S06, S40 for the causes of HTTP 500) | S04, S05, S06, S40 |
 | Intune Certificate Connector | INTUNE_* | S07, S08, S09, S10, S40 |
 | TLS problems | TLS_* | S34, S06, S41 |
 | NTAuth and AD containers | NTAUTH_*, AD_CA_CERT_NOT_PUBLISHED, CA_GENERATION_UNKNOWN, TEMPLATE_LIST_MISMATCH | S24, S41, S33 |

@@ -77,6 +77,7 @@
         'CHAIN_UNTRUSTED_ROOT' = 'CHAIN_UNTRUSTED_ROOT'; 'CHAIN_PARTIAL' = 'CHAIN_PARTIAL'; 'CHAIN_INVALID' = 'CHAIN_INVALID'; 'CONFIG_RISK' = 'CONFIG_RISK'
         'INTERNAL_ERROR' = 'INTERNAL_ERROR'; 'CLOCK_SKEW' = 'CLOCK_SKEW'; 'CONFIG_MISMATCH' = 'CONFIG_MISMATCH'; 'STALE_REFERENCE' = 'STALE_REFERENCE'
         'DIRECTORY_UNAVAILABLE' = 'DIRECTORY_UNAVAILABLE'; 'DIRECTORY_ERROR' = 'DIRECTORY_ERROR'; 'DC_NOT_FOUND' = 'DC_NOT_FOUND'; 'NETWORK_PATH_FAIL' = 'NETWORK_PATH_FAIL'
+        'SERVICE_FAILING' = 'HTTP_SERVER_ERROR'
     }
 
     Rules = @(
@@ -106,6 +107,7 @@
         @{ Category = 'Template'; Match = 'review pattern ESC9:'; Topic = 'ESC9' }
         @{ Category = 'Template'; Match = 'review pattern ESC13:'; Topic = 'ESC13' }
         @{ Category = 'Template'; Match = 'could not be read|were not returned by the directory|review was not done'; Topic = 'TEMPLATE_ACL_UNREADABLE' }
+        @{ Category = 'NDES'; StatusCode = 'SERVICE_FAILING'; Topic = 'NDES_SERVER_ERROR' }
         @{ Category = 'NDES'; StatusCode = 'OBJECT_EXPIRED'; Topic = 'NDES_RA_EXPIRED' }
         @{ Category = 'NDES'; StatusCode = 'CONFIG_RISK'; Match = 'admin page'; Topic = 'NDES_ADMIN_OPEN' }
         @{ Category = 'NDES'; Match = 'no NDES / SCEP server'; Topic = 'NDES_NOT_DISCOVERED' }

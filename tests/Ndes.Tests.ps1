@@ -262,6 +262,27 @@ Describe 'NDES requests: what a server really receives' {
         $w[0].Status | Should -Be 'Warning'
     }
 
+    It 'B-3: reports a host named by NDES evidence that answers HTTP 500 to GetCACaps and GetCACert as a failing NDES service' {
+        $script:routes.Clear()
+        $script:routes[$script:capsPath] = @{ Status = 500; Body = [System.Text.Encoding]::ASCII.GetBytes('error'); Headers = @{ 'Content-Type' = 'text/html' } }
+        $script:routes[$script:certPath] = @{ Status = 500; Body = [System.Text.Encoding]::ASCII.GetBytes('error'); Headers = @{ 'Content-Type' = 'text/html' } }
+        foreach ($o in @('Probable', 'Referenced')) {
+            $r = & $script:probe $o
+            $r.Confirmed | Should -BeFalse
+            $r.Classification | Should -Be 'FailingEndpoint'
+            $f = @($r.Findings)[0]
+            $f.Status | Should -Be 'Fail'
+            $f.StatusCode | Should -Be 'SERVICE_FAILING'
+            $f.Message | Should -Match 'HTTP 500'
+            $f.Message | Should -Not -Match 'Candidate|did not answer'
+            $t = InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) Resolve-MspkiDiagnosisTopic -Finding $F }
+            $t.Topic | Should -Be 'NDES_SERVER_ERROR'
+        }
+        # One server error and one other answer is not enough to call the service failing.
+        $script:routes.Remove($script:certPath)
+        (@((& $script:probe 'Probable').Findings)[0]).StatusCode | Should -Not -Be 'SERVICE_FAILING'
+    }
+
     It 'does not call a host a NDES endpoint when it answers 404 to everything: Referenced fails, Probable only informs' {
         $script:routes.Clear()
         $ref = & $script:probe 'Referenced'

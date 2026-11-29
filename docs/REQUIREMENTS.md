@@ -65,6 +65,7 @@ Added by audit 2 M8 so that one code means one cause (the last column of the lis
 - `DIRECTORY_ERROR`: an LDAP read failed with an error that no rule classifies (the error number is in the evidence), or the LDAP URL could not be used. It is not a guess at the cause.
 - `DC_NOT_FOUND`: no domain controller answered for RootDSE, so the naming contexts were built from the domain name (Warning, Inferred). Later stages show whether a domain controller serves them.
 - `NETWORK_PATH_FAIL`: the network path was not found (0x80070035).
+- `SERVICE_FAILING` (test round 0, B-3): a service that the evidence names answers every request with a server error (NDES: HTTP 500 to both GetCACaps and GetCACert). The service exists and is broken: Fail.
 - `RETRIEVAL_ORDER`: the AIA or CDP URL list is ordered so that clients try failing URLs first, or none of the URLs works from here.
 - `CONTENT_WRONG_TYPE`: the answer is not the kind of object expected (not a certificate or CRL, not a SCEP capability list, not a service page).
 - `CONTENT_MISMATCH`: the answer is the right kind of object but the wrong one (a certificate for another subject or another key generation, a CRL from another issuer, a base CRL at a delta CRL location).

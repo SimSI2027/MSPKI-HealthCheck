@@ -278,12 +278,16 @@ function Add-MspkiInventoryToEntityGraph {
         $hn = $(if ($n -is [string]) { $n } elseif ($n.HostName) { $n.HostName } elseif ($n.Host) { $n.Host } else { '' })
         if (-not $hn) { continue }
         $cls = $(if ($n -is [string]) { '' } else { [string]$n.Classification })
-        $hid = Add-MspkiHostEntity -HostName $hn -Role $(if ($cls -eq 'ConfirmedEndpoint' -or -not $cls) { 'NDES' } else { 'NDESCandidate' })
+        $hid = Add-MspkiHostEntity -HostName $hn -Role $(if ($cls -in @('ConfirmedEndpoint', 'FailingEndpoint') -or -not $cls) { 'NDES' } else { 'NDESCandidate' })
         $sid = Add-MspkiEntity -Type 'Service' -Key ('ndes:' + $hn.ToLowerInvariant()) -Name ('NDES / SCEP on {0}' -f $hn) -Properties @{ Kind = 'NDES'; HostName = $hn; Classification = $cls }
         if ($cls) { (Get-MspkiEntity -Id $sid).Properties['Classification'] = $cls }
         Add-MspkiRelation -From $sid -Type 'hostedOn' -To $hid -Source 'NDES' -Confidence $(if ($cls -eq 'ConfirmedEndpoint') { 'Confirmed' } else { 'Inferred' })
         # Only a host that answered SCEP requests was seen; every other classification is a candidate that something names.
         if ($cls -eq 'ConfirmedEndpoint') { Add-MspkiObservation -EntityId $sid -Kind 'Seen' -Source 'HTTP' -Location $hn -Confidence 'Confirmed' -Detail 'Answers GetCACaps / GetCACert' }
+        elseif ($cls -eq 'FailingEndpoint') {
+            # B-3: the host answered, with a server error to every SCEP request. Seen (the answer was observed); that it is NDES stays Inferred.
+            Add-MspkiObservation -EntityId $sid -Kind 'Seen' -Source 'HTTP' -Location $hn -Confidence 'Inferred' -Detail 'Answers every SCEP request with a server error (HTTP 500)'
+        }
         else { Add-MspkiObservation -EntityId $sid -Kind 'Referenced' -Source 'AD' -Location $hn -Confidence 'Inferred' -Detail ('NDES candidate ({0})' -f $(if ($cls) { $cls } else { 'from discovery' })) }
     }
     foreach ($p in @($Inventory.CepPolicies | Where-Object { $_ })) {
@@ -511,6 +515,15 @@ function Add-MspkiFindingEntityLink {
         }
         if ($f.Category -eq 'CRL' -and $f.Target -and -not @($ids | Where-Object { $_ -like 'crl:*' })) {
             foreach ($c in (Get-MspkiEntityList -Type 'CRL' | Where-Object { $_.Properties['Issuer'] -eq $f.Target })) { [void]$ids.Add($c.Id) }
+        }
+        if ($f.Category -eq 'NDES' -and $f.Target) {
+            # B-3: a finding about an NDES host belongs to its NDES service too (the PKI services card and the map node show it).
+            $sid = Get-MspkiEntityId -Type 'Service' -Key ('ndes:' + ([string]$f.Target).ToLowerInvariant())
+            if (Test-MspkiEntity -Id $sid) {
+                [void]$ids.Add($sid)
+                # The related CA (it issues the RA templates) is context, not the subject: a failing NDES must not draw the CA as failing.
+                foreach ($x in @($ids | Where-Object { [string]$_ -like 'ca:*' })) { $ids.Remove($x) }
+            }
         }
         if ($ids.Count -eq 0 -and $f.Target) {
             $cid = Get-MspkiCAIdByName -Name ([string]$f.Target)
