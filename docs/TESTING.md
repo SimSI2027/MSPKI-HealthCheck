@@ -14,13 +14,32 @@ anything in the window misbehaves. A finding that you know is wrong is the most 
 
 - Use a Windows computer that is **joined to the domain**, and log on with your normal domain account.
 - Use **Windows PowerShell 5.1** (the blue window called "Windows PowerShell"). Not "PowerShell 7".
-- Copy the tool's folder to the computer. Nothing has to be installed and no internet access is needed.
 - **Tell your security team first.** The tool asks Active Directory and the CAs a lot of questions in a short time (templates,
   CA properties, web addresses found in certificates). Monitoring tools may treat that as reconnaissance. A heads-up avoids a false
   alarm.
-- If you downloaded the folder as a zip file, Windows may block the scripts. Open Windows PowerShell in the tool's folder and run
-  `Get-ChildItem -Recurse | Unblock-File` once. If Windows still says that running scripts is disabled, ask your administrator.
-  Please do not turn the execution policy off to get past this.
+
+### Get the tool (5 minutes)
+
+1. Open the project's Releases page on GitHub (https://github.com/SimSI2027/MSPKI-HealthCheck/releases) and find the release your
+   test round names (for round 1: **v0.1.0-test1**). Download two files from it: the zip (`MSPKI-HealthCheck-v0.1.0-test1.zip`) and
+   `SHA256SUMS`. Use only the release zip, not "Download ZIP" on the code page: the release is the build everyone tests.
+2. **Check that the zip is the one that was published.** Open Windows PowerShell in your Downloads folder and type:
+   `Get-FileHash .\MSPKI-HealthCheck-v0.1.0-test1.zip -Algorithm SHA256`
+   **You should see** a long hexadecimal value. Open `SHA256SUMS` in Notepad: the line for the zip must show exactly the same value
+   (capital or small letters do not matter). If it differs, do not use the zip; download it again and tell the project owner.
+3. **Unblock the zip before you unpack it**, so that Windows does not block every script inside it:
+   `Unblock-File .\MSPKI-HealthCheck-v0.1.0-test1.zip`
+   (Or: right-click the zip, Properties, tick **Unblock**, OK.)
+4. Unpack it into a folder of your own, for example `C:\Tools` (right-click, **Extract All...**): you get `C:\Tools\MSPKI-HealthCheck`
+   with the two start scripts, `src`, `docs` and `tests\fixtures`. Nothing has to be installed and no internet access is needed after this.
+5. If Windows still says that running scripts is disabled, ask your administrator (see "If something goes wrong"). Please do not turn
+   the execution policy off to get past this.
+
+### Which version you have
+
+The title bar shows the version next to the name (for this round **v0.1.0-test1**). For the full details press **Ctrl+K**, type
+`about` and press Enter. **You should see** a notice at the bottom right with the version, the commit it was built from, the date of
+the run on show and the PowerShell version; the same text is copied to the clipboard. **Paste it at the top of every report** you send.
 
 ## Start the window
 
@@ -175,11 +194,16 @@ Put the mouse aside for this step.
 ### 14. Away from the office (5 minutes; a laptop)
 This checks what the tool says when it cannot reach the domain, for example at home without VPN.
 1. Disconnect from the corporate network: unplug the network cable or turn off Wi-Fi to the office, and turn the VPN off. (Staying on a
-   home internet connection is fine.)
+   home internet connection is fine.) A VPN that reaches your domain controllers counts as the domain network, so it must be off for this
+   step.
 2. Start the window and run the health check.
-3. **You should see:** the headline says that **only this computer was checked** because Active Directory could not be read, and asks you
-   to connect (or turn on VPN) and run again. The score is not given as if the whole PKI was checked: areas that need AD say
-   "Not scored: Active Directory was not read". The tiles say "Not read" instead of 0.
+3. **You should see** this headline at the top of the Overview, word for word:
+   "Only this computer was checked: Active Directory could not be read. Connect to the domain network and run again to see the PKI."
+   The score is not given as if the whole PKI was checked: areas that need AD say "Not scored: Active Directory was not read". The tiles
+   say "Not read: Active Directory could not be reached" instead of 0.
+   (If you are on the office network and a domain controller **refuses** your account instead, the headline says "Only this computer was
+   checked: Active Directory refused this account the read of the PKI configuration (permission denied). Ask the directory owner why this
+   account may not read the Public Key Services container, then run again to see the PKI." That is a different case: please report it.)
 4. On Findings, look for the certificates of this computer that come from your company PKI. Each one says whether its chain was checked
    from this computer's own certificate stores. A healthy one says it "chains to a trusted root ... every signature verified". One whose
    issuer is not on this computer says so and is a warning, not healthy.
@@ -228,7 +252,8 @@ repeat steps 1, 6 and 12) are the findings. When done, record "F-43 done" with t
 
 ## What to report
 
-For each step that did not behave as described: the step number, what you did, what you expected and what you saw. Also report:
+Start every report with the version text from **Ctrl+K, About** (see "Which version you have"). For each step that did not behave as
+described: the step number, what you did, what you expected and what you saw. Also report:
 
 - a result that you know is wrong (a CA listed as unreachable that is up, a certificate reported as expired that is not);
 - a **Fail** on a web address that other computers reach fine;
@@ -289,6 +314,7 @@ with an exit code (type `$LASTEXITCODE` to see it again):
 | What you see | What to do |
 |---|---|
 | "Running scripts is disabled on this system" | Ask your administrator. Do not turn the execution policy off. |
+| "... is not digitally signed. You cannot run this script on the current system" (the company allows only signed scripts: an AllSigned policy or AppLocker) | The test release is **not signed** in this round. Ask your administrator to allow or sign the tool's folder for the test, or use another computer where that is allowed. Never bypass the policy (no `-ExecutionPolicy Bypass`, no copying the code into another window). Nothing was changed. |
 | "cannot run in this PowerShell session ... Constrained Language Mode" | Windows restricts unsigned scripts here (AppLocker or Windows Defender Application Control). Ask the administrator who manages that policy to allow or sign the scripts, or use another computer. Nothing was changed. |
 | The window says this computer is not joined to a domain | Use a domain-joined computer (or see step 14 for a laptop away from the office). |
 | It is very slow | Wait, or lower "Timeout per probe" in **Run options**. Esc stops the run and keeps what it found. |

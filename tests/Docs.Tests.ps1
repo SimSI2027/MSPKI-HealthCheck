@@ -98,3 +98,28 @@ Describe 'The owner''s keyboard-focus checklist (REVIEW-FINAL F-43)' {
         $s | Should -Match 'light and in dark'
     }
 }
+
+Describe 'docs\TESTING.md for test round 1 (release, version, signed scripts, exact headline)' {
+    It 'step 14 quotes the away-from-the-office headline and the refused headline exactly as the window makes them' {
+        foreach ($f in 'GuiModel.ps1', 'GuiView.ps1', 'GuiMission.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $f)) }
+        $away = Get-MspkiGuiHeadline -AdRead $false -Completed $true -AdIssue 'Unreachable'
+        $refused = Get-MspkiGuiHeadline -AdRead $false -Completed $true -AdIssue 'Refused'
+        $flat = $script:testing -replace '\s*\r?\n\s*', ' '
+        $flat | Should -Match ([regex]::Escape('"' + $away + '"'))
+        $flat | Should -Match ([regex]::Escape('"' + $refused + '"'))
+        $flat | Should -Not -Match 'asks you to connect \(or turn on VPN\)' -Because 'the headline does not mention VPN'
+    }
+
+    It 'says where to get the release, how to check its SHA-256, how to unblock it and how to see the version' {
+        foreach ($w in @('releases', 'v0.1.0-test1', 'SHA256SUMS', 'Get-FileHash', 'Unblock-File', 'Ctrl+K', 'about')) {
+            $script:testing | Should -Match ([regex]::Escape($w))
+        }
+    }
+
+    It 'If something goes wrong covers companies that allow only signed scripts, without a bypass' {
+        $script:testing | Should -Match 'AllSigned'
+        $script:testing | Should -Match 'AppLocker'
+        $script:testing | Should -Match 'not signed'
+        $script:testing | Should -Match 'Never bypass the policy'
+    }
+}
