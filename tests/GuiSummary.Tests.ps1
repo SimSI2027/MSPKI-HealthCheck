@@ -39,6 +39,25 @@ Describe 'ConvertTo-MspkiGuiExecutiveSummaryHtml' {
         $h | Should -Not -Match 'TLS and AIA'
         $h | Should -Match 'the full HTML report lists them'
     }
+    It 'starts with the whole headline of an earlier run, whatever colons its time holds (audit 4 M-3): "<AsOf>"' -TestCases @(
+        @{ AsOf = '20 Nov 2026, 09:00 UTC'; PassAsOf = $true }
+        @{ AsOf = '20 Nov 2026, 09:00 UTC'; PassAsOf = $false }
+        @{ AsOf = '20 Nov 2026, 09:00:15 UTC'; PassAsOf = $false }
+        @{ AsOf = '2026-11-20 09:00:15'; PassAsOf = $true }
+        @{ AsOf = '2026-11-20 09:00:15'; PassAsOf = $false }
+        @{ AsOf = '20 Nov 2026'; PassAsOf = $false }
+    ) {
+        $rest = 'only this computer was checked: Active Directory could not be read.'
+        $p = @{ Score = $script:Score; Actions = $script:Actions; Headline = ('As of {0}: {1}' -f $AsOf, $rest); IsEarlierRun = $true }
+        if ($PassAsOf) { $p['AsOf'] = $AsOf }
+        $h = ConvertTo-MspkiGuiExecutiveSummaryHtml @p
+        $h | Should -Match '<p class="headline">Only this computer was checked: Active Directory could not be read\.</p>'
+        $h | Should -Not -Match '<p class="headline">[0-9]'
+    }
+    It 'leaves a headline without "As of" whole, colons included' {
+        $h = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:Score -Actions $script:Actions -Headline 'Everything checked is healthy: 2 checks need more rights.'
+        $h | Should -Match '<p class="headline">Everything checked is healthy: 2 checks need more rights\.</p>'
+    }
     It 'puts the earlier-run notice first when the run on show was opened from disk' {
         $h = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:Score -Actions $script:Actions -AsOf '6 Nov 2026, 09:30 UTC' -IsEarlierRun $true
         $h.IndexOf('This summary is of an earlier run') | Should -BeLessThan $h.IndexOf('class="hero"')

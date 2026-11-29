@@ -27,6 +27,22 @@ function Get-MspkiGuiTrendSvg {
         $Width, $Height, $pts.Count, $pts[0].Score, $pts[$pts.Count - 1].Score, (& $y 90), (& $y 60), $line, $dots)
 }
 
+function Get-MspkiGuiSummaryHeadline {
+    <#
+    .SYNOPSIS
+    The window's headline without its "As of <when>: " prefix (the summary shows the time on its own line), starting with a capital.
+    Audit 4 M-3: the time holds colons ("09:00 UTC"), so the prefix ends at the first colon that is not followed by a digit. Pure.
+    #>
+    param([string]$Headline, [string]$AsOf = '')
+    if (-not $Headline) { return '' }
+    $h = $Headline
+    $exact = 'As of {0}:' -f $AsOf
+    if ($AsOf -and $h.StartsWith($exact, [System.StringComparison]::Ordinal)) { $h = $h.Substring($exact.Length).TrimStart() }
+    elseif ($h -match '^As of (?:[^:]|:(?=\d))+:\s*') { $h = $h.Substring($Matches[0].Length) }
+    if ($h.Length -gt 0) { $h = $h.Substring(0, 1).ToUpperInvariant() + $h.Substring(1) }
+    return $h
+}
+
 function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     <#
     .SYNOPSIS
@@ -71,7 +87,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     if ($AsOf) { [void]$sb.AppendFormat('<div class="asof">As of {0}</div>', (& $e $AsOf)) }
     if ($IsEarlierRun) { [void]$sb.Append('<div class="earlier">This summary is of an earlier run opened from disk. Nothing was scanned for it: it shows what that run saw on the date above.</div>') }
     # F-01: the same one-sentence answer as the window's headline, first.
-    if ($Headline) { [void]$sb.AppendFormat('<p class="headline">{0}</p>', (& $e ($Headline -replace '^As of [^:]+:\s*', ''))) }
+    if ($Headline) { [void]$sb.AppendFormat('<p class="headline">{0}</p>', (& $e (Get-MspkiGuiSummaryHeadline -Headline $Headline -AsOf $AsOf))) }
     # Score
     [void]$sb.Append('<div class="hero">')
     if ($Score.HasScore) {
