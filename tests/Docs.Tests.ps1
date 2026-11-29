@@ -123,3 +123,29 @@ Describe 'docs\TESTING.md for test round 1 (release, version, signed scripts, ex
         $script:testing | Should -Match 'Never bypass the policy'
     }
 }
+
+Describe 'Test round 1 plan and the tester feedback issue template' {
+    BeforeAll {
+        $script:round = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\TEST-ROUND-1.md'))
+        $script:issue = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot '.github\ISSUE_TEMPLATE\tester-feedback.md'))
+    }
+    It 'TEST-ROUND-1.md puts privacy first and covers version, testers, setup, tasks, reporting, severity, timeline and exit criteria' {
+        $first = ($script:round -split '## Purpose')[0]
+        $first | Should -Match 'results\.json'
+        $first | Should -Match 'Never post them publicly'
+        $first | Should -Match 'privately with the project owner'
+        foreach ($w in @('v0.1.0-test1', 'PKI administrator', 'security reviewer', 'manager', 'away from the office', 'step 15', 'Get-FileHash',
+                'Unblock', 'Tell your security team', '1, 3, 4, 5, 9 and 13', '25 minutes', 'false alarm', 'Looks', 'Ease', 'Usefulness',
+                'use this weekly', 'one thing', 'Blocker', 'High', 'Medium', 'Low', 'Polish', 'Timeline', 'No Blocker and no High',
+                'average ease score is 4 or higher', 'false positive is explained or fixed')) {
+            $script:round | Should -Match ([regex]::Escape($w)) -Because "the plan must cover $w"
+        }
+    }
+    It 'the issue template starts with the privacy warning and asks for descriptions, never real names or files' {
+        $body = ($script:issue -split '(?m)^---\s*$')[2]
+        $body.TrimStart() | Should -Match '^> \*\*.*PRIVACY'
+        foreach ($w in @('Version', 'TESTING.md step', 'What you did', 'expected', 'What you saw', 'Looks', 'Ease', 'Usefulness', 'no real names')) {
+            $script:issue | Should -Match ([regex]::Escape($w))
+        }
+    }
+}
