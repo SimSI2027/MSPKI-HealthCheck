@@ -124,6 +124,7 @@
         @{ Category = @('CES', 'CEP'); Match = 'not a valid service response'; Topic = 'CES_CEP_NOT_A_SERVICE' }
         @{ Category = @('CES', 'CEP'); StatusCode = @('HTTP_401_403', 'HTTP_500', 'TLS_HANDSHAKE_FAIL', 'TLS_UNTRUSTED_ROOT', 'TLS_NAME_MISMATCH', 'TCP_FAIL', 'TIMEOUT', 'DNS_FAIL'); Topic = 'CES_CEP_ENDPOINT_FAIL' }
         @{ Category = 'WebEnrollment'; StatusCode = 'NOT_DISCOVERED'; Topic = 'WEB_ENROLLMENT_NOT_FOUND' }
+        @{ Category = 'WebEnrollment'; Match = 'but not usable'; Topic = 'WEB_ENROLLMENT_UNUSABLE' }
         @{ Category = 'WebEnrollment'; StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' }
         @{ StatusCode = 'CONFIG_RISK'; Match = 'NTLM relay target|offers Windows sign-in'; Topic = 'ESC8' }
         @{ Category = 'Identity'; StatusCode = 'NOT_CONFIGURED'; Match = 'No reverse DNS'; Topic = 'PTR_MISSING' }

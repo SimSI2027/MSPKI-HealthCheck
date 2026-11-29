@@ -266,11 +266,13 @@ Describe 'Web Enrollment from a real HTTP answer (audit 2 M14: not hand-built re
         @($f | Where-Object { $_.StatusCode -eq 'CONFIG_RISK' -and $_.Status -eq 'Warning' }).Count | Should -Be 1
         ($f[0].Evidence -join "`n") | Should -Match 'Server: Microsoft-IIS/10.0'
     }
-    It 'reads a real 403 as present and not a risk' {
+    It 'reads a real 403 as present and not a risk (and, with no HTTPS at all, as not usable: test round 0 item 4)' {
         $http = & $script:getW '/ssl/certsrv/'
         $f = @(InModuleScope MspkiHealthCheck -Parameters @{ H = $http } { param($H) Test-MspkiWebEnrollment -HostName 'ca01.corp.example.test' -Http $H })
         $f.Count | Should -Be 1
-        $f[0].Status | Should -Be 'Information'
+        $f[0].Status | Should -Be 'Warning'
+        $f[0].StatusCode | Should -Not -Be 'CONFIG_RISK'
+        $f[0].Message | Should -Match 'not usable'
         ($f[0].Evidence -join "`n") | Should -Match 'refuses anonymous access'
     }
     It 'reads a real redirect (not followed) as present, with the Location in the evidence' {

@@ -199,6 +199,23 @@
                    Signals = @(@{ When = 'TcpStatus=Fail|DnsStatus=Fail|TIMEOUT'; Weight = 30; Because = 'the host does not answer at the network level' }) }
             ) }
 
+        'WEB_ENROLLMENT_UNUSABLE' = @{
+            Title = 'Web Enrollment is installed on a CA host but nobody can use it'
+            What = 'Something answers at the standard Web Enrollment path (/certsrv/), but over HTTP it refuses every request (403) or fails (500), and over HTTPS it does not work either (the TLS handshake fails, or it refuses too). Users cannot enroll with these pages. It is not an NTLM relay target in this state, but it is a half-configured role that tends to be "fixed" in a hurry later, often by allowing plain HTTP with Windows sign-in (ESC8).'
+            Sources = @('S30', 'S34', 'S18')
+            Causes = @(
+                @{ Id = 'ssl-required-no-https'; Cause = 'The /certsrv application requires SSL (so HTTP answers 403), but the HTTPS binding of the site has no usable certificate, so every TLS handshake is closed.'
+                   Confirm = @('On the CA host (owner): IIS Manager > Default Web Site > Bindings: is there an https binding, and which certificate does it use (valid, not expired, private key present)?', 'Look for a TLS finding on the same host in this run (for example "closes every TLS handshake").')
+                   Fix = @('If the pages are needed: bind a valid server certificate to HTTPS and turn on Extended Protection for Authentication (KB5005413). If not: remove the Web Enrollment role service.')
+                   Signals = @(@{ When = 'TLS handshake|TLS_'; Weight = 20; Because = 'HTTP refuses and the HTTPS handshake fails on the same host, which is what "SSL required" without a working HTTPS binding looks like' }) }
+                @{ Id = 'left-over-role'; Cause = 'The role was meant to be removed (or was never finished) and what is left of the application only refuses or fails.'
+                   Confirm = @('On the CA host (owner): Get-WindowsFeature ADCS-Web-Enrollment (read only).')
+                   Fix = @('Remove the Web Enrollment role service, or finish its configuration if someone still needs it.') }
+                @{ Id = 'ip-restriction'; Cause = 'An IP address restriction or a request filtering rule refuses this computer only; other networks may be able to use the pages.'
+                   Confirm = @('On the CA host (owner): IIS Manager > the certsrv application > IP Address and Domain Restrictions.')
+                   Fix = @('Nothing to do if the restriction is deliberate.') }
+            ) }
+
         'WEB_ENROLLMENT_NOT_FOUND' = @{
             Title = 'No Web Enrollment (certsrv pages) was found on a CA host'
             What = 'The standard Certification Authority Web Enrollment pages were not found on this CA host. Most PKIs do not install them, and their absence removes an NTLM relay target (see ESC8).'

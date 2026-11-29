@@ -537,7 +537,10 @@ function Get-MspkiGuiServiceSection {
             # "Answers" (green) only for a Confirmed observation; something that answers at a standard path is Inferred (audit 2 M7).
             # B-3: a service that answers every request with a server error is failing, never "named, not confirmed".
             $failing = ($null -ne $s.Properties -and [string]$s.Properties.Classification -eq 'FailingEndpoint')
+            # Item 4: Web Enrollment that refuses or fails on every scheme is "not usable", never "answers".
+            $unusable = ($null -ne $s.Properties -and $null -ne $s.Properties.PSObject.Properties['Usable'] -and $s.Properties.Usable -eq $false)
             $state = $(if ($failing) { New-MspkiGuiPill -Text 'Failing: server error' -Tone Bad -Code 0xE711 }
+                elseif ($unusable) { New-MspkiGuiPill -Text 'Not usable' -Tone Warn -Code 0xE7BA }
                 elseif ($conf -eq 'Confirmed') { New-MspkiGuiPill -Text 'Answers' -Tone Good -Code 0xE73E }
                 elseif ($seen.Count -gt 0) { New-MspkiGuiPill -Text 'Something answers (not confirmed)' -Tone Warn -Code 0xE946 }
                 else { New-MspkiGuiPill -Text 'Named, not confirmed' -Tone Info -Code 0xE946 })
@@ -561,6 +564,7 @@ function Get-MspkiGuiServiceSection {
         $confirmedN = @($inst | Where-Object { $_.StatePill.Text -eq 'Answers' }).Count
         $answeringN = @($inst | Where-Object { $_.StatePill.Text -like 'Something answers*' }).Count
         $failingN = @($inst | Where-Object { $_.StatePill.Text -like 'Failing*' }).Count
+        $unusableN = @($inst | Where-Object { $_.StatePill.Text -eq 'Not usable' }).Count
         if ($failingN -gt 0) {
             $st = New-MspkiGuiPill -Text $(if ($failingN -eq 1) { 'Failing' } else { '{0} failing' -f $failingN }) -Tone Bad -Code 0xE711
             $why = 'It answers every request with a server error (HTTP 500), so nothing can enroll through it. See the finding for the likely causes.'
@@ -569,6 +573,7 @@ function Get-MspkiGuiServiceSection {
             $st = New-MspkiGuiPill -Text ('{0} found' -f $confirmedN) -Tone Good -Code 0xE73E; $why = ''
             if ($answeringN -gt 0) { $why = '{0} more answer at a standard path but are not confirmed to be this service.' -f $answeringN }
         }
+        elseif ($unusableN -gt 0 -and $answeringN -eq 0) { $st = New-MspkiGuiPill -Text 'Not usable' -Tone Warn -Code 0xE7BA; $why = 'Something is installed at the standard path, but it refuses every request or fails (and HTTPS does not work either): nobody can use it from here.' }
         elseif ($answeringN -gt 0) { $st = New-MspkiGuiPill -Text 'Something answers (not confirmed)' -Tone Warn -Code 0xE946; $why = 'Something answers at the standard path, but nothing confirms that it is this service (an IP restriction or a site-wide rule gives the same answer).' }
         elseif ($inst.Count -gt 0) { $st = New-MspkiGuiPill -Text 'Named, not confirmed' -Tone Info -Code 0xE946; $why = 'Something names this service, but it did not answer this run.' }
         elseif (@($codes | Where-Object { $_ -in @('NOT_DISCOVERED', 'NOT_CONFIGURED') }).Count -gt 0) {
@@ -584,7 +589,7 @@ function Get-MspkiGuiServiceSection {
             Kind = $kind; Label = $k.Label; Glyph = [string][char]$k.Glyph; About = $k.About; Scope = $k.Scope
             StatePill = $st; StateWhy = $why; HasStateWhy = [bool]$why
             Instances = [object[]]$inst; HasInstances = ($inst.Count -gt 0)
-            InstancesTitle = $(if ($failingN -gt 0) { 'Found in this run, failing' } elseif ($confirmedN -gt 0) { 'Found in this run' } elseif ($answeringN -gt 0) { 'Answers at the standard path (not confirmed)' } else { 'Named in this run (not confirmed)' })
+            InstancesTitle = $(if ($failingN -gt 0) { 'Found in this run, failing' } elseif ($unusableN -gt 0 -and $answeringN -eq 0 -and $confirmedN -eq 0) { 'Installed, not usable' } elseif ($confirmedN -gt 0) { 'Found in this run' } elseif ($answeringN -gt 0) { 'Answers at the standard path (not confirmed)' } else { 'Named in this run (not confirmed)' })
             Findings = [object[]]@($mine | Select-Object -First 5); FindingCount = $mine.Count; HasFindings = ($mine.Count -gt 0)
             MoreText = $(if ($mine.Count -gt 5) { 'and {0} more on the Findings page' -f ($mine.Count - 5) } else { '' })
             RiskCount = $risk.Count; Found = ($confirmedN -gt 0)

@@ -59,6 +59,45 @@ Describe 'B-4: the CRLs every CA publishes to AD are checked, even when the CA c
     }
 }
 
+Describe 'Item 4: Web Enrollment that refuses over HTTP and fails over HTTPS is "not usable"' {
+    It 'grades HTTP 403 plus a failing HTTPS handshake as a Warning that says not usable, never "answers"' {
+        $f = @(InModuleScope MspkiHealthCheck {
+            $http403 = [pscustomobject]@{ Url = 'http://ca01.corp.example.test/certsrv/'; HttpStatus = 403; AuthSchemes = @(); Code = 'HTTP_401_403' }
+            $httpsTls = [pscustomobject]@{ Url = 'https://ca01.corp.example.test/certsrv/'; HttpStatus = 0; AuthSchemes = @(); Code = 'TLS_HANDSHAKE_FAIL' }
+            @(Test-MspkiWebEnrollment -HostName 'ca01.corp.example.test' -Http $http403 -Https $httpsTls)
+        })
+        $f.Count | Should -Be 1
+        $f[0].Status | Should -Be 'Warning'
+        $f[0].Message | Should -Match 'not usable'
+        $f[0].Message | Should -Not -Match 'answers on'
+        $f[0].Notes | Should -Match 'not an NTLM relay target'
+        (InModuleScope MspkiHealthCheck -Parameters @{ F = $f[0] } { param($F) Resolve-MspkiDiagnosisTopic -Finding $F }).Topic | Should -Be 'WEB_ENROLLMENT_UNUSABLE'
+    }
+    It 'still says "answers" when one scheme lets a user in (a sign-in prompt over HTTPS)' {
+        $f = InModuleScope MspkiHealthCheck {
+            $http403 = [pscustomobject]@{ Url = 'http://ca01.corp.example.test/certsrv/'; HttpStatus = 403; AuthSchemes = @(); Code = 'HTTP_401_403' }
+            $https401 = [pscustomobject]@{ Url = 'https://ca01.corp.example.test/certsrv/'; HttpStatus = 401; AuthSchemes = @('Negotiate'); Code = 'HTTP_401_403' }
+            @(Test-MspkiWebEnrollment -HostName 'ca01.corp.example.test' -Http $http403 -Https $https401)
+        }
+        $f[0].Status | Should -Be 'Information'
+        $f[0].Message | Should -Match 'answers on'
+    }
+    It 'shows "Not usable" on the PKI services card' {
+        $g = ConvertFrom-MspkiJson -Text @'
+{ "Entities": [
+    { "Id": "service:webenrollment:x", "Type": "Service", "Name": "Web Enrollment on ca01.corp.example.test", "Properties": { "Kind": "WebEnrollment", "Url": "http://ca01.corp.example.test/certsrv/", "Usable": false } }
+  ],
+  "Observations": [ { "EntityId": "service:webenrollment:x", "Kind": "Seen", "Source": "HTTP", "Location": "http://ca01.corp.example.test/certsrv/", "Confidence": "Inferred", "Detail": "HTTP 403", "Timestamp": "2026-11-22T00:00:00Z" } ],
+  "Relations": [] }
+'@
+        $ix = New-MspkiGuiGraphIndex -Graph $g -Findings @()
+        $s = @(Get-MspkiGuiServiceSection -Index $ix -Rows @() | Where-Object { $_.Kind -eq 'WebEnrollment' })[0]
+        $s.StatePill.Text | Should -Be 'Not usable'
+        $s.Instances[0].StatePill.Text | Should -Be 'Not usable'
+        $s.InstancesTitle | Should -Be 'Installed, not usable'
+    }
+}
+
 Describe 'B-3: a failing NDES is shown as failing everywhere' {
     It 'PKI services card: Failing, not "Named, not confirmed"' {
         $s = @(Get-MspkiGuiServiceSection -Index $script:ndesIndex -Rows @($script:ndesRow) | Where-Object { $_.Kind -eq 'NDES' })[0]
