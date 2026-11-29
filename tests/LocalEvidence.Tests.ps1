@@ -212,3 +212,149 @@ Describe 'Local evidence analysis' {
         $w[0].Status | Should -Be 'Warning'
     }
 }
+
+Describe 'Away from the office: the verdict follows the local chain (audit 4 H-1, M-5)' {
+    BeforeAll {
+        # Certificates built here with any issuer name, signing key and dates (the helper of TestHelpers clamps a child to its issuer).
+        function New-LocalTestCert {
+            param([string]$Subject, $Key = $null, [string]$IssuerName = '', $SigningKey = $null, $AuthorityKey = $null, [bool]$IsCA = $false,
+                [object[]]$Extensions = @(), [double]$FromDays = -10, [double]$ToDays = 300)
+            $x = 'System.Security.Cryptography.X509Certificates'
+            $h = [System.Security.Cryptography.HashAlgorithmName]::SHA256
+            if ($null -eq $Key) { $Key = [System.Security.Cryptography.RSA]::Create(2048) }
+            if ($Key -is [System.Security.Cryptography.ECDsa]) { $req = New-Object "$x.CertificateRequest"($Subject, $Key, $h) }
+            else { $req = New-Object "$x.CertificateRequest"($Subject, $Key, $h, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1) }
+            $req.CertificateExtensions.Add((New-Object "$x.X509BasicConstraintsExtension"($IsCA, $false, 0, $true)))
+            $req.CertificateExtensions.Add((New-Object "$x.X509SubjectKeyIdentifierExtension"($req.PublicKey, $false)))
+            if ($null -ne $AuthorityKey) { $req.CertificateExtensions.Add((New-Object "$x.X509Extension"('2.5.29.35', (New-TestDer -Tag 0x30 -Content (New-TestDer -Tag 0x80 -Content (Get-LocalTestKeyId $AuthorityKey))), $false))) }
+            foreach ($e in $Extensions) { $req.CertificateExtensions.Add($e) }
+            if (-not $IssuerName) { $IssuerName = $Subject }
+            if ($null -eq $SigningKey) { $SigningKey = $Key }
+            if ($SigningKey -is [System.Security.Cryptography.ECDsa]) { $gen = [System.Security.Cryptography.X509Certificates.X509SignatureGenerator]::CreateForECDsa($SigningKey) }
+            else { $gen = [System.Security.Cryptography.X509Certificates.X509SignatureGenerator]::CreateForRSA($SigningKey, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1) }
+            $serial = New-Object byte[] 16; (New-Object System.Random).NextBytes($serial); $serial[0] = $serial[0] -band 0x7F
+            $c = $req.Create((New-Object "$x.X500DistinguishedName"($IssuerName)), $gen, [DateTimeOffset]::UtcNow.AddDays($FromDays), [DateTimeOffset]::UtcNow.AddDays($ToDays), $serial)
+            return (New-Object "$x.X509Certificate2"(, $c.RawData))
+        }
+        function Get-LocalTestKeyId {
+            param($Key)
+            $h = [System.Security.Cryptography.HashAlgorithmName]::SHA256
+            if ($Key -is [System.Security.Cryptography.ECDsa]) { $r = New-Object System.Security.Cryptography.X509Certificates.CertificateRequest('CN=k', $Key, $h) }
+            else { $r = New-Object System.Security.Cryptography.X509Certificates.CertificateRequest('CN=k', $Key, $h, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1) }
+            $hex = (New-Object System.Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension($r.PublicKey, $false)).SubjectKeyIdentifier
+            $b = New-Object byte[] ($hex.Length / 2)
+            for ($i = 0; $i -lt $b.Length; $i++) { $b[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16) }
+            return , $b
+        }
+        $oid = [System.Security.Cryptography.CryptoConfig]::EncodeOID('1.3.6.1.4.1.311.21.8.1.7')
+        $script:tpl = New-Object System.Security.Cryptography.X509Certificates.X509Extension('1.3.6.1.4.1.311.21.7', (New-TestDer 0x30 (Join-TestBytes @($oid, (ConvertTo-TestDerInteger 100), (ConvertTo-TestDerInteger 2)))), $false)
+        $rootName = 'CN=Example Root CA, DC=example, DC=test'; $caName = 'CN=Example Issuing CA, DC=example, DC=test'
+        $script:kRoot = [System.Security.Cryptography.RSA]::Create(2048); $script:kCa = [System.Security.Cryptography.RSA]::Create(2048)
+        $script:cRoot = New-LocalTestCert -Subject $rootName -Key $script:kRoot -IsCA $true -FromDays -100 -ToDays 3000
+        $script:cCa = New-LocalTestCert -Subject $caName -Key $script:kCa -IssuerName $rootName -SigningKey $script:kRoot -AuthorityKey $script:kRoot -IsCA $true -FromDays -90 -ToDays 2000
+        $leafAt = { param($s, $sk, $ak, $iss, $from, $to) New-LocalTestCert -Subject ('CN={0}.corp.example.test' -f $s) -IssuerName $iss -SigningKey $sk -AuthorityKey $ak -Extensions @($script:tpl) -FromDays $from -ToDays $to }
+        $kEc = [System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve+NamedCurves]::nistP256)
+        $ecName = 'CN=Example EC Issuing CA, DC=example, DC=test'
+        $script:cEc = New-LocalTestCert -Subject $ecName -Key $kEc -IssuerName $rootName -SigningKey $script:kRoot -AuthorityKey $script:kRoot -IsCA $true -FromDays -90 -ToDays 2000
+        $kOld = [System.Security.Cryptography.RSA]::Create(2048); $oldName = 'CN=Example Old Issuing CA, DC=example, DC=test'
+        $script:cOld = New-LocalTestCert -Subject $oldName -Key $kOld -IssuerName $rootName -SigningKey $script:kRoot -AuthorityKey $script:kRoot -IsCA $true -FromDays -90 -ToDays -5
+        $kA = [System.Security.Cryptography.RSA]::Create(2048); $kB = [System.Security.Cryptography.RSA]::Create(2048)
+        $script:cLoopA = New-LocalTestCert -Subject 'CN=Example Loop A' -Key $kA -IssuerName 'CN=Example Loop B' -SigningKey $kB -AuthorityKey $kB -IsCA $true
+        $script:cLoopB = New-LocalTestCert -Subject 'CN=Example Loop B' -Key $kB -IssuerName 'CN=Example Loop A' -SigningKey $kA -AuthorityKey $kA -IsCA $true
+        $attacker = [System.Security.Cryptography.RSA]::Create(2048)
+        $script:cases = [ordered]@{
+            Genuine        = & $leafAt 'genuine' $script:kCa $script:kCa $caName -10 300
+            Forged         = & $leafAt 'forged' $attacker $script:kCa $caName -10 300
+            WrongIssuer    = & $leafAt 'wrong' $script:kRoot $script:kCa $caName -10 300
+            RsaOnEcCa      = & $leafAt 'rsa-on-ec' $attacker $kEc $ecName -10 300
+            SelfSigned     = New-LocalTestCert -Subject 'CN=self.corp.example.test' -Extensions @($script:tpl)
+            RootNotTrusted = & $leafAt 'untrusted' $script:kCa $script:kCa $caName -10 300
+            ExpiredIssuer  = & $leafAt 'old-issuer' $kOld $kOld $oldName -10 300
+            NotYetValid    = & $leafAt 'future' $script:kCa $script:kCa $caName 30 300
+            Loop           = & $leafAt 'loop' $kA $kA 'CN=Example Loop A' -10 300
+            ExpiredLeaf    = & $leafAt 'expired' $script:kCa $script:kCa $caName -100 -2
+            IssuerMissing  = & $leafAt 'missing' $attacker $attacker 'CN=Example Unknown CA' -10 300
+        }
+        # One off-network run with the given personal, Root and CA stores (every read mocked); returns the findings and the graph.
+        $script:runOff = {
+            param($My, $RootStore, $CaStore)
+            InModuleScope MspkiHealthCheck -Parameters @{ My = @($My); RootStore = @($RootStore); CaStore = @($CaStore) } {
+                param($My, $RootStore, $CaStore)
+                Reset-MspkiEntityGraph
+                Mock Read-MspkiLocalStore {
+                    $certs = switch ($Name) { 'My' { if ($Location -eq 'CurrentUser') { @($My) } else { @() } } 'Root' { @($RootStore) } 'CA' { @($CaStore) } default { @() } }
+                    [pscustomobject]@{ Store = ('Cert:\{0}\{1}' -f $Location, $Name); Certificates = @($certs | Where-Object { $null -ne $_ }); Error = $null }
+                }
+                Mock Get-MspkiEnterpriseStoreThumbprint { [pscustomobject]@{ Store = $Name; Thumbprints = @(); Exists = $true; Error = $null } }
+                Mock Get-MspkiLifecycleEvent { [pscustomobject]@{ Events = @(); Logs = @([pscustomobject]@{ Name = 'Lifecycle-System'; Read = $true; Count = 0; Error = $null }) } }
+                Mock Get-MspkiEnrollmentEvent { [pscustomobject]@{ Events = @(); Read = $true; Error = $null } }
+                Mock Get-MspkiEnrollmentPolicyState { [pscustomobject]@{ TemplateCache = @(); AutoEnrollment = @(); RdpTemplate = [pscustomobject]@{ Path = 'HKLM\y'; Template = ''; Error = $null } } }
+                $f = @(Invoke-MspkiLocalEvidenceAnalysis -Inventory ([pscustomobject]@{ AdRead = $false; Templates = @(); CACertificates = @() }))
+                $leaf = @($f | Where-Object { $_.Target -like ('*' + @($My)[0].Thumbprint + '*') })
+                $sum = @($f | Where-Object { $_.Target -eq 'This computer, without Active Directory' })
+                $lid = Get-MspkiEntityId -Type 'LocalCertificate' -Key @($My)[0].Thumbprint
+                [pscustomobject]@{ Leaf = $leaf; Summary = $sum; Relations = @(Get-MspkiRelation); LeafRelations = @(Get-MspkiRelation | Where-Object { $_.From -eq $lid -and $_.Type -eq 'issuedBy' }) }
+            }
+        }
+    }
+
+    It '<Case>: <Status> / <Code>, confidence <Confidence>, <Attention> need attention, <Links> issuedBy link(s) from the certificate' -TestCases @(
+        @{ Case = 'Genuine'; Status = 'Information'; Code = 'OK'; Confidence = 'Confirmed'; Attention = 0; Links = 1; Text = 'chains to a trusted root' }
+        @{ Case = 'Forged'; Status = 'Fail'; Code = 'SIGNATURE_INVALID'; Confidence = 'Inferred'; Attention = 1; Links = 0; Text = 'signature does not verify' }
+        @{ Case = 'WrongIssuer'; Status = 'Fail'; Code = 'SIGNATURE_INVALID'; Confidence = 'Inferred'; Attention = 1; Links = 0; Text = 'signature does not verify' }
+        @{ Case = 'RsaOnEcCa'; Status = 'Fail'; Code = 'SIGNATURE_INVALID'; Confidence = 'Inferred'; Attention = 1; Links = 0; Text = 'signature does not verify' }
+        @{ Case = 'SelfSigned'; Status = 'Warning'; Code = 'CHAIN_UNTRUSTED_ROOT'; Confidence = 'Inferred'; Attention = 1; Links = 0; Text = 'self-signed' }
+        @{ Case = 'RootNotTrusted'; Status = 'Warning'; Code = 'CHAIN_UNTRUSTED_ROOT'; Confidence = 'Inferred'; Attention = 1; Links = 1; Text = 'not in the trusted Root store' }
+        @{ Case = 'ExpiredIssuer'; Status = 'Warning'; Code = 'CHAIN_INVALID'; Confidence = 'Inferred'; Attention = 1; Links = 1; Text = 'has expired' }
+        @{ Case = 'NotYetValid'; Status = 'Warning'; Code = 'CHAIN_INVALID'; Confidence = 'Inferred'; Attention = 1; Links = 1; Text = 'not valid before' }
+        @{ Case = 'Loop'; Status = 'Warning'; Code = 'CHAIN_INVALID'; Confidence = 'Inferred'; Attention = 1; Links = 1; Text = 'looping' }
+        @{ Case = 'ExpiredLeaf'; Status = 'Warning'; Code = 'OBJECT_EXPIRED'; Confidence = 'Confirmed'; Attention = 1; Links = 1; Text = 'expired on' }
+        @{ Case = 'IssuerMissing'; Status = 'Warning'; Code = 'CHAIN_PARTIAL'; Confidence = 'Inferred'; Attention = 1; Links = 0; Text = 'not in this computer' }
+    ) {
+        $leaf = $script:cases[$Case]
+        $root = @($script:cRoot); $ca = @($script:cCa, $script:cEc, $script:cOld, $script:cLoopA, $script:cLoopB)
+        if ($Case -eq 'RootNotTrusted') { $root = @(); $ca = @($script:cCa, $script:cRoot) }
+        $r = & $script:runOff @($leaf) $root $ca
+        $r.Leaf.Count | Should -Be 1
+        $f = $r.Leaf[0]
+        $f.Status | Should -Be $Status
+        $f.StatusCode | Should -Be $Code
+        $f.Confidence | Should -Be $Confidence
+        ($f.Message + ' ' + ($f.Evidence -join ' ')) | Should -Match ([regex]::Escape($Text))
+        $f.Message | Should -Not -Match 'Only an AD CS' -Because 'anyone can put a template extension into a certificate'
+        ($f.Evidence -join "`n") | Should -Not -Match 'Only an AD CS Enterprise CA writes'
+        $r.Summary[0].Message | Should -Match ('\({0} need attention\)' -f $Attention)
+        @($r.LeafRelations).Count | Should -Be $Links
+        if ($Status -eq 'Fail') { $f.Severity | Should -Be 'High' }
+    }
+
+    It 'never creates an issuedBy link from a signature that failed, and only Valid signatures give Confirmed links' {
+        foreach ($k in @('Forged', 'WrongIssuer', 'RsaOnEcCa')) {
+            $r = & $script:runOff @($script:cases[$k]) @($script:cRoot) @($script:cCa, $script:cEc)
+            @($r.Relations | Where-Object { $_.Type -eq 'issuedBy' }).Count | Should -Be 0 -Because "$k has a failed signature at its first step"
+        }
+        $g = & $script:runOff @($script:cases['Genuine']) @($script:cRoot) @($script:cCa)
+        @($g.Relations | Where-Object { $_.Type -eq 'issuedBy' -and $_.Confidence -eq 'Confirmed' -and @($_.Sources) -contains 'LocalStore:SignatureVerified' }).Count | Should -Be 2
+    }
+
+    It 'makes no network request: AIA and CDP on loopback HTTP and LDAP, issuer missing locally (no download, probe P1)' {
+        $srv = Start-TestHttpServer -Routes @{}
+        $ldap = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
+        $ldap.Start()
+        try {
+            $lp = $ldap.LocalEndpoint.Port
+            $x = 'System.Security.Cryptography.X509Certificates'
+            $aia = New-Object "$x.X509Extension"('1.3.6.1.5.5.7.1.1', (New-TestAiaExtensionValue -CaIssuers @(($srv.Base + '/aia/ca.crt'), ('ldap://127.0.0.1:{0}/CN=Example%20Issuing%20CA' -f $lp)) -Ocsp @($srv.Base + '/ocsp')), $false)
+            $cdp = New-Object "$x.X509Extension"('2.5.29.31', (New-TestCdpExtensionValue -Urls @(($srv.Base + '/cdp/ca.crl'), ('ldap://127.0.0.1:{0}/CN=Example%20Issuing%20CA' -f $lp))), $false)
+            $leaf = New-LocalTestCert -Subject 'CN=nodownload.corp.example.test' -IssuerName 'CN=Example Issuing CA, DC=example, DC=test' -SigningKey $script:kCa -AuthorityKey $script:kCa -Extensions @($script:tpl, $aia, $cdp)
+            foreach ($roots in @(@($script:cRoot), @())) {
+                $r = & $script:runOff @($leaf) $roots @()
+                $r.Leaf[0].StatusCode | Should -Be 'CHAIN_PARTIAL'
+            }
+            Start-Sleep -Milliseconds 300
+            @($srv.Log).Count | Should -Be 0 -Because 'the away-from-the-office stage never downloads an issuer, a CRL or an OCSP answer'
+            $ldap.Pending() | Should -BeFalse -Because 'no LDAP connection is made'
+        }
+        finally { Stop-TestHttpServer $srv; $ldap.Stop() }
+    }
+}

@@ -421,3 +421,13 @@ personal data. Every REVIEW-FINAL Blocker and High is fixed.
 
 **Known issues the testers can be told about:** L-1 to L-3 and L-7 (local evidence wording on unusual input), and the open REVIEW-FINAL items
 F-13, F-14/D-46, F-45, F-41, F-42 and D-47. M-5, L-4, L-5, L-6, L-8 and L-9 do not affect testers.
+
+## Fix log
+
+Each fix starts with a test that fails on the audited behaviour; the test then passes with the fix. The commit is the one that holds the
+fix (a row is completed with its hash by the next commit).
+
+| ID | Status | Commit | Test |
+|---|---|---|---|
+| H-1 | Fixed: away from the office the verdict follows the local chain. A signature that does not verify gives Fail / SIGNATURE_INVALID / High; a self-signed certificate or an untrusted root CHAIN_UNTRUSTED_ROOT; an expired CA certificate, a certificate not yet valid or a looping chain CHAIN_INVALID; an issuer missing locally CHAIN_PARTIAL; each counts in "need attention". Confidence is Confirmed only when every signature verifies to a trusted root and every CA certificate is in date, otherwise Inferred. The wording says "carries the template extension of an AD CS Enterprise CA" and "is normally written by". New diagnosis topic LOCAL_CERT_CHAIN (ranked causes, read-only checks, fixes, sources). The window's note for a certificate on this computer no longer says "that this PKI issued" | (next commit) | `tests/LocalEvidence.Tests.ps1` "Away from the office: the verdict follows the local chain": 11 cases (genuine, forged, wrong issuer, RSA on an ECDSA CA, self-signed, root not trusted, expired issuer, not yet valid, loop, expired leaf, issuer missing), each asserting status, code, confidence, wording, the summary count and the links |
+| M-5 | Fixed: an `issuedBy` link only from a verified signature (Confirmed) or an unchecked one (Inferred, source `LocalStore:SignatureUnchecked`), never from a failed one. A hygiene rule bans the Windows chain engine and download APIs (`X509Chain`, `.Verify()`, `Get-AuthenticodeSignature`, `SignedCms`, `CheckSignature`, `HttpClient` ...) in every code file, with a self-test; the local-evidence files and the signature check may call no network, directory or probe API; a loopback test (probe P1) proves 0 HTTP requests and no LDAP connection | (next commit) | `tests/LocalEvidence.Tests.ps1` "never creates an issuedBy link from a signature that failed" and "makes no network request"; `tests/Hygiene.Tests.ps1` "Audit 4 M-5" and the `chain engine` pattern |

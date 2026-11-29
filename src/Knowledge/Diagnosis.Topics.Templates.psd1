@@ -297,6 +297,28 @@
                    Fix = @('Renew it the way it was requested, and note the end date.') }
             ) }
 
+        'LOCAL_CERT_CHAIN' = @{
+            Title = 'A certificate on this computer does not chain to a trusted CA here'
+            What = 'A certificate in this computer''s own store carries the template extension of an Enterprise CA, but its chain, built from this computer''s stores only and with every signature checked, does not end cleanly at a trusted root. The template extension alone proves nothing: any program can put one into a certificate.'
+            Sources = @('S41', 'S14', 'S26')
+            Causes = @(
+                @{ Id = 'forged-or-planted'; Cause = 'The certificate was not issued by the CA it names: a signature does not verify. A program running as the user can put a certificate into the user''s own store.'
+                   Confirm = @('Read the chain line in the evidence: "BROKEN: a signature does not verify" names the CA certificate it was checked against.', 'certutil -user -store My <Thumbprint>  (read only: shows the issuer and the signature check)')
+                   Fix = @('Do not use the certificate. Tell your security team; the PKI owner can compare its serial number with the CA''s database.')
+                   FixOwner = 'person using this computer' }
+                @{ Id = 'issuer-not-local'; Cause = 'The CA certificate that issued it is not in this computer''s stores, so the chain cannot be checked without a download. Windows normally gets it from Active Directory or the AIA URL when it is on the corporate network.'
+                   Confirm = @('Get-ChildItem Cert:\LocalMachine\CA, Cert:\LocalMachine\Root | Select Subject, Thumbprint  (is the issuing CA there?)')
+                   Fix = @('Connect to the corporate network (or VPN) and run again: Group Policy and the AIA download bring the CA certificates.')
+                   FixOwner = 'person using this computer'
+                   Signals = @(@{ When = 'can reach a domain controller'; Weight = 20; Because = 'this run could not reach a domain controller from this computer' }) }
+                @{ Id = 'root-not-trusted'; Cause = 'The chain ends at a root that is not in this computer''s trusted Root store, or the certificate is self-signed.'
+                   Confirm = @('Get-ChildItem Cert:\LocalMachine\Root | Select Subject, Thumbprint', 'Read the chain line in the evidence: it names the root.')
+                   Fix = @('Let the domain deliver the enterprise root (Group Policy refresh on the corporate network). A self-signed certificate with an Enterprise template was not issued by your PKI: remove it or ask who installed it.') }
+                @{ Id = 'expired-or-not-yet-valid'; Cause = 'A CA certificate in the chain has expired, or the certificate is not valid yet (its start date is in the future, or this computer''s clock is wrong).'
+                   Confirm = @('Compare the dates in the chain line of the evidence with this computer''s clock.')
+                   Fix = @('Correct the clock if it is wrong; otherwise the PKI owner renews the CA certificate and the certificate is renewed from the new one.') }
+            ) }
+
         'PUBLICATION_FAIL' = @{
             Title = 'Something that should be published is not where it is expected'
             What = 'An object, file or value that the PKI should publish (to AD, to a web server, to this computer''s store) is missing or has no value.'

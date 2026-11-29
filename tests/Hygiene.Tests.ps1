@@ -64,6 +64,9 @@ BeforeAll {
         # the content type first and refuses PKCS #12 / PFX (the TLS probe may copy the server certificate it was handed).
         'key persistence'              = '(?i)PersistKeySet|MachineKeySet|UserKeySet'
         'certificate loading'          = '(?i)\.Import\(|X509Certificate2\s*\(|X509Certificate2\s*\]\s*::\s*(?!GetCertContentType\b)'
+        # Audit 4 M-5: the Windows chain engine downloads AIA and CDP URLs by itself (a positive control proved it), so no code file may
+        # call it. Signatures are checked with the issuer's public key only (src/Model/Signature.ps1); the TLS probe's chain is Windows' own.
+        'chain engine'                 = '(?i)\bX509Chain\b|\.Verify\(\s*\)|Get-AuthenticodeSignature|SignedCms|CheckSignature|CryptRetrieveObjectByUrl|CertGetCertificateChain|\bHttpClient\b'
     }
     $script:writePattern = '(?i)WriteAllText|AppendAllText|WriteAllBytes|WriteAllLines|Set-Content|Add-Content|Out-File|New-Item|CreateDirectory|Export-Csv|Export-Clixml|StreamWriter|FileStream|Copy-Item|Move-Item|Rename-Item|Remove-Item|Clear-Content|File\s*\]\s*::\s*(Create|CreateText|OpenWrite|AppendText|Replace|Move|Copy|Delete|SetAttributes)|OpenWrite|\.Save\(|SaveAs\(|Tee-Object'
     # GuiSnapshot.ps1 writes the developer snapshots (PNG) and only after Test-MspkiGuiSnapshotFolder accepted a folder inside out\ (tests\Gui.Tests.ps1).
@@ -631,5 +634,32 @@ Describe 'Audit 2 M14: the whole history is checked, author and committer, messa
         $r = & $script:scanHistoryNames $script:RepoRoot $env:MSPKI_PRIVATE_NAMES_FILE
         $summary = 'names checked {0}; found in file content {1}, messages {2}, file paths {3}, identities {4}; commits whose content has one: {5} of {6}' -f $r.Names, $r.InContent, $r.InMessage, $r.InPath, $r.InIdentity, $r.CommitsWithContentHit, $r.Commits
         ($r.InContent + $r.InMessage + $r.InPath + $r.InIdentity) | Should -Be 0 -Because $summary
+    }
+}
+
+Describe 'Audit 4 M-5: the away-from-the-office path never downloads' {
+    It 'the chain-engine pattern matches the ways code would call the Windows chain engine (self-test)' {
+        $n = 0
+        foreach ($code in @('$ch = New-Object System.Security.Cryptography.X509Certificates.X509Chain', '$ok = $c.Verify()', '$c.Verify( )',
+                'Get-AuthenticodeSignature -FilePath $p', '$cms = New-Object System.Security.Cryptography.Pkcs.SignedCms', '$m.CheckSignature($true)')) {
+            $f = Join-Path $TestDrive ('planted-chain{0}.ps1' -f $n++)
+            [System.IO.File]::WriteAllText($f, $code)
+            (Get-CodeText -Path $f) | Should -Match $script:forbidden['chain engine'] -Because $code
+        }
+        '[System.Security.Cryptography.X509Certificates.X509Chain]::new()' | Should -Match $script:forbidden['chain engine']
+        '$x = Test-MspkiSignature -SignedBytes $b -Issuer $i' | Should -Not -Match $script:forbidden['chain engine']
+    }
+
+    It 'the local-evidence files and the signature check call no network, directory or probe API' {
+        $net = '(?i)WebRequest|HttpWebRequest|\bHttpClient\b|TcpClient|\bSocket\b|SslStream|DirectoryEntry|DirectorySearcher|LdapConnection|Resolve-DnsName|\[System\.Net\.Dns\]|Invoke-Mspki\w*(Http|Tls|Ldap|Dns|Tcp|Probe)\w*|Test-Mspki\w*(Endpoint|Url)\w*|Register-MspkiLead|Add-MspkiLead'
+        'Invoke-MspkiHttpRequest -Url $u' | Should -Match $net
+        'Add-MspkiLead -Url $u' | Should -Match $net
+        $files = @('src\Analyzers\LocalEvidence.ps1', 'src\Discovery\LocalEvidence.ps1', 'src\Model\Signature.ps1')
+        foreach ($p in $files) {
+            $full = Join-Path $script:RepoRoot $p
+            Test-Path -LiteralPath $full | Should -BeTrue
+            (Get-CodeText -Path $full) | Should -Not -Match $net -Because ('{0} runs when the domain cannot be reached and must not touch the network' -f $p)
+            (Get-CodeText -Path $full) | Should -Not -Match $script:forbidden['chain engine']
+        }
     }
 }

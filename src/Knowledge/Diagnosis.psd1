@@ -147,6 +147,7 @@
         @{ Category = @('CA', 'Hierarchy', 'AIA'); StatusCode = 'OBJECT_EXPIRING'; Topic = 'CA_CERT_EXPIRING' }
         @{ Category = 'LocalEvidence'; StatusCode = 'PUBLICATION_FAIL'; Topic = 'LOCAL_STORE_MISSING' }
         @{ Category = 'LocalEvidence'; StatusCode = @('OBJECT_EXPIRING', 'OBJECT_EXPIRED'); Topic = 'LOCAL_CERT_EXPIRING' }
+        @{ Category = 'LocalEvidence'; StatusCode = @('SIGNATURE_INVALID', 'CHAIN_UNTRUSTED_ROOT', 'CHAIN_PARTIAL', 'CHAIN_INVALID'); Topic = 'LOCAL_CERT_CHAIN' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = 'Enterprise CA object'; Topic = 'STALE_CA_OBJECT' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'STALE_URL_REFERENCE' }
         @{ StatusCode = 'STALE_REFERENCE'; Match = 'server object|NTDS'; Topic = 'STALE_DC_OBJECT' }
