@@ -121,6 +121,9 @@ touched a real network." The banner links to the scenario's fixture and to this 
   `-SiteUrl`, `-RepoUrl` of `Build-MspkiDemoSite.ps1`; the source files carry no absolute URL) and a static scenario list. Without
   JavaScript, a crawler or a link unfurler sees the intro, the calls to action, the poster and every scenario as a plain link.
 - Open Graph and Twitter tags point at `assets/media/og-overview.png` (1200 x 630, cropped from the window's Overview of the Expired CRL
-  scenario by `New-MspkiDemoMotion.ps1 -OgFrame`); the hero clip and the JPEG poster are cropped to the window's discovery map card.
+  scenario by `New-MspkiDemoMotion.ps1 -OgFrame`, or `-OgOnly` for that image alone); the hero clip and the JPEG poster are cropped to
+  the window's discovery map card. Audit 4 M-1: every preview says the data is simulated: `og:title`, `og:description`, `twitter:title`
+  and `twitter:description` name the simulated company, and the image carries a "Simulated company - demo data" label in a band above the
+  score card (`-OgLabel`), so the label covers nothing and no status bar or local folder is in the crop (`tests/DemoSite.Tests.ps1`).
 - Scenarios are grouped (Start here, Healthy and as found, Something broke, Security risks, Where the tool runs) in `scenarios.json`.
 - The Pages workflow installs Pester only from the 5.7.1 package whose SHA-256 is recorded in the workflow, after checking its signature.
