@@ -450,7 +450,7 @@ Describe 'NDES analysis' {
         $r.Hosts[0].Host | Should -Be 'scep-gw01.corp.example.test'
         $r.Hosts[0].Classification | Should -Be 'ProbableCandidate'
         $f = @($r.Findings | Where-Object { $_.Target -eq 'scep-gw01.corp.example.test' })[0]
-        $f.Status | Should -Be 'Information'
+        $f.Status | Should -Be 'Warning'   # NIGHT-1 N1-16: a resolving host named by NDES evidence that does not answer is a possible SCEP outage
         $f.Confidence | Should -Be 'Inferred'
         $f.TcpStatus | Should -Be 'Fail'
         ($f.Evidence -join "`n") | Should -Match 'CA database: 1 issued certificate\(s\) from CEPEncryption'

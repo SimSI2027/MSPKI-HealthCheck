@@ -148,6 +148,8 @@ function Test-MspkiNdesHost {
         $st = 'Information'; if ($Info.Origin -eq 'Referenced') { $st = 'Fail' }
         $what = 'did not answer'
         if ($tr.FailLayer -eq 'Tls') { $st = 'Warning'; $what = 'accepts connections but the TLS handshake failed, so no request was sent' }
+        # NIGHT-1 N1-16: a host that the NDES certificates and accounts name, and that resolves, is a known NDES server: silence is an outage.
+        elseif ($Info.Origin -eq 'Probable' -and $tr.Dns.Status -eq 'Pass') { $st = 'Warning'; $what = 'resolves in DNS but did not answer on HTTP or HTTPS; if NDES still runs there, SCEP enrollment is down (check the web site and the SCEP application pool on that host)' }
         $code = $tr.FailCode; if (-not $code) { $code = 'RETRIEVAL_FAIL' }
         [void]$findings.Add((& $mk $st $code ('NDES host {0} ({1}): {2}. No SCEP request was sent.' -f $hostName, $why0, $what) $conf @() `
             'A TLS trust problem seen from this computer is not the same as the service being down.'))

@@ -64,3 +64,28 @@ Describe 'N1-09: a stopped root CA is not told that its own revocation check fai
         @((& $script:diag (& $script:finding $sub)).Causes)[0].Id | Should -Be 'startup-revocation'
     }
 }
+Describe 'N1-16: a proven NDES host that stops answering is a warning' {
+    BeforeEach {
+        Mock -ModuleName MspkiHealthCheck Get-MspkiNdesTransport { [pscustomobject]@{ Dns = [pscustomobject]@{ Status = 'Pass'; Addresses = @('192.0.2.4'); Error = '' }; Chosen = $null; Attempts = @('http:80 TIMEOUT', 'https:443 TIMEOUT'); FailCode = 'TIMEOUT'; FailLayer = 'Tcp'; Tls = $null } }
+    }
+    It 'warns when a host named by the NDES certificates and accounts resolves but does not answer' {
+        $r = InModuleScope MspkiHealthCheck {
+            Reset-MspkiLeadRegistry; Reset-MspkiProbeCache
+            $lead = Add-MspkiLead -Url 'http://ndes01.pki.example.test/certsrv/mscep/mscep.dll' -Kind NDES -Source 'test:ndes' -Origin 'test fixture'
+            $info = [pscustomobject]@{ Origin = 'Probable'; Lines = @('RA certificate CN=ndes01-MSCEP-RA'); Sources = @('test:ndes'); RelatedCAs = @('Example-Sub-CA') }
+            Test-MspkiNdesHost -Lead $lead -Info $info -TimeoutSeconds 1
+        }
+        $f = @($r.Findings)[0]
+        $f.Status | Should -Be 'Warning'
+        $f.Message | Should -Match 'SCEP enrollment is down'
+    }
+    It 'stays Information for a mere candidate (not named by certificates and accounts)' {
+        $r = InModuleScope MspkiHealthCheck {
+            Reset-MspkiLeadRegistry; Reset-MspkiProbeCache
+            $lead = Add-MspkiLead -Url 'http://maybe01.pki.example.test/certsrv/mscep/mscep.dll' -Kind NDES -Source 'test:ndes' -Origin 'test fixture'
+            $info = [pscustomobject]@{ Origin = 'Candidate'; Lines = @('x'); Sources = @('test:ndes'); RelatedCAs = @() }
+            Test-MspkiNdesHost -Lead $lead -Info $info -TimeoutSeconds 1
+        }
+        @($r.Findings)[0].Status | Should -Be 'Information'
+    }
+}
