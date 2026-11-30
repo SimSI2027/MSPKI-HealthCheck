@@ -50,6 +50,15 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D14. Lab state kept.** The HTTPS repair on the legacy root CA host and the WinRM TrustedHosts entry on the dev VM stay.
   No AD CS management tools on the dev VM.
 
+### Owner decisions of 2026-11-30, evening (standing; authorised by the owner for session BUILD-2)
+- **D15. Real OCSP request (F2-01).** The scan engine may send one anonymous, read-only OCSP request (RFC 6960) to a responder address
+  taken from a verified certificate or from CA configuration, built with in-box .NET only, with a timeout and a size cap. No credentials,
+  no nonce-driven state on the responder, nothing compiled.
+- **D16. PW-9 closed.** The product keeps to anonymous web requests; no CEP policy request with the user's credentials.
+- **D17. Offline root backup.** The offline root CA's key and database backup stays where FIX-2 put it (private, outside the repository).
+- **D18. Learner-friendly lab names.** Lab names must make sense to a learner (offline root CA, sub CA). The offline root keeps its CA
+  name; the new CA under it is a "sub CA" (generic `sub-ca02` / `Example-Sub-CA2`).
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

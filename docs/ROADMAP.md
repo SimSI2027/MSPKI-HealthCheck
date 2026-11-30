@@ -81,7 +81,7 @@ Also still owed: a live run and an administrator run by a standard-user session 
 | PW-6 | "This computer" certificates that chain to a discovered CA | TODO |
 | PW-7 | Run options panel for the threshold parameters (session only) | TODO |
 | PW-8 | Learn topic "which right unlocks which check", built from the coverage model | TODO |
-| PW-9 | Opt-in CEP `GetPolicies` read, compared with the matrix | OPEN (FIX-2 B6): owner decision D13 allows only an anonymous request with no credentials, but the CEP web service has no anonymous mode (Kerberos, user name or client certificate only), so an anonymous `GetPolicies` would always be refused and read nothing. Not built; needs a new owner decision (for example a Kerberos request as the running user) |
+| PW-9 | Opt-in CEP `GetPolicies` read, compared with the matrix | OPEN (FIX-2 B6): owner decision D13 allows only an anonymous request with no credentials, but the CEP web service has no anonymous mode (Kerberos, user name or client certificate only), so an anonymous `GetPolicies` would always be refused and read nothing. Not built. **CLOSED (owner decision D16, 2026-11-30): the product keeps to anonymous web requests** |
 
 ## Work packages (plan of record)
 From 2026-11-22 this section is the plan of record. Statuses: DONE, IN PROGRESS, TODO.
@@ -289,7 +289,7 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 | Item | Scope | Status |
 |---|---|---|
 | F2-V | Independent verification of FIX-2 B1-B7 and the C3 fixes (F2-01 part, F2-02) | TODO |
-| F2-01 | Real OCSP health: one anonymous OCSP GET request (RFC 6960 GET form) per responder that certificates name, for a serial of a certificate the CA issued; tells a stopped responder service from a working one | TODO (design: needs a DER OCSP request writer; anonymous GET only) |
+| F2-01 | Real OCSP health: one anonymous OCSP GET request (RFC 6960 GET form) per responder that certificates name, for a serial of a certificate the CA issued; tells a stopped responder service from a working one | APPROVED (owner decision D15, 2026-11-30): anonymous, read-only, in-box .NET, responder addresses from verified certificates or CA configuration only; BUILD-2 D3 |
 | F2-03 | `AD_CA_CERT_NOT_PUBLISHED` first cause for a subordinate whose current certificate was removed from AIA | TODO |
 | F2-LAB1 | Find why the configured responder kept answering "good" for a revoked certificate (CRL cache) | TODO (attended) |
 | F2-LAB2 | Inject "OCSP signing certificate missing" (the responder's signing certificate is not in a computer store) | TODO |
