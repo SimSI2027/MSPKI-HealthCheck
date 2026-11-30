@@ -995,3 +995,9 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   AD objects, trusted by `web01`. Product (admin and standard user, 108 findings each, W7): root listed as standalone, chain and
   CRL Pass; two gaps recorded (offline root that issues nothing is never described as such; mixed confidence for one certificate fact).
 - Next: Part C (parity inventory, CA/template matrix, issued-certificate inventory).
+- NIGHT-1 Part C (awaiting independent verification): C0 `docs/PARITY.md` (17 old-tool features, PW-1..PW-9 in ROADMAP). C1 CA and
+  template matrix (`Inventory.TemplateMatrix`, report section, `template-matrix.csv`, "CA publishes no template" finding + topic, CA-own
+  list in the graph); live 43 templates x 2 CAs, 19 nowhere, both accounts. C2 opt-in issued-certificate inventory (paged, capped 50,000,
+  cancellable, time-limited; UNSUPPORTED / PERMISSION_DENIED with their own topics); live on this client: component not present for both
+  accounts; the same reader on the issuing CA host matched an independent count (15 rows). Full suite 2229 run, 2228 passed, 1 failed
+  (GUI stage label, fixed, file 42/42), 11 min 36 s. Next: Part D.
