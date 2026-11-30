@@ -1298,6 +1298,41 @@ Write-Output ('After: site {0}; pool {1}; {2} -> {3}' -f (Get-WebsiteState -Name
 if ($after -ne 200) { throw 'The site runs but the address does not answer 200: check the binding (port 80, host name) and the firewall; the System log (source WAS/HTTP) tells why a site cannot start.' }
 ```
 
+### RP-25 An OCSP responder keeps answering "good" for a revoked certificate (BUILD-2 D1)
+- Status:            Cause proven in the lab on 2026-11-30 (session BUILD-2, D1); the repair step (recycle the responder's IIS application
+                     pool) proven once; not offered as a "Copy fix script" (it is an operational step after a revocation, not a fault).
+- Symptom:           After a certificate is revoked and the CRLs are published, OCSP clients still get "good" for it; restarting the Online
+                     Responder service changes nothing. The product reports "answered from its response cache" (Information,
+                     `OCSP_CACHED_ANSWER`) when an answer was produced well before it was received.
+- Cause:             The Windows Online Responder signs an answer once and keeps it in a response cache inside the IIS worker process
+                     of its `/ocsp` application (pool `OCSPISAPIAppPool`), per identical request, until the answer's next update, which is
+                     the next update of the CA's **base** CRL (two weeks for `Example-Sub-CA`). It does not drop cached answers when it
+                     loads a newer CRL, and the cache is not in the Online Responder service, so a service restart does not clear it.
+                     Clients (CryptoAPI URL cache) also keep OCSP answers until their next update.
+- How to confirm:    (check) ask the responder about the revoked certificate and read the answer's producedAt time (`certutil -url
+                     <certificate>`, OCSP, or a direct request as the product makes): a "good" answer produced before the revocation is a
+                     cached one. (check) ask about a certificate nobody asked about before: its answer is produced now and its this-update
+                     is the newest CRL, which shows the responder itself has the new revocation data.
+- Exact fix steps:   1. (change) on the CA: publish the CRLs (`certutil -crl`). 2. (check) wait for the responder's CRL refresh (the
+                     revocation configuration's refresh setting; 15 minutes in the lab) or check as above that a new number gets fresh
+                     data. 3. (change) on each responder of the array: `Restart-WebAppPool -Name OCSPISAPIAppPool` (in-box
+                     WebAdministration module). 4. (change, optional) on clients that already asked: `certutil -urlcache * delete` in the
+                     user's context, or wait for the cached answer to expire.
+- Rights needed:     CA administrator (step 1); local administrator on each responder (step 3).
+- Risk and impact:   Low. The recycle drops the response cache and in-flight requests for a second; the responder answers again at once.
+- Verify:            the revoked certificate's answer is now "revoked" with a producedAt after the recycle.
+- Rollback:          none needed (no configuration changes).
+- Proven in lab:     2026-11-30 · test certificate from `Example-Sub-CA`, revoked 15:34:12Z, CRLs published · 15:47 a fresh question about
+                     FIX-2's revoked certificate answered "revoked" (data from the new CRL) while the test certificate still got the "good"
+                     answer produced at 15:34:00 · `Restart-WebAppPool OCSPISAPIAppPool` on `root-ca01` · all answers fresh, the test
+                     certificate "revoked" · the test certificate deleted from the client. FIX-2's observation ("good" for ten minutes
+                     through two service restarts) is explained: its pool-stop scenario later cleared the cache, which is why that
+                     certificate is answered "revoked" today. Ruled out: the client cache as the main cause (a direct request bypassing
+                     every client cache got the same stale answer); the 15-minute CRL refresh (the responder had the new CRL by 15:47).
+- Sources:           S54 (RFC 6960: producedAt, thisUpdate, nextUpdate), S25, S36; lab evidence above.
+- Notes:             Also found with the product's new OCSP request (D3): with the service **stopped**, the responder still answered a
+                     repeated request from that cache ("successful"), so the product's health request now asks about a serial number
+                     unique to each run. Uncached requests then get HTTP 500 or an empty HTTP 200.
 ## Candidates (not proven; do not present as proven)
 
 - `Fix-OcspSigningCert.ps1` (FIX-2): makes the Online Responder enroll a new signing certificate for one revocation configuration (restart of the service with automatic enrollment allowed). Not proven: the fault could not be injected in FIX-2 (the signing certificate is not in a computer store).

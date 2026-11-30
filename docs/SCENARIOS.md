@@ -124,7 +124,7 @@ verification**: the author of a fix does not certify it; a separate session veri
 
 | Id | Defect | Severity | Status |
 |---|---|---|---|
-| F2-01 | A referenced OCSP responder is graded Pass from a plain GET of `/ocsp/`, which answers 500 whether the responder works or its service is stopped | Medium | Partly fixed `01faa88`: no longer called healthy (Information, "not tested"); detecting a stopped service needs a real (anonymous GET) OCSP request, not built yet |
+| F2-01 | A referenced OCSP responder is graded Pass from a plain GET of `/ocsp/`, which answers 500 whether the responder works or its service is stopped | Medium | Fixed in BUILD-2 D3 (`61199b7`, `43dc4cb`, `b431e60`; owner decision D15), awaiting independent verification: a real anonymous OCSP request; live: working responder Pass, stopped service Fail with "service stopped" first, both accounts |
 | F2-02 | A referenced OCSP responder whose address answers 503 (application pool or site stopped) is graded Pass | Medium | Fixed `01faa88`, awaiting independent verification (live: both accounts) |
 | F2-03 | `AD_CA_CERT_NOT_PUBLISHED` ranks "never published (offline root ...)" first also for a subordinate CA whose current certificate was removed from AIA | Low | Open |
 
@@ -143,13 +143,13 @@ new CA.
 | B2-03 | A CA certificate added to NTAuth minutes earlier gives Warning `PUBLICATION_FAIL` "not in this computer's NTAuth store" with first cause "Group Policy has not applied (a recent join ...)"; the run could tell from the NTAuth object's change time that it is simply not yet copied (it arrives with the next policy refresh) | Low | Open |
 | B2-04 | Matrix column "May auto-enroll" says "3 other account(s) or group(s)" for a template where only the administrator groups (full control) can auto-enroll, which reads as if auto-enrolment were open; the names are hidden | Low | Open |
 | B2-05 | The same CA is named two ways in one run: "Example-Sub-CA2" (CA findings) and its full subject "CN=Example-Sub-CA2, DC=corp, DC=example, DC=test" (CRL targets) | Low | Open |
-| B2-06 | `RETRIEVAL_ORDER` ("Windows clients try 1 failing URL before the one that works") ranks "an old or unreachable URL is still listed before the working HTTP URL" first, also when the failing URL is the HTTP one that just broke and LDAP is the one working; it should point at the failing address's own finding | Medium | Open |
+| B2-06 | (Fixed `9640777`, awaiting independent verification) `RETRIEVAL_ORDER` ("Windows clients try 1 failing URL before the one that works") ranks "an old or unreachable URL is still listed before the working HTTP URL" first, also when the failing URL is the HTTP one that just broke and LDAP is the one working; it should point at the failing address's own finding | Medium | Open |
 | B2-07 | One missing DNS record of the publication alias gives 14 findings, five of them identical Fails ("does not resolve") for AIA and CDP | Low | Open |
-| B2-08 | A CRL or CA certificate served with a wrong Content-Type (`text/plain`) is never reported: the type is read into the evidence and not judged (RFC 5280 4.2.1.13 and 4.2.2.1, RFC 2585) | Medium | Open |
-| B2-09 | Delta CRL blocked by IIS double escaping answers 404 (substatus 11), and the HTTP 404 topic has no double-escaping cause (it exists only under HTTP 400), so "never copied" ranks first although the URL ends in `+.crl` and the base CRL in the same folder downloads | Medium | Open |
+| B2-08 | (Fixed `6e7f75e`, awaiting independent verification) A CRL or CA certificate served with a wrong Content-Type (`text/plain`) is never reported: the type is read into the evidence and not judged (RFC 5280 4.2.1.13 and 4.2.2.1, RFC 2585) | Medium | Open |
+| B2-09 | (Fixed `9640777`, awaiting independent verification) Delta CRL blocked by IIS double escaping answers 404 (substatus 11), and the HTTP 404 topic has no double-escaping cause (it exists only under HTTP 400), so "never copied" ranks first although the URL ends in `+.crl` and the base CRL in the same folder downloads | Medium | Open |
 | B2-10 | For one stopped web site the stale-reference findings rank "the host is switched off" first while the endpoint findings of the same run say "the host answers and refuses" | Low | Open |
-| B2-11 | An HTTP AIA file that is Base64 text instead of DER is accepted silently (RFC 5280 4.2.2.1 asks for DER) | Low | Open |
-| B2-12 | `NTAUTH_MISSING` ranks "the CA issues nothing used to sign in, so it needs no NTAuth entry" first although the run knows the CA publishes client-authentication templates | Medium | Open |
+| B2-11 | (Fixed `6e7f75e`, awaiting independent verification) An HTTP AIA file that is Base64 text instead of DER is accepted silently (RFC 5280 4.2.2.1 asks for DER) | Low | Open |
+| B2-12 | (Fixed `9640777`, awaiting independent verification) `NTAUTH_MISSING` ranks "the CA issues nothing used to sign in, so it needs no NTAuth entry" first although the run knows the CA publishes client-authentication templates | Medium | Open |
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
@@ -320,8 +320,9 @@ section 6); it answers OCSP for new certificates. Scenarios (procedure as above;
 | Responder address not reachable: application pool stopped (HTTP 503) | **missed / missed**, then fixed (F2-02): Warning `SERVICE_FAILING` High, topic `OCSP_UNAVAILABLE`, both accounts | pool stopped (Most common) | `Fix-OcspAppPool.ps1` (RP-19) | = inject | equal |
 | Signing certificate missing or unusable | **blocked**: the responder's auto-enrolled signing certificate is not in any computer certificate store and its service store could not be opened with in-box means in the time box; nothing was changed | - | candidate only | - | - |
 
-Open lab observation: after the test certificate was revoked (both CRLs in AD list it), the responder kept answering "good" for at
-least ten minutes, through two service restarts and a chain-cache resync. Not yet explained.
+Lab observation, explained in BUILD-2 D1: after the test certificate was revoked (both CRLs in AD list it), the responder kept answering
+"good" for at least ten minutes, through two service restarts and a chain-cache resync. Cause (proven): the responder's response cache in
+its IIS worker keeps signed answers until their next update; a service restart does not clear it, an application pool recycle does (RP-25).
 
 ### S-01 Issuing CA service stopped (faults a2, c, f)
 - **Inject (re-inject recipe):** on `sub-ca01`: `Stop-Service CertSvc`. For the overdue-CRL part, wait until the delta CRL's
@@ -433,6 +434,8 @@ Same procedure as NIGHT-1 (write-ahead ledger, one fault at a time, backup, inje
 | C7 sub CA service stopped | yes / yes | `SERVICE_STOPPED` Fail, Confirmed | Yes (stopped for maintenance) | RP-01 (re-proven) | = inject | equal |
 | C8a CA certificate's AIA object deleted (AD keeps no empty object) | yes / yes | `NOT_DISCOVERED` Warning + LDAP AIA Fail + NTAuth/AIA mismatch, Confirmed | Partly: the AIA topic ranks "never published (offline root)" first (F2-03, now seen on a second CA) | RP-11 (re-proven; permissions restored from the export) | = inject | equal |
 | C8b CA certificate removed from NTAuth | yes / yes | `NOT_DISCOVERED` Warning, Confirmed | **No**: "the CA issues nothing used for sign-in", although it publishes two client-authentication templates (B2-12) | RP-10 (re-proven) | = inject | equal |
+
+**D3 live proof (F2-01):** the Online Responder service stopped on `root-ca01` (the FIX-2 S-40 fault that both accounts missed). First run with the new request: still Pass, because the responder answered the fixed test number from its response cache although its service was stopped; the request now uses a number unique to each run. Then: administrator Fail (HTTP 500), standard user Fail (empty HTTP 200), both "service stopped" first after the empty-answer fix; RP-18 restored it; the next run is Pass.
 
 Also found: the `.crt` file of the new CA on the web folder was Base64 text (`certreq -retrieve` output), not DER, for about an hour;
 Windows and the product accepted it (B2-11). Corrected in the lab (`docs/LAB-BUILD.md` 7.3).
