@@ -38,3 +38,21 @@ Describe 'A1 (D1): a CA card uses only that CA''s own findings' {
         $root.CrlPill.Text | Should -Be 'CRL healthy'
     }
 }
+
+Describe 'A2 (D2): the certificate pane shows the same valid-from and valid-to as the data and the table' {
+    It 'keeps a UTC value from issued-certificates.csv as UTC, so the pane does not shift it again' {
+        $p = Join-Path $TestDrive 'issued-certificates.csv'
+        [System.IO.File]::WriteAllLines($p, @(
+                '"CA","Request id","Template","Requester","Common name","Valid from","Valid to","Serial number","Status"',
+                '"Example-Sub-CA","7","Example-WebServer","CORP\std-user","web01.corp.example.test","2026-04-10T21:32:00Z","2027-04-10T21:32:00Z","61000000070A","Issued"'), (New-Object System.Text.UTF8Encoding($true)))
+        $tb = (ConvertFrom-MspkiGuiIssuedCsv -Path $p).Table
+        $r = $tb.Rows[0]
+        ([datetime]$r['ValidTo']).Kind | Should -Be ([DateTimeKind]::Utc)
+        # The pane gets the row as the window builds it (Show-MspkiGuiPkiIssuedRow: each column's value from the grid's row).
+        $h = @{}; foreach ($c in 'CA', 'RequestText', 'Template', 'Requester', 'CommonName', 'ValidFrom', 'ValidTo', 'Serial', 'Status', 'Unpublished') { $h[$c] = $r[$c] }
+        $pane = Get-MspkiGuiIssuedRowPane -Row $h -AsOf ([DateTime]::new(2026, 11, 20, 0, 0, 0, [DateTimeKind]::Utc))
+        $facts = @{}; foreach ($f in $pane.Sections[0].Facts) { $facts[$f.Name] = $f.Value }
+        $facts['Valid from'] | Should -Be '10 Apr 2026, 21:32 UTC'
+        $facts['Valid to'] | Should -BeLike '10 Apr 2027, 21:32 UTC (*'
+    }
+}

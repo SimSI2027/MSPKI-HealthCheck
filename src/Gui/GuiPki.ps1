@@ -907,6 +907,9 @@ function ConvertFrom-MspkiGuiIssuedCsv {
     $t.Locale = [System.Globalization.CultureInfo]::InvariantCulture
     foreach ($c in 'CA', 'Template', 'Requester', 'CommonName', 'Serial', 'Status', 'RequestText') { [void]$t.Columns.Add($c, [string]) }
     [void]$t.Columns.Add('RequestId', [long]); [void]$t.Columns.Add('ValidFrom', [datetime]); [void]$t.Columns.Add('ValidTo', [datetime]); [void]$t.Columns.Add('Unpublished', [bool])
+    # FIX-3 A2 (REVIEW-GUI-1 D2): a DataTable date column defaults to UnspecifiedLocal, which drops the UTC kind of the parsed value; the
+    # pane's ToUniversalTime() then treated it as local time and shifted it by the time zone. The values are UTC and stay UTC.
+    foreach ($c in 'ValidFrom', 'ValidTo') { $t.Columns[$c].DateTimeMode = [System.Data.DataSetDateTime]::Utc }
     $out = [pscustomobject]@{ Table = $t; Rows = 0; Ms = 0; Error = '' }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { $out.Error = 'issued-certificates.csv is not beside this results file.'; return $out }
     $rx = $script:MspkiGuiPkiQuotedField
