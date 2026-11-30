@@ -769,7 +769,7 @@ function Invoke-MspkiGuiSnapshot {
             & $shot '15-explain'
             $ui.TglExplain.IsChecked = $false; [void](Update-MspkiGuiExplain)
             Start-MspkiGuiTour
-            foreach ($ti in 0..3) {
+            foreach ($ti in 0..(@($g.TourStops).Count - 1)) {
                 $g.TourIndex = $ti; Show-MspkiGuiTourStop; Wait-MspkiGuiIdle -Rounds 3
                 if ($renderW -gt 0) { Set-MspkiGuiSnapshotLayout -Window $Window -Width $renderW -Height $renderH; Show-MspkiGuiTourStop; Wait-MspkiGuiIdle -Rounds 2 }
                 & $shot ('16-tour-{0}' -f ($ti + 1))

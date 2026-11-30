@@ -229,11 +229,13 @@ function Get-MspkiGuiGridColumnPlan {
     $avail = [math]::Max(0, $Width - 22)
     if ($avail -ge 880) {
         $t = [math]::Round([math]::Min(320, [math]::Max(170, $avail * 0.22)))
-        return [pscustomobject]@{ Status = 136; Target = $t; Category = 100; Severity = 84; Confidence = 124; ConfidenceIcon = 0 }
+        # A5-14: at full HD nothing in the grid is cut: the widest status ("Could not check") and category ("Intune connector") fit.
+        $c = $(if ($avail -ge 1000) { 138 } else { 118 })
+        return [pscustomobject]@{ Status = 156; Target = $t; Category = $c; Severity = 84; Confidence = 124; ConfidenceIcon = 0 }
     }
-    if ($avail -ge 680) { return [pscustomobject]@{ Status = 136; Target = 170; Category = 90; Severity = 80; Confidence = 0; ConfidenceIcon = 36 } }
-    if ($avail -ge 540) { return [pscustomobject]@{ Status = 136; Target = 150; Category = 0; Severity = 76; Confidence = 0; ConfidenceIcon = 36 } }
-    return [pscustomobject]@{ Status = 136; Target = 128; Category = 0; Severity = 0; Confidence = 0; ConfidenceIcon = 36 }
+    if ($avail -ge 680) { return [pscustomobject]@{ Status = 152; Target = 160; Category = 104; Severity = 80; Confidence = 0; ConfidenceIcon = 56 } }
+    if ($avail -ge 540) { return [pscustomobject]@{ Status = 152; Target = 150; Category = 0; Severity = 76; Confidence = 0; ConfidenceIcon = 56 } }
+    return [pscustomobject]@{ Status = 152; Target = 128; Category = 0; Severity = 0; Confidence = 0; ConfidenceIcon = 56 }
 }
 
 function New-MspkiGuiPill {
@@ -420,6 +422,8 @@ function ConvertTo-MspkiGuiRow {
         SeverityText   = $sevText
         SeverityRank   = (Get-MspkiGuiRank -Kind Severity -Value ([string]$f.Severity))
         Category       = [string]$f.Category
+        # A5-17: the grid shows the category in words ("Web enrollment", "Directory access"); filters and grouping keep the engine's name.
+        CategoryText   = (Get-MspkiGuiCategoryName -Category ([string]$f.Category))
         Target         = [string]$f.Target
         # F-16: the part that tells copies apart comes first, so a narrow Target column still shows it ("at pki (HTTP) · Meridian Issuing CA").
         TargetText     = $(if ($qual -like '(*') { '{0} {1}' -f $readable, $qual } elseif ($qual) { '{0} {1} {2}' -f $qual, [char]0x00B7, $readable } else { $readable })

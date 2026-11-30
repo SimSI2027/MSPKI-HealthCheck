@@ -12,7 +12,7 @@ BeforeAll {
     # handler, the navigation tooltips and the palette read it. The navigation pane names its pages in the same order (Tag = the page).
     . (Join-Path $script:RepoRoot 'src\Gui\GuiPalette.ps1')
     $script:pageList = @(Get-MspkiGuiPageList)
-    $script:navOrder = @([regex]::Matches($xaml, '<ListBoxItem Tag="(Tab\w+)"') | ForEach-Object { $_.Groups[1].Value })
+    $script:navOrder = @([regex]::Matches($xaml, '<ListBoxItem (?:x:Name="\w+" )?Tag="(Tab\w+)"') | ForEach-Object { $_.Groups[1].Value })
 }
 
 Describe 'docs\TESTING.md and README.md match the window (audit 4 M-4)' {

@@ -146,3 +146,12 @@ Describe 'Test round 0: M6 and M7 on the printed page' {
         $four | Should -Match '4 runs of this forest, oldest first: from 81 to 84'
     }
 }
+
+Describe 'The executive summary says what exists (GUI-1 B4)' {
+    It 'has one line with the hierarchies and CAs when the window knows them, HTML-encoded, and none otherwise' {
+        $h = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:Score -Actions $script:Actions -Estate '2 hierarchies, 3 CAs <Enterprise>, 1 offline root (expected to be off)'
+        $h | Should -Match '<b>What exists:</b> 2 hierarchies, 3 CAs &lt;Enterprise&gt;, 1 offline root \(expected to be off\)'
+        ($h.IndexOf('What exists:') -lt $h.IndexOf('<h2>By area</h2>')) | Should -BeTrue
+        (ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:Score -Actions $script:Actions) | Should -Not -Match 'What exists'
+    }
+}

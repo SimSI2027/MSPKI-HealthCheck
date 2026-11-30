@@ -277,7 +277,11 @@ function Request-MspkiGuiExplainUpdate {
     # After a page change or new results: decorate once the page has its layout (background priority, never in the way of input).
     $g = $script:MspkiGui
     if ($null -eq $g -or $null -eq $g.Ui -or -not [bool]$g.Ui.TglExplain.IsChecked) { return }
-    [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{ try { [void](Update-MspkiGuiExplain) } catch { $null = $_ } })
+    # A5-23: one pass per burst, and after the page-by-page build of new results (those steps run at Background priority; this one waits
+    # until they are done), so terms that arrive later are explained too.
+    if ($g.ExplainPending) { return }
+    $g.ExplainPending = $true
+    [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [System.Action]{ $script:MspkiGui.ExplainPending = $false; try { [void](Update-MspkiGuiExplain) } catch { $null = $_ } })
 }
 
 function Start-MspkiGuiTour {

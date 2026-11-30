@@ -65,13 +65,13 @@ Describe 'Learn items, tour, settings and celebration' {
         @($items | Where-Object Kind -eq 'Term').Count | Should -Be $script:Glossary.Count
         (@($items | Where-Object Kind -eq 'Concept')[0].Short) | Should -Be ($script:MspkiGuiEntityType[@($script:MspkiGuiEntityType.Keys)[0]].About)
     }
-    It 'has four tour stops whose targets exist in the window' {
+    It 'has five tour stops whose targets exist in the window' {
         $xaml = Get-Content -Raw -LiteralPath (Join-Path $script:GuiFolder 'MainWindow.xaml')
         $stops = @(Get-MspkiGuiTourStop)
-        $stops.Count | Should -Be 4
+        $stops.Count | Should -Be 5
         foreach ($s in $stops) { $xaml | Should -Match ('x:Name="{0}"' -f $s.Target) }
         $stops[0].Text | Should -Match 'Held down by'
-        $stops[3].Text | Should -Match 'Ctrl\+K'
+        $stops[3].Target | Should -Be 'NavPki'
     }
     It 'keeps the settings in gui-settings.json inside the output folder only' {
         $root = Join-Path $TestDrive 'out'
@@ -152,10 +152,10 @@ Describe 'GX9 in the real window: Explain mode, Learn page, tour' {
             $ui.FltLearn.Text = 'zzzz-no-term'; Wait-MspkiGuiIdle -Rounds 2
             $r.Empty = ($ui.LearnEmpty.Visibility -eq 'Visible')
             $ui.FltLearn.Text = ''
-            # The tour: four stops, Right steps, Esc closes, focus returns.
+            # The tour: five stops, Right steps, Esc closes, focus returns.
             Start-MspkiGuiTour; Wait-MspkiGuiIdle -Rounds 2
             $r.TourOn = ($ui.TourLayer.Visibility -eq 'Visible'); $r.Step1 = [string]$ui.TxtTourStep.Text
-            Step-MspkiGuiTour -By 1; Step-MspkiGuiTour -By 1; Step-MspkiGuiTour -By 1; Wait-MspkiGuiIdle -Rounds 2
+            Step-MspkiGuiTour -By 1; Step-MspkiGuiTour -By 1; Step-MspkiGuiTour -By 1; Step-MspkiGuiTour -By 1; Wait-MspkiGuiIdle -Rounds 2
             $r.Step4 = [string]$ui.TxtTourStep.Text; $r.Done = [string]$ui.TxtTourNext.Text
             Step-MspkiGuiTour -By 1
             $r.TourOff = ($ui.TourLayer.Visibility -ne 'Visible')
@@ -186,8 +186,8 @@ Describe 'GX9 in the real window: Explain mode, Learn page, tour' {
     }
     It 'walks the four tour stops and closes, remembering it in out\gui-settings.json' {
         $script:Win.TourOn | Should -BeTrue
-        $script:Win.Step1 | Should -Be 'Tour 1 of 4'
-        $script:Win.Step4 | Should -Be 'Tour 4 of 4'
+        $script:Win.Step1 | Should -Be 'Tour 1 of 5'
+        $script:Win.Step4 | Should -Be 'Tour 5 of 5'
         $script:Win.Done | Should -Be 'Done'
         $script:Win.TourOff | Should -BeTrue
         $script:Win.SettingsFile | Should -BeTrue

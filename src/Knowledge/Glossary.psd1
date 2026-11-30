@@ -1,7 +1,7 @@
 # Glossary for the GUI's Explain mode and Learn page (GX9). DATA ONLY: read with Import-PowerShellDataFile, never run.
 # Keys are the words the window shows (docs/GUI-DESIGN.md section 9 and the PKI acronyms on the Overview). Sources: docs/KNOWLEDGE-SOURCES.md.
 @{
-    Version = '2026-11-28'
+    Version = '2026-11-30'
     Terms   = @(
         @{ Term = 'CA'; Also = @('certification authority', 'CAs'); Short = 'A certification authority: the server role that signs certificates and publishes the list of the ones it revoked.'
            More = 'An Enterprise CA is registered in Active Directory and issues certificates from templates. A root CA signs only itself and the CAs below it; an issuing CA signs the certificates people and computers use.'; Related = @('root CA', 'issuing CA', 'chain') }
@@ -79,5 +79,15 @@
            More = 'When no domain controller answers (away from the office, VPN down), only what this computer holds can be checked.'; Related = @('NTAuth', 'Enrollment Services container') }
         @{ Term = 'autoenrollment'; Also = @('autoenroll'); Short = 'Windows requesting and renewing certificates by itself, from the templates Group Policy and the template permissions allow.'
            More = 'It needs a domain controller and the CA; a computer away from the network cannot renew, so its certificates can run out.'; Related = @('certificate template', 'domain controller') }
+        @{ Term = 'hierarchy'; Also = @('hierarchies', 'CA hierarchies'); Short = 'One root CA and every CA below it, each signed by the one above. An estate can have several hierarchies, each with its own root.'
+           More = 'The CAs and templates page shows each hierarchy as a block, root first. A CA is placed under its issuer by key identifier when the certificates were read, otherwise by issuer name (marked "issuer not confirmed").'; Related = @('root CA', 'issuing CA', 'chain', 'issuer not confirmed') }
+        @{ Term = 'offline root CA'; Also = @('offline root', 'expected off', 'expected to be off'); Short = 'A root CA that is kept switched off and off the network, and is started only to sign a CA certificate or a new CRL.'
+           More = 'Being off is how it is meant to be, so it is never reported as a fault. What still matters is what it left behind: its certificate and its CRL must be published and in date.'; Related = @('root CA', 'hierarchy', 'CRL', 'next update') }
+        @{ Term = 'published template'; Also = @('published templates', 'AD says so', 'AD only', 'CA only', 'on no CA'); Short = 'A template a CA offers. "Published" means the CA itself confirmed it; "AD says so" means only the directory lists it for that CA.'
+           More = 'When the CA and the directory disagree, the cell says which side lists the template ("AD only" or "CA only"). A template on no CA cannot be issued by anyone until a CA publishes it.'; Related = @('certificate template', 'CA', 'Enrollment Services container') }
+        @{ Term = 'issued certificates'; Also = @('issued certificate', 'CA database'); Short = 'The certificates a CA has issued, read from the CA''s own database. Read only when the run option is on, and only with the rights to do so.'
+           More = 'The read is capped per CA; when the cap is reached the page says so and counts are for the rows read. Private keys are never in the database view and are never read.'; Related = @('CA', 'certificate template', 'requester', 'could not check') }
+        @{ Term = 'requester'; Also = @('requesters', 'top requesters'); Short = 'The account that asked the CA for a certificate. For autoenrolled computers it is the computer account.'
+           More = 'A single account behind very many certificates is usually a service (NDES, an enrollment agent or a management system): worth knowing, and worth protecting.'; Related = @('issued certificates', 'autoenrollment', 'NDES') }
     )
 }

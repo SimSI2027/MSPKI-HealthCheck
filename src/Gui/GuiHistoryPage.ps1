@@ -277,7 +277,7 @@ function Invoke-MspkiGuiHistoryTag {
         if ($null -ne $g.HistView -and $null -ne $g.HistView.Newer -and $p -ne $g.HistView.Newer.Path) { Request-MspkiGuiHistoryCompare -OldPath $p -NewPath $g.HistView.Newer.Path }
         return
     }
-    if ($Tag.StartsWith('open:')) { Open-MspkiGuiResultsFile -Path $Tag.Substring(5); return }
+    if ($Tag.StartsWith('open:')) { Open-MspkiGuiResultsFile -Path $Tag.Substring(5) -Background; return }
     if ($Tag.StartsWith('f:')) { Show-MspkiGuiFinding -Id $Tag.Substring(2) }
 }
 

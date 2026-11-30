@@ -344,6 +344,36 @@ BeforeAll {
             $r.LargeTypeMs = & $med { $ui.FltPkiIssued.Text = ('device0{0}' -f ($c.n % 10)) }
             & $settle
             $r.LargeSearchRows = [int]$ui.PkiIssuedGrid.Items.Count
+            # --- A5-13: a run opened from the dialog, Ctrl+O or the History page is read off the window's thread -----------------------
+            $global:TestMsgs = New-Object System.Collections.ArrayList
+            function Show-MspkiGuiMessage { param($Text, $Title, $Icon) [void]$global:TestMsgs.Add([string]$Text) }
+            $bad = Join-Path $outRoot 'bad\results.json'; [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $bad)); [System.IO.File]::WriteAllText($bad, '{ "not": "a results file" }')
+            $before = [string]$g.Data.ResultsPath
+            $sw = [Diagnostics.Stopwatch]::StartNew(); Open-MspkiGuiResultsFile -Path $missing -Background; $r.OpenAskMs = [math]::Round($sw.Elapsed.TotalMilliseconds, 1)
+            $r.OpenAskStillOld = ([string]$g.Data.ResultsPath -eq $before)
+            $r.OpenAskQueued = ($null -ne $g.MapJob -or $g.MapQueue.Count -gt 0)
+            & $settle
+            $r.OpenShown = ([string]$g.Data.ResultsPath -eq $missing)
+            $r.OpenTab = (& $tab)
+            $r.OpenNote = [string]$ui.TxtNote.Text; $r.OpenNoteTip = [string]$ui.TxtNote.ToolTip
+            $r.OpenFindings = [int]$g.Rows.Count
+            $r.OpenHier = @($ui.PkiHierList.ItemsSource).Count
+            $r.HierOrder = (@($ui.PkiHierList.ItemsSource | Where-Object { $_.Node.Enterprise } | ForEach-Object { [string]$_.Node.CAName }) -join ","); $r.HeadlineFull = [string]$g.HeadlineText; $r.BannerAsOf = [string]$ui.BannerAsOf.Text; $r.CardOrder = (@($ui.CaList.ItemsSource | ForEach-Object { [string]$_.Name }) -join ","); $r.CardPlaces = (@($ui.CaList.ItemsSource | ForEach-Object { [string]$_.Place }) -join " | "); $r.HierLink = [string]$ui.BtnOpenHierarchy.Visibility
+            $ui.BtnOpenHierarchy.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-MspkiGuiIdle -Rounds 2; $r.HierLinkTab = (& $tab); $r.HierLinkView = [bool]$ui.RbPkiHier.IsChecked
+            $ui.Tabs.SelectedItem = $ui.TabSummary; Wait-MspkiGuiIdle -Rounds 1
+            $r.BannerTitle = [string]$ui.BannerTitle.Text; $r.BannerDetail = [string]$ui.BannerDetail.Text; $r.BannerDetailShown = [string]$ui.BannerDetail.Visibility
+            Open-MspkiGuiResultsFile -Path $bad -Background; & $settle
+            $r.OpenBadKept = ([string]$g.Data.ResultsPath -eq $missing)
+            $r.OpenBadMessage = ($global:TestMsgs -join ' | ')
+            # --- A5-23: Explain mode through the deferred path (what a live run uses): terms that arrive later are explained too ------
+            $ui.Tabs.SelectedItem = $ui.TabSummary; Wait-MspkiGuiIdle -Rounds 1
+            $ui.TglExplain.IsChecked = $true; [void](Update-MspkiGuiExplain); Wait-MspkiGuiIdle -Rounds 2
+            Open-MspkiGuiResultsFile -Path $estate -Background; & $settle
+            $r.ExplainTab = (& $tab)
+            $r.ExplainAfterDeferred = [int]$g.ExplainSaved.Count
+            [void](Update-MspkiGuiExplain)
+            $r.ExplainComplete = [int]$g.ExplainSaved.Count
+            $ui.TglExplain.IsChecked = $false; [void](Update-MspkiGuiExplain)
             $win.Close()
             [pscustomobject]$r
         })
@@ -521,5 +551,48 @@ Describe 'The 50 ms rule on the page (measured)' -Tag 'Perf' {
     It 'keeps every action on the 50,000-row table under 50 ms of the window''s thread' -Tag 'Perf' {
         foreach ($k in 'LargeApplyMs', 'LargePageDownMs', 'LargeJumpMs', 'LargeSelectMs', 'LargeRowPaneMs', 'LargeTypeMs') { [double]$script:W.$k | Should -BeLessThan (Get-TestPerfBudget 50) -Because $k }
         ([int]$script:W.LargeSearchRows -lt 50000) | Should -BeTrue
+    }
+}
+
+Describe 'Opening an earlier run does not hold the window (AUDIT-5 A5-13)' -Tag 'Perf' {
+    It 'asks the background worker and returns at once; the run on show stays until the new one is read' -Tag 'Perf' {
+        [double]$script:W.OpenAskMs | Should -BeLessThan (Get-TestPerfBudget 50)
+        $script:W.OpenAskStillOld | Should -BeTrue
+        $script:W.OpenAskQueued | Should -BeTrue
+    }
+    It 'then shows the run: Overview first, every page built, the notice without a file path (the path is its tooltip)' {
+        $script:W.OpenShown | Should -BeTrue
+        $script:W.OpenTab | Should -Be 'TabSummary'
+        $script:W.OpenFindings | Should -BeGreaterThan 0
+        $script:W.OpenHier | Should -BeGreaterThan 0
+        $script:W.OpenNote | Should -BeLike 'Earlier run*Nothing was scanned: this is what that run saw.*'
+        $script:W.OpenNote | Should -Not -Match 'results\.json'
+        $script:W.OpenNoteTip | Should -BeLike 'Results file: *results.json'
+    }
+    It 'sets a short headline in title type and the rest of the sentence below it (A5-14)' {
+        $script:W.BannerTitle | Should -Not -BeNullOrEmpty
+        ((@($script:W.BannerTitle -split '\s+').Count) -lt 26) | Should -BeTrue
+        if ($script:W.BannerDetail) { $script:W.BannerDetailShown | Should -Be 'Visible' } else { $script:W.BannerDetailShown | Should -Be 'Collapsed' }
+        $script:W.BannerAsOf | Should -BeLike 'As of *UTC'
+        $script:W.HeadlineFull | Should -BeLike 'As of *UTC: *' -Because 'the executive summary starts with the whole sentence'
+        $script:W.HeadlineFull | Should -BeLike ('*' + $script:W.BannerTitle.Substring(1) + '*')
+    }
+    It 'orders the Overview''s CA cards by hierarchy, says where each CA sits, and links to the hierarchy (B1)' {
+        $script:W.HierOrder | Should -Not -BeNullOrEmpty
+        $script:W.CardOrder | Should -Be $script:W.HierOrder -Because 'the cards follow the Hierarchy view'
+        $script:W.CardPlaces | Should -BeLike '*Hierarchy * of * issued by Example-Root-CA2 (offline root CA, expected to be off)*'
+        @($script:W.CardPlaces -split ' \| ' | Where-Object { -not $_ }).Count | Should -Be 0 -Because 'every card says where its CA sits'
+        $script:W.HierLink | Should -Be 'Visible'
+        $script:W.HierLinkTab | Should -Be 'TabPki'
+        $script:W.HierLinkView | Should -BeTrue
+    }
+    It 'keeps Explain mode complete when the results arrive page by page, as after a live run (A5-23)' {
+        $script:W.ExplainTab | Should -Be 'TabSummary'
+        $script:W.ExplainComplete | Should -BeGreaterThan 5
+        $script:W.ExplainAfterDeferred | Should -Be $script:W.ExplainComplete -Because 'every term on the Overview is underlined without the user turning Explain off and on'
+    }
+    It 'says in plain words when the file is not a results file, and keeps the run on show' {
+        $script:W.OpenBadKept | Should -BeTrue
+        $script:W.OpenBadMessage | Should -BeLike 'This file is not a results.json written by MSPKI Health Check*'
     }
 }

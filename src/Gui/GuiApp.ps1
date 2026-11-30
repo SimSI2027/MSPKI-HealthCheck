@@ -255,16 +255,33 @@ function Set-MspkiGuiState {
 function Set-MspkiGuiClipboard {
     <#
     .SYNOPSIS
-    Puts text on the clipboard (another program can hold it for a moment, so it retries a few times).
+    Puts text on the clipboard. Returns $true when it is there now; when another program holds the clipboard, it returns $false at once and
+    tries again from a timer (the window's thread never waits).
     #>
     [CmdletBinding()]
     param([AllowEmptyString()][string]$Text)
-    for ($i = 0; $i -lt 5; $i++) {
-        try { [System.Windows.Clipboard]::SetText($Text); return $true }
-        catch { Start-Sleep -Milliseconds 80 }
+    try { [System.Windows.Clipboard]::SetText($Text); return $true }
+    catch {
+        # AUDIT-5 A5-13: another program holds the clipboard for a moment. The window does not sleep on it: a timer tries again (four
+        # times, 120 ms apart) and a notice says how it ended.
+        $g = $script:MspkiGui
+        if ($null -eq $g -or $null -eq $g.Window) { return $false }
+        $timer = New-Object System.Windows.Threading.DispatcherTimer
+        $timer.Interval = [TimeSpan]::FromMilliseconds(120)
+        $timer.Tag = @{ Text = $Text; Left = 4 }
+        $timer.Add_Tick({
+                param($s, $e)
+                $st = $s.Tag; $st.Left--
+                try { [System.Windows.Clipboard]::SetText([string]$st.Text); $s.Stop(); [void](Show-MspkiGuiToast -Text 'Copied to the clipboard.' -Tone Good) }
+                catch {
+                    if ($st.Left -gt 0) { return }
+                    $s.Stop()
+                    if (-not (Show-MspkiGuiToast -Title 'Not copied' -Text 'The clipboard is in use by another program. Try again.' -Tone Warn)) { Show-MspkiGuiMessage -Text 'The clipboard is in use by another program. Try again.' -Icon 'Warning' }
+                }
+            })
+        $timer.Start()
+        return $false
     }
-    Show-MspkiGuiMessage -Text 'The clipboard is in use by another program. Try again.' -Icon 'Warning'
-    return $false
 }
 
 function Set-MspkiGuiBusy {
@@ -886,7 +903,7 @@ function Show-MspkiGuiResult {
     $h = $s.Health
     $ui.Banner.DataContext = $h
     $ui.BannerGlyph.Text = $h.Glyph
-    $ui.BannerTitle.Text = $h.Title
+    Set-MspkiGuiHeadlineText -Text ([string]$h.Title)
     $ui.BannerText.Text = $h.Text
     # D-36: the exit code is for scripts; people see it in the run details tooltip.
     $ui.BannerMeta1.Text = ''
@@ -904,8 +921,12 @@ function Show-MspkiGuiResult {
     foreach ($card in @($s.CAs)) {
         $cid = @(Find-MspkiGuiEntityId -Index $g.Index -Name ([string]$card.Name) -Type 'CA') | Select-Object -First 1
         $card | Add-Member -NotePropertyName Tag -NotePropertyValue $(if ($cid) { 'ent:' + $cid } else { '' }) -Force
+        $card | Add-Member -NotePropertyName Place -NotePropertyValue '' -Force
     }
     $ui.CaList.ItemsSource = @($s.CAs)
+    $ui.BtnOpenHierarchy.Visibility = 'Collapsed'
+    # B1: a results file that carries the hierarchy orders the cards at once; an older file gets it when the page's data arrives from the worker.
+    if ($null -ne $Data.Inventory -and $null -ne $Data.Inventory.PSObject.Properties['Hierarchy'] -and $null -ne $Data.Inventory.Hierarchy) { try { Set-MspkiGuiCaCardPlace -Hierarchy $Data.Inventory.Hierarchy } catch { $null = $_ } }
     $ui.TxtNoCa.Visibility = $(if (@($s.CAs).Count -eq 0) { 'Visible' } else { 'Collapsed' })
     $ui.TxtNoCa.Text = $(if (Test-MspkiGuiAdRead -Data $Data) { 'No Enterprise CA was found in this run.' } else { Get-MspkiGuiAdNotReadText -Data $Data -WithAdvice })
     $ui.TxtCoverage.Text = $s.Coverage.Text
@@ -927,7 +948,13 @@ function Show-MspkiGuiResult {
     $notes = New-Object 'System.Collections.Generic.List[string]'
     if ($Banner) { $notes.Add($Banner) }
     # A partial run is already called out in the health banner (text and state), so it gets no second note here.
-    if ($notes.Count -gt 0) { $ui.TxtNote.Text = ($notes -join ' '); $ui.TxtNote.Visibility = 'Visible' }
+    if ($notes.Count -gt 0) {
+        # GUI-1 (review R7): the one line that must be read does not carry a file path; the path is its tooltip (and the status bar shows the folder).
+        $noteText = ($notes -join ' ')
+        $pm = [regex]::Match($noteText, ' \(([^()]+\.json)\)\.')
+        if ($pm.Success) { $noteText = $noteText.Replace($pm.Value, '.'); $ui.TxtNote.ToolTip = 'Results file: ' + $pm.Groups[1].Value } else { $ui.TxtNote.ToolTip = $null }
+        $ui.TxtNote.Text = $noteText; $ui.TxtNote.Visibility = 'Visible'
+    }
     $ui.BtnNoteRun.Visibility = $(if ($notes.Count -gt 0 -and [bool]$g.NoteIsLoaded) { 'Visible' } else { 'Collapsed' })
     # D-02: an earlier run says so in the headline too ("As of <when>").
     $g.ShownAsOf = ''
@@ -953,6 +980,8 @@ function Show-MspkiGuiResult {
         }
         else { Invoke-MspkiGuiResultStage -Stage $stage -Generation $gen }
     }
+    # A5-23: Explain mode covers the pages that were just built page by page (queued behind them).
+    Request-MspkiGuiExplainUpdate
 }
 
 function Invoke-MspkiGuiResultStage {
@@ -1053,6 +1082,9 @@ function Invoke-MspkiGuiResultStage {
             if (-not $adRead) { $ui.TxtSvcSummary.Text = $(if ($adIssue -eq 'Refused') { 'Services are listed in Active Directory, which refused this account the read (permission denied). Only what this computer holds was checked.' } else { 'Services are listed in Active Directory, which this run could not read. Only what this computer holds was checked.' }) }
             if ($null -eq $g.Index) { $ui.TxtSvcSummary.Text += ' These results have no object graph (older version), so only the findings are shown.' }
             $ui.TxtSvcEmpty.Visibility = 'Collapsed'
+            # GUI-1 (review R14): the details pane opens on the service that most needs a look, not on "nothing selected".
+            $first = Get-MspkiGuiServiceDefaultTag -Sections $svc
+            if ($first) { try { Open-MspkiGuiServiceItem -Tag $first } catch { $null = $_ } }
         }
         'Timeline' {
             # Timeline and chains (GX7): computed by the map worker after the Overview asked for its map (a new results generation starts there).
@@ -1103,37 +1135,76 @@ function Show-MspkiGuiLogFile {
     Update-MspkiGuiLogView -Scroll
 }
 
+function Get-MspkiGuiOpenErrorText {
+    # B-11: what is wrong with a file that could not be opened, in plain words; the technical detail goes to the run log only.
+    param([AllowEmptyString()][string]$Message, [bool]$InvalidData = $false)
+    $plain = $(if ($InvalidData -or [string]$Message -like 'The file was not found:*' -or [string]$Message -like 'This is not a results.json*' -or [string]$Message -like 'This results file uses format*') { [string]$Message }
+            else { 'The results in this file could not be shown. The Run log page has the technical details.' })
+    return $plain
+}
+
+function Show-MspkiGuiOpenedResults {
+    # Shows results that were read from a file (an earlier run): the banner, the pages, the log of that run, the status bar.
+    param([Parameter(Mandatory = $true)]$Data, [switch]$Defer)
+    $g = $script:MspkiGui
+    $when = ConvertTo-MspkiGuiDateTime -Value $(if ($null -ne $Data.RunInfo) { $Data.RunInfo.StartedUtc } else { $null })
+    $banner = Get-MspkiGuiEarlierRunNote -When $when -ResultsPath ([string]$Data.ResultsPath) -Notice ([string]$Data.Notice)
+    $g.NoteIsLoaded = $true
+    Show-MspkiGuiResult -Data $Data -Banner $banner -Defer:$Defer
+    Show-MspkiGuiLogFile -Path $Data.LogPath
+    $g.Ui.Progress.Value = 0
+    $g.Ui.TxtTarget.Text = ''
+    # Item 8 of the owner's review: the banner above says it all (with "Run now"); the status bar keeps a short form, with the info icon
+    # (loading a file is information, not a warning: the health is on the Overview).
+    Set-MspkiGuiState -Text 'Showing an earlier run' -State Loaded
+    $g.Ui.Tabs.SelectedItem = $g.Ui.TabSummary
+}
+
+function Show-MspkiGuiOpenError {
+    # A file that could not be opened: one plain notice, the detail in the run log.
+    param([string]$Path, [AllowEmptyString()][string]$Message, [AllowEmptyString()][string]$Inner = '', [bool]$InvalidData = $false)
+    $detail = @($Message); if ($Inner) { $detail += $Inner }
+    try { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('WARNING Could not open {0}: {1}' -f $Path, ($detail -join ' | ')) -Level 'Warning') } catch { $null = $_ }
+    Show-MspkiGuiMessage -Text (Get-MspkiGuiOpenErrorText -Message $Message -InvalidData $InvalidData) -Title 'Could not open the results' -Icon 'Warning'
+}
+
 function Open-MspkiGuiResultsFile {
     <#
     .SYNOPSIS
     Loads an earlier results.json into the window without scanning anything.
+    .DESCRIPTION
+    -Background (AUDIT-5 A5-13; what the Open dialog, Ctrl+O and the History page use): the file is read and parsed in the window's
+    background worker, the Overview is shown when it arrives and the other pages are built one by one after it, so the window keeps
+    answering. Without it (start-up with -OpenResults, developer snapshots, tests) everything is done before this returns.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Path)
+    param([Parameter(Mandatory = $true)][string]$Path, [switch]$Background)
     $g = $script:MspkiGui
-    try {
-        $data = Read-MspkiGuiResults -Path $Path
-        $when = ConvertTo-MspkiGuiDateTime -Value $(if ($null -ne $data.RunInfo) { $data.RunInfo.StartedUtc } else { $null })
-        $banner = Get-MspkiGuiEarlierRunNote -When $when -ResultsPath ([string]$data.ResultsPath) -Notice ([string]$data.Notice)
-        $g.NoteIsLoaded = $true
-        Show-MspkiGuiResult -Data $data -Banner $banner
-        Show-MspkiGuiLogFile -Path $data.LogPath
-        $g.Ui.Progress.Value = 0
-        $g.Ui.TxtTarget.Text = ''
-        # Item 8 of the owner's review: the banner above says it all (with "Run now"); the status bar keeps a short form, with the info icon
-        # (loading a file is information, not a warning: the health is on the Overview).
-        Set-MspkiGuiState -Text 'Showing an earlier run' -State Loaded
-        $g.Ui.Tabs.SelectedItem = $g.Ui.TabSummary
+    if ($Background -and -not $g.MapSync -and $null -ne $g.MapQueue -and (Start-MspkiGuiMapWorker)) {
+        $g.OpenSeq = 1 + [int]$g.OpenSeq
+        Set-MspkiGuiState -Text ('Opening {0}...' -f (Split-Path -Leaf (Split-Path -Parent ([System.IO.Path]::GetFullPath($Path))))) -State Running
+        Request-MspkiGuiMapJob -Kind Open -Options @{ Path = $Path; Seq = [int]$g.OpenSeq }
+        return
     }
+    try { Show-MspkiGuiOpenedResults -Data (Read-MspkiGuiResults -Path $Path) }
     catch {
-        # B-11: the notice says what is wrong in plain words; the technical detail (a parser or .NET message) goes to the run log only.
         $ex = $_.Exception
-        $plain = $(if ($ex -is [System.IO.InvalidDataException] -or [string]$ex.Message -like 'The file was not found:*' -or [string]$ex.Message -like 'This is not a results.json*' -or [string]$ex.Message -like 'This results file uses format*') { [string]$ex.Message }
-            else { 'The results in this file could not be shown. The Run log page has the technical details.' })
-        $detail = @($ex.Message); if ($null -ne $ex.InnerException) { $detail += $ex.InnerException.Message }
-        try { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('WARNING Could not open {0}: {1}' -f $Path, ($detail -join ' | ')) -Level 'Warning') } catch { $null = $_ }
-        Show-MspkiGuiMessage -Text $plain -Title 'Could not open the results' -Icon 'Warning'
+        Show-MspkiGuiOpenError -Path $Path -Message ([string]$ex.Message) -Inner $(if ($null -ne $ex.InnerException) { [string]$ex.InnerException.Message } else { '' }) -InvalidData ($ex -is [System.IO.InvalidDataException])
     }
+}
+
+function Complete-MspkiGuiOpenJob {
+    # The worker read (or could not read) a results file asked for with -Background. An answer for an older request is dropped.
+    param([Parameter(Mandatory = $true)]$Result)
+    $g = $script:MspkiGui
+    if ($null -ne $Result.PSObject.Properties['Seq'] -and [int]$Result.Seq -ne [int]$g.OpenSeq) { return }
+    if ([string]$Result.Error) {
+        Set-MspkiGuiState -Text 'The file could not be opened.' -State Warn
+        Show-MspkiGuiOpenError -Path ([string]$Result.Path) -Message ([string]$Result.Error) -Inner ([string]$Result.Inner) -InvalidData ([bool]$Result.InvalidData)
+        return
+    }
+    try { Show-MspkiGuiOpenedResults -Data $Result.Data -Defer }
+    catch { Show-MspkiGuiOpenError -Path ([string]$Result.Path) -Message ([string]$_.Exception.Message) }
 }
 
 function Start-MspkiGuiRunspace {
@@ -1570,7 +1641,7 @@ function Invoke-MspkiGuiOpenDialog {
     $dlg.Filter = 'results.json|results.json|JSON files (*.json)|*.json'
     $root = $script:MspkiGui.OutputRoot
     if (Test-Path -LiteralPath $root -PathType Container) { $dlg.InitialDirectory = $root }
-    if ($dlg.ShowDialog($script:MspkiGui.Window)) { Open-MspkiGuiResultsFile -Path $dlg.FileName }
+    if ($dlg.ShowDialog($script:MspkiGui.Window)) { Open-MspkiGuiResultsFile -Path $dlg.FileName -Background }
 }
 
 function Select-MspkiGuiTab {

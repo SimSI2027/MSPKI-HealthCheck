@@ -158,6 +158,23 @@ function New-MspkiGuiPkiCaColumn {
     return $col
 }
 
+function Set-MspkiGuiCaCardPlace {
+    # B1: the Overview's CA cards follow the hierarchy (root first, hierarchy by hierarchy) and each says where its CA sits.
+    param([AllowNull()]$Hierarchy)
+    $ui = $script:MspkiGui.Ui
+    $cards = @($ui.CaList.ItemsSource | Where-Object { $null -ne $_ })
+    $ui.BtnOpenHierarchy.Visibility = $(if ($cards.Count -gt 0 -and $null -ne $Hierarchy) { 'Visible' } else { 'Collapsed' })
+    if ($cards.Count -eq 0 -or $null -eq $Hierarchy) { return }
+    $byName = @{}; foreach ($c in $cards) { $byName[[string]$c.Name] = $c }
+    $sorted = New-Object System.Collections.ArrayList
+    foreach ($pl in @(Get-MspkiGuiCaCardPlace -Hierarchy $Hierarchy -Names ([string[]]@($cards | ForEach-Object { [string]$_.Name })))) {
+        if (-not $byName.ContainsKey([string]$pl.Name)) { continue }
+        $c = $byName[[string]$pl.Name]
+        $c | Add-Member -NotePropertyName Place -NotePropertyValue ([string]$pl.Place) -Force
+        [void]$sorted.Add($c)
+    }
+    if ($sorted.Count -eq $cards.Count) { $ui.CaList.ItemsSource = $sorted.ToArray() }
+}
 function Complete-MspkiGuiPkiJob {
     # A job of this page came back from the worker: the page's data (Pki), or the issued-certificate rows or a view of them.
     param([Parameter(Mandatory = $true)]$Result)
@@ -175,6 +192,7 @@ function Complete-MspkiGuiPkiJob {
         # Hierarchy
         $rows = @($view.Rows)
         $ui.PkiHierList.ItemsSource = $rows
+        try { Set-MspkiGuiCaCardPlace -Hierarchy $view.Model } catch { $null = $_ }
         $cv = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.PkiHierList.ItemsSource)
         if ($null -ne $cv) { $cv.GroupDescriptions.Clear(); [void]$cv.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('Group'))) }
         $ui.TxtPkiHierSummary.Text = [string]$view.Summary
@@ -701,6 +719,8 @@ function Initialize-MspkiGuiPkiPage {
     $g.Pki = $null; $g.PkiSilent = $false
     $g.PkiIssued = @{ Text = ''; Ca = ''; Quick = ''; Sort = 'RequestId ASC'; SortPath = 'RequestId'; SortDesc = $false; Seq = 0; Loaded = $false; Loading = $false; Rows = 0; Shown = 0; Error = '' }
     $g.PkiBack = New-Object System.Collections.Stack
+    # B1: the Overview's link to the hierarchy does what the palette command does.
+    $ui.BtnOpenHierarchy.Add_Click({ Invoke-MspkiGuiCommand -Name 'pkihier' })
     $btnClick = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
     foreach ($n in 'RbPkiHier', 'RbPkiTpl', 'RbPkiIssued') { $ui[$n].Add_Checked({ try { Set-MspkiGuiPkiView } catch { $null = $_ } }) }
     $ui.BtnPkiRun.Add_Click({ Start-MspkiGuiRun })

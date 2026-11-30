@@ -1069,3 +1069,21 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Next: independent verification of BUILD-2 (D2, D3) and FIX-2; B2-01 (a hierarchy view per root) as a requirement; the Lows B2-02/03/
   04/05/07/10 and F2-03; CA expiry scenarios on the new hierarchy (attended).
 - BUILD-2 D4: first full suite 2337 run, 2318 passed, 19 failed (11 min 21 s), all from this session: RFC citations (the standards site and RFC 5280 section numbers that look like IP addresses) tripped the hygiene scans, also in history, which is never rewritten, so both forms are allow-listed beside learn.microsoft.com; the engine clock in the OCSP check; the certificate-building rule; no warning for a missing Content-Type; the demo world now answers OCSP requests. Fixed (`4e33af6`); second full suite 2337 run, 2337 passed, 0 failed, 12 min 58 s.
+
+## GUI-1 (2026-11-30): the "CAs and templates" page, and the rubric failures of AUDIT-5
+- Part A/B: design first (GUI-DESIGN sections 10 and 11), then the page: Hierarchy (every CA under its root, an offline root "expected
+  to be off", never a fault; closes B2-01), Templates (the template/CA matrix: published / AD says so / disagree, search, filters, CSV)
+  and Issued certificates (opt-in run option; honest states). New model `src/Model/Hierarchy.ps1` (also written to results.json), pure
+  helpers `src/Gui/GuiPki.ps1`, window side `src/Gui/GuiPkiPage.ps1`. Shortcuts now follow the navigation order (Ctrl+1..9, Learn = F1).
+  Measured on the dev VM (median of 3, window thread): 500 templates x 20 CAs and 50,000 issued rows stay under 50 ms per action; the
+  heavy work (1.2 to 4 s) runs in the background worker. B5: a derived two-hierarchy sample from the demo-world simulator
+  (`tools/dev/demo-site/New-MspkiEstateSample.ps1`); a faithful simulated second hierarchy is on the roadmap.
+- Part C: the Overview headline is one short line with the detail below it (A5-14); a green tick only when all is good (A5-30); nothing
+  cut in the Findings grid or the Timeline labels at full HD; engine words no longer on screen (A5-17: category and kind in words, the
+  option named instead of the switch); an earlier run is read and parsed in the background worker and the clipboard retry no longer
+  sleeps on the window's thread (A5-13); value boxes named for screen readers (A5-21); Esc and number pad (A5-22); real key events in the
+  window test (A5-28, partly); B2-02 (an optional database read is not a CA's headline status).
+- B1/B4: the Overview's CA cards follow the hierarchy and link to it; five glossary terms, a fifth tour stop, one line in the executive
+  summary; the PKI services page opens on the service that most needs a look.
+- Status: fixed and built, awaiting independent verification; rubric scores are in GUI-DESIGN section 7, marked "awaiting independent
+  discriminator". Next: see ROADMAP (items left from the whole-window review).

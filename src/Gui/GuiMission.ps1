@@ -119,13 +119,17 @@ function Get-MspkiGuiHealthScore {
             }
             if ($scoreText -eq '100') { $scoreText = 'partial' }
         }
+        # AUDIT-5 A5-30: a green tick means "all good". An area with a warning or a failure, or one whose checks did not all run, never shows
+        # it: the mark before its name is then the warning triangle (the bar still shows the score).
+        $glyphTone = $tone
+        if ($glyph -eq [string][char]0xE73E -and (($fail + $warn) -gt 0 -or $covPartial)) { $glyph = [string][char]0xE7BA; $glyphTone = 'Warn' }
         # Batch 2 item 1: what this area's checks covered, from the run's coverage model (results.json "Coverage").
         [void]$areas.Add([pscustomobject][ordered]@{
             Key = $a.Key; Name = $a.Name; Score = $score
             CoverageState = $(if ($null -ne $cov) { [string]$cov.State } else { '' }); CoverageShort = $(if ($null -ne $cov) { [string]$cov.Short } else { '' })
             CoverageText = $(if ($null -ne $cov) { [string]$cov.Text } else { '' })
             ChecksRan = $(if ($null -ne $cov) { [int]$cov.Ran } else { 0 }); ChecksTotal = $(if ($null -ne $cov) { [int]$cov.Total } else { 0 })
-            ScoreText = $scoreText; BarValue = $bar
+            ScoreText = $scoreText; BarValue = $bar; GlyphTone = $glyphTone
             Tone = $tone; Glyph = $glyph; Detail = $detail; Fail = $fail; Warn = $warn; NotChecked = $skip; ExpectedGaps = $expected; Count = $mine.Count
             Partial = $(if ($null -ne $cov) { $covPartial -or (-not $Completed -and $null -ne $score) } else { $skip -gt 0 -or (-not $Completed -and $null -ne $score) }); Tag = ('area:' + $a.Key)
             AccessibleName = ('{0}: {1}{2}' -f $a.Name, $(if ($null -eq $score) { 'not scored' } elseif ($scoreText -eq 'partial') { 'partly checked, ' + $detail } elseif ($covPartial) { '{0} of 100, partly checked, {1}' -f $score, $detail } else { '{0} of 100, {1}' -f $score, $detail }), $(if ($null -ne $cov -and [string]$cov.Short) { '. ' + [string]$cov.Short } else { '' }))
@@ -435,6 +439,28 @@ function Get-MspkiGuiHeadline {
         return ('Everything checked is healthy; {0} {1} (see Discovery coverage).' -f (Format-MspkiGuiCount -Count $nc -Singular 'check'), $why)
     }
     return 'Nothing this run could check needs attention.'
+}
+
+function Split-MspkiGuiHeadline {
+    <#
+    .SYNOPSIS
+    The Overview's headline in three parts (AUDIT-5 A5-14): AsOf ("As of <when>", for an earlier run: its own small line), Title (the
+    short line in title type: "2 actions need attention. Most urgent: ...") and Detail (everything after it, in body type one line below).
+    No word of Get-MspkiGuiHeadline is lost; a 55-word paragraph is simply no longer set in title type.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][AllowNull()][string]$Text)
+    $out = [ordered]@{ AsOf = ''; Title = ''; Detail = '' }
+    $t = ([string]$Text).Trim()
+    if (-not $t) { return [pscustomobject]$out }
+    $m = [regex]::Match($t, '^(As of .+? UTC|As of [^:]+): (.+)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    if ($m.Success) { $out.AsOf = $m.Groups[1].Value; $t = $m.Groups[2].Value.Trim() }
+    # The headline ends with the most urgent action; without one, with the first sentence.
+    $m = [regex]::Match($t, '^(.*?Most urgent: .*?\.)(?=\s+[A-Z]|\s*$)\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    if (-not $m.Success) { $m = [regex]::Match($t, '^(.+?[.!?])(?=\s+[A-Z])\s+(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline) }
+    if ($m.Success) { $out.Title = $m.Groups[1].Value.Trim(); $out.Detail = $m.Groups[2].Value.Trim() } else { $out.Title = $t }
+    if ($out.Title) { $out.Title = $out.Title.Substring(0, 1).ToUpperInvariant() + $out.Title.Substring(1) }
+    return [pscustomobject]$out
 }
 
 function Get-MspkiGuiCoverageHeadlinePart {

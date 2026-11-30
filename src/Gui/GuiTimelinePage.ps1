@@ -75,7 +75,11 @@ function Update-MspkiGuiTimelineAxisMargin {
     $sb = 0.0
     $sv = $script:MspkiGui.TlScroll
     if ($null -ne $sv -and $sv.ComputedVerticalScrollBarVisibility -eq 'Visible') { $sb = [math]::Max(0.0, $ui.TlList.ActualWidth - $sv.ViewportWidth) }
-    $ui.TlAxisHost.Margin = New-Object System.Windows.Thickness($script:MspkiGuiTlLabelWidth, 0, (16 + $sb), 0)
+    # A5-14: the label column is wider on a wide page (row labels such as "Active Directory (LDAP) - <name>" fit at full HD).
+    $lw = [double]$script:MspkiGuiTlLabelWidth
+    if ([double]$ui.TlList.ActualWidth -ge 1000) { $lw = 420.0 } elseif ([double]$ui.TlList.ActualWidth -ge 820) { $lw = 330.0 }
+    if ($null -eq $ui.TlList.Tag -or [double]$ui.TlList.Tag.Value -ne $lw) { $ui.TlList.Tag = New-Object System.Windows.GridLength($lw) }
+    $ui.TlAxisHost.Margin = New-Object System.Windows.Thickness($lw, 0, (16 + $sb), 0)
 }
 
 function Reset-MspkiGuiTimelinePage {

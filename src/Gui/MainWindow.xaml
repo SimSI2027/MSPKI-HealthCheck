@@ -682,6 +682,11 @@
             </DockPanel>
             <Border Style="{StaticResource Divider}" Margin="0,14,0,12"/>
             <TextBlock Text="{Binding Role}" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding Place}" TextWrapping="Wrap" Margin="0,2,0,0">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Small}"><Style.Triggers><DataTrigger Binding="{Binding Place}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
+              </TextBlock.Style>
+            </TextBlock>
             <WrapPanel Margin="0,8,0,4">
               <ContentPresenter Content="{Binding ExpiryPill}" ContentTemplate="{StaticResource PillTemplate}"/>
               <ContentPresenter Content="{Binding CrlPill}" ContentTemplate="{StaticResource PillTemplate}"/>
@@ -922,7 +927,7 @@
                 </DockPanel>
               </ListBoxItem>
               <!-- GUI-1: the estate (hierarchy, templates and CAs, issued certificates). Third: health first, then what exists. -->
-              <ListBoxItem Tag="TabPki" ToolTip="CAs and templates (Ctrl+3)" AutomationProperties.Name="CAs and templates">
+              <ListBoxItem x:Name="NavPki" Tag="TabPki" ToolTip="CAs and templates (Ctrl+3)" AutomationProperties.Name="CAs and templates">
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xEB95;" Margin="0,0,12,0"/><TextBlock Text="CAs and templates" Style="{StaticResource NavLabel}"/></StackPanel>
               </ListBoxItem>
               <ListBoxItem Tag="TabMap" ToolTip="Discovery map (Ctrl+4)" AutomationProperties.Name="Discovery map">
@@ -1181,10 +1186,14 @@
                         </Popup>
                       </StackPanel>
                       <StackPanel Grid.Column="2">
+                        <!-- A5-14: an earlier run says when it is from on its own small line; the headline is one short line in title type and
+                             the rest of the sentence follows in body type. -->
+                        <TextBlock x:Name="BannerAsOf" Style="{StaticResource Small}" FontWeight="SemiBold" Margin="0,0,0,2" Visibility="Collapsed"/>
                         <DockPanel>
                           <TextBlock x:Name="BannerGlyph" Style="{StaticResource ToneGlyph}" FontSize="16" Margin="0,3,8,0" VerticalAlignment="Top" DockPanel.Dock="Left" Visibility="Collapsed"/>
                           <TextBlock x:Name="BannerTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
+                        <TextBlock x:Name="BannerDetail" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                         <TextBlock x:Name="BannerText" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource B.Muted}"/>
                         <TextBlock x:Name="BannerMetaLine" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,6,0,0">
                           <Run x:Name="BannerMeta2"/><Run Text=" &#x00B7; "/><Run x:Name="BannerMeta3"/><Run x:Name="BannerMeta1" Text=""/>
@@ -1251,6 +1260,13 @@
                         <Border x:Name="MapCanvasHost" ClipToBounds="True" MaxHeight="560">
                           <Canvas x:Name="MapCanvas" Height="0" HorizontalAlignment="Left"/>
                         </Border>
+                        <!-- GUI-1 (review R4): a map taller than the card opens on its CA columns; what lies above fades out under the captions
+                             instead of being cut in half at the card's edge. -->
+                        <Border x:Name="MapTopStrip" VerticalAlignment="Top" Margin="0,28,0,0" Height="44" Visibility="Collapsed" IsHitTestVisible="False" Background="{DynamicResource B.Card}">
+                          <Border.OpacityMask>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Offset="0.15" Color="#000000"/><GradientStop Offset="1" Color="Transparent"/></LinearGradientBrush>
+                          </Border.OpacityMask>
+                        </Border>
                         <Border x:Name="MapMoreStrip" VerticalAlignment="Bottom" Height="72" Visibility="Collapsed" IsHitTestVisible="False" Background="{DynamicResource B.Card}">
                           <Border.OpacityMask>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Offset="0" Color="Transparent"/><GradientStop Offset="0.7" Color="#000000"/></LinearGradientBrush>
@@ -1300,7 +1316,11 @@
                     </StackPanel>
                   </Border>
 
-                  <TextBlock Text="Certification authorities" Style="{StaticResource H2}" Margin="0,4,0,10"/>
+                  <DockPanel Margin="0,4,0,10">
+                    <!-- B1: the cards below follow the hierarchy; this opens the whole hierarchy on the "CAs and templates" page. -->
+                    <Button x:Name="BtnOpenHierarchy" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Visibility="Collapsed" Content="Open the hierarchy" ToolTip="Every CA under the CA that signed it, with validity, CRL state and templates (CAs and templates page)" AutomationProperties.Name="Open the hierarchy of the CAs"/>
+                    <TextBlock Text="Certification authorities" Style="{StaticResource H2}"/>
+                  </DockPanel>
                   <ItemsControl x:Name="CaList" ItemTemplate="{StaticResource CaCard}" IsTabStop="False" Focusable="False" Margin="0,0,-16,0">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" VerticalAlignment="Top"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   </ItemsControl>
@@ -1431,8 +1451,8 @@
                           <DataGridTextColumn x:Name="ColMessage" Header="Message" Binding="{Binding Message}" Width="*" MinWidth="160">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Message}"/></Style></DataGridTextColumn.ElementStyle>
                           </DataGridTextColumn>
-                          <DataGridTextColumn x:Name="ColCategory" Header="Category" Binding="{Binding Category}" Width="90" MinWidth="80">
-                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Category}"/></Style></DataGridTextColumn.ElementStyle>
+                          <DataGridTextColumn x:Name="ColCategory" Header="Category" Binding="{Binding CategoryText}" SortMemberPath="CategoryText" Width="90" MinWidth="80">
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding CategoryText}"/></Style></DataGridTextColumn.ElementStyle>
                           </DataGridTextColumn>
                           <DataGridTextColumn x:Name="ColSeverity" Header="Severity" Binding="{Binding SeverityText}" SortMemberPath="SeverityRank" Width="80" MinWidth="72"/>
                           <DataGridTemplateColumn x:Name="ColConfidence" Header="Confidence" SortMemberPath="ConfidenceRank" Width="124" MinWidth="120">
@@ -1441,7 +1461,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                           </DataGridTemplateColumn>
                           <!-- Narrow grids: confidence as its icon only, the word in the tooltip. -->
-                          <DataGridTemplateColumn x:Name="ColConfidenceIcon" Header="" SortMemberPath="ConfidenceRank" Width="36" MinWidth="36" Visibility="Collapsed">
+                          <DataGridTemplateColumn x:Name="ColConfidenceIcon" Header="Sure" SortMemberPath="ConfidenceRank" Width="56" MinWidth="52" Visibility="Collapsed">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate><TextBlock Style="{StaticResource Glyph}" Text="{Binding ConfidencePill.Glyph}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding ConfidencePill.Text}" AutomationProperties.Name="{Binding ConfidencePill.Text}"/></DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -1653,7 +1673,8 @@
               <DataTemplate x:Key="TlRow">
                 <Grid MinHeight="{Binding RowHeight}" Background="Transparent" ToolTip="{Binding Tip}" ToolTipService.ShowDuration="20000">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="{Binding LabelWidth}"/>
+                    <!-- A5-14: the label column follows the width of the page (wider at full HD, so row labels are not cut); the page code keeps it on the list's Tag. -->
+                    <ColumnDefinition Width="{Binding Tag, ElementName=TlList, FallbackValue=264, TargetNullValue=264}"/>
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
                   <!-- Label -->

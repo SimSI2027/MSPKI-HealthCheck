@@ -257,6 +257,40 @@ $script:MspkiGuiPkiEkuName = @{
     '1.3.6.1.4.1.311.54.1.2' = 'Remote Desktop Authentication'; '2.5.29.37.0' = 'Any Purpose'
 }
 
+function Get-MspkiGuiCaCardPlace {
+    <#
+    .SYNOPSIS
+    The Overview's CA cards in hierarchy order (B1), each with one line that says where the CA sits: "Hierarchy 2 of 2 - issued by
+    Example-Root-CA2 (offline root CA, expected to be off)". With one hierarchy the line is not numbered. A CA the hierarchy does not
+    know keeps its place at the end, without a line. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Hierarchy, [AllowEmptyCollection()][string[]]$Names = @())
+    $byKey = @{}; $byName = @{}
+    $total = 0
+    if ($null -ne $Hierarchy) {
+        $total = @($Hierarchy.Hierarchies).Count
+        foreach ($h in @($Hierarchy.Hierarchies)) { foreach ($nd in @($h.Nodes)) { $byKey[[string]$nd.Key] = $nd; if ([string]$nd.CAName) { $byName[[string]$nd.CAName] = $nd } } }
+    }
+    $out = New-Object System.Collections.ArrayList
+    foreach ($o in @(Get-MspkiGuiPkiCaOrder -Hierarchy $Hierarchy -Names $Names)) {
+        $place = ''
+        if ([int]$o.HierarchyIndex -gt 0 -and $byName.ContainsKey([string]$o.Name)) {
+            $nd = $byName[[string]$o.Name]
+            if ([int]$nd.Depth -eq 0) { $what = 'root of its hierarchy' }
+            else {
+                $parent = $(if ($byKey.ContainsKey([string]$nd.ParentKey)) { $byKey[[string]$nd.ParentKey] } else { $null })
+                $pn = $(if ($null -ne $parent) { [string]$parent.Name } else { [string]$nd.IssuerName })
+                $what = $(if ($pn) { 'issued by {0}' -f $pn } else { 'issuer not known' })
+                if ($null -ne $parent -and [string]$parent.Kind -eq 'OfflineRoot') { $what += ' (offline root CA, expected to be off)' }
+                elseif ($null -ne $parent -and [string]$parent.Kind -eq 'UnknownIssuer') { $what += ' (not found in this run)' }
+            }
+            $place = $(if ($total -gt 1) { 'Hierarchy {0} of {1} {2} {3}' -f [int]$o.HierarchyIndex, $total, [char]0x00B7, $what } else { $what.Substring(0, 1).ToUpperInvariant() + $what.Substring(1) })
+        }
+        [void]$out.Add([pscustomobject]@{ Name = [string]$o.Name; Place = $place; HierarchyIndex = [int]$o.HierarchyIndex })
+    }
+    return $out.ToArray()
+}
 function Get-MspkiGuiPkiPurposeText {
     <#
     .SYNOPSIS

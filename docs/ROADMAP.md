@@ -296,3 +296,25 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 | C4 | The SCENARIOS.md scenarios still not run that fit the NIGHT-1 rules (S-20 to S-30 remainder, S-47, S-48, S-50) | TODO |
 | GUI | AUDIT-5 A5-17 (labels "WebEnrollment", "FreshestCRL", the switch name on screen), A5-21, A5-22, A5-23, A5-28, A5-30, A5-31 | TODO (GUI session) |
 | A5-19, A5-24, A5-26 | Merge one AD CRL object read through two URL forms; probing members of an RA-template group; routing by wording | TODO (design) |
+
+## GUI-1 follow-ups (2026-11-30)
+What GUI-1 built is in `docs/PROGRESS.md`; its scores are in `docs/GUI-DESIGN.md` section 7 ("awaiting independent discriminator").
+Left for later, in the order a demanding PKI owner would ask for them (R numbers: GUI-DESIGN section 10):
+- [ ] **Independent rubric round on GUI-1** (a session that did not write the code): every page, both themes, minimum size and
+  1920 x 1080, the real lab run and the estate sample; then a human pass for focus visibility and real Windows high contrast (R17).
+- [ ] **A faithful second hierarchy in the demo-world simulator.** Today the two-hierarchy sample is DERIVED: a real simulated run plus a
+  second hierarchy, matrix rows and issued rows added by the developer tool and summarised with the product's own functions. The
+  simulator should serve the second hierarchy itself so that the engine discovers it; then the public demo site can show the page.
+- [ ] **The hierarchy in report.html** (the window and results.json have it; the HTML report still lists CAs flat).
+- [ ] **Map link routing** (R9): a dotted link can still cross a CA label; fit-to-window at 1920 leaves the map small (A5-31 rest).
+- [ ] **Remembered layout** (R12): column widths, splitter positions, last page and last view per page; a column chooser for the
+  Findings grid, the matrix and the issued-certificates table.
+- [ ] **Issued certificates, next steps:** a per-template and per-requester drill-down as their own sortable tables; the row cap as a
+  run option on screen; a "renewal calendar" (certificates that expire per week) on the Timeline page.
+- [ ] **Matrix, next steps:** freeze more than one column on request; a "differences only" export; compare the matrix of two runs
+  (History page).
+- [ ] **Content dialogs instead of Windows message boxes** (R13) and a collapsible filter row on the Findings page at minimum size (R15).
+- [ ] **Density and print** (R16): a compact density setting; print or export of any single page, not only the executive summary.
+- [ ] **A5-28 rest:** an absolute freeze budget measured through the Windows message queue from outside the process (the tester
+  harness does it for a live run; the unit suite measures the window thread from inside).
+- [ ] **PKI services at 1920** (R14): the page now opens on a service; a two-column card layout would use the width better.

@@ -130,7 +130,10 @@ function Update-MspkiGuiScoreView {
         }
         $k = $script:MspkiGuiToneKeys[[string]$a.Tone]
         $gl = New-Object System.Windows.Controls.TextBlock
-        $gl.Style = $g.Window.FindResource('Glyph'); $gl.Text = [string]$a.Glyph; $gl.FontSize = 12; $gl.Foreground = $g.Window.FindResource($k[2]); $gl.VerticalAlignment = 'Center'
+        $gl.Style = $g.Window.FindResource('Glyph'); $gl.Text = [string]$a.Glyph; $gl.FontSize = 12; $gl.VerticalAlignment = 'Center'
+        # A5-30: the mark has its own tone (a warning triangle on an area that scores 90 with a warning), by reference so a theme change follows.
+        $gk = $k; if ($null -ne $a.PSObject.Properties['GlyphTone'] -and [string]$a.GlyphTone -and $script:MspkiGuiToneKeys.ContainsKey([string]$a.GlyphTone)) { $gk = $script:MspkiGuiToneKeys[[string]$a.GlyphTone] }
+        $gl.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, $gk[2])
         $nm = New-Object System.Windows.Controls.TextBlock
         $nm.Text = [string]$a.Name; $nm.TextTrimming = 'CharacterEllipsis'; $nm.VerticalAlignment = 'Center'; $nm.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.Text')
         [System.Windows.Controls.Grid]::SetColumn($nm, 1)
@@ -167,7 +170,7 @@ function Update-MspkiGuiScoreView {
         if ([string]$a.CoverageShort) {
             foreach ($h in @('Auto', 'Auto')) { $rd = New-Object System.Windows.Controls.RowDefinition; $rd.Height = [System.Windows.GridLength]::Auto; $grid.RowDefinitions.Add($rd) }
             $cv = New-Object System.Windows.Controls.TextBlock
-            $cv.Text = [string]$a.CoverageShort; $cv.FontSize = 11; $cv.TextTrimming = 'CharacterEllipsis'; $cv.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
+            $cv.Text = [string]$a.CoverageShort; $cv.FontSize = 11; $cv.TextWrapping = 'Wrap'; $cv.MaxHeight = 30; $cv.LineHeight = 14; $cv.LineStackingStrategy = 'BlockLineHeight'; $cv.TextTrimming = 'CharacterEllipsis'; $cv.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
             $cv.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.Muted')
             [System.Windows.Controls.Grid]::SetRow($cv, 1); [System.Windows.Controls.Grid]::SetColumn($cv, 1); [System.Windows.Controls.Grid]::SetColumnSpan($cv, 3)
             [void]$grid.Children.Add($cv)
@@ -604,6 +607,19 @@ function Add-MspkiGuiMapBuildAnimation {
     foreach ($l in $Drawn.Links) { Add-MspkiGuiLinkBuild -Storyboard $Storyboard -L $l -P $P }
 }
 
+function Set-MspkiGuiHeadlineText {
+    # Puts the Overview headline on screen in its three parts (Split-MspkiGuiHeadline): when the run is from, the short line, the detail.
+    param([AllowEmptyString()][string]$Text)
+    $ui = $script:MspkiGui.Ui
+    $p = Split-MspkiGuiHeadline -Text $Text
+    # The whole sentence stays available (the executive summary starts with it, "As of ..." included).
+    $script:MspkiGui.HeadlineText = $Text
+    $ui.BannerTitle.Text = [string]$p.Title
+    $ui.BannerTitle.ToolTip = $(if ($p.Detail) { $Text } else { $null })
+    $ui.BannerDetail.Text = [string]$p.Detail; $ui.BannerDetail.Visibility = $(if ($p.Detail) { 'Visible' } else { 'Collapsed' })
+    $ui.BannerAsOf.Text = [string]$p.AsOf; $ui.BannerAsOf.Visibility = $(if ($p.AsOf) { 'Visible' } else { 'Collapsed' })
+}
+
 function Update-MspkiGuiMission {
     <#
     .SYNOPSIS
@@ -625,7 +641,7 @@ function Update-MspkiGuiMission {
     Update-MspkiGuiScoreView -Score $g.Score
     Update-MspkiGuiActionView -Actions $g.Actions
     # The headline: one sentence that answers "is my PKI healthy?" (journey J2).
-    $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $findings) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage $g.Coverage
+    Set-MspkiGuiHeadlineText -Text (Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $findings) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage $g.Coverage)
     $status = @{}
     foreach ($f in $findings) { $status[[string]$f.Id] = [string]$f.Status }
     # SCENARIOS B2-02: optional reads of a CA database that were not made are marked, so a CA node leaves them out of its colour.
@@ -645,7 +661,7 @@ function Update-MspkiGuiMission {
     $g.MapHas = $hasMap
     $ui.MapCanvas.Children.Clear()
     $ui.MapCanvas.Height = $(if ($hasMap) { 240 } else { 0 })
-    $ui.MapMoreStrip.Visibility = 'Collapsed'; $ui.BtnMapMore.Visibility = 'Collapsed'
+    $ui.MapMoreStrip.Visibility = 'Collapsed'; $ui.MapTopStrip.Visibility = 'Collapsed'; $ui.BtnMapMore.Visibility = 'Collapsed'
     $ui.TxtMapEmpty.Visibility = $(if ($hasMap) { 'Collapsed' } else { 'Visible' })
     $ui.TxtMapEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph, so there is no map. Run the health check again to see it.' } else { 'This run found no CA certificate or published address to draw.' })
     $ui.BtnReplay.IsEnabled = $hasMap
@@ -748,7 +764,7 @@ function Update-MspkiGuiRunningHero {
     $ui.TxtScore.Opacity = 1
     $ui.TxtScore.Text = '{0:0}%' -f $pct
     $ui.TxtScoreOf.Text = 'checked'
-    $ui.BannerTitle.Text = 'Checking your PKI'
+    Set-MspkiGuiHeadlineText -Text 'Checking your PKI'
     $ui.BannerText.Text = 'Nothing is changed. The map below builds as objects are found; the score and what to do next appear when the run finishes.'
     $ui.TxtRunStage.Text = [string]$ui.TxtStage.Text
     $found = ''

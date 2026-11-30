@@ -290,7 +290,9 @@ function Get-MspkiGuiMapModel {
             $kinds = @($e.Properties.Kinds | Where-Object { $_ })
             $kind = $(if ($svcKind.ContainsKey($ep) -and $svcKind[$ep]) { $svcKind[$ep] } elseif ($kinds.Count -gt 0) { [string]$kinds[0] } else { 'Address' })
             $scheme = $(if ($url -match '^([a-zA-Z]+):') { $Matches[1].ToUpperInvariant() } else { '' })
-            $n = & $newNode $ep $ep 'Endpoint' (Get-MspkiGuiEndpointLabel -Url $url) ('{0}{1}{2}' -f $kind, $(if ($scheme) { ' over ' } else { '' }), $scheme) ([string][char]0xE774) $epLayer
+            # A5-17: the words on the node are for people ("Delta CRL over LDAP", not the attribute name); KindText keeps the engine's kind.
+            $kindShown = switch ($kind) { 'FreshestCRL' { 'Delta CRL' } 'WebEnrollment' { 'Web Enrollment' } default { $kind } }
+            $n = & $newNode $ep $ep 'Endpoint' (Get-MspkiGuiEndpointLabel -Url $url) ('{0}{1}{2}' -f $kindShown, $(if ($scheme) { ' over ' } else { '' }), $scheme) ([string][char]0xE774) $epLayer
             $n.Owner = $owner; $n.Url = $url; $n.KindText = $kind
             [void]$n.Members.Add($ep)
         }
@@ -1016,6 +1018,20 @@ function Invoke-MspkiGuiMapJob {
     if ($Request.Kind -in @('History', 'HistoryCompare')) {
         if (-not (Get-Command -Name ConvertFrom-MspkiResultsDocument -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
         return (Invoke-MspkiGuiHistoryJob -Request $Request -Cache $Cache)
+    }
+    # Opening an earlier run (AUDIT-5 A5-13): the file is read, parsed and adapted here, off the window's thread.
+    if ($Request.Kind -eq 'Open') {
+        $o = $Request.Options
+        try {
+            if (-not (Get-Command -Name ConvertFrom-MspkiResultsDocument -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
+            $d = Read-MspkiGuiResults -Path ([string]$o.Path)
+            return [pscustomobject]@{ Kind = 'Open'; Gen = $Request.Gen; Seq = $o.Seq; Path = [string]$o.Path; Data = $d; Error = ''; Inner = ''; InvalidData = $false }
+        }
+        catch {
+            $ex = $_.Exception
+            return [pscustomobject]@{ Kind = 'Open'; Gen = $Request.Gen; Seq = $o.Seq; Path = [string]$o.Path; Data = $null; Error = [string]$ex.Message
+                Inner = $(if ($null -ne $ex.InnerException) { [string]$ex.InnerException.Message } else { '' }); InvalidData = ($ex -is [System.IO.InvalidDataException]) }
+        }
     }
     # The "CAs and templates" page (GUI-1): the hierarchy and the matrix of a run, and the issued-certificate rows (GuiPki.ps1). The hierarchy
     # of a results file written before it was stored is rebuilt with the engine's own model function: the worker imports the module then.

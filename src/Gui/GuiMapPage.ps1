@@ -55,7 +55,7 @@ function Request-MspkiGuiMapJob {
     request of each kind wins; the result is drawn when it arrives (results of an older generation are dropped).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][ValidateSet('Overview', 'Page', 'Timeline', 'History', 'HistoryCompare', 'Pki', 'Issued', 'IssuedView')][string]$Kind, [double]$Width = 0, [hashtable]$Options = @{})
+    param([Parameter(Mandatory = $true)][ValidateSet('Overview', 'Page', 'Timeline', 'History', 'HistoryCompare', 'Pki', 'Issued', 'IssuedView', 'Open')][string]$Kind, [double]$Width = 0, [hashtable]$Options = @{})
     $g = $script:MspkiGui
     $req = @{ Kind = $Kind; Gen = [int]$g.MapGen; Width = $Width; Options = $Options; Asked = [DateTime]::Now }
     $g.MapQueue[$Kind] = $req
@@ -76,7 +76,7 @@ function Start-MspkiGuiMapNextJob {
     $g = $script:MspkiGui
     if ($null -ne $g.MapJob) { return }
     $req = $null
-    foreach ($k in @('Overview', 'Page', 'Pki', 'Timeline', 'HistoryCompare', 'History', 'Issued', 'IssuedView')) { if ($g.MapQueue.ContainsKey($k)) { $req = $g.MapQueue[$k]; $g.MapQueue.Remove($k); break } }
+    foreach ($k in @('Open', 'Overview', 'Page', 'Pki', 'Timeline', 'HistoryCompare', 'History', 'Issued', 'IssuedView')) { if ($g.MapQueue.ContainsKey($k)) { $req = $g.MapQueue[$k]; $g.MapQueue.Remove($k); break } }
     if ($null -eq $req) { return }
     $ps = [powershell]::Create()
     $ps.Runspace = $g.MapWorker
@@ -101,7 +101,7 @@ function Receive-MspkiGuiMapJob {
         try { $out = @($j.PS.EndInvoke($j.Async)); if ($j.PS.Streams.Error.Count -gt 0) { $err = $j.PS.Streams.Error[0] } } catch { $err = $_ }
         try { $j.PS.Dispose() } catch { $null = $_ }
         if ($j.Request.Kind -ne 'Init') {
-            if (($null -ne $err -or $null -eq $out -or $out.Count -eq 0) -and $j.Request.Kind -in @('History', 'HistoryCompare', 'Issued', 'IssuedView')) {
+            if (($null -ne $err -or $null -eq $out -or $out.Count -eq 0) -and $j.Request.Kind -in @('History', 'HistoryCompare', 'Issued', 'IssuedView', 'Open')) {
                 # Reading earlier runs is never done on the window's thread: the page says what went wrong instead.
                 $why = $(if ($null -ne $err) { [string]$err } else { 'The background reader returned nothing.' })
                 Complete-MspkiGuiMapJob -Result ([pscustomobject]@{ Kind = $j.Request.Kind; Gen = $j.Request.Gen; Error = $why }) -Request $j.Request
@@ -123,6 +123,10 @@ function Complete-MspkiGuiMapJob {
     # A computed map arrives: start drawing it (results of an older generation are dropped).
     param([Parameter(Mandatory = $true)]$Result, [Parameter(Mandatory = $true)][hashtable]$Request)
     $g = $script:MspkiGui
+    # A results file read in the background (A5-13) belongs to no results generation: it starts the next one.
+    if ($Request.Kind -eq 'Open') { Complete-MspkiGuiOpenJob -Result $Result; return }
+    # A5-23: what a result of the worker puts on the page gets its terms explained too (Explain mode on: one pass, when the window is idle).
+    Request-MspkiGuiExplainUpdate
     if ([int]$Result.Gen -ne [int]$g.MapGen) { return }
     if ($Request.Kind -eq 'Timeline') { Complete-MspkiGuiTimelineJob -Result $Result; return }
     if ($Request.Kind -in @('History', 'HistoryCompare')) { Complete-MspkiGuiHistoryJob -Result $Result; return }
@@ -218,6 +222,8 @@ function Step-MspkiGuiMapDraw {
             $g.MapPerf.LastDrawMs = [int]([DateTime]::Now - $d.Started).TotalMilliseconds
             $g.MapPerf.LastSlices = $d.Slices
             if ($kind -eq 'Overview') { Complete-MspkiGuiOverviewDraw -Draw $d } else { Complete-MspkiGuiMapPageDraw -Draw $d }
+            # A5-23: the labels of a map that has just been drawn get their terms explained (one pass, when the window is idle).
+            Request-MspkiGuiExplainUpdate
         }
     }
     foreach ($kind in @('Overview', 'Page')) {
@@ -285,6 +291,8 @@ function Set-MspkiGuiOverviewCanvas {
         [void]$Draw.Canvas.Children.Add($band)
     }
     $g.MapCardOffset = $off
+    $ui.MapTopStrip.Margin = New-Object System.Windows.Thickness(0, $script:MspkiGuiMapHeaderHeight, 0, 0)
+    $ui.MapTopStrip.Visibility = $(if ($off -gt 0) { 'Visible' } else { 'Collapsed' })
     $more = ([double]$Draw.Canvas.Height - $off -gt 560)
     $ui.MapMoreStrip.Visibility = $(if ($more) { 'Visible' } else { 'Collapsed' })
     $ui.BtnMapMore.Visibility = $(if ($more) { 'Visible' } else { 'Collapsed' })

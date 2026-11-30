@@ -114,6 +114,14 @@ function ConvertTo-MspkiGuiValueText {
     return [string]$Value
 }
 
+function Get-MspkiGuiKindWord {
+    # A5-17: the engine's one-word kinds, in words for people, wherever a kind is shown as text. Pure.
+    param([AllowEmptyString()][AllowNull()][string]$Text)
+    if (-not $Text) { return '' }
+    $s = [regex]::Replace($Text, '\bWebEnrollment\b', 'Web Enrollment')
+    $s = [regex]::Replace($s, '\bFreshestCRL\b', 'Delta CRL (freshest CRL)')
+    return [regex]::Replace($s, '\bIntuneConnector\b', 'Intune connector')
+}
 function Get-MspkiGuiEntityName {
     param($Index, [string]$Id)
     if ($null -ne $Index -and $Index.Entities.ContainsKey($Id)) {
@@ -121,6 +129,8 @@ function Get-MspkiGuiEntityName {
         if ($e.Name) {
             # URLs are stored percent-encoded (as the certificate carries them); people read them decoded.
             if ([string]$e.Type -eq 'Endpoint') { try { return [System.Uri]::UnescapeDataString([string]$e.Name) } catch { } }
+            # A5-17: the engine's kind word is not shown as it is ("WebEnrollment on ca01" reads "Web Enrollment on ca01").
+            if ([string]$e.Type -eq 'Service') { return (Get-MspkiGuiKindWord -Text ([string]$e.Name)) }
             return [string]$e.Name
         }
     }
@@ -196,7 +206,7 @@ function Get-MspkiGuiEntityPane {
     if ($null -ne $e.Properties) {
         # A host's DNS / TLS / HTTP facts are shown once, under Host identity.
         $skip = @('TrustNote'); if ([string]$e.Type -eq 'Host') { $skip = @('A', 'AAAA', 'Ptr', 'AliasChain', 'CanonicalName', 'QueryName', 'DnsMethod', 'DnsLookup', 'TlsCertificates', 'HttpServer', 'Addresses') }
-        $props = @($e.Properties.PSObject.Properties | Where-Object { $null -ne $_.Value -and [string]$_.Value -ne '' -and $skip -notcontains $_.Name } | Sort-Object Name | ForEach-Object { [pscustomobject]@{ Name = (Get-MspkiGuiPropertyLabel -Name $_.Name); Value = (ConvertTo-MspkiGuiValueText $_.Value) } } | Where-Object { $_.Value })
+        $props = @($e.Properties.PSObject.Properties | Where-Object { $null -ne $_.Value -and [string]$_.Value -ne '' -and $skip -notcontains $_.Name } | Sort-Object Name | ForEach-Object { [pscustomobject]@{ Name = (Get-MspkiGuiPropertyLabel -Name $_.Name); Value = $(if ($_.Name -in @('Kind', 'Kinds')) { Get-MspkiGuiKindWord -Text (ConvertTo-MspkiGuiValueText $_.Value) } else { ConvertTo-MspkiGuiValueText $_.Value }) } } | Where-Object { $_.Value })
     }
     # D-31: a CRL number is always written as hexadecimal (0x2B), as on the Timeline.
     foreach ($p in @($props)) { if ($p.Name -eq 'CRL number' -and $p.Value -and $p.Value -notmatch '^0x') { $p.Value = '0x' + ([string]$p.Value).ToUpperInvariant() } }
@@ -500,7 +510,7 @@ $script:MspkiGuiServiceKind = [ordered]@{
         Scope = 'Read from the enrollment policy of this computer (Group Policy). Other computers can get a different policy, which cannot be seen from here.' }
     NDES = @{ Label = 'NDES / SCEP'; Glyph = 0xE772; Category = 'NDES'; NotFound = 'Not found'
         About = 'The Network Device Enrollment Service gives certificates over SCEP to devices without a domain account: network devices, and phones and laptops through Intune. Its two RA certificates must stay valid, or every SCEP request fails.'
-        Scope = 'Found from the permissions of the NDES RA templates and the accounts that hold them, then asked GetCACaps and GetCACert anonymously. The admin page is only requested with -IncludeNdesAdminProbe.' }
+        Scope = 'Found from the permissions of the NDES RA templates and the accounts that hold them, then asked GetCACaps and GetCACert anonymously. The admin page is requested only when the run option "Also probe the NDES admin page" is on.' }
     OCSP = @{ Label = 'Online responder (OCSP)'; Glyph = 0xE895; Category = 'OCSP'; NotFound = 'No OCSP URL found'
         About = 'Answers "is this certificate revoked?" for one certificate at a time, so that clients need not download the whole CRL. Clients use it only when the certificate carries its URL.'
         Scope = 'From the OCSP URLs in CA certificates and CA properties, and the standard /ocsp/ path on the Enterprise CA hosts.' }
@@ -509,6 +519,21 @@ $script:MspkiGuiServiceKind = [ordered]@{
         Scope = 'Only this computer is checked. The connector on other servers cannot be seen from here: its state is kept in Intune (Microsoft Graph), which this tool does not use.' }
 }
 
+function Get-MspkiGuiServiceDefaultTag {
+    <#
+    .SYNOPSIS
+    What the PKI services page shows in its details pane before anything is chosen (GUI-1 review R14: a third of a wide screen no longer says
+    "nothing selected"): the first service of a kind that has findings needing attention, else the first service found, else the first
+    finding of the page. '' when the page has neither. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyCollection()][object[]]$Sections = @())
+    $all = @($Sections | Where-Object { $null -ne $_ })
+    foreach ($s in @($all | Where-Object { [int]$_.RiskCount -gt 0 })) { foreach ($i in @($s.Instances)) { if ([string]$i.Tag) { return [string]$i.Tag } } }
+    foreach ($s in $all) { foreach ($i in @($s.Instances)) { if ([string]$i.Tag) { return [string]$i.Tag } } }
+    foreach ($s in $all) { foreach ($f in @($s.Findings)) { if ($null -ne $f -and [string]$f.Id) { return [string]$f.Id } } }
+    return ''
+}
 function Get-MspkiGuiServiceSection {
     <#
     .SYNOPSIS
