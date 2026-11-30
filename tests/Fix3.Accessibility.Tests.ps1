@@ -86,6 +86,21 @@ BeforeAll {
             $r.IssuedRowNames = @($irows | Select-Object -First 5 | ForEach-Object { [string]$_.GetName() })
             $r.IssuedFirstSay = [string]$ui.PkiIssuedGrid.Items[0]['Say']
             $r.IssuedCells = @($irows[0].GetChildren() | ForEach-Object { [string]$_.GetName() })
+            # A3 on screen: the Status cell's mark of a realised row of each kind (the glyph and its tone).
+            $marks = @{}
+            foreach ($it in @($ui.PkiIssuedGrid.Items)) {
+                $k = [string]$it['Shown']; if ($marks.ContainsKey($k)) { continue }
+                $ui.PkiIssuedGrid.ScrollIntoView($it); $ui.PkiIssuedGrid.UpdateLayout()
+                $row = $ui.PkiIssuedGrid.ItemContainerGenerator.ContainerFromItem($it)
+                if ($null -eq $row) { continue }
+                $cell = $ui.PkiIssuedGrid.Columns[$ui.PkiIssuedGrid.Columns.Count - 1].GetCellContent($row)
+                $tbs = New-Object System.Collections.ArrayList; $st = New-Object System.Collections.Stack; $st.Push($cell)
+                while ($st.Count -gt 0) { $e = $st.Pop(); if ($e -is [System.Windows.Controls.TextBlock]) { [void]$tbs.Add($e) }; for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($e); $i++) { $st.Push([System.Windows.Media.VisualTreeHelper]::GetChild($e, $i)) } }
+                $glyph = @($tbs | Where-Object { [string]$_.Name -eq 'IssStatusGlyph' })[0]
+                if ($null -ne $glyph) { $marks[$k] = '{0:X4}/{1}' -f [int][char]([string]$glyph.Text)[0], [string]$glyph.Tag }
+                if ($marks.Count -ge 3) { break }
+            }
+            $r.IssuedMarks = $marks
             # --- B1 (D27): the hierarchy row's sentence carries its status ------------------------------------------------------------
             Invoke-MspkiGuiCommand -Name 'pkihier'; & $settle
             $r.HierSay = @($ui.PkiHierList.ItemsSource | ForEach-Object { [string]$_.Say })
@@ -207,5 +222,14 @@ Describe 'B4 (D16) in the window: the palette' {
         $script:W.PaletteTileTab | Should -Be 'TabPki'
         $script:W.PaletteTileQuick | Should -Be 'q:exp30'
         $script:W.PaletteTileChip | Should -Be 'Expire within 30 days of the run'
+    }
+}
+
+Describe 'A3 (D3) on screen: the Status cell of the issued table' {
+    It 'marks an expired and a revoked certificate with the neutral mark, and only an issued one with the green tick' {
+        $m = $script:W.IssuedMarks
+        $m['Issued'] | Should -Be 'E73E/Good'
+        $m['Expired'] | Should -Be 'E711/Neutral'
+        $m['Revoked'] | Should -Be 'E711/Neutral'
     }
 }
