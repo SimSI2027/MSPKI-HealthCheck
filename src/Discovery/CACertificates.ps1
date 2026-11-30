@@ -91,6 +91,7 @@ function Merge-MspkiCACertificate {
         $info = Get-MspkiCertificateInfo -Certificate $e.Certificate -Now $Now
         $lifecycle = 'Unknown'; $lifecycleBasis = ''; $lifecycleConfidence = 'Unknown'
         $role = 'Unknown'; $roleBasis = ''
+        $leftover = $false
         $p = $null
         if ($e.CAName -and $CAProperties.ContainsKey($e.CAName)) { $p = $CAProperties[$e.CAName] }
         if ($e.CAName -and $caByName.ContainsKey($e.CAName)) {
@@ -104,7 +105,12 @@ function Merge-MspkiCACertificate {
                     $lifecycleConfidence = 'Confirmed'
                 }
                 else {
-                    $lifecycleBasis = 'Published in AD but not among the CA''s own signing certificates (may belong to an earlier installation with the same name).'
+                    # FIX-1 item 2.6 (PD-10): the CA was read and its own list does not hold this certificate. That is the strongest
+                    # evidence there is that it is not a certificate this CA signs with: a leftover of an earlier installation of a CA
+                    # with the same name. It is stated as that (Historical, confirmed by the CA's list), never as "Unknown": reading
+                    # more must not make the description vaguer than the inference made without the CA.
+                    $lifecycle = 'Historical'; $lifecycleConfidence = 'Confirmed'; $leftover = $true
+                    $lifecycleBasis = ('not among the CA''s own signing certificates (the CA was read and lists {0}): a leftover of an earlier installation of a CA with the same name, not a generation of this CA' -f $p.SigningCertCount)
                 }
             }
             else {
@@ -132,6 +138,7 @@ function Merge-MspkiCACertificate {
             Lifecycle           = $lifecycle
             LifecycleBasis      = $lifecycleBasis
             LifecycleConfidence = $lifecycleConfidence
+            Leftover            = $leftover   # published in AD under the CA's name, but the CA (read in this run) does not list it
             Generation          = $(if ($e.ComCAVersion) { $e.ComCAVersion } else { $info.CAVersion })
             ComIndex            = $e.ComIndex
             ComState            = $e.ComState
@@ -229,7 +236,11 @@ function New-MspkiEnterpriseCAFinding {
     if ($null -ne $Context) {
         $scope = Get-MspkiHostScope -HostName $CA.DnsHostName -LocalDomains @($Context.ForestDomains) -TrustedDomains @($Context.TrustedDomains)
     }
-    $mine = @($Certificates | Where-Object { $_.CAName -eq $CA.Name })
+    $all = @($Certificates | Where-Object { $_.CAName -eq $CA.Name })
+    # FIX-1 item 2.6 (PD-10): a certificate that AD holds under this CA's name but that the CA itself does not list is not one of the
+    # CA's certificates; it is counted and named apart.
+    $left = @($all | Where-Object { $null -ne $_.PSObject.Properties['Leftover'] -and $_.Leftover })
+    $mine = @($all | Where-Object { -not ($null -ne $_.PSObject.Properties['Leftover'] -and $_.Leftover) })
     $current = @($mine | Where-Object { $_.Lifecycle -eq 'Current' })
     $sources = @('AD:EnrollmentServices')
     if ($null -ne $Properties) {
@@ -253,12 +264,16 @@ function New-MspkiEnterpriseCAFinding {
         ('CA certificates found: {0} ({1} current)' -f $mine.Count, $current.Count)
     )
     foreach ($c in $current) { $ev += ('Current certificate: {0} valid until {1}' -f $c.Thumbprint, $c.Info.NotAfter) }
+    if ($left.Count -gt 0) {
+        $ev += ('Published in AD under this CA''s name but not among the CA''s own signing certificates: {0} ({1}). A leftover of an earlier installation; see the NTAuth and AD container findings.' -f $left.Count, (@($left | ForEach-Object { $_.Thumbprint }) -join ', '))
+    }
     foreach ($s in $CA.EnrollmentServers) {
         $ev += ('CES (msPKI-Enrollment-Servers): {0} auth {1} priority {2} renewal-only {3}' -f $s.Url, $s.AuthName, $s.Priority, $s.RenewalOnly)
     }
     foreach ($e in $CA.CertificateErrors) { $ev += ('Unreadable cACertificate value: {0}' -f $e) }
     $ev += ('Scope: {0}' -f $scope)
-    $msg = 'Enterprise CA {0} on {1}: {2}, {3} template(s), {4} CA certificate(s).' -f $CA.Name, $CA.DnsHostName, $role, @($CA.Templates).Count, $mine.Count
+    $msg = 'Enterprise CA {0} on {1}: {2}, {3} template(s), {4} CA certificate(s){5}.' -f $CA.Name, $CA.DnsHostName, $role, @($CA.Templates).Count, $mine.Count,
+        $(if ($left.Count -gt 0) { '; {0} more in AD under its name that the CA itself does not list (leftover of an earlier installation)' -f $left.Count } else { '' })
     return (New-MspkiFinding -Category 'CA' -Role $role -Target $CA.Name -Endpoint $CA.Config -RelatedCA $CA.Name `
         -Status 'Information' -StatusCode 'OK' -Confidence $confidence -Sources $sources -Scope $scope `
         -Message $msg -Evidence $ev -Layers @{ DiscoveryStatus = 'Pass' })

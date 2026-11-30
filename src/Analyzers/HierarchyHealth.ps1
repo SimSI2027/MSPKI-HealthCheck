@@ -248,6 +248,7 @@ function Test-MspkiNtAuthAiaMatch {
         $prop = { param($o, $n) if ($null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
         $conf = [string](& $prop $c 'LifecycleConfidence'); $basis = [string](& $prop $c 'LifecycleBasis')
         $life = $(if ($conf -eq 'Confirmed') { '{0} (confirmed by the CA: {1})' -f $c.Lifecycle, $basis } elseif ($conf -and $conf -ne 'Unknown') { '{0} ({1}: {2})' -f $c.Lifecycle, $conf, ($basis -replace '^Inferred:\s*', '') } elseif ($basis) { '{0} ({1})' -f $c.Lifecycle, $basis } else { [string]$c.Lifecycle })
+        $leftover = [bool](& $prop $c 'Leftover')
         $ev = @(('In NTAuth: yes; in AIA: no; lifecycle: {0}' -f $life), ('Valid {0:yyyy-MM-dd} to {1:yyyy-MM-dd}' -f $c.NotBefore, $c.NotAfter))
         $mine = [string](& $prop $c 'CAVersion')
         $cur = @($CACertificates | Where-Object { $_ -ne $c -and [string]$_.Lifecycle -eq 'Current' -and (([string]$_.CAName -and [string]$_.CAName -eq [string]$c.CAName) -or [string]$_.Subject -eq [string]$c.Subject) })[0]
@@ -262,10 +263,14 @@ function Test-MspkiNtAuthAiaMatch {
         [void]$out.Add((New-MspkiHierarchyFinding -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $c.Thumbprint)) -P @{
             Category = 'Hierarchy'; Role = 'IssuingCA'; Target = ('{0} ({1})' -f $c.Subject, $c.Thumbprint); RelatedCA = $name
             Status = 'Warning'; StatusCode = 'CONFIG_MISMATCH'; Severity = 'Medium'; Confidence = 'Confirmed'; Sources = @('AD:NTAuthCertificates', 'AD:AIA')
-            Message = ('A generation of {0} (valid to {1:yyyy-MM-dd}) is in NTAuth but not in the AIA container.' -f $name, $c.NotAfter)
+            # FIX-1 item 2.6 (PD-10): when the CA was read and does not list the certificate, the finding says so: more evidence makes
+            # the statement sharper, not vaguer. Without the CA read it claims nothing about the CA's own list (A5-09).
+            Message = $(if ($leftover) { 'A certificate with the name of {0} (valid to {1:yyyy-MM-dd}) that the CA itself does not list is in NTAuth but not in the AIA container: a leftover of an earlier installation that is still trusted for logon.' -f $name, $c.NotAfter }
+                else { 'A generation of {0} (valid to {1:yyyy-MM-dd}) is in NTAuth but not in the AIA container.' -f $name, $c.NotAfter })
             Evidence = $ev
-            Notes = 'NTAuth decides which CAs may issue logon certificates (smart card, Windows Hello, NDES/Intune device logon); AIA is where domain clients find a CA certificate to build a chain. A generation in NTAuth only is usually an older CA certificate that was renewed: certificates still issued under it may fail to chain on clients that do not have it cached, or it is a leftover that is still trusted for logon.'
-            Remediation = ('If certificates issued under this generation are still in use, publish it to the AIA container (owner, with the CA command-line tool: dspublish of the .cer file as type SubCA). If the generation is retired and nothing uses it, remove it from NTAuth (owner: the Enterprise PKI console, Manage AD Containers > NTAuthCertificates).') }))
+            Notes = 'NTAuth decides which CAs may issue logon certificates (smart card, Windows Hello, NDES/Intune device logon); AIA is where domain clients find a CA certificate to build a chain. A certificate in NTAuth only is either an older CA certificate that was renewed (certificates still issued under it may fail to chain on clients that do not have it cached) or the certificate of an earlier installation of a CA with the same name, which is still trusted for logon. The evidence lines say which of the two this run can support.'
+            Remediation = $(if ($leftover) { 'The CA does not sign with this certificate. If nothing issued under the earlier installation is still in use (the PKI owner decides; the tool cannot know), keep a copy of the certificate and remove it from NTAuth (owner, Enterprise Admins: the Enterprise PKI console, Manage AD Containers > NTAuthCertificates). If something still depends on it, publish it to AIA and record why.' }
+                else { 'If certificates issued under this generation are still in use, publish it to the AIA container (owner, with the CA command-line tool: dspublish of the .cer file as type SubCA). If the generation is retired and nothing uses it, remove it from NTAuth (owner: the Enterprise PKI console, Manage AD Containers > NTAuthCertificates).' }) }))
     }
     if ($gap.Count -eq 0) {
         [void]$out.Add((New-MspkiHierarchyFinding -EntityIds @($nt | ForEach-Object { Get-MspkiEntityId -Type 'CACertificate' -Key $_.Thumbprint }) -P @{
@@ -471,7 +476,8 @@ function Invoke-MspkiHierarchyAnalysis {
             KeyAlgorithm = $e.Info.KeyAlgorithm; KeySize = $e.Info.KeySize; SignatureAlgorithm = $c.SignatureAlgorithm.FriendlyName; SignatureOid = $c.SignatureAlgorithm.Value
             SelfIssued = [bool]$e.Info.SelfIssued; Lifecycle = $e.Lifecycle; LifecycleConfidence = $e.LifecycleConfidence; LifecycleBasis = $e.LifecycleBasis
             CAVersion = [string]$e.Info.CAVersion; CertIndex = $e.Info.CertIndex; CAName = $e.CAName; Ski = $ski; Aki = $aki; Certificate = $c
-            InAIA = [bool]$e.InAIA; InNTAuth = [bool]$e.InNTAuth; Parents = @() }
+            InAIA = [bool]$e.InAIA; InNTAuth = [bool]$e.InNTAuth; Parents = @()
+            Leftover = ($null -ne $e.PSObject.Properties['Leftover'] -and [bool]$e.Leftover) }
     }
     $gens = @($gens)
     foreach ($g in $gens) {
