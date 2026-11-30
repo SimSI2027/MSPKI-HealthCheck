@@ -110,14 +110,37 @@
                    Fix = @('Recreate the templates (copies of the two built-ins) and publish them.') }
             ) }
 
+        'NDES_UNREACHABLE' = @{
+            Title = 'A known NDES server does not answer: SCEP enrollment through it is down'
+            What = 'The host is named as an NDES server by evidence in AD (the accounts allowed to enroll for the NDES RA certificates, or certificates the CA issued to it) and resolves in DNS, but neither HTTP nor HTTPS answered. Devices and Intune that enroll through this server get no certificates until it answers again. The tool sent no SCEP request.'
+            Sources = @('S04', 'S06')
+            Causes = @(
+                @{ Id = 'site-or-iis-stopped'; Cause = 'The web site, IIS (World Wide Web Publishing Service) or the SCEP application pool on the NDES host is stopped, for example after maintenance, a failed update or a manual stop.'
+                   Confirm = @('On the NDES host (owner): Get-Website and Get-WebAppPoolState SCEP (view only), or IIS Manager; Get-Service W3SVC, WAS (view only).', 'From this computer: Test-NetConnection <NDES host> -Port 443 and -Port 80 (read only).')
+                   Fix = @('Start the web site and the SCEP application pool (and W3SVC/WAS if stopped); then check GetCACaps answers HTTP 200.') }
+                @{ Id = 'host-down'; Cause = 'The NDES server itself is shut down or not reachable on the network.'
+                   Confirm = @('Ask the owner whether the server is running (Hyper-V or the console); Test-NetConnection <NDES host> (read only).')
+                   Fix = @('Start the server; if it was retired on purpose, remove its accounts and SPNs and its RA template permissions so it is not found as an NDES server.') }
+                @{ Id = 'firewall'; Cause = 'A firewall between this computer and the NDES host (or the host''s own firewall) blocks TCP 80 and 443.'
+                   Confirm = @('Compare with a test from a device network that uses SCEP; the host''s inbound rules for World Wide Web Services (view only).')
+                   Fix = @('Allow HTTPS (and HTTP if the design uses it) from the device networks and from this computer.') }
+                @{ Id = 'retired'; Cause = 'NDES was moved or retired, but its account and SPN still name this host.'
+                   Confirm = @('Ask the PKI owner; the RA certificates and the NDES service account''s last logon (view only).')
+                   Fix = @('Clean up the leftover account, SPN and RA template permissions.') }
+            ) }
+
         'NDES_RA_TEMPLATE_UNPUBLISHED' = @{
             Title = 'NDES registration authority templates exist but no CA publishes them'
             What = 'The templates for the NDES RA certificates are in AD, but no Enterprise CA issues them. An NDES server can then not enroll for or renew its RA certificates, so it will stop when the current ones expire.'
             Sources = @('S04', 'S05')
             Causes = @(
-                @{ Id = 'unpublished-after-setup'; Cause = 'The templates were unpublished after the NDES server got its certificates.'
-                   Confirm = @('CA console > Certificate Templates: are the NDES RA templates in the list?')
-                   Fix = @('Publish them again on the CA that issues the NDES RA certificates before the certificates expire.') }
+                @{ Id = 'unpublished-after-setup'; Cause = 'The templates were unpublished after the NDES server got its certificates (often in a template clean-up that did not know NDES renews from them).'
+                   Confirm = @('CA console > Certificate Templates: are the NDES RA templates in the list?', 'The NDES finding of the named server: the RA certificates it returns and when they expire.')
+                   Fix = @('Publish them again on the CA that issues the NDES RA certificates before the certificates expire.')
+                   Signals = @(@{ When = 'still name the NDES server'; Weight = 20; Because = 'the template permissions still name an NDES server (read from AD)' }) }
+                @{ Id = 'ndes-retired'; Cause = 'NDES is no longer used, and the templates were unpublished on purpose; the permissions and accounts are leftovers.'
+                   Confirm = @('Ask the PKI owner; whether the named server still answers SCEP requests (see its NDES finding).')
+                   Fix = @('If NDES is retired: remove its service account, SPN and the RA template permissions so it is not found again.') }
             ) }
 
         'NDES_CANDIDATE_UNCONFIRMED' = @{

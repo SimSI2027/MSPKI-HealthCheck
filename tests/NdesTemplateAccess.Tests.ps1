@@ -25,7 +25,7 @@ Describe 'NDES RA templates' {
         }
     }
 
-    It 'lists who may enroll: default admins and broad groups set apart, deny ACEs and unpublished templates ignored' {
+    It 'lists who may enroll: default admins and broad groups set apart, deny ACEs ignored, unpublished templates kept (FIX-2 N1-17)' {
         $acl = @((& $script:ace "$($script:dom)-512"), (& $script:ace 'S-1-5-32-544'), (& $script:ace "$($script:dom)-513"), (& $script:ace "$($script:dom)-1119"), (& $script:ace "$($script:dom)-1200" 'Deny'))
         $t1 = & $script:tpl 'ExampleNdesSigning' -Acl $acl
         $t2 = & $script:tpl 'ExampleNdesUnpublished' -Acl @((& $script:ace "$($script:dom)-1300"))
@@ -38,7 +38,7 @@ Describe 'NDES RA templates' {
         $by["$($script:dom)-513"].Class | Should -Be 'Broad'
         $by["$($script:dom)-1119"].Class | Should -Be 'Candidate'
         $by.ContainsKey("$($script:dom)-1200") | Should -BeFalse
-        $by.ContainsKey("$($script:dom)-1300") | Should -BeFalse
+        $by.ContainsKey("$($script:dom)-1300") | Should -BeTrue   # FIX-2 B4 (N1-17): an unpublished RA template still names the NDES account
     }
 }
 

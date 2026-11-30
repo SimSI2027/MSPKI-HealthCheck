@@ -149,7 +149,12 @@ function Test-MspkiNdesHost {
         $what = 'did not answer'
         if ($tr.FailLayer -eq 'Tls') { $st = 'Warning'; $what = 'accepts connections but the TLS handshake failed, so no request was sent' }
         # NIGHT-1 N1-16: a host that the NDES certificates and accounts name, and that resolves, is a known NDES server: silence is an outage.
-        elseif ($Info.Origin -eq 'Probable' -and $tr.Dns.Status -eq 'Pass') { $st = 'Warning'; $what = 'resolves in DNS but did not answer on HTTP or HTTPS; if NDES still runs there, SCEP enrollment is down (check the web site and the SCEP application pool on that host)' }
+        # FIX-2 B4: said plainly in the first words, with what was tried, so the outage is not read as a discovery note.
+        elseif ($Info.Origin -eq 'Probable' -and $tr.Dns.Status -eq 'Pass') {
+            $st = 'Warning'
+            $tried = (@($tr.Attempts | Where-Object { $_ -match '^(TCP|TLS|HTTP)' }) -join '; ')
+            $what = 'SCEP is not reachable on this NDES server: it resolves in DNS, but neither HTTP nor HTTPS answered ({0}). If NDES still runs there, SCEP enrollment is down on it: the web site or IIS on that host may be stopped, the host may be down, or a firewall blocks it' -f $(if ($tried) { $tried } else { 'no answer' })
+        }
         $code = $tr.FailCode; if (-not $code) { $code = 'RETRIEVAL_FAIL' }
         [void]$findings.Add((& $mk $st $code ('NDES host {0} ({1}): {2}. No SCEP request was sent.' -f $hostName, $why0, $what) $conf @() `
             'A TLS trust problem seen from this computer is not the same as the service being down.'))
@@ -355,12 +360,6 @@ function Get-MspkiNdesTemplateAccessFinding {
     $pub = @($tpl | Where-Object { $_.Published })
     $ev = New-Object System.Collections.ArrayList
     foreach ($t in $tpl) { [void]$ev.Add(('Template {0}: {1}; {2}' -f $t.Name, $t.Why, $(if ($t.Published) { 'published on a CA' } else { 'published on no CA' }))) }
-    if ($pub.Count -eq 0) {
-        [void]$out.Add((New-MspkiFinding -Stage 'Discovery' -Category 'NDES' -Role 'NDESEndpoint' -Target 'NDES RA templates' -Status 'Information' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' `
-            -Sources $src -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass' } -Message ('Templates with the NDES RA purpose exist ({0}), but no Enterprise CA publishes them: no NDES server can enroll or renew its RA certificates from this forest.' -f (@($tpl | ForEach-Object { $_.Name }) -join ', ')) `
-            -Evidence @($ev)))
-        return $out.ToArray()
-    }
     $hostsFound = 0
     foreach ($p in @($Result.Principals)) {
         $tl = (@($p.Templates) -join ', ')
@@ -382,8 +381,20 @@ function Get-MspkiNdesTemplateAccessFinding {
         }
     }
     $cand = @($Result.Principals | Where-Object { $_.Class -eq 'Candidate' })
-    $msg = 'Enroll on the NDES RA template(s) {0}: {1} account(s) besides the default admin groups; {2} host name(s) found from them.' -f (@($pub | ForEach-Object { $_.Name }) -join ', '), $cand.Count, @($Result.Hosts).Count
     [void]$ev.Add(('Targeted AD reads (by SID or DN, base scope, on {0}): {1}' -f $(if ($Result.Server) { $Result.Server } else { 'the default domain controller' }), $Result.Lookups))
+    if ($pub.Count -eq 0) {
+        # FIX-2 B4 (N1-17): with an NDES host named by the permissions this is a Warning: that server keeps working only until its RA
+        # certificates expire, because it cannot renew them. Without a named host it stays Information (no NDES server may exist).
+        $hn = @($Result.Hosts | ForEach-Object { [string]$_.Host })
+        $st = $(if ($hn.Count -gt 0) { 'Warning' } else { 'Information' })
+        $msg = 'Templates with the NDES RA purpose exist ({0}), but no Enterprise CA publishes them: no NDES server can enroll or renew its RA certificates from this forest.' -f (@($tpl | ForEach-Object { $_.Name }) -join ', ')
+        if ($hn.Count -gt 0) { $msg += (' Their permissions still name the NDES server(s) {0}: SCEP there keeps working only until its RA certificates expire.' -f ($hn -join ', ')) }
+        [void]$out.Add((New-MspkiFinding -Stage 'Discovery' -Category 'NDES' -Role 'NDESEndpoint' -Target 'NDES RA templates' -Status $st -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' `
+            -Severity $(if ($hn.Count -gt 0) { 'Medium' } else { 'None' }) -Sources @($src + 'AD:EnrollmentServices:certificateTemplates') -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass' } -Message $msg -Evidence @($ev) `
+            -Notes 'The RA certificates that the NDES server returns to a GetCACert request (see the NDES finding of that host) show when it stops working.'))
+        return $out.ToArray()
+    }
+    $msg = 'Enroll on the NDES RA template(s) {0}: {1} account(s) besides the default admin groups; {2} host name(s) found from them.' -f (@($pub | ForEach-Object { $_.Name }) -join ', '), $cand.Count, @($Result.Hosts).Count
     [void]$out.Add((New-MspkiFinding -Stage 'Discovery' -Category 'NDES' -Role 'NDESEndpoint' -Target 'NDES RA templates' -Status 'Information' -StatusCode 'OK' -Confidence 'Confirmed' `
         -Sources @($src + 'AD:Account:servicePrincipalName/dNSHostName') -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass' } -Message $msg -Evidence @($ev) `
         -Notes 'NDES enrolls for its own RA certificates from these templates, so the accounts that may enroll from them are the NDES service account or computer. The permissions are confirmed (read from AD); that a named host runs NDES is only a candidate until it answers SCEP requests.'))
@@ -503,6 +514,9 @@ function Invoke-MspkiNdesAnalysis {
         foreach ($h in @($ta.Hosts)) {
             $tLines = @(('Enroll on the NDES RA template(s) {0} is held by {1}' -f (@($h.Templates) -join ', '), (@($h.Principals) -join ', ')))
             $tLines += @($h.How | ForEach-Object { 'Host found from: {0}' -f $_ })
+            # FIX-2 B4 (N1-17): say when the RA template that names this host is no longer published (expected, but missing).
+            $unpubT = @(@($ta.Templates | Where-Object { -not $_.Published } | ForEach-Object { [string]$_.Name }) | Where-Object { @($h.Templates) -contains $_ })
+            if ($unpubT.Count -gt 0) { $tLines += ('Expected but missing: the RA template(s) {0} that name this host are published on no CA now, so this NDES server cannot renew its RA certificates.' -f ($unpubT -join ', ')) }
             $src = @('AD:CertificateTemplates:nTSecurityDescriptor', 'AD:Account:servicePrincipalName/dNSHostName')
             $dns = $null
             if (-not $SkipNetwork) { $dns = Resolve-MspkiDnsName -HostName $h.Host -TimeoutMs ($TimeoutSeconds * 1000) }

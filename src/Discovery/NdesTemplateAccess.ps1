@@ -56,7 +56,8 @@ function Get-MspkiNdesTemplatePrincipal {
         if ($null -eq $ra) { continue }
         $pub = @($PublishedNames | Where-Object { $_ -ieq $t.Name }).Count -gt 0
         [void]$tpl.Add([pscustomobject][ordered]@{ Name = $t.Name; DisplayName = $t.DisplayName; Kind = $ra.Kind; Why = $ra.Why; Published = $pub; AclRead = (-not $t.AclError) })
-        if (-not $pub) { continue }
+        # FIX-2 B4 (N1-17): an RA template that no CA publishes any more still names, by its Enroll permission, the account of the NDES
+        # server that got its RA certificates from it, so its principals are kept; the template carries Published = $false.
         foreach ($ace in @($t.Acl | Where-Object { $null -ne $_ })) {
             if (-not (Test-MspkiAceGrant -Ace $ace -Right 'Enroll')) { continue }
             $sid = [string]$ace.Sid
