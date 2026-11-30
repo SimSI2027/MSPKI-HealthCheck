@@ -112,6 +112,102 @@ function Resolve-MspkiDnsIdentity {
     return @($names | ForEach-Object { $out[$_] })
 }
 
+function Get-MspkiReverseZoneName {
+    <#
+    .SYNOPSIS
+    The reverse lookup zone names that can hold the PTR record of an IPv4 address, narrowest first: /24, /16 and /8
+    (192.0.2.10 -> 2.0.192.in-addr.arpa, 0.192.in-addr.arpa, 192.in-addr.arpa). Nothing for another kind of address.
+    #>
+    [CmdletBinding()]
+    param([string]$Address)
+    $ip = $null
+    if (-not [System.Net.IPAddress]::TryParse([string]$Address, [ref]$ip) -or $ip.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) { return @() }
+    $b = $ip.GetAddressBytes()
+    return @(('{0}.{1}.{2}.in-addr.arpa' -f $b[2], $b[1], $b[0]), ('{0}.{1}.in-addr.arpa' -f $b[1], $b[0]), ('{0}.in-addr.arpa' -f $b[0]))
+}
+
+function Get-MspkiReverseZoneScript {
+    # Self-contained script for the time-limited runspace: one DNS-only SOA query per zone name. Data in, data out; nothing is written.
+    # State: Exists (an SOA record of that zone, or of a zone above it that covers the name, came back), NameError (the DNS server says
+    # the name does not exist), Error (anything else: no answer, server failure).
+    return {
+        param([string[]]$Zones)
+        $res = New-Object System.Collections.ArrayList
+        foreach ($z in $Zones) {
+            $o = @{ Zone = $z; State = 'Error'; SoaName = ''; ErrorCode = 0; Error = '' }
+            try {
+                $recs = @(Resolve-DnsName -Name $z -Type SOA -DnsOnly -QuickTimeout -ErrorAction Stop)
+                $soa = @($recs | Where-Object { [string]$_.Type -eq 'SOA' -and [string]$_.Name -like '*in-addr.arpa' -and ($z -eq [string]$_.Name -or $z.EndsWith('.' + [string]$_.Name)) -and ([string]$_.Name).Split('.').Count -ge 3 })
+                if ($soa.Count -gt 0) { $o.State = 'Exists'; $o.SoaName = ([string]$soa[0].Name).ToLowerInvariant() }
+                else { $o.State = 'Error'; $o.Error = 'the answer holds no SOA record of a reverse zone' }
+            }
+            catch {
+                $ex = $_.Exception
+                while ($null -ne $ex.InnerException -and -not ($ex -is [System.ComponentModel.Win32Exception])) { $ex = $ex.InnerException }
+                if ($ex -is [System.ComponentModel.Win32Exception]) { $o.ErrorCode = [int]$ex.NativeErrorCode }
+                $o.Error = ([string]$_.Exception.Message).Trim()
+                if ($o.ErrorCode -eq 9003) { $o.State = 'NameError' }
+            }
+            [void]$res.Add($o)
+        }
+        return $res.ToArray()
+    }
+}
+
+function Resolve-MspkiReverseZone {
+    <#
+    .SYNOPSIS
+    Whether the DNS servers this computer uses hold a reverse lookup zone for the subnet of each IPv4 address (FIX-1 item 2.4, PD-7).
+
+    .DESCRIPTION
+    Asked only for addresses of hosts already in the graph that have no PTR record. Per address: an SOA query (DNS only, in-box
+    Resolve-DnsName) for the /24, /16 and /8 reverse zone names. State per address:
+    - ZoneExists: one of them answered with the SOA record of a reverse zone that covers the address (only the record is missing).
+    - NoZone: the DNS server answered "name does not exist" for all three: there is no reverse zone for this address.
+    - Unknown: anything else (no answer in time, a server failure, no DnsClient module): nothing is claimed.
+    Cached per zone name for the run. Returns a hashtable address -> { Address; Subnet; State; ZoneName; Zones; Detail }.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][string[]]$Address = @(), [ValidateRange(100, 600000)][int]$TimeoutMs = 5000)
+    $out = @{}
+    $perAddr = [ordered]@{}
+    foreach ($a in @($Address | Where-Object { $_ } | Select-Object -Unique)) { $z = @(Get-MspkiReverseZoneName -Address $a); if ($z.Count -eq 3) { $perAddr[$a] = $z } }
+    if ($perAddr.Count -eq 0) { return $out }
+    $states = @{}
+    $todo = New-Object System.Collections.ArrayList
+    foreach ($z in @($perAddr.Values | ForEach-Object { $_ } | Select-Object -Unique)) {
+        $c = Get-MspkiProbeCacheEntry -Key ('rzone|' + $z)
+        if ($null -ne $c) { $states[$z] = $c } else { [void]$todo.Add($z) }
+    }
+    if ($todo.Count -gt 0) {
+        $why = ''
+        if ($null -eq (Get-Command -Name 'Resolve-DnsName' -ErrorAction SilentlyContinue)) { $why = 'the DnsClient module (Resolve-DnsName) is not on this computer' }
+        else {
+            $limit = [int][Math]::Min(120, [Math]::Max(10, [Math]::Ceiling(($TimeoutMs / 1000.0) * (1 + $todo.Count))))
+            $call = Invoke-MspkiTimeLimitedScript -ScriptBlock (Get-MspkiReverseZoneScript) -ArgumentList @(, [string[]]$todo.ToArray()) -TimeoutSeconds $limit -ProgressText ('Reverse lookup zones ({0} name(s))' -f $todo.Count)
+            foreach ($o in @($call.Output | ForEach-Object { $_ })) { if ($o -is [hashtable] -and $o.Zone) { $states[[string]$o.Zone] = [pscustomobject]@{ Zone = [string]$o.Zone; State = [string]$o.State; SoaName = [string]$o.SoaName; Error = [string]$o.Error } } }
+            if ($call.TimedOut) { $why = ('no DNS answer within {0} s' -f $limit) } elseif (@($call.Errors).Count -gt 0) { $why = (@($call.Errors) -join '; ') }
+        }
+        foreach ($z in $todo) {
+            if (-not $states.ContainsKey($z)) { $states[$z] = [pscustomobject]@{ Zone = $z; State = 'Error'; SoaName = ''; Error = $(if ($why) { $why } else { 'no answer' }) } }
+            Set-MspkiProbeCacheEntry -Key ('rzone|' + $z) -Value $states[$z]
+            Write-MspkiLog -Message ('Reverse zone {0}: {1} {2} {3}' -f $z, $states[$z].State, $states[$z].SoaName, $states[$z].Error).Trim()
+        }
+    }
+    foreach ($a in $perAddr.Keys) {
+        $zs = @($perAddr[$a])
+        $st = @($zs | ForEach-Object { $states[$_] })
+        $exists = @($st | Where-Object { $_.State -eq 'Exists' })[0]
+        $b = ([string]$a).Split('.')
+        $r = [ordered]@{ Address = $a; Subnet = ('{0}.{1}.{2}' -f $b[0], $b[1], $b[2]); State = 'Unknown'; ZoneName = ''; Zones = $zs; Detail = '' }
+        if ($null -ne $exists) { $r.State = 'ZoneExists'; $r.ZoneName = $(if ($exists.SoaName) { $exists.SoaName } else { $exists.Zone }) }
+        elseif (@($st | Where-Object { $_.State -eq 'NameError' }).Count -eq 3) { $r.State = 'NoZone' }
+        else { $r.Detail = (@($st | Where-Object { $_.State -eq 'Error' } | ForEach-Object { '{0}: {1}' -f $_.Zone, $_.Error }) -join '; ') }
+        $out[$a] = [pscustomobject]$r
+    }
+    return $out
+}
+
 function Get-MspkiDnsIdentityScript {
     # The self-contained lookup script for the time-limited runspace. Data in, data out (hashtables of strings); nothing is written.
     return {

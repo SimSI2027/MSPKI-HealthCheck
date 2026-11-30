@@ -151,7 +151,10 @@ function Test-MspkiHostIdentity {
         [AllowEmptyCollection()][object[]]$Tls = @(),
         [AllowEmptyCollection()][string[]]$HttpServers = @(),
         [AllowEmptyCollection()][string[]]$HttpsNames = @(),
-        [string[]]$EntityIds = @()
+        [string[]]$EntityIds = @(),
+        # FIX-1 item 2.4: address -> reverse-zone result (Resolve-MspkiReverseZone). An address whose subnet has no reverse zone at all
+        # is reported once per subnet by the caller, not here; for a zone that exists the evidence says so.
+        [hashtable]$ReverseZone = @{}
     )
     $out = New-Object System.Collections.ArrayList
     $h = ConvertTo-MspkiHostName $HostName
@@ -196,11 +199,17 @@ function Test-MspkiHostIdentity {
             if (@($names | Where-Object { $accept -contains $_ }).Count -gt 0) { continue }
             if (@($names | Where-Object { $_ -notlike '*.*' -and $first -contains $_ }).Count -gt 0) { [void]$short.Add($pr) } else { [void]$other.Add($pr) }
         }
+        $zoneEv = @()
+        foreach ($m in $missing) {
+            $rz = $ReverseZone[[string]$m.Address]
+            if ($null -ne $rz -and $rz.State -eq 'ZoneExists') { $zoneEv += ('The reverse lookup zone {0} exists on the DNS server (its SOA record answered): only the PTR record of {1} is missing.' -f $rz.ZoneName, $m.Address) }
+        }
+        $missing = @($missing | Where-Object { $rz = $ReverseZone[[string]$_.Address]; -not ($null -ne $rz -and $rz.State -eq 'NoZone') })
         if ($missing.Count -gt 0) {
             $p = $base.Clone()
             $p += @{ Status = 'Information'; StatusCode = 'NOT_CONFIGURED'; Severity = 'Low'
                 Message = ('No reverse DNS (PTR) record for {0} ({1}).' -f $h, ((@($missing) | ForEach-Object { $_.Address }) -join ', '))
-                Evidence = [string[]]$ev
+                Evidence = [string[]](@($ev) + @($zoneEv))
                 Notes = 'Windows PKI does not need reverse DNS, so this is not a fault. It is flagged because tools and people that look an address up (logs, firewalls, some Kerberos clients, audits) will not get this host''s name back. If a name does come back on this computer, it came from NetBIOS or LLMNR, not DNS.'
                 Remediation = 'Optional: create a PTR record for each address in the reverse lookup zone (or let the host register it, "Register this connection''s addresses in DNS" with PTR registration).' }
             [void]$out.Add((New-MspkiFinding @p -EntityIds $EntityIds))
@@ -381,6 +390,19 @@ function Invoke-MspkiEndpointIdentityAnalysis {
     if (-not $SkipNetwork -and $hosts.Count -gt 0) {
         foreach ($r in (Resolve-MspkiDnsIdentity -HostName @($hosts | ForEach-Object { $_.Name }) -TimeoutMs $ms -DnsSuffix $suffixes)) { if ($null -ne $r) { $ids[$r.Target] = $r } }
     }
+    # FIX-1 item 2.4 (PD-7): for hosts without a PTR record, ask the DNS server whether a reverse lookup zone for their subnet exists
+    # at all (DNS only, SOA queries; nothing else is contacted). "No reverse zone" is said only when the server answered "name does not
+    # exist" for the /24, /16 and /8 zone names; otherwise the missing records are reported per host as before.
+    $rzone = @{}
+    if (-not $SkipNetwork -and $ids.Count -gt 0) {
+        $noPtr = @($ids.Values | Where-Object { $null -ne $_ -and $_.Method -eq 'DnsClient' } | ForEach-Object { @($_.Ptr) } | Where-Object { $null -ne $_ -and $_.Lookup -eq 'NoRecord' } | ForEach-Object { [string]$_.Address } | Select-Object -Unique)
+        if ($noPtr.Count -gt 0) {
+            try { $rzone = Resolve-MspkiReverseZone -Address $noPtr -TimeoutMs $ms }
+            catch [System.OperationCanceledException] { throw }
+            catch { Write-MspkiLog -Level Warning -Message ('Reverse lookup zones not asked: {0}' -f $_.Exception.Message); $rzone = @{} }
+        }
+    }
+    $noZone = [ordered]@{}   # subnet -> { Zones; Hosts (name -> addresses); Ids }
     $tlsAll = @(Get-MspkiProbeCacheEntryList -Prefix 'tls|')
     $httpAll = New-Object System.Collections.ArrayList
     foreach ($x in @(Get-MspkiProbeCacheEntryList -Prefix 'http|')) {
@@ -408,8 +430,27 @@ function Invoke-MspkiEndpointIdentityAnalysis {
         }
         if ($null -ne $id) {
             $servers = @($http | Where-Object { $_.Server } | ForEach-Object { $_.Server } | Select-Object -Unique)
-            foreach ($f in (Test-MspkiHostIdentity -HostName $h -Identity $id -Tls $tls -HttpServers $servers -HttpsNames $httpsNames -EntityIds @($e.Id))) { [void]$out.Add($f) }
+            foreach ($f in (Test-MspkiHostIdentity -HostName $h -Identity $id -Tls $tls -HttpServers $servers -HttpsNames $httpsNames -EntityIds @($e.Id) -ReverseZone $rzone)) { [void]$out.Add($f) }
+            foreach ($pr in @($id.Ptr | Where-Object { $null -ne $_ -and $_.Lookup -eq 'NoRecord' })) {
+                $rz = $rzone[[string]$pr.Address]
+                if ($null -eq $rz -or $rz.State -ne 'NoZone') { continue }
+                if (-not $noZone.Contains($rz.Subnet)) { $noZone[$rz.Subnet] = @{ Zones = @($rz.Zones); Hosts = [ordered]@{}; Ids = (New-Object System.Collections.ArrayList) } }
+                $nz = $noZone[$rz.Subnet]
+                if (-not $nz.Hosts.Contains($h)) { $nz.Hosts[$h] = (New-Object System.Collections.ArrayList); [void]$nz.Ids.Add([string]$e.Id) }
+                [void]$nz.Hosts[$h].Add([string]$pr.Address)
+            }
         }
+    }
+    foreach ($sn in $noZone.Keys) {
+        $nz = $noZone[$sn]
+        $hostText = (@($nz.Hosts.Keys | ForEach-Object { '{0} ({1})' -f $_, (@($nz.Hosts[$_]) -join ', ') }) -join ', ')
+        $n = $nz.Hosts.Count
+        [void]$out.Add((New-MspkiFinding -Category 'Identity' -Role 'Computer' -Target ('Subnet {0}.x' -f $sn) -Sources @('DNS') -Confidence 'Confirmed' -Stage 'Analysis' -Scope 'Local' `
+            -Status 'Information' -StatusCode 'NOT_CONFIGURED' -Severity 'Low' -EntityIds @($nz.Ids) `
+            -Message ('The DNS servers this computer uses hold no reverse lookup zone for the subnet {0}.x, so {1} there {2} no reverse DNS (PTR) record: {3}.' -f $sn, $(if ($n -eq 1) { 'the 1 PKI host' } else { "the $n PKI hosts" }), $(if ($n -eq 1) { 'has' } else { 'have' }), $hostText) `
+            -Evidence (@(('SOA record asked for (DNS only): {0}. The DNS server answered "name does not exist" for each: no reverse zone covers this subnet at /24, /16 or /8.' -f (@($nz.Zones) -join ', '))) + @($nz.Hosts.Keys | ForEach-Object { 'PTR {0}: no record ({1})' -f (@($nz.Hosts[$_]) -join ', '), $_ })) `
+            -Notes 'Windows PKI does not need reverse DNS, so this is not a fault. It is flagged because tools and people that look an address up (logs, firewalls, some Kerberos clients, audits) will not get these hosts'' names back. One reverse zone with the PTR records clears it for every host of the subnet. A zone delegated in an unusual way (not on an octet boundary) would not be seen by this check.' `
+            -Remediation 'Optional (DNS owner): create the reverse lookup zone for this subnet and the PTR records of the PKI hosts, or let the hosts register them.'))
     }
     return $out.ToArray()
 }

@@ -1,4 +1,4 @@
-﻿# MSPKI Health Check: diagnosis knowledge base. DATA ONLY (Import-PowerShellDataFile reads it; nothing in it is ever run).
+# MSPKI Health Check: diagnosis knowledge base. DATA ONLY (Import-PowerShellDataFile reads it; nothing in it is ever run).
 # Every non-passing finding gets "Probable causes and next steps" built from the topic that matches it (Rules, then Codes),
 # ranked with what the tool observed (Signals). See docs/KNOWLEDGE-SOURCES.md for the sources and docs/ROADMAP.md (Batch H).
 #
@@ -63,7 +63,7 @@
         'S42' = @{ Title = 'Service overview and network port requirements for Windows'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements' }
         'S43' = @{ Title = 'Configure certificate auto-enrollment for Network Policy Server (the Group Policy setting Certificate Services Client - Auto-Enrollment)'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/configure-server-certificate-autoenrollment' }
         'S44' = @{ Title = 'Troubleshoot domain controller location issues in Windows'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/troubleshoot-domain-controller-location-issues' }
-        'S45' = @{ Title = 'The SetupStatus entry of a CA and its flags (question on the MS-CSRA protocol documentation; SETUP_DCOM_SECURITY_UPDATED_FLAG)'; Publisher = 'Microsoft Q&A'; Url = 'https://learn.microsoft.com/en-us/answers/questions/260904/ms-csra-icertadmind2-getconfigentry-setupstatus-en' }
+        'S45' = @{ Title = 'The RPC server is unavailable 0x800706ba (community thread: updating the DCOM security settings of a CA by resetting its setup flag)'; Publisher = 'Microsoft Q&A'; Url = 'https://learn.microsoft.com/en-us/answers/questions/743186/the-rpc-server-is-unavailable-0x800706ba-win32-172' }
     }
 
     Codes = @{
@@ -130,6 +130,7 @@
         @{ Category = 'WebEnrollment'; Match = 'but not usable'; Topic = 'WEB_ENROLLMENT_UNUSABLE' }
         @{ Category = 'WebEnrollment'; StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' }
         @{ StatusCode = 'CONFIG_RISK'; Match = 'NTLM relay target|offers Windows sign-in'; Topic = 'ESC8' }
+        @{ Category = 'Identity'; StatusCode = 'NOT_CONFIGURED'; Match = 'no reverse lookup zone for the subnet'; Topic = 'REVERSE_ZONE_MISSING' }
         @{ Category = 'Identity'; StatusCode = 'NOT_CONFIGURED'; Match = 'No reverse DNS'; Topic = 'PTR_MISSING' }
         @{ Category = 'Identity'; StatusCode = 'CONFIG_MISMATCH'; Match = 'gives only the short name'; Topic = 'PTR_SHORT_NAME' }
         @{ Category = 'Identity'; StatusCode = 'CONFIG_MISMATCH'; Match = 'names another host'; Topic = 'PTR_OTHER_HOST' }

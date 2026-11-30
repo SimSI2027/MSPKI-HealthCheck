@@ -59,7 +59,7 @@ and a date, and that every source is used by at least one topic.
 | S42 | Service overview and network port requirements for Windows | Microsoft Learn | `https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements` | Read (the page was fetched and the relevant parts read) | 17 | 2026-11-22 |
 | S43 | Configure certificate auto-enrollment for Network Policy Server (Group Policy: Certificate Services Client - Auto-Enrollment) | Microsoft Learn | `https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/configure-server-certificate-autoenrollment` | Read (the page was fetched and the relevant parts read) | 1 | 2026-11-28 |
 | S44 | Troubleshoot domain controller location issues in Windows | Microsoft Learn | `https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/troubleshoot-domain-controller-location-issues` | Read (the page was fetched and the relevant parts read) | 2 | 2026-11-28 |
-| S45 | The SetupStatus entry of a CA and its flags (question on the MS-CSRA protocol documentation; SETUP_DCOM_SECURITY_UPDATED_FLAG) | Microsoft Q&A | `https://learn.microsoft.com/en-us/answers/questions/260904/ms-csra-icertadmind2-getconfigentry-setupstatus-en` | Search summary only (the page itself was not read) | 1 | 2026-11-29 |
+| S45 | The RPC server is unavailable 0x800706ba (community thread: updating the DCOM security settings of a CA by resetting its setup flag) | Microsoft Q&A | `https://learn.microsoft.com/en-us/answers/questions/743186/the-rpc-server-is-unavailable-0x800706ba-win32-172` | Search summary only (the page itself was not read) | 1 | 2026-11-29 |
 
 ### Lab evidence behind the FIX-1 changes (2026-11-29)
 
@@ -71,7 +71,7 @@ RP-05), in addition to the sources above. It is marked as lab-proven in the text
 - **The DCOM refusal that was proven**: the machine-wide DCOM limits lacked the entry of "Certificate Service DCOM Access" while the group was intact
   (`RPC_ACCESS_DENIED`, cause `com-security-limits`). S01 names the missing entry and the Edit Limits dialogs as the documented repair. The flag method
   (`certutil -setreg SetupStatus -SETUP_DCOM_SECURITY_UPDATED_FLAG`, then a restart of the CA service) is community advice (S02, a search summary) that worked in
-  the lab; S45 (search summary) gives the flag's name and value. Re-read on 2026-11-29 by web search: S01 does **not** mention the flag. The DCOM events the
+  the lab; S45 (a second community thread, search summary) gives the same two steps. Re-read on 2026-11-29 by web search: S01 does **not** mention the flag. The DCOM events the
   earlier text promised were not written in the lab, so the confirm step no longer relies on them.
 - **A CA that stopped itself at start-up** with 0x80092013 because the CRL of its own CA certificate is published over LDAP only and the directory was not ready
   (`CA_SERVICE_STOPPED`, `CDP_LDAP_ONLY`, `CRL_PUBLICATION_OVERDUE`). Source for the error: S03.

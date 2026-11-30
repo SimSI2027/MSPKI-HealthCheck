@@ -259,13 +259,34 @@
                    Signals = @(@{ When = 'TIMEOUT'; Weight = 10; Because = 'both addresses timed out instead of refusing, which a filtering firewall also produces' }) }
             ) }
 
-        'PTR_MISSING' = @{
-            Title = 'A host has no reverse DNS (PTR) record'
-            What = 'DNS has no name for the host''s IP address. Many PKI functions do not need it, but some tools and Kerberos-related lookups do, and it makes servers harder to identify in logs.'
+        'REVERSE_ZONE_MISSING' = @{
+            Title = 'The DNS server has no reverse lookup zone for a subnet with PKI hosts'
+            Verdict = 'Accept and document'
+            VerdictWhy = 'Windows PKI does not need reverse DNS; create the zone when logs, audits or other systems need the names.'
+            What = 'The tool asked the DNS server for the reverse lookup zone of the subnet (its SOA record, at the /24, /16 and /8 boundary) and the server answered that none of those names exists. With no zone there can be no PTR record, so every PKI host in that subnet lacks one. This is one cause for all of them, not one problem per host.'
             Sources = @('S42')
             Causes = @(
-                @{ Id = 'no-reverse-zone'; Cause = 'No reverse lookup zone exists for the subnet, or dynamic registration of PTR records is off.'
-                   Confirm = @('Resolve-DnsName <IpAddress> -Type PTR -DnsOnly', 'Check the reverse zones of the DNS server (owner).')
+                @{ Id = 'zone-never-created'; Cause = 'The reverse lookup zone for this subnet was never created on the DNS server (forward zones are created with the domain, reverse zones are not), or it was removed.'
+                   Confirm = @('On the DNS server (owner): Get-DnsServerZone  (read only) lists no reverse zone for the subnet.', 'Resolve-DnsName <IpAddress> -Type PTR -DnsOnly  fails for every host of the subnet.')
+                   Fix = @('Create the reverse lookup zone for the subnet (directory-integrated, secure dynamic updates) and add the PTR records of the PKI hosts, or let the hosts register them. It is additive: nothing is restarted. In the lab one zone with five records cleared five findings.')
+                   FixOwner = 'DNS owner' }
+                @{ Id = 'zone-elsewhere'; Cause = 'The reverse zone exists, but on DNS servers this computer does not use, or it is delegated on a boundary that is not a whole octet.'
+                   Confirm = @('Ask the DNS owner where reverse lookups for this subnet are answered, and query that server: Resolve-DnsName <IpAddress> -Type PTR -Server <DnsServer>.')
+                   Fix = @('Add a delegation, a stub zone or a conditional forwarder so that the DNS servers of this network can answer reverse lookups for the subnet.')
+                   FixOwner = 'DNS owner' }
+            ) }
+
+        'PTR_MISSING' = @{
+            Title = 'A host has no reverse DNS (PTR) record'
+            What = 'DNS has no name for the host''s IP address. Many PKI functions do not need it, but some tools and Kerberos-related lookups do, and it makes servers harder to identify in logs. When the tool could show that the whole reverse zone is missing, it says so in one finding for the subnet; this finding means that was not shown (the zone exists, or the question got no answer).'
+            Sources = @('S42')
+            Causes = @(
+                @{ Id = 'record-missing'; Cause = 'The reverse lookup zone exists but holds no PTR record for this address: the host does not register it (dynamic registration of PTR records is off) and nobody added it by hand.'
+                   Confirm = @('Resolve-DnsName <IpAddress> -Type PTR -DnsOnly', 'In this finding''s evidence: does it say that the reverse lookup zone exists?')
+                   Fix = @('Let the host register its PTR record, or add the record by hand.')
+                   Signals = @(@{ When = '(?m)^Evidence: The reverse lookup zone [^\n]* exists'; Weight = 30; Because = 'the DNS server answered for the reverse lookup zone of this address, so only the record is missing' }) }
+                @{ Id = 'no-reverse-zone'; Cause = 'No reverse lookup zone exists for the subnet on the DNS servers this computer uses. The tool could not show this here (the question got no answer, or the lookup was not DNS-only).'
+                   Confirm = @('Check the reverse zones of the DNS server (owner).')
                    Fix = @('Create the reverse zone and let the host register, or add the PTR record by hand.') }
             ) }
 
