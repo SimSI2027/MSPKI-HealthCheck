@@ -69,6 +69,20 @@ Also still owed: a live run and an administrator run by a standard-user session 
 - Release v0.1.0-test1: builder `tools\dev\New-MspkiRelease.ps1` (reproducible zip, SHA256SUMS, content checks), MIT LICENSE, testers'
   plan `docs/TEST-ROUND-1.md`, feedback template. **Ready for test round 1**; the GitHub Release is published after the owner's "OK release".
 - Known open items going into the round: F-13, F-14/D-46, F-45, F-41, F-42, V-3, F-44 (checked in the round), unsigned scripts.
+
+## Parity with the old toolkit (NIGHT-1, 2026-11-30): `docs/PARITY.md`
+| WP | Scope | Status |
+|---|---|---|
+| PW-1 | Show a CA certificate from a CA card or an object (in-box certificate dialog; save only into `out\`) | TODO |
+| PW-2 | "CAs and templates" window page over `Inventory.TemplateMatrix` (grid, filters, template detail pane) | TODO (engine, model and reports DONE in NIGHT-1 C1, awaiting independent verification) |
+| PW-3 | "What this run will contact" list from the lead registry | TODO |
+| PW-4 | Endpoints: check one again, copy address, `endpoints.csv` | TODO |
+| PW-5 | "Issued certificates" window page (REQUIREMENTS IC-01 to IC-05) | TODO (engine in NIGHT-1 C2) |
+| PW-6 | "This computer" certificates that chain to a discovered CA | TODO |
+| PW-7 | Run options panel for the threshold parameters (session only) | TODO |
+| PW-8 | Learn topic "which right unlocks which check", built from the coverage model | TODO |
+| PW-9 | Opt-in CEP `GetPolicies` read, compared with the matrix | TODO (needs an owner decision: one POST to a CEP URL) |
+
 ## Work packages (plan of record)
 From 2026-11-22 this section is the plan of record. Statuses: DONE, IN PROGRESS, TODO.
 
