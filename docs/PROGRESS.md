@@ -3,6 +3,24 @@
 Newest entry first. Keep each entry to 3–6 lines: phase, what was done, what is next, open issues.
 Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 
+## 2026-11-29: LAB-BATCH-1A, approved lab batch: plan steps 1 to 5 repaired by hand (documents only; no product code, test or tool changed)
+- Owner approved steps 1 (with delayed start), 2, 3, 4, 5; steps 6 to 8 not approved and not started. Each step: backup read back, change
+  as planned, direct check on the server, product run as administrator and as the standard user (`IsAdmin` false). All five done and
+  verified, none restored: issuing CA service started (CA read, NDES and the overdue delta CRL recovered from the one start; new base and
+  delta CRL published), reverse zone with five PTR records, the alias, the leftover certificate removed from NTAuth, the root CA host's
+  machine-wide DCOM limits repaired with the setup-flag method and one CA service restart (no host restart).
+- Product runs: administrator 94 -> 100 findings, standard user 89 -> 100; Fail 1 -> 0; both accounts now get the same result. The seven
+  warnings left belong to the steps that were not approved (LDAP-only AIA/CDP on both CAs, unused OCSP responder, broken HTTPS binding,
+  Web Enrollment). Details: `docs/SCENARIOS.md` §3.0. Playbook: RP-01 to RP-05 as "fix and verify proven, rollback not run".
+- New product defects (not fixed): PD-10 (a leftover certificate is described worse once the CA is read), PD-11 (exit code 5 with nothing
+  left to do, because of the Intune connector check), PD-12 (refused-CA advice lacks the setup flag and its repair). ROADMAP D1-WP4.
+- Decisions recorded: OD-1 to OD-11 accepted for version 1, plus "guided-only IIS and DNS fixes may become buttons later, one at a time,
+  after lab proof" (`docs/FIX-MODE.md` §9, lessons in §10). Standard-user runs now come from an on-demand task in that account's own
+  non-elevated session (a stored-password task ran with the full administrator token on this computer and was rejected).
+- Next: owner decides steps 6 to 8 and a re-inject/rollback cycle for the five repairs; D1-WP1 with the kept baseline runs; FM1.
+- Open: the push still fails for this account (not signed in to GitHub), commits are local. Not checked: the window (GUI) views of the
+  repaired state; the delayed start (shows only at the next cold start); certificate sign-in after the NTAuth change (nothing in the lab uses it).
+
 ## 2026-11-29: DESIGN-1, Fix mode design and read-only admin investigation of the lab (documents only; no product code or test changed)
 - Rules: owner decisions D1 to D6 recorded in CLAUDE.md; hard rule 1 reworded (scan engine read-only, Remediation module the only
   exception); lab rule per D2 (changes only inside an approved scenario batch). REQUIREMENTS section 10 added: 48 testable `FX-..` requirements.
