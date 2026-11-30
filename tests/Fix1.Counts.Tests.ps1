@@ -47,3 +47,20 @@ Describe 'Item 3.1 (A5-07): one set of numbers for what was checked' {
         $row.Counts | Should -Not -Match '\d+ not checked'
     }
 }
+
+Describe 'Coverage reasons add up (found in the FIX-1 live runs)' {
+    It 'gives the real reason when the CAs were read and only the CA database reader is missing on this computer, and lists it' {
+        $msg = 'The CA database of Example Root CA was not read for NDES evidence: the CA database reader (CertificateAuthority.View) is not installed on this computer.'
+        $f = @(& $script:FullFindings) + @(
+            (& $script:F 'D1' 'NDES' 'Skipped' 'NOT_APPLICABLE' 'Example Root CA' $msg @('CA:CertificateAuthority.View', 'AD:EnrollmentServices'))
+            (& $script:F 'D2' 'NDES' 'Skipped' 'NOT_APPLICABLE' 'Example Issuing CA' ($msg -replace 'Root', 'Issuing') @('CA:CertificateAuthority.View', 'AD:EnrollmentServices')))
+        $cov = & $script:Cov $f
+        $c = @((& $script:AreaOf $cov 'Services').Checks | Where-Object { $_.Id -eq 'services.ndesdb' })[0]
+        $c.State | Should -Not -Be 'Ran'
+        $c.Detail | Should -Match 'not installed on this computer'
+        $c.Detail | Should -Not -Match 'the CA itself could not be read'
+        (@($cov.Reasons) -join ' | ') | Should -Match 'not installed on this computer'
+        # Every check that did not run has its reason in the list: the numbers and the reasons add up.
+        ([int]$cov.ChecksTotal - [int]$cov.ChecksRan) | Should -Be @($cov.Reasons).Count
+    }
+}

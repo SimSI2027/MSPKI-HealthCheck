@@ -195,7 +195,11 @@ function Get-MspkiRunCoverage {
             elseif ($dbSkipped.Count -eq 0) { New-MspkiCoverageCheck -Id 'services.ndesdb' -What 'NDES requests in each CA''s database' -State 'NotAttempted' -Detail ('The CA databases were not read for NDES requests: {0}.' -f $stopped) -Gap ('CA databases not read for NDES ({0})' -f $stopped) }
             else {
                 $denied = @($dbSkipped | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' })
-                $why = $(if ($denied.Count -gt 0) { 'this account may not read the CA database' } else { 'the CA itself could not be read' })
+                # FIX-1 (found in the live runs): the reason is the one the findings give. "The CA itself could not be read" was said also
+                # when the CAs were read and only the database reader is missing on this computer, and that reason was then left out of
+                # the list, so "17 of 19 checks ran" came with one reason.
+                $noReader = @($dbSkipped | Where-Object { [string]$_.Message -match 'not installed on this computer' })
+                $why = $(if ($denied.Count -gt 0) { 'this account may not read the CA database' } elseif ($noReader.Count -eq $dbSkipped.Count) { 'the CA database reader is not installed on this computer' } else { 'the CA itself could not be read' })
                 $st = $(if ($dbSkipped.Count -lt $cas.Count) { 'Partial' } elseif ($denied.Count -gt 0) { 'Refused' } else { 'NotAttempted' })
                 New-MspkiCoverageCheck -Id 'services.ndesdb' -What 'NDES requests in each CA''s database' -State $st -Detail ('The CA database was not read for NDES requests on {0}: {1}.' -f (Format-MspkiCoverageCount $dbSkipped.Count 'CA'), $why) -Gap ('CA databases not read for NDES ({0})' -f $why)
             })

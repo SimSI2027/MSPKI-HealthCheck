@@ -13,8 +13,32 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - 1.3 `1a95f32` (PD-4, A5-02): `PUBLICATION_OVERDUE` (Warning, Medium) for a base or delta CRL past its next-publish time with no newer
   CRL seen; Timeline (same grace period), CA card ("New CRL overdue"), report and summary read the finding. 1.4 `a1133b6` (A5-05, A5-08):
   a CA card no longer fails for a dependent service; History shows "partial" and gives an unfinished run no score.
+- Part 2 (diagnosis). 2.1/2.2 `89b6879` (PD-2, PD-12, PD-5, A5-09): refused-CA advice with the lab-proven cause, read-only confirm steps
+  and the playbook repair as an owner action; LDAP-only text names the start-up dependency. 2.3 `4398c94` (PD-6): `NOT_TESTED` for CES/CEP
+  on a CA host with broken HTTPS. 2.4 `53df595` (PD-7): "no reverse zone" only with SOA evidence, one finding per subnet. 2.5 `7d1b012`
+  (PD-8): the HTTP 500 is real (independent client), the web server's log is not what the client got; wording fixed (A5-20). 2.6
+  `19a90d2` (PD-10): a certificate the CA does not list is a confirmed leftover, one finding. 2.7 `604e64e` (PD-11): exit code 5 only
+  when a check could not be completed; table in REQUIREMENTS §2.
+- Part 3 (AUDIT-5). 3.1 `a84a343` (A5-07) one set of "checks ran" numbers; 3.2/3.4 `9298e0c` (A5-06, A5-12) coverage in report.html,
+  three tiles instead of "Skipped / N/A", every ESC pattern accounted for. Left for the GUI session: A5-03, A5-13, A5-14, A5-30. Left
+  open with reasons (fix log at the top of `docs/AUDIT-5.md`): A5-01, A5-10, A5-11, A5-15, the Lows including A5-18 and A5-19.
+- Part 4. Full suite, one timed run: 2180 run, 2169 passed, 10 failed, 1 skipped (the private-list history scan), 481 s. The 10 were two
+  older tests that encoded corrected behaviour and the demo world simulator, which did not know the two new read-only questions
+  (`3963f7a`; the three files pass in targeted reruns; no second full run was made). Live runs after the fixes, compared with the last
+  Batch 1A runs (100 findings, exit 5, both accounts): administrator and standard user (`IsAdmin` false, through the existing task)
+  both 101 findings, Fail 0, Warning 7, exit 5. Every difference is one of this session's changes: the Intune skip is `NOT_APPLICABLE`,
+  CES/CEP on the root CA host are `NOT_TESTED` (new finding, 12 candidates become 6), the OCSP wording, CRL lifetimes moved on. The exit
+  code stays 5, now for the untested services instead of the by-design skip; nothing became more reassuring. Found in the live runs
+  and fixed: the coverage said "17 of 19 checks ran" with one reason (the missing CA database reader was called "the CA could not be
+  read" and left out of the list).
 - Decisions: `CA_NO_ANSWER` is a Warning with confidence Unknown and exit code 5 (incomplete); the service query is made for every
-  account and reports "could not be read" when refused (it cannot tell refused from unreachable: the cmdlet gives one error for both).
+  account and reports "could not be read" when refused (it cannot tell refused from unreachable: the cmdlet gives one error for both);
+  a leftover certificate keeps the lifecycle value Historical with a `Leftover` flag (no new lifecycle value); the demo scenario
+  `rpc-denied` lets its account read the service state so that it still teaches a refusal; SCEP on a proven CA host stays an owner decision.
+- Not checked: the repaired lab has no stopped CA, no DCOM refusal, no overdue CRL, no missing reverse zone and no leftover certificate,
+  so 1.1 to 1.3, 2.1, 2.4 and 2.6 were exercised by tests only, not live; how long the service query takes for a normal user who is
+  refused (time limit 30 s); the window itself (no GUI run, no frames); the history scan with the private name list.
+- Next: an independent verification session with the re-inject recipes (`docs/SCENARIOS.md` §3.0); then the GUI session (A5-WP4).
 
 ## 2026-11-29: LAB-BATCH-1A, approved lab batch: plan steps 1 to 5 repaired by hand (documents only; no product code, test or tool changed)
 - Owner approved steps 1 (with delayed start), 2, 3, 4, 5; steps 6 to 8 not approved and not started. Each step: backup read back, change
