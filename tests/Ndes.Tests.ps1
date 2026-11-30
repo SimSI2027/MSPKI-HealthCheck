@@ -273,6 +273,7 @@ Describe 'NDES requests: what a server really receives' {
             $f = @($r.Findings)[0]
             $f.Status | Should -Be 'Fail'
             $f.StatusCode | Should -Be 'SERVICE_FAILING'
+            $f.Severity | Should -Be 'High'   # FIX-2 B7 (A5-16): a failing NDES finding carries a severity
             $f.Message | Should -Match 'HTTP 500'
             $f.Message | Should -Not -Match 'Candidate|did not answer'
             $t = InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) Resolve-MspkiDiagnosisTopic -Finding $F }

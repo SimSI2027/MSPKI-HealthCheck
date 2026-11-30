@@ -127,8 +127,11 @@ function Test-MspkiNdesHost {
         # A reference to another environment goes to review and is never graded as a failure (REQUIREMENTS 4.2).
         $sc = Resolve-MspkiScopeStatus -Status $st -Scope $Lead.Scope
         if ($sc.Capped) { $st = $sc.Status; $e += $sc.Evidence }
+        # FIX-2 B7 (A5-16): a failing or warning NDES finding carries a severity, so a sort or filter by severity never drops it.
+        $sv = $sc.Severity
+        if (-not $sc.Capped -and $sv -eq 'None') { $sv = $(if ($st -in @('Fail', 'Critical')) { 'High' } elseif ($st -eq 'Warning') { 'Medium' } else { 'None' }) }
         New-MspkiFinding -Stage 'Probe' -Category 'NDES' -Role 'NDESEndpoint' -Target $hostName -Endpoint $Lead.Url -RelatedCA $related -Status $st -StatusCode $cd `
-            -Confidence $cf -Sources @($Info.Sources) -Scope $Lead.Scope -Message $msg -Evidence $e -Layers $layers -Notes $notes -Severity $sc.Severity
+            -Confidence $cf -Sources @($Info.Sources) -Scope $Lead.Scope -Message $msg -Evidence $e -Layers $layers -Notes $notes -Severity $sv
     }
     $result = [pscustomobject]@{ Findings = $findings; Classification = $initial; Confirmed = $false; Host = $hostName; Certificates = @(); CertUrl = '' }
 

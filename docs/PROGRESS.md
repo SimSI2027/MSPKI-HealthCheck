@@ -1,6 +1,6 @@
 # Progress log
 
-Newest entry first. Keep each entry to 3–6 lines: phase, what was done, what is next, open issues.
+Oldest entry first: the newest is at the end. Keep each entry to 3–6 lines: phase, what was done, what is next, open issues.
 Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 
 ## 2026-11-29: FIX-1, product fixes for accuracy, diagnosis and honesty (no lab change; every item "Fixed, awaiting independent verification")

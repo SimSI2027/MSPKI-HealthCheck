@@ -14,3 +14,17 @@ desktop.ini
 # Dev-only tooling
 .tools/
 site/data/
+
+# Never commit private material (FIX-2, A5-27): private folders, captures, snapshots, keys and backups
+private/
+captures/
+snapshots/
+*.etl
+*.pcap
+*.pcapng
+*.cap
+*.pfx
+*.p12
+*.key
+*.edb
+*.bak

@@ -34,6 +34,23 @@ Statements the audit listed as not supported by evidence (B4): A5-02, -04, -05, 
 recorded above. New in FIX-1 and not in the audit: `SERVICE_STOPPED`, `CA_NO_ANSWER`, `NOT_TESTED` (status codes), the exit-code rules
 (REQUIREMENTS §2) and the reverse-zone evidence.
 
+
+## Fix log: session FIX-2 (2026-11-30)
+
+"Fixed" means **fixed, awaiting independent verification**. Each fix has a test that failed on the old behaviour (`tests/Fix2.Audit5.Tests.ps1`;
+A5-16 in `tests/Ndes.Tests.ps1`).
+
+| Finding | Status | Note |
+|---|---|---|
+| A5-12 (ESC15 part) | Fixed, awaiting independent verification | ESC15 is evaluated with the templates (Inferred condition); ESC6, 7, 11, 16 are read from the CA hosts when the account may (FIX-2 B1, B2) |
+| A5-16 | Fixed, awaiting independent verification | A failing NDES finding is High, a warning Medium (unless the scope cap makes it a review item) |
+| A5-17 | Fixed in the engine, awaiting independent verification | "(CurrentReference)" and "found a problem: <CODE>" are gone from the stale-reference messages (the code moved to the evidence). "WebEnrollment", "FreshestCRL" and the switch name on screen are GUI labels: left for the GUI session |
+| A5-18 | Fixed, awaiting independent verification | The engine writes "CRL number: 0x47 (hexadecimal, as the Windows tools show it)", as the window does |
+| A5-25 | Fixed, awaiting independent verification | A redirect is followed only to the same port or to 80/443 (loopback test with two ports) |
+| A5-27 | Fixed | `.gitignore` covers private folders, captures (`*.etl`, `*.pcapng`, ...), snapshots, key and backup files |
+| A5-29 | Fixed | README states the CRL link rule and the redirect port rule; PROGRESS says "oldest entry first" |
+| A5-19, A5-24, A5-26 | Open (design) | A5-19 needs a merge by AD object across messages; A5-24 (probing members of a group that may enroll on an RA template) and A5-26 (routing by wording) need a design decision |
+| A5-21, A5-22, A5-23, A5-28, A5-30, A5-31 | Open, for the GUI session | Accessibility names in XAML, keyboard (Esc on Learn, number pad), live-path Explain test, GUI test strength, the green tick on a partial area, the map layout: GUI work, excluded from FIX-2 |
 ## Verdict in one line
 
 **Safe, honest in its findings, not yet consistent in what it shows.** No Blocker. Safety, credentials, bounded discovery and privacy

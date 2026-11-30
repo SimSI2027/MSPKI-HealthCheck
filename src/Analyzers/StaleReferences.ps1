@@ -191,8 +191,8 @@ function Test-MspkiStaleReference {
         if ($c.Class -eq 'ActiveConfirmed') { [void]$active.Add(('{0} - {1}' -f $lead.Url, ($ref.CurrentBy -join '; '))); continue }
         switch ($c.Class) {
             'CurrentReference' {
-                $st = 'Information'; $code = 'OK'; $msg = ('{0} is referenced by current configuration but not confirmed to answer correctly (CurrentReference).' -f $lead.Url)
-                if ($probe.State -eq 'Partial' -or $probe.State -eq 'Failing') { $st = 'Warning'; $code = $probe.Code; $msg = ('{0} is referenced by current configuration but the probe found a problem: {1} (CurrentReference).' -f $lead.Url, $probe.Code) }
+                $st = 'Information'; $code = 'OK'; $msg = ('{0} is referenced by current configuration but not confirmed to answer correctly.' -f $lead.Url)
+                if ($probe.State -eq 'Partial' -or $probe.State -eq 'Failing') { $st = 'Warning'; $code = $probe.Code; $msg = ('{0} is referenced by current configuration, but checking it found a problem (see the finding for this address).' -f $lead.Url); $ev = @($ev) + @(('Check result: {0}' -f $probe.Code)) }
                 if ($probe.State -eq 'NotTested') { $code = 'NOT_APPLICABLE' }
                 [void]$out.Add((New-MspkiFinding @common @lcommon -Status $st -StatusCode $code -Confidence $conf -Message $msg -Evidence $ev -Layers @{ DiscoveryStatus = 'Pass' }))
             }
@@ -262,7 +262,7 @@ function Test-MspkiStaleReference {
             $counts['CurrentReference']++
             $why = 'its properties were not read'
             [void]$out.Add((New-MspkiFinding @common @tgt -Status 'Information' -StatusCode 'OK' -Confidence 'Referenced' -Layers @{ DiscoveryStatus = 'Pass' } `
-                -Message ('The Enterprise CA object {0} is registered in AD ({1}); not confirmed (CurrentReference).' -f $ca.Name, $why) `
+                -Message ('The Enterprise CA object {0} is registered in AD ({1}); not confirmed by the CA itself.' -f $ca.Name, $why) `
                 -Evidence (@('Classification: CurrentReference', 'Rule: registered Enterprise CA object that was not confirmed by the CA itself') + $lines)))
         }
     }

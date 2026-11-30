@@ -566,8 +566,8 @@ function Test-MspkiCrlHealth {
     $ev = @(
         ('Location: {0}' -f $Record.Url),
         ('Issuer: {0}' -f $crl.Issuer),
-        ('Type: {0} CRL{1}' -f $type, $(if ($crl.IsDelta) { ' (base CRL number {0})' -f $crl.BaseCrlNumber } else { '' })),
-        ('CRL number: {0}' -f $crl.CrlNumber),
+        ('Type: {0} CRL{1}' -f $type, $(if ($crl.IsDelta) { ' (base CRL number 0x{0})' -f $crl.BaseCrlNumber } else { '' })),
+        ('CRL number: 0x{0} (hexadecimal, as the Windows tools show it)' -f $crl.CrlNumber),
         ('This update: {0}' -f $crl.ThisUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ')),
         ('Next update: {0}' -f $(if ($null -ne $crl.NextUpdate) { $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(none)' })),
         ('Validity: {0} h; used {1}%; {2} h left' -f $fr.ValidityHours, $fr.PercentUsed, $fr.HoursLeft),
