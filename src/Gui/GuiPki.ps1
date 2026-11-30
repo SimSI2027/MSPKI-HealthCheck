@@ -1,0 +1,804 @@
+# "CAs and templates" page (GUI-1; docs/GUI-DESIGN.md section 11), pure data helpers: no WPF types, no network, nothing written.
+# Three views over one run: the CA hierarchy (every CA under its root), the template and CA matrix, and the issued certificates when the
+# run read them. The one file read here is issued-certificates.csv of the run on show (ConvertFrom-MspkiGuiIssuedCsv), in the background
+# worker. Loaded by GuiApp.ps1 and by the window's background worker.
+
+# One cell state = one icon and one word everywhere (grid, panes, legend, exports). Never colour alone.
+$script:MspkiGuiPkiCell = [ordered]@{
+    Confirmed  = @{ Word = 'Published'; Code = 0xE73E; Tone = 'Good'; Rank = 4; Say = 'published, the CA confirms it'; Tip = 'Published: Active Directory lists it and the CA''s own list confirms it.' }
+    Referenced = @{ Word = 'AD says so'; Code = 0xE8D4; Tone = 'Info'; Rank = 3; Say = 'published according to Active Directory; the CA was not read'; Tip = 'Published according to Active Directory. The CA itself was not read in this run, so its own list could not confirm it.' }
+    AdOnly     = @{ Word = 'AD only'; Code = 0xE7BA; Tone = 'Warn'; Rank = 2; Say = 'Active Directory and the CA disagree: Active Directory lists it, the CA does not offer it'; Tip = 'AD and the CA disagree: Active Directory lists this template for the CA, but the CA''s own list does not offer it.' }
+    CaOnly     = @{ Word = 'CA only'; Code = 0xE7BA; Tone = 'Warn'; Rank = 1; Say = 'Active Directory and the CA disagree: the CA offers it, Active Directory does not list it'; Tip = 'AD and the CA disagree: the CA offers this template, but Active Directory does not list it for the CA.' }
+    None       = @{ Word = ''; Code = 0; Tone = 'Neutral'; Rank = 0; Say = 'not published'; Tip = 'Not published on this CA.' }
+}
+$script:MspkiGuiPkiDash = [string][char]0x2014
+$script:MspkiGuiPkiSep = ' ' + [string][char]0x00B7 + ' '
+$script:MspkiGuiPkiQuotedField = New-Object System.Text.RegularExpressions.Regex('"((?:[^"]|"")*)"', [System.Text.RegularExpressions.RegexOptions]::Compiled)
+
+function Get-MspkiGuiPkiCellInfo {
+    # Word, icon, tone and spoken text of one matrix cell state (unknown states read as "not published").
+    param([AllowEmptyString()][string]$State)
+    $i = $script:MspkiGuiPkiCell['None']
+    if ($State -and $script:MspkiGuiPkiCell.Contains($State)) { $i = $script:MspkiGuiPkiCell[$State] }
+    return [pscustomobject]@{ State = $(if ($State) { $State } else { 'None' }); Word = [string]$i.Word; Glyph = $(if ($i.Code) { [string][char][int]$i.Code } else { '' }); Tone = [string]$i.Tone; Rank = [int]$i.Rank; Say = [string]$i.Say; Tip = [string]$i.Tip }
+}
+
+function Get-MspkiGuiPkiHierarchy {
+    <#
+    .SYNOPSIS
+    The CA hierarchy of a run: the one stored in results.json (Inventory.Hierarchy), or, for a file written before it existed, the same
+    model built from the file's own inventory.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Inventory)
+    if ($null -eq $Inventory) { return $null }
+    if ($null -ne $Inventory.PSObject.Properties['Hierarchy'] -and $null -ne $Inventory.Hierarchy -and $null -ne $Inventory.Hierarchy.PSObject.Properties['Hierarchies']) { return $Inventory.Hierarchy }
+    if (Get-Command -Name Get-MspkiCaHierarchy -ErrorAction SilentlyContinue) { return (Get-MspkiCaHierarchy -Inventory $Inventory) }
+    return $null
+}
+
+function Get-MspkiGuiPkiCrlPill {
+    <#
+    .SYNOPSIS
+    The CRL state of a CA known only by its certificate (an offline root): from the CRL findings whose issuer is that CA, with the same
+    words as the CA cards. "Not checked" when the run has none.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Name, [AllowEmptyString()][string]$Subject, [AllowEmptyCollection()][object[]]$Findings = @())
+    $rx = '^CN=' + [regex]::Escape($Name) + '(,|$)'
+    $crl = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'CRL' -and ([string]$_.Target -eq $Name -or [string]$_.Target -eq $Subject -or [string]$_.Target -match $rx) })
+    if ($crl.Count -eq 0) { return (New-MspkiGuiPill -Text 'CRL not checked' -Tone Neutral -Code 0xE738) }
+    switch (Get-MspkiGuiWorstStatus -Findings $crl) {
+        'Pass' { return (New-MspkiGuiPill -Text 'CRL healthy' -Tone Good -Code 0xE73E) }
+        'Information' { return (New-MspkiGuiPill -Text 'CRL information only' -Tone Info -Code 0xE946) }
+        'Warning' { return (New-MspkiGuiPill -Text $(if (@($crl | Where-Object { [string]$_.StatusCode -eq 'PUBLICATION_OVERDUE' }).Count -gt 0) { 'New CRL overdue' } else { 'CRL warning' }) -Tone Warn -Code 0xE7BA) }
+        'Error' { return (New-MspkiGuiPill -Text 'CRL check failed' -Tone Admin -Code 0xE783) }
+        'Skipped' { return (New-MspkiGuiPill -Text 'CRL check skipped' -Tone Neutral -Code 0xE893) }
+        'CouldNotCheck' { return (New-MspkiGuiPill -Text 'CRL could not be checked' -Tone Admin -Code 0xE72E) }
+        default { return (New-MspkiGuiPill -Text 'CRL failing' -Tone Bad -Code 0xE711) }
+    }
+}
+
+function Get-MspkiGuiPkiValidity {
+    <#
+    .SYNOPSIS
+    Validity of a CA certificate for the hierarchy: the end date, the time left as of the run, and a tone from the run's own thresholds
+    (the same defaults as the CA cards: a root warns at 730 days and is critical at 365, any other CA at 180 and 90).
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$NotAfter, $DaysLeft, [bool]$IsRoot, [AllowNull()]$RunInfo = $null)
+    $r = [ordered]@{ Date = 'Not read'; Left = ''; Tone = 'Neutral'; Glyph = ''; Say = 'validity not read' }
+    $end = $null; if ($NotAfter) { $end = ConvertTo-MspkiGuiDateTime -Value $NotAfter }
+    if ($null -eq $end -or $null -eq $DaysLeft -or '' -eq [string]$DaysLeft) { return [pscustomobject]$r }
+    $days = [double]$DaysLeft
+    $warn = 180; $crit = 90
+    if ($IsRoot) { $warn = 730; $crit = 365 }
+    if ($null -ne $RunInfo -and $null -ne $RunInfo.PSObject.Properties['Parameters'] -and $null -ne $RunInfo.Parameters) {
+        $p = $RunInfo.Parameters
+        if ($IsRoot) { if ($p.RootCaWarningDays) { $warn = [int]$p.RootCaWarningDays }; if ($p.RootCaCriticalDays) { $crit = [int]$p.RootCaCriticalDays } }
+        else { if ($p.IssuingCaWarningDays) { $warn = [int]$p.IssuingCaWarningDays }; if ($p.IssuingCaCriticalDays) { $crit = [int]$p.IssuingCaCriticalDays } }
+    }
+    $r.Date = $end.ToUniversalTime().ToString('d MMM yyyy', [System.Globalization.CultureInfo]::InvariantCulture)
+    $span = Get-MspkiGuiSpanText -Days $days -Coarse
+    if ($days -lt 0) { $r.Left = 'Expired {0} ago' -f $span; $r.Tone = 'Bad'; $r.Glyph = [string][char]0xE711 }
+    elseif ($days -le $crit) { $r.Left = '{0} left' -f $span; $r.Tone = 'Bad'; $r.Glyph = [string][char]0xE823 }
+    elseif ($days -le $warn) { $r.Left = '{0} left' -f $span; $r.Tone = 'Warn'; $r.Glyph = [string][char]0xE823 }
+    else { $r.Left = '{0} left' -f $span }
+    $r.Say = $(if ($days -lt 0) { 'expired {0} ago, on {1}' -f $span, $r.Date } else { 'valid until {0}, {1}' -f $r.Date, $r.Left })
+    return [pscustomobject]$r
+}
+
+function Get-MspkiGuiIssuedCaFact {
+    <#
+    .SYNOPSIS
+    What the run knows about the certificates one CA issued, in a few words: { Known; Count; Text; Tip; Status }. "Not read" always says why.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Inventory, [AllowEmptyString()][string]$CaName, [bool]$Enterprise = $true)
+    $dash = $script:MspkiGuiPkiDash
+    if (-not $Enterprise) { return [pscustomobject]@{ Known = $false; Count = 0; Text = $dash; Tip = 'Not an Enterprise CA: this run does not contact it, so what it issued is not read.'; Status = 'NotEnterprise' } }
+    $ic = $null
+    if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['IssuedCertificates']) { $ic = $Inventory.IssuedCertificates }
+    if ($null -eq $ic -or ($null -ne $ic.PSObject.Properties['Requested'] -and -not (ConvertTo-MspkiGuiFlag -Value $ic.Requested))) {
+        return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'Issued certificates were not read in this run (the option is off by default). Turn it on in Run options.'; Status = 'NotRequested' }
+    }
+    $row = @($ic.CAs | Where-Object { $null -ne $_ -and [string]$_.CA -eq $CaName })[0]
+    if ($null -eq $row) { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'This run has no issued-certificate result for this CA.'; Status = 'NotRead' } }
+    $n = 0; if ($null -ne $row.PSObject.Properties['Rows']) { $n = [int]$row.Rows }
+    $num = $n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture)
+    switch ([string]$row.Status) {
+        'Read' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num; Tip = ('{0} issued or revoked certificate(s) read from the CA database.' -f $num); Status = 'Read' } }
+        'Truncated' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num + '+'; Tip = ('Capped: the first {0} rows were read and the CA holds more.' -f $num); Status = 'Truncated' } }
+        'Cancelled' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num + '+'; Tip = ('The run was cancelled after {0} rows; the CA may hold more.' -f $num); Status = 'Cancelled' } }
+        'Unsupported' { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'Not read: this computer does not have the CA administration component.'; Status = 'Unsupported' } }
+        'PermissionDenied' { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'Not read: the CA refused this account the read of its database.'; Status = 'PermissionDenied' } }
+        'Timeout' { return [pscustomobject]@{ Known = $false; Count = $n; Text = 'Not read'; Tip = 'Not read: the CA did not answer within the time limit.'; Status = 'Timeout' } }
+        default { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'Not read: the read of the CA database did not finish.'; Status = [string]$row.Status } }
+    }
+}
+
+function Get-MspkiGuiPkiHierarchyView {
+    <#
+    .SYNOPSIS
+    The Hierarchy view: one row per CA, in tree order, grouped by hierarchy. Each row says what a PKI owner asks first: type, status,
+    validity with the time left, CRL state, templates served and certificates issued (when known), plus the whole row as one sentence for
+    screen readers. An offline root is "expected to be off": never a failure, never "could not check".
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Inventory, [AllowEmptyCollection()][object[]]$Findings = @(), [AllowNull()]$RunInfo = $null)
+    $out = [pscustomobject][ordered]@{ Rows = @(); Summary = ''; Hierarchies = 0; CAs = 0; OfflineRoots = 0; Model = $null }
+    $h = Get-MspkiGuiPkiHierarchy -Inventory $Inventory
+    if ($null -eq $h -or @($h.Hierarchies).Count -eq 0) { return $out }
+    $out.Model = $h
+    $matrixCa = @{}
+    if ($null -ne $Inventory.PSObject.Properties['TemplateMatrix'] -and $null -ne $Inventory.TemplateMatrix) { foreach ($c in @($Inventory.TemplateMatrix.CAs)) { if ($null -ne $c) { $matrixCa[[string]$c.Name] = $c } } }
+    $caByName = @{}
+    foreach ($c in @($Inventory.EnterpriseCAs)) { if ($null -ne $c -and [string]$c.Name) { $caByName[[string]$c.Name] = $c } }
+    $rows = New-Object System.Collections.ArrayList
+    $total = @($h.Hierarchies).Count
+    $i = 0
+    foreach ($hier in @($h.Hierarchies)) {
+        $i++
+        $below = @($hier.Nodes | Where-Object { $_.Depth -gt 0 }).Count
+        $group = 'Hierarchy {0} of {1}{2}{3}{2}{4}' -f $i, $total, $script:MspkiGuiPkiSep, $hier.Root, $(if ($below -eq 0) { 'no CA under it in this forest' } else { Format-MspkiGuiCount -Count $below -Singular 'CA under it' -Plural 'CAs under it' })
+        foreach ($n in @($hier.Nodes)) {
+            $isRoot = ([int]$n.Depth -eq 0)
+            $card = $null
+            if ($n.Enterprise -and $caByName.ContainsKey([string]$n.CAName)) { $card = Get-MspkiGuiCaCard -CA $caByName[[string]$n.CAName] -Findings $Findings -Inventory $Inventory -RunInfo $RunInfo }
+            $valid = Get-MspkiGuiPkiValidity -NotAfter ([string]$n.NotAfter) -DaysLeft $n.DaysLeft -IsRoot ($n.Kind -like '*Root*') -RunInfo $RunInfo
+            $offPill = New-MspkiGuiPill -Text '' -Tone Neutral
+            if ($n.Kind -eq 'UnknownIssuer') {
+                $statusPill = New-MspkiGuiPill -Text 'Not found' -Tone Neutral -Code 0xE9CE
+                $crlPill = New-MspkiGuiPill -Text 'CRL not checked' -Tone Neutral -Code 0xE738
+                $worst = ''
+            }
+            elseif ($null -ne $card) { $statusPill = $card.StatusPill; $crlPill = $card.CrlPill; $worst = [string]$card.Status }
+            else {
+                $tp = 'cacert:' + ([string]$n.Thumbprint).ToLowerInvariant()
+                $own = @($Findings | Where-Object { $null -ne $_ -and ([string]$_.Target -eq [string]$n.Name -or [string]$_.Target -eq [string]$n.Subject -or ([string]$n.Thumbprint -and @($_.EntityIds) -contains $tp)) -and [string]$_.Category -ne 'CRL' })
+                $worst = Get-MspkiGuiWorstStatus -Findings $own
+                $statusPill = $(if ($worst) { Get-MspkiGuiStatusPill -Value $worst } else { New-MspkiGuiPill -Text 'No findings' -Tone Neutral -Code 0xE738 })
+                $crlPill = Get-MspkiGuiPkiCrlPill -Name ([string]$n.Name) -Subject ([string]$n.Subject) -Findings $Findings
+            }
+            if ($n.ExpectedOff) { $offPill = New-MspkiGuiPill -Text 'Expected to be off' -Tone Neutral -Code 0xE946 }
+            # Templates served: the CA's own list when it answered, else the AD list (marked).
+            $tplText = $script:MspkiGuiPkiDash; $tplTip = 'Not an Enterprise CA: it publishes no certificate templates in Active Directory.'; $tplSay = 'no templates (not an Enterprise CA)'; $tplCount = -1
+            if ($n.Enterprise) {
+                $mc = $null; if ($matrixCa.ContainsKey([string]$n.CAName)) { $mc = $matrixCa[[string]$n.CAName] }
+                if ($null -ne $mc -and $null -ne $mc.CaCount) { $tplCount = [int]$mc.CaCount; $tplText = [string]$tplCount; $tplTip = ('{0} on the CA''s own list ({1} listed in Active Directory).' -f $mc.CaCount, $mc.AdCount); $tplSay = Format-MspkiGuiCount -Count $tplCount -Singular 'template' }
+                elseif ($null -ne $mc) { $tplCount = [int]$mc.AdCount; $tplText = '{0} (AD)' -f $mc.AdCount; $tplTip = 'From Active Directory only: the CA itself was not read in this run.'; $tplSay = '{0} according to Active Directory' -f (Format-MspkiGuiCount -Count $tplCount -Singular 'template') }
+                else { $ad = @($caByName[[string]$n.CAName].Templates | Where-Object { $_ }).Count; $tplCount = $ad; $tplText = '{0} (AD)' -f $ad; $tplTip = 'From Active Directory (this results file has no template matrix).'; $tplSay = '{0} according to Active Directory' -f (Format-MspkiGuiCount -Count $ad -Singular 'template') }
+            }
+            $issued = Get-MspkiGuiIssuedCaFact -Inventory $Inventory -CaName ([string]$n.CAName) -Enterprise ([bool]$n.Enterprise)
+            $issuedSay = $(if ($issued.Known) { '{0} issued certificates read' -f $issued.Text } elseif ($n.Enterprise) { 'issued certificates not read' } else { '' })
+            $sub = [string]$n.KindText
+            $notRead = ($null -ne $n.PSObject.Properties['Reason'] -and [string]$n.Reason -eq 'CertificateNotRead')
+            if ($n.Kind -eq 'UnknownIssuer') { $sub = $(if ($notRead) { 'The certificate of the CA below was not read, so this run does not know who signed it' } else { 'Its certificate is not in Active Directory and no CA in this run names it' }) }
+            elseif ($n.Host) { $sub = '{0}{1}{2}' -f $n.KindText, $script:MspkiGuiPkiSep, $n.Host }
+            elseif ($n.ExpectedOff) { $sub = '{0}{1}certificate and CRL read where they are published' -f $n.KindText, $script:MspkiGuiPkiSep }
+            $under = ''
+            if (-not $isRoot) { $under = $(if ($n.IssuerConfirmed) { ' under {0}' -f $n.IssuerName } else { ' under {0} (issuer not confirmed)' -f $n.IssuerName }) }
+            $say = (@(@(('{0}, {1}{2}' -f $n.Name, $n.KindText, $under), $(if ($n.ExpectedOff) { 'expected to be off' }), $(if ($n.Kind -ne 'UnknownIssuer') { $valid.Say }), ([string]$crlPill.Text), $(if ($n.Kind -ne 'UnknownIssuer') { $tplSay }), $issuedSay) | Where-Object { $_ }) -join ', ')
+            [void]$rows.Add([pscustomobject][ordered]@{
+                Key = [string]$n.Key; Tag = 'pkica:' + [string]$n.Key; Group = $group; Name = [string]$n.Name; Sub = $sub; Kind = [string]$n.Kind; KindText = [string]$n.KindText
+                Depth = [int]$n.Depth; Indent = ('{0},0,0,0' -f ([int]$n.Depth * 22)); HasParent = (-not $isRoot); NotConfirmed = ((-not $isRoot) -and -not [bool]$n.IssuerConfirmed)
+                Glyph = $(if ($n.Kind -eq 'UnknownIssuer') { [string][char]0xE9CE } else { [string][char]0xEB95 })
+                StatusPill = $statusPill; OffPill = $offPill; Status = $worst; ExpectedOff = [bool]$n.ExpectedOff
+                ValidDate = $(if ($n.Kind -eq 'UnknownIssuer') { $script:MspkiGuiPkiDash } else { [string]$valid.Date }); ValidLeft = $(if ($n.Kind -eq 'UnknownIssuer') { '' } else { [string]$valid.Left }); ValidTone = [string]$valid.Tone; ValidGlyph = [string]$valid.Glyph
+                CrlPill = $crlPill; TemplatesText = $tplText; TemplatesTip = $tplTip; TemplateCount = $tplCount
+                IssuedText = [string]$issued.Text; IssuedTip = [string]$issued.Tip; IssuedKnown = [bool]$issued.Known
+                KeyText = $(if ($n.KeyText) { [string]$n.KeyText } else { $script:MspkiGuiPkiDash }); Host = $(if ($n.Host) { [string]$n.Host } else { $script:MspkiGuiPkiDash })
+                Enterprise = [bool]$n.Enterprise; CAName = [string]$n.CAName; Say = $say; Node = $n
+            })
+        }
+    }
+    $out.Rows = $rows.ToArray()
+    $out.Hierarchies = $total; $out.CAs = [int]$h.Counts.CAs; $out.OfflineRoots = [int]$h.Counts.OfflineRoots
+    $parts = @((Format-MspkiGuiCount -Count $total -Singular 'hierarchy' -Plural 'hierarchies'), (Format-MspkiGuiCount -Count ([int]$h.Counts.CAs) -Singular 'CA'))
+    if ([int]$h.Counts.EnterpriseCAs -gt 0) { $parts += ('{0} Enterprise' -f $h.Counts.EnterpriseCAs) }
+    if ([int]$h.Counts.OfflineRoots -gt 0) { $parts += ('{0} (expected to be off)' -f (Format-MspkiGuiCount -Count ([int]$h.Counts.OfflineRoots) -Singular 'offline root')) }
+    if ([int]$h.Counts.UnknownIssuers -gt 0) { $parts += ('{0} not found in this run' -f (Format-MspkiGuiCount -Count ([int]$h.Counts.UnknownIssuers) -Singular 'issuer')) }
+    $out.Summary = $parts -join $script:MspkiGuiPkiSep
+    return $out
+}
+
+function Get-MspkiGuiPkiCaOrder {
+    <#
+    .SYNOPSIS
+    The Enterprise CAs in hierarchy order (each root's CAs together), with the root each one sits under: the column order of the matrix and
+    the group order of the CA cards and the map. CAs the hierarchy does not know keep their place at the end.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Hierarchy, [AllowEmptyCollection()][string[]]$Names = @())
+    $out = New-Object System.Collections.ArrayList
+    $seen = @{}
+    if ($null -ne $Hierarchy) {
+        $i = 0
+        foreach ($h in @($Hierarchy.Hierarchies)) {
+            $i++
+            foreach ($n in @($h.Nodes)) {
+                if (-not $n.Enterprise -or $seen.ContainsKey([string]$n.CAName)) { continue }
+                if ($Names.Count -gt 0 -and $Names -notcontains [string]$n.CAName) { continue }
+                $seen[[string]$n.CAName] = $true
+                [void]$out.Add([pscustomobject]@{ Name = [string]$n.CAName; Root = [string]$h.Root; RootKind = [string]$h.RootKind; Offline = [bool]$h.Offline; HierarchyIndex = $i; IsRoot = ([int]$n.Depth -eq 0); Key = [string]$n.Key })
+            }
+        }
+    }
+    foreach ($nm in $Names) { if (-not $seen.ContainsKey($nm)) { $seen[$nm] = $true; [void]$out.Add([pscustomobject]@{ Name = $nm; Root = ''; RootKind = ''; Offline = $false; HierarchyIndex = 0; IsRoot = $false; Key = 'ca:' + $nm.ToLowerInvariant() }) } }
+    return $out.ToArray()
+}
+
+function Get-MspkiGuiPkiPurposeList {
+    # The short purpose names of a template ("Client Authentication (1.3.6...)" -> "Client Authentication"), for the Purpose filter.
+    param([AllowEmptyString()][string]$Purposes)
+    if (-not $Purposes) { return @() }
+    return @($Purposes -split ',\s*(?![^()]*\))' | ForEach-Object { ($_ -replace '\s*\([^()]*\)\s*$', '').Trim() } | Where-Object { $_ })
+}
+
+function New-MspkiGuiPkiMatrixTable {
+    <#
+    .SYNOPSIS
+    The matrix as an in-memory table for the grid: one row per template, the fixed columns (Name, Display, Purposes, PublishedOn, Risks...)
+    and four columns per CA (W<i> word, G<i> icon, T<i> tone, R<i> sort rank). A data table sorts and filters natively, so 500 templates
+    x 20 CAs never run PowerShell per row on the window's thread. Returns { Table; Columns; Counts; Purposes; ByName }.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Matrix, [AllowNull()]$Hierarchy = $null)
+    $t = New-Object System.Data.DataTable 'Templates'
+    $t.Locale = [System.Globalization.CultureInfo]::InvariantCulture
+    foreach ($c in 'Name', 'Display', 'Title', 'Purposes', 'PurposeKeys', 'Oid', 'RiskText', 'RiskTone', 'RiskGlyph', 'Say') { [void]$t.Columns.Add($c, [string]) }
+    foreach ($c in 'PublishedOn', 'Risks', 'Disagree', 'NoObject', 'Order') { [void]$t.Columns.Add($c, [int]) }
+    $out = [pscustomobject][ordered]@{ Table = $t; Columns = @(); Counts = [pscustomobject][ordered]@{ Templates = 0; Published = 0; Nowhere = 0; Disagree = 0; WithRisks = 0; CAs = 0; CAsNotRead = 0 }; Purposes = @(); ByName = @{}; NotRead = @() }
+    if ($null -eq $Matrix) { return $out }
+    $names = @($Matrix.CAs | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.Name })
+    $order = @(Get-MspkiGuiPkiCaOrder -Hierarchy $Hierarchy -Names $names)
+    $caRow = @{}; foreach ($c in @($Matrix.CAs)) { if ($null -ne $c) { $caRow[[string]$c.Name] = $c } }
+    $cols = New-Object System.Collections.ArrayList
+    for ($i = 0; $i -lt $order.Count; $i++) {
+        $o = $order[$i]; $cr = $caRow[[string]$o.Name]
+        foreach ($p in 'W', 'G', 'T') { [void]$t.Columns.Add(($p + $i), [string]) }
+        [void]$t.Columns.Add(('R' + $i), [int])
+        $read = ($null -ne $cr -and $null -ne $cr.CaCount)
+        $served = $(if ($read) { [int]$cr.CaCount } elseif ($null -ne $cr) { [int]$cr.AdCount } else { 0 })
+        $under = $(if ($o.IsRoot) { 'Root of its hierarchy' } elseif ($o.Root) { 'Under {0}' -f $o.Root } else { '' })
+        [void]$cols.Add([pscustomobject][ordered]@{
+            Index = $i; Name = [string]$o.Name; Root = [string]$o.Root; Under = $under; Key = [string]$o.Key; Read = $read; Served = $served
+            Tip = ('{0}{1}{2}{3}' -f $o.Name, $(if ($under) { "`n" + $under } else { '' }), "`n", $(if ($read) { 'Serves {0} (its own list)' -f (Format-MspkiGuiCount -Count $served -Singular 'template') } else { 'Serves {0} according to Active Directory; the CA itself was not read' -f (Format-MspkiGuiCount -Count $served -Singular 'template') }))
+        })
+    }
+    $purposes = @{}
+    $n = 0
+    foreach ($r in @($Matrix.Templates)) {
+        if ($null -eq $r) { continue }
+        $row = $t.NewRow()
+        $name = [string]$r.Name; $display = [string]$r.DisplayName
+        $row['Name'] = $name; $row['Display'] = $display; $row['Title'] = $(if ($display) { $display } else { $name })
+        $row['Purposes'] = [string]$r.Purposes; $row['Oid'] = [string]$r.Oid
+        $keys = @(Get-MspkiGuiPkiPurposeList -Purposes ([string]$r.Purposes))
+        foreach ($k in $keys) { $purposes[$k] = $true }
+        $row['PurposeKeys'] = '|' + ($keys -join '|') + '|'
+        $state = @{}; foreach ($c in @($r.Cells)) { if ($null -ne $c) { $state[[string]$c.CA] = [string]$c.State } }
+        $on = 0; $dis = 0; $says = New-Object System.Collections.ArrayList
+        for ($i = 0; $i -lt $order.Count; $i++) {
+            $info = Get-MspkiGuiPkiCellInfo -State $(if ($state.ContainsKey([string]$order[$i].Name)) { $state[[string]$order[$i].Name] } else { 'None' })
+            $row['W' + $i] = $info.Word; $row['G' + $i] = $info.Glyph; $row['T' + $i] = $info.Tone; $row['R' + $i] = $info.Rank
+            if ($info.State -ne 'None') { $on++; [void]$says.Add(('{0}: {1}' -f $order[$i].Name, $info.Say)) }
+            if ($info.State -in @('AdOnly', 'CaOnly')) { $dis++ }
+        }
+        $risks = @($r.Risks | Where-Object { $null -ne $_ })
+        $row['PublishedOn'] = $on; $row['Disagree'] = $dis; $row['Risks'] = $risks.Count
+        $noObj = ($null -ne $r.ObjectFound -and $r.ObjectFound -eq $false)
+        $row['NoObject'] = [int]$noObj
+        # The Findings column: the worst risk finding, else what a reader needs to know about the row.
+        if ($risks.Count -gt 0) {
+            $worst = Get-MspkiGuiWorstStatus -Findings $risks
+            $pill = Get-MspkiGuiStatusPill -Value $worst
+            $row['RiskText'] = $(if ($risks.Count -eq 1) { '1 finding' } else { '{0} findings' -f $risks.Count }); $row['RiskTone'] = [string]$pill.Tone; $row['RiskGlyph'] = [string]$pill.Glyph
+        }
+        elseif ($noObj) { $row['RiskText'] = 'No object in AD'; $row['RiskTone'] = 'Warn'; $row['RiskGlyph'] = [string][char]0xE7BA }
+        elseif ($on -eq 0) { $row['RiskText'] = 'On no CA'; $row['RiskTone'] = 'Neutral'; $row['RiskGlyph'] = [string][char]0xE738 }
+        else { $row['RiskText'] = ''; $row['RiskTone'] = 'Neutral'; $row['RiskGlyph'] = '' }
+        $row['Order'] = $(if ($on -gt 0) { 0 } else { 1 })
+        $row['Say'] = '{0}: {1}' -f $row['Title'], $(if ($says.Count -gt 0) { $says -join '; ' } else { 'published on no CA' })
+        $t.Rows.Add($row)
+        $out.ByName[$name] = $r
+        $n++
+        if ($on -gt 0) { $out.Counts.Published++ } else { $out.Counts.Nowhere++ }
+        if ($dis -gt 0) { $out.Counts.Disagree++ }
+        if ($risks.Count -gt 0) { $out.Counts.WithRisks++ }
+    }
+    $t.AcceptChanges()
+    $out.Columns = $cols.ToArray()
+    $out.Counts.Templates = $n; $out.Counts.CAs = $cols.Count; $out.Counts.CAsNotRead = @($cols | Where-Object { -not $_.Read }).Count
+    $out.NotRead = @($cols | Where-Object { -not $_.Read } | ForEach-Object { $_.Name })
+    $out.Purposes = @($purposes.Keys | Sort-Object)
+    return $out
+}
+
+function ConvertTo-MspkiGuiFilterLiteral {
+    <#
+    .SYNOPSIS
+    Text made safe for a data-view filter: -Like escapes the pattern characters ([ ] % *) one by one and doubles quotes, for use inside
+    LIKE '%...%'; without it only quotes are doubled, for use inside = '...'. The text never becomes filter syntax.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Text, [switch]$Like)
+    if (-not $Text) { return '' }
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $Text.ToCharArray()) {
+        if ($ch -eq "'") { [void]$sb.Append("''") }
+        elseif ($Like -and ($ch -eq '[' -or $ch -eq ']' -or $ch -eq '%' -or $ch -eq '*')) { [void]$sb.Append('[').Append($ch).Append(']') }
+        else { [void]$sb.Append($ch) }
+    }
+    return $sb.ToString()
+}
+
+function Get-MspkiGuiPkiMatrixFilter {
+    <#
+    .SYNOPSIS
+    The row filter of the matrix for the search text (every word must be in the name, display name, purposes or OID), the chip (All,
+    Published, Nowhere, Disagree, Risks), one CA (its column index; -1 = all) and one purpose.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Text = '', [ValidateSet('All', 'Published', 'Nowhere', 'Disagree', 'Risks')][string]$Chip = 'All', [int]$CaIndex = -1, [AllowEmptyString()][string]$Purpose = '')
+    $parts = New-Object System.Collections.ArrayList
+    foreach ($w in @(([string]$Text).Trim() -split '\s+' | Where-Object { $_ })) {
+        $l = ConvertTo-MspkiGuiFilterLiteral -Text $w -Like
+        [void]$parts.Add(("(Name LIKE '%{0}%' OR Display LIKE '%{0}%' OR Purposes LIKE '%{0}%' OR Oid LIKE '%{0}%')" -f $l))
+    }
+    switch ($Chip) {
+        'Published' { [void]$parts.Add('PublishedOn > 0') }
+        'Nowhere' { [void]$parts.Add('PublishedOn = 0') }
+        'Disagree' { [void]$parts.Add('Disagree > 0') }
+        'Risks' { [void]$parts.Add('Risks > 0') }
+    }
+    if ($CaIndex -ge 0) { [void]$parts.Add(('R{0} > 0' -f $CaIndex)) }
+    if ($Purpose) { [void]$parts.Add(("PurposeKeys LIKE '%|{0}|%'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $Purpose -Like))) }
+    return ($parts -join ' AND ')
+}
+
+function Get-MspkiGuiPkiMatrixExport {
+    <#
+    .SYNOPSIS
+    The rows on show as plain values for a CSV or the clipboard: { Head; Rows }. One column per CA with the cell word in full ("Published
+    (the CA confirms)"), so the file reads without the window.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Rows, [AllowEmptyCollection()][object[]]$Columns = @(), [hashtable]$ByName = @{})
+    $full = @{ 'Published' = 'Published (the CA confirms)'; 'AD says so' = 'Published (AD says so; the CA was not read)'; 'AD only' = 'AD lists it, the CA does not offer it'; 'CA only' = 'The CA offers it, AD does not list it'; '' = '' }
+    $head = @('Template', 'Display name', 'Purposes', 'Validity', 'Subject from', 'Manager approval', 'Authorised signatures', 'Minimum key size', 'May enroll', 'May auto-enroll', 'Published on (CAs)', 'Findings') + @($Columns | ForEach-Object { 'CA: ' + $_.Name })
+    $yn = { param($v) if ($null -eq $v) { '' } elseif ($v) { 'yes' } else { 'no' } }
+    $list = New-Object System.Collections.ArrayList
+    foreach ($r in $Rows) {
+        $name = [string]$r['Name']
+        $m = $null; if ($ByName.ContainsKey($name)) { $m = $ByName[$name] }
+        $vals = @($name, [string]$r['Display'], [string]$r['Purposes'])
+        if ($null -ne $m) { $vals += @([string]$m.Validity, [string]$m.SubjectFrom, (& $yn $m.ManagerApproval), [string]$m.RaSignatures, [string]$m.MinimalKeySize, [string]$m.Enroll, [string]$m.AutoEnroll) } else { $vals += @('', '', '', '', '', '', '') }
+        $vals += @([string]$r['PublishedOn'], [string]$r['Risks'])
+        foreach ($c in $Columns) { $w = [string]$r['W' + $c.Index]; $vals += $(if ($full.ContainsKey($w)) { $full[$w] } else { $w }) }
+        [void]$list.Add($vals)
+    }
+    return [pscustomobject]@{ Head = $head; Rows = $list.ToArray() }
+}
+
+function New-MspkiGuiPkiSection {
+    # One section of a "CAs and templates" pane: a title with facts, links (Tag), findings or a sentence.
+    param([string]$Title, [object[]]$Facts = @(), [object[]]$Links = @(), [object[]]$Findings = @(), [string]$Text = '', [string]$More = '')
+    return [pscustomobject][ordered]@{
+        Title = $Title; Facts = @($Facts); HasFacts = (@($Facts).Count -gt 0); Links = @($Links); HasLinks = (@($Links).Count -gt 0)
+        Findings = @($Findings); HasFindings = (@($Findings).Count -gt 0); Text = $Text; HasText = [bool]$Text; More = $More; HasMore = [bool]$More
+    }
+}
+
+function Get-MspkiGuiPkiRiskLink {
+    # A template's risk findings as pane links (Tag = finding id, so the pane opens the finding with its walkthrough).
+    param([AllowEmptyCollection()][object[]]$Risks = @(), [hashtable]$RowById = @{})
+    return @(foreach ($k in @($Risks | Where-Object { $null -ne $_ })) {
+            $id = [string]$k.Id
+            $msg = [string]$k.Message
+            if ($RowById.ContainsKey($id) -and $null -ne $RowById[$id].Finding) { $msg = [string]$RowById[$id].Finding.Message }
+            [pscustomobject]@{ Id = $id; StatusPill = (Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $k)); Message = $msg; CanOpen = $RowById.ContainsKey($id) }
+        })
+}
+
+function Get-MspkiGuiPkiTemplatePane {
+    <#
+    .SYNOPSIS
+    The details pane of one template (REQUIREMENTS CT-02): what it is for, validity, where the subject comes from, approval and signature
+    requirements, key size, who may enrol and auto-enrol, where it is published (one link per CA) and its risk findings (one link each).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Template, [AllowEmptyCollection()][object[]]$Columns = @(), [hashtable]$RowById = @{}, [bool]$CanGoBack = $false, [string]$BackText = 'Back')
+    $t = $Template
+    $dash = $script:MspkiGuiPkiDash
+    $v = { param($x) if ($null -eq $x -or '' -eq [string]$x) { $dash } else { [string]$x } }
+    $fact = { param([string]$n, $val) [pscustomobject]@{ Name = $n; Value = [string]$val } }
+    $noObj = ($null -ne $t.ObjectFound -and $t.ObjectFound -eq $false)
+    $title = $(if ([string]$t.DisplayName) { [string]$t.DisplayName } else { [string]$t.Name })
+    $state = @{}; foreach ($c in @($t.Cells)) { if ($null -ne $c) { $state[[string]$c.CA] = [string]$c.State } }
+    $links = New-Object System.Collections.ArrayList
+    $dis = 0
+    foreach ($col in $Columns) {
+        $info = Get-MspkiGuiPkiCellInfo -State $(if ($state.ContainsKey([string]$col.Name)) { $state[[string]$col.Name] } else { 'None' })
+        if ($info.State -eq 'None') { continue }
+        if ($info.State -in @('AdOnly', 'CaOnly')) { $dis++ }
+        [void]$links.Add([pscustomobject]@{ Tag = 'pkica:' + [string]$col.Key; Glyph = [string][char]0xEB95; Name = [string]$col.Name; Sub = [string]$info.Tip; Pill = (New-MspkiGuiPill -Text $info.Word -Tone $info.Tone -Code ([int][char]$info.Glyph)); Tip = 'Show what this CA serves' })
+    }
+    $pills = New-Object System.Collections.ArrayList
+    if ($links.Count -eq 0) { [void]$pills.Add((New-MspkiGuiPill -Text 'On no CA' -Tone Neutral -Code 0xE738)) }
+    else { [void]$pills.Add((New-MspkiGuiPill -Text ('Published on {0}' -f (Format-MspkiGuiCount -Count $links.Count -Singular 'CA')) -Tone Good -Code 0xE73E)) }
+    if ($dis -gt 0) { [void]$pills.Add((New-MspkiGuiPill -Text 'AD and CA disagree' -Tone Warn -Code 0xE7BA)) }
+    if ($noObj) { [void]$pills.Add((New-MspkiGuiPill -Text 'No object in AD' -Tone Warn -Code 0xE7BA)) }
+    $risks = @(Get-MspkiGuiPkiRiskLink -Risks @($t.Risks) -RowById $RowById)
+    if ($risks.Count -gt 0) { [void]$pills.Add((New-MspkiGuiPill -Text (Format-MspkiGuiCount -Count $risks.Count -Singular 'risk finding') -Tone Warn -Code 0xE7BA)) }
+    $sections = New-Object System.Collections.ArrayList
+    if ($noObj) {
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Template object' -Text 'A CA lists this name, but there is no certificate template object with this name in Active Directory, so its settings could not be read. The usual cause is a template that was deleted while a CA still publishes it.'))
+    }
+    else {
+        $approval = $(if ($null -eq $t.ManagerApproval) { $dash } elseif ($t.ManagerApproval) { 'Required: a CA manager must approve each request' } else { 'Not required: requests are issued at once' })
+        $sig = $dash
+        if ($null -ne $t.RaSignatures) { $sig = $(if ([int]$t.RaSignatures -eq 0) { 'None required' } else { '{0} required on each request' -f (Format-MspkiGuiCount -Count ([int]$t.RaSignatures) -Singular 'authorised signature') }) }
+        $validity = & $v $t.Validity
+        if ([string]$t.Renewal) { $validity = '{0} (renewal opens {1} before the end)' -f $validity, $t.Renewal }
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What it issues' -Facts @(
+                    (& $fact 'Purposes' (& $v $t.Purposes)), (& $fact 'Validity' $validity), (& $fact 'Subject comes from' (& $v $t.SubjectFrom)),
+                    (& $fact 'Manager approval' $approval), (& $fact 'Authorised signatures' $sig),
+                    (& $fact 'Minimum key size' $(if ($null -ne $t.MinimalKeySize -and [int]$t.MinimalKeySize -gt 0) { '{0} bits' -f $t.MinimalKeySize } else { $dash })))))
+        $aclNote = ''
+        if ($null -ne $t.AclRead -and $t.AclRead -eq $false) { $aclNote = 'The permissions of this template were not returned to this account.' }
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Who may request it' -Facts @((& $fact 'May enrol' (& $v $t.Enroll)), (& $fact 'May auto-enrol' (& $v $t.AutoEnroll))) `
+                    -More $(if ($aclNote) { $aclNote } else { 'Broad groups are named; every other account or group is counted, not named (the results file holds no account names). Administrator groups with full control are part of the count.' })))
+    }
+    if ($links.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title ('Published on ({0})' -f $links.Count) -Links $links.ToArray())) }
+    else { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Published on (0)' -Text 'No CA publishes this template, so nobody can request a certificate from it. That is normal for the built-in templates an organisation does not use.')) }
+    if ($risks.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title ('Risk findings ({0})' -f $risks.Count) -Findings $risks)) }
+    else { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Risk findings (0)' -Text $(if ($links.Count -eq 0) { 'No risk finding. A template published on no CA is reviewed at a lower severity.' } else { 'No risk finding: the template review found nothing that needs attention.' }))) }
+    if (-not $noObj) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Identity' -Facts @((& $fact 'Name' ([string]$t.Name)), (& $fact 'Schema version' (& $v $t.SchemaVersion)), (& $fact 'Template OID' (& $v $t.Oid))))) }
+    $copy = New-Object System.Collections.ArrayList
+    [void]$copy.Add(('Certificate template: {0} ({1})' -f $title, $t.Name))
+    foreach ($s in $sections) {
+        [void]$copy.Add(''); [void]$copy.Add([string]$s.Title)
+        foreach ($f in $s.Facts) { [void]$copy.Add(('  {0}: {1}' -f $f.Name, $f.Value)) }
+        foreach ($l in $s.Links) { [void]$copy.Add(('  {0}: {1}' -f $l.Name, $l.Pill.Text)) }
+        foreach ($f in $s.Findings) { [void]$copy.Add(('  [{0}] {1}' -f $f.StatusPill.Text, $f.Message)) }
+        if ($s.Text) { [void]$copy.Add('  ' + $s.Text) }
+    }
+    return [pscustomobject][ordered]@{
+        Kind = 'Pki'; Sub = 'Template'; Key = 'tpl:' + [string]$t.Name; TypeGlyph = [string][char]0xE8A5; TypeText = 'Certificate template'; Title = $title
+        SubTitle = $(if ($title -ne [string]$t.Name) { [string]$t.Name } else { '' }); HasSubTitle = ($title -ne [string]$t.Name); Pills = $pills.ToArray()
+        Note = ''; HasNote = $false; Sections = $sections.ToArray(); CanGoBack = $CanGoBack; BackText = $BackText; CopyText = ($copy -join "`r`n"); EntityTag = ''; HasEntity = $false
+    }
+}
+
+function Get-MspkiGuiPkiCaPane {
+    <#
+    .SYNOPSIS
+    The details pane of one CA on the "CAs and templates" page: the row's facts in words, its place in the hierarchy, WHAT IT SERVES (every
+    template with its cell state, each a link), what it issued when the run read that, and a link to the CA object.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Row, [AllowNull()]$View = $null, [AllowNull()]$Matrix = $null, [AllowNull()]$Inventory = $null, [string]$EntityId = '', [bool]$CanGoBack = $false, [string]$BackText = 'Back', [int]$MaxTemplates = 60)
+    $n = $Row.Node
+    $fact = { param([string]$nm, $val) [pscustomobject]@{ Name = $nm; Value = [string]$val } }
+    $pills = New-Object System.Collections.ArrayList
+    if ([string]$Row.OffPill.Text) { [void]$pills.Add($Row.OffPill) }
+    [void]$pills.Add($Row.StatusPill); [void]$pills.Add($Row.CrlPill)
+    $sections = New-Object System.Collections.ArrayList
+    $note = ''
+    if ($n.ExpectedOff) { $note = 'A standalone root is normally kept switched off and off the network; that is how it should be. This run never contacts it: it checks the root''s certificate and its CRL where they are published (Active Directory and the addresses its certificates name).' }
+    elseif ($n.Kind -eq 'UnknownIssuer' -and $null -ne $n.PSObject.Properties['Reason'] -and [string]$n.Reason -eq 'CertificateNotRead') { $note = 'This run could not read the certificate of the CA below (the CA did not answer and Active Directory holds no certificate for it), so it does not know who signed it. Nothing here says the issuer is missing.' }
+    elseif ($n.Kind -eq 'UnknownIssuer') { $note = 'A CA in this run was signed by this name, but its certificate is not in Active Directory (Certification Authorities or AIA) and no CA named it. Without the issuer certificate clients cannot build the chain.' }
+    $facts = New-Object System.Collections.ArrayList
+    [void]$facts.Add((& $fact 'Type' ([string]$n.KindText)))
+    if ($n.Host) { [void]$facts.Add((& $fact 'Host' ([string]$n.Host))) }
+    if ($n.Kind -ne 'UnknownIssuer') {
+        [void]$facts.Add((& $fact 'Valid until' ('{0}{1}' -f $Row.ValidDate, $(if ($Row.ValidLeft) { ' (' + $Row.ValidLeft + ', as of the run)' } else { '' }))))
+        [void]$facts.Add((& $fact 'CRL' ([string]$Row.CrlPill.Text)))
+        [void]$facts.Add((& $fact 'Key and signature' ([string]$Row.KeyText)))
+        if ([int]$n.Generations -gt 1) { [void]$facts.Add((& $fact 'Certificate generations' ([string]$n.Generations))) }
+    }
+    [void]$sections.Add((New-MspkiGuiPkiSection -Title 'This CA' -Facts $facts.ToArray()))
+    # Place in the hierarchy: the issuer and the CAs it signed, each a link.
+    $hl = New-Object System.Collections.ArrayList
+    if ($null -ne $View) {
+        $parent = @($View.Rows | Where-Object { $_.Key -eq [string]$n.ParentKey })[0]
+        if ($null -ne $parent) { [void]$hl.Add([pscustomobject]@{ Tag = $parent.Tag; Glyph = $parent.Glyph; Name = $parent.Name; Sub = $(if ($n.IssuerConfirmed) { 'Signed this CA' } else { 'Signed this CA (issuer not confirmed: matched by name)' }); Pill = $parent.StatusPill; Tip = 'Open this CA' }) }
+        foreach ($c in @($View.Rows | Where-Object { $_.Node.ParentKey -eq [string]$n.Key })) { [void]$hl.Add([pscustomobject]@{ Tag = $c.Tag; Glyph = $c.Glyph; Name = $c.Name; Sub = 'Signed by this CA' + $script:MspkiGuiPkiSep + $c.KindText; Pill = $c.StatusPill; Tip = 'Open this CA' }) }
+    }
+    if ($hl.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Place in the hierarchy' -Links $hl.ToArray())) }
+    elseif ([int]$n.Depth -eq 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Place in the hierarchy' -Text 'A root: it signed its own certificate. No CA found in this run was signed by it.')) }
+    # What it serves.
+    if ($n.Enterprise) {
+        $served = New-Object System.Collections.ArrayList
+        $count = 0
+        if ($null -ne $Matrix) {
+            foreach ($t in @($Matrix.Templates)) {
+                if ($null -eq $t) { continue }
+                $cell = @($t.Cells | Where-Object { $null -ne $_ -and [string]$_.CA -eq [string]$n.CAName })[0]
+                if ($null -eq $cell -or [string]$cell.State -eq 'None') { continue }
+                $count++
+                if ($served.Count -ge $MaxTemplates) { continue }
+                $info = Get-MspkiGuiPkiCellInfo -State ([string]$cell.State)
+                $title = $(if ([string]$t.DisplayName) { [string]$t.DisplayName } else { [string]$t.Name })
+                $risk = @($t.Risks | Where-Object { $null -ne $_ }).Count
+                [void]$served.Add([pscustomobject]@{ Tag = 'tpl:' + [string]$t.Name; Glyph = [string][char]0xE8A5; Name = $title
+                        Sub = (@(@((@(Get-MspkiGuiPkiPurposeList -Purposes ([string]$t.Purposes)) -join ', '), $(if ($risk -gt 0) { Format-MspkiGuiCount -Count $risk -Singular 'risk finding' })) | Where-Object { $_ }) -join $script:MspkiGuiPkiSep)
+                        Pill = (New-MspkiGuiPill -Text $info.Word -Tone $info.Tone -Code ([int][char]$info.Glyph)); Tip = 'Open this template' })
+            }
+        }
+        $more = ''
+        if ($count -gt $served.Count) { $more = 'The first {0} of {1} are listed. Choose this CA in the CA filter of the Templates view to see them all.' -f $served.Count, $count }
+        if ($null -eq $Matrix) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What it serves' -Text 'This results file has no template matrix (it was written by an older version). Run the health check again to see which templates this CA serves.')) }
+        elseif ($count -eq 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What it serves (0 templates)' -Text 'This CA publishes no certificate template, so it cannot issue from templates. For a root CA that only signs other CAs this can be intended.')) }
+        else { [void]$sections.Add((New-MspkiGuiPkiSection -Title ('What it serves ({0})' -f (Format-MspkiGuiCount -Count $count -Singular 'template')) -Links $served.ToArray() -More $more)) }
+        $iss = Get-MspkiGuiIssuedCaFact -Inventory $Inventory -CaName ([string]$n.CAName) -Enterprise $true
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Certificates issued' -Text $(if ($iss.Known) { '{0} The Issued certificates view has the list.' -f $iss.Tip } else { [string]$iss.Tip })))
+    }
+    elseif ($n.Kind -ne 'UnknownIssuer') {
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What it serves' -Text 'Not an Enterprise CA: it publishes no certificate templates in Active Directory. A root like this signs CA certificates and its own CRL, nothing else.'))
+    }
+    $copy = New-Object System.Collections.ArrayList
+    [void]$copy.Add(('CA: {0} ({1})' -f $n.Name, $n.KindText))
+    foreach ($s in $sections) {
+        [void]$copy.Add(''); [void]$copy.Add([string]$s.Title)
+        foreach ($f in $s.Facts) { [void]$copy.Add(('  {0}: {1}' -f $f.Name, $f.Value)) }
+        foreach ($l in $s.Links) { [void]$copy.Add(('  {0}: {1}' -f $l.Name, $l.Pill.Text)) }
+        if ($s.Text) { [void]$copy.Add('  ' + $s.Text) }
+    }
+    return [pscustomobject][ordered]@{
+        Kind = 'Pki'; Sub = 'CA'; Key = 'pkica:' + [string]$n.Key; TypeGlyph = [string]$Row.Glyph; TypeText = [string]$n.KindText; Title = [string]$n.Name
+        SubTitle = $(if ($n.Subject -and [string]$n.Subject -ne [string]$n.Name) { [string]$n.Subject } else { '' }); HasSubTitle = ([bool]$n.Subject -and [string]$n.Subject -ne [string]$n.Name); Pills = $pills.ToArray()
+        Note = $note; HasNote = [bool]$note; Sections = $sections.ToArray(); CanGoBack = $CanGoBack; BackText = $BackText; CopyText = ($copy -join "`r`n")
+        EntityTag = $(if ($EntityId) { 'ent:' + $EntityId } else { '' }); HasEntity = [bool]$EntityId
+    }
+}
+
+function Get-MspkiGuiIssuedView {
+    <#
+    .SYNOPSIS
+    The Issued certificates view of a run: its state (NotRequested, ComponentMissing, NeedsRights, NotRead, Empty or Read), the sentence
+    and the action for each state that has no rows, the per-CA status list, the summary tiles (each a filter), the templates and requesters
+    with the most certificates, and a notice per capped CA. Built from Inventory.IssuedCertificates only (no row is in results.json).
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Inventory, [AllowEmptyString()][string]$OutputFolder = '')
+    $out = [ordered]@{
+        State = 'NotRequested'; HasRows = $false; Title = ''; Text = ''; Why = ''; ActionText = ''; ActionTag = ''; Glyph = [string][char]0xE8A5; Tone = 'Neutral'
+        CaRows = @(); Tiles = @(); ByTemplate = @(); TopRequesters = @(); Notices = @(); Partial = $false; Total = 0; MaxRows = 50000; RowsPath = ''; RowsFileFound = $false; Summary = ''
+    }
+    $ic = $null
+    if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['IssuedCertificates']) { $ic = $Inventory.IssuedCertificates }
+    $read = 'It reads the request id, template, requester, common name, validity, serial number and status of every issued or revoked certificate. It never reads a certificate, a request or a key.'
+    if ($null -eq $ic -or ($null -ne $ic.PSObject.Properties['Requested'] -and -not (ConvertTo-MspkiGuiFlag -Value $ic.Requested))) {
+        $out.Title = 'Issued certificates were not read in this run'
+        $out.Text = 'Reading what each CA has issued is an option that is off by default. ' + $read
+        $out.Why = 'Why it is off by default: a CA database can hold hundreds of thousands of rows, the read can take minutes, and it needs the CA administration component on this computer and the right to read the CA.'
+        $out.ActionText = 'Open run options'; $out.ActionTag = 'options'; $out.Glyph = [string][char]0xE713
+        return [pscustomobject]$out
+    }
+    if ($null -ne $ic.PSObject.Properties['MaxRows'] -and $ic.MaxRows) { $out.MaxRows = [int]$ic.MaxRows }
+    $fmt = { param([int]$n) $n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture) }
+    $cas = @($ic.CAs | Where-Object { $null -ne $_ })
+    $rows = New-Object System.Collections.ArrayList
+    $notices = New-Object System.Collections.ArrayList
+    $tot = @{ Total = 0; Revoked = 0; Expired = 0; E30 = 0; E60 = 0; E90 = 0; Unpub = 0 }
+    $byT = @{}; $byR = @{}
+    $readCount = 0
+    foreach ($c in $cas) {
+        $st = [string]$c.Status
+        $n = 0; if ($null -ne $c.PSObject.Properties['Rows']) { $n = [int]$c.Rows }
+        $pill = $null; $text = ''
+        switch ($st) {
+            'Read' { $pill = New-MspkiGuiPill -Text 'Read' -Tone Good -Code 0xE73E; $text = '{0} read' -f (Format-MspkiGuiCount -Count $n -Singular 'row') }
+            'Truncated' {
+                $pill = New-MspkiGuiPill -Text 'Capped' -Tone Warn -Code 0xE7BA; $text = 'The first {0} rows were read; the CA holds more' -f (& $fmt $n)
+                [void]$notices.Add(('Capped: the first {0} rows of {1} (lowest request ids). The CA holds more; the counts and this table cover only these. The window reads at most this many rows per CA; the command line can read more.' -f (& $fmt $n), $c.CA))
+            }
+            'Cancelled' { $pill = New-MspkiGuiPill -Text 'Stopped' -Tone Neutral -Code 0xE893; $text = 'The run was cancelled after {0}; the CA may hold more' -f (Format-MspkiGuiCount -Count $n -Singular 'row'); [void]$notices.Add(('Stopped early: the run was cancelled while {0} was read. The counts and this table cover the {1} rows read until then.' -f $c.CA, (& $fmt $n))) }
+            'Unsupported' { $pill = New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E; $text = 'This computer does not have the CA administration component' }
+            'PermissionDenied' { $pill = New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E; $text = 'The CA refused this account the read of its database' }
+            'Timeout' { $pill = New-MspkiGuiPill -Text 'Timed out' -Tone Warn -Code 0xE916; $text = 'The CA did not answer within the time limit' }
+            'NotRead' { $pill = New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE738; $text = 'Not read (network checks were off, or the CA has no usable address)' }
+            default { $pill = New-MspkiGuiPill -Text 'Check failed' -Tone Admin -Code 0xE783; $text = 'The read of the CA database did not finish' }
+        }
+        [void]$rows.Add([pscustomobject]@{ Name = [string]$c.CA; Status = $st; StatusPill = $pill; Text = $text; Rows = $n })
+        if ($st -in @('Read', 'Truncated', 'Cancelled')) {
+            $readCount++
+            $s = $null; if ($null -ne $c.PSObject.Properties['Summary']) { $s = $c.Summary }
+            if ($null -ne $s) {
+                $tot.Total += [int]$s.Total; $tot.Revoked += [int]$s.Revoked; $tot.Expired += [int]$s.Expired; $tot.E30 += [int]$s.Expiring30; $tot.E60 += [int]$s.Expiring60; $tot.E90 += [int]$s.Expiring90
+                if ($null -ne $s.FromUnpublishedTemplates) { $tot.Unpub += [int]$s.FromUnpublishedTemplates.Count }
+                foreach ($x in @($s.ByTemplate)) { if ($null -ne $x) { $k = [string]$x.Template; if (-not $byT.ContainsKey($k)) { $byT[$k] = 0 }; $byT[$k] += [int]$x.Count } }
+                foreach ($x in @($s.TopRequesters)) { if ($null -ne $x) { $k = [string]$x.Requester; if (-not $byR.ContainsKey($k)) { $byR[$k] = 0 }; $byR[$k] += [int]$x.Count } }
+            }
+            else { $tot.Total += $n }
+        }
+    }
+    $out.CaRows = $rows.ToArray(); $out.Notices = $notices.ToArray(); $out.Total = $tot.Total
+    $statuses = @($cas | ForEach-Object { [string]$_.Status })
+    if ($readCount -eq 0) {
+        $finding = 'Open the finding for the steps'
+        if ($cas.Count -eq 0) {
+            $out.State = 'Empty'; $out.Title = 'No CA to read'; $out.Text = 'The option was on, but this run found no Enterprise CA whose database could be read.'
+        }
+        elseif (@($statuses | Where-Object { $_ -ne 'Unsupported' }).Count -eq 0) {
+            $out.State = 'ComponentMissing'; $out.Tone = 'Admin'; $out.Glyph = [string][char]0xE72E
+            $out.Title = 'This computer cannot read what the CAs issued'
+            $out.Text = 'The option was on, but this computer does not have the CA administration component (the in-box certificate database view that comes with the AD CS management tools). Nothing is wrong with the CAs.'
+            $out.Why = 'What to do: run the health check, with this option on, from a computer that has the AD CS management tools (a CA server, or an administration workstation with the Certification Authority console). This tool installs nothing.'
+        }
+        elseif (@($statuses | Where-Object { $_ -ne 'PermissionDenied' }).Count -eq 0) {
+            $out.State = 'NeedsRights'; $out.Tone = 'Admin'; $out.Glyph = [string][char]0xE72E
+            $out.Title = 'This account may not read what the CAs issued'
+            $out.Text = 'The option was on and the component is present, but every CA refused this account the read of its database.'
+            $out.Why = 'What to do: ask the owner of each CA for the Read permission on the CA (CA console, Properties, Security), or run the health check as an account that has it. ' + $read
+        }
+        else {
+            $out.State = 'NotRead'; $out.Tone = 'Warn'; $out.Glyph = [string][char]0xE7BA
+            $out.Title = 'No CA database could be read'
+            $out.Text = 'The option was on, but the read did not finish for any CA. The list below says why for each one.'
+            $out.Why = 'What to do: open the Findings page and search for "issued" to see the finding of each CA with its steps.'
+        }
+        $out.ActionText = 'Show the findings'; $out.ActionTag = 'findings'
+        $null = $finding
+        return [pscustomobject]$out
+    }
+    $out.Partial = ($readCount -lt $cas.Count)
+    if ($tot.Total -eq 0) {
+        $out.State = 'Empty'; $out.Title = 'No certificate has been issued'; $out.Glyph = [string][char]0xE8A5
+        $out.Text = $(if ($out.Partial) { 'The CAs that could be read have issued no certificate. The list below says which CAs were not read.' } else { 'The CAs were read and their databases hold no issued or revoked certificate.' })
+        return [pscustomobject]$out
+    }
+    $out.State = 'Read'; $out.HasRows = $true
+    $tile = { param([string]$label, [int]$value, [string]$tag, [string]$tone, [string]$tip) [pscustomobject]@{ Label = $label; Value = (& $fmt $value); Count = $value; Tag = $tag; Tone = $tone; Tip = $tip; Say = ('{0}: {1}' -f $label, (& $fmt $value)) } }
+    $out.Tiles = @(
+        (& $tile 'Certificates read' $tot.Total 'q:all' 'Info' 'Every issued or revoked certificate the run read. Select to show them all.'),
+        (& $tile 'Expire within 30 days' $tot.E30 'q:exp30' $(if ($tot.E30 -gt 0) { 'Warn' } else { 'Neutral' }) 'Issued, not revoked, and ending within 30 days of the run. Select to show them.'),
+        (& $tile 'Within 60 days' $tot.E60 'q:exp60' 'Neutral' 'Issued, not revoked, and ending within 60 days of the run (includes the 30-day ones).'),
+        (& $tile 'Within 90 days' $tot.E90 'q:exp90' 'Neutral' 'Issued, not revoked, and ending within 90 days of the run (includes the 60-day ones).'),
+        (& $tile 'From templates no longer published' $tot.Unpub 'q:unpub' $(if ($tot.Unpub -gt 0) { 'Warn' } else { 'Neutral' }) 'Certificates whose template no CA publishes now: they cannot be renewed from that template.'),
+        (& $tile 'Revoked' $tot.Revoked 'q:revoked' 'Neutral' 'Certificates the CA has revoked.'),
+        (& $tile 'Already expired' $tot.Expired 'q:expired' 'Neutral' 'Certificates whose validity ended before the run.')
+    )
+    $top = { param($table, [string]$prefix) $max = 1; foreach ($v in $table.Values) { if ($v -gt $max) { $max = $v } }
+        @($table.Keys | Sort-Object @{ Expression = { $table[$_] }; Descending = $true }, @{ Expression = { $_ } } | Select-Object -First 10 | ForEach-Object { [pscustomobject]@{ Name = [string]$_; Count = [int]$table[$_]; CountText = (& $fmt ([int]$table[$_])); Tag = ($prefix + [string]$_); Share = [math]::Round(100.0 * $table[$_] / $max); Say = ('{0}: {1}' -f $_, (& $fmt ([int]$table[$_]))) } }) }
+    $out.ByTemplate = @(& $top $byT 'qt:')
+    $out.TopRequesters = @(& $top $byR 'qr:')
+    $out.Summary = '{0} from {1}' -f (Format-MspkiGuiCount -Count $tot.Total -Singular 'certificate'), (Format-MspkiGuiCount -Count $readCount -Singular 'CA')
+    if ($OutputFolder) {
+        $p = Join-Path $OutputFolder 'issued-certificates.csv'
+        $out.RowsPath = $p
+        $out.RowsFileFound = (Test-Path -LiteralPath $p -PathType Leaf)
+    }
+    return [pscustomobject]$out
+}
+
+function ConvertFrom-MspkiGuiIssuedCsv {
+    <#
+    .SYNOPSIS
+    Reads issued-certificates.csv (written by the run: every field quoted, one record per line) into an in-memory table for the grid:
+    CA, RequestId, Template, Requester, CommonName, ValidFrom, ValidTo, Serial, Status, Unpublished. The file is only read. Returns
+    { Table; Rows; Ms; Error }. -Unpublished: the template names no CA publishes now (lower case keys).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Path, [hashtable]$Unpublished = @{}, [int]$MaxRows = 1000000)
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $t = New-Object System.Data.DataTable 'Issued'
+    $t.Locale = [System.Globalization.CultureInfo]::InvariantCulture
+    foreach ($c in 'CA', 'Template', 'Requester', 'CommonName', 'Serial', 'Status', 'RequestText') { [void]$t.Columns.Add($c, [string]) }
+    [void]$t.Columns.Add('RequestId', [long]); [void]$t.Columns.Add('ValidFrom', [datetime]); [void]$t.Columns.Add('ValidTo', [datetime]); [void]$t.Columns.Add('Unpublished', [bool])
+    $out = [pscustomobject]@{ Table = $t; Rows = 0; Ms = 0; Error = '' }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { $out.Error = 'issued-certificates.csv is not beside this results file.'; return $out }
+    $rx = $script:MspkiGuiPkiQuotedField
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $styles = [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal
+    $reader = New-Object System.IO.StreamReader($Path, [System.Text.Encoding]::UTF8, $true)
+    try {
+        $line = $reader.ReadLine()   # the header
+        $t.BeginLoadData()
+        while ($null -ne ($line = $reader.ReadLine())) {
+            if ($line.Length -eq 0) { continue }
+            $m = $rx.Matches($line)
+            if ($m.Count -lt 9) { continue }
+            $v = New-Object 'string[]' 9
+            for ($i = 0; $i -lt 9; $i++) {
+                $s = $m[$i].Groups[1].Value
+                if ($s.IndexOf('""') -ge 0) { $s = $s.Replace('""', '"') }
+                # The CSV writer puts an apostrophe before a value that starts like a formula; the window shows the value itself.
+                if ($s.Length -gt 1 -and $s[0] -eq "'" -and '=+-@'.IndexOf($s[1]) -ge 0) { $s = $s.Substring(1) }
+                $v[$i] = $s
+            }
+            $row = $t.NewRow()
+            $row['CA'] = $v[0]; $row['RequestText'] = $v[1]; $row['Template'] = $v[2]; $row['Requester'] = $v[3]; $row['CommonName'] = $v[4]; $row['Serial'] = $v[7]; $row['Status'] = $v[8]
+            $id = 0L; if ([long]::TryParse($v[1], [ref]$id)) { $row['RequestId'] = $id }
+            $d = [datetime]::MinValue
+            if ([datetime]::TryParse($v[5], $inv, $styles, [ref]$d)) { $row['ValidFrom'] = $d }
+            if ([datetime]::TryParse($v[6], $inv, $styles, [ref]$d)) { $row['ValidTo'] = $d }
+            $row['Unpublished'] = ($v[2].Length -gt 0 -and $Unpublished.ContainsKey($v[2].ToLowerInvariant()))
+            $t.Rows.Add($row)
+            if ($t.Rows.Count -ge $MaxRows) { break }
+        }
+        $t.EndLoadData()
+        $t.AcceptChanges()
+    }
+    catch { $out.Error = 'issued-certificates.csv could not be read: {0}' -f $_.Exception.Message }
+    finally { $reader.Dispose() }
+    $out.Rows = $t.Rows.Count; $out.Ms = [int]$sw.ElapsedMilliseconds
+    return $out
+}
+
+function Get-MspkiGuiIssuedFilter {
+    <#
+    .SYNOPSIS
+    The row filter of the issued-certificates table: search words (each must be in the template, requester, common name, serial number or
+    request id), one CA, and one quick filter (the tag of a summary tile or of a top template or requester). -AsOf is the time of the run:
+    "expires within 30 days" counts from it, like every countdown in the window.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Text = '', [AllowEmptyString()][string]$Ca = '', [AllowEmptyString()][string]$Quick = '', [DateTime]$AsOf = [DateTime]::UtcNow)
+    $parts = New-Object System.Collections.ArrayList
+    foreach ($w in @(([string]$Text).Trim() -split '\s+' | Where-Object { $_ })) {
+        $l = ConvertTo-MspkiGuiFilterLiteral -Text $w -Like
+        [void]$parts.Add(("(Template LIKE '%{0}%' OR Requester LIKE '%{0}%' OR CommonName LIKE '%{0}%' OR Serial LIKE '%{0}%' OR RequestText LIKE '%{0}%')" -f $l))
+    }
+    if ($Ca) { [void]$parts.Add(("CA = '{0}'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $Ca))) }
+    $date = { param([DateTime]$d) '#' + $d.ToString('MM/dd/yyyy HH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture) + '#' }
+    $now = & $date $AsOf
+    if ($Quick -match '^q:exp(30|60|90)$') { [void]$parts.Add(("Status = 'Issued' AND ValidTo > {0} AND ValidTo <= {1}" -f $now, (& $date $AsOf.AddDays([int]$Matches[1])))) }
+    elseif ($Quick -eq 'q:unpub') { [void]$parts.Add('Unpublished = true') }
+    elseif ($Quick -eq 'q:revoked') { [void]$parts.Add("Status = 'Revoked'") }
+    elseif ($Quick -eq 'q:expired') { [void]$parts.Add(('ValidTo <= {0}' -f $now)) }
+    elseif ($Quick.StartsWith('qt:')) { $v = $Quick.Substring(3); if ($v -eq '(no template)') { [void]$parts.Add("(Template = '' OR Template IS NULL)") } else { [void]$parts.Add(("Template = '{0}'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $v))) } }
+    elseif ($Quick.StartsWith('qr:')) { [void]$parts.Add(("Requester = '{0}'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $Quick.Substring(3)))) }
+    return ($parts -join ' AND ')
+}
+
+function Get-MspkiGuiIssuedQuickLabel {
+    # The words of the removable chip that names the quick filter on show.
+    param([AllowEmptyString()][string]$Quick)
+    if ($Quick -match '^q:exp(30|60|90)$') { return ('Expire within {0} days of the run' -f $Matches[1]) }
+    switch ($Quick) { 'q:unpub' { return 'From templates no longer published' } 'q:revoked' { return 'Revoked' } 'q:expired' { return 'Already expired' } }
+    if ($Quick.StartsWith('qt:')) { return ('Template: {0}' -f $Quick.Substring(3)) }
+    if ($Quick.StartsWith('qr:')) { return ('Requester: {0}' -f $Quick.Substring(3)) }
+    return ''
+}
+
+function Invoke-MspkiGuiPkiJob {
+    <#
+    .SYNOPSIS
+    One computation for the "CAs and templates" page, in the window's background worker or inline. Kind Pki: the hierarchy view and the
+    matrix table of a run. Kind Issued: reads issued-certificates.csv into a table (kept in -Cache by path, size and time). Kind IssuedView:
+    filters and sorts that table and returns the finished view, so the window's thread only hands it to the grid.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][hashtable]$Request, [Parameter(Mandatory = $true)][hashtable]$Cache)
+    $o = $Request.Options
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    if ($Request.Kind -eq 'Pki') {
+        $inv = $o.Inventory
+        $view = Get-MspkiGuiPkiHierarchyView -Inventory $inv -Findings @($o.Findings) -RunInfo $o.RunInfo
+        $matrix = $null
+        if ($null -ne $inv -and $null -ne $inv.PSObject.Properties['TemplateMatrix']) { $matrix = $inv.TemplateMatrix }
+        $table = New-MspkiGuiPkiMatrixTable -Matrix $matrix -Hierarchy $view.Model
+        $issued = Get-MspkiGuiIssuedView -Inventory $inv -OutputFolder ([string]$o.OutputFolder)
+        return [pscustomobject]@{ Kind = 'Pki'; Gen = $Request.Gen; View = $view; Matrix = $table; HasMatrix = ($null -ne $matrix); Issued = $issued; Ms = [int]$sw.ElapsedMilliseconds }
+    }
+    $path = [string]$o.Path
+    $key = ''
+    if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) { $fi = New-Object System.IO.FileInfo($path); $key = '{0}|{1}|{2}' -f $fi.FullName, $fi.Length, $fi.LastWriteTimeUtc.Ticks }
+    if ($Request.Kind -eq 'Issued') {
+        if (-not $key) { return [pscustomobject]@{ Kind = 'Issued'; Gen = $Request.Gen; Error = 'issued-certificates.csv is not beside this results file.'; Rows = 0; View = $null; Ms = 0 } }
+        if (-not $Cache.ContainsKey('IssuedKey') -or $Cache.IssuedKey -ne $key) {
+            $unpub = @{}; foreach ($n in @($o.Unpublished)) { if ($n) { $unpub[([string]$n).ToLowerInvariant()] = $true } }
+            $r = ConvertFrom-MspkiGuiIssuedCsv -Path $path -Unpublished $unpub
+            if ($r.Error) { return [pscustomobject]@{ Kind = 'Issued'; Gen = $Request.Gen; Error = $r.Error; Rows = 0; View = $null; Ms = [int]$sw.ElapsedMilliseconds } }
+            $Cache.IssuedKey = $key; $Cache.IssuedTable = $r.Table
+        }
+    }
+    if ($null -eq $Cache.IssuedTable -or ($key -and $Cache.IssuedKey -ne $key)) { return [pscustomobject]@{ Kind = $Request.Kind; Gen = $Request.Gen; Error = 'The rows are not loaded.'; Rows = 0; View = $null; Ms = 0 } }
+    $filter = ''; if ($o.ContainsKey('Filter')) { $filter = [string]$o.Filter }
+    $sort = 'RequestId ASC'; if ($o.ContainsKey('Sort') -and [string]$o.Sort) { $sort = [string]$o.Sort }
+    $dv = New-Object System.Data.DataView($Cache.IssuedTable, $filter, $sort, [System.Data.DataViewRowState]::CurrentRows)
+    return [pscustomobject]@{ Kind = $Request.Kind; Gen = $Request.Gen; Error = ''; Rows = $Cache.IssuedTable.Rows.Count; Shown = $dv.Count; View = $dv; Filter = $filter; Sort = $sort; Seq = $o.Seq; Ms = [int]$sw.ElapsedMilliseconds }
+}

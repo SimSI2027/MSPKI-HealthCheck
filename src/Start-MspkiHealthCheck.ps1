@@ -334,6 +334,13 @@ function Start-MspkiHealthCheck {
                 Write-MspkiLog -Message ('Template matrix: {0} template(s) x {1} CA(s); {2} published on no CA, {3} CA(s) publish nothing, {4} AD/CA disagreement(s).' -f $matrix.Counts.Templates, $matrix.Counts.CAs, $matrix.Counts.PublishedNowhere, $matrix.Counts.CAsPublishingNothing, $matrix.Counts.Disagreements)
             }
             catch { Write-MspkiLog -Level Warning -Message ('Template matrix not built: {0}' -f $_.Exception.Message) }
+            # Every CA under the CA that signed it, one hierarchy per root (GUI-1, SCENARIOS B2-01). Pure; never stops the run.
+            try {
+                $hier = Get-MspkiCaHierarchy -Inventory $inventory
+                $inventory | Add-Member -NotePropertyName 'Hierarchy' -NotePropertyValue $hier -Force
+                Write-MspkiLog -Message ('CA hierarchy: {0} hierarchy(ies), {1} CA(s), {2} offline root(s).' -f $hier.Counts.Hierarchies, $hier.Counts.CAs, $hier.Counts.OfflineRoots)
+            }
+            catch { Write-MspkiLog -Level Warning -Message ('CA hierarchy not built: {0}' -f $_.Exception.Message) }
         }
         $graph = $null
         try {
