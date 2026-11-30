@@ -1,0 +1,78 @@
+# Findings of one run read together (FIX-1 items 1.2 and 1.3; product defects PD-1, PD-3, PD-4).
+# A service that depends on a CA, a CRL that the CA should have replaced, and the read of that CA itself are separate findings made by
+# separate stages. Here they are linked: each gets one evidence line that names the other ("Linked: ... (finding F0012)"). The knowledge
+# base ranks causes on those lines, so "the CA is not running" comes first only when this run saw something that points at it.
+# Pure: nothing is probed and no status, status code or confidence is changed. Adding a link twice is not possible (same text = same line).
+
+$script:MspkiCaUnreadCodes = @('SERVICE_STOPPED', 'CA_NO_ANSWER', 'PERMISSION_DENIED', 'RPC_FAIL', 'TIMEOUT', 'TCP_FAIL', 'DNS_FAIL')
+
+function Add-MspkiFindingEvidenceLine {
+    # Adds one evidence line to a finding unless the same line is already there.
+    param([Parameter(Mandatory = $true)]$Finding, [Parameter(Mandatory = $true)][string]$Line)
+    $have = @($Finding.Evidence | ForEach-Object { [string]$_ })
+    if ($have -contains $Line) { return $false }
+    $Finding.Evidence = [string[]](@($have) + $Line)
+    return $true
+}
+
+function Get-MspkiCaReadStateText {
+    <#
+    .SYNOPSIS
+    What the read of a CA showed, in words, for a link line: "is not running (service state read on its host)", "could not be read
+    (cause not known: ...)", "refused this account", "could not be reached".
+    #>
+    param([Parameter(Mandatory = $true)]$CaFinding)
+    switch ([string]$CaFinding.StatusCode) {
+        'SERVICE_STOPPED' { return 'is not running (its service state was read on the CA host)' }
+        'CA_NO_ANSWER' { return 'could not be read in this run (cause not known: its service may be stopped, or its host refuses this account)' }
+        'PERMISSION_DENIED' { return 'refused the account running the tool in this run (if its host refuses ordinary accounts in general, it refuses a service account too)' }
+        default { return 'could not be reached from this computer in this run' }
+    }
+}
+
+function Add-MspkiFindingCorrelation {
+    <#
+    .SYNOPSIS
+    Links findings of one run that explain each other. Returns the number of evidence lines added.
+
+    .DESCRIPTION
+    - NDES failing (SERVICE_FAILING) and the read of a CA it enrolls through (its RelatedCA) that failed: a line on each.
+    - A CRL past its next-publish time (PUBLICATION_OVERDUE) or expired, and the failed read of the CA that issues it: a line on each.
+    Links are by CA name as the findings carry it (RelatedCA of the service or CRL finding, Target of the CA read finding).
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    $all = @($Findings | Where-Object { $null -ne $_ })
+    $added = 0
+    $caRead = @{}
+    foreach ($f in $all) {
+        if ([string]$f.Category -ne 'CA' -or $script:MspkiCaUnreadCodes -notcontains [string]$f.StatusCode) { continue }
+        if (@($f.Sources | ForEach-Object { [string]$_ }) -notcontains 'CA:GetCAProperty') { continue }
+        $name = [string]$f.Target
+        if ($name -and -not $caRead.ContainsKey($name)) { $caRead[$name] = $f }
+    }
+    if ($caRead.Count -eq 0) { return 0 }
+    $namesOf = { param($f) @(([string]$f.RelatedCA) -split '\s*,\s*' | Where-Object { $_ }) }
+
+    foreach ($f in $all) {
+        $cat = [string]$f.Category; $code = [string]$f.StatusCode
+        if ($cat -eq 'NDES' -and $code -eq 'SERVICE_FAILING') {
+            foreach ($n in (& $namesOf $f)) {
+                if (-not $caRead.ContainsKey($n)) { continue }
+                $c = $caRead[$n]
+                if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: the CA that this NDES server enrolls through, {0}, {1} (finding {2}).' -f $n, (Get-MspkiCaReadStateText -CaFinding $c), [string]$c.Id)) { $added++ }
+                if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: a service that enrolls through this CA is failing in this run: NDES on {0} answers every SCEP request with a server error (finding {1}).' -f [string]$f.Target, [string]$f.Id)) { $added++ }
+            }
+        }
+        elseif ($cat -eq 'CRL' -and $code -in @('PUBLICATION_OVERDUE', 'OBJECT_EXPIRED')) {
+            foreach ($n in (& $namesOf $f)) {
+                if (-not $caRead.ContainsKey($n)) { continue }
+                $c = $caRead[$n]
+                $what = $(if ($code -eq 'OBJECT_EXPIRED') { 'has expired' } else { 'is past its next-publish time and no newer one was seen' })
+                if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: the CA that issues this CRL, {0}, {1} (finding {2}).' -f $n, (Get-MspkiCaReadStateText -CaFinding $c), [string]$c.Id)) { $added++ }
+                if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: a CRL of this CA {0} (finding {1}): a CA that is running publishes its CRLs on time.' -f $(if ($code -eq 'OBJECT_EXPIRED') { 'has expired' } else { 'is past its next-publish time' }), [string]$f.Id)) { $added++ }
+            }
+        }
+    }
+    return $added
+}

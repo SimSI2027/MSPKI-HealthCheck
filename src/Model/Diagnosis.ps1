@@ -249,6 +249,13 @@ function Add-MspkiFindingDiagnosis {
         Write-MspkiLog -Level Warning -Message ('Diagnosis knowledge not loaded: {0}' -f $_.Exception.Message)
         return 0
     }
+    # FIX-1 items 1.2 and 1.3: findings that explain each other are linked first (one evidence line each), so the causes are ranked with
+    # what the whole run saw, not only the one finding. Never stops the run.
+    try {
+        $nLink = Add-MspkiFindingCorrelation -Findings @($Findings)
+        if ($nLink -gt 0) { Write-MspkiLog -Message ('Linked findings: {0} evidence line(s) added.' -f $nLink) }
+    }
+    catch { Write-MspkiLog -Level Warning -Message ('Findings not linked: {0}' -f $_.Exception.Message) }
     foreach ($f in @($Findings)) {
         if ($null -eq $f) { continue }
         try {
