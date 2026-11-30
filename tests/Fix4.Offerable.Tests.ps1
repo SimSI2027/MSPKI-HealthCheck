@@ -111,3 +111,17 @@ Describe 'B1: every catalog entry is marked, and the mark is true' {
         @($names | Where-Object { $t.Contains($_) }).Count | Should -Be 0 -Because 'the recorded findings must use generic names only (not printed)'
     }
 }
+
+Describe 'B5 / FS-05: every script reads like the others (precheck, backup, change, verify, a plain result)' {
+    It 'has the four numbered steps in order and says its result in plain words' {
+        foreach ($e in $script:Catalog) {
+            $s = [string]$e.Script
+            $i = @('# 1. Precheck', '# 2. Backup', '# 3. Change', '# 4. Verify') | ForEach-Object { $s.IndexOf($_) }
+            foreach ($n in $i) { $n | Should -BeGreaterThan -1 -Because $e.Id }
+            ($i[0] -lt $i[1] -and $i[1] -lt $i[2] -and $i[2] -lt $i[3]) | Should -BeTrue -Because ('{0}: steps in order' -f $e.Id)
+            $s | Should -Match "Result: nothing to do" -Because ('{0}: says when it changed nothing' -f $e.Id)
+            $s | Should -Match "Result: fixed" -Because ('{0}: says when it fixed it' -f $e.Id)
+            $s | Should -Match "Result: not fixed" -Because ('{0}: says when it failed' -f $e.Id)
+        }
+    }
+}

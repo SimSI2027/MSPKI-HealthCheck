@@ -185,26 +185,37 @@ says why the fault happens, why the fix works and how to undo it.
 
 ```powershell
 <#
-Fix: Certificate Services is stopped on a CA host (scenario S-01, playbook RP-01).
+Fix: Certificate Services (CertSvc) is stopped on a CA host (playbook RP-01).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
+Example: .\Fix-CaServiceStopped.ps1
 
 Why the fault happens: the CA service (CertSvc) is not running. It stopped by hand, crashed, or failed at boot (for example with
 0x80092013 when the revocation of its own CA certificate could not be checked because the directory was not ready). Service recovery
 actions do not cover a failed start, so it stays stopped. While it is down the CA issues nothing and publishes no CRL.
 Why the fix works: starting the service needs no configuration change; at start the CA publishes any overdue CRL by itself.
+Safety: the script changes nothing when the service runs, and it refuses a service that is DISABLED (that is usually on purpose: a
+retired CA must not come back by mistake).
 Undo: Stop-Service CertSvc (puts back the stopped state; only for a test).
 #>
 [CmdletBinding()]
-param([string]$BackupFolder = (Join-Path $env:TEMP ('CaServiceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Folder for the record of the service state before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CaServiceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
-# 1. Precheck (read-only): stop without change when the fault is not present.
-$svc = Get-Service -Name CertSvc
-if ($svc.Status -eq 'Running') { Write-Output 'CertSvc is already running: nothing to do.'; return }
-# 2. Backup (read-only copy of the service state and settings).
+# 1. Precheck (read-only): this is a CA host, the service is stopped, and it is not disabled on purpose.
+$svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
+if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services (CertSvc). Run the script on the CA host named in the finding.' }
+if ($svc.Status -eq 'Running') { Write-Output 'Result: nothing to do - CertSvc is already running.'; return }
+$mode = (Get-CimInstance -ClassName Win32_Service -Filter "Name='CertSvc'").StartMode
+if ($mode -eq 'Disabled') { throw 'Result: not fixed - CertSvc is DISABLED, which is usually on purpose (a retired or replaced CA). Nothing was changed; enable it yourself only if this CA must run.' }
+Write-Output ('Before: CertSvc {0}, start mode {1}' -f $svc.Status, $mode)
+# 2. Backup (a record of the service state and settings; nothing in them is changed).
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 sc.exe query CertSvc | Out-File (Join-Path $BackupFolder 'certsvc-query.txt')
 sc.exe qc CertSvc | Out-File (Join-Path $BackupFolder 'certsvc-config.txt')
 sc.exe qfailure CertSvc | Out-File (Join-Path $BackupFolder 'certsvc-failure.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'certsvc-config.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: start the service.
 Start-Service -Name CertSvc
@@ -213,9 +224,11 @@ $deadline = (Get-Date).AddSeconds(60)
 do { Start-Sleep -Seconds 2; $svc = Get-Service -Name CertSvc } while ($svc.Status -ne 'Running' -and (Get-Date) -lt $deadline)
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $ping = certutil -config ('{0}\{1}' -f $env:COMPUTERNAME, $ca) -ping 2>&1
-Write-Output ('CertSvc: {0}' -f $svc.Status)
-Write-Output (@($ping) -join ' | ')
-if ($svc.Status -ne 'Running') { throw 'CertSvc did not reach Running: see the Application log (source CertificationAuthority).' }
+$alive = ($LASTEXITCODE -eq 0)
+Write-Output ('After: CertSvc {0}; the CA answers certutil -ping: {1}' -f $svc.Status, $alive)
+if ($svc.Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not reach Running. See the Application log (source CertificationAuthority) for the reason.' }
+if (-not $alive) { throw ('Result: not fixed - CertSvc runs but the CA does not answer: {0}' -f (@($ping) -join ' | ')) }
+Write-Output 'Result: fixed - Certificate Services runs and the CA answers.'
 ```
 
 ### RP-02: `Fix-ReverseZone.ps1`
@@ -224,36 +237,63 @@ if ($svc.Status -ne 'Running') { throw 'CertSvc did not reach Running: see the A
 
 ```powershell
 <#
-Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (scenario S-07, playbook RP-02).
-Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (playbook RP-02).
+Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+Example: .\Fix-ReverseZone.ps1 -Subnet24 192.0.2 -Hosts @{ 10 = 'dc01.corp.example.test'; 20 = 'sub-ca01.corp.example.test' }
 
 Why the fault happens: the reverse zone of that subnet was never created (or was deleted); dynamic DNS can then register no PTR record.
 Why the fix works: an AD-integrated reverse zone with secure updates lets each server register its own PTR at its next DNS
 registration; the PTR records of the PKI hosts are added now so the fix is visible at once.
-Undo: Remove-DnsServerZone -Name <zone> -Force (only for a test).
+Safety: the script stops without a change when a reverse zone that covers the subnet already exists on this server (/24, /16 or /8),
+when another DNS server already answers for the subnet's addresses, or when a host name does not resolve to the address it is given.
+Undo: Remove-DnsServerZone -Name <zone> -Force (only for a test; the zone name is printed).
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,3}$')][string]$Subnet24,   # e.g. 192.0.2
-    [Parameter(Mandatory = $true)][hashtable]$Hosts,                                                  # last octet => FQDN
-    [ValidateSet('Forest', 'Domain')][string]$ReplicationScope = 'Forest'
+    # The first three octets of the subnet, for example 192.0.2 (the zone 2.0.192.in-addr.arpa is created).
+    [Parameter(Mandatory = $true)][ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,3}$')][string]$Subnet24,
+    # The PKI hosts to add a PTR record for: last octet => full DNS name, for example @{ 20 = 'sub-ca01.corp.example.test' }.
+    [Parameter(Mandatory = $true)][hashtable]$Hosts,
+    # Where AD replicates the new zone: Forest (every DNS server of the forest) or Domain (the DNS servers of this domain).
+    [ValidateSet('Forest', 'Domain')][string]$ReplicationScope = 'Forest',
+    # Folder for the record of the reverse zones before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('ReverseZoneFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+Import-Module DnsServer
 $o = $Subnet24.Split('.')
 $zone = '{0}.{1}.{2}.in-addr.arpa' -f $o[2], $o[1], $o[0]
+$covering = @($zone, ('{0}.{1}.in-addr.arpa' -f $o[1], $o[0]), ('{0}.in-addr.arpa' -f $o[0]))
 # 1. Precheck (read-only).
-$z = Get-DnsServerZone -Name $zone -ErrorAction SilentlyContinue
-# 2. Backup: the list of reverse zones as they are now.
-Get-DnsServerZone | Where-Object IsReverseLookupZone | Select-Object ZoneName, ZoneType, IsDsIntegrated, ReplicationScope | Format-Table -AutoSize | Out-String | Write-Output
-# 3. Change: create the zone when missing; add each PTR that is missing.
-if ($null -eq $z) { Add-DnsServerPrimaryZone -NetworkId ('{0}.0/24' -f $Subnet24) -ReplicationScope $ReplicationScope -DynamicUpdate Secure; Write-Output ('Created {0}' -f $zone) }
-else { Write-Output ('{0} exists already' -f $zone) }
+$have = @(Get-DnsServerZone | Where-Object { $covering -contains $_.ZoneName })
+if ($have.Count -gt 0) { Write-Output ('Result: nothing to do - this DNS server already has the reverse zone {0}. A missing PTR record in an existing zone is a different finding.' -f (($have | ForEach-Object ZoneName) -join ', ')); return }
 foreach ($k in $Hosts.Keys) {
-    $have = Get-DnsServerResourceRecord -ZoneName $zone -Name ([string]$k) -RRType Ptr -ErrorAction SilentlyContinue
-    if ($null -eq $have) { Add-DnsServerResourceRecordPtr -ZoneName $zone -Name ([string]$k) -PtrDomainName ([string]$Hosts[$k]); Write-Output ('Added PTR {0} -> {1}' -f $k, $Hosts[$k]) }
+    $ip = '{0}.{1}' -f $Subnet24, $k
+    $a = @(Resolve-DnsName -Name ([string]$Hosts[$k]) -Type A -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq 'A' } | ForEach-Object IPAddress)
+    if ($a -notcontains $ip) { throw ('Result: not fixed - {0} does not resolve to {1} (it resolves to: {2}). Check the -Hosts list; nothing was changed.' -f $Hosts[$k], $ip, $(if ($a) { $a -join ', ' } else { 'nothing' })) }
+    $p = Resolve-DnsName -Name $ip -Type PTR -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq 'PTR' }
+    if ($p) { throw ('Result: not fixed - {0} already has a PTR record ({1}) from another DNS server: the reverse zone lives elsewhere. Nothing was changed.' -f $ip, (@($p.NameHost) -join ', ')) }
 }
+Write-Output ('Before: no reverse zone for {0}.0/24 on this server; {1} host(s) to add' -f $Subnet24, $Hosts.Count)
+# 2. Backup (the list of reverse zones as they are now; the change only adds).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+Get-DnsServerZone | Where-Object IsReverseLookupZone | Select-Object ZoneName, ZoneType, IsDsIntegrated, ReplicationScope | Export-Clixml (Join-Path $BackupFolder 'reverse-zones-before.xml')
+if (-not (Test-Path (Join-Path $BackupFolder 'reverse-zones-before.xml'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change: create the zone, then one PTR per host.
+Add-DnsServerPrimaryZone -NetworkId ('{0}.0/24' -f $Subnet24) -ReplicationScope $ReplicationScope -DynamicUpdate Secure
+Write-Output ('Created {0}' -f $zone)
+foreach ($k in $Hosts.Keys) { Add-DnsServerResourceRecordPtr -ZoneName $zone -Name ([string]$k) -PtrDomainName ([string]$Hosts[$k]); Write-Output ('Added PTR {0}.{1} -> {2}' -f $Subnet24, $k, $Hosts[$k]) }
 # 4. Verify: every address answers with its name.
-foreach ($k in $Hosts.Keys) { $a = '{0}.{1}' -f $Subnet24, $k; $r = Resolve-DnsName $a -Type PTR -DnsOnly -ErrorAction SilentlyContinue; Write-Output ('{0} -> {1}' -f $a, (@($r.NameHost) -join ',')) }
+$bad = 0
+foreach ($k in $Hosts.Keys) {
+    $ip = '{0}.{1}' -f $Subnet24, $k
+    $r = @(Resolve-DnsName -Name $ip -Type PTR -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq 'PTR' } | ForEach-Object NameHost)
+    Write-Output ('After: {0} -> {1}' -f $ip, $(if ($r) { $r -join ', ' } else { 'no answer' }))
+    if (@($r | Where-Object { $_.TrimEnd('.') -eq ([string]$Hosts[$k]).TrimEnd('.') }).Count -eq 0) { $bad++ }
+}
+if ($bad -gt 0) { throw ('Result: not fixed - {0} address(es) do not answer with their name yet (wait for the zone to load, then check again).' -f $bad) }
+Write-Output ('Result: fixed - the reverse zone {0} exists and every host has its PTR record.' -f $zone)
 ```
 
 ### RP-03: `Fix-MissingAlias.ps1`
@@ -262,32 +302,49 @@ foreach ($k in $Hosts.Keys) { $a = '{0}.{1}' -f $Subnet24, $k; $r = Resolve-DnsN
 
 ```powershell
 <#
-Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (scenario S-08, playbook RP-03).
-Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (playbook RP-03).
+Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+Example: .\Fix-MissingAlias.ps1 -ZoneName corp.example.test -Alias app -TargetHost web01.corp.example.test
 
 Why the fault happens: the alias was planned (put in the certificate request, or in a CA's URL list) but its DNS record was never added,
 or it was deleted. Clients that use that name fail to connect although the server works.
 Why the fix works: a CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.
+Safety: the script stops without a change when the name already has a record or already resolves, when the zone is not on this
+server, or when the target does not resolve.
 Undo: Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$ZoneName,     # e.g. corp.example.test
-    [Parameter(Mandatory = $true)][string]$Alias,        # e.g. app (relative to the zone)
-    [Parameter(Mandatory = $true)][string]$TargetHost    # e.g. web01.corp.example.test
+    # The DNS zone that holds the alias, for example corp.example.test.
+    [Parameter(Mandatory = $true)][string]$ZoneName,
+    # The alias relative to the zone, for example app for app.corp.example.test (the name from the finding).
+    [Parameter(Mandatory = $true)][string]$Alias,
+    # The full name of the host that really serves the alias, for example web01.corp.example.test.
+    [Parameter(Mandatory = $true)][string]$TargetHost,
+    # Folder for the record of the state before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('AliasFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
-# 1. Precheck (read-only): no record of any type with that name; the target resolves.
+Import-Module DnsServer
+$fqdn = '{0}.{1}' -f $Alias, $ZoneName
+# 1. Precheck (read-only): the zone is here, the name has no record and does not resolve, the target resolves.
+if ($null -eq (Get-DnsServerZone -Name $ZoneName -ErrorAction SilentlyContinue)) { throw ('Result: not fixed - the zone {0} is not on this DNS server: run the script on a DNS server that holds it.' -f $ZoneName) }
 $have = Get-DnsServerResourceRecord -ZoneName $ZoneName -Name $Alias -ErrorAction SilentlyContinue
-if ($null -ne $have) { Write-Output ('{0}.{1} already has a record ({2}): nothing to do.' -f $Alias, $ZoneName, (@($have.RecordType) -join ',')); return }
-if ($null -eq (Resolve-DnsName $TargetHost -DnsOnly -ErrorAction SilentlyContinue)) { throw ('The target {0} does not resolve: stopping.' -f $TargetHost) }
-# 2. Backup: nothing to save (the name has no record); the state is written to the output.
+if ($null -ne $have) { Write-Output ('Result: nothing to do - {0} already has a record ({1}).' -f $fqdn, (@($have.RecordType) -join ',')); return }
+if ($null -ne (Resolve-DnsName $fqdn -DnsOnly -ErrorAction SilentlyContinue)) { Write-Output ('Result: nothing to do - {0} already resolves (from a delegation or another server).' -f $fqdn); return }
+if ($null -eq (Resolve-DnsName $TargetHost -DnsOnly -ErrorAction SilentlyContinue)) { throw ('Result: not fixed - the target {0} does not resolve: nothing was changed.' -f $TargetHost) }
 Write-Output ('Before: no record named {0} in {1}' -f $Alias, $ZoneName)
+# 2. Backup (the name has no record, so nothing can be overwritten; the state is written down).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+('{0}: no record before the change (zone {1})' -f $fqdn, $ZoneName) | Out-File (Join-Path $BackupFolder 'alias-before.txt')
+Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
 Add-DnsServerResourceRecordCName -ZoneName $ZoneName -Name $Alias -HostNameAlias $TargetHost
 # 4. Verify.
-$r = Resolve-DnsName ('{0}.{1}' -f $Alias, $ZoneName) -DnsOnly
-Write-Output (@($r | ForEach-Object { '{0} {1} {2}{3}' -f $_.Name, $_.Type, $_.NameHost, $_.IPAddress }) -join ' | ')
+$r = @(Resolve-DnsName $fqdn -DnsOnly -ErrorAction SilentlyContinue)
+Write-Output ('After: {0}' -f (@($r | ForEach-Object { '{0} {1} {2}{3}' -f $_.Name, $_.Type, $_.NameHost, $_.IPAddress }) -join ' | '))
+if (@($r | Where-Object { $_.Type -eq 'CNAME' -and $_.NameHost.TrimEnd('.') -eq $TargetHost.TrimEnd('.') }).Count -eq 0) { throw ('Result: not fixed - {0} does not resolve to {1} yet.' -f $fqdn, $TargetHost) }
+Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
 ```
 
 ### RP-04: `Fix-NtAuthLeftover.ps1`
@@ -296,48 +353,66 @@ Write-Output (@($r | ForEach-Object { '{0} {1} {2}{3}' -f $_.Name, $_.Type, $_.N
 
 ```powershell
 <#
-Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (scenario S-06, playbook RP-04).
+Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (playbook RP-04).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Changes one forest-wide AD object.
+Example: .\Fix-NtAuthLeftover.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
 Why the fault happens: a CA was reinstalled with a new key; AIA was cleaned, NTAuth was not. The old certificate stays trusted for
 sign-in with certificates (smart card, PKINIT, client authentication) although no CA signs with that key any more.
 Why the fix works: removing only that one value leaves every current CA certificate in NTAuth; computers drop it at their next policy
 refresh.
-Undo: certutil -dspublish -f <the saved .cer file> NTAuthCA
+Safety: the script removes the value only when it is a leftover: it has the same CA name as an Enterprise CA of this forest, no
+Enterprise CA object carries it, and no AIA object holds it (an older generation that still signs valid certificates stays in AIA
+and must stay in NTAuth). A third-party or standalone CA that was put into NTAuth on purpose is never touched.
+Undo: certutil -dspublish -f <the saved .cer file in the backup folder> NTAuthCA
 #>
 [CmdletBinding()]
 param(
+    # Thumbprint (SHA-1, 40 hex characters) of the leftover certificate, from the finding.
     [Parameter(Mandatory = $true)][ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$Thumbprint,
+    # Folder for the backup of every NTAuth value as a .cer file (created when needed).
     [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+$tp = $Thumbprint.ToUpperInvariant()
+function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$dn = 'CN=NTAuthCertificates,CN=Public Key Services,CN=Services,{0}' -f $cfg
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+$dn = 'CN=NTAuthCertificates,{0}' -f $pks
 $o = [ADSI]('LDAP://' + $dn)
-# 1. Precheck (read-only): exactly one value with that thumbprint, and it is not a certificate an Enterprise CA object carries.
+# 1. Precheck (read-only): exactly one value with that thumbprint; same CA name as an Enterprise CA; no Enterprise CA object and no AIA object carries it.
 $vals = @($o.Properties['cACertificate'])
-$match = @($vals | Where-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint -eq $Thumbprint.ToUpperInvariant() })
-if ($match.Count -eq 0) { Write-Output 'That certificate is not in NTAuthCertificates: nothing to do.'; return }
-if ($match.Count -gt 1) { throw 'More than one value has that thumbprint: stopping, check by hand.' }
-$es = [ADSI]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,{0}' -f $cfg)
-foreach ($ca in $es.Children) {
+$match = @($vals | Where-Object { (Get-Cert ([byte[]]$_)).Thumbprint -eq $tp })
+if ($match.Count -eq 0) { Write-Output 'Result: nothing to do - that certificate is not in NTAuthCertificates.'; return }
+if ($match.Count -gt 1) { throw 'Result: not fixed - more than one value has that thumbprint: check by hand. Nothing was changed.' }
+$old = Get-Cert ([byte[]]$match[0])
+$sameName = $false
+foreach ($ca in ([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children) {
     foreach ($c in @($ca.Properties['cACertificate'])) {
-        if ((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$c)).Thumbprint -eq $Thumbprint.ToUpperInvariant()) { throw ('{0} still carries this certificate: it is not a leftover. Stopping.' -f $ca.Name) }
+        $x = Get-Cert ([byte[]]$c)
+        if ($x.Thumbprint -eq $tp) { throw ('Result: not fixed - the Enterprise CA {0} still carries this certificate: it is not a leftover. Nothing was changed.' -f $ca.Properties['cn'][0]) }
+        if ($x.Subject -eq $old.Subject) { $sameName = $true }
     }
 }
+if (-not $sameName) { throw ('Result: not fixed - no Enterprise CA of this forest has the name {0}: this may be a third-party or standalone CA put into NTAuth on purpose. Nothing was changed.' -f $old.Subject) }
+foreach ($a in ([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children) {
+    foreach ($c in @($a.Properties['cACertificate'])) { if ((Get-Cert ([byte[]]$c)).Thumbprint -eq $tp) { throw ('Result: not fixed - the AIA object {0} still holds this certificate: it may be an older generation that still signs valid certificates. Nothing was changed.' -f $a.Properties['cn'][0]) } }
+}
+Write-Output ('Before: NTAuthCertificates holds {0} value(s); the leftover is {1} (valid {2:yyyy-MM-dd} to {3:yyyy-MM-dd})' -f $vals.Count, $old.Subject, $old.NotBefore, $old.NotAfter)
 # 2. Backup: every NTAuth value as a .cer file.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-foreach ($v in $vals) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
-if (-not (Test-Path (Join-Path $BackupFolder ('ntauth-{0}.cer' -f $Thumbprint.ToUpperInvariant())))) { throw 'Backup not written: stopping before any change.' }
+foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+if (-not (Test-Path (Join-Path $BackupFolder ('ntauth-{0}.cer' -f $tp)))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of {0} value(s) written to {1}' -f $vals.Count, $BackupFolder)
 # 3. Change: remove that one value.
 [void]$o.Properties['cACertificate'].Remove($match[0])
 $o.CommitChanges()
 # 4. Verify: re-read; the value is gone and the others are still there.
-$o2 = [ADSI]('LDAP://' + $dn)
-$left = @($o2.Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
-Write-Output ('NTAuthCertificates now holds {0} value(s): {1}' -f $left.Count, ($left -join ', '))
-if ($left -contains $Thumbprint.ToUpperInvariant()) { throw 'The value is still there.' }
+$left = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
+Write-Output ('After: NTAuthCertificates holds {0} value(s): {1}' -f $left.Count, ($left -join ', '))
+if ($left -contains $tp) { throw 'Result: not fixed - the value is still there.' }
+if ($left.Count -ne $vals.Count - 1) { throw ('Result: not fixed - expected {0} value(s) left, found {1}: restore from the backup folder and check by hand.' -f ($vals.Count - 1), $left.Count) }
+Write-Output 'Result: fixed - the leftover certificate is no longer in NTAuthCertificates; computers drop it at their next policy refresh (certutil -pulse or gpupdate to hurry).'
 ```
 
 ### RP-05: `Fix-CaDcomLimits.ps1`
@@ -347,18 +422,24 @@ if ($left -contains $Thumbprint.ToUpperInvariant()) { throw 'The value is still 
 ```powershell
 <#
 Fix: the machine-wide DCOM limits of a CA host lack the "Certificate Service DCOM Access" entries, so normal users are refused
-(0x80070005 / "RPC server unavailable" for non-administrators) while administrators can read the CA (scenario S-02, playbook RP-05).
-Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (a few seconds).
+(0x80070005 / "RPC server unavailable" for non-administrators) while administrators can read the CA (playbook RP-05).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
+Example: .\Fix-CaDcomLimits.ps1
 
 Why the fault happens: AD CS setup writes that group (S-1-5-32-574) into the machine-wide limits (HKLM\SOFTWARE\Microsoft\Ole,
 MachineAccessRestriction and MachineLaunchRestriction) once, and records that in the CA's SetupStatus flag
 SETUP_DCOM_SECURITY_UPDATED_FLAG. If the limits are later replaced (an in-place upgrade, a policy, a hand edit), the flag stays set and
 the CA never writes them again.
 Why the fix works: clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.
-Undo: import the backup of HKLM\SOFTWARE\Microsoft\Ole written in step 2 (reg import) and restart CertSvc; only for a test.
+Safety: the script stops without a change when both limits already carry the group's entry, when this is not a CA host, or when the
+group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default).
+Undo: reg import <backup folder>\ole-before.reg, then Restart-Service CertSvc (only for a test).
 #>
 [CmdletBinding()]
-param([string]$BackupFolder = (Join-Path $env:TEMP ('CaDcomFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CaDcomFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
 $sid = 'S-1-5-32-574'
 function Test-LimitEntry {
@@ -370,26 +451,32 @@ function Test-LimitEntry {
     }
     return $r
 }
-# 1. Precheck (read-only): the group exists and holds Authenticated Users; the limits lack its entry.
+# 1. Precheck (read-only): a CA host; the limits lack the entry; the group holds Authenticated Users.
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
 $before = Test-LimitEntry
-if ($before.MachineAccessRestriction -and $before.MachineLaunchRestriction) { Write-Output 'Both machine-wide limits already carry the Certificate Service DCOM Access entry: nothing to do.'; return }
-$members = net localgroup 'Certificate Service DCOM Access' 2>&1
-Write-Output ('Group members: {0}' -f ((@($members) | Select-Object -Skip 6 | Where-Object { $_ -and $_ -notlike 'The command*' }) -join ', '))
+Write-Output ('Before: MachineAccessRestriction has the entry: {0}; MachineLaunchRestriction has the entry: {1}' -f $before.MachineAccessRestriction, $before.MachineLaunchRestriction)
+if ($before.MachineAccessRestriction -and $before.MachineLaunchRestriction) { Write-Output 'Result: nothing to do - both machine-wide limits already carry the Certificate Service DCOM Access entry.'; return }
+$members = @()
+try { $members = @(Get-LocalGroupMember -SID $sid | ForEach-Object { $_.SID.Value }) } catch { throw ('Result: not fixed - the group {0} could not be read ({1}); nothing was changed.' -f $sid, $_.Exception.Message) }
+if ($members -notcontains 'S-1-5-11') { throw 'Result: not fixed - the group "Certificate Service DCOM Access" does not hold Authenticated Users: that is the cause to repair first (add it back; it is the Microsoft default). Nothing was changed.' }
+$status = [int64](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus
+Write-Output ('SetupStatus 0x{0:x}; SETUP_DCOM_SECURITY_UPDATED_FLAG set: {1}' -f $status, (($status -band 0x2000) -ne 0))
 # 2. Backup: the Ole key and the CA configuration key.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 reg.exe export 'HKLM\SOFTWARE\Microsoft\Ole' (Join-Path $BackupFolder 'ole-before.reg') /y | Out-Null
 reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration' (Join-Path $BackupFolder 'certsvc-config-before.reg') /y | Out-Null
-if (-not (Test-Path (Join-Path $BackupFolder 'ole-before.reg'))) { throw 'Backup not written: stopping before any change.' }
+if (-not (Test-Path (Join-Path $BackupFolder 'ole-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: clear the setup flag, then restart the CA service so that it writes its DCOM security again.
 certutil -setreg SetupStatus -SETUP_DCOM_SECURITY_UPDATED_FLAG | Out-Null
 Restart-Service -Name CertSvc
 Start-Sleep -Seconds 10
-# 4. Verify: both limits now carry the entry; the flag is set again by the CA; the service runs.
+# 4. Verify: both limits now carry the entry; the service runs.
 $after = Test-LimitEntry
-Write-Output ('MachineAccessRestriction has the entry: {0}; MachineLaunchRestriction has the entry: {1}' -f $after.MachineAccessRestriction, $after.MachineLaunchRestriction)
-Write-Output ('SetupStatus: 0x{0:x}; CertSvc: {1}' -f (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus, (Get-Service CertSvc).Status)
-if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction)) { throw 'The entries were not written: restore the backup (reg import) and use Component Services > My Computer > COM Security > Edit Limits instead.' }
+Write-Output ('After: MachineAccessRestriction has the entry: {0}; MachineLaunchRestriction has the entry: {1}; SetupStatus 0x{2:x}; CertSvc {3}' -f $after.MachineAccessRestriction, $after.MachineLaunchRestriction, (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus, (Get-Service CertSvc).Status)
+if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction)) { throw 'Result: not fixed - the entries were not written: restore the backup (reg import) and use Component Services > My Computer > COM Security > Edit Limits instead.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log (source CertificationAuthority).' }
+Write-Output 'Result: fixed - both machine-wide DCOM limits carry the Certificate Service DCOM Access entry and the CA runs; normal users can read the CA again.'
 ```
 
 ### RP-06: CA auditing off (`Fix-CaAuditing.ps1`)
@@ -399,43 +486,57 @@ if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction))
 
 ```powershell
 <#
-Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is off).
-Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (a few seconds).
+Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is
+off) (playbook RP-06).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
+Example: .\Fix-CaAuditing.ps1
 
 Why the fault happens: AD CS setup leaves auditing off. Two switches are needed: the CA decides what to audit (AuditFilter, 127 = all seven
 event groups: start/stop, backup/restore, certificate requests, revocation and CRLs, CA security, key archival, CA configuration), and
 Windows decides whether the Security log records it (the Object Access subcategory "Certification Services"). Either one off = no events.
 Why the fix works: both switches on, then a service restart so the CA reads its filter.
-Undo: certutil -setreg CA\AuditFilter <the old value from the backup> (or delete the value), auditpol to the old setting, restart CertSvc.
+Safety: the script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy
+Configuration), set the subcategory there instead: the script reports when its setting did not stick.
+Undo: certutil -setreg CA\AuditFilter <the old value from the backup> (or delete the value when it was absent), auditpol /restore
+/file:<backup folder>\auditpol-before.csv, then Restart-Service CertSvc.
 #>
 [CmdletBinding()]
-param([string]$BackupFolder = (Join-Path $env:TEMP ('CaAuditFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Folder for the backup of the old AuditFilter value and of the audit policy (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CaAuditFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
+$subGuid = '{0CCE9221-69AE-11D9-BED3-505054503030}'   # the "Certification Services" subcategory (same in every Windows language)
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
+function Get-SubSetting { (auditpol /get /subcategory:"$subGuid" /r | ConvertFrom-Csv | Select-Object -First 1).'Inclusion Setting' }
 # 1. Precheck (read-only).
 $filter = (Get-ItemProperty $key).AuditFilter
-$sub = (auditpol /get /subcategory:"Certification Services" /r | ConvertFrom-Csv | Select-Object -First 1).'Inclusion Setting'
+$sub = Get-SubSetting
 Write-Output ('Before: AuditFilter = {0}; audit subcategory = {1}' -f $(if ($null -eq $filter) { '(not set)' } else { $filter }), $sub)
-if ($filter -eq 127 -and $sub -eq 'Success and Failure') { Write-Output 'Auditing is already complete: nothing to do.'; return }
+if ($filter -eq 127 -and $sub -eq 'Success and Failure') { Write-Output 'Result: nothing to do - CA auditing is already complete.'; return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 ('AuditFilter={0}' -f $(if ($null -eq $filter) { 'absent' } else { $filter })) | Out-File (Join-Path $BackupFolder 'auditfilter-before.txt')
 $bp = Join-Path $BackupFolder 'auditpol-before.csv'
 auditpol /backup "/file:$bp" | Out-Null
-if (-not (Test-Path (Join-Path $BackupFolder 'auditpol-before.csv'))) { throw 'Backup not written: stopping before any change.' }
+if (-not (Test-Path $bp)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
 certutil -setreg CA\AuditFilter 127 | Out-Null
-auditpol /set /subcategory:"Certification Services" /success:enable /failure:enable | Out-Null
+auditpol /set /subcategory:"$subGuid" /success:enable /failure:enable | Out-Null
 Restart-Service -Name CertSvc
 Start-Sleep -Seconds 5
 # 4. Verify.
 $f2 = (Get-ItemProperty $key).AuditFilter
-$s2 = (auditpol /get /subcategory:"Certification Services" /r | ConvertFrom-Csv | Select-Object -First 1).'Inclusion Setting'
+$s2 = Get-SubSetting
 $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4880; StartTime = (Get-Date).AddMinutes(-2) } -MaxEvents 1 -ErrorAction SilentlyContinue
 Write-Output ('After: AuditFilter = {0}; audit subcategory = {1}; CertSvc {2}; event 4880 (service started) logged: {3}' -f $f2, $s2, (Get-Service CertSvc).Status, [bool]$ev)
-if ($f2 -ne 127) { throw 'AuditFilter was not set.' }
+if ($f2 -ne 127) { throw 'Result: not fixed - AuditFilter was not set.' }
+if ($s2 -ne 'Success and Failure') { throw 'Result: not fixed - the audit subcategory did not stick (a Group Policy probably sets the audit policy: set "Audit Certification Services" there).' }
+if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
+Write-Output 'Result: fixed - the CA audits all seven event groups and the Security log records them.'
 ```
 
 ### RP-07: ESC6: SAN from request attributes (`Fix-CaSanAttributeFlag.ps1`)
@@ -446,30 +547,38 @@ if ($f2 -ne 127) { throw 'AuditFilter was not set.' }
 ```powershell
 <#
 Fix: the CA's policy module has EDITF_ATTRIBUTESUBJECTALTNAME2 set (the "ESC6" pattern): any requester may put a subject alternative name
-into the request ATTRIBUTES (san:upn=...) for any template the CA issues, and the CA writes it into the certificate.
-Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate Services.
+into the request ATTRIBUTES (san:upn=...) for any template the CA issues, and the CA writes it into the certificate (playbook RP-07).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
+Services (seconds).
+Example: .\Fix-CaSanAttributeFlag.ps1
 
 Why the fault happens: the flag is set by hand, usually after an old guide for adding names to web server certificates. It turns every
 template into one where the requester chooses the name. (Microsoft's May 2022 update makes the CA put the requester's SID into the
 certificate, which limits but does not remove the risk.)
 Why the fix works: clearing the flag makes the CA ignore SAN request attributes; names come only from the template rules again.
-Undo: certutil -setreg policy\EditFlags +EDITF_ATTRIBUTESUBJECTALTNAME2 and restart CertSvc (only for a test).
+Safety: the script changes nothing when the flag is clear. Requests that relied on SAN attributes (rare, old web server procedures)
+must use a template that lets the requester supply the name instead.
+Undo: reg import <backup folder>\policy-before.reg, then Restart-Service CertSvc (only for a test).
 #>
 [CmdletBinding()]
-param([string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc6Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Folder for the backup of the CA's policy-module registry key (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc6Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
 $flag = 0x40000
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $pk = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}\PolicyModules\CertificateAuthority_MicrosoftDefault.Policy' -f $ca
 # 1. Precheck (read-only).
 $ef = [int64](Get-ItemProperty $pk).EditFlags
 Write-Output ('Before: EditFlags 0x{0:x}; EDITF_ATTRIBUTESUBJECTALTNAME2 set: {1}' -f $ef, (($ef -band $flag) -ne 0))
-if (($ef -band $flag) -eq 0) { Write-Output 'The flag is not set: nothing to do.'; return }
+if (($ef -band $flag) -eq 0) { Write-Output 'Result: nothing to do - the flag is not set.'; return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $pkReg = $pk -replace '^HKLM:\\', 'HKLM\'
 reg.exe export $pkReg (Join-Path $BackupFolder 'policy-before.reg') /y | Out-Null
-if (-not (Test-Path (Join-Path $BackupFolder 'policy-before.reg'))) { throw 'Backup not written: stopping before any change.' }
+if (-not (Test-Path (Join-Path $BackupFolder 'policy-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
 certutil -setreg policy\EditFlags -EDITF_ATTRIBUTESUBJECTALTNAME2 | Out-Null
@@ -478,7 +587,10 @@ Start-Sleep -Seconds 5
 # 4. Verify.
 $ef2 = [int64](Get-ItemProperty $pk).EditFlags
 Write-Output ('After: EditFlags 0x{0:x}; flag set: {1}; CertSvc {2}' -f $ef2, (($ef2 -band $flag) -ne 0), (Get-Service CertSvc).Status)
-if (($ef2 -band $flag) -ne 0) { throw 'The flag is still set.' }
+if (($ef2 -band $flag) -ne 0) { throw 'Result: not fixed - the flag is still set.' }
+if (($ef2 -bor $flag) -ne ($ef -bor $flag)) { throw 'Result: not fixed - other EditFlags changed too: restore the backup and check by hand.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
+Write-Output 'Result: fixed - the CA no longer takes subject alternative names from request attributes.'
 ```
 
 ### RP-08: ESC11: encrypted requests not enforced (`Fix-CaRequestEncryption.ps1`)
@@ -489,28 +601,35 @@ if (($ef2 -band $flag) -ne 0) { throw 'The flag is still set.' }
 ```powershell
 <#
 Fix: the CA does not require encrypted (packet privacy) RPC for certificate requests: IF_ENFORCEENCRYPTICERTREQUEST (0x200) is clear in
-the CA's InterfaceFlags (the "ESC11" pattern): requests over plain RPC can be relayed (NTLM relay to the ICertPassage interface).
-Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services.
+the CA's InterfaceFlags (the "ESC11" pattern): requests over plain RPC can be relayed (NTLM relay to the ICertPassage interface)
+(playbook RP-08).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
+Example: .\Fix-CaRequestEncryption.ps1
 
 Why the fault happens: the flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before
 the default changed and never updated.
 Why the fix works: with the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.
-Undo: certutil -setreg CA\InterfaceFlags -IF_ENFORCEENCRYPTICERTREQUEST and restart CertSvc (only for a test).
+Safety: the script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist).
+Undo: certutil -setreg CA\InterfaceFlags <the old value from the backup>, then Restart-Service CertSvc (only for a test).
 #>
 [CmdletBinding()]
-param([string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc11Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Folder for the backup of the old InterfaceFlags value (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc11Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
 $flag = 0x200
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
 # 1. Precheck (read-only).
 $f = [int64](Get-ItemProperty $k).InterfaceFlags
 Write-Output ('Before: InterfaceFlags 0x{0:x}; IF_ENFORCEENCRYPTICERTREQUEST set: {1}' -f $f, (($f -band $flag) -ne 0))
-if (($f -band $flag) -ne 0) { Write-Output 'Encryption is already enforced: nothing to do.'; return }
+if (($f -band $flag) -ne 0) { Write-Output 'Result: nothing to do - encryption is already enforced.'; return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 ('InterfaceFlags=0x{0:x}' -f $f) | Out-File (Join-Path $BackupFolder 'interfaceflags-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'interfaceflags-before.txt'))) { throw 'Backup not written: stopping before any change.' }
+if (-not (Test-Path (Join-Path $BackupFolder 'interfaceflags-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
 certutil -setreg CA\InterfaceFlags +IF_ENFORCEENCRYPTICERTREQUEST | Out-Null
@@ -519,7 +638,10 @@ Start-Sleep -Seconds 5
 # 4. Verify.
 $f2 = [int64](Get-ItemProperty $k).InterfaceFlags
 Write-Output ('After: InterfaceFlags 0x{0:x}; enforced: {1}; CertSvc {2}' -f $f2, (($f2 -band $flag) -ne 0), (Get-Service CertSvc).Status)
-if (($f2 -band $flag) -eq 0) { throw 'The flag is still clear.' }
+if (($f2 -band $flag) -eq 0) { throw 'Result: not fixed - the flag is still clear.' }
+if ($f2 -ne ($f -bor $flag)) { throw 'Result: not fixed - other InterfaceFlags changed too: check by hand.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
+Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests.'
 ```
 
 ### RP-09: ESC7: an unwanted CA manager (`Fix-CaSecurityEntry.ps1`)
@@ -530,37 +652,52 @@ if (($f2 -band $flag) -eq 0) { throw 'The flag is still clear.' }
 ```powershell
 <#
 Fix: a principal that should not manage the CA holds "Manage CA" or "Issue and Manage Certificates" in the CA's own security (the "ESC7"
-pattern): it can change the CA's configuration, approve pending requests or issue failed ones.
-Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate Services.
+pattern): it can change the CA's configuration, approve pending requests or issue failed ones (playbook RP-09).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
+Services (seconds).
+Example: .\Fix-CaSecurityEntry.ps1 -Sid S-1-5-21-1111111111-2222222222-3333333333-4444
 
 Why the fault happens: CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.
-Why the fix works: removing that principal's Allow entries from the CA security leaves the CA's other administrators untouched; the CA reads
-its security at start.
-Undo: import the backup of the CA configuration key's Security value written in step 2 and restart CertSvc (only for a test).
+Why the fix works: removing that principal's Allow entries for the two management rights leaves the CA's other entries untouched (its
+Read and Request rights too); the CA reads its security at start.
+Safety: the script refuses the CA's default administrators (local Administrators, Domain Admins, Enterprise Admins) and refuses a change
+that would leave nobody with "Manage CA". It changes nothing when the principal holds neither right.
+Undo: write back the saved value: Set-ItemProperty <CA configuration key> -Name Security -Type Binary -Value ([IO.File]::ReadAllBytes(
+'<backup folder>\ca-security-before.bin')), then Restart-Service CertSvc (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][ValidatePattern('^S-1-5-')][string]$Sid,
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The SID of the account or group to take the CA management rights from, from the finding (S-1-5-...).
+    [Parameter(Mandatory = $true)][ValidatePattern('^S-1-5-')][string]$Sid,
+    # Folder for the backup of the CA's security value (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
-$names = @{ 1 = 'Manage CA'; 2 = 'Issue and Manage Certificates'; 0x100 = 'Read'; 0x200 = 'Request Certificates' }
-function Get-Text($sd) { @($sd.DiscretionaryAcl | ForEach-Object { $r = @($names.Keys | Where-Object { ($_ -band $_.AccessMask) }) ; '{0} {1} mask 0x{2:x}' -f $_.AceType, $_.SecurityIdentifier.Value, $_.AccessMask }) -join '; ' }
+function Get-Name([string]$s) { try { (New-Object System.Security.Principal.SecurityIdentifier($s)).Translate([System.Security.Principal.NTAccount]).Value } catch { $s } }
+function Get-Text($sd) { @($sd.DiscretionaryAcl | ForEach-Object { '{0} {1} mask 0x{2:x}' -f $_.AceQualifier, (Get-Name $_.SecurityIdentifier.Value), $_.AccessMask }) -join '; ' }
+function Test-Manage($a) { $a.AceQualifier -eq 'AccessAllowed' -and (($a.AccessMask -band 3) -ne 0) }
 # 1. Precheck (read-only).
+if ($Sid -eq 'S-1-5-32-544' -or $Sid -match '^S-1-5-21-\d+-\d+-\d+-(512|519)$') { throw ('Result: not fixed - {0} is one of the CA''s default administrators: remove it in the CA console only if you really mean it. Nothing was changed.' -f (Get-Name $Sid)) }
 $bytes = [byte[]](Get-ItemProperty $k).Security
 $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor($bytes, 0)
-$hits = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and $_.AceQualifier -eq 'AccessAllowed' -and (($_.AccessMask -band 3) -ne 0) })
 Write-Output ('Before: {0}' -f (Get-Text $sd))
-if ($hits.Count -eq 0) { Write-Output ('{0} holds no CA management right: nothing to do.' -f $Sid); return }
+$hits = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $_) })
+if ($hits.Count -eq 0) { Write-Output ('Result: nothing to do - {0} holds no CA management right.' -f (Get-Name $Sid)); return }
+$otherManagers = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -ne $Sid -and $_.AceQualifier -eq 'AccessAllowed' -and (($_.AccessMask -band 1) -ne 0) })
+if ($otherManagers.Count -eq 0) { throw 'Result: not fixed - nobody else holds "Manage CA": removing this entry would leave the CA without a manager. Nothing was changed.' }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ca-security-before.bin'), $bytes)
-if (-not (Test-Path (Join-Path $BackupFolder 'ca-security-before.bin'))) { throw 'Backup not written: stopping before any change.' }
+(Get-Text $sd) | Out-File (Join-Path $BackupFolder 'ca-security-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'ca-security-before.bin'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: remove that principal's Allow entries that grant Manage CA or Issue and Manage Certificates.
 for ($i = $sd.DiscretionaryAcl.Count - 1; $i -ge 0; $i--) {
     $a = $sd.DiscretionaryAcl[$i]
-    if ($a.SecurityIdentifier.Value -eq $Sid -and $a.AceQualifier -eq 'AccessAllowed' -and (($a.AccessMask -band 3) -ne 0)) { $sd.DiscretionaryAcl.RemoveAce($i) }
+    if ($a.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $a)) { $sd.DiscretionaryAcl.RemoveAce($i) }
 }
 $out = New-Object byte[] $sd.BinaryLength; $sd.GetBinaryForm($out, 0)
 Set-ItemProperty -Path $k -Name Security -Value $out -Type Binary
@@ -569,7 +706,9 @@ Start-Sleep -Seconds 5
 # 4. Verify.
 $sd2 = New-Object System.Security.AccessControl.RawSecurityDescriptor([byte[]](Get-ItemProperty $k).Security, 0)
 Write-Output ('After: {0}; CertSvc {1}' -f (Get-Text $sd2), (Get-Service CertSvc).Status)
-if (@($sd2.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (($_.AccessMask -band 3) -ne 0) }).Count -gt 0) { throw 'The entry is still there.' }
+if (@($sd2.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $_) }).Count -gt 0) { throw 'Result: not fixed - the entry is still there.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: restore the backup and see the Application log.' }
+Write-Output ('Result: fixed - {0} no longer manages the CA.' -f (Get-Name $Sid))
 ```
 
 ### RP-10: A CA certificate missing from NTAuth (`Fix-NtAuthMissing.ps1`)
@@ -578,40 +717,60 @@ if (@($sd2.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Si
 
 ```powershell
 <#
-Fix: the current certificate of an issuing CA is missing from NTAuthCertificates, so domain controllers reject sign-in with certificates it
-issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping).
+Fix: the current certificate of an Enterprise CA is missing from NTAuthCertificates, so domain controllers reject sign-in with
+certificates it issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping) (playbook RP-10).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Adds one value to a forest-wide AD object.
+Example: .\Fix-NtAuthMissing.ps1 -CertificateFile C:\Temp\Example-Sub-CA.cer
+(Export the CA certificate first, for example: certutil -ca.cert C:\Temp\Example-Sub-CA.cer on the CA host, or from the CA's AIA object.)
 
 Why the fault happens: the value was removed by a cleanup, or the CA certificate was renewed and the new one never published (an Enterprise
 CA publishes it at install and renewal only when the account has the rights).
 Why the fix works: certutil -dspublish adds exactly that certificate to the object; domain controllers and clients pick it up at their next
 policy refresh (about 8 hours, or gpupdate /force; certutil -pulse on a client).
-Undo: certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=Services,<config DN>?cACertificate?base?objectClass=certificationAuthority"
-(select that certificate) - only for a test.
+Safety: the script adds only a certificate that an Enterprise CA object of this forest carries (its current CA certificate) and that has
+not expired. Putting any other CA into NTAuth would let it issue sign-in certificates for the forest, so that is refused.
+Undo: certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=Services,<configuration DN>?cACertificate?base?objectClass=certificationAuthority"
+and select that certificate (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CertificateFile,
-    [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.
+    [Parameter(Mandatory = $true)][string]$CertificateFile,
+    # Folder for the backup of every NTAuth value as a .cer file (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
-$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($CertificateFile)
+function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
+$file = (Resolve-Path -LiteralPath $CertificateFile).Path
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($file)
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$o = [ADSI]('LDAP://CN=NTAuthCertificates,CN=Public Key Services,CN=Services,{0}' -f $cfg)
-# 1. Precheck (read-only): not there yet; the file is a CA certificate that an Enterprise CA object carries.
-$tps = @($o.Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
-if ($tps -contains $cert.Thumbprint) { Write-Output 'The certificate is already in NTAuthCertificates: nothing to do.'; return }
-$bc = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' }
-if ($null -eq $bc -or -not ([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc).CertificateAuthority) { throw 'The file is not a CA certificate: stopping.' }
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+$dn = 'CN=NTAuthCertificates,{0}' -f $pks
+$o = [ADSI]('LDAP://' + $dn)
+# 1. Precheck (read-only): not there yet; an Enterprise CA object of this forest carries this exact certificate; not expired.
+$tps = @($o.Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
+Write-Output ('Before: NTAuthCertificates holds {0} value(s); certificate {1} ({2})' -f $tps.Count, $cert.Thumbprint, $cert.Subject)
+if ($tps -contains $cert.Thumbprint) { Write-Output 'Result: nothing to do - the certificate is already in NTAuthCertificates.'; return }
+$owner = $null
+foreach ($ca in ([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children) {
+    foreach ($c in @($ca.Properties['cACertificate'])) { if ((Get-Cert ([byte[]]$c)).Thumbprint -eq $cert.Thumbprint) { $owner = [string]$ca.Properties['cn'][0] } }
+}
+if (-not $owner) { throw 'Result: not fixed - no Enterprise CA of this forest carries this certificate: adding another CA to NTAuth would let it issue sign-in certificates. Nothing was changed.' }
+if ($cert.NotAfter -lt (Get-Date)) { throw ('Result: not fixed - the certificate expired on {0:yyyy-MM-dd}. Nothing was changed.' -f $cert.NotAfter) }
 # 2. Backup: the current values.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-foreach ($v in @($o.Properties['cACertificate'])) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+foreach ($v in @($o.Properties['cACertificate'])) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+('NTAuth before: {0}' -f ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'ntauth-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'ntauth-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of {0} value(s) written to {1}' -f $tps.Count, $BackupFolder)
 # 3. Change.
-certutil -dspublish -f $CertificateFile NTAuthCA | Select-Object -Last 1 | Write-Output
+certutil -dspublish -f $file NTAuthCA | Out-Null
 # 4. Verify.
-$o2 = [ADSI]('LDAP://CN=NTAuthCertificates,CN=Public Key Services,CN=Services,{0}' -f $cfg)
-$now = @($o2.Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
-Write-Output ('NTAuthCertificates now holds {0} value(s); added certificate present: {1}' -f $now.Count, ($now -contains $cert.Thumbprint))
-if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.' }
+$now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
+Write-Output ('After: NTAuthCertificates holds {0} value(s); added certificate present: {1}' -f $now.Count, ($now -contains $cert.Thumbprint))
+if ($now -notcontains $cert.Thumbprint) { throw 'Result: not fixed - the certificate was not added.' }
+if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - a value that was there before is missing now: restore from the backup folder.' }
+Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; domain controllers trust it for sign-in after their next policy refresh (gpupdate /force to hurry).' -f $owner)
 ```
 
 ### RP-11: A CA certificate missing from its AIA object (`Fix-AiaMissing.ps1`)
@@ -622,39 +781,57 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
 ```powershell
 <#
 Fix: the current certificate of a CA is missing from its object in the AIA container (CN=<CA>,CN=AIA,CN=Public Key Services), so clients
-that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses) cannot find the issuer certificate.
+that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses) cannot find the issuer certificate (playbook RP-11).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.
+Example: .\Fix-AiaMissing.ps1 -CertificateFile C:\Temp\Example-Sub-CA.cer
+(Export the CA certificate first, for example: certutil -ca.cert C:\Temp\Example-Sub-CA.cer on the CA host.)
 
-Why the fault happens: a cleanup removed the value, or a renewed CA certificate was never published (the CA publishes at install and
-renewal only when the account has the rights).
-Why the fix works: certutil -dspublish with the type SubCA (an issuing CA) or RootCA (a root) writes exactly that certificate to the CA's
-AIA object (and, for RootCA, to Certification Authorities); nothing else changes.
-Undo: remove that value from the AIA object again (only for a test).
+Why the fault happens: a cleanup removed the value or the object, or a renewed CA certificate was never published (the CA publishes at
+install and renewal only when the account has the rights).
+Why the fix works: certutil -dspublish writes exactly that certificate to the CA's AIA object (a self-signed root also to Certification
+Authorities); nothing else changes. When the object itself was deleted, certutil creates it again; it then gives Full Control to the
+Cert Publishers group, which lets the CA renew (setup had given it to the CA's computer account, a member of that group).
+Safety: the script adds only a CA certificate (basic constraints say CA) that is not there yet; it chooses RootCA or SubCA itself
+(a self-signed certificate is a root).
+Undo: remove that value from the AIA object again, for example with certutil -viewdelstore "ldap:///<AIA object DN>?cACertificate?base?objectClass=certificationAuthority" (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CertificateFile, [ValidateSet('SubCA', 'RootCA')][string]$Kind = 'SubCA',
-    [string]$BackupFolder = (Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.
+    [Parameter(Mandatory = $true)][string]$CertificateFile,
+    # Folder for the backup of the AIA object's values as .cer files (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
-$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($CertificateFile)
+function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
+$file = (Resolve-Path -LiteralPath $CertificateFile).Path
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($file)
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$cn = ($cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false))
+$cn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
 $dn = 'CN={0},CN=AIA,CN=Public Key Services,CN=Services,{1}' -f $cn, $cfg
-# 1. Precheck (read-only).
+$kind = $(if ($cert.Subject -eq $cert.Issuer) { 'RootCA' } else { 'SubCA' })
+# 1. Precheck (read-only): a CA certificate, not in its AIA object yet.
+$bc = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' }
+if ($null -eq $bc -or -not ([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc).CertificateAuthority) { throw 'Result: not fixed - the file is not a CA certificate. Nothing was changed.' }
 $exists = [ADSI]::Exists('LDAP://' + $dn)
-$tps = @(); if ($exists) { $tps = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint }) }
-Write-Output ('Before: AIA object {0} exists: {1}; values: {2}' -f $cn, $exists, ($tps -join ', '))
-if ($tps -contains $cert.Thumbprint) { Write-Output 'The certificate is already in its AIA object: nothing to do.'; return }
+$vals = @(); if ($exists) { $vals = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate']) }
+$tps = @($vals | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
+Write-Output ('Before: AIA object {0} exists: {1}; values: {2}; certificate {3} ({4})' -f $cn, $exists, $(if ($tps) { $tps -join ', ' } else { 'none' }), $cert.Thumbprint, $kind)
+if ($tps -contains $cert.Thumbprint) { Write-Output 'Result: nothing to do - the certificate is already in its AIA object.'; return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-if ($exists) { foreach ($v in @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'])) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('aia-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) } }
-('AIA object existed: {0}; values: {1}' -f $exists, ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
+foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('aia-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+('AIA object {0} existed: {1}; values: {2}' -f $dn, $exists, ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'aia-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
-certutil -dspublish -f $CertificateFile $Kind | Select-Object -Last 1 | Write-Output
+certutil -dspublish -f $file $kind | Out-Null
 # 4. Verify.
-$now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
+$now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
 Write-Output ('After: values {0}' -f ($now -join ', '))
-if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.' }
+if ($now -notcontains $cert.Thumbprint) { throw 'Result: not fixed - the certificate was not added.' }
+if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - a value that was there before is missing now: restore from the backup folder.' }
+Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f $cn)
 ```
 
 ### RP-12: A published template name without a template object (`Fix-TemplateNameWithoutObject.ps1`)
@@ -664,34 +841,49 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
 ```powershell
 <#
 Fix: an Enterprise CA's list of templates to issue (certificateTemplates on its Enrollment Services object) names a template that has no
-template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes.
+template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes (playbook RP-12).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that Enrollment Services object), in Windows PowerShell 5.1.
+Example: .\Fix-TemplateNameWithoutObject.ps1 -CaName Example-Sub-CA -TemplateName OldTemplate
 
 Why the fault happens: the template object was deleted (or renamed) in AD while the CA kept its name in the list, or a name was typed by hand.
 Why the fix works: removing exactly that name from the list makes AD and the CA agree again; the CA reloads its list within minutes. The same
 change is "Certificate Templates > Delete" in the CA console.
+Safety: the script removes the name only when no template object of that name exists; it changes nothing when the name is not listed.
 Undo: add the name back to certificateTemplates (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CaName, [Parameter(Mandatory = $true)][string]$TemplateName,
-    [string]$BackupFolder = (Join-Path $env:TEMP ('TplNameFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The CA's name (the Enrollment Services object's name), from the finding, for example Example-Sub-CA.
+    [Parameter(Mandatory = $true)][string]$CaName,
+    # The template name on that CA's list that has no template object, from the finding.
+    [Parameter(Mandatory = $true)][string]$TemplateName,
+    # Folder for the backup of the CA's template list (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('TplNameFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$es = [ADSI]('LDAP://CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg)
+$esDn = 'CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg
+# 1. Precheck (read-only): the CA object exists, the name is in its list, and no template object of that name exists.
+if (-not [ADSI]::Exists('LDAP://' + $esDn)) { throw ('Result: not fixed - no Enterprise CA named {0}. Nothing was changed.' -f $CaName) }
+$es = [ADSI]('LDAP://' + $esDn)
 $list = @($es.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
-# 1. Precheck (read-only): the name is in the list and no template object of that name exists.
-if ($list -notcontains $TemplateName) { Write-Output ('{0} does not list {1}: nothing to do.' -f $CaName, $TemplateName); return }
-if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { throw ('A template object {0} exists: this is not a name without an object. Stopping.' -f $TemplateName) }
+Write-Output ('Before: {0} lists {1} template name(s)' -f $CaName, $list.Count)
+if ($list -notcontains $TemplateName) { Write-Output ('Result: nothing to do - {0} does not list {1}.' -f $CaName, $TemplateName); return }
+if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { throw ('Result: not fixed - a template object {0} exists: this is not a name without an object. Nothing was changed.' -f $TemplateName) }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $list | Out-File (Join-Path $BackupFolder 'certificateTemplates-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'certificateTemplates-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of {0} name(s) written to {1}' -f $list.Count, $BackupFolder)
 # 3. Change.
 [void]$es.Properties['certificateTemplates'].Remove($TemplateName)
 $es.CommitChanges()
 # 4. Verify.
-$now = @(([ADSI]$es.Path).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
-Write-Output ('{0} now lists {1} template(s); {2} present: {3}' -f $CaName, $now.Count, $TemplateName, ($now -contains $TemplateName))
+$now = @(([ADSI]('LDAP://' + $esDn)).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
+Write-Output ('After: {0} lists {1} template name(s); {2} present: {3}' -f $CaName, $now.Count, $TemplateName, ($now -contains $TemplateName))
+if ($now -contains $TemplateName) { throw 'Result: not fixed - the name is still listed.' }
+if ($now.Count -ne $list.Count - 1) { throw 'Result: not fixed - the list changed more than expected: restore it from the backup folder.' }
+Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list within minutes.' -f $CaName, $TemplateName)
 ```
 
 ### RP-13: A stale CRL in Active Directory (`Fix-StaleCrlInAd.ps1`)
@@ -701,46 +893,70 @@ Write-Output ('{0} now lists {1} template(s); {2} present: {3}' -f $CaName, $now
 ```powershell
 <#
 Fix: the CRL that Active Directory serves for a CA (its CDP object, certificateRevocationList or deltaRevocationList) is older than the CRL
-the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail.
+the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail (playbook RP-13).
 Run on an admin workstation or the CA host, in Windows PowerShell 5.1, as an account that is local administrator on the CA host (it reads
 the CertEnroll folder over the admin share) and may write the CA's CDP object in AD (Enterprise Admins).
+Example: .\Fix-StaleCrlInAd.ps1 -CaHost sub-ca01.corp.example.test -CaName Example-Sub-CA
 
 Why the fault happens: publication to AD failed (the CA could not reach a domain controller, rights on the CDP object, replication), or an
 old CRL was written back by hand or by a restore.
 Why the fix works: the CA's current CRL files in CertEnroll are what it last signed; certutil -dspublish writes exactly those bytes into the
 CA's CDP object, without making a new CRL.
-Undo: write the saved old CRL back (certutil -dspublish -f <saved file> <CDP container name>) - only for a test.
+Safety: the script writes only when AD differs from the CA's own files and the CA's file is the NEWER CRL (a higher CRL number); it never
+replaces a newer CRL in AD with an older file.
+Undo: write the saved old CRL back: certutil -dspublish -f <backup folder>\ad-base-before.crl (or ad-delta-before.crl) <CA host short name>
+(only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CaHost, [Parameter(Mandatory = $true)][string]$CaName, [string]$BackupFolder = (Join-Path $env:TEMP ('CrlAdFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The CA host's DNS name, from the finding (its CertEnroll folder is read over \\<host>\ADMIN$).
+    [Parameter(Mandatory = $true)][string]$CaHost,
+    # The CA's name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA.
+    [Parameter(Mandatory = $true)][string]$CaName,
+    # Folder for the backup of the CRLs that AD serves now (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CrlAdFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
-$ca = $CaName
 $short = ($CaHost -split '\.')[0]
 $dir = '\\{0}\ADMIN$\System32\CertSrv\CertEnroll' -f $CaHost
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$dn = 'CN={0},CN={1},CN=CDP,CN=Public Key Services,CN=Services,{2}' -f $ca, $short, $cfg
-function Get-CrlNumber([byte[]]$b) { if ($null -eq $b -or $b.Count -lt 10) { return '' }; $f = Join-Path $env:TEMP ('crl-{0}.tmp' -f [guid]::NewGuid().ToString('N')); [IO.File]::WriteAllBytes($f, $b); $n = (certutil -dump $f | Select-String 'CRL Number=' | Select-Object -First 1).Line; Remove-Item $f; return ([string]$n).Trim() }
+$dn = 'CN={0},CN={1},CN=CDP,CN=Public Key Services,CN=Services,{2}' -f $CaName, $short, $cfg
+function Get-CrlNumber([byte[]]$b) {
+    if ($null -eq $b -or $b.Count -lt 10) { return -1 }
+    $f = Join-Path $env:TEMP ('crl-{0}.tmp' -f [guid]::NewGuid().ToString('N')); [IO.File]::WriteAllBytes($f, $b)
+    $line = [string](certutil -dump $f | Select-String '^\s*CRL Number=' | Select-Object -First 1).Line; Remove-Item $f
+    if ($line -match '=\s*([0-9a-fA-F]+)') { return [Convert]::ToInt64($Matches[1], 16) } else { return -1 }
+}
+function Test-SameBytes([byte[]]$a, [byte[]]$b) { if ($null -eq $a -or $null -eq $b -or $a.Count -ne $b.Count) { return $false }; for ($i = 0; $i -lt $a.Count; $i++) { if ($a[$i] -ne $b[$i]) { return $false } }; return $true }
 # 1. Precheck (read-only): compare the CA's files with AD.
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - no CDP object {0}: check -CaHost and -CaName. Nothing was changed.' -f $dn) }
+$fBase = Join-Path $dir ('{0}.crl' -f $CaName); $fDelta = Join-Path $dir ('{0}+.crl' -f $CaName)
+if (-not (Test-Path -LiteralPath $fBase)) { throw ('Result: not fixed - {0} not found: check -CaName and that this account is an administrator of {1}. Nothing was changed.' -f $fBase, $CaHost) }
 $o = [ADSI]('LDAP://' + $dn)
 $adBase = [byte[]]$o.Properties['certificateRevocationList'].Value; $adDelta = [byte[]]$o.Properties['deltaRevocationList'].Value
-$fBase = Join-Path $dir ('{0}.crl' -f $ca); $fDelta = Join-Path $dir ('{0}+.crl' -f $ca)
-$caBase = [IO.File]::ReadAllBytes($fBase); $caDelta = $null; if (Test-Path $fDelta) { $caDelta = [IO.File]::ReadAllBytes($fDelta) }
-function Test-SameBytes([byte[]]$a, [byte[]]$b) { if ($null -eq $a -or $null -eq $b -or $a.Count -ne $b.Count) { return $false }; for ($i = 0; $i -lt $a.Count; $i++) { if ($a[$i] -ne $b[$i]) { return $false } }; return $true }
-$baseSame = Test-SameBytes $adBase $caBase
-$deltaSame = ($null -eq $caDelta) -or (Test-SameBytes $adDelta $caDelta)
-Write-Output ('Before: base AD {0} / CA {1}; delta AD {2} / CA {3}' -f (Get-CrlNumber $adBase), (Get-CrlNumber $caBase), (Get-CrlNumber $adDelta), (Get-CrlNumber $caDelta))
-if ($baseSame -and $deltaSame) { Write-Output 'AD serves the CA''s current CRLs: nothing to do.'; return }
+$caBase = [IO.File]::ReadAllBytes($fBase); $caDelta = $null; if (Test-Path -LiteralPath $fDelta) { $caDelta = [IO.File]::ReadAllBytes($fDelta) }
+$n = @{ AdBase = (Get-CrlNumber $adBase); CaBase = (Get-CrlNumber $caBase); AdDelta = (Get-CrlNumber $adDelta); CaDelta = (Get-CrlNumber $caDelta) }
+Write-Output ('Before: base CRL number in AD {0} / on the CA {1}; delta in AD {2} / on the CA {3}' -f $n.AdBase, $n.CaBase, $n.AdDelta, $n.CaDelta)
+$doBase = -not (Test-SameBytes $adBase $caBase) -and $n.CaBase -gt $n.AdBase
+$doDelta = ($null -ne $caDelta) -and -not (Test-SameBytes $adDelta $caDelta) -and $n.CaDelta -gt $n.AdDelta
+if (-not $doBase -and -not $doDelta) { Write-Output 'Result: nothing to do - AD does not hold an older CRL than the CA''s own files.'; return }
 # 2. Backup: what AD serves now.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 if ($adBase) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-base-before.crl'), $adBase) }
 if ($adDelta) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-delta-before.crl'), $adDelta) }
+('AD base {0}, delta {1}; CA base {2}, delta {3}' -f $n.AdBase, $n.AdDelta, $n.CaBase, $n.CaDelta) | Out-File (Join-Path $BackupFolder 'crl-numbers-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'crl-numbers-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: write the CA's current files into its CDP object.
-if (-not $baseSame) { certutil -dspublish -f $fBase $short | Select-Object -Last 1 | Write-Output }
-if (-not $deltaSame) { certutil -dspublish -f $fDelta $short | Select-Object -Last 1 | Write-Output }
+if ($doBase) { certutil -dspublish -f $fBase $short | Out-Null }
+if ($doDelta) { certutil -dspublish -f $fDelta $short | Out-Null }
 # 4. Verify.
 $o2 = [ADSI]('LDAP://' + $dn)
-Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.Properties['certificateRevocationList'].Value)), (Get-CrlNumber ([byte[]]$o2.Properties['deltaRevocationList'].Value)))
+$b2 = [byte[]]$o2.Properties['certificateRevocationList'].Value; $d2 = [byte[]]$o2.Properties['deltaRevocationList'].Value
+Write-Output ('After: base CRL number in AD {0}; delta in AD {1}' -f (Get-CrlNumber $b2), (Get-CrlNumber $d2))
+if ($doBase -and -not (Test-SameBytes $b2 $caBase)) { throw 'Result: not fixed - AD still does not hold the CA''s base CRL.' }
+if ($doDelta -and -not (Test-SameBytes $d2 $caDelta)) { throw 'Result: not fixed - AD still does not hold the CA''s delta CRL.' }
+Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
 ```
 
 ### RP-14: Remove a broad group's enroll or write rights from a template (`Fix-TemplateBroadRights.ps1`)
@@ -750,53 +966,95 @@ Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.
 
 ```powershell
 <#
-Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Authenticated Users, Domain Users, Domain
-Computers), which together with the template's other settings forms an escalation pattern (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15: broad
-Enroll; ESC4: broad write).
+Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Users, Authenticated Users, Domain Users,
+Domain Computers), which together with the template's other settings forms an escalation pattern (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15:
+broad Enroll; ESC4: broad write) (playbook RP-14).
 Run on a domain-joined computer as an Enterprise Admin (or an account with write rights on the template's security), in Windows PowerShell 5.1.
+Example: .\Fix-TemplateBroadRights.ps1 -TemplateName ExampleWebServerCopy
 
 Why the fault happens: a template is duplicated from one meant for everybody, or a broad group is added "for testing" and never removed;
 the dangerous part is the combination with a setting such as "supply in the request", Any Purpose, the Certificate Request Agent EKU,
 no security extension or an issuance policy linked to a group.
 Why the fix works: without the broad group, only the accounts that really need the certificate may enroll (or change the template), so the
 pattern no longer applies to every user. Add the right narrow group first if real users depend on the template.
-Undo: write back the security descriptor saved in step 2 (Set-Acl with the saved SDDL) - only for a test.
+Safety: a broad WRITE right is always removed (nobody needs it). A broad ENROLL right is removed only when the template also has one of the
+dangerous settings above and neither manager approval nor an authorised signature is required: templates meant for everybody (such as
+the built-in User or Computer templates) are left alone.
+Undo: write back the saved security: $o = [ADSI]'LDAP://<template DN>'; $o.ObjectSecurity.SetSecurityDescriptorSddlForm((Get-Content
+'<backup folder>\<template>-dacl-before.sddl.txt'), 'Access'); $o.CommitChanges() (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$TemplateName,
-    [string]$BackupFolder = (Join-Path $env:TEMP ('TplRightsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The template's name (cn, as in the finding; not the display name with spaces), for example ExampleWebServerCopy.
+    [Parameter(Mandatory = $true)][string]$TemplateName,
+    # Folder for the backup of the template's access rules (SDDL) (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('TplRightsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$dn = 'CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Template {0} not found.' -f $TemplateName) }
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+$dn = 'CN={0},CN=Certificate Templates,{1}' -f $TemplateName, $pks
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - template {0} not found (use the template name, not the display name). Nothing was changed.' -f $TemplateName) }
 $o = [ADSI]('LDAP://' + $dn)
-$broad = { param([string]$s) ($s -eq 'S-1-1-0' -or $s -eq 'S-1-5-11' -or $s -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$') }
+$broad = { param([string]$s) ($s -eq 'S-1-1-0' -or $s -eq 'S-1-5-11' -or $s -eq 'S-1-5-32-545' -or $s -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$') }
 $enroll = [guid]'0e10c968-78fb-11d2-90d4-00c04f79dc55'; $auto = [guid]'a05b8cc2-17bc-4802-a710-e7c15ab866a2'
-# Write-type rights by raw bit: WriteProperty 0x20, WriteDacl 0x40000, WriteOwner 0x80000, or full control (all of 0xF01FF). The .NET names
-# GenericAll / GenericWrite also contain read bits, so they are not used as masks here.
-function Get-BroadRule($sec) {
+# Rights by raw bit: control access 0x100 (Enroll/AutoEnroll with their GUID or none), WriteProperty 0x20, WriteDacl 0x40000,
+# WriteOwner 0x80000, full control (all of 0xF01FF). The .NET names GenericAll / GenericWrite also contain read bits, so they are not used.
+function Get-BroadRule($sec, [string]$kind) {
     @($sec.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) | Where-Object {
-        $_.AccessControlType -eq 'Allow' -and (& $broad $_.IdentityReference.Value) -and (
-            (((([int]$_.ActiveDirectoryRights) -band 0x100) -ne 0) -and ($_.ObjectType -eq $enroll -or $_.ObjectType -eq $auto -or $_.ObjectType -eq [guid]::Empty)) -or
-            ((([int]$_.ActiveDirectoryRights) -band 0xC0020) -ne 0) -or (((([int]$_.ActiveDirectoryRights) -band 0xF01FF) -eq 0xF01FF))) })
+            $m = [int]$_.ActiveDirectoryRights
+            $_.AccessControlType -eq 'Allow' -and (& $broad $_.IdentityReference.Value) -and $(if ($kind -eq 'Write') {
+                    (($m -band 0xC0000) -ne 0) -or ((($m -band 0x20) -ne 0) -and $_.ObjectType -ne $enroll -and $_.ObjectType -ne $auto) -or (($m -band 0xF01FF) -eq 0xF01FF)
+                } else { (($m -band 0x100) -ne 0) -and ($_.ObjectType -eq $enroll -or $_.ObjectType -eq $auto -or $_.ObjectType -eq [guid]::Empty) }) })
+}
+# The template settings that make broad enrollment dangerous (the same conditions the health check uses).
+function Get-Danger($t) {
+    $p = $t.Properties
+    $eku = @($p['msPKI-Certificate-Application-Policy'] | ForEach-Object { [string]$_ }); if ($eku.Count -eq 0) { $eku = @($p['pKIExtendedKeyUsage'] | ForEach-Object { [string]$_ }) }
+    $nf = [int64]([string]$p['msPKI-Certificate-Name-Flag'].Value); $ef = [int64]([string]$p['msPKI-Enrollment-Flag'].Value)
+    $ra = [int]([string]$p['msPKI-RA-Signature'].Value); $schema = [int]([string]$p['msPKI-Template-Schema-Version'].Value)
+    $clientAuth = ($eku.Count -eq 0) -or (@($eku | Where-Object { @('1.3.6.1.5.5.7.3.2', '1.3.6.1.5.2.3.4', '1.3.6.1.4.1.311.20.2.2', '2.5.29.37.0') -contains $_ }).Count -gt 0)
+    $open = (($ef -band 0x2) -eq 0) -and $ra -eq 0
+    $d = @()
+    if ($open -and (($nf -band 0x1) -ne 0 -or ($nf -band 0x10000) -ne 0) -and $clientAuth) { $d += 'ESC1: the requester supplies the name and the certificate can sign in' }
+    if ($open -and ($eku.Count -eq 0 -or $eku -contains '2.5.29.37.0')) { $d += 'ESC2: any purpose or no EKU' }
+    if ($open -and $eku -contains '1.3.6.1.4.1.311.20.2.1') { $d += 'ESC3: Certificate Request Agent' }
+    if ((($ef -band 0x80000) -ne 0) -and $clientAuth) { $d += 'ESC9: no security extension and the certificate can sign in' }
+    if ($open -and $schema -eq 1 -and ($nf -band 0x1) -ne 0) { $d += 'ESC15: schema version 1 and the requester supplies the subject' }
+    foreach ($pol in @($p['msPKI-Certificate-Policy'] | ForEach-Object { [string]$_ })) {
+        $s = New-Object System.DirectoryServices.DirectorySearcher([ADSI]('LDAP://CN=OID,{0}' -f $pks), ('(&(msPKI-Cert-Template-OID={0})(msDS-OIDToGroupLink=*))' -f $pol))
+        if ($s.FindOne()) { $d += ('ESC13: issuance policy {0} is linked to a group' -f $pol) }
+    }
+    return $d
 }
 # 1. Precheck (read-only).
 $sec = $o.ObjectSecurity
-$rules = Get-BroadRule $sec
-Write-Output ('Before: {0} broad grant(s): {1}' -f $rules.Count, (@($rules | ForEach-Object { '{0} {1}' -f $_.IdentityReference.Translate([Security.Principal.NTAccount]).Value, $_.ActiveDirectoryRights }) -join '; '))
-if ($rules.Count -eq 0) { Write-Output 'No broad group may enroll in or write to this template: nothing to do.'; return }
+$write = @(Get-BroadRule $sec 'Write')
+$enrollRules = @(Get-BroadRule $sec 'Enroll')
+$danger = @(Get-Danger $o)
+$name = { param($r) '{0} {1}' -f $(try { $r.IdentityReference.Translate([Security.Principal.NTAccount]).Value } catch { $r.IdentityReference.Value }), $r.ActiveDirectoryRights }
+Write-Output ('Before: broad write grant(s): {0}; broad enroll grant(s): {1}; dangerous settings: {2}' -f $write.Count, $enrollRules.Count, $(if ($danger) { $danger -join '; ' } else { 'none' }))
+$remove = @($write)
+if ($danger.Count -gt 0) { $remove += @($enrollRules | Where-Object { $write -notcontains $_ }) }
+elseif ($enrollRules.Count -gt 0) { Write-Output 'The broad enroll grant(s) stay: the template has none of the dangerous settings (manager approval or a signature is required, or it is meant for everybody).' }
+if ($remove.Count -eq 0) { Write-Output 'Result: nothing to do - no broad group may write to this template, and broad enrollment is not dangerous here.'; return }
+Write-Output ('To remove: {0}' -f (@($remove | ForEach-Object { & $name $_ }) -join '; '))
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$sec.GetSecurityDescriptorSddlForm('Access') | Out-File (Join-Path $BackupFolder ('{0}-dacl-before.sddl.txt' -f $TemplateName))
+$bf = Join-Path $BackupFolder ('{0}-dacl-before.sddl.txt' -f $TemplateName)
+$sec.GetSecurityDescriptorSddlForm('Access') | Out-File $bf
+if (-not (Test-Path $bf)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: remove exactly those grants.
-foreach ($r in $rules) { [void]$sec.RemoveAccessRuleSpecific($r) }
+foreach ($r in $remove) { [void]$sec.RemoveAccessRuleSpecific($r) }
 $o.ObjectSecurity = $sec
 $o.CommitChanges()
 # 4. Verify.
-$left = Get-BroadRule (([ADSI]('LDAP://' + $dn)).ObjectSecurity)
-Write-Output ('After: {0} broad grant(s) left' -f $left.Count)
-if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
+$sec2 = ([ADSI]('LDAP://' + $dn)).ObjectSecurity
+$leftW = @(Get-BroadRule $sec2 'Write'); $leftE = @(Get-BroadRule $sec2 'Enroll')
+Write-Output ('After: broad write grant(s) left: {0}; broad enroll grant(s) left: {1}' -f $leftW.Count, $leftE.Count)
+if ($leftW.Count -gt 0 -or ($danger.Count -gt 0 -and $leftE.Count -gt 0)) { throw 'Result: not fixed - some broad grants are still there.' }
+Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the accounts that need this template their own group if they lost access.' -f $remove.Count, $TemplateName)
 ```
 
 ### RP-15: NDES application pool or web site stopped (`Fix-NdesAppPool.ps1`)
@@ -807,32 +1065,57 @@ if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
 ```powershell
 <#
 Fix: the NDES (SCEP) application pool or the web site that hosts it is stopped, so SCEP clients (Intune, MDM, network devices) get HTTP 503
-or no answer from /certsrv/mscep/mscep.dll.
+or no answer from /certsrv/mscep/mscep.dll (playbook RP-15).
 Run ON THE NDES SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
+Example: .\Fix-NdesAppPool.ps1   (defaults: pool SCEP, site Default Web Site)
 
 Why the fault happens: the pool was stopped by hand, or IIS stopped it after repeated failures (rapid-fail protection), for example after
 the service account's password changed or it lost its rights. The site can be stopped by hand or by a port conflict.
 Why the fix works: starting the pool (and the site) lets IIS load the NDES handler again; if the pool stops again at once, its identity
-or rights are the cause (Application log, source WAS).
-Undo: Stop-WebAppPool -Name <pool> (only for a test).
+or rights are the cause (System log, source WAS).
+Safety: the script only starts what is stopped; it changes no setting and stops when the pool or site does not exist.
+Undo: Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test).
 #>
 [CmdletBinding()]
-param([string]$PoolName = 'SCEP', [string]$SiteName = 'Default Web Site')
+param(
+    # The IIS application pool that runs NDES (SCEP is the name NDES setup gives it).
+    [string]$PoolName = 'SCEP',
+    # The IIS web site that hosts /certsrv/mscep.
+    [string]$SiteName = 'Default Web Site',
+    # Folder for the record of the state before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('NdesPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for the local SCEP test request.
+    [int]$TimeoutSeconds = 20
+)
 $ErrorActionPreference = 'Stop'
 Import-Module WebAdministration
+function Get-UrlStatus([string]$Url) {
+    $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
+    try { $resp = $r.GetResponse(); $c = [int]$resp.StatusCode; $resp.Close(); return $c }
+    catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
+}
+$caps = 'http://localhost/certsrv/mscep/mscep.dll/pkiclient.exe?operation=GetCACaps'
 # 1. Precheck (read-only).
+if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0} on this server: run the script on the NDES server, or give -PoolName.' -f $PoolName) }
+if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { throw ('Result: not fixed - no web site {0} on this server: give -SiteName.' -f $SiteName) }
 $pool = (Get-WebAppPoolState -Name $PoolName).Value
 $site = (Get-WebsiteState -Name $SiteName).Value
-Write-Output ('Before: pool {0} {1}; site {2} {3}' -f $PoolName, $pool, $SiteName, $site)
-if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Pool and site are running: nothing to do.'; return }
-# 2. Backup: nothing is changed in the configuration; the state is written above.
+Write-Output ('Before: pool {0} {1}; site {2} {3}; GetCACaps HTTP {4}' -f $PoolName, $pool, $SiteName, $site, (Get-UrlStatus $caps))
+if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Result: nothing to do - pool and site are running (if SCEP still fails, the cause is elsewhere: its CA, the RA certificates, the service account).'; return }
+# 2. Backup (a record of the state; no setting is changed).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+('Pool {0}={1}; Site {2}={3}' -f $PoolName, $pool, $SiteName, $site) | Out-File (Join-Path $BackupFolder 'state-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
 if ($site -ne 'Started') { Start-Website -Name $SiteName }
 if ($pool -ne 'Started') { Start-WebAppPool -Name $PoolName }
 Start-Sleep -Seconds 3
 # 4. Verify: both started, and SCEP answers GetCACaps locally.
-$r = $null; try { $r = Invoke-WebRequest -Uri 'http://localhost/certsrv/mscep/mscep.dll/pkiclient.exe?operation=GetCACaps' -UseBasicParsing -TimeoutSec 20 } catch { }
-Write-Output ('After: pool {0}; site {1}; GetCACaps HTTP {2}' -f (Get-WebAppPoolState -Name $PoolName).Value, (Get-WebsiteState -Name $SiteName).Value, $(if ($r) { $r.StatusCode } else { 'error' }))
+$code = Get-UrlStatus $caps
+Write-Output ('After: pool {0}; site {1}; GetCACaps HTTP {2}' -f (Get-WebAppPoolState -Name $PoolName).Value, (Get-WebsiteState -Name $SiteName).Value, $code)
+if ($code -ne 200) { throw ('Result: not fixed - SCEP answers HTTP {0}: if the pool stopped again, check its identity and the System log (source WAS).' -f $code) }
+Write-Output 'Result: fixed - NDES answers SCEP requests again.'
 ```
 
 ### RP-16: ESC8: Web Enrollment sign-in over HTTP (`Fix-WebEnrollmentRequireSsl.ps1`)
@@ -842,41 +1125,64 @@ Write-Output ('After: pool {0}; site {1}; GetCACaps HTTP {2}' -f (Get-WebAppPool
 ```powershell
 <#
 Fix: Web Enrollment (/certsrv) accepts Windows sign-in (NTLM or Negotiate) over plain HTTP (the "ESC8" pattern): an attacker who makes a
-computer or a domain controller authenticate to it can relay that sign-in and enroll a certificate as that account.
+computer or a domain controller authenticate to it can relay that sign-in and enroll a certificate as that account (playbook RP-16).
 Run ON THE WEB ENROLLMENT HOST (often the CA host) in an elevated Windows PowerShell 5.1 window, as a local administrator. A working HTTPS
 binding with a trusted certificate must exist first.
+Example: .\Fix-WebEnrollmentRequireSsl.ps1
 
 Why the fault happens: "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in
 challenge over HTTP.
 Why the fix works: with "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and over HTTPS Extended Protection binds the sign-in
 to the TLS channel, which a relay cannot reproduce. Microsoft's guidance (KB5005413) is HTTPS with Extended Protection, or removing Web
 Enrollment if nobody uses it.
-Undo: appcmd set config "<site>/CertSrv" /section:access /sslFlags:None /commit:apphost (only for a test).
+Safety: the script changes nothing when SSL is already required, and it refuses when HTTPS does not answer on this host (requiring SSL
+then would only make Web Enrollment unusable).
+Undo: "%windir%\System32\inetsrv\appcmd.exe restore backup <name the script printed>", or appcmd set config "<site>/CertSrv"
+/section:access /sslFlags:None /commit:apphost (only for a test).
 #>
 [CmdletBinding()]
-param([string]$SiteName = 'Default Web Site', [string]$SslFlags = 'Ssl, Ssl128',
-    [string]$BackupFolder = (Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The IIS web site that hosts /CertSrv.
+    [string]$SiteName = 'Default Web Site',
+    # The SSL flags to set on /CertSrv ("Ssl, Ssl128" = require SSL with 128-bit encryption, the value IIS writes for "Require SSL").
+    [string]$SslFlags = 'Ssl, Ssl128',
+    # Folder for the record of the old setting (an IIS configuration backup is made as well).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for each local test request.
+    [int]$TimeoutSeconds = 15
+)
 $ErrorActionPreference = 'Stop'
 $ac = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
+if (-not (Test-Path $ac)) { throw 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host.' }
 $loc = '{0}/CertSrv' -f $SiteName
-# 1. Precheck (read-only): HTTPS must already work here, and SSL is not required yet.
+$fqdn = [Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName
+function Get-Answer([string]$Url) {
+    $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
+    try { $resp = $r.GetResponse(); $o = @{ Code = [int]$resp.StatusCode; Auth = [string]$resp.Headers['WWW-Authenticate'] }; $resp.Close(); return $o }
+    catch [Net.WebException] { if ($_.Exception.Response) { $x = $_.Exception.Response; return @{ Code = [int]$x.StatusCode; Auth = [string]$x.Headers['WWW-Authenticate'] } } return @{ Code = -1; Auth = '' } }
+}
+# 1. Precheck (read-only): /CertSrv exists, SSL is not required yet, and HTTPS works here.
 $flags = (& $ac list config $loc /section:access /text:sslFlags)
-Write-Output ('Before: sslFlags on {0}: {1}' -f $loc, $flags)
-if ($flags -match 'Ssl') { Write-Output 'SSL is already required: nothing to do.'; return }
-$https = $null; try { $https = Invoke-WebRequest -Uri ('https://{0}/' -f ([Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName)) -UseBasicParsing -TimeoutSec 15 } catch { if ($_.Exception.Response) { $https = $_.Exception.Response } }
-if ($null -eq $https) { throw 'HTTPS does not answer on this host: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable).' }
+if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - {0} does not exist on this server. Nothing was changed.' -f $loc) }
+Write-Output ('Before: sslFlags on {0}: {1}; http://{2}/certsrv/ answers {3}' -f $loc, $flags, $fqdn, (Get-Answer ('http://{0}/certsrv/' -f $fqdn)).Code)
+if ($flags -match 'Ssl') { Write-Output 'Result: nothing to do - SSL is already required.'; return }
+$https = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
+if ($https.Code -lt 0) { throw 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-& $ac add backup ('WebEnrollSsl-{0:yyyyMMddHHmmss}' -f (Get-Date)) | Out-Null
+$name = 'WebEnrollSsl-{0:yyyyMMddHHmmss}' -f (Get-Date)
+& $ac add backup $name | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
 ('sslFlags={0}' -f $flags) | Out-File (Join-Path $BackupFolder 'sslflags-before.txt')
-Write-Output ('Backup written to {0} (and an IIS configuration backup)' -f $BackupFolder)
+Write-Output ('Backup written to {0} and IIS configuration backup {1}' -f $BackupFolder, $name)
 # 3. Change.
 & $ac set config $loc /section:access /sslFlags:$SslFlags /commit:apphost | Out-Null
-# 4. Verify: HTTP answers 403 without a sign-in challenge (IIS applies the change within a few seconds).
+# 4. Verify: HTTP answers 403 without a sign-in challenge (IIS applies the change within a few seconds); HTTPS still offers Web Enrollment.
 Start-Sleep -Seconds 5
-$code = 0; $auth = ''
-try { $r = Invoke-WebRequest -Uri ('http://{0}/certsrv/' -f $env:COMPUTERNAME) -UseBasicParsing -TimeoutSec 15; $code = $r.StatusCode } catch { $code = [int]$_.Exception.Response.StatusCode; $auth = [string]$_.Exception.Response.Headers['WWW-Authenticate'] }
-Write-Output ('After: sslFlags {0}; HTTP /certsrv/ answers {1}; sign-in offered over HTTP: {2}' -f (& $ac list config $loc /section:access /text:sslFlags), $code, $(if ($auth) { $auth } else { 'none' }))
+$h = Get-Answer ('http://{0}/certsrv/' -f $fqdn); $s = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
+Write-Output ('After: sslFlags {0}; HTTP /certsrv/ answers {1}, sign-in offered over HTTP: {2}; HTTPS /certsrv/ answers {3}' -f (& $ac list config $loc /section:access /text:sslFlags), $h.Code, $(if ($h.Auth) { $h.Auth } else { 'none' }), $s.Code)
+if ($h.Auth -or $h.Code -ne 403) { throw ('Result: not fixed - HTTP still answers {0}{1}; restore with: appcmd restore backup {2}' -f $h.Code, $(if ($h.Auth) { ' with a sign-in challenge' } else { '' }), $name) }
+Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in over plain HTTP; HTTPS works as before.'
 ```
 
 ### RP-17: Publish templates that a service depends on (`Fix-PublishTemplates.ps1`)
@@ -887,38 +1193,53 @@ Write-Output ('After: sslFlags {0}; HTTP /certsrv/ answers {1}; sign-in offered 
 ```powershell
 <#
 Fix: templates that a service depends on (for example the NDES registration-authority templates: Exchange Enrollment Agent (Offline
-request) and CEP Encryption, or their copies) are not published on the CA that serves it, so the service cannot renew its certificates.
+request) and CEP Encryption, or their copies) are not published on the CA that serves it, so the service cannot renew its certificates
+(playbook RP-17).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on the CA's Enrollment Services object), in Windows PowerShell 5.1.
+Example: .\Fix-PublishTemplates.ps1 -CaName Example-Sub-CA -TemplateName Example-NDES-01,Example-NDES-02
 
 Why the fault happens: a template cleanup removed them from the CA's list ("nobody enrolls for these") while the NDES server still holds
 RA certificates from them; it keeps working until those certificates expire, then stops.
 Why the fix works: adding the names back to the CA's list (certificateTemplates on its Enrollment Services object; the same as "Certificate
 Template to Issue" in the CA console) lets the CA issue them again; the CA reloads its list within minutes.
-Undo: remove the names again (only for a test).
+Safety: the script adds only names whose template object exists, and only names that are missing; it removes nothing.
+Undo: remove the added names again in the CA console (Certificate Templates > Delete), or from certificateTemplates (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CaName, [Parameter(Mandatory = $true)][string[]]$TemplateName,
-    [string]$BackupFolder = (Join-Path $env:TEMP ('PublishTpl-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The CA's name (the Enrollment Services object's name), from the finding, for example Example-Sub-CA.
+    [Parameter(Mandatory = $true)][string]$CaName,
+    # The template names (cn, not display names) to publish, from the finding; several may be given, separated by commas.
+    [Parameter(Mandatory = $true)][string[]]$TemplateName,
+    # Folder for the backup of the CA's template list (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('PublishTpl-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
-$TemplateName = @($TemplateName | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$TemplateName = @($TemplateName | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$es = [ADSI]('LDAP://CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg)
+$esDn = 'CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg
+# 1. Precheck (read-only): the CA object exists; each template object exists; which names are missing from the list.
+if (-not [ADSI]::Exists('LDAP://' + $esDn)) { throw ('Result: not fixed - no Enterprise CA named {0}. Nothing was changed.' -f $CaName) }
+$es = [ADSI]('LDAP://' + $esDn)
 $list = @($es.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
-# 1. Precheck (read-only): each template object exists; which names are missing from the list.
-foreach ($t in $TemplateName) { if (-not [ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $t, $cfg))) { throw ('No template object {0}: stopping.' -f $t) } }
+foreach ($t in $TemplateName) { if (-not [ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $t, $cfg))) { throw ('Result: not fixed - no template object {0} (use the template name, not the display name). Nothing was changed.' -f $t) } }
 $missing = @($TemplateName | Where-Object { $list -notcontains $_ })
 Write-Output ('Before: {0} lists {1} template(s); to publish: {2}' -f $CaName, $list.Count, $(if ($missing.Count) { $missing -join ', ' } else { 'none' }))
-if ($missing.Count -eq 0) { Write-Output 'Every named template is already published: nothing to do.'; return }
+if ($missing.Count -eq 0) { Write-Output 'Result: nothing to do - every named template is already published.'; return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $list | Out-File (Join-Path $BackupFolder 'certificateTemplates-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'certificateTemplates-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
 foreach ($t in $missing) { [void]$es.Properties['certificateTemplates'].Add($t) }
 $es.CommitChanges()
 # 4. Verify.
-$now = @(([ADSI]$es.Path).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
-Write-Output ('After: {0} lists {1} template(s); all named present: {2}' -f $CaName, $now.Count, (@($TemplateName | Where-Object { $now -notcontains $_ }).Count -eq 0))
+$now = @(([ADSI]('LDAP://' + $esDn)).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
+$still = @($TemplateName | Where-Object { $now -notcontains $_ })
+Write-Output ('After: {0} lists {1} template(s); still missing: {2}' -f $CaName, $now.Count, $(if ($still.Count) { $still -join ', ' } else { 'none' }))
+if ($still.Count -gt 0 -or @($list | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - the list is not as expected: restore it from the backup folder and check by hand.' }
+Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list within minutes.' -f $CaName, ($missing -join ', '))
 ```
 
 ### RP-18: Online Responder service stopped (`Fix-OcspService.ps1`)
@@ -928,33 +1249,38 @@ Write-Output ('After: {0} lists {1} template(s); all named present: {2}' -f $CaN
 
 ```powershell
 <#
-.SYNOPSIS
-Starts the Online Responder service (OCSPSvc) on this OCSP host and checks that the responder answers again.
+Fix: the Online Responder service (OCSPSvc) is stopped on an OCSP host, so every OCSP request fails and clients fall back to CRLs
+(slower, or failing where CRLs are not reachable) (playbook RP-18).
+Run ON THE OCSP HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
+Example: .\Fix-OcspService.ps1
 
-.DESCRIPTION
 Why the fault happens: the Online Responder runs as the Windows service OCSPSvc behind the IIS application /ocsp. When the service is
 stopped (maintenance, a failed update, a manual stop), IIS still accepts the connection but the /ocsp application cannot get an answer
-from the service, so every OCSP request fails and clients fall back to CRLs (slower, or failing where CRLs are not reachable).
+from the service, so every OCSP request fails (HTTP 500 or an empty answer).
 Why the fix works: starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its
 revocation configurations at start.
-Rights: local administrator on the OCSP host. Run it ON the OCSP host (or with Invoke-Command -FilePath).
-Verify: the service is Running, its start type is Automatic, and every revocation configuration reports error code 0.
+Safety: the script changes nothing when the service runs; it refuses a service that is DISABLED (a responder switched off on purpose).
 Undo: Stop-Service OCSPSvc (only if the responder must be off on purpose).
 #>
 [CmdletBinding()]
-param([string]$BackupFolder = (Join-Path $env:TEMP ('OcspSvcFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Folder for the record of the service state before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('OcspSvcFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
 # 1. Precheck (read-only).
-$s = Get-Service OCSPSvc
+$s = Get-Service OCSPSvc -ErrorAction SilentlyContinue
+if ($null -eq $s) { throw 'Result: not fixed - this computer has no Online Responder (OCSPSvc): run the script on the OCSP host named in the finding.' }
 $start = (Get-CimInstance Win32_Service -Filter "Name='OCSPSvc'").StartMode
 Write-Output ('Before: OCSPSvc {0}, start mode {1}' -f $s.Status, $start)
-if ($s.Status -eq 'Running' -and $start -eq 'Auto') { Write-Output 'The service already runs: nothing to do.'; return }
-# 2. Backup (the state, for the record).
+if ($s.Status -eq 'Running') { Write-Output 'Result: nothing to do - the service already runs.'; return }
+if ($start -eq 'Disabled') { throw 'Result: not fixed - OCSPSvc is DISABLED, which is usually on purpose. Nothing was changed; enable it yourself only if the responder must run.' }
+# 2. Backup (a record of the state).
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 ('Status={0}; StartMode={1}' -f $s.Status, $start) | Out-File (Join-Path $BackupFolder 'ocspsvc-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'ocspsvc-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
-if ($start -ne 'Auto') { Set-Service OCSPSvc -StartupType Automatic }
 Start-Service OCSPSvc
 Start-Sleep -Seconds 5
 # 4. Verify.
@@ -962,9 +1288,12 @@ Start-Sleep -Seconds 5
 # each revocation configuration must report error code 0.
 $a = New-Object -ComObject CertAdm.OCSPAdmin
 $a.GetConfiguration($env:COMPUTERNAME, $true)
-$states = @(foreach ($c in $a.OCSPCAConfigurationCollection) { '{0}: error code 0x{1:x}' -f $c.Identifier, [int64]$c.ErrorCode })
+$bad = 0
+$states = @(foreach ($c in $a.OCSPCAConfigurationCollection) { if ([int64]$c.ErrorCode -ne 0) { $bad++ }; '{0}: error code 0x{1:x}' -f $c.Identifier, [int64]$c.ErrorCode })
 Write-Output ('After: OCSPSvc {0}; revocation configurations: {1}' -f (Get-Service OCSPSvc).Status, ($states -join '; '))
-if ((Get-Service OCSPSvc).Status -ne 'Running') { throw 'OCSPSvc did not start.' }
+if ((Get-Service OCSPSvc).Status -ne 'Running') { throw 'Result: not fixed - OCSPSvc did not start: see the Application log (source Microsoft-Windows-OnlineRevocationServices).' }
+if ($bad -gt 0) { throw ('Result: not fixed - the service runs but {0} revocation configuration(s) report an error: open Online Responder Management for the reason.' -f $bad) }
+Write-Output 'Result: fixed - the Online Responder runs and every revocation configuration is healthy.'
 ```
 
 ### RP-19: Online Responder application pool stopped (`Fix-OcspAppPool.ps1`)
@@ -974,43 +1303,59 @@ if ((Get-Service OCSPSvc).Status -ne 'Running') { throw 'OCSPSvc did not start.'
 
 ```powershell
 <#
-.SYNOPSIS
-Starts the IIS application pool of the Online Responder (and its web site) on this OCSP host.
+Fix: the IIS application pool of the Online Responder (or its web site) is stopped on an OCSP host, so its address answers HTTP 503 or
+nothing (playbook RP-19).
+Run ON THE OCSP HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
+Example: .\Fix-OcspAppPool.ps1   (defaults: pool OCSPISAPIAppPool, site Default Web Site)
 
-.DESCRIPTION
 Why the fault happens: the responder's address (http://<host>/ocsp) is served by IIS from the application pool OCSPISAPIAppPool. When
 that pool is stopped (by hand, or by rapid-fail protection after repeated crashes) or the web site is stopped, the address answers
 HTTP 503 or does not answer at all, so no client gets an OCSP answer although the Online Responder service itself runs.
 Why the fix works: starting the pool (and the site) makes IIS route /ocsp requests to the responder again.
-Rights: local administrator on the OCSP host. Run it ON the OCSP host (or with Invoke-Command -FilePath).
-Verify: the pool and the site are Started and an anonymous GET of http://localhost/ocsp/ no longer returns 503.
+Safety: the script only starts what is stopped (it waits for a pool that is still stopping); it changes no setting.
 Undo: Stop-WebAppPool OCSPISAPIAppPool (only if the responder must be off on purpose).
 #>
 [CmdletBinding()]
-param([string]$PoolName = 'OCSPISAPIAppPool', [string]$SiteName = 'Default Web Site',
-    [string]$BackupFolder = (Join-Path $env:TEMP ('OcspPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).
+    [string]$PoolName = 'OCSPISAPIAppPool',
+    # The IIS web site that hosts /ocsp.
+    [string]$SiteName = 'Default Web Site',
+    # Folder for the record of the state before the change (an IIS configuration backup is made as well).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('OcspPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for the local test request.
+    [int]$TimeoutSeconds = 15
+)
 $ErrorActionPreference = 'Stop'
 Import-Module WebAdministration
-# 1. Precheck (read-only). A pool that is still stopping or starting is waited for (up to 120 s; the responder pool can take more than a minute to stop): starting it then would fail.
+function Get-UrlStatus([string]$Url) {
+    $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
+    try { $resp = $r.GetResponse(); $c = [int]$resp.StatusCode; $resp.Close(); return $c }
+    catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
+}
+# 1. Precheck (read-only). A pool that is still stopping or starting is waited for (up to 120 s; the responder pool can take more than a minute to stop).
+if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0}: run the script on the OCSP host, or give -PoolName.' -f $PoolName) }
 $deadline = (Get-Date).AddSeconds(120)
 while ((Get-WebAppPoolState -Name $PoolName).Value -in @('Stopping', 'Starting') -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
 $pool = (Get-WebAppPoolState -Name $PoolName).Value
-$site = (Get-Website -Name $SiteName).State
-Write-Output ('Before: pool {0} {1}; site {2} {3}' -f $PoolName, $pool, $SiteName, $site)
-if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Pool and site already run: nothing to do.'; return }
+$site = (Get-WebsiteState -Name $SiteName).Value
+Write-Output ('Before: pool {0} {1}; site {2} {3}; GET /ocsp/ -> HTTP {4}' -f $PoolName, $pool, $SiteName, $site, (Get-UrlStatus 'http://localhost/ocsp/'))
+if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Result: nothing to do - pool and site already run.'; return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 ('Pool={0}; Site={1}' -f $pool, $site) | Out-File (Join-Path $BackupFolder 'state-before.txt')
 & "$env:windir\system32\inetsrv\appcmd.exe" add backup ('OcspPoolFix-{0:yyyyMMddHHmmss}' -f (Get-Date)) | Out-Null
+if (-not (Test-Path (Join-Path $BackupFolder 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0} (and an IIS configuration backup)' -f $BackupFolder)
 # 3. Change.
 if ($site -ne 'Started') { Start-Website -Name $SiteName }
 if ($pool -ne 'Started') { Start-WebAppPool -Name $PoolName }
 Start-Sleep -Seconds 3
-# 4. Verify.
-$code = 0
-try { $r = Invoke-WebRequest -Uri 'http://localhost/ocsp/' -UseBasicParsing -TimeoutSec 15; $code = [int]$r.StatusCode } catch { if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode } }
-Write-Output ('After: pool {0}; site {1}; GET /ocsp/ -> HTTP {2}' -f (Get-WebAppPoolState -Name $PoolName).Value, (Get-Website -Name $SiteName).State, $code)
+# 4. Verify (a bare GET of /ocsp/ is not an OCSP request: any answer but 503 or no answer means IIS hands it to the responder).
+$code = Get-UrlStatus 'http://localhost/ocsp/'
+Write-Output ('After: pool {0}; site {1}; GET /ocsp/ -> HTTP {2}' -f (Get-WebAppPoolState -Name $PoolName).Value, (Get-WebsiteState -Name $SiteName).Value, $code)
+if ($code -eq 503 -or $code -lt 0) { throw ('Result: not fixed - /ocsp/ still answers {0}: if the pool stopped again, see the System log (source WAS).' -f $code) }
+Write-Output 'Result: fixed - IIS hands OCSP requests to the responder again.'
 ```
 
 ## BUILD-2 (2026-11-30): the HTTP publication point of the second hierarchy
@@ -1030,9 +1375,9 @@ the AIA object with Full Control for **Cert Publishers**, while setup had given 
 
 ```powershell
 <#
-Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404.
-Run on the CA host in an elevated Windows PowerShell 5.1 window, as a CA administrator ("Manage CA").
-Example: -CrlUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
+Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404 (playbook RP-20).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a CA administrator ("Manage CA").
+Example: .\Fix-WebCrlMissing.ps1 -CrlUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
 Why the fault happens: the file was deleted or never copied, or the CA writes its CRLs to a different folder than the one the web
 server serves. A CA only rewrites a publication file when it publishes a CRL (weekly for a base CRL), so a deleted file stays missing.
@@ -1040,12 +1385,18 @@ Clients that cannot use LDAP (not domain-joined, devices, other forests) then fa
 Why the fix works: when the CA's publication list contains a file or share location that the web server serves (flag 1, and 64 for
 delta CRLs), publishing a CRL now makes the CA write fresh base and delta files there. Nothing else changes: a new CRL with the next
 number is what the CA would publish anyway at its next period.
-Undo: nothing to undo (a published CRL is a normal event). If the CA has no publication location that reaches the web folder, the script
-stops without a change and says so: then copy the CA's current CRL from %windir%\System32\CertSrv\CertEnroll by hand and fix the list.
+Safety: the script acts only when the address answers 404, its file name belongs to this CA, the CA runs, and the CA publishes to a
+share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why.
+Undo: a published CRL cannot be taken back, and nothing needs to be: the CA's previous CRL files are kept in the backup folder. To put
+back the missing-file state for a test, move the file out of the web folder again.
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$CrlUrl,          # the HTTP CDP address that answers 404, from the finding
+    # The HTTP CRL address that answers 404, from the finding.
+    [Parameter(Mandatory = $true)][string]$CrlUrl,
+    # Folder for a copy of the CA's current CRL files before the new publication (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('WebCrlFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for each test request.
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
@@ -1054,25 +1405,35 @@ function Get-UrlStatus([string]$Url) {
     try { $resp = $r.GetResponse(); $code = [int]$resp.StatusCode; $resp.Close(); return $code }
     catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
 }
-# 1. Precheck (read-only): the address answers 404, and the CA has a publication location other than its own CertEnroll folder.
+# 1. Precheck (read-only).
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host whose CRL is missing.' }
 $before = Get-UrlStatus $CrlUrl
-if ($before -ne 404) { Write-Output ('{0} answers {1}, not 404: nothing to do.' -f $CrlUrl, $before); return }
+if ($before -ne 404) { Write-Output ('Result: nothing to do - {0} answers {1}, not 404.' -f $CrlUrl, $before); return }
 $active = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $cfgKey = "HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\$active"
+$fileName = [Uri]::UnescapeDataString(([Uri]$CrlUrl).Segments[-1])
+$sanitized = (Get-ItemProperty $cfgKey).CommonName
+if (-not $sanitized) { $sanitized = $active }
+if (-not $fileName.StartsWith($sanitized, [StringComparison]::OrdinalIgnoreCase)) { throw ('Result: not fixed - {0} is not a CRL file of this CA ({1}): run the script on the CA that the file name belongs to. Nothing was changed.' -f $fileName, $sanitized) }
 $list = @((Get-ItemProperty $cfgKey).CRLPublicationURLs)
 $targets = @($list | Where-Object { $_ -match '^(\d+):(\\\\|file:|[A-Za-z]:\\)' -and ([int]$Matches[1] -band 1) -and $_ -notmatch 'CertSrv\\CertEnroll' })
-if ($targets.Count -eq 0) { throw 'The CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand and add the location (see the playbook).' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Certificate Services is not running: start it first (RP-01).' }
-# 2. Backup: nothing is overwritten that matters; record the state.
-Write-Output ('Before: {0} -> {1}; CA publishes to: {2}' -f $CrlUrl, $before, ($targets -join ' ; '))
+if ($targets.Count -eq 0) { throw 'Result: not fixed - the CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand and add the location (see the playbook). Nothing was changed.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Certificate Services is not running: start it first (RP-01). Nothing was changed.' }
+Write-Output ('Before: {0} -> {1}; the CA publishes to: {2}' -f $CrlUrl, $before, ($targets -join ' ; '))
+# 2. Backup: the CA's current CRL files (the new publication replaces them in every location).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+Copy-Item -Path (Join-Path $env:windir 'System32\CertSrv\CertEnroll\*.crl') -Destination $BackupFolder
+if (@(Get-ChildItem $BackupFolder -Filter *.crl).Count -eq 0) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup of the current CRL files written to {0}' -f $BackupFolder)
 # 3. Change: publish a new base and delta CRL; the CA writes them to every location in its list.
 & certutil.exe -crl | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "certutil -crl failed with exit code $LASTEXITCODE (see the Application log, events 65/66)." }
+if ($LASTEXITCODE -ne 0) { throw "Result: not fixed - certutil -crl failed with exit code $LASTEXITCODE (see the Application log, events 65/66)." }
 Start-Sleep -Seconds 3
 # 4. Verify: the address answers 200 again.
 $after = Get-UrlStatus $CrlUrl
 Write-Output ('After: {0} -> {1}' -f $CrlUrl, $after)
-if ($after -ne 200) { throw 'Still not 200: the CA writes to a folder the web server does not serve, or it cannot write there (Application log events 65/66).' }
+if ($after -ne 200) { throw 'Result: not fixed - still not 200: the CA writes to a folder the web server does not serve, or it cannot write there (Application log events 65/66).' }
+Write-Output 'Result: fixed - the CA published a new CRL and the address serves it again.'
 ```
 
 ### RP-21: CRL or CA certificate files served with a wrong Content-Type (`Fix-WebCrlMimeType.ps1`)
@@ -1083,26 +1444,31 @@ if ($after -ne 200) { throw 'Still not 200: the CA writes to a folder the web se
 
 ```powershell
 <#
-Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type.
-Run on the web server in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
-Example: -SitePath "Default Web Site/pki" -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
+Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type (playbook RP-21).
+Run ON THE WEB SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
+Example: .\Fix-WebCrlMimeType.ps1 -SitePath "Default Web Site/pki" -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
 Why the fault happens: someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server
 whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl,
 and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices
 (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.
 Why the fix works: a mimeMap at the publication folder's own location overrides any inherited mapping; IIS then sends the RFC types.
+Safety: the script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of
+that one folder, after a full IIS configuration backup.
 Undo: "%windir%\System32\inetsrv\appcmd.exe restore backup <name the script printed>".
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$SitePath,      # IIS path of the publication folder, e.g. "Default Web Site/pki"
-    [Parameter(Mandatory = $true)][string]$TestUrl,       # one .crl address in that folder, from the finding
+    # IIS path of the publication folder, for example "Default Web Site/pki".
+    [Parameter(Mandatory = $true)][string]$SitePath,
+    # One .crl address in that folder, from the finding.
+    [Parameter(Mandatory = $true)][string]$TestUrl,
+    # Time limit in seconds for each test request.
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $appcmd)) { throw 'appcmd.exe not found: run this on the IIS server that serves the publication folder.' }
+if (-not (Test-Path $appcmd)) { throw 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder.' }
 function Get-ContentType([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000
     $resp = $r.GetResponse(); try { return [string]$resp.ContentType } finally { $resp.Close() }
@@ -1110,13 +1476,14 @@ function Get-ContentType([string]$Url) {
 $wanted = [ordered]@{ '.crl' = 'application/pkix-crl'; '.crt' = 'application/pkix-cert' }
 # 1. Precheck (read-only).
 $before = Get-ContentType $TestUrl
-if ($before -eq $wanted['.crl']) { Write-Output ('{0} is already served as {1}: nothing to do.' -f $TestUrl, $before); return }
-$current = & $appcmd list config $SitePath -section:system.webServer/staticContent
 Write-Output ('Before: {0} -> Content-Type {1}' -f $TestUrl, $before)
+if ($before -eq $wanted['.crl']) { Write-Output ('Result: nothing to do - {0} is already served as {1}.' -f $TestUrl, $before); return }
+$current = & $appcmd list config $SitePath -section:system.webServer/staticContent
+if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - {0} is not an IIS path on this server. Nothing was changed.' -f $SitePath) }
 # 2. Backup of the whole IIS configuration.
 $backup = 'pki-mime-' + (Get-Date).ToString('yyyyMMdd-HHmmss')
 & $appcmd add backup $backup | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'IIS configuration backup failed: no change made.' }
+if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
 Write-Output ('IIS configuration backup: {0}' -f $backup)
 # 3. Change: at the folder's location, replace the map of each extension with the RFC type.
 foreach ($ext in $wanted.Keys) {
@@ -1124,13 +1491,14 @@ foreach ($ext in $wanted.Keys) {
         & $appcmd set config $SitePath -section:system.webServer/staticContent "/-[fileExtension='$ext']" /commit:apphost | Out-Null
     }
     & $appcmd set config $SitePath -section:system.webServer/staticContent "/+[fileExtension='$ext',mimeType='$($wanted[$ext])']" /commit:apphost | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Setting the map for $ext failed; restore with: appcmd restore backup $backup" }
+    if ($LASTEXITCODE -ne 0) { throw "Result: not fixed - setting the map for $ext failed; restore with: appcmd restore backup $backup" }
 }
 Start-Sleep -Seconds 2
 # 4. Verify.
 $after = Get-ContentType $TestUrl
 Write-Output ('After: {0} -> Content-Type {1}' -f $TestUrl, $after)
-if ($after -ne $wanted['.crl']) { throw "Still $after (a web.config in the folder may override it); restore with: appcmd restore backup $backup" }
+if ($after -ne $wanted['.crl']) { throw "Result: not fixed - still $after (a web.config in the folder may override it); restore with: appcmd restore backup $backup" }
+Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served with the RFC content types.'
 ```
 
 ### RP-22: Delta CRL blocked by IIS request filtering (double escaping off) (`Fix-WebDoubleEscaping.ps1`)
@@ -1142,51 +1510,58 @@ if ($after -ne $wanted['.crl']) { throw "Still $after (a web.config in the folde
 ```powershell
 <#
 Fix: the delta CRL (a file name with a plus sign, such as Example-Sub-CA2+.crl) cannot be downloaded from IIS: HTTP 404
-(IIS substatus 404.11, "double escape sequence"), while the base CRL in the same folder downloads.
-Run on the web server in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
-Example: -SitePath "Default Web Site/pki" -DeltaUrl http://pki.corp.example.test/pki/Example-Sub-CA2+.crl
+(IIS substatus 404.11, "double escape sequence"), while the base CRL in the same folder downloads (playbook RP-22).
+Run ON THE WEB SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
+Example: .\Fix-WebDoubleEscaping.ps1 -SitePath "Default Web Site/pki" -DeltaUrl http://pki.corp.example.test/pki/Example-Sub-CA2+.crl
 
 Why the fault happens: AD CS names delta CRLs <CA name>+.crl. IIS request filtering treats "+" as a risky character (it may be decoded
 as a space) and, unless double escaping is allowed, rejects the request with 404.11. Clients that use HTTP then never get the delta
 CRL, and revocations published since the last base CRL stay unknown to them (with a weekly base: up to a week).
 Why the fix works: allowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only
 static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.
+Safety: the script acts only on a URL with a plus sign that answers 404 while double escaping is off for that folder; it changes that
+one setting of that one folder, after a full IIS configuration backup.
 Undo: "%windir%\System32\inetsrv\appcmd.exe restore backup <name the script printed>".
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$SitePath,      # IIS path of the publication folder, e.g. "Default Web Site/pki"
-    [Parameter(Mandatory = $true)][string]$DeltaUrl,      # the delta CRL address that answers 404, from the finding
+    # IIS path of the publication folder, for example "Default Web Site/pki".
+    [Parameter(Mandatory = $true)][string]$SitePath,
+    # The delta CRL address (with "+") that answers 404, from the finding.
+    [Parameter(Mandatory = $true)][string]$DeltaUrl,
+    # Time limit in seconds for each test request.
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $appcmd)) { throw 'appcmd.exe not found: run this on the IIS server that serves the publication folder.' }
+if (-not (Test-Path $appcmd)) { throw 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder.' }
 function Get-UrlStatus([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000
     try { $resp = $r.GetResponse(); $c = [int]$resp.StatusCode; $resp.Close(); return $c }
     catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
 }
 # 1. Precheck (read-only): the delta URL has a plus sign and answers 404; double escaping is off for the folder.
-if ($DeltaUrl -notmatch '\+|%2B') { throw 'The URL has no plus sign: this fix does not apply (see the 404 entry of the playbook).' }
+if ($DeltaUrl -notmatch '\+|%2B') { throw 'Result: not fixed - the URL has no plus sign: this fix does not apply (a missing file is RP-20). Nothing was changed.' }
 $before = Get-UrlStatus $DeltaUrl
-if ($before -eq 200) { Write-Output ('{0} answers 200: nothing to do.' -f $DeltaUrl); return }
+if ($before -eq 200) { Write-Output ('Result: nothing to do - {0} answers 200.' -f $DeltaUrl); return }
 $cfg = (& $appcmd list config $SitePath -section:system.webServer/security/requestFiltering) -join "`n"
-if ($cfg -match 'allowDoubleEscaping="true"') { throw 'Double escaping is already allowed for this folder: the 404 has another cause (file missing: RP-20).' }
+if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - {0} is not an IIS path on this server. Nothing was changed.' -f $SitePath) }
+if ($cfg -match 'allowDoubleEscaping="true"') { throw 'Result: not fixed - double escaping is already allowed for this folder: the 404 has another cause (file missing: RP-20). Nothing was changed.' }
 Write-Output ('Before: {0} -> {1}; allowDoubleEscaping is off' -f $DeltaUrl, $before)
 # 2. Backup of the whole IIS configuration.
 $backup = 'pki-escaping-' + (Get-Date).ToString('yyyyMMdd-HHmmss')
 & $appcmd add backup $backup | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'IIS configuration backup failed: no change made.' }
+if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
 Write-Output ('IIS configuration backup: {0}' -f $backup)
 # 3. Change: allow double escaping for the publication folder only.
 & $appcmd set config $SitePath -section:system.webServer/security/requestFiltering /allowDoubleEscaping:true /commit:apphost | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "The change failed; restore with: appcmd restore backup $backup" }
+if ($LASTEXITCODE -ne 0) { throw "Result: not fixed - the change failed; restore with: appcmd restore backup $backup" }
 Start-Sleep -Seconds 2
 # 4. Verify.
 $after = Get-UrlStatus $DeltaUrl
 Write-Output ('After: {0} -> {1}' -f $DeltaUrl, $after)
-if ($after -ne 200) { throw "Still ${after}: the file may be missing too; restore with: appcmd restore backup $backup if this change is unwanted" }
+if ($after -ne 200) { throw "Result: not fixed - still ${after}: the file may be missing too (RP-20); restore with: appcmd restore backup $backup if this change is unwanted" }
+Write-Output 'Result: fixed - the delta CRL downloads again.'
 ```
 
 ### RP-23: The CA can no longer write to its publication share (web copy stale, AD fresh) (`Fix-CrlShareWrite.ps1`)
@@ -1198,9 +1573,9 @@ if ($after -ne 200) { throw "Still ${after}: the file may be missing too; restor
 ```powershell
 <#
 Fix: the web copy of a CA's CRLs is stale (the web serves an older CRL number than the CA and AD) because the CA can no longer write
-to the file share it publishes to.
-Run on the web server that holds the share, in an elevated Windows PowerShell 5.1 window, as a local administrator.
-Example: -ShareName 'PKI$' -CaComputerAccount 'CORP\sub-ca02$' -CaHost sub-ca02.corp.example.test
+to the file share it publishes to (playbook RP-23).
+Run ON THE WEB SERVER THAT HOLDS THE SHARE, in an elevated Windows PowerShell 5.1 window, as a local administrator.
+Example: .\Fix-CrlShareWrite.ps1 -ShareName 'PKI$' -CaComputerAccount 'CORP\sub-ca02$' -CaHost sub-ca02.corp.example.test
 
 Why the fault happens: the CA service runs as Local System and writes to a remote share as its computer account. When that account
 loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish")
@@ -1208,43 +1583,59 @@ while AD and the CA's local folder still get the new CRL. HTTP clients keep down
 revocations are invisible to them, and when it expires their revocation checks fail.
 Why the fix works: the share right "Change" and NTFS "Modify" for the CA's computer account (and nobody else) let the CA write again;
 publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.
-Undo: Revoke-SmbShareAccess -Name <share> -AccountName <account> -Force; icacls <folder> /restore of the saved ACL file (path printed).
+Safety: the script grants only the missing right(s), only to the CA's computer account, after saving the share rights and the folder
+ACL; it changes nothing when both rights are there.
+Undo: Revoke-SmbShareAccess -Name <share> -AccountName <account> -Force; icacls <parent folder> /restore <backup folder>\folder-acl.txt
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$ShareName,            # e.g. PKI$
-    [Parameter(Mandatory = $true)][string]$CaComputerAccount,    # DOMAIN\HOST$ of the CA, from the finding / the CA's host name
-    [string]$CaHost = ''                                         # optional: publish a CRL on the CA at once (needs CA admin rights)
+    # The share the CA publishes to, for example PKI$ (from the CA's CRL publication list).
+    [Parameter(Mandatory = $true)][string]$ShareName,
+    # The CA's computer account as DOMAIN\HOST$, for example CORP\sub-ca02$.
+    [Parameter(Mandatory = $true)][ValidatePattern('\$$')][string]$CaComputerAccount,
+    # Optional: the CA host's DNS name; when given, the script asks the CA to publish a CRL at once (needs CA administrator rights and
+    # PowerShell remoting to the CA host). Without it, run "certutil -crl" on the CA yourself.
+    [string]$CaHost = '',
+    # Folder for the backup of the share rights and the folder ACL (created when needed).
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('PkiShareFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 # 1. Precheck (read-only).
-$share = Get-SmbShare -Name $ShareName
+$share = Get-SmbShare -Name $ShareName -ErrorAction SilentlyContinue
+if ($null -eq $share) { throw ('Result: not fixed - no share {0} on this server: run the script on the server that holds it.' -f $ShareName) }
 $sid = (New-Object Security.Principal.NTAccount($CaComputerAccount)).Translate([Security.Principal.SecurityIdentifier]).Value
-$shareOk = @(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccountName -eq $CaComputerAccount -and $_.AccessControlType -eq 'Allow' -and $_.AccessRight -in 'Change', 'Full' }).Count -gt 0
-$acl = Get-Acl $share.Path
-$ntfsOk = @($acl.Access | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify -and
-    $(try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid } catch { $false }) }).Count -gt 0
-Write-Output ('Before: share {0} ({1}): Change for {2} = {3}; NTFS Modify = {4}' -f $ShareName, $share.Path, $CaComputerAccount, $shareOk, $ntfsOk)
-if ($shareOk -and $ntfsOk) { Write-Output 'The CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).'; return }
+function Test-Rights {
+    $s = @(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccountName -eq $CaComputerAccount -and $_.AccessControlType -eq 'Allow' -and $_.AccessRight -in 'Change', 'Full' }).Count -gt 0
+    $n = @((Get-Acl $share.Path).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify -and
+            $(try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid } catch { $false }) }).Count -gt 0
+    return @{ Share = $s; Ntfs = $n }
+}
+$r = Test-Rights
+Write-Output ('Before: share {0} ({1}): Change for {2} = {3}; NTFS Modify = {4}' -f $ShareName, $share.Path, $CaComputerAccount, $r.Share, $r.Ntfs)
+if ($r.Share -and $r.Ntfs) { Write-Output 'Result: nothing to do - the CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).'; return }
 # 2. Backup: the share rights and the folder ACL.
-$bdir = Join-Path $env:ProgramData ('PkiShareFix-' + (Get-Date).ToString('yyyyMMdd-HHmmss')); New-Item -ItemType Directory $bdir | Out-Null
-Get-SmbShareAccess -Name $ShareName | Export-Clixml (Join-Path $bdir 'share-access.xml')
-& icacls.exe $share.Path /save (Join-Path $bdir 'folder-acl.txt') | Out-Null
-Write-Output ('Backup: {0}' -f $bdir)
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+Get-SmbShareAccess -Name $ShareName | Export-Clixml (Join-Path $BackupFolder 'share-access.xml')
+& icacls.exe $share.Path /save (Join-Path $BackupFolder 'folder-acl.txt') | Out-Null
+if (-not (Test-Path (Join-Path $BackupFolder 'folder-acl.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: only the missing right(s), only for the CA's computer account.
-if (-not $shareOk) { Grant-SmbShareAccess -Name $ShareName -AccountName $CaComputerAccount -AccessRight Change -Force | Out-Null }
-if (-not $ntfsOk) { & icacls.exe $share.Path /grant ('*{0}:(OI)(CI)M' -f $sid) | Out-Null }
+if (-not $r.Share) { Grant-SmbShareAccess -Name $ShareName -AccountName $CaComputerAccount -AccessRight Change -Force | Out-Null }
+if (-not $r.Ntfs) { & icacls.exe $share.Path /grant ('*{0}:(OI)(CI)M' -f $sid) | Out-Null }
 # 4. Verify: rights present; optionally publish and see the files refreshed.
-$shareNow = @(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccountName -eq $CaComputerAccount -and $_.AccessRight -in 'Change', 'Full' }).Count -gt 0
-Write-Output ('After: share Change = {0}' -f $shareNow)
+$r2 = Test-Rights
+Write-Output ('After: share Change = {0}; NTFS Modify = {1}' -f $r2.Share, $r2.Ntfs)
+if (-not ($r2.Share -and $r2.Ntfs)) { throw 'Result: not fixed - a right is still missing: check the share and folder by hand.' }
 if ($CaHost) {
     $t0 = Get-Date
-    Invoke-Command -ComputerName $CaHost -ScriptBlock { & certutil.exe -crl | Out-Null; $LASTEXITCODE } | ForEach-Object { Write-Output ('certutil -crl on {0}: exit {1}' -f $CaHost, $_) }
+    $exit = Invoke-Command -ComputerName $CaHost -ScriptBlock { & certutil.exe -crl | Out-Null; $LASTEXITCODE }
+    Write-Output ('certutil -crl on {0}: exit {1}' -f $CaHost, $exit)
     Start-Sleep -Seconds 3
     $fresh = @(Get-ChildItem $share.Path -Filter *.crl | Where-Object { $_.LastWriteTime -ge $t0.AddSeconds(-5) })
     Write-Output ('CRL files rewritten by the CA: {0}' -f (($fresh | ForEach-Object Name) -join ', '))
-    if ($fresh.Count -eq 0) { throw 'The CA did not write to the share: check its Application log (events 65/66) and the firewall (TCP 445).' }
-} else { Write-Output 'Next: on the CA, run "certutil -crl" (or wait for its next publication) to refresh the web copy.' }
+    if ($fresh.Count -eq 0) { throw 'Result: not fixed - the rights are back but the CA did not write to the share: check its Application log (events 65/66) and the firewall (TCP 445).' }
+    Write-Output 'Result: fixed - the CA writes to the share again and the web copy is current.'
+} else { Write-Output 'Result: fixed - the CA may write to the share again. Next: on the CA, run "certutil -crl" (or wait for its next publication) to refresh the web copy.' }
 ```
 
 ### RP-24: The web site that serves the PKI publication folder is stopped (`Fix-PkiWebSite.ps1`)
@@ -1256,20 +1647,26 @@ if ($CaHost) {
 ```powershell
 <#
 Fix: the web site that serves a PKI publication folder (CRLs and CA certificates over HTTP) is stopped: the host answers, but nothing
-accepts connections on TCP 80, so every HTTP CDP and AIA address on it fails.
-Run on the web server in an elevated Windows PowerShell 5.1 window, as a local administrator.
-Example: -SiteName 'Default Web Site' -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
+accepts connections on TCP 80, so every HTTP CDP and AIA address on it fails (playbook RP-24).
+Run ON THE WEB SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
+Example: .\Fix-PkiWebSite.ps1 -SiteName 'Default Web Site' -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
 Why the fault happens: the site (or its application pool, or the whole web service) was stopped by hand, during maintenance, or by a
 port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all
 clients first wait for the HTTP address to time out.
 Why the fix works: starting the web service, the site and its pool lets IIS listen on port 80 again; the files never went away.
+Safety: the script only starts what is stopped; it changes no setting and stops when the site does not exist.
 Undo: Stop-Website -Name <site> (only for a test).
 #>
 [CmdletBinding()]
 param(
+    # The IIS web site that serves the publication folder.
     [string]$SiteName = 'Default Web Site',
-    [Parameter(Mandatory = $true)][string]$TestUrl,     # one CRL address on that site, from the finding
+    # One CRL address on that site, from the finding.
+    [Parameter(Mandatory = $true)][string]$TestUrl,
+    # Folder for the record of the state before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('PkiSiteFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for each test request.
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
@@ -1280,13 +1677,18 @@ function Get-UrlStatus([string]$Url) {
     catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
 }
 # 1. Precheck (read-only).
+if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { throw ('Result: not fixed - no web site {0} on this server: give -SiteName, or run the script on the web server named in the finding.' -f $SiteName) }
 $svc = (Get-Service W3SVC).Status
 $pool = (Get-Item "IIS:\Sites\$SiteName").applicationPool
 $siteState = (Get-WebsiteState -Name $SiteName).Value
 $poolState = (Get-WebAppPoolState -Name $pool).Value
 Write-Output ('Before: W3SVC {0}; site {1} {2}; pool {3} {4}; {5} -> {6}' -f $svc, $SiteName, $siteState, $pool, $poolState, $TestUrl, (Get-UrlStatus $TestUrl))
-if ($svc -eq 'Running' -and $siteState -eq 'Started' -and $poolState -eq 'Started') { Write-Output 'Web service, site and pool are running: the cause is elsewhere (firewall, binding, DNS).'; return }
-# 2. Backup: nothing in the configuration changes; the state is written above.
+if ($svc -eq 'Running' -and $siteState -eq 'Started' -and $poolState -eq 'Started') { Write-Output 'Result: nothing to do - web service, site and pool are running: the cause is elsewhere (firewall, binding, DNS).'; return }
+# 2. Backup (a record of the state; no setting is changed).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+('W3SVC={0}; Site {1}={2}; Pool {3}={4}' -f $svc, $SiteName, $siteState, $pool, $poolState) | Out-File (Join-Path $BackupFolder 'state-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: start what is stopped.
 if ($svc -ne 'Running') { Start-Service W3SVC }
 if ((Get-WebAppPoolState -Name $pool).Value -ne 'Started') { Start-WebAppPool -Name $pool }
@@ -1295,7 +1697,8 @@ Start-Sleep -Seconds 2
 # 4. Verify.
 $after = Get-UrlStatus $TestUrl
 Write-Output ('After: site {0}; pool {1}; {2} -> {3}' -f (Get-WebsiteState -Name $SiteName).Value, (Get-WebAppPoolState -Name $pool).Value, $TestUrl, $after)
-if ($after -ne 200) { throw 'The site runs but the address does not answer 200: check the binding (port 80, host name) and the firewall; the System log (source WAS/HTTP) tells why a site cannot start.' }
+if ($after -ne 200) { throw 'Result: not fixed - the site runs but the address does not answer 200: check the binding (port 80, host name) and the firewall; the System log (source WAS/HTTP) tells why a site cannot start.' }
+Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
 ```
 
 ### RP-25 An OCSP responder keeps answering "good" for a revoked certificate (BUILD-2 D1)

@@ -38,31 +38,28 @@ AfterAll {
 Describe 'D1, D3: the catalog loads and every entry is complete' {
     It 'loads every entry from data files under src\Knowledge' {
         $script:Files.Count | Should -BeGreaterThan 0
-        $script:Catalog.Count | Should -Be 23
+        $script:Catalog.Count | Should -BeGreaterOrEqual 23   # FIX-4: entries that are not offerable stay in the catalog, marked
         @($script:Catalog | ForEach-Object { $_.Id } | Select-Object -Unique).Count | Should -Be $script:Catalog.Count
     }
     It 'has every field in every entry, and the texts a person needs are not empty' {
         foreach ($e in $script:Catalog) {
             foreach ($k in $script:Fields) { $e.ContainsKey($k) | Should -BeTrue -Because ('{0} has {1}' -f $e.Id, $k) }
             foreach ($k in 'Id', 'Title', 'ScriptName', 'WhyItHappens', 'WhyTheFixWorks', 'RightsNeeded', 'WhereToRun', 'HowToUndo', 'ProvenOn', 'Script') {
+                if (-not $e.Offerable -and $k -notin @('Id', 'Title', 'ScriptName', 'Script')) { continue }   # FIX-4: completed before it is offered
                 [string]$e[$k] | Should -Not -BeNullOrEmpty -Because ('{0}.{1}' -f $e.Id, $k)
             }
             $e.Id | Should -Match '^RP-\d\d$'
-            $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2|FIX-4)\)$'
+            if ($e.Offerable) { $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2|FIX-4)\)$' }
         }
     }
-    It 'holds only fixes the playbook records as proven end to end (inject, fix, verify, rollback)' {
-        foreach ($e in $script:Catalog) {
-            $line = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:\s*\n)?(?:- [^\n]*\n)*?- Proven in lab[^\n]*')
+    It 'holds only fixes the playbook records as proven end to end (inject, detect, fix, verify, undo) among the offered ones' {
+        # FIX-4: the five dates themselves are compared in tests/Fix4.Offerable.Tests.ps1; here the playbook line must name every step.
+        foreach ($e in @($script:Catalog | Where-Object { $_.Offerable })) {
+            $line = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:[^\n]*\n)*?- Proven in lab \(FIX-4\)[^\n]*')
             $line.Success | Should -BeTrue -Because $e.Id
-            $line.Value | Should -Match 'inject|found as the real state|on six test templates' -Because $e.Id
-            $line.Value | Should -Match '\bfix\b' -Because $e.Id
-            $line.Value | Should -Match '\bverify\b' -Because $e.Id
-            $line.Value | Should -Match 'rollback' -Because $e.Id
-            $line.Value | Should -Not -Match 'rollback: (nothing to undo|not run)' -Because $e.Id
+            foreach ($w in 'inject', 'detect', 'fix', 'verify', 'undo') { $line.Value | Should -Match ('\b' + $w + '\b') -Because ('{0}: {1}' -f $e.Id, $w) }
+            $line.Value | Should -Not -Match 'undo: (nothing to undo|not run)' -Because $e.Id
         }
-        @($script:Catalog | ForEach-Object { $_.Id }) | Should -Not -Contain 'RP-20'   # rollback never run
-        @($script:Catalog | ForEach-Object { $_.Id }) | Should -Not -Contain 'RP-25'   # no tested script
     }
     It 'copies each script from the playbook without rewriting it' {
         foreach ($e in $script:Catalog) {

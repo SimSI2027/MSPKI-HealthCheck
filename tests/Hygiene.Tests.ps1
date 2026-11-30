@@ -105,12 +105,12 @@ Describe 'Code file <Name>' -ForEach $script:codeFiles {
             # and copies and that the product never runs (tests/Fix3.FixScripts.Tests.ps1 proves it). A repair changes things, so the
             # change patterns are allowed there and only there; every AV/EDR pattern (Invoke-Expression, Add-Type, encoded commands,
             # Base64, execution policy, hidden windows, process start, downloads of code, private keys, reflection) stays banned.
-            # FIX-4 A2: chosen by full path, not by name; certificate loading only as the X509Certificate2 constructor (a CA certificate
+            # FIX-4 A2/B5: chosen by full path, not by name; no download exemption (the scripts use HttpWebRequest, no proxy, no credentials);
+            # certificate loading only as the X509Certificate2 constructor (a CA certificate
             # file or an AD value the script reads): .Import( and the static members stay banned there too.
             $isCatalog = Test-HygieneCatalogFile -Path $Path
             if ($isCatalog -and $k -in @('certutil', 'registry writes', 'service changes', 'AD writes')) { continue }
             if ($isCatalog -and $k -eq 'certificate loading') { ($text -replace '(?i)X509Certificates\.X509Certificate2\s*\(', '') | Should -Not -Match $script:forbidden[$k]; continue }
-            if ($isCatalog -and $k -eq 'download') { ($text -replace '(?i)Invoke-WebRequest', '') | Should -Not -Match $script:forbidden[$k]; continue }
             if ($k -eq 'certificate loading' -and $Name -eq 'Certificate.ps1') { continue }
             if ($k -eq 'certificate loading' -and $Name -eq 'WebProbes.ps1') {
                 # Only the copy of the X509Certificate that the TLS callback receives (never bytes).

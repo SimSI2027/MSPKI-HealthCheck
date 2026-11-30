@@ -1,8 +1,9 @@
 # "Copy fix script" catalog: DNS (reverse zone, aliases). DATA ONLY (REQUIREMENTS section 11.1, FS-01 to FS-05). Read with Import-PowerShellDataFile by
 # src/Model/FixScripts.ps1; the product never runs a Script value (hard rule 1): it is shown and copied, and the user reviews and runs it.
-# Copied from docs/REMEDIATION-PLAYBOOK.md ("Tested fix scripts", each proven in the lab by inject, fix, verify and rollback); the
-# scripts are not rewritten. Generic names only. An empty field is one the playbook does not have (listed in docs/PROGRESS.md, FIX-3).
-# AppliesTo: the findings the playbook entry names (status code, diagnosis topic, finding category, message); empty when that is not clear.
+# The same script text as docs/REMEDIATION-PLAYBOOK.md ("Tested fix scripts"; tests/Fix3.FixScripts.Tests.ps1 compares them). Generic names only.
+# Offerable (FIX-4, REQUIREMENTS FS-06): only an entry marked Offerable that is complete, mapped to a finding the product really emitted in
+# the lab, and proven by inject, detect, fix, verify and undo (Proof dates) is ever attached to a finding; the others say why in NotOfferableWhy.
+# AppliesTo: the findings the entry repairs (status code, diagnosis topic, finding category, message), taken from recorded lab runs.
 @{
     Entries = @(
         @{
@@ -19,9 +20,10 @@
             RightsNeeded   = 'On the DNS server, elevated, DNS administrator. Example: `-Subnet24 192.0.2 -Hosts @{ 10 = ''dc01.corp.example.test''; 20 = ''sub-ca01.pki.example.test'' }`.'
             WhereToRun     = 'Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator.'
             Parameters     = @(
-                @{ Name = 'Subnet24'; Required = $true; Default = ''; Description = 'e.g. 192.0.2' },
-                @{ Name = 'Hosts'; Required = $true; Default = ''; Description = 'last octet => FQDN' },
-                @{ Name = 'ReplicationScope'; Required = $false; Default = '''Forest'''; Description = '' }
+                @{ Name = 'Subnet24'; Required = $true; Default = ''; Description = 'The first three octets of the subnet, for example 192.0.2 (the zone 2.0.192.in-addr.arpa is created).' },
+                @{ Name = 'Hosts'; Required = $true; Default = ''; Description = 'The PKI hosts to add a PTR record for: last octet => full DNS name, for example @{ 20 = ''sub-ca01.corp.example.test'' }.' },
+                @{ Name = 'ReplicationScope'; Required = $false; Default = '''Forest'''; Description = 'Where AD replicates the new zone: Forest (every DNS server of the forest) or Domain (the DNS servers of this domain).' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''ReverseZoneFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the reverse zones before the change (created when needed).' }
             )
             HowToVerify    = '`Resolve-DnsName <address> -Type PTR -DnsOnly` answers the host name for each address (clear the client''s DNS cache first); product run: the five findings are gone for both accounts.'
             HowToUndo      = 'Remove-DnsServerZone -Name <zone> -Force (only for a test).'
@@ -31,36 +33,63 @@
             Proof          = $null
             Script         = @'
 <#
-Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (scenario S-07, playbook RP-02).
-Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (playbook RP-02).
+Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+Example: .\Fix-ReverseZone.ps1 -Subnet24 192.0.2 -Hosts @{ 10 = 'dc01.corp.example.test'; 20 = 'sub-ca01.corp.example.test' }
 
 Why the fault happens: the reverse zone of that subnet was never created (or was deleted); dynamic DNS can then register no PTR record.
 Why the fix works: an AD-integrated reverse zone with secure updates lets each server register its own PTR at its next DNS
 registration; the PTR records of the PKI hosts are added now so the fix is visible at once.
-Undo: Remove-DnsServerZone -Name <zone> -Force (only for a test).
+Safety: the script stops without a change when a reverse zone that covers the subnet already exists on this server (/24, /16 or /8),
+when another DNS server already answers for the subnet's addresses, or when a host name does not resolve to the address it is given.
+Undo: Remove-DnsServerZone -Name <zone> -Force (only for a test; the zone name is printed).
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,3}$')][string]$Subnet24,   # e.g. 192.0.2
-    [Parameter(Mandatory = $true)][hashtable]$Hosts,                                                  # last octet => FQDN
-    [ValidateSet('Forest', 'Domain')][string]$ReplicationScope = 'Forest'
+    # The first three octets of the subnet, for example 192.0.2 (the zone 2.0.192.in-addr.arpa is created).
+    [Parameter(Mandatory = $true)][ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,3}$')][string]$Subnet24,
+    # The PKI hosts to add a PTR record for: last octet => full DNS name, for example @{ 20 = 'sub-ca01.corp.example.test' }.
+    [Parameter(Mandatory = $true)][hashtable]$Hosts,
+    # Where AD replicates the new zone: Forest (every DNS server of the forest) or Domain (the DNS servers of this domain).
+    [ValidateSet('Forest', 'Domain')][string]$ReplicationScope = 'Forest',
+    # Folder for the record of the reverse zones before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('ReverseZoneFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+Import-Module DnsServer
 $o = $Subnet24.Split('.')
 $zone = '{0}.{1}.{2}.in-addr.arpa' -f $o[2], $o[1], $o[0]
+$covering = @($zone, ('{0}.{1}.in-addr.arpa' -f $o[1], $o[0]), ('{0}.in-addr.arpa' -f $o[0]))
 # 1. Precheck (read-only).
-$z = Get-DnsServerZone -Name $zone -ErrorAction SilentlyContinue
-# 2. Backup: the list of reverse zones as they are now.
-Get-DnsServerZone | Where-Object IsReverseLookupZone | Select-Object ZoneName, ZoneType, IsDsIntegrated, ReplicationScope | Format-Table -AutoSize | Out-String | Write-Output
-# 3. Change: create the zone when missing; add each PTR that is missing.
-if ($null -eq $z) { Add-DnsServerPrimaryZone -NetworkId ('{0}.0/24' -f $Subnet24) -ReplicationScope $ReplicationScope -DynamicUpdate Secure; Write-Output ('Created {0}' -f $zone) }
-else { Write-Output ('{0} exists already' -f $zone) }
+$have = @(Get-DnsServerZone | Where-Object { $covering -contains $_.ZoneName })
+if ($have.Count -gt 0) { Write-Output ('Result: nothing to do - this DNS server already has the reverse zone {0}. A missing PTR record in an existing zone is a different finding.' -f (($have | ForEach-Object ZoneName) -join ', ')); return }
 foreach ($k in $Hosts.Keys) {
-    $have = Get-DnsServerResourceRecord -ZoneName $zone -Name ([string]$k) -RRType Ptr -ErrorAction SilentlyContinue
-    if ($null -eq $have) { Add-DnsServerResourceRecordPtr -ZoneName $zone -Name ([string]$k) -PtrDomainName ([string]$Hosts[$k]); Write-Output ('Added PTR {0} -> {1}' -f $k, $Hosts[$k]) }
+    $ip = '{0}.{1}' -f $Subnet24, $k
+    $a = @(Resolve-DnsName -Name ([string]$Hosts[$k]) -Type A -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq 'A' } | ForEach-Object IPAddress)
+    if ($a -notcontains $ip) { throw ('Result: not fixed - {0} does not resolve to {1} (it resolves to: {2}). Check the -Hosts list; nothing was changed.' -f $Hosts[$k], $ip, $(if ($a) { $a -join ', ' } else { 'nothing' })) }
+    $p = Resolve-DnsName -Name $ip -Type PTR -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq 'PTR' }
+    if ($p) { throw ('Result: not fixed - {0} already has a PTR record ({1}) from another DNS server: the reverse zone lives elsewhere. Nothing was changed.' -f $ip, (@($p.NameHost) -join ', ')) }
 }
+Write-Output ('Before: no reverse zone for {0}.0/24 on this server; {1} host(s) to add' -f $Subnet24, $Hosts.Count)
+# 2. Backup (the list of reverse zones as they are now; the change only adds).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+Get-DnsServerZone | Where-Object IsReverseLookupZone | Select-Object ZoneName, ZoneType, IsDsIntegrated, ReplicationScope | Export-Clixml (Join-Path $BackupFolder 'reverse-zones-before.xml')
+if (-not (Test-Path (Join-Path $BackupFolder 'reverse-zones-before.xml'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change: create the zone, then one PTR per host.
+Add-DnsServerPrimaryZone -NetworkId ('{0}.0/24' -f $Subnet24) -ReplicationScope $ReplicationScope -DynamicUpdate Secure
+Write-Output ('Created {0}' -f $zone)
+foreach ($k in $Hosts.Keys) { Add-DnsServerResourceRecordPtr -ZoneName $zone -Name ([string]$k) -PtrDomainName ([string]$Hosts[$k]); Write-Output ('Added PTR {0}.{1} -> {2}' -f $Subnet24, $k, $Hosts[$k]) }
 # 4. Verify: every address answers with its name.
-foreach ($k in $Hosts.Keys) { $a = '{0}.{1}' -f $Subnet24, $k; $r = Resolve-DnsName $a -Type PTR -DnsOnly -ErrorAction SilentlyContinue; Write-Output ('{0} -> {1}' -f $a, (@($r.NameHost) -join ',')) }
+$bad = 0
+foreach ($k in $Hosts.Keys) {
+    $ip = '{0}.{1}' -f $Subnet24, $k
+    $r = @(Resolve-DnsName -Name $ip -Type PTR -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq 'PTR' } | ForEach-Object NameHost)
+    Write-Output ('After: {0} -> {1}' -f $ip, $(if ($r) { $r -join ', ' } else { 'no answer' }))
+    if (@($r | Where-Object { $_.TrimEnd('.') -eq ([string]$Hosts[$k]).TrimEnd('.') }).Count -eq 0) { $bad++ }
+}
+if ($bad -gt 0) { throw ('Result: not fixed - {0} address(es) do not answer with their name yet (wait for the zone to load, then check again).' -f $bad) }
+Write-Output ('Result: fixed - the reverse zone {0} exists and every host has its PTR record.' -f $zone)
 '@
         },
         @{
@@ -77,9 +106,10 @@ foreach ($k in $Hosts.Keys) { $a = '{0}.{1}' -f $Subnet24, $k; $r = Resolve-DnsN
             RightsNeeded   = 'On the DNS server, elevated, DNS administrator. Example: `-ZoneName corp.example.test -Alias app -TargetHost web01.corp.example.test`.'
             WhereToRun     = 'Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator.'
             Parameters     = @(
-                @{ Name = 'ZoneName'; Required = $true; Default = ''; Description = 'e.g. corp.example.test' },
-                @{ Name = 'Alias'; Required = $true; Default = ''; Description = 'e.g. app (relative to the zone)' },
-                @{ Name = 'TargetHost'; Required = $true; Default = ''; Description = 'e.g. web01.corp.example.test' }
+                @{ Name = 'ZoneName'; Required = $true; Default = ''; Description = 'The DNS zone that holds the alias, for example corp.example.test.' },
+                @{ Name = 'Alias'; Required = $true; Default = ''; Description = 'The alias relative to the zone, for example app for app.corp.example.test (the name from the finding).' },
+                @{ Name = 'TargetHost'; Required = $true; Default = ''; Description = 'The full name of the host that really serves the alias, for example web01.corp.example.test.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''AliasFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed).' }
             )
             HowToVerify    = '`Resolve-DnsName app.corp.example.test -DnsOnly` answers the alias and the host''s address; product run: the warning and the note are gone, new Pass "Every DNS name in the certificate ... resolves", for both accounts.'
             HowToUndo      = 'Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).'
@@ -89,32 +119,49 @@ foreach ($k in $Hosts.Keys) { $a = '{0}.{1}' -f $Subnet24, $k; $r = Resolve-DnsN
             Proof          = $null
             Script         = @'
 <#
-Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (scenario S-08, playbook RP-03).
-Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (playbook RP-03).
+Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+Example: .\Fix-MissingAlias.ps1 -ZoneName corp.example.test -Alias app -TargetHost web01.corp.example.test
 
 Why the fault happens: the alias was planned (put in the certificate request, or in a CA's URL list) but its DNS record was never added,
 or it was deleted. Clients that use that name fail to connect although the server works.
 Why the fix works: a CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.
+Safety: the script stops without a change when the name already has a record or already resolves, when the zone is not on this
+server, or when the target does not resolve.
 Undo: Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$ZoneName,     # e.g. corp.example.test
-    [Parameter(Mandatory = $true)][string]$Alias,        # e.g. app (relative to the zone)
-    [Parameter(Mandatory = $true)][string]$TargetHost    # e.g. web01.corp.example.test
+    # The DNS zone that holds the alias, for example corp.example.test.
+    [Parameter(Mandatory = $true)][string]$ZoneName,
+    # The alias relative to the zone, for example app for app.corp.example.test (the name from the finding).
+    [Parameter(Mandatory = $true)][string]$Alias,
+    # The full name of the host that really serves the alias, for example web01.corp.example.test.
+    [Parameter(Mandatory = $true)][string]$TargetHost,
+    # Folder for the record of the state before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('AliasFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
-# 1. Precheck (read-only): no record of any type with that name; the target resolves.
+Import-Module DnsServer
+$fqdn = '{0}.{1}' -f $Alias, $ZoneName
+# 1. Precheck (read-only): the zone is here, the name has no record and does not resolve, the target resolves.
+if ($null -eq (Get-DnsServerZone -Name $ZoneName -ErrorAction SilentlyContinue)) { throw ('Result: not fixed - the zone {0} is not on this DNS server: run the script on a DNS server that holds it.' -f $ZoneName) }
 $have = Get-DnsServerResourceRecord -ZoneName $ZoneName -Name $Alias -ErrorAction SilentlyContinue
-if ($null -ne $have) { Write-Output ('{0}.{1} already has a record ({2}): nothing to do.' -f $Alias, $ZoneName, (@($have.RecordType) -join ',')); return }
-if ($null -eq (Resolve-DnsName $TargetHost -DnsOnly -ErrorAction SilentlyContinue)) { throw ('The target {0} does not resolve: stopping.' -f $TargetHost) }
-# 2. Backup: nothing to save (the name has no record); the state is written to the output.
+if ($null -ne $have) { Write-Output ('Result: nothing to do - {0} already has a record ({1}).' -f $fqdn, (@($have.RecordType) -join ',')); return }
+if ($null -ne (Resolve-DnsName $fqdn -DnsOnly -ErrorAction SilentlyContinue)) { Write-Output ('Result: nothing to do - {0} already resolves (from a delegation or another server).' -f $fqdn); return }
+if ($null -eq (Resolve-DnsName $TargetHost -DnsOnly -ErrorAction SilentlyContinue)) { throw ('Result: not fixed - the target {0} does not resolve: nothing was changed.' -f $TargetHost) }
 Write-Output ('Before: no record named {0} in {1}' -f $Alias, $ZoneName)
+# 2. Backup (the name has no record, so nothing can be overwritten; the state is written down).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+('{0}: no record before the change (zone {1})' -f $fqdn, $ZoneName) | Out-File (Join-Path $BackupFolder 'alias-before.txt')
+Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
 Add-DnsServerResourceRecordCName -ZoneName $ZoneName -Name $Alias -HostNameAlias $TargetHost
 # 4. Verify.
-$r = Resolve-DnsName ('{0}.{1}' -f $Alias, $ZoneName) -DnsOnly
-Write-Output (@($r | ForEach-Object { '{0} {1} {2}{3}' -f $_.Name, $_.Type, $_.NameHost, $_.IPAddress }) -join ' | ')
+$r = @(Resolve-DnsName $fqdn -DnsOnly -ErrorAction SilentlyContinue)
+Write-Output ('After: {0}' -f (@($r | ForEach-Object { '{0} {1} {2}{3}' -f $_.Name, $_.Type, $_.NameHost, $_.IPAddress }) -join ' | '))
+if (@($r | Where-Object { $_.Type -eq 'CNAME' -and $_.NameHost.TrimEnd('.') -eq $TargetHost.TrimEnd('.') }).Count -eq 0) { throw ('Result: not fixed - {0} does not resolve to {1} yet.' -f $fqdn, $TargetHost) }
+Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
 '@
         }
     )

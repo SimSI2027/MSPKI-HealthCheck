@@ -1,8 +1,9 @@
 # "Copy fix script" catalog: Active Directory (NTAuth, AIA, templates, CRLs in AD). DATA ONLY (REQUIREMENTS section 11.1, FS-01 to FS-05). Read with Import-PowerShellDataFile by
 # src/Model/FixScripts.ps1; the product never runs a Script value (hard rule 1): it is shown and copied, and the user reviews and runs it.
-# Copied from docs/REMEDIATION-PLAYBOOK.md ("Tested fix scripts", each proven in the lab by inject, fix, verify and rollback); the
-# scripts are not rewritten. Generic names only. An empty field is one the playbook does not have (listed in docs/PROGRESS.md, FIX-3).
-# AppliesTo: the findings the playbook entry names (status code, diagnosis topic, finding category, message); empty when that is not clear.
+# The same script text as docs/REMEDIATION-PLAYBOOK.md ("Tested fix scripts"; tests/Fix3.FixScripts.Tests.ps1 compares them). Generic names only.
+# Offerable (FIX-4, REQUIREMENTS FS-06): only an entry marked Offerable that is complete, mapped to a finding the product really emitted in
+# the lab, and proven by inject, detect, fix, verify and undo (Proof dates) is ever attached to a finding; the others say why in NotOfferableWhy.
+# AppliesTo: the findings the entry repairs (status code, diagnosis topic, finding category, message), taken from recorded lab runs.
 @{
     Entries = @(
         @{
@@ -20,8 +21,8 @@
             RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-Thumbprint` is the leftover certificate named in the finding.'
             WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1.'
             Parameters     = @(
-                @{ Name = 'Thumbprint'; Required = $true; Default = ''; Description = 'the leftover certificate named in the finding' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NtAuthFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = '' }
+                @{ Name = 'Thumbprint'; Required = $true; Default = ''; Description = 'Thumbprint (SHA-1, 40 hex characters) of the leftover certificate, from the finding.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NtAuthFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of every NTAuth value as a .cer file (created when needed).' }
             )
             HowToVerify    = 'Bind again and list the values: the current CA certificate and the root are still there, the leftover is not; product run: the warning is gone, new Pass "Every CA certificate in NTAuth that has not expired (2) is also in AIA", one generation of the CA is listed, for both accounts.'
             HowToUndo      = 'certutil -dspublish -f <the saved .cer file> NTAuthCA'
@@ -31,48 +32,66 @@
             Proof          = $null
             Script         = @'
 <#
-Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (scenario S-06, playbook RP-04).
+Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (playbook RP-04).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Changes one forest-wide AD object.
+Example: .\Fix-NtAuthLeftover.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
 Why the fault happens: a CA was reinstalled with a new key; AIA was cleaned, NTAuth was not. The old certificate stays trusted for
 sign-in with certificates (smart card, PKINIT, client authentication) although no CA signs with that key any more.
 Why the fix works: removing only that one value leaves every current CA certificate in NTAuth; computers drop it at their next policy
 refresh.
-Undo: certutil -dspublish -f <the saved .cer file> NTAuthCA
+Safety: the script removes the value only when it is a leftover: it has the same CA name as an Enterprise CA of this forest, no
+Enterprise CA object carries it, and no AIA object holds it (an older generation that still signs valid certificates stays in AIA
+and must stay in NTAuth). A third-party or standalone CA that was put into NTAuth on purpose is never touched.
+Undo: certutil -dspublish -f <the saved .cer file in the backup folder> NTAuthCA
 #>
 [CmdletBinding()]
 param(
+    # Thumbprint (SHA-1, 40 hex characters) of the leftover certificate, from the finding.
     [Parameter(Mandatory = $true)][ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$Thumbprint,
+    # Folder for the backup of every NTAuth value as a .cer file (created when needed).
     [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+$tp = $Thumbprint.ToUpperInvariant()
+function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$dn = 'CN=NTAuthCertificates,CN=Public Key Services,CN=Services,{0}' -f $cfg
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+$dn = 'CN=NTAuthCertificates,{0}' -f $pks
 $o = [ADSI]('LDAP://' + $dn)
-# 1. Precheck (read-only): exactly one value with that thumbprint, and it is not a certificate an Enterprise CA object carries.
+# 1. Precheck (read-only): exactly one value with that thumbprint; same CA name as an Enterprise CA; no Enterprise CA object and no AIA object carries it.
 $vals = @($o.Properties['cACertificate'])
-$match = @($vals | Where-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint -eq $Thumbprint.ToUpperInvariant() })
-if ($match.Count -eq 0) { Write-Output 'That certificate is not in NTAuthCertificates: nothing to do.'; return }
-if ($match.Count -gt 1) { throw 'More than one value has that thumbprint: stopping, check by hand.' }
-$es = [ADSI]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,{0}' -f $cfg)
-foreach ($ca in $es.Children) {
+$match = @($vals | Where-Object { (Get-Cert ([byte[]]$_)).Thumbprint -eq $tp })
+if ($match.Count -eq 0) { Write-Output 'Result: nothing to do - that certificate is not in NTAuthCertificates.'; return }
+if ($match.Count -gt 1) { throw 'Result: not fixed - more than one value has that thumbprint: check by hand. Nothing was changed.' }
+$old = Get-Cert ([byte[]]$match[0])
+$sameName = $false
+foreach ($ca in ([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children) {
     foreach ($c in @($ca.Properties['cACertificate'])) {
-        if ((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$c)).Thumbprint -eq $Thumbprint.ToUpperInvariant()) { throw ('{0} still carries this certificate: it is not a leftover. Stopping.' -f $ca.Name) }
+        $x = Get-Cert ([byte[]]$c)
+        if ($x.Thumbprint -eq $tp) { throw ('Result: not fixed - the Enterprise CA {0} still carries this certificate: it is not a leftover. Nothing was changed.' -f $ca.Properties['cn'][0]) }
+        if ($x.Subject -eq $old.Subject) { $sameName = $true }
     }
 }
+if (-not $sameName) { throw ('Result: not fixed - no Enterprise CA of this forest has the name {0}: this may be a third-party or standalone CA put into NTAuth on purpose. Nothing was changed.' -f $old.Subject) }
+foreach ($a in ([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children) {
+    foreach ($c in @($a.Properties['cACertificate'])) { if ((Get-Cert ([byte[]]$c)).Thumbprint -eq $tp) { throw ('Result: not fixed - the AIA object {0} still holds this certificate: it may be an older generation that still signs valid certificates. Nothing was changed.' -f $a.Properties['cn'][0]) } }
+}
+Write-Output ('Before: NTAuthCertificates holds {0} value(s); the leftover is {1} (valid {2:yyyy-MM-dd} to {3:yyyy-MM-dd})' -f $vals.Count, $old.Subject, $old.NotBefore, $old.NotAfter)
 # 2. Backup: every NTAuth value as a .cer file.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-foreach ($v in $vals) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
-if (-not (Test-Path (Join-Path $BackupFolder ('ntauth-{0}.cer' -f $Thumbprint.ToUpperInvariant())))) { throw 'Backup not written: stopping before any change.' }
+foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+if (-not (Test-Path (Join-Path $BackupFolder ('ntauth-{0}.cer' -f $tp)))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of {0} value(s) written to {1}' -f $vals.Count, $BackupFolder)
 # 3. Change: remove that one value.
 [void]$o.Properties['cACertificate'].Remove($match[0])
 $o.CommitChanges()
 # 4. Verify: re-read; the value is gone and the others are still there.
-$o2 = [ADSI]('LDAP://' + $dn)
-$left = @($o2.Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
-Write-Output ('NTAuthCertificates now holds {0} value(s): {1}' -f $left.Count, ($left -join ', '))
-if ($left -contains $Thumbprint.ToUpperInvariant()) { throw 'The value is still there.' }
+$left = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
+Write-Output ('After: NTAuthCertificates holds {0} value(s): {1}' -f $left.Count, ($left -join ', '))
+if ($left -contains $tp) { throw 'Result: not fixed - the value is still there.' }
+if ($left.Count -ne $vals.Count - 1) { throw ('Result: not fixed - expected {0} value(s) left, found {1}: restore from the backup folder and check by hand.' -f ($vals.Count - 1), $left.Count) }
+Write-Output 'Result: fixed - the leftover certificate is no longer in NTAuthCertificates; computers drop it at their next policy refresh (certutil -pulse or gpupdate to hurry).'
 '@
         },
         @{
@@ -87,8 +106,8 @@ if ($left -contains $Thumbprint.ToUpperInvariant()) { throw 'The value is still 
             RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate named in the finding (export it from the CA or AIA).'
             WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1.'
             Parameters     = @(
-                @{ Name = 'CertificateFile'; Required = $true; Default = ''; Description = 'the CA certificate named in the finding (export it from the CA or AIA)' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NtAuthAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = '' }
+                @{ Name = 'CertificateFile'; Required = $true; Default = ''; Description = 'Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NtAuthAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of every NTAuth value as a .cer file (created when needed).' }
             )
             HowToVerify    = ''
             HowToUndo      = 'certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=Services,<config DN>?cACertificate?base?objectClass=certificationAuthority" (select that certificate) - only for a test.'
@@ -98,40 +117,60 @@ if ($left -contains $Thumbprint.ToUpperInvariant()) { throw 'The value is still 
             Proof          = $null
             Script         = @'
 <#
-Fix: the current certificate of an issuing CA is missing from NTAuthCertificates, so domain controllers reject sign-in with certificates it
-issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping).
+Fix: the current certificate of an Enterprise CA is missing from NTAuthCertificates, so domain controllers reject sign-in with
+certificates it issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping) (playbook RP-10).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Adds one value to a forest-wide AD object.
+Example: .\Fix-NtAuthMissing.ps1 -CertificateFile C:\Temp\Example-Sub-CA.cer
+(Export the CA certificate first, for example: certutil -ca.cert C:\Temp\Example-Sub-CA.cer on the CA host, or from the CA's AIA object.)
 
 Why the fault happens: the value was removed by a cleanup, or the CA certificate was renewed and the new one never published (an Enterprise
 CA publishes it at install and renewal only when the account has the rights).
 Why the fix works: certutil -dspublish adds exactly that certificate to the object; domain controllers and clients pick it up at their next
 policy refresh (about 8 hours, or gpupdate /force; certutil -pulse on a client).
-Undo: certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=Services,<config DN>?cACertificate?base?objectClass=certificationAuthority"
-(select that certificate) - only for a test.
+Safety: the script adds only a certificate that an Enterprise CA object of this forest carries (its current CA certificate) and that has
+not expired. Putting any other CA into NTAuth would let it issue sign-in certificates for the forest, so that is refused.
+Undo: certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=Services,<configuration DN>?cACertificate?base?objectClass=certificationAuthority"
+and select that certificate (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CertificateFile,
-    [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.
+    [Parameter(Mandatory = $true)][string]$CertificateFile,
+    # Folder for the backup of every NTAuth value as a .cer file (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
-$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($CertificateFile)
+function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
+$file = (Resolve-Path -LiteralPath $CertificateFile).Path
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($file)
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$o = [ADSI]('LDAP://CN=NTAuthCertificates,CN=Public Key Services,CN=Services,{0}' -f $cfg)
-# 1. Precheck (read-only): not there yet; the file is a CA certificate that an Enterprise CA object carries.
-$tps = @($o.Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
-if ($tps -contains $cert.Thumbprint) { Write-Output 'The certificate is already in NTAuthCertificates: nothing to do.'; return }
-$bc = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' }
-if ($null -eq $bc -or -not ([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc).CertificateAuthority) { throw 'The file is not a CA certificate: stopping.' }
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+$dn = 'CN=NTAuthCertificates,{0}' -f $pks
+$o = [ADSI]('LDAP://' + $dn)
+# 1. Precheck (read-only): not there yet; an Enterprise CA object of this forest carries this exact certificate; not expired.
+$tps = @($o.Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
+Write-Output ('Before: NTAuthCertificates holds {0} value(s); certificate {1} ({2})' -f $tps.Count, $cert.Thumbprint, $cert.Subject)
+if ($tps -contains $cert.Thumbprint) { Write-Output 'Result: nothing to do - the certificate is already in NTAuthCertificates.'; return }
+$owner = $null
+foreach ($ca in ([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children) {
+    foreach ($c in @($ca.Properties['cACertificate'])) { if ((Get-Cert ([byte[]]$c)).Thumbprint -eq $cert.Thumbprint) { $owner = [string]$ca.Properties['cn'][0] } }
+}
+if (-not $owner) { throw 'Result: not fixed - no Enterprise CA of this forest carries this certificate: adding another CA to NTAuth would let it issue sign-in certificates. Nothing was changed.' }
+if ($cert.NotAfter -lt (Get-Date)) { throw ('Result: not fixed - the certificate expired on {0:yyyy-MM-dd}. Nothing was changed.' -f $cert.NotAfter) }
 # 2. Backup: the current values.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-foreach ($v in @($o.Properties['cACertificate'])) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+foreach ($v in @($o.Properties['cACertificate'])) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+('NTAuth before: {0}' -f ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'ntauth-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'ntauth-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of {0} value(s) written to {1}' -f $tps.Count, $BackupFolder)
 # 3. Change.
-certutil -dspublish -f $CertificateFile NTAuthCA | Select-Object -Last 1 | Write-Output
+certutil -dspublish -f $file NTAuthCA | Out-Null
 # 4. Verify.
-$o2 = [ADSI]('LDAP://CN=NTAuthCertificates,CN=Public Key Services,CN=Services,{0}' -f $cfg)
-$now = @($o2.Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
-Write-Output ('NTAuthCertificates now holds {0} value(s); added certificate present: {1}' -f $now.Count, ($now -contains $cert.Thumbprint))
-if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.' }
+$now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
+Write-Output ('After: NTAuthCertificates holds {0} value(s); added certificate present: {1}' -f $now.Count, ($now -contains $cert.Thumbprint))
+if ($now -notcontains $cert.Thumbprint) { throw 'Result: not fixed - the certificate was not added.' }
+if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - a value that was there before is missing now: restore from the backup folder.' }
+Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; domain controllers trust it for sign-in after their next policy refresh (gpupdate /force to hurry).' -f $owner)
 '@
         },
         @{
@@ -149,9 +188,8 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
             RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate; `-Kind SubCA` or `RootCA`.'
             WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.'
             Parameters     = @(
-                @{ Name = 'CertificateFile'; Required = $true; Default = ''; Description = 'the CA certificate' },
-                @{ Name = 'Kind'; Required = $false; Default = '''SubCA'''; Description = 'SubCA or RootCA' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''AiaAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = '' }
+                @{ Name = 'CertificateFile'; Required = $true; Default = ''; Description = 'Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''AiaAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the AIA object''s values as .cer files (created when needed).' }
             )
             HowToVerify    = ''
             HowToUndo      = 'remove that value from the AIA object again (only for a test).'
@@ -162,39 +200,57 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
             Script         = @'
 <#
 Fix: the current certificate of a CA is missing from its object in the AIA container (CN=<CA>,CN=AIA,CN=Public Key Services), so clients
-that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses) cannot find the issuer certificate.
+that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses) cannot find the issuer certificate (playbook RP-11).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.
+Example: .\Fix-AiaMissing.ps1 -CertificateFile C:\Temp\Example-Sub-CA.cer
+(Export the CA certificate first, for example: certutil -ca.cert C:\Temp\Example-Sub-CA.cer on the CA host.)
 
-Why the fault happens: a cleanup removed the value, or a renewed CA certificate was never published (the CA publishes at install and
-renewal only when the account has the rights).
-Why the fix works: certutil -dspublish with the type SubCA (an issuing CA) or RootCA (a root) writes exactly that certificate to the CA's
-AIA object (and, for RootCA, to Certification Authorities); nothing else changes.
-Undo: remove that value from the AIA object again (only for a test).
+Why the fault happens: a cleanup removed the value or the object, or a renewed CA certificate was never published (the CA publishes at
+install and renewal only when the account has the rights).
+Why the fix works: certutil -dspublish writes exactly that certificate to the CA's AIA object (a self-signed root also to Certification
+Authorities); nothing else changes. When the object itself was deleted, certutil creates it again; it then gives Full Control to the
+Cert Publishers group, which lets the CA renew (setup had given it to the CA's computer account, a member of that group).
+Safety: the script adds only a CA certificate (basic constraints say CA) that is not there yet; it chooses RootCA or SubCA itself
+(a self-signed certificate is a root).
+Undo: remove that value from the AIA object again, for example with certutil -viewdelstore "ldap:///<AIA object DN>?cACertificate?base?objectClass=certificationAuthority" (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CertificateFile, [ValidateSet('SubCA', 'RootCA')][string]$Kind = 'SubCA',
-    [string]$BackupFolder = (Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.
+    [Parameter(Mandatory = $true)][string]$CertificateFile,
+    # Folder for the backup of the AIA object's values as .cer files (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
-$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($CertificateFile)
+function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
+$file = (Resolve-Path -LiteralPath $CertificateFile).Path
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($file)
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$cn = ($cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false))
+$cn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
 $dn = 'CN={0},CN=AIA,CN=Public Key Services,CN=Services,{1}' -f $cn, $cfg
-# 1. Precheck (read-only).
+$kind = $(if ($cert.Subject -eq $cert.Issuer) { 'RootCA' } else { 'SubCA' })
+# 1. Precheck (read-only): a CA certificate, not in its AIA object yet.
+$bc = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' }
+if ($null -eq $bc -or -not ([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc).CertificateAuthority) { throw 'Result: not fixed - the file is not a CA certificate. Nothing was changed.' }
 $exists = [ADSI]::Exists('LDAP://' + $dn)
-$tps = @(); if ($exists) { $tps = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint }) }
-Write-Output ('Before: AIA object {0} exists: {1}; values: {2}' -f $cn, $exists, ($tps -join ', '))
-if ($tps -contains $cert.Thumbprint) { Write-Output 'The certificate is already in its AIA object: nothing to do.'; return }
+$vals = @(); if ($exists) { $vals = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate']) }
+$tps = @($vals | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
+Write-Output ('Before: AIA object {0} exists: {1}; values: {2}; certificate {3} ({4})' -f $cn, $exists, $(if ($tps) { $tps -join ', ' } else { 'none' }), $cert.Thumbprint, $kind)
+if ($tps -contains $cert.Thumbprint) { Write-Output 'Result: nothing to do - the certificate is already in its AIA object.'; return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-if ($exists) { foreach ($v in @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'])) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('aia-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) } }
-('AIA object existed: {0}; values: {1}' -f $exists, ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
+foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('aia-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+('AIA object {0} existed: {1}; values: {2}' -f $dn, $exists, ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'aia-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
-certutil -dspublish -f $CertificateFile $Kind | Select-Object -Last 1 | Write-Output
+certutil -dspublish -f $file $kind | Out-Null
 # 4. Verify.
-$now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
+$now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
 Write-Output ('After: values {0}' -f ($now -join ', '))
-if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.' }
+if ($now -notcontains $cert.Thumbprint) { throw 'Result: not fixed - the certificate was not added.' }
+if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - a value that was there before is missing now: restore from the backup folder.' }
+Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f $cn)
 '@
         },
         @{
@@ -209,9 +265,9 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
             RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-CaName` and `-TemplateName` from the finding.'
             WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin (or with write rights on that Enrollment Services object), in Windows PowerShell 5.1.'
             Parameters     = @(
-                @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'from the finding' },
-                @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'from the finding' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplNameFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = '' }
+                @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
+                @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template name on that CA''s list that has no template object, from the finding.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplNameFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed).' }
             )
             HowToVerify    = ''
             HowToUndo      = 'add the name back to certificateTemplates (only for a test).'
@@ -222,34 +278,49 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
             Script         = @'
 <#
 Fix: an Enterprise CA's list of templates to issue (certificateTemplates on its Enrollment Services object) names a template that has no
-template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes.
+template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes (playbook RP-12).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that Enrollment Services object), in Windows PowerShell 5.1.
+Example: .\Fix-TemplateNameWithoutObject.ps1 -CaName Example-Sub-CA -TemplateName OldTemplate
 
 Why the fault happens: the template object was deleted (or renamed) in AD while the CA kept its name in the list, or a name was typed by hand.
 Why the fix works: removing exactly that name from the list makes AD and the CA agree again; the CA reloads its list within minutes. The same
 change is "Certificate Templates > Delete" in the CA console.
+Safety: the script removes the name only when no template object of that name exists; it changes nothing when the name is not listed.
 Undo: add the name back to certificateTemplates (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CaName, [Parameter(Mandatory = $true)][string]$TemplateName,
-    [string]$BackupFolder = (Join-Path $env:TEMP ('TplNameFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The CA's name (the Enrollment Services object's name), from the finding, for example Example-Sub-CA.
+    [Parameter(Mandatory = $true)][string]$CaName,
+    # The template name on that CA's list that has no template object, from the finding.
+    [Parameter(Mandatory = $true)][string]$TemplateName,
+    # Folder for the backup of the CA's template list (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('TplNameFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$es = [ADSI]('LDAP://CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg)
+$esDn = 'CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg
+# 1. Precheck (read-only): the CA object exists, the name is in its list, and no template object of that name exists.
+if (-not [ADSI]::Exists('LDAP://' + $esDn)) { throw ('Result: not fixed - no Enterprise CA named {0}. Nothing was changed.' -f $CaName) }
+$es = [ADSI]('LDAP://' + $esDn)
 $list = @($es.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
-# 1. Precheck (read-only): the name is in the list and no template object of that name exists.
-if ($list -notcontains $TemplateName) { Write-Output ('{0} does not list {1}: nothing to do.' -f $CaName, $TemplateName); return }
-if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { throw ('A template object {0} exists: this is not a name without an object. Stopping.' -f $TemplateName) }
+Write-Output ('Before: {0} lists {1} template name(s)' -f $CaName, $list.Count)
+if ($list -notcontains $TemplateName) { Write-Output ('Result: nothing to do - {0} does not list {1}.' -f $CaName, $TemplateName); return }
+if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { throw ('Result: not fixed - a template object {0} exists: this is not a name without an object. Nothing was changed.' -f $TemplateName) }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $list | Out-File (Join-Path $BackupFolder 'certificateTemplates-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'certificateTemplates-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of {0} name(s) written to {1}' -f $list.Count, $BackupFolder)
 # 3. Change.
 [void]$es.Properties['certificateTemplates'].Remove($TemplateName)
 $es.CommitChanges()
 # 4. Verify.
-$now = @(([ADSI]$es.Path).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
-Write-Output ('{0} now lists {1} template(s); {2} present: {3}' -f $CaName, $now.Count, $TemplateName, ($now -contains $TemplateName))
+$now = @(([ADSI]('LDAP://' + $esDn)).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
+Write-Output ('After: {0} lists {1} template name(s); {2} present: {3}' -f $CaName, $now.Count, $TemplateName, ($now -contains $TemplateName))
+if ($now -contains $TemplateName) { throw 'Result: not fixed - the name is still listed.' }
+if ($now.Count -ne $list.Count - 1) { throw 'Result: not fixed - the list changed more than expected: restore it from the backup folder.' }
+Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list within minutes.' -f $CaName, $TemplateName)
 '@
         },
         @{
@@ -264,9 +335,9 @@ Write-Output ('{0} now lists {1} template(s); {2} present: {3}' -f $CaName, $now
             RightsNeeded   = 'An admin workstation (or the CA host), local administrator on the CA host and Enterprise Admin. `-CaHost`, `-CaName`.'
             WhereToRun     = 'Run on an admin workstation or the CA host, in Windows PowerShell 5.1, as an account that is local administrator on the CA host (it reads the CertEnroll folder over the admin share) and may write the CA''s CDP object in AD (Enterprise Admins).'
             Parameters     = @(
-                @{ Name = 'CaHost'; Required = $true; Default = ''; Description = '' },
-                @{ Name = 'CaName'; Required = $true; Default = ''; Description = '' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CrlAdFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = '' }
+                @{ Name = 'CaHost'; Required = $true; Default = ''; Description = 'The CA host''s DNS name, from the finding (its CertEnroll folder is read over \\<host>\ADMIN$).' },
+                @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CrlAdFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CRLs that AD serves now (created when needed).' }
             )
             HowToVerify    = ''
             HowToUndo      = 'write the saved old CRL back (certutil -dspublish -f <saved file> <CDP container name>) - only for a test.'
@@ -277,46 +348,70 @@ Write-Output ('{0} now lists {1} template(s); {2} present: {3}' -f $CaName, $now
             Script         = @'
 <#
 Fix: the CRL that Active Directory serves for a CA (its CDP object, certificateRevocationList or deltaRevocationList) is older than the CRL
-the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail.
+the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail (playbook RP-13).
 Run on an admin workstation or the CA host, in Windows PowerShell 5.1, as an account that is local administrator on the CA host (it reads
 the CertEnroll folder over the admin share) and may write the CA's CDP object in AD (Enterprise Admins).
+Example: .\Fix-StaleCrlInAd.ps1 -CaHost sub-ca01.corp.example.test -CaName Example-Sub-CA
 
 Why the fault happens: publication to AD failed (the CA could not reach a domain controller, rights on the CDP object, replication), or an
 old CRL was written back by hand or by a restore.
 Why the fix works: the CA's current CRL files in CertEnroll are what it last signed; certutil -dspublish writes exactly those bytes into the
 CA's CDP object, without making a new CRL.
-Undo: write the saved old CRL back (certutil -dspublish -f <saved file> <CDP container name>) - only for a test.
+Safety: the script writes only when AD differs from the CA's own files and the CA's file is the NEWER CRL (a higher CRL number); it never
+replaces a newer CRL in AD with an older file.
+Undo: write the saved old CRL back: certutil -dspublish -f <backup folder>\ad-base-before.crl (or ad-delta-before.crl) <CA host short name>
+(only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CaHost, [Parameter(Mandatory = $true)][string]$CaName, [string]$BackupFolder = (Join-Path $env:TEMP ('CrlAdFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The CA host's DNS name, from the finding (its CertEnroll folder is read over \\<host>\ADMIN$).
+    [Parameter(Mandatory = $true)][string]$CaHost,
+    # The CA's name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA.
+    [Parameter(Mandatory = $true)][string]$CaName,
+    # Folder for the backup of the CRLs that AD serves now (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CrlAdFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
-$ca = $CaName
 $short = ($CaHost -split '\.')[0]
 $dir = '\\{0}\ADMIN$\System32\CertSrv\CertEnroll' -f $CaHost
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$dn = 'CN={0},CN={1},CN=CDP,CN=Public Key Services,CN=Services,{2}' -f $ca, $short, $cfg
-function Get-CrlNumber([byte[]]$b) { if ($null -eq $b -or $b.Count -lt 10) { return '' }; $f = Join-Path $env:TEMP ('crl-{0}.tmp' -f [guid]::NewGuid().ToString('N')); [IO.File]::WriteAllBytes($f, $b); $n = (certutil -dump $f | Select-String 'CRL Number=' | Select-Object -First 1).Line; Remove-Item $f; return ([string]$n).Trim() }
+$dn = 'CN={0},CN={1},CN=CDP,CN=Public Key Services,CN=Services,{2}' -f $CaName, $short, $cfg
+function Get-CrlNumber([byte[]]$b) {
+    if ($null -eq $b -or $b.Count -lt 10) { return -1 }
+    $f = Join-Path $env:TEMP ('crl-{0}.tmp' -f [guid]::NewGuid().ToString('N')); [IO.File]::WriteAllBytes($f, $b)
+    $line = [string](certutil -dump $f | Select-String '^\s*CRL Number=' | Select-Object -First 1).Line; Remove-Item $f
+    if ($line -match '=\s*([0-9a-fA-F]+)') { return [Convert]::ToInt64($Matches[1], 16) } else { return -1 }
+}
+function Test-SameBytes([byte[]]$a, [byte[]]$b) { if ($null -eq $a -or $null -eq $b -or $a.Count -ne $b.Count) { return $false }; for ($i = 0; $i -lt $a.Count; $i++) { if ($a[$i] -ne $b[$i]) { return $false } }; return $true }
 # 1. Precheck (read-only): compare the CA's files with AD.
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - no CDP object {0}: check -CaHost and -CaName. Nothing was changed.' -f $dn) }
+$fBase = Join-Path $dir ('{0}.crl' -f $CaName); $fDelta = Join-Path $dir ('{0}+.crl' -f $CaName)
+if (-not (Test-Path -LiteralPath $fBase)) { throw ('Result: not fixed - {0} not found: check -CaName and that this account is an administrator of {1}. Nothing was changed.' -f $fBase, $CaHost) }
 $o = [ADSI]('LDAP://' + $dn)
 $adBase = [byte[]]$o.Properties['certificateRevocationList'].Value; $adDelta = [byte[]]$o.Properties['deltaRevocationList'].Value
-$fBase = Join-Path $dir ('{0}.crl' -f $ca); $fDelta = Join-Path $dir ('{0}+.crl' -f $ca)
-$caBase = [IO.File]::ReadAllBytes($fBase); $caDelta = $null; if (Test-Path $fDelta) { $caDelta = [IO.File]::ReadAllBytes($fDelta) }
-function Test-SameBytes([byte[]]$a, [byte[]]$b) { if ($null -eq $a -or $null -eq $b -or $a.Count -ne $b.Count) { return $false }; for ($i = 0; $i -lt $a.Count; $i++) { if ($a[$i] -ne $b[$i]) { return $false } }; return $true }
-$baseSame = Test-SameBytes $adBase $caBase
-$deltaSame = ($null -eq $caDelta) -or (Test-SameBytes $adDelta $caDelta)
-Write-Output ('Before: base AD {0} / CA {1}; delta AD {2} / CA {3}' -f (Get-CrlNumber $adBase), (Get-CrlNumber $caBase), (Get-CrlNumber $adDelta), (Get-CrlNumber $caDelta))
-if ($baseSame -and $deltaSame) { Write-Output 'AD serves the CA''s current CRLs: nothing to do.'; return }
+$caBase = [IO.File]::ReadAllBytes($fBase); $caDelta = $null; if (Test-Path -LiteralPath $fDelta) { $caDelta = [IO.File]::ReadAllBytes($fDelta) }
+$n = @{ AdBase = (Get-CrlNumber $adBase); CaBase = (Get-CrlNumber $caBase); AdDelta = (Get-CrlNumber $adDelta); CaDelta = (Get-CrlNumber $caDelta) }
+Write-Output ('Before: base CRL number in AD {0} / on the CA {1}; delta in AD {2} / on the CA {3}' -f $n.AdBase, $n.CaBase, $n.AdDelta, $n.CaDelta)
+$doBase = -not (Test-SameBytes $adBase $caBase) -and $n.CaBase -gt $n.AdBase
+$doDelta = ($null -ne $caDelta) -and -not (Test-SameBytes $adDelta $caDelta) -and $n.CaDelta -gt $n.AdDelta
+if (-not $doBase -and -not $doDelta) { Write-Output 'Result: nothing to do - AD does not hold an older CRL than the CA''s own files.'; return }
 # 2. Backup: what AD serves now.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 if ($adBase) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-base-before.crl'), $adBase) }
 if ($adDelta) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-delta-before.crl'), $adDelta) }
+('AD base {0}, delta {1}; CA base {2}, delta {3}' -f $n.AdBase, $n.AdDelta, $n.CaBase, $n.CaDelta) | Out-File (Join-Path $BackupFolder 'crl-numbers-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'crl-numbers-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: write the CA's current files into its CDP object.
-if (-not $baseSame) { certutil -dspublish -f $fBase $short | Select-Object -Last 1 | Write-Output }
-if (-not $deltaSame) { certutil -dspublish -f $fDelta $short | Select-Object -Last 1 | Write-Output }
+if ($doBase) { certutil -dspublish -f $fBase $short | Out-Null }
+if ($doDelta) { certutil -dspublish -f $fDelta $short | Out-Null }
 # 4. Verify.
 $o2 = [ADSI]('LDAP://' + $dn)
-Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.Properties['certificateRevocationList'].Value)), (Get-CrlNumber ([byte[]]$o2.Properties['deltaRevocationList'].Value)))
+$b2 = [byte[]]$o2.Properties['certificateRevocationList'].Value; $d2 = [byte[]]$o2.Properties['deltaRevocationList'].Value
+Write-Output ('After: base CRL number in AD {0}; delta in AD {1}' -f (Get-CrlNumber $b2), (Get-CrlNumber $d2))
+if ($doBase -and -not (Test-SameBytes $b2 $caBase)) { throw 'Result: not fixed - AD still does not hold the CA''s base CRL.' }
+if ($doDelta -and -not (Test-SameBytes $d2 $caDelta)) { throw 'Result: not fixed - AD still does not hold the CA''s delta CRL.' }
+Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
 '@
         },
         @{
@@ -339,8 +434,8 @@ Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.
             RightsNeeded   = 'Any domain-joined computer, Enterprise Admin (or write rights on the template''s security). `-TemplateName` from the finding. Add the right narrow group first if real users depend on the template.'
             WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin (or an account with write rights on the template''s security), in Windows PowerShell 5.1.'
             Parameters     = @(
-                @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'from the finding' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplRightsFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = '' }
+                @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template''s name (cn, as in the finding; not the display name with spaces), for example ExampleWebServerCopy.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplRightsFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the template''s access rules (SDDL) (created when needed).' }
             )
             HowToVerify    = 'finding gone'
             HowToUndo      = 'write back the security descriptor saved in step 2 (Set-Acl with the saved SDDL) - only for a test.'
@@ -350,53 +445,95 @@ Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.
             Proof          = $null
             Script         = @'
 <#
-Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Authenticated Users, Domain Users, Domain
-Computers), which together with the template's other settings forms an escalation pattern (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15: broad
-Enroll; ESC4: broad write).
+Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Users, Authenticated Users, Domain Users,
+Domain Computers), which together with the template's other settings forms an escalation pattern (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15:
+broad Enroll; ESC4: broad write) (playbook RP-14).
 Run on a domain-joined computer as an Enterprise Admin (or an account with write rights on the template's security), in Windows PowerShell 5.1.
+Example: .\Fix-TemplateBroadRights.ps1 -TemplateName ExampleWebServerCopy
 
 Why the fault happens: a template is duplicated from one meant for everybody, or a broad group is added "for testing" and never removed;
 the dangerous part is the combination with a setting such as "supply in the request", Any Purpose, the Certificate Request Agent EKU,
 no security extension or an issuance policy linked to a group.
 Why the fix works: without the broad group, only the accounts that really need the certificate may enroll (or change the template), so the
 pattern no longer applies to every user. Add the right narrow group first if real users depend on the template.
-Undo: write back the security descriptor saved in step 2 (Set-Acl with the saved SDDL) - only for a test.
+Safety: a broad WRITE right is always removed (nobody needs it). A broad ENROLL right is removed only when the template also has one of the
+dangerous settings above and neither manager approval nor an authorised signature is required: templates meant for everybody (such as
+the built-in User or Computer templates) are left alone.
+Undo: write back the saved security: $o = [ADSI]'LDAP://<template DN>'; $o.ObjectSecurity.SetSecurityDescriptorSddlForm((Get-Content
+'<backup folder>\<template>-dacl-before.sddl.txt'), 'Access'); $o.CommitChanges() (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$TemplateName,
-    [string]$BackupFolder = (Join-Path $env:TEMP ('TplRightsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The template's name (cn, as in the finding; not the display name with spaces), for example ExampleWebServerCopy.
+    [Parameter(Mandatory = $true)][string]$TemplateName,
+    # Folder for the backup of the template's access rules (SDDL) (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('TplRightsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$dn = 'CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Template {0} not found.' -f $TemplateName) }
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+$dn = 'CN={0},CN=Certificate Templates,{1}' -f $TemplateName, $pks
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - template {0} not found (use the template name, not the display name). Nothing was changed.' -f $TemplateName) }
 $o = [ADSI]('LDAP://' + $dn)
-$broad = { param([string]$s) ($s -eq 'S-1-1-0' -or $s -eq 'S-1-5-11' -or $s -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$') }
+$broad = { param([string]$s) ($s -eq 'S-1-1-0' -or $s -eq 'S-1-5-11' -or $s -eq 'S-1-5-32-545' -or $s -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$') }
 $enroll = [guid]'0e10c968-78fb-11d2-90d4-00c04f79dc55'; $auto = [guid]'a05b8cc2-17bc-4802-a710-e7c15ab866a2'
-# Write-type rights by raw bit: WriteProperty 0x20, WriteDacl 0x40000, WriteOwner 0x80000, or full control (all of 0xF01FF). The .NET names
-# GenericAll / GenericWrite also contain read bits, so they are not used as masks here.
-function Get-BroadRule($sec) {
+# Rights by raw bit: control access 0x100 (Enroll/AutoEnroll with their GUID or none), WriteProperty 0x20, WriteDacl 0x40000,
+# WriteOwner 0x80000, full control (all of 0xF01FF). The .NET names GenericAll / GenericWrite also contain read bits, so they are not used.
+function Get-BroadRule($sec, [string]$kind) {
     @($sec.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) | Where-Object {
-        $_.AccessControlType -eq 'Allow' -and (& $broad $_.IdentityReference.Value) -and (
-            (((([int]$_.ActiveDirectoryRights) -band 0x100) -ne 0) -and ($_.ObjectType -eq $enroll -or $_.ObjectType -eq $auto -or $_.ObjectType -eq [guid]::Empty)) -or
-            ((([int]$_.ActiveDirectoryRights) -band 0xC0020) -ne 0) -or (((([int]$_.ActiveDirectoryRights) -band 0xF01FF) -eq 0xF01FF))) })
+            $m = [int]$_.ActiveDirectoryRights
+            $_.AccessControlType -eq 'Allow' -and (& $broad $_.IdentityReference.Value) -and $(if ($kind -eq 'Write') {
+                    (($m -band 0xC0000) -ne 0) -or ((($m -band 0x20) -ne 0) -and $_.ObjectType -ne $enroll -and $_.ObjectType -ne $auto) -or (($m -band 0xF01FF) -eq 0xF01FF)
+                } else { (($m -band 0x100) -ne 0) -and ($_.ObjectType -eq $enroll -or $_.ObjectType -eq $auto -or $_.ObjectType -eq [guid]::Empty) }) })
+}
+# The template settings that make broad enrollment dangerous (the same conditions the health check uses).
+function Get-Danger($t) {
+    $p = $t.Properties
+    $eku = @($p['msPKI-Certificate-Application-Policy'] | ForEach-Object { [string]$_ }); if ($eku.Count -eq 0) { $eku = @($p['pKIExtendedKeyUsage'] | ForEach-Object { [string]$_ }) }
+    $nf = [int64]([string]$p['msPKI-Certificate-Name-Flag'].Value); $ef = [int64]([string]$p['msPKI-Enrollment-Flag'].Value)
+    $ra = [int]([string]$p['msPKI-RA-Signature'].Value); $schema = [int]([string]$p['msPKI-Template-Schema-Version'].Value)
+    $clientAuth = ($eku.Count -eq 0) -or (@($eku | Where-Object { @('1.3.6.1.5.5.7.3.2', '1.3.6.1.5.2.3.4', '1.3.6.1.4.1.311.20.2.2', '2.5.29.37.0') -contains $_ }).Count -gt 0)
+    $open = (($ef -band 0x2) -eq 0) -and $ra -eq 0
+    $d = @()
+    if ($open -and (($nf -band 0x1) -ne 0 -or ($nf -band 0x10000) -ne 0) -and $clientAuth) { $d += 'ESC1: the requester supplies the name and the certificate can sign in' }
+    if ($open -and ($eku.Count -eq 0 -or $eku -contains '2.5.29.37.0')) { $d += 'ESC2: any purpose or no EKU' }
+    if ($open -and $eku -contains '1.3.6.1.4.1.311.20.2.1') { $d += 'ESC3: Certificate Request Agent' }
+    if ((($ef -band 0x80000) -ne 0) -and $clientAuth) { $d += 'ESC9: no security extension and the certificate can sign in' }
+    if ($open -and $schema -eq 1 -and ($nf -band 0x1) -ne 0) { $d += 'ESC15: schema version 1 and the requester supplies the subject' }
+    foreach ($pol in @($p['msPKI-Certificate-Policy'] | ForEach-Object { [string]$_ })) {
+        $s = New-Object System.DirectoryServices.DirectorySearcher([ADSI]('LDAP://CN=OID,{0}' -f $pks), ('(&(msPKI-Cert-Template-OID={0})(msDS-OIDToGroupLink=*))' -f $pol))
+        if ($s.FindOne()) { $d += ('ESC13: issuance policy {0} is linked to a group' -f $pol) }
+    }
+    return $d
 }
 # 1. Precheck (read-only).
 $sec = $o.ObjectSecurity
-$rules = Get-BroadRule $sec
-Write-Output ('Before: {0} broad grant(s): {1}' -f $rules.Count, (@($rules | ForEach-Object { '{0} {1}' -f $_.IdentityReference.Translate([Security.Principal.NTAccount]).Value, $_.ActiveDirectoryRights }) -join '; '))
-if ($rules.Count -eq 0) { Write-Output 'No broad group may enroll in or write to this template: nothing to do.'; return }
+$write = @(Get-BroadRule $sec 'Write')
+$enrollRules = @(Get-BroadRule $sec 'Enroll')
+$danger = @(Get-Danger $o)
+$name = { param($r) '{0} {1}' -f $(try { $r.IdentityReference.Translate([Security.Principal.NTAccount]).Value } catch { $r.IdentityReference.Value }), $r.ActiveDirectoryRights }
+Write-Output ('Before: broad write grant(s): {0}; broad enroll grant(s): {1}; dangerous settings: {2}' -f $write.Count, $enrollRules.Count, $(if ($danger) { $danger -join '; ' } else { 'none' }))
+$remove = @($write)
+if ($danger.Count -gt 0) { $remove += @($enrollRules | Where-Object { $write -notcontains $_ }) }
+elseif ($enrollRules.Count -gt 0) { Write-Output 'The broad enroll grant(s) stay: the template has none of the dangerous settings (manager approval or a signature is required, or it is meant for everybody).' }
+if ($remove.Count -eq 0) { Write-Output 'Result: nothing to do - no broad group may write to this template, and broad enrollment is not dangerous here.'; return }
+Write-Output ('To remove: {0}' -f (@($remove | ForEach-Object { & $name $_ }) -join '; '))
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$sec.GetSecurityDescriptorSddlForm('Access') | Out-File (Join-Path $BackupFolder ('{0}-dacl-before.sddl.txt' -f $TemplateName))
+$bf = Join-Path $BackupFolder ('{0}-dacl-before.sddl.txt' -f $TemplateName)
+$sec.GetSecurityDescriptorSddlForm('Access') | Out-File $bf
+if (-not (Test-Path $bf)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: remove exactly those grants.
-foreach ($r in $rules) { [void]$sec.RemoveAccessRuleSpecific($r) }
+foreach ($r in $remove) { [void]$sec.RemoveAccessRuleSpecific($r) }
 $o.ObjectSecurity = $sec
 $o.CommitChanges()
 # 4. Verify.
-$left = Get-BroadRule (([ADSI]('LDAP://' + $dn)).ObjectSecurity)
-Write-Output ('After: {0} broad grant(s) left' -f $left.Count)
-if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
+$sec2 = ([ADSI]('LDAP://' + $dn)).ObjectSecurity
+$leftW = @(Get-BroadRule $sec2 'Write'); $leftE = @(Get-BroadRule $sec2 'Enroll')
+Write-Output ('After: broad write grant(s) left: {0}; broad enroll grant(s) left: {1}' -f $leftW.Count, $leftE.Count)
+if ($leftW.Count -gt 0 -or ($danger.Count -gt 0 -and $leftE.Count -gt 0)) { throw 'Result: not fixed - some broad grants are still there.' }
+Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the accounts that need this template their own group if they lost access.' -f $remove.Count, $TemplateName)
 '@
         },
         @{
@@ -411,9 +548,9 @@ if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
             RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-CaName` and the `-TemplateName` list.'
             WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin (or with write rights on the CA''s Enrollment Services object), in Windows PowerShell 5.1.'
             Parameters     = @(
-                @{ Name = 'CaName'; Required = $true; Default = ''; Description = '' },
-                @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = '' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''PublishTpl-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = '' }
+                @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
+                @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template names (cn, not display names) to publish, from the finding; several may be given, separated by commas.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''PublishTpl-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed).' }
             )
             HowToVerify    = 'list equal to the saved one; both runs equal the baseline'
             HowToUndo      = 'remove the names again (only for a test).'
@@ -424,38 +561,53 @@ if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
             Script         = @'
 <#
 Fix: templates that a service depends on (for example the NDES registration-authority templates: Exchange Enrollment Agent (Offline
-request) and CEP Encryption, or their copies) are not published on the CA that serves it, so the service cannot renew its certificates.
+request) and CEP Encryption, or their copies) are not published on the CA that serves it, so the service cannot renew its certificates
+(playbook RP-17).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on the CA's Enrollment Services object), in Windows PowerShell 5.1.
+Example: .\Fix-PublishTemplates.ps1 -CaName Example-Sub-CA -TemplateName Example-NDES-01,Example-NDES-02
 
 Why the fault happens: a template cleanup removed them from the CA's list ("nobody enrolls for these") while the NDES server still holds
 RA certificates from them; it keeps working until those certificates expire, then stops.
 Why the fix works: adding the names back to the CA's list (certificateTemplates on its Enrollment Services object; the same as "Certificate
 Template to Issue" in the CA console) lets the CA issue them again; the CA reloads its list within minutes.
-Undo: remove the names again (only for a test).
+Safety: the script adds only names whose template object exists, and only names that are missing; it removes nothing.
+Undo: remove the added names again in the CA console (Certificate Templates > Delete), or from certificateTemplates (only for a test).
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$CaName, [Parameter(Mandatory = $true)][string[]]$TemplateName,
-    [string]$BackupFolder = (Join-Path $env:TEMP ('PublishTpl-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+param(
+    # The CA's name (the Enrollment Services object's name), from the finding, for example Example-Sub-CA.
+    [Parameter(Mandatory = $true)][string]$CaName,
+    # The template names (cn, not display names) to publish, from the finding; several may be given, separated by commas.
+    [Parameter(Mandatory = $true)][string[]]$TemplateName,
+    # Folder for the backup of the CA's template list (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('PublishTpl-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
 $ErrorActionPreference = 'Stop'
-$TemplateName = @($TemplateName | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$TemplateName = @($TemplateName | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$es = [ADSI]('LDAP://CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg)
+$esDn = 'CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg
+# 1. Precheck (read-only): the CA object exists; each template object exists; which names are missing from the list.
+if (-not [ADSI]::Exists('LDAP://' + $esDn)) { throw ('Result: not fixed - no Enterprise CA named {0}. Nothing was changed.' -f $CaName) }
+$es = [ADSI]('LDAP://' + $esDn)
 $list = @($es.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
-# 1. Precheck (read-only): each template object exists; which names are missing from the list.
-foreach ($t in $TemplateName) { if (-not [ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $t, $cfg))) { throw ('No template object {0}: stopping.' -f $t) } }
+foreach ($t in $TemplateName) { if (-not [ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $t, $cfg))) { throw ('Result: not fixed - no template object {0} (use the template name, not the display name). Nothing was changed.' -f $t) } }
 $missing = @($TemplateName | Where-Object { $list -notcontains $_ })
 Write-Output ('Before: {0} lists {1} template(s); to publish: {2}' -f $CaName, $list.Count, $(if ($missing.Count) { $missing -join ', ' } else { 'none' }))
-if ($missing.Count -eq 0) { Write-Output 'Every named template is already published: nothing to do.'; return }
+if ($missing.Count -eq 0) { Write-Output 'Result: nothing to do - every named template is already published.'; return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $list | Out-File (Join-Path $BackupFolder 'certificateTemplates-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'certificateTemplates-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change.
 foreach ($t in $missing) { [void]$es.Properties['certificateTemplates'].Add($t) }
 $es.CommitChanges()
 # 4. Verify.
-$now = @(([ADSI]$es.Path).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
-Write-Output ('After: {0} lists {1} template(s); all named present: {2}' -f $CaName, $now.Count, (@($TemplateName | Where-Object { $now -notcontains $_ }).Count -eq 0))
+$now = @(([ADSI]('LDAP://' + $esDn)).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
+$still = @($TemplateName | Where-Object { $now -notcontains $_ })
+Write-Output ('After: {0} lists {1} template(s); still missing: {2}' -f $CaName, $now.Count, $(if ($still.Count) { $still -join ', ' } else { 'none' }))
+if ($still.Count -gt 0 -or @($list | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - the list is not as expected: restore it from the backup folder and check by hand.' }
+Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list within minutes.' -f $CaName, ($missing -join ', '))
 '@
         }
     )
