@@ -427,7 +427,7 @@ Describe 'Hierarchy view in the window (B1)' {
     }
     It 'is read by UI Automation: the list, and each row as one sentence' {
         $script:W.UiaListName | Should -Be 'CA hierarchy'
-        $script:W.UiaRows | Should -BeLike '*Example-Sub-CA2, Enterprise subordinate CA under Example-Root-CA2, valid until *, CRL healthy, 2 templates*'
+        $script:W.UiaRows | Should -BeLike '*Example-Sub-CA2, Enterprise subordinate CA under Example-Root-CA2, status: *, valid until *, CRL healthy, 2 templates*'
         $script:W.UiaRows | Should -BeLike '*Example-Root-CA2, Offline root CA, expected to be off*'
     }
     It 'gives every control of the page, and every button and value in its pane, an accessible name' { $script:W.Unnamed | Should -Be '' }

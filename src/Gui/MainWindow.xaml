@@ -12,6 +12,13 @@
         <ResourceDictionary Source="Palette.Light.xaml"/>
         <ResourceDictionary Source="Theme.xaml"/>
       </ResourceDictionary.MergedDictionaries>
+      <!-- FIX-3 B2: each Findings cell is named "<column>: <value>" for screen readers (a cell had no name of its own). -->
+      <Style x:Key="FindCellStatus" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding StatusPill.Text, StringFormat='Status: {0}'}"/></Style>
+      <Style x:Key="FindCellTarget" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding TargetText, StringFormat='Target: {0}'}"/></Style>
+      <Style x:Key="FindCellMessage" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding Message, StringFormat='Message: {0}'}"/></Style>
+      <Style x:Key="FindCellCategory" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding CategoryText, StringFormat='Category: {0}'}"/></Style>
+      <Style x:Key="FindCellSeverity" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding SeverityText, StringFormat='Severity: {0}'}"/></Style>
+      <Style x:Key="FindCellConfidence" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding ConfidencePill.Text, StringFormat='Confidence: {0}'}"/></Style>
 
       <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 
@@ -277,7 +284,7 @@
             <StackPanel Margin="20,16,20,20">
               <TextBlock Text="What was found" Style="{StaticResource Label}" Margin="0,0,0,6"/>
               <!-- D-18: the finding text folds to three lines; "Show more" opens it. -->
-              <TextBox Text="{Binding Message, Mode=OneWay}" FontSize="14">
+              <TextBox Text="{Binding Message, Mode=OneWay}" FontSize="14" AutomationProperties.Name="What was found">
                 <TextBox.Style>
                   <Style TargetType="TextBox" BasedOn="{StaticResource ValueText}">
                     <Setter Property="MaxHeight" Value="58"/>
@@ -356,7 +363,7 @@
                                         <Grid Margin="0,2,0,2">
                                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                           <CheckBox x:Name="ChkDone" IsChecked="{Binding Checked, Mode=OneWay}" Tag="{Binding ToggleTag}" VerticalAlignment="Top" Margin="0,0,10,0" ToolTip="Mark as checked (kept with this run)" AutomationProperties.Name="{Binding ToggleName}"/>
-                                          <TextBox Grid.Column="1" Text="{Binding Text, Mode=OneWay}" FontSize="12" VerticalAlignment="Top" Margin="0,3,0,0">
+                                          <TextBox Grid.Column="1" Text="{Binding Text, Mode=OneWay}" FontSize="12" VerticalAlignment="Top" Margin="0,3,0,0" AutomationProperties.Name="{Binding Text, StringFormat='Check: {0}'}">
                                             <TextBox.Style>
                                               <Style TargetType="TextBox" BasedOn="{StaticResource ValueText}">
                                                 <Style.Triggers><DataTrigger Binding="{Binding IsCommand}" Value="True"><Setter Property="FontFamily" Value="{StaticResource F.Mono}"/></DataTrigger><DataTrigger Binding="{Binding IsChecked, ElementName=ChkDone}" Value="True"><Setter Property="Foreground" Value="{DynamicResource B.Muted}"/></DataTrigger></Style.Triggers>
@@ -1444,28 +1451,28 @@
                         </DataGrid.GroupStyle>
                         <DataGrid.Columns>
                           <!-- D-05: readable target, a wide message, no horizontal scroll. Widths follow the grid's width (Update-MspkiGuiGridColumns). -->
-                          <DataGridTemplateColumn x:Name="ColStatus" Header="Status" SortMemberPath="StatusRank" Width="136" MinWidth="120">
+                          <DataGridTemplateColumn x:Name="ColStatus" Header="Status" SortMemberPath="StatusRank" Width="136" MinWidth="120" CellStyle="{StaticResource FindCellStatus}">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate><ContentPresenter Content="{Binding StatusPill}" ContentTemplate="{StaticResource PillTemplate}"/></DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                           </DataGridTemplateColumn>
-                          <DataGridTextColumn x:Name="ColTarget" Header="Target" Binding="{Binding TargetText}" SortMemberPath="TargetText" Width="180" MinWidth="110">
+                          <DataGridTextColumn x:Name="ColTarget" Header="Target" Binding="{Binding TargetText}" SortMemberPath="TargetText" Width="180" MinWidth="110" CellStyle="{StaticResource FindCellTarget}">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding TargetTip}"/></Style></DataGridTextColumn.ElementStyle>
                           </DataGridTextColumn>
-                          <DataGridTextColumn x:Name="ColMessage" Header="Message" Binding="{Binding Message}" Width="*" MinWidth="160">
+                          <DataGridTextColumn x:Name="ColMessage" Header="Message" Binding="{Binding Message}" Width="*" MinWidth="160" CellStyle="{StaticResource FindCellMessage}">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Message}"/></Style></DataGridTextColumn.ElementStyle>
                           </DataGridTextColumn>
-                          <DataGridTextColumn x:Name="ColCategory" Header="Category" Binding="{Binding CategoryText}" SortMemberPath="CategoryText" Width="90" MinWidth="80">
+                          <DataGridTextColumn x:Name="ColCategory" Header="Category" Binding="{Binding CategoryText}" SortMemberPath="CategoryText" Width="90" MinWidth="80" CellStyle="{StaticResource FindCellCategory}">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding CategoryText}"/></Style></DataGridTextColumn.ElementStyle>
                           </DataGridTextColumn>
-                          <DataGridTextColumn x:Name="ColSeverity" Header="Severity" Binding="{Binding SeverityText}" SortMemberPath="SeverityRank" Width="80" MinWidth="72"/>
-                          <DataGridTemplateColumn x:Name="ColConfidence" Header="Confidence" SortMemberPath="ConfidenceRank" Width="124" MinWidth="120">
+                          <DataGridTextColumn x:Name="ColSeverity" Header="Severity" Binding="{Binding SeverityText}" SortMemberPath="SeverityRank" Width="80" MinWidth="72" CellStyle="{StaticResource FindCellSeverity}"/>
+                          <DataGridTemplateColumn x:Name="ColConfidence" Header="Confidence" SortMemberPath="ConfidenceRank" Width="124" MinWidth="120" CellStyle="{StaticResource FindCellConfidence}">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate><ContentPresenter Content="{Binding ConfidencePill}" ContentTemplate="{StaticResource PillTemplate}"/></DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                           </DataGridTemplateColumn>
                           <!-- Narrow grids: confidence as its icon only, the word in the tooltip. -->
-                          <DataGridTemplateColumn x:Name="ColConfidenceIcon" Header="Sure" SortMemberPath="ConfidenceRank" Width="56" MinWidth="52" Visibility="Collapsed">
+                          <DataGridTemplateColumn x:Name="ColConfidenceIcon" Header="Sure" SortMemberPath="ConfidenceRank" Width="56" MinWidth="52" Visibility="Collapsed" CellStyle="{StaticResource FindCellConfidence}">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate><TextBlock Style="{StaticResource Glyph}" Text="{Binding ConfidencePill.Glyph}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding ConfidencePill.Text}" AutomationProperties.Name="{Binding ConfidencePill.Text}"/></DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -1979,6 +1986,12 @@
                     </Border>
                     <Grid>
                       <ListBox x:Name="ObjList" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" AutomationProperties.Name="Objects">
+                        <!-- FIX-3 B2: an item is named in words (its name and the line under it), never by the item object's text. -->
+                        <ListBox.ItemContainerStyle>
+                          <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="AutomationProperties.Name"><Setter.Value><MultiBinding StringFormat="{}{0}, {1}"><Binding Path="Name"/><Binding Path="SubText"/></MultiBinding></Setter.Value></Setter>
+                          </Style>
+                        </ListBox.ItemContainerStyle>
                         <ListBox.GroupStyle>
                           <GroupStyle>
                             <GroupStyle.HeaderTemplate>
@@ -2292,6 +2305,12 @@
                     </Border>
                     <Grid>
                       <ListBox x:Name="LearnList" BorderThickness="0" Background="Transparent" Padding="6" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Terms and concepts">
+                        <!-- FIX-3 B2: an item is named by its title and kind, never by the item object's text. -->
+                        <ListBox.ItemContainerStyle>
+                          <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="AutomationProperties.Name"><Setter.Value><MultiBinding StringFormat="{}{0}, {1}"><Binding Path="Title"/><Binding Path="KindText"/></MultiBinding></Setter.Value></Setter>
+                          </Style>
+                        </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                           <DataTemplate>
                             <DockPanel Margin="4,6" AutomationProperties.Name="{Binding Title}">
@@ -2368,6 +2387,30 @@
                     </ControlTemplate>
                   </Setter.Value>
                 </Setter>
+              </Style>
+              <!-- FIX-3 B1 (REVIEW-GUI-1 D5): every cell has a plain-language name for screen readers, never the row object's type name. -->
+              <Style x:Key="PkiCellName" TargetType="DataGridCell" BasedOn="{StaticResource PkiCellFirst}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding [Title]}"/>
+              </Style>
+              <Style x:Key="PkiCellRisk" TargetType="DataGridCell" BasedOn="{StaticResource PkiCell}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding [SayRisk]}"/>
+              </Style>
+              <!-- Issued table: a text cell is named "<column>: <value as shown>"; a row by its common name, template and expiry date. -->
+              <Style x:Key="PkiIssuedCell" TargetType="DataGridCell" BasedOn="{StaticResource PkiCell}">
+                <Setter Property="AutomationProperties.Name">
+                  <Setter.Value>
+                    <MultiBinding StringFormat="{}{0}: {1}">
+                      <Binding Path="Column.Header" RelativeSource="{RelativeSource Self}"/>
+                      <Binding Path="Content.Text" RelativeSource="{RelativeSource Self}"/>
+                    </MultiBinding>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+              <Style x:Key="PkiIssuedStatusCell" TargetType="DataGridCell" BasedOn="{StaticResource PkiCell}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding [Shown], StringFormat='Status: {0}'}"/>
+              </Style>
+              <Style x:Key="PkiIssuedRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding [Say]}"/>
               </Style>
               <Style x:Key="PkiHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                 <Setter Property="Height" Value="58"/>
@@ -2607,7 +2650,7 @@
                             </ContextMenu>
                           </DataGrid.ContextMenu>
                           <DataGrid.Columns>
-                            <DataGridTemplateColumn x:Name="ColPkiName" Header="Template" SortMemberPath="Title" Width="212" MinWidth="160" CellStyle="{StaticResource PkiCellFirst}">
+                            <DataGridTemplateColumn x:Name="ColPkiName" Header="Template" SortMemberPath="Title" Width="212" MinWidth="160" CellStyle="{StaticResource PkiCellName}">
                               <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                   <DockPanel ToolTip="{Binding [Say]}" ToolTipService.ShowDuration="20000">
@@ -2625,7 +2668,7 @@
                                 </DataTemplate>
                               </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn x:Name="ColPkiRisk" Header="Findings" SortMemberPath="Risks" Width="118" MinWidth="104">
+                            <DataGridTemplateColumn x:Name="ColPkiRisk" Header="Findings" SortMemberPath="Risks" Width="118" MinWidth="104" CellStyle="{StaticResource PkiCellRisk}">
                               <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                   <StackPanel Orientation="Horizontal">
@@ -2694,7 +2737,7 @@
                           </DockPanel>
                         </Border>
                         <Grid>
-                          <DataGrid x:Name="PkiIssuedGrid" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiCell}" AutomationProperties.Name="Issued certificates">
+                          <DataGrid x:Name="PkiIssuedGrid" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiIssuedCell}" RowStyle="{StaticResource PkiIssuedRow}" AutomationProperties.Name="Issued certificates">
                             <DataGrid.ContextMenu>
                               <ContextMenu><MenuItem x:Name="MenuPkiIssuedCopy" Header="Copy the selected rows"/></ContextMenu>
                             </DataGrid.ContextMenu>
@@ -2707,7 +2750,7 @@
                               <DataGridTextColumn x:Name="ColIssFrom" Header="Valid from" Binding="{Binding [ValidFrom], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidFrom" Width="104" MinWidth="96"/>
                               <DataGridTextColumn Header="Valid to" Binding="{Binding [ValidTo], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidTo" Width="104" MinWidth="96"/>
                               <DataGridTextColumn x:Name="ColIssSerial" Header="Serial number" Binding="{Binding [Serial]}" SortMemberPath="Serial" Width="150" MinWidth="110" FontFamily="{StaticResource F.Mono}" FontSize="12"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Serial]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTemplateColumn Header="Status" SortMemberPath="Shown" Width="94" MinWidth="88">
+                              <DataGridTemplateColumn Header="Status" SortMemberPath="Shown" Width="94" MinWidth="88" CellStyle="{StaticResource PkiIssuedStatusCell}">
                                 <DataGridTemplateColumn.CellTemplate>
                                   <DataTemplate>
                                     <StackPanel Orientation="Horizontal">

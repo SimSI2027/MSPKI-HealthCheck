@@ -194,7 +194,10 @@ function Get-MspkiGuiPkiHierarchyView {
             # (An offline root says "Expected to be off" in its Status column; the line under the name stays the type.)
             $under = ''
             if (-not $isRoot) { $under = $(if ($n.IssuerConfirmed) { ' under {0}' -f $n.IssuerName } else { ' under {0} (issuer not confirmed)' -f $n.IssuerName }) }
-            $say = (@(@(('{0}, {1}{2}' -f $n.Name, $n.KindText, $under), $(if ($n.ExpectedOff) { 'expected to be off' }), $(if ($n.Kind -ne 'UnknownIssuer') { $valid.Say }), ([string]$crlPill.Text), $(if ($n.Kind -ne 'UnknownIssuer') { $tplSay }), $issuedSay) | Where-Object { $_ }) -join ', ')
+            # FIX-3 B1 (REVIEW-GUI-1 D27): the sentence says the row's status too (an offline root that is fine already says "expected to be off").
+            $statusSay = ''
+            if ($n.Kind -ne 'UnknownIssuer' -and [string]$statusPill.Text -and -not ($n.ExpectedOff -and $worst -notin @('Warning', 'Fail', 'Critical', 'Error'))) { $statusSay = 'status: ' + ([string]$statusPill.Text).Replace($script:MspkiGuiPkiSep, ', ').ToLowerInvariant() }
+            $say = (@(@(('{0}, {1}{2}' -f $n.Name, $n.KindText, $under), $(if ($n.ExpectedOff) { 'expected to be off' }), $statusSay, $(if ($n.Kind -ne 'UnknownIssuer') { $valid.Say }), ([string]$crlPill.Text), $(if ($n.Kind -ne 'UnknownIssuer') { $tplSay }), $issuedSay) | Where-Object { $_ }) -join ', ')
             [void]$rows.Add([pscustomobject][ordered]@{
                 Key = [string]$n.Key; Tag = 'pkica:' + [string]$n.Key; Group = $group; Name = [string]$n.Name; Label = $(if ($labels.ContainsKey([string]$n.Name)) { [string]$labels[[string]$n.Name] } else { [string]$n.Name }); Sub = $sub; Kind = [string]$n.Kind; KindText = [string]$n.KindText
                 Depth = [int]$n.Depth; Indent = ('{0},0,0,0' -f ([int]$n.Depth * 18)); HasParent = (-not $isRoot); NotConfirmed = ((-not $isRoot) -and -not [bool]$n.IssuerConfirmed)
@@ -354,7 +357,8 @@ function New-MspkiGuiPkiMatrixTable {
     param([AllowNull()]$Matrix, [AllowNull()]$Hierarchy = $null)
     $t = New-Object System.Data.DataTable 'Templates'
     $t.Locale = [System.Globalization.CultureInfo]::InvariantCulture
-    foreach ($c in 'Name', 'Display', 'Title', 'NameShown', 'Purposes', 'PurposeKeys', 'PurposeShort', 'Oid', 'RiskText', 'RiskTone', 'RiskGlyph', 'Say') { [void]$t.Columns.Add($c, [string]) }
+    # SayRisk and A<i> (FIX-3 B1): what a screen reader hears for the Findings cell and for each CA's cell, in plain words.
+    foreach ($c in 'Name', 'Display', 'Title', 'NameShown', 'Purposes', 'PurposeKeys', 'PurposeShort', 'Oid', 'RiskText', 'RiskTone', 'RiskGlyph', 'Say', 'SayRisk') { [void]$t.Columns.Add($c, [string]) }
     foreach ($c in 'PublishedOn', 'Risks', 'Disagree', 'NoObject', 'Order') { [void]$t.Columns.Add($c, [int]) }
     $out = [pscustomobject][ordered]@{ Table = $t; Columns = @(); Counts = [pscustomobject][ordered]@{ Templates = 0; Published = 0; Nowhere = 0; Disagree = 0; WithRisks = 0; CAs = 0; CAsNotRead = 0 }; Purposes = @(); ByName = @{}; NotRead = @() }
     if ($null -eq $Matrix) { return $out }
@@ -368,7 +372,7 @@ function New-MspkiGuiPkiMatrixTable {
     $cols = New-Object System.Collections.ArrayList
     for ($i = 0; $i -lt $order.Count; $i++) {
         $o = $order[$i]; $cr = $caRow[[string]$o.Name]
-        foreach ($p in 'W', 'G', 'T') { [void]$t.Columns.Add(($p + $i), [string]) }
+        foreach ($p in 'W', 'G', 'T', 'A') { [void]$t.Columns.Add(($p + $i), [string]) }
         [void]$t.Columns.Add(('R' + $i), [int])
         $read = ($null -ne $cr -and $null -ne $cr.CaCount)
         $served = $(if ($read) { [int]$cr.CaCount } elseif ($null -ne $cr) { [int]$cr.AdCount } else { 0 })
@@ -397,6 +401,7 @@ function New-MspkiGuiPkiMatrixTable {
         for ($i = 0; $i -lt $order.Count; $i++) {
             $info = Get-MspkiGuiPkiCellInfo -State $(if ($state.ContainsKey([string]$order[$i].Name)) { $state[[string]$order[$i].Name] } else { 'None' })
             $row['W' + $i] = $info.Word; $row['G' + $i] = $info.Glyph; $row['T' + $i] = $info.Tone; $row['R' + $i] = $info.Rank
+            $row['A' + $i] = '{0}, {1}: {2}' -f $row['Title'], $order[$i].Name, $info.Say
             if ($info.State -ne 'None') { $on++; [void]$says.Add(('{0}: {1}' -f $order[$i].Name, $info.Say)) }
             if ($info.State -in @('AdOnly', 'CaOnly')) { $dis++ }
         }
@@ -413,6 +418,7 @@ function New-MspkiGuiPkiMatrixTable {
         elseif ($noObj) { $row['RiskText'] = 'No object in AD'; $row['RiskTone'] = 'Warn'; $row['RiskGlyph'] = [string][char]0xE7BA }
         elseif ($on -eq 0) { $row['RiskText'] = 'On no CA'; $row['RiskTone'] = 'Neutral'; $row['RiskGlyph'] = [string][char]0xE738 }
         else { $row['RiskText'] = ''; $row['RiskTone'] = 'Neutral'; $row['RiskGlyph'] = '' }
+        $row['SayRisk'] = '{0}, findings: {1}' -f $row['Title'], $(if ([string]$row['RiskText']) { [string]$row['RiskText'] } else { 'no finding' })
         $row['Order'] = $(if ($on -gt 0) { 0 } else { 1 })
         $row['Say'] = '{0}: {1}' -f $row['Title'], $(if ($says.Count -gt 0) { $says -join '; ' } else { 'published on no CA' })
         $t.Rows.Add($row)
@@ -914,7 +920,8 @@ function ConvertFrom-MspkiGuiIssuedCsv {
     $t.Locale = [System.Globalization.CultureInfo]::InvariantCulture
     # Shown (FIX-3 A3, REVIEW-GUI-1 D3): the word the grid shows. "Revoked", else "Expired" when the validity ended before the run (-AsOf),
     # else the CA's own value. Status keeps the CA's value for the quick filters, the copy and the export.
-    foreach ($c in 'CA', 'Template', 'Requester', 'CommonName', 'Serial', 'Status', 'RequestText', 'Shown') { [void]$t.Columns.Add($c, [string]) }
+    # Say (FIX-3 B1, REVIEW-GUI-1 D5): the row as a screen reader hears it: common name, template and expiry date.
+    foreach ($c in 'CA', 'Template', 'Requester', 'CommonName', 'Serial', 'Status', 'RequestText', 'Shown', 'Say') { [void]$t.Columns.Add($c, [string]) }
     $asOfUtc = $AsOf.ToUniversalTime()
     [void]$t.Columns.Add('RequestId', [long]); [void]$t.Columns.Add('ValidFrom', [datetime]); [void]$t.Columns.Add('ValidTo', [datetime]); [void]$t.Columns.Add('Unpublished', [bool])
     # FIX-3 A2 (REVIEW-GUI-1 D2): a DataTable date column defaults to UnspecifiedLocal, which drops the UTC kind of the parsed value; the
@@ -949,6 +956,9 @@ function ConvertFrom-MspkiGuiIssuedCsv {
             $shown = $v[8]
             if ([datetime]::TryParse($v[6], $inv, $styles, [ref]$d)) { $row['ValidTo'] = $d; if ($shown -ne 'Revoked' -and $d -le $asOfUtc) { $shown = 'Expired' } }
             $row['Shown'] = $shown
+            $end = $(if ($row['ValidTo'] -is [datetime]) { ([datetime]$row['ValidTo']).ToString('d MMM yyyy', $inv) } else { 'an unknown date' })
+            $row['Say'] = '{0}, {1}, {2}' -f $(if ($v[4]) { $v[4] } else { 'request ' + $v[1] + ' (no common name)' }), $(if ($v[2]) { 'template ' + $v[2] } else { 'no template' }),
+                $(switch ($shown) { 'Expired' { 'expired ' + $end } 'Revoked' { 'revoked, valid to ' + $end } default { 'expires ' + $end } })
             $row['Unpublished'] = ($v[2].Length -gt 0 -and $Unpublished.ContainsKey($v[2].ToLowerInvariant()))
             $t.Rows.Add($row)
             if ($t.Rows.Count -ge $MaxRows) { break }

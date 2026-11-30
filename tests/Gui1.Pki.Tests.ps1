@@ -65,7 +65,7 @@ Describe 'Hierarchy view (B1)' {
         $sub.TemplatesTip | Should -BeLike "2 on the CA's own list (3 listed in Active Directory)*"
         $sub.IssuedKnown | Should -BeTrue
         [int]($sub.IssuedText -replace '\D', '') | Should -BeGreaterThan 0
-        $sub.Say | Should -BeLike 'Example-Sub-CA2, Enterprise subordinate CA under Example-Root-CA2, valid until *, CRL healthy, 2 templates, * issued certificates read'
+        $sub.Say | Should -BeLike 'Example-Sub-CA2, Enterprise subordinate CA under Example-Root-CA2, status: *, valid until *, CRL healthy, 2 templates, * issued certificates read'
         $sub.Tag | Should -Be 'pkica:ca:example-sub-ca2'
     }
 

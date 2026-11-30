@@ -155,6 +155,14 @@ function New-MspkiGuiPkiCaColumn {
     $col.CellTemplate = [System.Windows.Markup.XamlReader]::Parse($markup)
     $col.Header = $Column
     $col.HeaderTemplate = $ui.TabPki.FindResource('PkiCaHeader')
+    # FIX-3 B1 (REVIEW-GUI-1 D5): a screen reader hears the CA's name for the header (not the header object's text) and, for each cell,
+    # the template, the CA and the cell's state in words (the row's A<i> column; "not published" for an empty cell).
+    $hs = New-Object System.Windows.Style([System.Windows.Controls.Primitives.DataGridColumnHeader], $ui.TabPki.FindResource('PkiHeader'))
+    $hs.Setters.Add((New-Object System.Windows.Setter([System.Windows.Automation.AutomationProperties]::NameProperty, [string]$Column.Name)))
+    $col.HeaderStyle = $hs
+    $cs = New-Object System.Windows.Style([System.Windows.Controls.DataGridCell], $ui.TabPki.FindResource('PkiCell'))
+    $cs.Setters.Add((New-Object System.Windows.Setter([System.Windows.Automation.AutomationProperties]::NameProperty, (New-Object System.Windows.Data.Binding(('[A{0}]' -f $i))))))
+    $col.CellStyle = $cs
     $col.SortMemberPath = 'R{0}' -f $i
     $col.Width = New-Object System.Windows.Controls.DataGridLength(118)
     $col.MinWidth = 96
@@ -751,7 +759,12 @@ function Initialize-MspkiGuiPkiPage {
     $ui.PkiHierList.Add_PreviewKeyDown($toPane)
 
     # Matrix: chips, search, filters, selection, sorting, copy, export.
-    foreach ($n in 'ChipPkiAll', 'ChipPkiPub', 'ChipPkiNone', 'ChipPkiDis', 'ChipPkiRisk') { $ui[$n].Add_Click({ param($sender, $e) if (-not $script:MspkiGui.PkiSilent) { Set-MspkiGuiPkiChip -Chip ([string]$sender.Tag) } }) }
+    # FIX-3 B3 (REVIEW-GUI-1 D6): the chips answer the change of their state, not the click, so UI Automation's Toggle pattern (which
+    # changes the state without a click) filters exactly as Space and the mouse do. Turning the chip that is on off turns it on again.
+    foreach ($n in 'ChipPkiAll', 'ChipPkiPub', 'ChipPkiNone', 'ChipPkiDis', 'ChipPkiRisk') {
+        $ui[$n].Add_Checked({ param($sender, $e) if (-not $script:MspkiGui.PkiSilent) { Set-MspkiGuiPkiChip -Chip ([string]$sender.Tag) } })
+        $ui[$n].Add_Unchecked({ param($sender, $e) if (-not $script:MspkiGui.PkiSilent) { Set-MspkiGuiPkiChip -Chip ([string]$sender.Tag) } })
+    }
     $ui.FltPki.Add_TextChanged({ Update-MspkiGuiPkiMatrixFilter })
     $ui.FltPkiPurpose.Add_SelectionChanged({ Update-MspkiGuiPkiMatrixFilter })
     $ui.FltPkiCa.Add_SelectionChanged({
