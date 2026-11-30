@@ -460,3 +460,14 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
 | IC-03 | Read-only, paged, capped (default 50,000 rows per CA; the result says when it was truncated), cancellable, with a time limit per CA. | Fake view with more rows than the cap: truncated flag and count; time-limit fake. |
 | IC-04 | Summaries: per CA and template counts; certificates expiring within 30, 60 and 90 days; top requesters; certificates from templates that no CA publishes now. In `results.json`; the rows in `issued-certificates.csv` under the run folder. | Model test over a fake result set. |
 | IC-05 | Plain COM automation of the in-box view only: no `certutil`, no compiled code. | Hygiene test over the reader file. |
+
+### 11.4 Status (NIGHT-1, 2026-11-30): awaiting independent verification
+- CT-01 to CT-04: built in the engine, model and reports (commit after `b61da99`): `Inventory.TemplateMatrix`, the "publishes no
+  template" finding (`CA_NO_TEMPLATES`), CA-confirmed `enrollsVia` relations, report section `#template-matrix`, `template-matrix.csv`.
+  Live (both accounts, lab): 43 templates x 2 CAs, 19 published on no CA, no disagreement. The window page is PW-2 (ROADMAP).
+- IC-01 to IC-05: built in the engine (`-IncludeIssuedCertificates`, `-IssuedCertificateMaxRows`, `src/Discovery/IssuedCertificates.ps1`).
+  Live: on a client without the AD CS management tools both accounts get `UNSUPPORTED` per CA ("component not present"); the same
+  read-only reader run on the issuing CA host returned 15 issued or revoked rows in two pages, equal to an independent count on that host.
+  The `PERMISSION_DENIED` path for a normal user is covered by tests only (it needs a client with the management tools). Window page: PW-5.
+- FS-01 to FS-05: not built (the catalog of proven scripts comes first: `docs/REMEDIATION-PLAYBOOK.md`).
+- Outputs (§6) gain `template-matrix.csv` (always, when templates or CA lists were read) and `issued-certificates.csv` (opt-in).

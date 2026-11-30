@@ -59,7 +59,7 @@ ExpectedMissing is recorded only when the place was really checked:
 | `servedBy` | Endpoint → Service | e.g. an OCSP URL and its responder |
 | `resolvesTo` | Host → Host | DNS alias (CNAME) chain to the real host, one step per CNAME (Source `DNS:CNAME`); a single-label name that the DNS suffix completes to a host already in the graph (Source `DNS:SuffixSearch`) |
 | `aliasOf` | Host → Host | a name in the SAN of a certificate served by (or installed on) that host; ExpectedMissing DNS when it does not resolve |
-| `enrollsVia` | Template/Service → CA | the template is published on the CA; CES enrolls through the CA; NDES enrolls through the CA that issued its RA certificates (GetCACert, Confirmed) |
+| `enrollsVia` | Template/Service → CA | the template is published on the CA (Source `AD:EnrollmentServices:certificateTemplates` for the AD list; NIGHT-1 C1 adds `CA:GetCAProperty` when the CA's own list names it, also for a name AD does not list); CES enrolls through the CA; NDES enrolls through the CA that issued its RA certificates (GetCACert, Confirmed) |
 | `supersedes` | CACertificate → CACertificate | the newer generation of the same CA (by NotBefore; Inferred) |
 | `certificateOf` | CACertificate → CA; RACertificate → Service | the generation belongs to that CA; the RA certificate belongs to that NDES service |
 | `partOf` | Domain/CA/ADObject → Forest | (added) |
@@ -89,6 +89,21 @@ this computer when there is no forest), so the list is never empty.
   not work), `NotAttempted` (never tried) (these count), `NotApplicable` (nothing to check) and `Beyond` (this
   tool never checks it from here, for example the CA's registry flags: listed, never counted). The adapter rebuilds it for a file written
   before the field existed, so every reader (score, area bars, headline, Timeline, executive summary) uses one set of coverage facts.
+- `Inventory.TemplateMatrix` (NIGHT-1 C1, REQUIREMENTS CT-01 to CT-04; built by `Get-MspkiTemplateMatrix`, `src/Model/TemplateMatrix.ps1`,
+  pure, after the finding keys are set): `{ TemplatesRead; CAs[] { Name; Config; ListSource; AdCount; CaCount (null when the CA was not
+  read); Disagreements; PublishesNothing }; Templates[] { Name; ObjectFound (null when the templates were not read); DisplayName;
+  SchemaVersion; Oid; Purposes; Validity; Renewal; SubjectFrom; ManagerApproval; RaSignatures; MinimalKeySize; Enroll; AutoEnroll;
+  AclRead; PublishedOn; Cells[] { CA; State (Confirmed | Referenced | AdOnly | CaOnly | None); Text }; Risks[] { Id; Key; Status;
+  StatusCode; Message } }; Counts { Templates; CAs; PublishedNowhere; CAsPublishingNothing; Disagreements; MissingObjects } }`.
+  `Enroll`/`AutoEnroll` name broad groups only and count every other principal (no account names, no SIDs: audit 2 L3). The same rows
+  are written to `template-matrix.csv`; report.html has the section `#template-matrix`. Template objects gain `ValidityText`,
+  `ValidityDays`, `RenewalText` (from `pKIExpirationPeriod` / `pKIOverlapPeriod`) and `MinimalKeySize`.
+- `Inventory.IssuedCertificates` (NIGHT-1 C2, only with `-IncludeIssuedCertificates`): `{ Requested; MaxRows; CAs[] { CA; Config;
+  Status (Read | Truncated | Cancelled | Unsupported | PermissionDenied | NotRead | Timeout | Error); Rows; Truncated; Pages; ElapsedMs;
+  Summary { Total; Issued; Revoked; Expired; Expiring30; Expiring60; Expiring90 (cumulative, issued and not expired); ByTemplate[]
+  { Template; Count }; TopRequesters[] (10) { Requester; Count }; FromUnpublishedTemplates { Count; Templates[] } } } }`. No row is in
+  results.json: the rows (CA, request id, template, requester, common name, valid from, valid to, serial number, status; never a blob) go
+  to `issued-certificates.csv` in the run folder. Method outcome `CA:CertificateAuthority.View:Issued`.
 - Readers go through `ConvertFrom-MspkiResultsDocument` (exported): format 1 is accepted (no graph, empty `EntityIds`, a `Notice` the
   GUI shows in its banner); a newer format throws a plain-language message. The report re-export uses the same adapter.
 - Size: every reader (GUI, report re-export, tests) goes through `ConvertFrom-MspkiJson` (`src/Model/JsonReader.ps1`: in-box JavaScriptSerializer,

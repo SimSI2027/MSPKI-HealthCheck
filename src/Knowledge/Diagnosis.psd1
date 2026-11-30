@@ -84,6 +84,9 @@
     }
 
     Rules = @(
+        @{ Category = 'CA'; StatusCode = 'UNSUPPORTED'; Match = 'certificates issued by .* were not read'; Topic = 'ISSUED_VIEW_MISSING' }
+        @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = 'refused to let this account read its database'; Topic = 'ISSUED_READ_DENIED' }
+        @{ Category = 'CA'; StatusCode = 'SIZE_LIMIT'; Match = 'up to the cap of'; Topic = 'ISSUED_TRUNCATED' }
         @{ StatusCode = 'PERMISSION_DENIED'; Match = 'turned down this account'; Topic = 'RPC_ACCESS_DENIED' }
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'no Certification Authority named'; Topic = 'CA_NAME_NOT_ON_HOST' }
         @{ StatusCode = 'UNSUPPORTED'; Match = 'CertificateAuthority\.Request|not registered on this computer'; Topic = 'CA_COM_CLASS_MISSING' }

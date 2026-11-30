@@ -49,6 +49,8 @@ function Start-MspkiHealthCheck {
         [ValidateRange(1, 100)][int]$IssuingCrlWarningPercent = 75,
         [ValidateRange(1, 100)][int]$IssuingCrlCriticalPercent = 95,
         [ValidateRange(1, 1440)][int]$CrlPublicationGraceMinutes = 60,
+        [switch]$IncludeIssuedCertificates,
+        [ValidateRange(1, 1000000)][int]$IssuedCertificateMaxRows = 50000,
         [hashtable]$Control = $null
     )
     # The tool needs Full Language mode (audit 2 M13); stop before anything is written.
@@ -71,6 +73,7 @@ function Start-MspkiHealthCheck {
         RootCrlWarningPercent = $RootCrlWarningPercent; RootCrlCriticalPercent = $RootCrlCriticalPercent
         IssuingCrlWarningPercent = $IssuingCrlWarningPercent; IssuingCrlCriticalPercent = $IssuingCrlCriticalPercent
         CrlPublicationGraceMinutes = $CrlPublicationGraceMinutes
+        IncludeIssuedCertificates = [bool]$IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
     }
     $folder = New-MspkiOutputFolder -Root $OutputPath
     Start-MspkiLogFile -Path (Join-Path $folder 'run.log')
@@ -214,6 +217,27 @@ function Start-MspkiHealthCheck {
             }
             $inventory | Add-Member -NotePropertyName 'NdesHosts' -NotePropertyValue $ndesHosts -Force
             Add-MspkiStageTiming -Stage 'Probe:NDES' -Stopwatch $sw
+            if ($IncludeIssuedCertificates) {
+                # Opt-in issued-certificate inventory (REQUIREMENTS IC-01 to IC-05): read-only, paged, capped, cancellable.
+                $sw = Start-MspkiStageTimer -Stage 'Discovery:IssuedCertificates'
+                try {
+                    $issued = Invoke-MspkiIssuedCertificateAnalysis -Discovery $d -MaxRows $IssuedCertificateMaxRows -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+                    foreach ($f in $issued.Findings) { [void]$findings.Add($f) }
+                    $inventory | Add-Member -NotePropertyName 'IssuedCertificates' -NotePropertyValue $issued.Summary -Force
+                    if (@($issued.Rows).Count -gt 0) {
+                        $icsv = Join-Path $folder 'issued-certificates.csv'
+                        Write-MspkiOutputFile -Path $icsv -Content (ConvertTo-MspkiIssuedCertificateCsv -Rows @($issued.Rows)) -Bom
+                        Write-MspkiLog -Message ('Wrote {0} ({1} row(s)).' -f $icsv, @($issued.Rows).Count)
+                    }
+                }
+                catch [System.OperationCanceledException] { throw }
+                catch {
+                    Write-MspkiLog -Level Error -Message ('Issued-certificate inventory stopped: {0}' -f $_.Exception.Message)
+                    [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'CA' -Role 'Run' `
+                        -Target 'Issued certificates' -Sources 'CA:CertificateAuthority.View' -Action 'reading the issued certificates of the CAs' -Scope 'Local'))
+                }
+                Add-MspkiStageTiming -Stage 'Discovery:IssuedCertificates' -Stopwatch $sw
+            }
             $sw = Start-MspkiStageTimer -Stage 'Discovery:IntuneConnector'
             try {
                 $intune = Invoke-MspkiIntuneConnectorAnalysis -NdesHosts $ndesHosts

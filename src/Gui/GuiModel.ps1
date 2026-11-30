@@ -23,6 +23,7 @@ $script:MspkiGuiStages = @(
     @('Discovery:LocalPolicy', 'Reading local enrollment policy'),
     @('Probe:EnrollmentServices', 'Checking CEP and CES endpoints'),
     @('Probe:NDES', 'Checking NDES / SCEP'),
+    @('Discovery:IssuedCertificates', 'Reading what each CA issued (opt-in)'),
     @('Discovery:IntuneConnector', 'Looking for the Intune Certificate Connector'),
     @('Analysis:StaleReferences', 'Reviewing stale references'),
     @('Analysis:Hierarchy', 'Reviewing the CA hierarchy'),

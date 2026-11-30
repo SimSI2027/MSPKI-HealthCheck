@@ -207,6 +207,35 @@
                    Fix = @('Re-register the CA (certutil -dsPublish is not enough; reinstall or repair the CA), or delete the dead object.') }
             ) }
 
+        'ISSUED_VIEW_MISSING' = @{
+            Title = 'The issued certificates could not be read: the CA administration view is not on this computer'
+            What = 'With -IncludeIssuedCertificates the tool lists what each CA issued through the in-box CA administration view (CertificateAuthority.View). That COM class comes with the AD CS management tools, which an ordinary client does not have. Nothing is wrong with the PKI; only this inventory is missing.'
+            Sources = @('S17')
+            Causes = @(
+                @{ Id = 'management-tools-absent'; Cause = 'The AD CS management tools (RSAT: Active Directory Certificate Services Tools) are not installed on the computer that ran the tool.'
+                   Confirm = @('Get-WindowsCapability -Online -Name Rsat.CertificateServices* (read-only) shows State NotPresent on a client; on a server, Get-WindowsFeature RSAT-ADCS.')
+                   Fix = @('Run the inventory on a computer that has the management tools (a CA host or an admin workstation), or ask the workstation owner to add the RSAT AD CS tools. The rest of the run does not need them.') }
+            ) }
+
+        'ISSUED_READ_DENIED' = @{
+            Title = 'The CA refused to list its issued certificates to this account'
+            What = 'Listing the CA database needs Read permission on the CA. By default only CA administrators and certificate managers have it; normal users may request certificates but not list them. The rest of the run is not affected.'
+            Sources = @('S17')
+            Causes = @(
+                @{ Id = 'no-read-permission'; Cause = 'The account that ran the tool has no Read permission on this CA (the default for normal users).'
+                   Confirm = @('CA console > CA name > Properties > Security (view only): which groups have Read; whoami /groups for the account that ran the tool.')
+                   Fix = @('Run the inventory as a CA administrator or certificate manager, or have the CA owner grant Read to a dedicated reporting group.') }
+            ) }
+
+        'ISSUED_TRUNCATED' = @{
+            Title = 'The issued-certificate inventory stopped at its row cap'
+            What = 'The CA holds more issued or revoked certificates than the cap of -IssuedCertificateMaxRows (default 50,000). The rows with the lowest request ids were read; the summaries cover only those.'
+            Sources = @('S17')
+            Causes = @(
+                @{ Id = 'large-database'; Cause = 'A busy CA with many certificates (auto-enrollment, short lifetimes).'
+                   Confirm = @('The finding names the last request id read.')
+                   Fix = @('Run again with a higher -IssuedCertificateMaxRows if the full list is needed; the time limits still apply.') }
+            ) }
         'CA_DB_NOT_READ' = @{
             Title = 'The CA database was not read'
             What = 'The tool can use the CA''s issued-certificates database as one more source (for NDES evidence). It was skipped, so that source is missing. This is not a fault of the PKI.'

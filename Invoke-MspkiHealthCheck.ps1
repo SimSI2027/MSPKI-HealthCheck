@@ -46,6 +46,15 @@ The IssuingCrl* parameters do the same for CRLs of subordinate CAs.
 When a CDP location serves an older CRL than the CA holds: within this many minutes of the CA creating its newer
 CRL the finding is STALE_DATA (publication may be in progress); after that it is PUBLICATION_FAIL (default 60).
 
+.PARAMETER IncludeIssuedCertificates
+Also reads, read-only, the certificates each Enterprise CA issued (request id, template, requester, common name, validity,
+serial number, status; never a certificate blob) and writes issued-certificates.csv with summaries in results.json. Off by default:
+a CA database can be very large. Needs the CA administration view component (AD CS management tools) on this computer and Read
+permission on the CA; otherwise each CA gets a status that says which one is missing.
+
+.PARAMETER IssuedCertificateMaxRows
+The most rows read per CA with -IncludeIssuedCertificates (default 50000). The result says when a CA held more.
+
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1
 
@@ -68,7 +77,9 @@ param(
     [ValidateRange(1, 100)][int]$RootCrlCriticalPercent = 95,
     [ValidateRange(1, 100)][int]$IssuingCrlWarningPercent = 75,
     [ValidateRange(1, 100)][int]$IssuingCrlCriticalPercent = 95,
-    [ValidateRange(1, 1440)][int]$CrlPublicationGraceMinutes = 60
+    [ValidateRange(1, 1440)][int]$CrlPublicationGraceMinutes = 60,
+    [switch]$IncludeIssuedCertificates,
+    [ValidateRange(1, 1000000)][int]$IssuedCertificateMaxRows = 50000
 )
 
 # Constrained Language Mode (AppLocker or WDAC) blocks COM objects, System.DirectoryServices, sockets and WPF. Say so now and stop,
@@ -95,6 +106,7 @@ $run = @{
     RootCrlWarningPercent = $RootCrlWarningPercent; RootCrlCriticalPercent = $RootCrlCriticalPercent
     IssuingCrlWarningPercent = $IssuingCrlWarningPercent; IssuingCrlCriticalPercent = $IssuingCrlCriticalPercent
         CrlPublicationGraceMinutes = $CrlPublicationGraceMinutes
+    IncludeIssuedCertificates = $IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
 }
 try { $result = Start-MspkiHealthCheck @run }
 catch {
