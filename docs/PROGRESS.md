@@ -1108,3 +1108,23 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   failing file re-run green with the window tests (119 passed). The full suite was not run a second time.
 - Open for a person: a screen reader, real Windows high contrast, focus visibility, DPI above 100 percent, a normal-user run on a
   computer with the AD CS management tools. Next: the independent rubric round on GUI-1, then the ROADMAP "GUI-1 follow-ups".
+## FIX-3 (2026-11-30): exact fixes from the independent review REVIEW-GUI-1 (no lab change, no design work)
+- Part A, honesty (each "Fixed, awaiting independent verification", red then green, `tests/Fix3.Honesty.Tests.ps1`): A1 `52ca942` a CA's
+  card and row use only its own findings (unread CA: "CRLs not checked"); A2 `be2ccc0` issued times stay UTC (DataTable column mode was
+  the cause); A3 `d1ed80c` + `fde3a9f` + `4c3b91a` "Expired" in table and pane, and the glyph really changes (a local Text value had blocked the
+  trigger); A4/A5 `3a1516c` "component not present" says the view has no data, neutral mark; A6 `e4afc50` built-in sentence only for
+  schema version 1; A7 `d2643d1` a CA with only Pass/Information shows "Healthy · n notes".
+- Part B `ba44822`, `eff3274`: plain-language accessible names on every page (new walk over every page, `tests/Fix3.Accessibility.Tests.ps1`,
+  also fixed Objects/Learn items, Findings cells and text boxes); chips answer UI Automation; the palette ranks the page's own CA or
+  template entry first and has the issued tiles. Part C `387d3df`: `tools/dev/Render-MspkiReviewSet.ps1` renders the full review set in
+  one call; TESTING.md says every GUI round renders it.
+- Part D `3c8a71e`: the "Copy fix script" catalog as data (`src/Knowledge/FixScripts.*.psd1`, 23 entries: RP-01 to RP-19, RP-21 to
+  RP-24), loader and matcher (`src/Model/FixScripts.ps1`), `FixScripts` ids per finding in results.json; nothing runs a script text.
+  Gaps and unmapped entries: ROADMAP "Fix scripts". Hygiene: narrow exemption for the catalog data (CLAUDE.md rule 6 clarification).
+- For GUI-2 (layout): D4, D9, D10, D12, D13, D14, D17, D18, O1-O3, the offline root's three pills (D15), and two cuts seen in the
+  frames: "Healthy · 3 notes" at the minimum size and "Not checked" in the CRL column at 1920.
+- E: frames re-rendered with the C1 tool (32 sets, under `out/review-set/fix3`): A1, A2, A4, A5, A7, B confirmed; they caught A3 still
+  showing a tick (the committed markup was wrong, corrected in `4c3b91a`, re-rendered). One timed full suite: 2526 run, 2514 passed,
+  11 failed, 1 skipped, 721 s; all 11 from this session (release check without the catalog exemption; a keyboard journey that expected
+  the old palette order), fixed in `c74a1c3`, the two files re-run green (18 passed); no second full run. A restore step in a red check
+  overwrote a Pester module file on the dev VM (restored from the identical copy). Next: GUI-2, then an independent round on FIX-3.

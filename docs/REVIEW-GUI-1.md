@@ -250,3 +250,34 @@ informational CA. B2 and B3 item 5. B4 D7. B5 clearing below 30 ms. C1 and C3 it
 - The issued-certificate states not requested, capped and partial in frames.
 - A normal user on a computer with the AD CS management tools (the real permission-denied state).
 - Window-thread timings from inside the process (C5 was measured from outside).
+
+## Status after FIX-3 (2026-11-30)
+
+Session FIX-3 fixed the exact items it was given, red then green, one commit per item; nothing changed on a lab server and no layout,
+styling or design choice was made. "Fixed" means **fixed, awaiting independent verification**: the builder looked at the re-rendered
+frames, but a session that did not write the code must judge them again.
+
+| # | Status | Commit | Note |
+|---|---|---|---|
+| D1 | Fixed | `52ca942` | A CA's card and row use only its own findings; an unread CA's CRL cell says "CRLs not checked" (the Overview's words) |
+| D2 | Fixed | `be2ccc0` | Cause: the issued table's date columns dropped the UTC kind; the pane now equals the data and the table |
+| D3 | Fixed | `d1ed80c`, `fde3a9f`, `4c3b91a` | "Expired" in the table and the pane; the later commits make the glyph change too (a local value had blocked the trigger, also for "Revoked"; `fde3a9f` committed the old markup by mistake, `4c3b91a` corrects it) |
+| D4 | For GUI-2 | | The Status column is too narrow for "Could not check"; widening it is a layout choice |
+| D5 | Fixed | `ba44822` | CA headers by CA name; every cell by template, CA and state ("not published"); issued rows by common name, template and expiry |
+| D6 | Fixed | `ba44822` | The chips answer the Toggle pattern as they answer Space |
+| D7 | Fixed | `3a1516c` | "This view has no data", why and what is needed; no comment on CA health |
+| D8 | Fixed | `3a1516c` | The neutral "not available" mark (also per CA: "Not read") |
+| D9, D10, D12, D13, D14, D17, D18 | For GUI-2 | | Cut, overlapping, too dense or wording inside a layout: out of FIX-3's scope |
+| D11, D19, D20, D21, D22, D24, D25, D26 | Open | | Not in FIX-3 |
+| D15 | Partly fixed | `d2643d1` | Owner decision: "Healthy · n notes" instead of "Information". The offline root's pane still shows three pills (layout: GUI-2). New, for GUI-2: at the minimum size the Status column cuts "Healthy · 3 notes" (same column as D4); at 1920 the CRL column cuts "Not checked" |
+| D16 | Fixed | `eff3274` | A CA's or template's own entry ranks first; palette entries for the issued tiles |
+| D23 | Fixed | `e4afc50` | Only for schema version 1 templates (the run cannot tell built-in from custom for later versions) |
+| D27 | Fixed | `ba44822` | Each hierarchy row's sentence says its status |
+| O1, O2, O3 | For GUI-2 | | Out of FIX-3's scope |
+| O4 to O8 | Open | | Not in FIX-3 |
+
+Found by FIX-3's new window test over every page (B2) and fixed in `ba44822`: Objects and Learn list items named by the item object's
+text ("@{Id=...}"), Findings grid cells without a name, and the two selectable text boxes of the finding pane without a name. Also: the
+D14 row above quotes a generic host broken over three lines, which the hygiene scan read as a host; it is in history, so the scan has an
+exact exemption for it (`3c8a71e`). Judging method (recommendation 7): `tools/dev/Render-MspkiReviewSet.ps1` renders the full set in one
+call (`387d3df`), and `docs/TESTING.md` says every round renders it.

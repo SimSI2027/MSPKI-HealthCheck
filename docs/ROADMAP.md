@@ -317,7 +317,7 @@ Left for later, in the order a demanding PKI owner would ask for them (R numbers
 - [ ] **Density and print** (R16): a compact density setting; print or export of any single page, not only the executive summary.
 - [ ] **A5-28 rest:** an absolute freeze budget measured through the Windows message queue from outside the process (the tester
   harness does it for a live run; the unit suite measures the window thread from inside).
-- [ ] **Owner decision: what a CA with only informational findings is called.** Today its status pill says "Information" (Hierarchy,
+- [x] **Owner decision: what a CA with only informational findings is called.** Decided: the healthy status with the number of notes (FIX-3 A7). Today its status pill says "Information" (Hierarchy,
   CA card, map). "Healthy" may be what a reader expects; the change touches every place a CA status is shown.
 - [ ] **Text that still ends in an ellipsis** (GUI-DESIGN section 7, GUI-1 round 3): requester, common name and serial number in the
   issued-certificates table; the Findings message at the minimum size; a long detail under the Overview headline. Wrapping rows, a
@@ -327,12 +327,12 @@ Left for later, in the order a demanding PKI owner would ask for them (R numbers
 Source: `docs/REVIEW-GUI-1.md` (scores, defects D1-D27 and O1-O8, job walk-throughs, honesty check). Verdict: not a pass (A5 6, A10 6,
 A3 7, A9 7, C1 7, C3 7, C4 7). One session, in this order; every item gets a test that fails first, and the round is judged again by a
 session that did not write the code, with a normal-user run and every issued-certificate state among the frames.
-- [ ] **1. Honesty (release-blocking).** D1: a CA's CRL state comes only from CRL findings of that CA's own key (the CA-card rule
+- [x] **1. Honesty (release-blocking).** FIX-3 Part A (2026-11-30): fixed, awaiting independent verification. D1: a CA's CRL state comes only from CRL findings of that CA's own key (the CA-card rule
   counts the root's CRL findings for an unread sub CA: a green "CRL Healthy" for a CRL never checked). D2: issued rows' UTC times are
   parsed as UTC (the certificate pane is 4 h off and says UTC). D3: an expired certificate says "Expired", never a green "Issued" tick.
   D7/D8: the component-missing state drops "Nothing is wrong with the CAs" and the needs-rights lock. D23: "normal for built-in
   templates" only for built-in templates.
-- [ ] **2. Screen readers.** D5: automation names for the matrix's CA column headers (today PowerShell hashtable text), empty cells
+- [x] **2. Screen readers.** FIX-3 Part B (2026-11-30): fixed on every page, awaiting independent verification. D5: automation names for the matrix's CA column headers (today PowerShell hashtable text), empty cells
   ("not published"; today "Item: System.Data.DataRowView ...") and issued rows (today "System.Data.DataRowView"); D27: status in each
   hierarchy row's sentence; D6: chips must filter when toggled through UI Automation. The window test asserts that no automation name
   on the page contains `System.` or `@{`.
@@ -342,6 +342,19 @@ session that did not write the code, with a normal-user run and every issued-cer
   top nodes cut), O2 (run-on headline detail, "were" for "was"), O3 ("WebEnrollment", "Usable: Yes" on a 403/401 address).
 - [ ] **4. Density at the minimum size.** D9: 8 or more template rows (one-line legend and notice); the issued "no rows" states use the
   pane; Learn's detail column at 1920.
-- [ ] **5. Findability.** D16: the palette ranks the page's own entry first for a CA or template name; the issued tiles in the
+- [ ] **5. Findability.** FIX-3 B4 did D16 and the tile entries (awaiting independent verification); D11 and D19-D26 are open. D16: the palette ranks the page's own entry first for a CA or template name; the issued tiles in the
   palette; D11: the pane clears when its item leaves the list; D19-D26 as listed.
 - [ ] **6. Engagement.** A hierarchy row opens that CA on the map (or a small tree diagram on the page); the renewal calendar above.
+- [x] **Judging method (FIX-3 Part C).** One call renders the full review frame set (normal-user run, administrator run, simulator
+  sample, every issued-certificate state, both themes, both sizes); `docs/TESTING.md` says every GUI round renders it.
+## Fix scripts (FIX-3 Part D, 2026-11-30): the catalog is data; the screen comes next
+- [x] **Catalog** `src/Knowledge/FixScripts.*.psd1`: 23 entries (playbook RP-01 to RP-19, RP-21 to RP-24), loader and matcher in
+  `src/Model/FixScripts.ps1`, the matching ids on each finding in results.json (`FixScripts`). Awaiting independent verification.
+- [ ] **"Copy fix script" in the window and report.html** (FS-01, FS-02): show the five texts beside the script and copy it; offer it only
+  when all five are present (today RiskLevel is empty for 18 entries, RestartImpact for 14, HowToVerify for 8: the playbook lacks them).
+- [ ] **Playbook gaps to fill from the lab records** before the screen offers those entries: risk level and restart impact for RP-06 to
+  RP-24 (restart impact is there for RP-06 to RP-09); how to verify for RP-06, RP-08, RP-10 to RP-13, RP-21, RP-22; descriptions of `-CaHost`, `-CaName` (RP-13) and `-CaName`,
+  `-TemplateName` (RP-17); RP-20's rollback (never run); the "Proven fixes" summary names only RP-01 to RP-13.
+- [ ] **Mapping left empty (not clear from the playbook)**: RP-10, RP-12, RP-13, RP-17, RP-18, RP-21, RP-23. Each needs the finding the
+  product gives for that fault written into its playbook entry (status code and topic), then a rule.
+- [ ] **FS-03 and FS-05 tests** (four dates per entry against the playbook; precheck, backup and verify blocks in order in each script).

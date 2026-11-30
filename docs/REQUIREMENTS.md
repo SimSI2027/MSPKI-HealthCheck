@@ -515,3 +515,16 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
   worker. Tests: `tests/Gui1.Hierarchy.Tests.ps1`, `tests/Gui1.Pki.Tests.ps1`, `tests/Gui1.PkiWindow.Tests.ps1`.
 - Not verified by a person: a screen reader speaking the page, real Windows high contrast, DPI above 100 percent, and a normal-user run
   with the AD CS management tools present (the "permission denied" state is covered by tests and by the sample only).
+
+### 11.6 Status (FIX-3, 2026-11-30): fixed, awaiting independent verification
+- FS-01 to FS-05, data part: the catalog `src/Knowledge/FixScripts.*.psd1` holds 23 entries, one per playbook fix proven by inject,
+  fix, verify and rollback (RP-01 to RP-19, RP-21 to RP-24; RP-20 has no rollback run, RP-25 no script). Each script is the playbook's,
+  unchanged, read with `Import-PowerShellDataFile` and never run by the product (`tests/Fix3.FixScripts.Tests.ps1` proves it with a
+  poisoned catalog). Each finding in results.json lists the ids of the entries that apply to it (`FixScripts`). Not built: the
+  "Copy fix script" action in the window and report.html (FS-01, FS-02), and the FS-03 and FS-05 static tests; fields the playbook
+  lacks are empty (ROADMAP "Fix scripts").
+- CT and IC in the window (11.5), from the independent round REVIEW-GUI-1: a CA's card and row use only its own findings (an unread
+  CA's CRLs say "not checked"); issued times stay UTC; an expired certificate says "Expired"; "component not present" says the view
+  has no data, with the neutral mark; "normal for built-in templates" only for schema version 1 templates; a CA with only Pass or
+  Information findings shows "Healthy" with its number of notes. Screen readers get plain-language names on every page
+  (`tests/Fix3.Accessibility.Tests.ps1`), the chips answer UI Automation, and the palette ranks a CA's or template's own entry first.
