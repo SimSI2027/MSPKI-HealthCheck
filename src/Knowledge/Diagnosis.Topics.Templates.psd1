@@ -177,7 +177,7 @@
                 @{ Id = 'delegated-group'; Cause = 'A group was given the right on purpose (a delegated CA administrator or certificate manager role), and its membership or the right is wider than needed.'
                    Confirm = @('On the CA (owner): CA properties > Security tab (view only); compare each named group with the documented PKI roles.', 'Get-ADGroupMember or the group''s Members tab (view only) for each group the finding names.')
                    Fix = @('Keep Manage CA for the PKI administrators only; give Issue and Manage Certificates to a named certificate-manager group, and remove every other entry.')
-                   Signals = @(@{ When = 'Principals other than the built-in administrator groups|Delegated certificate managers'; Weight = 20; Because = 'a non-default principal holds the right' }) }
+                   Signals = @(@{ When = 'Delegated certificate managers'; Weight = 10; Because = 'only Issue and Manage Certificates is delegated (a normal role)' }) }
                 @{ Id = 'wide-ca-acl'; Cause = 'The CA security tab grants these rights to a broad or unprivileged group (Everyone, Authenticated Users, Domain Users, Domain Computers, Users).'
                    Confirm = @('On the CA (owner): CA properties > Security tab (view only).')
                    Fix = @('Remove Manage CA and Issue and Manage Certificates from every broad group.')
@@ -185,7 +185,7 @@
                 @{ Id = 'test-or-leftover'; Cause = 'A test or migration entry was added and never removed (for example during a CA move or a troubleshooting session).'
                    Confirm = @('Look at the names in the evidence: test groups, old service accounts or SIDs that no longer resolve.')
                    Fix = @('Remove the entry after confirming nobody depends on it.')
-                   Signals = @(@{ When = '(?i)test|S-1-5-21-\d+-\d+-\d+-\d+\):'; Weight = 5; Because = 'a test-like name or an unresolved SID is listed' }) }
+                   Signals = @(@{ When = '(?i)(\\|: |; )test|holds? [^:]*: S-1-5-21-'; Weight = 25; Because = 'a test-like name or an unresolved SID holds the right (read in this run)' }) }
             ) }
 
         'ESC8' = @{

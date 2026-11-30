@@ -89,6 +89,25 @@ Describe 'FIX-2 B1: CA-side settings are judged when read' {
         $e[0].Message | Should -Match 'S-1-5-21-1-2-3-4242|4242'
         @($f | Where-Object { $_.Status -eq 'Pass' })[0].Message | Should -Not -Match 'ESC7'
     }
+    It 'ranks the leftover cause first only when the evidence names a test-like principal; otherwise no cause is "Most likely" (B5 rule)' {
+        InModuleScope MspkiHealthCheck { Reset-MspkiSidCache }
+        $n = @{ Sid = 'S-1-5-21-1-2-3-4243'; Name = 'CORP\TEST-CAManagers' }
+        $f = InModuleScope MspkiHealthCheck -Parameters @{ CA = $script:ca; C = (& $script:cfg @{ Security = (& $script:sd ($script:defaultSddl + '(A;;0x1;;;S-1-5-21-1-2-3-4243)')) }) } {
+            param($CA, $C)
+            Mock Resolve-MspkiSid { if ($Sid -eq 'S-1-5-21-1-2-3-4243') { 'CORP\TEST-CAManagers' } else { 'CORP\Other' } }
+            @(Test-MspkiCaConfiguration -CA $CA -Configuration $C)
+        }
+        $e = @($f | Where-Object { $_.Message -match 'hold Manage CA' })[0]
+        $d = & $script:diag $e
+        @($d.Causes)[0].Id | Should -Be 'test-or-leftover'
+        $f2 = InModuleScope MspkiHealthCheck -Parameters @{ CA = $script:ca; C = (& $script:cfg @{ Security = (& $script:sd ($script:defaultSddl + '(A;;0x1;;;S-1-5-21-1-2-3-4244)')) }) } {
+            param($CA, $C)
+            Mock Resolve-MspkiSid { 'CORP\PKI-Delegates' }
+            @(Test-MspkiCaConfiguration -CA $CA -Configuration $C)
+        }
+        $d2 = & $script:diag (@($f2 | Where-Object { $_.Message -match 'hold Manage CA' })[0])
+        @($d2.Causes | Where-Object { $_.Likelihood -eq 'Most likely' }).Count | Should -Be 0
+    }
     It 'a delegated certificate manager only is Information for review, not a warning' {
         $f = @(& $script:judge (& $script:cfg @{ Security = (& $script:sd ($script:defaultSddl + '(A;;0x2;;;S-1-5-21-1-2-3-1119)')) }))
         $e = @($f | Where-Object { $_.Message -match 'Delegated certificate managers' })
