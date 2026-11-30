@@ -81,7 +81,7 @@ Also still owed: a live run and an administrator run by a standard-user session 
 | PW-6 | "This computer" certificates that chain to a discovered CA | TODO |
 | PW-7 | Run options panel for the threshold parameters (session only) | TODO |
 | PW-8 | Learn topic "which right unlocks which check", built from the coverage model | TODO |
-| PW-9 | Opt-in CEP `GetPolicies` read, compared with the matrix | TODO (owner decision D13 of 2026-11-30: approved only if the request is anonymous and sends no credentials) |
+| PW-9 | Opt-in CEP `GetPolicies` read, compared with the matrix | OPEN (FIX-2 B6): owner decision D13 allows only an anonymous request with no credentials, but the CEP web service has no anonymous mode (Kerberos, user name or client certificate only), so an anonymous `GetPolicies` would always be refused and read nothing. Not built; needs a new owner decision (for example a Kerberos request as the running user) |
 
 ## Work packages (plan of record)
 From 2026-11-22 this section is the plan of record. Statuses: DONE, IN PROGRESS, TODO.

@@ -216,11 +216,23 @@ function Test-MspkiCaGeneration {
                 else { [void]$ev.Add(('No overlap: the next generation starts {0:yyyy-MM-dd}, after this one expired' -f $next.NotBefore)) }
             }
             if ($g.Lifecycle -eq 'Current') { [void]$ev.Add('This is the generation the CA signs with now.') }
+            # FIX-2 B7 (N1-01): a standalone root (self-signed, no Enrollment Services object) that no CA certificate found in AD names as its
+            # issuer is described as what it is: trusted here, meant to be offline, nothing issued under it in this forest yet.
+            $standaloneIdle = $false
+            if ($g.SelfIssued -and $null -ne $g.PSObject.Properties['Role'] -and [string]$g.Role -eq 'StandaloneRoot') {
+                $children = @($Generations | Where-Object { -not $_.SelfIssued -and ($_.Issuer -eq $g.Subject -or ($g.Ski -and $_.Aki -eq $g.Ski)) })
+                if ($children.Count -eq 0) {
+                    $standaloneIdle = $true
+                    [void]$ev.Add('Standalone root: it has no Enrollment Services object, so it is not an Enterprise CA and the tool does not contact it (an offline root''s own database is not reachable by design).')
+                    [void]$ev.Add('No CA certificate found in AD (Certification Authorities, AIA, Enrollment Services, NTAuth) is issued by it: no subordinate CA under it is published in this forest yet.')
+                }
+            }
             elseif ($g.NotAfter -lt $Now) { [void]$ev.Add('Expired: kept only for old certificates and CRLs.') }
-            $p = @{ Category = 'Hierarchy'; Role = $(if ($g.SelfIssued) { 'EnterpriseRoot' } else { 'IssuingCA' }); Target = ('{0} ({1})' -f $g.Subject, $g.Thumbprint)
+            $p = @{ Category = 'Hierarchy'; Role = $(if ($g.SelfIssued -and [string]$g.Role -eq 'StandaloneRoot') { 'StandaloneRoot' } elseif ($g.SelfIssued) { 'EnterpriseRoot' } else { 'IssuingCA' }); Target = ('{0} ({1})' -f $g.Subject, $g.Thumbprint)
                 RelatedCA = [string]$g.CAName; Sources = @('Analysis:Generations'); Confidence = 'Confirmed'; Evidence = @($ev) }
             if ($bad.Count -gt 0) { $p += @{ Status = 'Fail'; StatusCode = 'CONFIG_RISK'; Severity = 'High'; Message = ('CA certificate generation {0} of {1}: {2}.' -f ($i + 1), $ca.Name, ($bad -join '; ')); Remediation = 'Renew the CA certificate with a new key of at least RSA 2048 (or ECDSA P-256) and SHA-256, and re-issue what depends on it.' } }
             elseif ($warn.Count -gt 0) { $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Low'; Message = ('CA certificate generation {0} of {1}: {2}.' -f ($i + 1), $ca.Name, ($warn -join '; ')) } }
+            elseif ($standaloneIdle) { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('CA certificate generation {0} of {1} ({2}): a standalone root that this forest trusts, meant to be offline; no subordinate CA under it is published here yet. Key {3} {4} and signature {5} are fine.' -f ($i + 1), $ca.Name, $g.Lifecycle, $g.KeyAlgorithm, $g.KeySize, $g.SignatureAlgorithm) } }
             else { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('CA certificate generation {0} of {1} ({2}): chain, validity within its issuer, key {3} {4} and signature {5} are fine.' -f ($i + 1), $ca.Name, $g.Lifecycle, $g.KeyAlgorithm, $g.KeySize, $g.SignatureAlgorithm) } }
             [void]$out.Add((New-MspkiHierarchyFinding -P $p -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $g.Thumbprint))))
         }
@@ -477,7 +489,7 @@ function Invoke-MspkiHierarchyAnalysis {
             KeyAlgorithm = $e.Info.KeyAlgorithm; KeySize = $e.Info.KeySize; SignatureAlgorithm = $c.SignatureAlgorithm.FriendlyName; SignatureOid = $c.SignatureAlgorithm.Value
             SelfIssued = [bool]$e.Info.SelfIssued; Lifecycle = $e.Lifecycle; LifecycleConfidence = $e.LifecycleConfidence; LifecycleBasis = $e.LifecycleBasis
             CAVersion = [string]$e.Info.CAVersion; CertIndex = $e.Info.CertIndex; CAName = $e.CAName; Ski = $ski; Aki = $aki; Certificate = $c
-            InAIA = [bool]$e.InAIA; InNTAuth = [bool]$e.InNTAuth; Parents = @()
+            InAIA = [bool]$e.InAIA; InNTAuth = [bool]$e.InNTAuth; Parents = @(); Role = $(if ($null -ne $e.PSObject.Properties['Role']) { [string]$e.Role } else { '' })
             Leftover = ($null -ne $e.PSObject.Properties['Leftover'] -and [bool]$e.Leftover) }
     }
     $gens = @($gens)
@@ -512,6 +524,15 @@ function Invoke-MspkiHierarchyAnalysis {
         if ($issuers[$ca.Name].CDP.Count -eq 0) { $issuers[$ca.Name].CDP = @($cur.CdpUrls | Where-Object { $_ }) }
         if (-not $issuers[$ca.Name].From) { $issuers[$ca.Name].From = ('URL properties of {0} (what it writes into the certificates it issues)' -f $ca.Name) }
         $ocspUrls += @($cur.OcspUrls | Where-Object { $_ })
+    }
+    # FIX-2 B7 (N1-04): an Enterprise CA that could not be read and issued no certificate this run saw has no URL list to judge. Say so,
+    # so a run with a CA down does not look as if its AIA/CDP design were fine.
+    foreach ($ca in @($inv.EnterpriseCAs | Where-Object { $_ -and $_.Name })) {
+        if ($live.ContainsKey($ca.Name) -or $issuers.ContainsKey($ca.Name)) { continue }
+        [void]$out.Add((New-MspkiHierarchyFinding -P @{ Category = 'AIA'; Role = 'AIAEndpoint'; Target = [string]$ca.Name; RelatedCA = [string]$ca.Name
+            Status = 'Information'; StatusCode = 'NOT_TESTED'; Confidence = 'Confirmed'; Sources = @('Analysis:Hierarchy')
+            Message = ('The AIA and CDP design of {0} was not judged in this run: the addresses it writes into new certificates are read from the CA itself, which could not be read (see the CA finding), and no certificate it issued was found.' -f $ca.Name)
+            Evidence = @('Needed: the CA''s URL settings (read from the CA) or a certificate the CA issued (it carries the addresses).', 'Earlier runs, when the CA could be read, show the design; it does not change while the CA is down.') }))
     }
     foreach ($iname in @($issuers.Keys | Sort-Object)) {
         $i = $issuers[$iname]

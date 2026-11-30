@@ -258,6 +258,16 @@
                    Fix = @('Restore the audit filter and the audit policy as above; keep the CA registry export with the CA backup.') }
             ) }
 
+        'CA_URLS_NOT_JUDGED' = @{
+            Title = 'The CA''s AIA and CDP design was not judged in this run'
+            What = 'Whether a CA publishes its certificate and CRLs over HTTP or only over LDAP is read from the addresses it writes into new certificates: from the CA itself, or from a certificate it issued. Neither was available in this run, so the design check was skipped for this CA. Fewer warnings in this run do not mean the design improved.'
+            Sources = @('S15', 'S14')
+            Causes = @(
+                @{ Id = 'ca-not-read'; Cause = 'The CA could not be read in this run (its service is stopped, the host refused the account, or it did not answer); see the CA finding.'
+                   Confirm = @('The CA finding of the same run names why the CA was not read.')
+                   Fix = @('Fix the CA read first; the next run judges the design again.') }
+            ) }
+
         'CA_SETTINGS_NEEDS_RIGHTS' = @{
             Title = 'The CA-side settings need rights on the CA host'
             What = 'CA auditing, the request flags (ESC6, ESC16), RPC encryption (ESC11) and the CA''s own permissions (ESC7) live in the registry of the CA host. The tool reads them read-only through remote management (WinRM and the in-box WMI registry provider) only when the account may use it there, which by default only the host''s administrators may. The CA host turned this account down, so these settings were not judged: this is neither a pass nor a fault of the PKI.'

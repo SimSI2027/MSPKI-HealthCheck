@@ -223,6 +223,13 @@ function Test-MspkiCACertificateHealth {
         }
         $notes = ''
         if ($lifeConfidence -eq 'Inferred') { $notes = 'Current/historical is inferred from certificate dates; the status assumes this is the certificate in use.' }
+        # FIX-2 B7 (N1-02): "valid for N more days" is the certificate's own validity, read from it: it has the confidence of where the
+        # certificate came from (Referenced from AD, Confirmed from the CA), like the chain finding for the same certificate. Only a grade
+        # that depends on "is this the certificate in use" (expiring, expired) keeps the lower confidence of the lifecycle.
+        if ($st -eq 'Pass' -and $code -eq 'OK' -and $e.Lifecycle -ne 'Historical' -and $lifeConfidence -ne $confidence) {
+            $lifeConfidence = $confidence
+            $ev += ('Confidence {0}: the validity dates are read from the certificate itself; whether it is the certificate in use does not change a passing validity.' -f $confidence)
+        }
         if ($e.Lifecycle -eq 'Historical') { $notes = 'An expired historical CA certificate may still be needed to validate older certificates and CRLs.' }
         [void]$findings.Add((New-MspkiFinding -Stage Analysis -Category 'CA' -Role $e.Role -Target $target -RelatedCA $related `
             -Status $st -StatusCode $code -Confidence $lifeConfidence -Sources $sources -Scope 'Local' -Severity $sev `

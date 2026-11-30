@@ -96,6 +96,7 @@
         @{ Category = 'CA'; Match = 'review pattern ESC7'; Topic = 'ESC7' }
         @{ Category = 'CA'; Match = 'review pattern ESC11\.'; Topic = 'ESC11' }
         @{ Category = 'CA'; Match = 'review pattern ESC16\.'; Topic = 'ESC16' }
+        @{ Category = 'AIA'; StatusCode = 'NOT_TESTED'; Match = 'AIA and CDP design of .* was not judged'; Topic = 'CA_URLS_NOT_JUDGED' }
         @{ Category = 'CA'; StatusCode = 'UNSUPPORTED'; Match = 'certificates issued by .* were not read'; Topic = 'ISSUED_VIEW_MISSING' }
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = 'refused to let this account read its database'; Topic = 'ISSUED_READ_DENIED' }
         @{ Category = 'CA'; StatusCode = 'SIZE_LIMIT'; Match = 'up to the cap of'; Topic = 'ISSUED_TRUNCATED' }
