@@ -1068,3 +1068,4 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   its CRL (LAB-BUILD 7.9).
 - Next: independent verification of BUILD-2 (D2, D3) and FIX-2; B2-01 (a hierarchy view per root) as a requirement; the Lows B2-02/03/
   04/05/07/10 and F2-03; CA expiry scenarios on the new hierarchy (attended).
+- BUILD-2 D4: first full suite 2337 run, 2318 passed, 19 failed (11 min 21 s), all from this session: RFC citations (the standards site and RFC 5280 section numbers that look like IP addresses) tripped the hygiene scans, also in history, which is never rewritten, so both forms are allow-listed beside learn.microsoft.com; the engine clock in the OCSP check; the certificate-building rule; no warning for a missing Content-Type; the demo world now answers OCSP requests. Fixed (`4e33af6`); second full suite 2337 run, 2337 passed, 0 failed, 12 min 58 s.
