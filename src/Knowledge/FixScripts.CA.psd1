@@ -9,7 +9,11 @@
             Id             = 'RP-01'
             Title          = 'Start Certificate Services on the issuing CA'
             ScriptName     = 'Fix-CaServiceStopped.ps1'
-            AppliesTo      = @(@{ StatusCode = 'SERVICE_STOPPED'; Topic = 'CA_SERVICE_STOPPED' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'SERVICE_STOPPED'; Topic = 'CA_SERVICE_STOPPED' }
+            )
             WhyItHappens   = 'the CA service (CertSvc) is not running. It stopped by hand, crashed, or failed at boot (for example with 0x80092013 when the revocation of its own CA certificate could not be checked because the directory was not ready). Service recovery actions do not cover a failed start, so it stays stopped. While it is down the CA issues nothing and publishes no CRL.'
             WhyTheFixWorks = 'starting the service needs no configuration change; at start the CA publishes any overdue CRL by itself.'
             RightsNeeded   = 'On the CA host, elevated, local administrator.'
@@ -22,6 +26,7 @@
             RiskLevel      = 'Low'
             RestartImpact  = 'No restart (the service is not running).'
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: Certificate Services is stopped on a CA host (scenario S-01, playbook RP-01).
@@ -61,7 +66,11 @@ if ($svc.Status -ne 'Running') { throw 'CertSvc did not reach Running: see the A
             Id             = 'RP-05'
             Title          = 'Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host'
             ScriptName     = 'Fix-CaDcomLimits.ps1'
-            AppliesTo      = @(@{ StatusCode = 'PERMISSION_DENIED'; Topic = 'RPC_ACCESS_DENIED' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'PERMISSION_DENIED'; Topic = 'RPC_ACCESS_DENIED' }
+            )
             WhyItHappens   = 'AD CS setup writes that group (S-1-5-32-574) into the machine-wide limits (HKLM\SOFTWARE\Microsoft\Ole, MachineAccessRestriction and MachineLaunchRestriction) once, and records that in the CA''s SetupStatus flag SETUP_DCOM_SECURITY_UPDATED_FLAG. If the limits are later replaced (an in-place upgrade, a policy, a hand edit), the flag stays set and the CA never writes them again.'
             WhyTheFixWorks = 'clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.'
             RightsNeeded   = 'On the CA host, elevated, local administrator. Restarts Certificate Services.'
@@ -74,6 +83,7 @@ if ($svc.Status -ne 'Running') { throw 'CertSvc did not reach Running: see the A
             RiskLevel      = 'High (machine-wide COM security on a CA host)'
             RestartImpact  = 'The CA service restarts: enrollment and CRL signing pause for seconds. No host restart.'
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the machine-wide DCOM limits of a CA host lack the "Certificate Service DCOM Access" entries, so normal users are refused
@@ -126,7 +136,11 @@ if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction))
             Id             = 'RP-06'
             Title          = 'CA auditing off'
             ScriptName     = 'Fix-CaAuditing.ps1'
-            AppliesTo      = @(@{ StatusCode = 'NOT_CONFIGURED'; Topic = 'CA_AUDIT_OFF' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'CA_AUDIT_OFF' }
+            )
             WhyItHappens   = 'AD CS setup leaves auditing off. Two switches are needed: the CA decides what to audit (AuditFilter, 127 = all seven event groups: start/stop, backup/restore, certificate requests, revocation and CRLs, CA security, key archival, CA configuration), and Windows decides whether the Security log records it (the Object Access subcategory "Certification Services"). Either one off = no events.'
             WhyTheFixWorks = 'both switches on, then a service restart so the CA reads its filter.'
             RightsNeeded   = 'On the CA host, elevated, local administrator. Restarts Certificate Services.'
@@ -139,6 +153,7 @@ if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction))
             RiskLevel      = ''
             RestartImpact  = 'Restarts Certificate Services.'
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is off).
@@ -184,7 +199,11 @@ if ($f2 -ne 127) { throw 'AuditFilter was not set.' }
             Id             = 'RP-07'
             Title          = 'ESC6: SAN from request attributes'
             ScriptName     = 'Fix-CaSanAttributeFlag.ps1'
-            AppliesTo      = @(@{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC6' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC6' }
+            )
             WhyItHappens   = 'the flag is set by hand, usually after an old guide for adding names to web server certificates. It turns every template into one where the requester chooses the name. (Microsoft''s May 2022 update makes the CA put the requester''s SID into the certificate, which limits but does not remove the risk.)'
             WhyTheFixWorks = 'clearing the flag makes the CA ignore SAN request attributes; names come only from the template rules again.'
             RightsNeeded   = 'On the CA host, elevated, local and CA administrator. Restarts Certificate Services.'
@@ -197,6 +216,7 @@ if ($f2 -ne 127) { throw 'AuditFilter was not set.' }
             RiskLevel      = ''
             RestartImpact  = 'Restarts Certificate Services.'
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the CA's policy module has EDITF_ATTRIBUTESUBJECTALTNAME2 set (the "ESC6" pattern): any requester may put a subject alternative name
@@ -239,7 +259,11 @@ if (($ef2 -band $flag) -ne 0) { throw 'The flag is still set.' }
             Id             = 'RP-08'
             Title          = 'ESC11: encrypted requests not enforced'
             ScriptName     = 'Fix-CaRequestEncryption.ps1'
-            AppliesTo      = @(@{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC11' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC11' }
+            )
             WhyItHappens   = 'the flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before the default changed and never updated.'
             WhyTheFixWorks = 'with the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.'
             RightsNeeded   = 'On the CA host, elevated, local and CA administrator. Restarts Certificate Services.'
@@ -252,6 +276,7 @@ if (($ef2 -band $flag) -ne 0) { throw 'The flag is still set.' }
             RiskLevel      = ''
             RestartImpact  = 'Restarts Certificate Services.'
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the CA does not require encrypted (packet privacy) RPC for certificate requests: IF_ENFORCEENCRYPTICERTREQUEST (0x200) is clear in
@@ -292,7 +317,11 @@ if (($f2 -band $flag) -eq 0) { throw 'The flag is still clear.' }
             Id             = 'RP-09'
             Title          = 'ESC7: an unwanted CA manager'
             ScriptName     = 'Fix-CaSecurityEntry.ps1'
-            AppliesTo      = @(@{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC7' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC7' }
+            )
             WhyItHappens   = 'CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.'
             WhyTheFixWorks = 'removing that principal''s Allow entries from the CA security leaves the CA''s other administrators untouched; the CA reads its security at start.'
             RightsNeeded   = 'On the CA host, elevated, local and CA administrator. `-Sid` of the principal to remove. Restarts Certificate Services.'
@@ -306,6 +335,7 @@ if (($f2 -band $flag) -eq 0) { throw 'The flag is still clear.' }
             RiskLevel      = ''
             RestartImpact  = 'Restarts Certificate Services.'
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: a principal that should not manage the CA holds "Manage CA" or "Issue and Manage Certificates" in the CA's own security (the "ESC7"

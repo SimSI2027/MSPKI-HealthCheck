@@ -48,7 +48,7 @@ Describe 'D1, D3: the catalog loads and every entry is complete' {
                 [string]$e[$k] | Should -Not -BeNullOrEmpty -Because ('{0}.{1}' -f $e.Id, $k)
             }
             $e.Id | Should -Match '^RP-\d\d$'
-            $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2)\)$'
+            $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2|FIX-4)\)$'
         }
     }
     It 'holds only fixes the playbook records as proven end to end (inject, fix, verify, rollback)' {
@@ -116,22 +116,35 @@ Describe 'D3: no real lab name and no lab password in the catalog' {
 }
 
 Describe 'D2: matching entries for a finding, in results.json' {
+    BeforeAll {
+        # FIX-4 B1: an entry is attached only when it is offerable; these tests expect each id exactly when its entry is offerable.
+        function Test-RuleOf([string]$Id, $Finding) {
+            $e = @($script:Catalog | Where-Object { $_.Id -eq $Id })[0]
+            foreach ($r in @($e.AppliesTo)) { if (& (Get-Module MspkiHealthCheck) { param($f, $x) Test-MspkiFixScriptRule -Finding $f -Rule $x } $Finding $r) { return $true } }
+            return $false
+        }
+        $script:IfOfferable = { param([string[]]$Ids) @($Ids | Where-Object { $i = $_; $e = @($script:Catalog | Where-Object { $_.Id -eq $i })[0]; $e.Offerable -and (& (Get-Module MspkiHealthCheck) { param($x) (Test-MspkiFixScriptOfferable -Entry $x).Offerable } $e) }) }
+    }
     It 'gives the ESC8 finding of the esc8 scenario the Web Enrollment "Require SSL" fix (RP-16)' {
         $f = @($script:Run['esc8'].Findings | Where-Object { [string]$_.StatusCode -eq 'CONFIG_RISK' -and $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'ESC8' })
         $f.Count | Should -BeGreaterThan 0
-        @($f[0].FixScripts) | Should -Be @('RP-16')
+        @($f[0].FixScripts) | Should -Be @(& $script:IfOfferable 'RP-16')
+        @(Test-RuleOf 'RP-16' $f[0]) | Should -BeTrue
     }
     It 'gives the refused CA read of the rpc-denied scenario the DCOM limits fix (RP-05) and its NTAuth leftover the NTAuth fix (RP-04)' {
         $f = @($script:Run['rpc-denied'].Findings | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' -and $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'RPC_ACCESS_DENIED' })
         $f.Count | Should -BeGreaterThan 0
-        @($f[0].FixScripts) | Should -Be @('RP-05')
+        @($f[0].FixScripts) | Should -Be @(& $script:IfOfferable 'RP-05')
+        Test-RuleOf 'RP-05' $f[0] | Should -BeTrue
         $l = @($script:Run['rpc-denied'].Findings | Where-Object { [string]$_.StatusCode -eq 'CONFIG_MISMATCH' -and [string]$_.Message -like '*a leftover of an earlier installation*' })
         $l.Count | Should -BeGreaterThan 0
-        @($l[0].FixScripts) | Should -Be @('RP-04')
+        @($l[0].FixScripts) | Should -Be @(& $script:IfOfferable 'RP-04')
+        Test-RuleOf 'RP-04' $l[0] | Should -BeTrue
     }
     It 'gives a certificate name without DNS the alias fix (RP-03), and nothing to findings the playbook does not map' {
         $s = @($script:Run['rpc-denied'].Findings | Where-Object { $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'SAN_NO_DNS' })
-        @($s[0].FixScripts) | Should -Be @('RP-03')
+        @($s[0].FixScripts) | Should -Be @(& $script:IfOfferable 'RP-03')
+        Test-RuleOf 'RP-03' $s[0] | Should -BeTrue
         foreach ($t in 'PTR_MISSING', 'CDP_LDAP_ONLY', 'OCSP_UNUSED', 'TEMPLATE_UNPUBLISHED', 'CA_SETTINGS_NEEDS_RIGHTS', 'DNS_NO_ANSWER') {
             foreach ($x in @($script:Run['rpc-denied'].Findings | Where-Object { $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq $t })) {
                 $null -eq $x.PSObject.Properties['FixScripts'] | Should -BeTrue -Because $t
@@ -141,10 +154,13 @@ Describe 'D2: matching entries for a finding, in results.json' {
     }
     It 'matches by status code, topic, category and message, every named field at once (pure rules)' {
         & (Get-Module MspkiHealthCheck) {
+            $rule = @{ StatusCode = 'HTTP_404'; MessageLike = '*delta CRL could not be downloaded*' }
             $f = [pscustomobject]@{ Status = 'Fail'; Category = 'CDP'; StatusCode = 'HTTP_404'; Message = 'http://pki.example.test/pki/x+.crl: the delta CRL could not be downloaded (HTTP 404).'; Diagnosis = [pscustomobject]@{ Topic = 'HTTP_NOT_FOUND' } }
-            @(Get-MspkiFixScriptMatch -Finding $f | ForEach-Object { $_.Id }) | Should -Be @('RP-22')
+            Test-MspkiFixScriptRule -Finding $f -Rule $rule | Should -BeTrue
+            Test-MspkiFixScriptRule -Finding $f -Rule @{ StatusCode = 'HTTP_404'; MessageLike = '*delta*'; Topic = 'HTTP_BAD_REQUEST' } | Should -BeFalse
+            Test-MspkiFixScriptRule -Finding $f -Rule @{ Category = 'CDP'; StatusCode = 'HTTP_404' } | Should -BeTrue
             $f.Message = 'http://pki.example.test/pki/x.crl: the base CRL could not be downloaded (HTTP 404).'
-            @(Get-MspkiFixScriptMatch -Finding $f).Count | Should -Be 0
+            Test-MspkiFixScriptRule -Finding $f -Rule $rule | Should -BeFalse
             Test-MspkiFixScriptRule -Finding $f -Rule @{} | Should -BeFalse
             $f.Status = 'Pass'; $f.Message = 'the delta CRL could not be downloaded'
             @(Get-MspkiFixScriptMatch -Finding $f).Count | Should -Be 0
@@ -167,7 +183,14 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
         $findings = @($script:Run['rpc-denied'].Findings | ForEach-Object { $c = $_.PSObject.Copy(); if ($null -ne $c.PSObject.Properties['FixScripts']) { $c.PSObject.Properties.Remove('FixScripts') }; $c })
         $n = & (Get-Module MspkiHealthCheck) {
             param($d, $fs)
-            $script:MspkiFixScriptCatalog = @(Get-MspkiFixScriptCatalog -Path $d)
+            # FIX-4 B1: only offerable entries are matched, so the poisoned entries are completed in memory (their script text stays the payload).
+            $script:MspkiFixScriptCatalog = @(Get-MspkiFixScriptCatalog -Path $d | ForEach-Object {
+                    $x = $_.Clone(); $x.Offerable = $true; $x.NotOfferableWhy = ''; $x.RiskLevel = 'Low: test.'; $x.RestartImpact = 'None: test.'; $x.HowToVerify = 'test'
+                    $x.Parameters = @(@($x.Parameters) | Where-Object { $null -ne $_ } | ForEach-Object { $p = $_.Clone(); $p.Description = 'test'; $p })
+                    $x.Proof = @{ Session = 'TEST'; Injected = '2026-01-01'; Detected = '2026-01-01'; Fixed = '2026-01-01'; Verified = '2026-01-01'; Undone = '2026-01-01' }
+                    if (@($x.AppliesTo | Where-Object { $_ -is [hashtable] -and $_.Count -gt 0 }).Count -eq 0) { $x.AppliesTo = @(@{ StatusCode = 'NO_SUCH_CODE' }) }
+                    $x.Script = "# 1. Precheck`r`n# 2. Backup`r`n# 3. Change`r`n# 4. Verify`r`n" + $x.Script
+                    $x })
             try { $k = Add-MspkiFindingFixScript -Findings $fs; $null = ($fs | ConvertTo-Json -Depth 8); $k } finally { $script:MspkiFixScriptCatalog = $null }
         } $dir $findings
         $n | Should -BeGreaterThan 0

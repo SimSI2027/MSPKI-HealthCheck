@@ -9,7 +9,12 @@
             Id             = 'RP-04'
             Title          = 'Remove a leftover CA certificate of an earlier installation from NTAuth'
             ScriptName     = 'Fix-NtAuthLeftover.ps1'
-            AppliesTo      = @(@{ StatusCode = 'CONFIG_MISMATCH'; MessageLike = 'A generation of * is in NTAuth but not in the AIA container*' }, @{ StatusCode = 'CONFIG_MISMATCH'; MessageLike = '* is in NTAuth but not in the AIA container: a leftover of an earlier installation*' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'CONFIG_MISMATCH'; MessageLike = 'A generation of * is in NTAuth but not in the AIA container*' },
+                @{ StatusCode = 'CONFIG_MISMATCH'; MessageLike = '* is in NTAuth but not in the AIA container: a leftover of an earlier installation*' }
+            )
             WhyItHappens   = 'a CA was reinstalled with a new key; AIA was cleaned, NTAuth was not. The old certificate stays trusted for sign-in with certificates (smart card, PKINIT, client authentication) although no CA signs with that key any more.'
             WhyTheFixWorks = 'removing only that one value leaves every current CA certificate in NTAuth; computers drop it at their next policy refresh.'
             RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-Thumbprint` is the leftover certificate named in the finding.'
@@ -23,6 +28,7 @@
             RiskLevel      = 'Medium to High'
             RestartImpact  = 'No restart; computers pick it up at their next policy refresh.'
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (scenario S-06, playbook RP-04).
@@ -73,6 +79,8 @@ if ($left -contains $Thumbprint.ToUpperInvariant()) { throw 'The value is still 
             Id             = 'RP-10'
             Title          = 'A CA certificate missing from NTAuth'
             ScriptName     = 'Fix-NtAuthMissing.ps1'
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
             AppliesTo      = @()
             WhyItHappens   = 'the value was removed by a cleanup, or the CA certificate was renewed and the new one never published (an Enterprise CA publishes it at install and renewal only when the account has the rights).'
             WhyTheFixWorks = 'certutil -dspublish adds exactly that certificate to the object; domain controllers and clients pick it up at their next policy refresh (about 8 hours, or gpupdate /force; certutil -pulse on a client).'
@@ -87,6 +95,7 @@ if ($left -contains $Thumbprint.ToUpperInvariant()) { throw 'The value is still 
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the current certificate of an issuing CA is missing from NTAuthCertificates, so domain controllers reject sign-in with certificates it
@@ -129,7 +138,12 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
             Id             = 'RP-11'
             Title          = 'A CA certificate missing from its AIA object'
             ScriptName     = 'Fix-AiaMissing.ps1'
-            AppliesTo      = @(@{ MessageLike = 'The current certificate of * is in NTAuth but not in the AIA container*' }, @{ Topic = 'AD_CA_CERT_NOT_PUBLISHED' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ MessageLike = 'The current certificate of * is in NTAuth but not in the AIA container*' },
+                @{ Topic = 'AD_CA_CERT_NOT_PUBLISHED' }
+            )
             WhyItHappens   = 'a cleanup removed the value, or a renewed CA certificate was never published (the CA publishes at install and renewal only when the account has the rights).'
             WhyTheFixWorks = 'certutil -dspublish with the type SubCA (an issuing CA) or RootCA (a root) writes exactly that certificate to the CA''s AIA object (and, for RootCA, to Certification Authorities); nothing else changes.'
             RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate; `-Kind SubCA` or `RootCA`.'
@@ -144,6 +158,7 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the current certificate of a CA is missing from its object in the AIA container (CN=<CA>,CN=AIA,CN=Public Key Services), so clients
@@ -186,6 +201,8 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
             Id             = 'RP-12'
             Title          = 'A published template name without a template object'
             ScriptName     = 'Fix-TemplateNameWithoutObject.ps1'
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
             AppliesTo      = @()
             WhyItHappens   = 'the template object was deleted (or renamed) in AD while the CA kept its name in the list, or a name was typed by hand.'
             WhyTheFixWorks = 'removing exactly that name from the list makes AD and the CA agree again; the CA reloads its list within minutes. The same change is "Certificate Templates > Delete" in the CA console.'
@@ -201,6 +218,7 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: an Enterprise CA's list of templates to issue (certificateTemplates on its Enrollment Services object) names a template that has no
@@ -238,6 +256,8 @@ Write-Output ('{0} now lists {1} template(s); {2} present: {3}' -f $CaName, $now
             Id             = 'RP-13'
             Title          = 'A stale CRL in Active Directory'
             ScriptName     = 'Fix-StaleCrlInAd.ps1'
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
             AppliesTo      = @()
             WhyItHappens   = 'publication to AD failed (the CA could not reach a domain controller, rights on the CDP object, replication), or an old CRL was written back by hand or by a restore.'
             WhyTheFixWorks = 'the CA''s current CRL files in CertEnroll are what it last signed; certutil -dspublish writes exactly those bytes into the CA''s CDP object, without making a new CRL.'
@@ -253,6 +273,7 @@ Write-Output ('{0} now lists {1} template(s); {2} present: {3}' -f $CaName, $now
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the CRL that Active Directory serves for a CA (its CDP object, certificateRevocationList or deltaRevocationList) is older than the CRL
@@ -302,7 +323,17 @@ Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.
             Id             = 'RP-14'
             Title          = 'Remove a broad group''s enroll or write rights from a template'
             ScriptName     = 'Fix-TemplateBroadRights.ps1'
-            AppliesTo      = @(@{ Topic = 'ESC1' }, @{ Topic = 'ESC2' }, @{ Topic = 'ESC3' }, @{ Topic = 'ESC4' }, @{ Topic = 'ESC9' }, @{ Topic = 'ESC13' }, @{ Topic = 'ESC15' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ Topic = 'ESC1' },
+                @{ Topic = 'ESC2' },
+                @{ Topic = 'ESC3' },
+                @{ Topic = 'ESC4' },
+                @{ Topic = 'ESC9' },
+                @{ Topic = 'ESC13' },
+                @{ Topic = 'ESC15' }
+            )
             WhyItHappens   = 'a template is duplicated from one meant for everybody, or a broad group is added "for testing" and never removed; the dangerous part is the combination with a setting such as "supply in the request", Any Purpose, the Certificate Request Agent EKU, no security extension or an issuance policy linked to a group.'
             WhyTheFixWorks = 'without the broad group, only the accounts that really need the certificate may enroll (or change the template), so the pattern no longer applies to every user. Add the right narrow group first if real users depend on the template.'
             RightsNeeded   = 'Any domain-joined computer, Enterprise Admin (or write rights on the template''s security). `-TemplateName` from the finding. Add the right narrow group first if real users depend on the template.'
@@ -316,6 +347,7 @@ Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Authenticated Users, Domain Users, Domain
@@ -371,6 +403,8 @@ if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
             Id             = 'RP-17'
             Title          = 'Publish templates that a service depends on'
             ScriptName     = 'Fix-PublishTemplates.ps1'
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
             AppliesTo      = @()
             WhyItHappens   = 'a template cleanup removed them from the CA''s list ("nobody enrolls for these") while the NDES server still holds RA certificates from them; it keeps working until those certificates expire, then stops.'
             WhyTheFixWorks = 'adding the names back to the CA''s list (certificateTemplates on its Enrollment Services object; the same as "Certificate Template to Issue" in the CA console) lets the CA issue them again; the CA reloads its list within minutes.'
@@ -386,6 +420,7 @@ if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: templates that a service depends on (for example the NDES registration-authority templates: Exchange Enrollment Agent (Offline

@@ -9,7 +9,12 @@
             Id             = 'RP-15'
             Title          = 'NDES application pool or web site stopped'
             ScriptName     = 'Fix-NdesAppPool.ps1'
-            AppliesTo      = @(@{ StatusCode = 'SERVICE_FAILING'; Category = 'NDES'; MessageLike = '*503*' }, @{ Topic = 'NDES_UNREACHABLE' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'SERVICE_FAILING'; Category = 'NDES'; MessageLike = '*503*' },
+                @{ Topic = 'NDES_UNREACHABLE' }
+            )
             WhyItHappens   = 'the pool was stopped by hand, or IIS stopped it after repeated failures (rapid-fail protection), for example after the service account''s password changed or it lost its rights. The site can be stopped by hand or by a port conflict.'
             WhyTheFixWorks = 'starting the pool (and the site) lets IIS load the NDES handler again; if the pool stops again at once, its identity or rights are the cause (Application log, source WAS).'
             RightsNeeded   = 'On the NDES server, elevated, local administrator. `-PoolName` (default SCEP), `-SiteName`.'
@@ -23,6 +28,7 @@
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the NDES (SCEP) application pool or the web site that hosts it is stopped, so SCEP clients (Intune, MDM, network devices) get HTTP 503
@@ -58,7 +64,11 @@ Write-Output ('After: pool {0}; site {1}; GetCACaps HTTP {2}' -f (Get-WebAppPool
             Id             = 'RP-16'
             Title          = 'ESC8: Web Enrollment sign-in over HTTP'
             ScriptName     = 'Fix-WebEnrollmentRequireSsl.ps1'
-            AppliesTo      = @(@{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' }
+            )
             WhyItHappens   = '"Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP.'
             WhyTheFixWorks = 'with "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and over HTTPS Extended Protection binds the sign-in to the TLS channel, which a relay cannot reproduce. Microsoft''s guidance (KB5005413) is HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.'
             RightsNeeded   = 'On the Web Enrollment host, elevated, local administrator; HTTPS must already work there.'
@@ -73,6 +83,7 @@ Write-Output ('After: pool {0}; site {1}; GetCACaps HTTP {2}' -f (Get-WebAppPool
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: Web Enrollment (/certsrv) accepts Windows sign-in (NTLM or Negotiate) over plain HTTP (the "ESC8" pattern): an attacker who makes a
@@ -117,6 +128,8 @@ Write-Output ('After: sslFlags {0}; HTTP /certsrv/ answers {1}; sign-in offered 
             Id             = 'RP-18'
             Title          = 'Online Responder service stopped'
             ScriptName     = 'Fix-OcspService.ps1'
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
             AppliesTo      = @()
             WhyItHappens   = 'the Online Responder runs as the Windows service OCSPSvc behind the IIS application /ocsp. When the service is stopped (maintenance, a failed update, a manual stop), IIS still accepts the connection but the /ocsp application cannot get an answer from the service, so every OCSP request fails and clients fall back to CRLs (slower, or failing where CRLs are not reachable).'
             WhyTheFixWorks = 'starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its revocation configurations at start.'
@@ -130,6 +143,7 @@ Write-Output ('After: sslFlags {0}; HTTP /certsrv/ answers {1}; sign-in offered 
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (FIX-2)'
+            Proof          = $null
             Script         = @'
 <#
 .SYNOPSIS
@@ -175,7 +189,11 @@ if ((Get-Service OCSPSvc).Status -ne 'Running') { throw 'OCSPSvc did not start.'
             Id             = 'RP-19'
             Title          = 'Online Responder application pool stopped'
             ScriptName     = 'Fix-OcspAppPool.ps1'
-            AppliesTo      = @(@{ StatusCode = 'SERVICE_FAILING'; Topic = 'OCSP_UNAVAILABLE' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'SERVICE_FAILING'; Topic = 'OCSP_UNAVAILABLE' }
+            )
             WhyItHappens   = 'the responder''s address (http://<host>/ocsp) is served by IIS from the application pool OCSPISAPIAppPool. When that pool is stopped (by hand, or by rapid-fail protection after repeated crashes) or the web site is stopped, the address answers HTTP 503 or does not answer at all, so no client gets an OCSP answer although the Online Responder service itself runs.'
             WhyTheFixWorks = 'starting the pool (and the site) makes IIS route /ocsp requests to the responder again.'
             RightsNeeded   = 'local administrator on the OCSP host.'
@@ -190,6 +208,7 @@ if ((Get-Service OCSPSvc).Status -ne 'Running') { throw 'OCSPSvc did not start.'
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (FIX-2)'
+            Proof          = $null
             Script         = @'
 <#
 .SYNOPSIS
@@ -235,6 +254,8 @@ Write-Output ('After: pool {0}; site {1}; GET /ocsp/ -> HTTP {2}' -f (Get-WebApp
             Id             = 'RP-21'
             Title          = 'CRL or CA certificate files served with a wrong Content-Type'
             ScriptName     = 'Fix-WebCrlMimeType.ps1'
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
             AppliesTo      = @()
             WhyItHappens   = 'someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl, and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.'
             WhyTheFixWorks = 'a mimeMap at the publication folder''s own location overrides any inherited mapping; IIS then sends the RFC types.'
@@ -250,6 +271,7 @@ Write-Output ('After: pool {0}; site {1}; GET /ocsp/ -> HTTP {2}' -f (Get-WebApp
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (BUILD-2)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type.
@@ -306,7 +328,11 @@ if ($after -ne $wanted['.crl']) { throw "Still $after (a web.config in the folde
             Id             = 'RP-22'
             Title          = 'Delta CRL blocked by IIS request filtering (double escaping off)'
             ScriptName     = 'Fix-WebDoubleEscaping.ps1'
-            AppliesTo      = @(@{ StatusCode = 'HTTP_404'; MessageLike = '*delta CRL could not be downloaded*' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'HTTP_404'; MessageLike = '*delta CRL could not be downloaded*' }
+            )
             WhyItHappens   = 'AD CS names delta CRLs <CA name>+.crl. IIS request filtering treats "+" as a risky character (it may be decoded as a space) and, unless double escaping is allowed, rejects the request with 404.11. Clients that use HTTP then never get the delta CRL, and revocations published since the last base CRL stay unknown to them (with a weekly base: up to a week).'
             WhyTheFixWorks = 'allowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.'
             RightsNeeded   = 'On the IIS web server, local administrator. `-SitePath "Default Web Site/pki"`, `-DeltaUrl` the `+.crl` address.'
@@ -321,6 +347,7 @@ if ($after -ne $wanted['.crl']) { throw "Still $after (a web.config in the folde
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (BUILD-2)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the delta CRL (a file name with a plus sign, such as Example-Sub-CA2+.crl) cannot be downloaded from IIS: HTTP 404
@@ -375,6 +402,8 @@ if ($after -ne 200) { throw "Still ${after}: the file may be missing too; restor
             Id             = 'RP-23'
             Title          = 'The CA can no longer write to its publication share (web copy stale, AD fresh)'
             ScriptName     = 'Fix-CrlShareWrite.ps1'
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
             AppliesTo      = @()
             WhyItHappens   = 'the CA service runs as Local System and writes to a remote share as its computer account. When that account loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish") while AD and the CA''s local folder still get the new CRL. HTTP clients keep downloading the old CRL until it expires, so recent revocations are invisible to them, and when it expires their revocation checks fail.'
             WhyTheFixWorks = 'the share right "Change" and NTFS "Modify" for the CA''s computer account (and nobody else) let the CA write again; publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.'
@@ -390,6 +419,7 @@ if ($after -ne 200) { throw "Still ${after}: the file may be missing too; restor
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (BUILD-2)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the web copy of a CA's CRLs is stale (the web serves an older CRL number than the CA and AD) because the CA can no longer write
@@ -446,7 +476,11 @@ if ($CaHost) {
             Id             = 'RP-24'
             Title          = 'The web site that serves the PKI publication folder is stopped'
             ScriptName     = 'Fix-PkiWebSite.ps1'
-            AppliesTo      = @(@{ StatusCode = 'TCP_FAIL'; MessageLike = '*does not accept connections on TCP 80*' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'TCP_FAIL'; MessageLike = '*does not accept connections on TCP 80*' }
+            )
             WhyItHappens   = 'the site (or its application pool, or the whole web service) was stopped by hand, during maintenance, or by a port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all clients first wait for the HTTP address to time out.'
             WhyTheFixWorks = 'starting the web service, the site and its pool lets IIS listen on port 80 again; the files never went away.'
             RightsNeeded   = 'On the IIS web server, local administrator. `-SiteName`, `-TestUrl` one CRL address.'
@@ -461,6 +495,7 @@ if ($CaHost) {
             RiskLevel      = ''
             RestartImpact  = ''
             ProvenOn       = '2026-11-30 (BUILD-2)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the web site that serves a PKI publication folder (CRLs and CA certificates over HTTP) is stopped: the host answers, but nothing

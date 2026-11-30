@@ -9,7 +9,11 @@
             Id             = 'RP-02'
             Title          = 'Create the reverse lookup zone and the PTR records of the PKI hosts'
             ScriptName     = 'Fix-ReverseZone.ps1'
-            AppliesTo      = @(@{ StatusCode = 'NOT_CONFIGURED'; Topic = 'REVERSE_ZONE_MISSING' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'REVERSE_ZONE_MISSING' }
+            )
             WhyItHappens   = 'the reverse zone of that subnet was never created (or was deleted); dynamic DNS can then register no PTR record.'
             WhyTheFixWorks = 'an AD-integrated reverse zone with secure updates lets each server register its own PTR at its next DNS registration; the PTR records of the PKI hosts are added now so the fix is visible at once.'
             RightsNeeded   = 'On the DNS server, elevated, DNS administrator. Example: `-Subnet24 192.0.2 -Hosts @{ 10 = ''dc01.corp.example.test''; 20 = ''sub-ca01.pki.example.test'' }`.'
@@ -24,6 +28,7 @@
             RiskLevel      = 'Low'
             RestartImpact  = 'No restart.'
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (scenario S-07, playbook RP-02).
@@ -62,7 +67,11 @@ foreach ($k in $Hosts.Keys) { $a = '{0}.{1}' -f $Subnet24, $k; $r = Resolve-DnsN
             Id             = 'RP-03'
             Title          = 'Add the DNS alias that a certificate names'
             ScriptName     = 'Fix-MissingAlias.ps1'
-            AppliesTo      = @(@{ StatusCode = 'DNS_FAIL'; Topic = 'SAN_NO_DNS' })
+            Offerable      = $false
+            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            AppliesTo      = @(
+                @{ StatusCode = 'DNS_FAIL'; Topic = 'SAN_NO_DNS' }
+            )
             WhyItHappens   = 'the alias was planned (put in the certificate request, or in a CA''s URL list) but its DNS record was never added, or it was deleted. Clients that use that name fail to connect although the server works.'
             WhyTheFixWorks = 'a CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.'
             RightsNeeded   = 'On the DNS server, elevated, DNS administrator. Example: `-ZoneName corp.example.test -Alias app -TargetHost web01.corp.example.test`.'
@@ -77,6 +86,7 @@ foreach ($k in $Hosts.Keys) { $a = '{0}.{1}' -f $Subnet24, $k; $r = Resolve-DnsN
             RiskLevel      = 'Low'
             RestartImpact  = 'No restart.'
             ProvenOn       = '2026-11-30 (NIGHT-1)'
+            Proof          = $null
             Script         = @'
 <#
 Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (scenario S-08, playbook RP-03).

@@ -5,7 +5,12 @@
 
 $script:MspkiFixScriptCatalog = $null
 $script:MspkiFixScriptFields = @('Id', 'Title', 'ScriptName', 'AppliesTo', 'WhyItHappens', 'WhyTheFixWorks', 'RightsNeeded', 'WhereToRun', 'Parameters',
-    'HowToVerify', 'HowToUndo', 'RiskLevel', 'RestartImpact', 'ProvenOn', 'Script')
+    'HowToVerify', 'HowToUndo', 'RiskLevel', 'RestartImpact', 'ProvenOn', 'Proof', 'Offerable', 'NotOfferableWhy', 'Script')
+# FIX-4 B1: the texts a stranger needs before running a script against a production PKI; each must be filled for an entry to be offered.
+$script:MspkiFixScriptTexts = @('Title', 'ScriptName', 'WhyItHappens', 'WhyTheFixWorks', 'RightsNeeded', 'WhereToRun', 'Script', 'HowToVerify',
+    'HowToUndo', 'RiskLevel', 'RestartImpact', 'ProvenOn')
+# The five lab steps (REQUIREMENTS FX-20e, FS-03), each with a date: inject, detect, fix, verify and undo.
+$script:MspkiFixScriptProofSteps = @('Injected', 'Detected', 'Fixed', 'Verified', 'Undone')
 # Findings that may carry a fix: every finding that is not a pass and not "not applicable". A refusal is reported as Skipped with
 # PERMISSION_DENIED ("could not check"), and its repair (RP-05) is in the catalog; the AppliesTo rules decide which findings match.
 $script:MspkiFixScriptNever = @('Pass', 'NotApplicable')
@@ -43,6 +48,47 @@ function Get-MspkiFixScriptCatalog {
     return $out
 }
 
+function Test-MspkiFixScriptOfferable {
+    <#
+    .SYNOPSIS
+    Whether a catalog entry may be offered to a user (FIX-4 B1). Pure; reads the entry's fields, never its script as code.
+
+    .DESCRIPTION
+    Offerable means all of: every text a stranger needs is filled (why it happens, why the fix works, rights, where to run, the script,
+    how to verify, how to undo, risk level, restart impact, proven date) and every parameter is described; the risk level is "Low",
+    "Medium" or "High" followed by ": " and why; the restart impact is "None: why" or "Restarts <what>: about <how long>; <who
+    notices>" (docs/FIX-MODE.md section 3); at least one AppliesTo rule
+    names a field (the entry is mapped to a finding); the script has its numbered precheck, backup, change and verify steps in that order;
+    and the lab proof has a date for inject, detect, fix, verify and undo. Returns Offerable and the list of what is missing.
+    The catalog also MARKS each entry (Offerable, NotOfferableWhy); the matcher needs both the mark and this test.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][hashtable]$Entry)
+    $missing = New-Object System.Collections.ArrayList
+    foreach ($k in $script:MspkiFixScriptTexts) { if ([string]::IsNullOrWhiteSpace([string]$Entry[$k])) { [void]$missing.Add($k) } }
+    foreach ($p in @($Entry['Parameters'])) {
+        if ($null -eq $p) { continue }
+        if ([string]::IsNullOrWhiteSpace([string]$p['Description'])) { [void]$missing.Add(('Parameters.{0}.Description' -f [string]$p['Name'])) }
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$Entry['RiskLevel']) -and [string]$Entry['RiskLevel'] -notmatch '^(Low|Medium|High): \S') { [void]$missing.Add('RiskLevel (Low, Medium or High, then ": " and why)') }
+    # docs/FIX-MODE.md section 3: "None", or the service that restarts, about how long, and who notices.
+    if (-not [string]::IsNullOrWhiteSpace([string]$Entry['RestartImpact']) -and [string]$Entry['RestartImpact'] -notmatch '^(None: \S.*|(Restarts|Recycles) [^:]+: about [^;]+; \S.*)$') { [void]$missing.Add('RestartImpact ("None: why", or "Restarts <what>: about <how long>; <who notices>")') }
+    $rules = @(@($Entry['AppliesTo']) | Where-Object { $_ -is [hashtable] -and $_.Count -gt 0 })
+    if ($rules.Count -eq 0) { [void]$missing.Add('AppliesTo (not mapped to a finding)') }
+    $s = [string]$Entry['Script']
+    if ($s) {
+        $at = @('# 1. Precheck', '# 2. Backup', '# 3. Change', '# 4. Verify') | ForEach-Object { $s.IndexOf($_) }
+        if (@($at | Where-Object { $_ -lt 0 }).Count -gt 0 -or -not ($at[0] -lt $at[1] -and $at[1] -lt $at[2] -and $at[2] -lt $at[3])) { [void]$missing.Add('Script (steps 1. Precheck, 2. Backup, 3. Change, 4. Verify in order)') }
+    }
+    $proof = $Entry['Proof']
+    if ($proof -isnot [hashtable]) { [void]$missing.Add('Proof') }
+    else {
+        foreach ($k in $script:MspkiFixScriptProofSteps) { if ([string]$proof[$k] -notmatch '^\d{4}-\d{2}-\d{2}$') { [void]$missing.Add(('Proof.{0}' -f $k)) } }
+        if ([string]::IsNullOrWhiteSpace([string]$proof['Session'])) { [void]$missing.Add('Proof.Session') }
+    }
+    return [pscustomobject]@{ Offerable = ($missing.Count -eq 0); Missing = @($missing) }
+}
+
 function Test-MspkiFixScriptRule {
     <#
     .SYNOPSIS
@@ -67,8 +113,9 @@ function Test-MspkiFixScriptRule {
 function Get-MspkiFixScriptMatch {
     <#
     .SYNOPSIS
-    The catalog entries whose AppliesTo rules match a finding (any one rule is enough). A pass or a "not applicable" never matches.
-    Returns the entries; nothing in them is run.
+    The offerable catalog entries whose AppliesTo rules match a finding (any one rule is enough). A pass or a "not applicable" never
+    matches. An entry is considered only when it is marked Offerable and Test-MspkiFixScriptOfferable agrees (FIX-4 B1): an entry that
+    is not offerable is never attached to a finding. Returns the entries; nothing in them is run.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyCollection()][object[]]$Catalog = $null)
@@ -76,7 +123,8 @@ function Get-MspkiFixScriptMatch {
     if ($script:MspkiFixScriptNever -contains [string]$Finding.Status) { return @() }
     $hits = New-Object System.Collections.ArrayList
     foreach ($e in @($Catalog)) {
-        if ($null -eq $e) { continue }
+        if ($null -eq $e -or $e -isnot [hashtable]) { continue }
+        if ($e['Offerable'] -ne $true -or -not (Test-MspkiFixScriptOfferable -Entry $e).Offerable) { continue }
         foreach ($r in @($e.AppliesTo)) {
             if ($r -is [hashtable] -and (Test-MspkiFixScriptRule -Finding $Finding -Rule $r)) { [void]$hits.Add($e); break }
         }

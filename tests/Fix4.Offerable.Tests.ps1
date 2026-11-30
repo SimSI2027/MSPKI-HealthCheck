@@ -1,0 +1,113 @@
+# FIX-4 B1 (REQUIREMENTS section 11.1, FS-01 to FS-05): what makes a "Copy fix script" catalog entry OFFERABLE, and that only offerable
+# entries are ever attached to a finding. An entry is offerable only when every text a stranger needs is filled (why it happens, why the
+# fix works, rights, where to run, every parameter described, the script, how to verify, how to undo, risk level, restart impact), it is
+# mapped to at least one finding the product really emits (a recorded lab finding in tests/fixtures/fix-findings.json), and it was
+# proven in the lab by inject, detect, fix, verify and undo, each with a date that docs/REMEDIATION-PLAYBOOK.md records too. Entries
+# that are not offerable stay in the catalog, marked with the reason, and are never attached to a finding.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    Import-Module $script:ModulePath -Force
+    $script:Catalog = @(& (Get-Module MspkiHealthCheck) { Get-MspkiFixScriptCatalog -Reload })
+    $script:Playbook = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\REMEDIATION-PLAYBOOK.md'), [System.Text.Encoding]::UTF8)
+    $script:Recorded = @((Get-Content -LiteralPath (Join-Path $script:RepoRoot 'tests\fixtures\fix-findings.json') -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { $_ })
+    # A complete synthetic entry (generic names); each test removes or breaks one thing.
+    $script:NewEntry = {
+        @{
+            Id = 'RP-90'; Title = 'Test entry'; ScriptName = 'Fix-Test.ps1'
+            AppliesTo = @(@{ StatusCode = 'SERVICE_STOPPED'; Topic = 'CA_SERVICE_STOPPED' })
+            WhyItHappens = 'why'; WhyTheFixWorks = 'works'; RightsNeeded = 'local administrator'; WhereToRun = 'on the CA host'
+            Parameters = @(@{ Name = 'BackupFolder'; Required = $false; Default = 'x'; Description = 'where the backup goes' })
+            HowToVerify = 'verify'; HowToUndo = 'undo'; RiskLevel = 'Low: starts a service.'; RestartImpact = 'None: the service is not running.'
+            ProvenOn = '2026-12-01 (FIX-4)'
+            Proof = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the inject' }
+            Offerable = $true; NotOfferableWhy = ''
+            Script = "param([string]`$BackupFolder = 'x')`r`n# 1. Precheck`r`n# 2. Backup`r`n# 3. Change`r`n# 4. Verify`r`nWrite-Output 'Result: fixed'"
+        }
+    }
+    $script:Finding = [pscustomobject]@{ Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Category = 'CA'; Message = 'stopped'; Diagnosis = [pscustomobject]@{ Topic = 'CA_SERVICE_STOPPED' } }
+}
+
+Describe 'B1: the definition of an offerable entry' {
+    It 'accepts a complete entry and names every missing or malformed part of an incomplete one' {
+        & (Get-Module MspkiHealthCheck) {
+            param($new)
+            $e = & $new
+            (Test-MspkiFixScriptOfferable -Entry $e).Offerable | Should -BeTrue
+            foreach ($k in 'WhyItHappens', 'WhyTheFixWorks', 'RightsNeeded', 'WhereToRun', 'Script', 'HowToVerify', 'HowToUndo', 'RiskLevel', 'RestartImpact', 'ProvenOn') {
+                $x = & $new; $x[$k] = ''
+                $t = Test-MspkiFixScriptOfferable -Entry $x
+                $t.Offerable | Should -BeFalse -Because $k
+                @($t.Missing) -join ' ' | Should -Match ([regex]::Escape($k))
+            }
+            $x = & $new; $x.Parameters[0].Description = ''; (Test-MspkiFixScriptOfferable -Entry $x).Missing -join ' ' | Should -Match 'Parameters\.BackupFolder'
+            $x = & $new; $x.AppliesTo = @(); (Test-MspkiFixScriptOfferable -Entry $x).Missing -join ' ' | Should -Match 'AppliesTo'
+            $x = & $new; $x.AppliesTo = @(@{}); (Test-MspkiFixScriptOfferable -Entry $x).Offerable | Should -BeFalse
+            foreach ($k in 'Injected', 'Detected', 'Fixed', 'Verified', 'Undone') {
+                $x = & $new; $x.Proof[$k] = ''; (Test-MspkiFixScriptOfferable -Entry $x).Missing -join ' ' | Should -Match ('Proof\.' + $k)
+            }
+            $x = & $new; $x.Proof = $null; (Test-MspkiFixScriptOfferable -Entry $x).Offerable | Should -BeFalse
+            $x = & $new; $x.RiskLevel = 'Medium to High'; (Test-MspkiFixScriptOfferable -Entry $x).Missing -join ' ' | Should -Match 'RiskLevel'
+            $x = & $new; $x.RiskLevel = 'Low'; (Test-MspkiFixScriptOfferable -Entry $x).Missing -join ' ' | Should -Match 'RiskLevel'
+            $x = & $new; $x.RestartImpact = 'Restarts Certificate Services.'; (Test-MspkiFixScriptOfferable -Entry $x).Missing -join ' ' | Should -Match 'RestartImpact'
+            $x = & $new; $x.Script = 'Write-Output 1'; (Test-MspkiFixScriptOfferable -Entry $x).Missing -join ' ' | Should -Match 'Script'
+        } $script:NewEntry
+    }
+    It 'never attaches an entry that is not offerable, even when its rule matches the finding' {
+        & (Get-Module MspkiHealthCheck) {
+            param($new, $f)
+            $ok = & $new
+            @(Get-MspkiFixScriptMatch -Finding $f -Catalog @($ok) | ForEach-Object { $_.Id }) | Should -Be @('RP-90')
+            $marked = & $new; $marked.Offerable = $false; $marked.NotOfferableWhy = 'being proven'
+            @(Get-MspkiFixScriptMatch -Finding $f -Catalog @($marked)).Count | Should -Be 0
+            $incomplete = & $new; $incomplete.HowToVerify = ''   # marked offerable but not complete: refused too
+            @(Get-MspkiFixScriptMatch -Finding $f -Catalog @($incomplete)).Count | Should -Be 0
+        } $script:NewEntry $script:Finding
+    }
+}
+
+Describe 'B1: every catalog entry is marked, and the mark is true' {
+    It 'marks every entry Offerable true or false, with the reason when false' {
+        foreach ($e in $script:Catalog) {
+            $e.ContainsKey('Offerable') | Should -BeTrue -Because $e.Id
+            ($e.Offerable -is [bool]) | Should -BeTrue -Because $e.Id
+            if (-not $e.Offerable) { [string]$e.NotOfferableWhy | Should -Not -BeNullOrEmpty -Because $e.Id }
+            else { [string]$e.NotOfferableWhy | Should -BeNullOrEmpty -Because $e.Id }
+        }
+    }
+    It 'marks an entry offerable only when the definition holds (and every complete, proven, mapped entry is offerable)' {
+        foreach ($e in $script:Catalog) {
+            $t = & (Get-Module MspkiHealthCheck) { param($x) Test-MspkiFixScriptOfferable -Entry $x } $e
+            if ($e.Offerable) { $t.Offerable | Should -BeTrue -Because ('{0}: {1}' -f $e.Id, (@($t.Missing) -join ', ')) }
+        }
+    }
+    It 'has a playbook record with the same five lab dates for every offerable entry' {
+        foreach ($e in @($script:Catalog | Where-Object { $_.Offerable })) {
+            $h = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:[^\n]*\n)*?- Proven in lab \(' + [regex]::Escape([string]$e.Proof.Session) + '\):[^\n]*')
+            $h.Success | Should -BeTrue -Because $e.Id
+            foreach ($k in 'Injected', 'Detected', 'Fixed', 'Verified', 'Undone') {
+                $word = @{ Injected = 'inject'; Detected = 'detect'; Fixed = 'fix'; Verified = 'verify'; Undone = 'undo' }[$k]
+                $h.Value | Should -Match ('\b' + $word + ' ' + [regex]::Escape([string]$e.Proof[$k])) -Because ('{0} {1}' -f $e.Id, $k)
+            }
+        }
+    }
+    It 'maps every offerable entry to a finding the product really emitted in the lab (recorded, generic names)' {
+        foreach ($e in @($script:Catalog | Where-Object { $_.Offerable })) {
+            $mine = @($script:Recorded | Where-Object { $_.Entry -eq $e.Id })
+            $mine.Count | Should -BeGreaterThan 0 -Because ('{0} needs a recorded lab finding' -f $e.Id)
+            foreach ($r in $mine) {
+                $f = [pscustomobject]@{ Status = $r.Status; StatusCode = $r.StatusCode; Category = $r.Category; Message = $r.Message; Diagnosis = [pscustomobject]@{ Topic = $r.Topic } }
+                $ids = @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptMatch -Finding $x | ForEach-Object { $_.Id } } $f)
+                $ids | Should -Contain $e.Id -Because ('{0} must match its recorded finding "{1}"' -f $e.Id, $r.Message)
+            }
+        }
+    }
+    It 'keeps the recorded findings free of real names (generic names only)' {
+        foreach ($r in $script:Recorded) { [string]$r.Session | Should -Match '^(FIX-4)$' }
+        $map = 'C:\ClaudeCode\private\NAME-MAP.txt'
+        if (-not (Test-Path -LiteralPath $map)) { Set-ItResult -Skipped -Because 'the private name map is not on this computer'; return }
+        $names = @([System.IO.File]::ReadAllLines($map) | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith('#') } | ForEach-Object { ($_ -split '=>')[0].Trim().ToLowerInvariant() } | Where-Object { $_ })
+        $t = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'tests\fixtures\fix-findings.json')).ToLowerInvariant()
+        @($names | Where-Object { $t.Contains($_) }).Count | Should -Be 0 -Because 'the recorded findings must use generic names only (not printed)'
+    }
+}
