@@ -132,6 +132,16 @@
                    Fix = @('Allow unsigned requests in the responder settings; for a third-party responder check its request policy.')
                    Signals = @(@{ When = 'malformedRequest|sigRequired'; Weight = 50; Because = 'the responder refused the request itself' }) }
             ) }
+        'OCSP_CACHED_ANSWER' = @{
+            Title = 'The OCSP responder answers from its response cache'
+            What = 'A Windows Online Responder signs an answer once and keeps it in a response cache (inside the IIS worker process of the /ocsp application) until the answer''s next update, which is the next update of the CA''s base CRL. It does not drop cached answers when it loads a newer CRL, and restarting the Online Responder service does not clear them. After a certificate is revoked, everyone who asked about it before keeps getting "good" from the responder until the cached answer expires (lab: two weeks), while the CRLs already list it. Clients also cache OCSP answers until their next update.'
+            Sources = @('S54', 'S25', 'S36')
+            Causes = @(
+                @{ Id = 'response-cache'; Cause = 'Normal response caching of the Windows Online Responder: the answer was produced earlier and is reused for identical requests. Harmless until a certificate is revoked; then the revocation reaches OCSP clients only when the cache entry expires or the responder''s IIS application pool is recycled (proven in the lab, session BUILD-2).'
+                   Confirm = @('Ask the responder about a recently revoked certificate (certutil -url <certificate>, OCSP): a "good" answer whose producedAt time is before the revocation is a cached answer.', 'Compare with a certificate nobody asked about before: its answer is produced now and uses the newest CRL.')
+                   Fix = @('After an urgent revocation: publish the CRLs, wait for the responder''s CRL refresh (its revocation configuration setting), then recycle the responder''s IIS application pool (OCSPISAPIAppPool) on every responder in the array. On clients that already asked, clear the URL cache (certutil -urlcache * delete) or wait for the answer to expire.', 'For a shorter window in general: a shorter base CRL period on the CA (the cached answers live until its next update).')
+                   Signals = @(@{ When = 'answered from its response cache'; Weight = 10; Because = 'the answer was produced well before it was received' }) }
+            ) }
         'OCSP_UNAVAILABLE' = @{
             Title = 'The OCSP responder that certificates name answers "service unavailable"'
             What = 'Certificates (or the CA''s URL settings) name this Online Responder, so clients ask it first. Its address answers HTTP 503: IIS has no running application behind /ocsp. Every client then waits for the request to fail and falls back to the CRLs, which is slower and fails where the CRLs are not reachable (for example LDAP-only CRLs outside the domain).'

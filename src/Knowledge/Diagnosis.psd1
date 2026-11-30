@@ -138,6 +138,7 @@
         @{ Category = 'NDES'; Match = 'SCEP is not reachable on this NDES server'; Topic = 'NDES_UNREACHABLE' }
         @{ Category = 'OCSP'; StatusCode = 'SERVICE_FAILING'; Match = 'answers HTTP 503'; Topic = 'OCSP_UNAVAILABLE' }
         @{ Category = 'OCSP'; Match = 'to a valid OCSP request|a valid OCSP request for .* with the OCSP status'; Topic = 'OCSP_ERROR_STATUS' }
+        @{ Category = 'OCSP'; StatusCode = 'STALE_DATA'; Match = 'answered from its response cache'; Topic = 'OCSP_CACHED_ANSWER' }
         @{ Category = 'NDES'; StatusCode = 'SERVICE_FAILING'; Topic = 'NDES_SERVER_ERROR' }
         @{ Category = 'NDES'; StatusCode = 'OBJECT_EXPIRED'; Topic = 'NDES_RA_EXPIRED' }
         @{ Category = 'NDES'; StatusCode = 'CONFIG_RISK'; Match = 'admin page'; Topic = 'NDES_ADMIN_OPEN' }

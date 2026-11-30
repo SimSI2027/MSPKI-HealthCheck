@@ -363,8 +363,8 @@ function Test-MspkiLeadEndpoint {
             return $out
         }
         if ($Lead.Kind -eq 'OCSP') {
-            $o = Test-MspkiOcspResponderAnswer -Lead $Lead -Url $Url -KnownCertificate $KnownCertificate -TimeoutMs $ms -Layers $layers -Evidence @($ev)
-            if ($null -ne $o) { [void]$out.Findings.Add($o); return $out }
+            $o = @(Test-MspkiOcspResponderAnswer -Lead $Lead -Url $Url -KnownCertificate $KnownCertificate -TimeoutMs $ms -Layers $layers -Evidence @($ev) | Where-Object { $null -ne $_ })
+            if ($o.Count -gt 0) { foreach ($x in $o) { [void]$out.Findings.Add($x) }; return $out }
             [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Information' -Code 'OK' -Layers $layers `
                 -Message ('OCSP responder {0} accepts TCP connections. No OCSP request was sent: {1}' -f $n.Host, (Get-MspkiOcspNotSentReason -Lead $Lead -KnownCertificate $KnownCertificate)) `
                 -Evidence @($ev)))
@@ -656,9 +656,21 @@ function Test-MspkiOcspResponderAnswer {
     $s = $mine[0]
     [void]$ev.Add(('Answer for the test serial number: {0}; revocation data this update {1}, next update {2}' -f $s.CertStatus, $s.ThisUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $(if ($s.NextUpdate) { $s.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(none)' })))
     $l['ContentStatus'] = 'Pass'
-    return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+    $pass = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
         -Message ('The OCSP responder at {0} answers a valid OCSP request for {1} correctly: a successful, signed response (status "{2}" for a test serial number).' -f $Url, $ca, $s.CertStatus) `
-        -Notes 'The response signature and the responder''s signing certificate were not verified. The status given for the test serial number is not graded: a CRL-based responder answers "good" for any number that is not on its CRL.')
+        -Notes 'The response signature and the responder''s signing certificate were not verified. The status given for the test serial number is not graded: a CRL-based responder answers "good" for any number that is not on its CRL.'
+    # BUILD-2 D1: a Windows Online Responder keeps each signed answer in its response cache (in the IIS worker of /ocsp) until the
+    # answer's next update, also after the CA revokes the certificate and the responder loads the new CRL. An answer produced well before
+    # it was received shows that cache at work; say so, with what it means for revocations.
+    $received = (Get-Date).ToUniversalTime()
+    if ($null -ne $r.ProducedAt -and ($received - $r.ProducedAt).TotalMinutes -gt 10) {
+        $age = [int]($received - $r.ProducedAt).TotalMinutes
+        $cached = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Information' -Code 'STALE_DATA' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+            -Message ('The OCSP responder at {0} answered from its response cache: the answer was produced at {1} ({2} minutes before it was received) and is reused until {3}, also after the CA revokes the certificate it is about.' -f $Url, $r.ProducedAt.ToString('yyyy-MM-ddTHH:mm:ssZ'), $age, $(if ($s.NextUpdate) { $s.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { 'its next update' })) `
+            -Notes 'Normal for a Windows Online Responder. It matters after a revocation: clients that ask about that certificate keep getting the cached answer.'
+        return @($pass, $cached)
+    }
+    return $pass
 }
 
 function Add-MspkiPublicationLabelFinding {

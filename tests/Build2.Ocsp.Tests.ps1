@@ -11,19 +11,20 @@ BeforeAll {
     $script:server = Start-TestHttpServer -Routes $script:routes
     $script:req = InModuleScope MspkiHealthCheck -Parameters @{ I = $script:sub.Public } { param($I) New-MspkiOcspRequest -IssuerCertificate $I -SerialHex '01' }
     # A fake BasicOCSPResponse for the request above (the signature is not verified by the product, so its bytes are arbitrary).
-    $script:goodResponse = InModuleScope MspkiHealthCheck -Parameters @{ Q = $script:req } { param($Q)
+    $script:mkResp = { param([string]$Produced) InModuleScope MspkiHealthCheck -Parameters @{ Q = $script:req; P = $Produced } { param($Q, $P)
         $t = { param([int]$tag, [byte[]]$c) New-MspkiDerTlv -Tag $tag -Content $c }
         $time = { param([string]$s) New-MspkiDerTlv -Tag 0x18 -Content ([Text.Encoding]::ASCII.GetBytes($s)) }
         $hex = { param([string]$h) [byte[]]@(for ($i = 0; $i -lt $h.Length; $i += 2) { [Convert]::ToByte($h.Substring($i, 2), 16) }) }
         $alg = [byte[]](0x30, 0x09, 0x06, 0x05, 0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00)
         $certId = & $t 0x30 (Join-MspkiBytes @($alg, (& $t 0x04 (& $hex $Q.NameHashHex)), (& $t 0x04 (& $hex $Q.KeyHashHex)), (& $t 0x02 ([byte[]](0x01)))))
         $single = & $t 0x30 (Join-MspkiBytes @($certId, ([byte[]](0x80, 0x00)), (& $time '20261130120000Z'), (& $t 0xA0 (& $time '20261207120000Z'))))
-        $rd = & $t 0x30 (Join-MspkiBytes @((& $t 0xA1 ([byte[]](0x30, 0x00))), (& $time '20261130121500Z'), (& $t 0x30 $single)))
+        $rd = & $t 0x30 (Join-MspkiBytes @((& $t 0xA1 ([byte[]](0x30, 0x00))), (& $time $P), (& $t 0x30 $single)))
         $sigAlg = [byte[]](0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B, 0x05, 0x00)
         $basic = & $t 0x30 (Join-MspkiBytes @($rd, $sigAlg, (& $t 0x03 ([byte[]](@(0) + @(1..16))))))
         $oid = [byte[]](0x06, 0x09, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01)
         & $t 0x30 (Join-MspkiBytes @(([byte[]](0x0A, 0x01, 0x00)), (& $t 0xA0 (& $t 0x30 (Join-MspkiBytes @($oid, (& $t 0x04 $basic)))))))
-    }
+    } }
+    $script:goodResponse = & $script:mkResp '20261130121500Z'
     $script:path = InModuleScope MspkiHealthCheck -Parameters @{ Q = $script:req } { param($Q) ([Uri](Get-MspkiOcspGetUrl -ResponderUrl 'http://x/ocsp' -RequestBytes $Q.Bytes)).PathAndQuery }
     $script:check = {
         param([string]$Trust = 'Authoritative', [bool]$WithIssuer = $true)
@@ -81,6 +82,28 @@ Describe 'F2-01: the responder check' {
         $sent.Count | Should -Be 1
         $sent[0].Method | Should -Be 'GET'
         ($sent[0].Headers | Out-String) | Should -Not -Match 'Authorization'
+    }
+    It 'says when the answer came from the responder''s response cache (produced long before it was received), with its own topic' {
+        $script:routes[$script:path] = @{ Status = 200; Body = $script:goodResponse; Headers = @{ 'Content-Type' = 'application/ocsp-response' } }
+        $all = InModuleScope MspkiHealthCheck -Parameters @{ U = ($script:server.Base + '/ocsp'); K = @{ ($script:sub.Public.Thumbprint) = $script:sub.Public } } { param($U, $K)
+            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption
+            $lead = Add-MspkiLead -Url $U -Kind OCSP -Source 'CA:Example-Sub-CA2:CertAiaOcspUrls' -Origin 'test' -RelatedCA 'Example-Sub-CA2' -Trust 'Authoritative'
+            @((Test-MspkiLeadEndpoint -Lead $lead -Url $lead.Url -KnownCertificate $K).Findings) }
+        $c = @($all | Where-Object { $_.StatusCode -eq 'STALE_DATA' })
+        $c.Count | Should -Be 1
+        $c[0].Status | Should -Be 'Information'
+        $c[0].Message | Should -Match 'answered from its response cache'
+        (& $script:diag $c[0]).Topic | Should -Be 'OCSP_CACHED_ANSWER'
+    }
+    It 'adds no cache note for an answer produced just now' {
+        $fresh = & $script:mkResp ((Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss') + 'Z')
+        $script:routes[$script:path] = @{ Status = 200; Body = $fresh; Headers = @{ 'Content-Type' = 'application/ocsp-response' } }
+        $all = InModuleScope MspkiHealthCheck -Parameters @{ U = ($script:server.Base + '/ocsp'); K = @{ ($script:sub.Public.Thumbprint) = $script:sub.Public } } { param($U, $K)
+            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption
+            $lead = Add-MspkiLead -Url $U -Kind OCSP -Source 'CA:Example-Sub-CA2:CertAiaOcspUrls' -Origin 'test' -RelatedCA 'Example-Sub-CA2' -Trust 'Authoritative'
+            @((Test-MspkiLeadEndpoint -Lead $lead -Url $lead.Url -KnownCertificate $K).Findings) }
+        @($all | Where-Object { $_.StatusCode -eq 'STALE_DATA' }).Count | Should -Be 0
+        @($all | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 1
     }
     It 'reports an "unauthorized" answer as Fail with "no revocation configuration for this CA" first' {
         $script:routes[$script:path] = @{ Status = 200; Body = [byte[]](0x30, 0x03, 0x0A, 0x01, 0x06); Headers = @{ 'Content-Type' = 'application/ocsp-response' } }
