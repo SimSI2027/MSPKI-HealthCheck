@@ -136,6 +136,31 @@ function Split-MspkiCAPropertyText {
     return , @(([string]$Value) -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
 }
 
+function ConvertFrom-MspkiCATemplateListText {
+    <#
+    .SYNOPSIS
+    Parses the CA's template list (GetCAProperty CR_PROP_TEMPLATES): a name line followed by its OID line, for every template. Pure.
+    .DESCRIPTION
+    NIGHT-1 N1-13: a name the CA lists without a template object comes back with an EMPTY OID line. Dropping empty lines and pairing by
+    position shifted every later pair (names became OIDs). Here a line is the OID of the name before it only when it is empty or looks like
+    an OID; a name with no OID line at all (older CAs, schema 1 templates) gets an empty OID and the next line starts a new entry.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Value)
+    $out = New-Object System.Collections.ArrayList
+    if ($null -eq $Value) { return , $out.ToArray() }
+    $lines = @(([string]$Value) -split "`r?`n" | ForEach-Object { $_.Trim() })
+    $i = 0
+    while ($i -lt $lines.Count) {
+        $name = $lines[$i]
+        if ($name -eq '' -or $name -match '^\d+(\.\d+)+$') { $i++; continue }
+        $oid = ''
+        if ($i + 1 -lt $lines.Count -and ($lines[$i + 1] -eq '' -or $lines[$i + 1] -match '^\d+(\.\d+)+$')) { $oid = $lines[$i + 1]; $i += 2 }
+        else { $i++ }
+        [void]$out.Add([pscustomobject]@{ Name = $name; Oid = $oid })
+    }
+    return , $out.ToArray()
+}
 function Read-MspkiCaCrlProperty {
     <#
     .SYNOPSIS
@@ -179,12 +204,7 @@ function ConvertFrom-MspkiCAPropertyResult {
 
     $templates = New-Object System.Collections.ArrayList
     if ($v.ContainsKey('Templates')) {
-        $t = Split-MspkiCAPropertyText $v['Templates']
-        for ($i = 0; $i -lt $t.Count; $i += 2) {
-            $oid = ''
-            if ($i + 1 -lt $t.Count) { $oid = $t[$i + 1] }
-            [void]$templates.Add([pscustomobject]@{ Name = $t[$i]; Oid = $oid })
-        }
+        foreach ($e in (ConvertFrom-MspkiCATemplateListText -Value $v['Templates'])) { [void]$templates.Add($e) }
     }
 
     $sig = New-Object System.Collections.ArrayList
@@ -310,7 +330,9 @@ function Get-MspkiCaRpcFailureDiagnosis {
         [AllowNull()]$ServiceState = $null,
         [switch]$TimedOut,
         [int]$TimeLimitSeconds = 0,
-        [int]$FastLimitMs = 5000
+        [int]$FastLimitMs = 5000,
+        # NIGHT-1 N1-09: the CA's certificate on its Enrollment Services object is self-signed (a root). A root never checks its own revocation.
+        [switch]$IsRoot
     )
     $hr = ([string]$HResult).TrimStart('0x').ToUpperInvariant()
     if (-not $TimedOut -and $hr -notin @('800706BA', '800706D9')) { return $null }
@@ -322,7 +344,7 @@ function Get-MspkiCaRpcFailureDiagnosis {
         return [pscustomobject]@{
             Kind = 'ServiceNotRunning'; Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Confirmed'; Layer = 'Fail'; Severity = 'High'; Outcome = 'ServiceStopped'
             Message = ('Certificate Services on the CA host {0} is not running (service state: {1}), so {2} was not read. While the service is down the CA issues no certificates and publishes no new CRLs.' -f $HostName, $ServiceState.State, $caText)
-            Evidence = @($svcLine, $timing)
+            Evidence = @(@($svcLine, $timing) + $(if ($IsRoot) { @('This CA is a root CA: its certificate on the Enrollment Services object is self-signed, so it never checks the revocation of its own certificate.') } else { @() }))
             Notes = 'The service state was read from the CA host itself, so this is an outage of the CA and not a permission of the account running the tool. Services that depend on this CA (enrollment, NDES, CES) fail while it is down, and its CRLs run out when their next update passes.'
             Remediation = 'On the CA host (owner): find out why the service stopped (Application log, source CertificationAuthority, at the time of the stop), then start Certificate Services. See the causes listed for this finding.'
         }
@@ -464,7 +486,7 @@ function Get-MspkiCAProperty {
     }
     if ($run.TimedOut) {
         $svc = Get-MspkiCaServiceState -HostName $CA.DnsHostName -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
-        $diag = Get-MspkiCaRpcFailureDiagnosis -TimedOut -TimeLimitSeconds $limit -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc
+        $diag = Get-MspkiCaRpcFailureDiagnosis -TimedOut -TimeLimitSeconds $limit -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc -IsRoot:(@($CA.Certificates | Where-Object { $null -ne $_ -and $_.Subject -eq $_.Issuer }).Count -gt 0)
         Add-MspkiMethodOutcome -Method $method -Outcome $diag.Outcome -Detail ($tried -join '; ') -ElapsedMs $run.ElapsedMs
         [void]$findings.Add((Set-MspkiScopeCap -Finding (& $newDiagFinding $diag)))
         return [pscustomobject]@{ Data = $null; Findings = @($findings) }
@@ -486,7 +508,7 @@ function Get-MspkiCAProperty {
         $diag = $null
         if ($hr -in @('800706BA', '800706D9')) {
             $svc = Get-MspkiCaServiceState -HostName $CA.DnsHostName -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
-            $diag = Get-MspkiCaRpcFailureDiagnosis -HResult $hr -ElapsedMs (Get-MspkiFirstCallElapsedMs -Raw $raw -Run $run) -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc
+            $diag = Get-MspkiCaRpcFailureDiagnosis -HResult $hr -ElapsedMs (Get-MspkiFirstCallElapsedMs -Raw $raw -Run $run) -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc -IsRoot:(@($CA.Certificates | Where-Object { $null -ne $_ -and $_.Subject -eq $_.Issuer }).Count -gt 0)
         }
         $outcome = $(if ($null -ne $diag) { $diag.Outcome } else { $class })
         Add-MspkiMethodOutcome -Method $method -Outcome $outcome -Detail ('{0}: 0x{1}' -f ($tried -join '; '), $hr) -ElapsedMs $run.ElapsedMs

@@ -98,7 +98,7 @@
         @{ Match = 'is not in NTAuthCertificates'; Topic = 'NTAUTH_MISSING' }
         @{ Category = 'ADContainer'; StatusCode = 'NOT_DISCOVERED'; Match = 'No CA certificate was found|was not found in'; Topic = 'AD_CA_CERT_NOT_PUBLISHED' }
         @{ StatusCode = 'NOT_DISCOVERED'; Match = 'No Enterprise CA is registered'; Topic = 'NO_ENTERPRISE_CA' }
-        @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'differ from the templates the CA reports|differ'; Topic = 'TEMPLATE_LIST_MISMATCH' }
+        @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'templates published in AD for .* differ from the templates the CA reports'; Topic = 'TEMPLATE_LIST_MISMATCH' }
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'does not carry'; Topic = 'ENROLLMENT_OBJECT_CERT_MISMATCH' }
         @{ StatusCode = 'NOT_DISCOVERED'; Match = 'no template object exists'; Topic = 'TEMPLATE_OBJECT_MISSING' }
         @{ Category = 'Template'; StatusCode = 'NOT_CONFIGURED'; Match = 'publishes no certificate template'; Topic = 'CA_NO_TEMPLATES' }

@@ -62,6 +62,10 @@
                 @{ Id = 'iis-rights'; Cause = 'IIS_IUSRS lacks the "Impersonate a client after authentication" user right on the NDES server (Microsoft names this for an HTTP 500 on GetCACert), or the Intune policy module or connector is broken after an update.'
                    Confirm = @('On the NDES server (owner): secpol.msc > Local Policies > User Rights Assignment > Impersonate a client after authentication: is IIS_IUSRS listed? (or gpresult /h for the policy that sets it)', 'Application event 1310 or the Intune connector logs at the time of the request.')
                    Fix = @('Give IIS_IUSRS the user right (through the GPO that manages it), or repair or reinstall the Intune Certificate Connector.') }
+                @{ Id = 'pool-stopped'; Cause = 'The SCEP application pool (or the web site) on the NDES server is stopped: IIS answers HTTP 503 (Service Unavailable) for every request before NDES runs. It was stopped by hand, or IIS stopped it after repeated worker-process failures (rapid-fail protection), often because the pool identity''s password changed or the account was locked out.'
+                   Confirm = @('On the NDES server (read-only): Get-WebAppPoolState -Name SCEP; Get-WebsiteState -Name "Default Web Site".', 'System log, source WAS: events 5002 (pool disabled after failures), 5021 or 5057/5059 (identity invalid) at the time it stopped.')
+                   Fix = @('Start the pool (Start-WebAppPool -Name SCEP) and the site if needed; if the pool stops again, correct its identity (password, lockout) first.')
+                   Signals = @(@{ When = 'HTTP 503'; Weight = 80; Because = 'the NDES server answered HTTP 503 (Service Unavailable), which IIS sends when the application pool is stopped' }) }
             ) }
 
         'SERVICE_NOT_TESTED' = @{
