@@ -729,7 +729,7 @@ function Get-MspkiGuiIssuedView {
                 [void]$notices.Add(('Capped: the first {0} rows of {1} (lowest request ids). The CA holds more; the counts and this table cover only these. The window reads at most this many rows per CA; the command line can read more.' -f (& $fmt $n), $c.CA))
             }
             'Cancelled' { $pill = New-MspkiGuiPill -Text 'Stopped' -Tone Neutral -Code 0xE893; $text = 'The run was cancelled after {0}; the CA may hold more' -f (Format-MspkiGuiCount -Count $n -Singular 'row'); [void]$notices.Add(('Stopped early: the run was cancelled while {0} was read. The counts and this table cover the {1} rows read until then.' -f $c.CA, (& $fmt $n))) }
-            'Unsupported' { $pill = New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E; $text = 'Not read: the component is not on this computer' }
+            'Unsupported' { $pill = New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE738; $text = 'Not read: the component is not on this computer' }
             'PermissionDenied' { $pill = New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E; $text = 'The CA refused this account the read of its database' }
             'Timeout' { $pill = New-MspkiGuiPill -Text 'Timed out' -Tone Warn -Code 0xE916; $text = 'The CA did not answer within the time limit' }
             'NotRead' { $pill = New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE738; $text = 'Not read (network checks were off, or the CA has no usable address)' }
@@ -756,9 +756,11 @@ function Get-MspkiGuiIssuedView {
             $out.State = 'Empty'; $out.Title = 'No CA to read'; $out.Text = 'The option was on, but this run found no Enterprise CA whose database could be read.'
         }
         elseif (@($statuses | Where-Object { $_ -ne 'Unsupported' }).Count -eq 0) {
-            $out.State = 'ComponentMissing'; $out.Tone = 'Admin'; $out.Glyph = [string][char]0xE72E
+            # FIX-3 A4/A5 (REVIEW-GUI-1 D7, D8): this view has no data; the state says why and what is needed, and nothing about the
+            # health of the CAs. The neutral "not available" mark, not the needs-rights lock.
+            $out.State = 'ComponentMissing'; $out.Tone = 'Neutral'; $out.Glyph = [string][char]0xE738
             $out.Title = 'This computer cannot read what the CAs issued'
-            $out.Text = 'The option was on, but this computer does not have the CA administration component (the in-box certificate database view that comes with the AD CS management tools). Nothing is wrong with the CAs.'
+            $out.Text = 'This view has no data: the option was on, but this computer does not have the CA administration component (the in-box certificate database view that comes with the AD CS management tools), so the run could not read what the CAs issued.'
             $out.Why = 'What to do: run the health check, with this option on, from a computer that has the AD CS management tools (a CA server, or an administration workstation with the Certification Authority console). This tool installs nothing.'
         }
         elseif (@($statuses | Where-Object { $_ -ne 'PermissionDenied' }).Count -eq 0) {

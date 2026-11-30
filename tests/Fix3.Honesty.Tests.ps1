@@ -91,3 +91,29 @@ Describe 'A3 (D3): an expired certificate is shown as expired, a revoked one as 
         @($pane.Pills | ForEach-Object { $_.Text }) | Should -Contain 'Expired'
     }
 }
+
+Describe 'A4 and A5 (D7, D8): "component not present" says this view has no data, why, and what is needed, with the neutral mark' {
+    BeforeAll {
+        $inv = [pscustomobject]@{ IssuedCertificates = [pscustomobject]@{ Requested = $true; MaxRows = 50000; CAs = @(
+                    [pscustomobject]@{ CA = 'Example Issuing CA'; Status = 'Unsupported'; Rows = 0 },
+                    [pscustomobject]@{ CA = 'Example-Sub-CA2'; Status = 'Unsupported'; Rows = 0 }) } }
+        $script:Cm = Get-MspkiGuiIssuedView -Inventory $inv
+    }
+    It 'does not comment on the health of the CAs' {
+        $script:Cm.State | Should -Be 'ComponentMissing'
+        $all = ($script:Cm.Title, $script:Cm.Text, $script:Cm.Why, (@($script:Cm.CaRows | ForEach-Object { $_.Text }) -join ' ')) -join ' '
+        $all | Should -Not -Match 'wrong with the CA|CAs are (fine|healthy)|not a fault of the CA'
+        $script:Cm.Text | Should -Match 'no data'
+        $script:Cm.Text | Should -Match 'component'
+        $script:Cm.Why | Should -Match 'AD CS management tools'
+    }
+    It 'uses the neutral "not available" mark, not the needs-rights lock' {
+        $script:Cm.Tone | Should -Be 'Neutral'
+        $script:Cm.Glyph | Should -Be ([string][char]0xE738)
+        foreach ($r in $script:Cm.CaRows) {
+            $r.StatusPill.Tone | Should -Be 'Neutral'
+            $r.StatusPill.Glyph | Should -Be ([string][char]0xE738)
+            $r.StatusPill.Text | Should -Not -Be 'Could not check'
+        }
+    }
+}
