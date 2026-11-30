@@ -47,6 +47,24 @@ or on the remote host. Confidence: C = confirmed by direct observation, L = like
   (3) System log on the CA host: DCOM events 10027/10028/10036 at the time of a failing run name the account and the reason; (4) CA console >
   Properties > Security: Authenticated Users need Read or Request Certificates; (5) from the dev computer as the standard account:
   `certutil -config "<host>\<CA>" -ping` must say "interface is alive".
+- **Corrected on 2026-11-29 (DESIGN-1, Lab Batch 1A, FIX-1).** The conclusion above holds for the root CA host only, and the timing rule
+  built on it was wrong in general: on 2026-11-29 the issuing CA gave the same quick 0x800706BA, for an administrator too, because its
+  **CA service was stopped**. A quick failure therefore proves no refusal. Since FIX-1 the product reads the state of Certificate Services
+  on that CA host (in-box `Get-Service`, read-only, only after the CA read failed): not running = `SERVICE_STOPPED` (Confirmed); running =
+  `PERMISSION_DENIED` (Inferred); not readable (the usual case for a normal user) = `CA_NO_ANSWER`, cause not known, with ranked causes.
+  The refusal on the root CA host was the machine-wide DCOM limits lacking the group's entry, not the group's members (step 2 above, not
+  step 1); the events of step 3 were not written. Measured as an administrator: the service query took 15 ms on one CA host and 21 s on
+  the other (it falls back between transports), so it has its own time limit (30 s or more).
+
+## OCSP path: the product logged HTTP 500, the web server's log 200 (PD-8, investigated 2026-11-29 in FIX-1)
+- **Result: not a product fault.** The anonymous `GET http://<root CA host>/ocsp/` was repeated once with an independent in-box client
+  (`curl.exe -i`, no proxy): the status line on the wire is `HTTP/1.1 500 Internal Server Error`, with the web server's 1.3 kB error
+  page. The product reads the same status line. The web server's log for the same requests says `200 0 0` with 1378 bytes sent, which is
+  the size of that error page: the log status is set before the Online Responder's handler fails the request (the responder has no
+  revocation configuration), so the log does not show what the client received.
+- Product change: none in how the answer is read. The finding now says "installed but returns a server error" instead of "answers"
+  (A5-20), and its evidence says that the status is the one received and that the server's own log can differ.
+- Not checked: the handler's own trace on the server (it would need a change of logging settings there, which this session may not make).
 ## What a standard user and an administrator can see
 - The administrator account here is the domain's built-in administrator, which gets no filtered token: `runas /trustlevel:0x20000` still reports High
   integrity and the same network identity, so it is NOT a standard-user test. The evening runs used the standard domain account (see above).

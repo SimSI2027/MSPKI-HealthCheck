@@ -340,13 +340,19 @@ function Test-MspkiOcspResponderUse {
     if (-not $present) { return $null }
     $refs = @($OcspUrls | Where-Object { (ConvertTo-MspkiNormalizedUrl -Url $_).Host -eq $HostName.ToLowerInvariant() })
     $ev = @(('GET {0}: HTTP {1} after {2} ms (anonymous; any answer other than 404 means the /ocsp/ application exists)' -f $Http.Url, $Http.HttpStatus, $Http.ElapsedMs), ('OCSP URLs in certificates and CA properties: {0}' -f $(if (@($OcspUrls).Count) { ($OcspUrls -join ', ') } else { 'none' })))
+    # FIX-1 item 2.5 (PD-8), A5-20: a responder that returns a server error is "installed", not "answering". The status is the status
+    # line this computer received; checked in the lab against an independent client. The web server's own log recorded 200 for the same
+    # requests, because the responder's handler fails after the log status is set: the log is not what the client got.
+    $failing = ([int]$Http.HttpStatus -ge 500)
+    if ($failing) { $ev += ('HTTP {0} is the status line this computer received. The web server''s own log can show 200 for the same request (seen in the lab with an Online Responder that has no revocation configuration); what the client receives is what counts.' -f $Http.HttpStatus) }
     $p = @{ Category = 'OCSP'; Role = 'OCSPEndpoint'; Target = $HostName; Endpoint = $Http.Url; Sources = @('HTTP:StandardPath', 'Analysis:OcspUse'); Evidence = $ev }
     if ($refs.Count -gt 0) {
         $p += @{ Status = 'Pass'; StatusCode = 'OK'; Confidence = 'Confirmed'; Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it.' -f $HostName, $refs.Count) }
     }
     else {
         $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_MISMATCH'; Severity = 'Low'; Confidence = 'Inferred'
-            Message = ('An OCSP responder (Online Responder) answers on {0}, but no certificate or CA names it: no client will ever ask it.' -f $HostName)
+            Message = $(if ($failing) { 'An OCSP responder (Online Responder) is installed on {0} but returns a server error (HTTP {1}), and no certificate or CA names it: no client will ever ask it.' -f $HostName, $Http.HttpStatus }
+                else { 'An OCSP responder (Online Responder) answers on {0}, but no certificate or CA names it: no client will ever ask it.' -f $HostName })
             Notes = ('HTTP {0} on the standard /ocsp/ path of a proven PKI host. Clients only use OCSP when the certificate''s AIA extension contains an OCSP URL; none does here. Either the role was installed and never finished, or the CA''s AIA OCSP setting was removed. A responder nobody uses still needs patching, its signing certificate renewed, and it can give a false sense that revocation is fast.' -f $Http.HttpStatus)
             Remediation = 'Either finish it: add http://<host>/ocsp to the CA''s Extensions tab ("Include in the online certificate status protocol (OCSP) extension"), configure a revocation configuration and an OCSP Response Signing template, and re-issue; or remove the Online Responder role from this host.' }
     }
