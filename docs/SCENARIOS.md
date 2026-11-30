@@ -201,6 +201,16 @@ certificate's names. **New defect N1-07:** CES and CEP now answer 401 on their e
 | ESC13 (issuance policy linked to an empty universal test group) | yes / yes | `CONFIG_RISK` Warning | Yes | RP-14 | - | equal after the OID object and group were deleted |
 | ESC15, schema 1 copy with client authentication | yes / yes, as ESC1 | `CONFIG_RISK` Fail | ESC1 is true; ESC15 is not named | RP-14 | - | equal |
 | ESC15, schema 1, server authentication only | **missed / missed** (A5-12 confirmed live, N1-14) | - | - | not run | - | equal |
+**D5: web and NDES**
+
+| Scenario | Detected (std / admin) | Code | First cause right? | Fix | Restore check |
+|---|---|---|---|---|---|
+| NDES (SCEP) application pool stopped on `ndes01` | yes / yes | `SERVICE_FAILING` Fail, Inferred (HTTP 503) | **No**: RA key access first, which gives 500 (N1-15) | RP-15 | equal |
+| NDES service account removed from IIS_IUSRS, pool recycled | not testable: SCEP kept answering 200 | - | - | restored by hand | server equal |
+| Web site stopped on `ndes01` | **weak**: one Information "did not answer" for a proven NDES host (N1-16) | `TIMEOUT` Information | - | RP-15 | equal |
+| ESC8: "Require SSL" cleared on /certsrv (Windows sign-in over HTTP) | yes / yes | `CONFIG_RISK` Warning, Inferred | Yes | RP-16 | equal |
+| Duplicate SPN on a test account | **blocked**: the domain controller refuses duplicate SPNs (its uniqueness check); not bypassed | - | - | test account deleted | - |
+| New HTTP publishing point (alias removed, 404, wrong MIME type) | **skipped**: nothing the tool may read names those addresses yet (only the offline root's own configuration), so bounded discovery never probes them; testable once the new issuing CA certificate exists | - | - | - | - |
 ### S-01 Issuing CA service stopped (faults a2, c, f)
 - **Inject (re-inject recipe):** on `sub-ca01`: `Stop-Service CertSvc`. For the overdue-CRL part, wait until the delta CRL's
   next-publish time has passed (or first shorten the delta period, restart, publish, then stop). Variant to prove later: block the

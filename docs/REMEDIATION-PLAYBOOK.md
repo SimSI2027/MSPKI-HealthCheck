@@ -792,6 +792,85 @@ Write-Output ('After: {0} broad grant(s) left' -f $left.Count)
 if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
 ```
 
+### RP-15: NDES application pool or web site stopped (`Fix-NdesAppPool.ps1`)
+- Where and rights: On the NDES server, elevated, local administrator. `-PoolName` (default SCEP), `-SiteName`.
+- Proven in lab (NIGHT-1, 2026-11-30): inject (SCEP pool stopped; in a second scenario the web site stopped) on `ndes01` · detect (pool: both accounts, `SERVICE_FAILING` 503, first cause wrong N1-15; site: only an Information, N1-16) · fix · verify (GetCACaps 200, both runs equal the baseline) · rollback = the inject
+
+```powershell
+<#
+Fix: the NDES (SCEP) application pool or the web site that hosts it is stopped, so SCEP clients (Intune, MDM, network devices) get HTTP 503
+or no answer from /certsrv/mscep/mscep.dll.
+Run ON THE NDES SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
+
+Why the fault happens: the pool was stopped by hand, or IIS stopped it after repeated failures (rapid-fail protection), for example after
+the service account's password changed or it lost its rights. The site can be stopped by hand or by a port conflict.
+Why the fix works: starting the pool (and the site) lets IIS load the NDES handler again; if the pool stops again at once, its identity
+or rights are the cause (Application log, source WAS).
+Undo: Stop-WebAppPool -Name <pool> (only for a test).
+#>
+[CmdletBinding()]
+param([string]$PoolName = 'SCEP', [string]$SiteName = 'Default Web Site')
+$ErrorActionPreference = 'Stop'
+Import-Module WebAdministration
+# 1. Precheck (read-only).
+$pool = (Get-WebAppPoolState -Name $PoolName).Value
+$site = (Get-WebsiteState -Name $SiteName).Value
+Write-Output ('Before: pool {0} {1}; site {2} {3}' -f $PoolName, $pool, $SiteName, $site)
+if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Pool and site are running: nothing to do.'; return }
+# 2. Backup: nothing is changed in the configuration; the state is written above.
+# 3. Change.
+if ($site -ne 'Started') { Start-Website -Name $SiteName }
+if ($pool -ne 'Started') { Start-WebAppPool -Name $PoolName }
+Start-Sleep -Seconds 3
+# 4. Verify: both started, and SCEP answers GetCACaps locally.
+$r = $null; try { $r = Invoke-WebRequest -Uri 'http://localhost/certsrv/mscep/mscep.dll/pkiclient.exe?operation=GetCACaps' -UseBasicParsing -TimeoutSec 20 } catch { }
+Write-Output ('After: pool {0}; site {1}; GetCACaps HTTP {2}' -f (Get-WebAppPoolState -Name $PoolName).Value, (Get-WebsiteState -Name $SiteName).Value, $(if ($r) { $r.StatusCode } else { 'error' }))
+```
+
+### RP-16: ESC8: Web Enrollment sign-in over HTTP (`Fix-WebEnrollmentRequireSsl.ps1`)
+- Where and rights: On the Web Enrollment host, elevated, local administrator; HTTPS must already work there.
+- Proven in lab (NIGHT-1, 2026-11-30): inject ("Require SSL" cleared on /certsrv of `root-ca01`) · detect (both accounts, ESC8 `CONFIG_RISK`) · fix · verify (HTTP 403 with no sign-in offered; both runs equal the baseline) · rollback = the inject. The verify step first ran before IIS had applied the change; a 5-second wait was added and the amended script was run again against the same inject
+
+```powershell
+<#
+Fix: Web Enrollment (/certsrv) accepts Windows sign-in (NTLM or Negotiate) over plain HTTP (the "ESC8" pattern): an attacker who makes a
+computer or a domain controller authenticate to it can relay that sign-in and enroll a certificate as that account.
+Run ON THE WEB ENROLLMENT HOST (often the CA host) in an elevated Windows PowerShell 5.1 window, as a local administrator. A working HTTPS
+binding with a trusted certificate must exist first.
+
+Why the fault happens: "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in
+challenge over HTTP.
+Why the fix works: with "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and over HTTPS Extended Protection binds the sign-in
+to the TLS channel, which a relay cannot reproduce. Microsoft's guidance (KB5005413) is HTTPS with Extended Protection, or removing Web
+Enrollment if nobody uses it.
+Undo: appcmd set config "<site>/CertSrv" /section:access /sslFlags:None /commit:apphost (only for a test).
+#>
+[CmdletBinding()]
+param([string]$SiteName = 'Default Web Site', [string]$SslFlags = 'Ssl, Ssl128',
+    [string]$BackupFolder = (Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$ac = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
+$loc = '{0}/CertSrv' -f $SiteName
+# 1. Precheck (read-only): HTTPS must already work here, and SSL is not required yet.
+$flags = (& $ac list config $loc /section:access /text:sslFlags)
+Write-Output ('Before: sslFlags on {0}: {1}' -f $loc, $flags)
+if ($flags -match 'Ssl') { Write-Output 'SSL is already required: nothing to do.'; return }
+$https = $null; try { $https = Invoke-WebRequest -Uri ('https://{0}/' -f ([Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName)) -UseBasicParsing -TimeoutSec 15 } catch { if ($_.Exception.Response) { $https = $_.Exception.Response } }
+if ($null -eq $https) { throw 'HTTPS does not answer on this host: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable).' }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+& $ac add backup ('WebEnrollSsl-{0:yyyyMMddHHmmss}' -f (Get-Date)) | Out-Null
+('sslFlags={0}' -f $flags) | Out-File (Join-Path $BackupFolder 'sslflags-before.txt')
+Write-Output ('Backup written to {0} (and an IIS configuration backup)' -f $BackupFolder)
+# 3. Change.
+& $ac set config $loc /section:access /sslFlags:$SslFlags /commit:apphost | Out-Null
+# 4. Verify: HTTP answers 403 without a sign-in challenge (IIS applies the change within a few seconds).
+Start-Sleep -Seconds 5
+$code = 0; $auth = ''
+try { $r = Invoke-WebRequest -Uri ('http://{0}/certsrv/' -f $env:COMPUTERNAME) -UseBasicParsing -TimeoutSec 15; $code = $r.StatusCode } catch { $code = [int]$_.Exception.Response.StatusCode; $auth = [string]$_.Exception.Response.Headers['WWW-Authenticate'] }
+Write-Output ('After: sslFlags {0}; HTTP /certsrv/ answers {1}; sign-in offered over HTTP: {2}' -f (& $ac list config $loc /section:access /text:sslFlags), $code, $(if ($auth) { $auth } else { 'none' }))
+```
+
 ## Candidates (not proven; do not present as proven)
 
 Root causes below were established by read-only investigation on 2026-11-29 (`docs/SCENARIOS.md` §2). The fixes are **planned**, not run.
