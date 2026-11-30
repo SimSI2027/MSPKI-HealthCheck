@@ -253,6 +253,24 @@
                    Fix = @('Remove the alias from DNS if nothing uses it.') }
             ) }
 
+        'HTTP_CONTENT_LABEL' = @{
+            Title = 'A CRL or CA certificate is served with the wrong label or encoding'
+            What = 'The file downloads and is valid, but the web server labels it with a Content-Type other than the one RFC 5280 and RFC 2585 ask for, or serves a CA certificate as Base64 text instead of DER. Windows ignores both; other clients and devices (appliances, Java or OpenSSL-based software) may refuse the file, so their revocation or chain checks fail.'
+            Sources = @('S52', 'S53', 'S15')
+            Causes = @(
+                @{ Id = 'mime-map-changed'; Cause = 'The MIME map of the web site or of the publication folder was changed (or the folder sits on a server whose MIME map was customised), so .crl or .crt files get another type.'
+                   Confirm = @('Request the file and read the Content-Type header (for example Invoke-WebRequest -Method Head <Url>).', 'On the web server (owner): read the staticContent mimeMap for .crl and .crt at the folder, the site and the server level.')
+                   Fix = @('Map .crl to application/pkix-crl and .crt to application/pkix-cert at the publication folder (IIS: staticContent mimeMap; a tested script is in the remediation playbook, RP-21).')
+                   Signals = @(@{ When = 'is served with Content-Type'; Weight = 20; Because = 'the received Content-Type is not one of the accepted types' }) }
+                @{ Id = 'base64-copied'; Cause = 'The CA certificate was copied to the web folder from a Base64 file (for example the .crt that certreq -retrieve writes, or an export in Base64 format) instead of the DER file the CA writes to its CertEnroll folder.'
+                   Confirm = @('Look at the first bytes in the finding evidence: a DER certificate starts with 0x30; Base64 text starts with "-----BEGIN" or letters.', 'Compare the file size with the copy in %windir%\System32\CertSrv\CertEnroll on the CA.')
+                   Fix = @('Replace the file with the DER copy from the CA''s CertEnroll folder (or export it again in DER format), under the same name.')
+                   Signals = @(@{ When = 'is Base64 text, not DER'; Weight = 40; Because = 'the downloaded certificate is Base64 text' }) }
+                @{ Id = 'other-server'; Cause = 'Another web server, a proxy or a content filter answers for the address and labels the file itself.'
+                   Confirm = @('Check that the address resolves to the intended web server and that no proxy rewrites the answer.')
+                   Fix = @('Serve the publication folder from the intended server directly, or exempt it from rewriting.') }
+            ) }
+
         'CONTENT_WRONG_TYPE' = @{
             Title = 'A location returns data of the wrong kind'
             What = 'The answer is not what the URL promises (for example an HTML page where a CRL or certificate was expected, or an AD object without the expected attribute).'

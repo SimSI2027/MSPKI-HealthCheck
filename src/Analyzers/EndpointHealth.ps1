@@ -23,7 +23,8 @@ function New-MspkiEndpointFinding {
         [string[]]$Evidence = @(),
         [string]$Confidence = 'Referenced',
         [string]$Notes = '',
-        [string]$Category = ''
+        [string]$Category = '',
+        [string]$Severity = ''
     )
     if (-not $Category) { $Category = $script:MspkiLeadCategory[$Lead.Kind] }
     $target = $Lead.Host
@@ -37,8 +38,10 @@ function New-MspkiEndpointFinding {
     if ($sc.Capped) { $Status = $sc.Status; $ev += $sc.Evidence }
     $l = @{ DiscoveryStatus = 'Pass' }
     foreach ($k in $Layers.Keys) { $l[$k] = $Layers[$k] }
+    $sev = $sc.Severity
+    if ($Severity -and -not $sc.Capped) { $sev = $Severity }
     return (New-MspkiFinding -Stage 'Probe' -Category $Category -Role $script:MspkiLeadRole[$Lead.Kind] -Target $target -Endpoint $Url `
-        -RelatedCA (@($Lead.RelatedCAs) -join ', ') -Status $Status -StatusCode $Code -Confidence $Confidence -Severity $sc.Severity `
+        -RelatedCA (@($Lead.RelatedCAs) -join ', ') -Status $Status -StatusCode $Code -Confidence $Confidence -Severity $sev `
         -Sources @($Lead.Sources) -Scope $Lead.Scope -Message $Message -Evidence $ev -Notes $Notes -Layers $l)
 }
 
@@ -300,6 +303,7 @@ function Test-MspkiLeadEndpoint {
     }
 
     $bytes = $null
+    $http = $null
     $layers = @{}
     $ev = New-Object System.Collections.ArrayList
     if ($n.UrlType -eq 'Ldap') {
@@ -498,6 +502,7 @@ function Test-MspkiLeadEndpoint {
                 -Confidence 'Referenced' -Message ('The AIA location returns a certificate with the expected name ({0}); its key could not be verified.' -f $cert.Subject) `
                 -Notes 'The name matches, but nothing proved that this is the right key. Links inside this certificate are not followed.'))
         }
+        if ($null -ne $http) { Add-MspkiPublicationLabelFinding -Out $out -Lead $Lead -Url $Url -ContentType ([string]$http.ContentType) -Bytes $bytes }
         return $out
     }
 
@@ -515,7 +520,55 @@ function Test-MspkiLeadEndpoint {
     [void]$ev.Add(('CRL: issuer {0}, number {1}, {2}, next update {3}' -f $crl.Issuer, $crl.CrlNumber, $(if ($crl.IsDelta) { 'delta' } else { 'base' }), $crl.NextUpdate))
     [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Layers $layers -Evidence @($ev) `
         -Confidence 'Confirmed' -Message ('The location returns a {0} {1} from {2}.' -f $(if ($crl.IsDelta) { 'delta' } else { 'base' }), 'CRL', $crl.Issuer)))
+    if ($null -ne $http) { Add-MspkiPublicationLabelFinding -Out $out -Lead $Lead -Url $Url -ContentType ([string]$http.ContentType) -Bytes $bytes }
     return $out
+}
+
+function Get-MspkiPublicationLabelIssue {
+    <#
+    .SYNOPSIS
+    How a CRL or CA certificate that was read successfully over HTTP is labelled and encoded. Returns $null when it is as it should be,
+    otherwise an object with Message and Evidence (BUILD-2 B2-08, B2-11).
+
+    .DESCRIPTION
+    RFC 5280 (CRL distribution points and authority information access) asks an HTTP server to label a CRL application/pkix-crl and a certificate application/pkix-cert (RFC 2585),
+    or application/pkcs7-mime for a certs-only bundle, and to serve DER. The IIS defaults (application/x-pkcs7-crl for .crl,
+    application/x-x509-ca-cert for .crt) are accepted: Windows and most clients take them. A missing label is reported too. Windows ignores the
+    label and also reads Base64 text, so this never fails a check; other clients and devices may refuse the file.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Kind, [string]$ContentType = '', [byte[]]$Bytes = $null)
+    $isCrl = $Kind -in @('CDP', 'FreshestCRL')
+    $type = ([string]$ContentType).Split(';')[0].Trim().ToLowerInvariant()
+    $ok = $(if ($isCrl) { @('application/pkix-crl', 'application/x-pkcs7-crl') } else { @('application/pkix-cert', 'application/x-x509-ca-cert', 'application/pkcs7-mime', 'application/x-pkcs7-certificates') })
+    $want = $(if ($isCrl) { 'application/pkix-crl' } else { 'application/pkix-cert' })
+    $what = $(if ($isCrl) { 'CRL' } else { 'CA certificate' })
+    $parts = New-Object System.Collections.Generic.List[string]
+    $ev = New-Object System.Collections.Generic.List[string]
+    if ($ok -notcontains $type) {
+        $parts.Add(('is served with Content-Type {0}; RFC 5280 asks for {1} (RFC 2585)' -f $(if ($type) { $type } else { '(none)' }), $want))
+        $ev.Add(('Content-Type received: {0}; accepted: {1}' -f $(if ($type) { $type } else { '(none)' }), ($ok -join ', ')))
+    }
+    if (-not $isCrl -and $null -ne $Bytes -and $Bytes.Length -gt 0 -and $Bytes[0] -ne 0x30) {
+        $parts.Add('is Base64 text, not DER (RFC 5280 asks for DER at an HTTP AIA address)')
+        $ev.Add(('First bytes: {0} (a DER certificate starts with 0x30)' -f (($Bytes[0..([Math]::Min(9, $Bytes.Length - 1))] | ForEach-Object { '0x{0:X2}' -f $_ }) -join ' ')))
+    }
+    if ($parts.Count -eq 0) { return $null }
+    return [pscustomobject]@{ Message = ('The {0} at this address {1}. Windows clients still read it; other clients and devices may refuse it.' -f $what, ($parts -join ', and ')); Evidence = @($ev) }
+}
+
+function Add-MspkiPublicationLabelFinding {
+    <#
+    .SYNOPSIS
+    Adds one Warning (Low) to an endpoint result when Get-MspkiPublicationLabelIssue finds a wrong label or encoding.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Out, [Parameter(Mandatory = $true)]$Lead, [Parameter(Mandatory = $true)][string]$Url, [string]$ContentType = '', [byte[]]$Bytes = $null)
+    $issue = Get-MspkiPublicationLabelIssue -Kind ([string]$Lead.Kind) -ContentType $ContentType -Bytes $Bytes
+    if ($null -eq $issue) { return }
+    [void]$Out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Warning' -Code 'CONTENT_WRONG_TYPE' -Severity 'Low' -Confidence 'Confirmed' `
+        -Layers @{ HttpStatus = 'Pass'; ContentStatus = 'Warning' } -Evidence @(@('URL: ' + $Url) + @($issue.Evidence)) -Message $issue.Message `
+        -Notes 'The file itself was read and checked (see the other finding for this address). This is about how the web server labels or encodes it.'))
 }
 
 function Test-MspkiCrlIssuerSignature {

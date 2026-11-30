@@ -70,6 +70,8 @@
         'S49' = @{ Title = 'GetDWORDValue method of the StdRegProv class (WMI registry provider)'; Publisher = 'Microsoft Learn (previous versions)'; Url = 'https://learn.microsoft.com/en-us/previous-versions/windows/desktop/regprov/getdwordvalue-method-in-class-stdregprov' }
         'S50' = @{ Title = 'CVE-2024-49019: Active Directory Certificate Services elevation of privilege vulnerability'; Publisher = 'Microsoft Security Response Center'; Url = 'https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-49019' }
         'S51' = @{ Title = 'EKUwu: not just another AD CS ESC (ESC15)'; Publisher = 'TrustedSec'; Url = 'https://trustedsec.com/blog/ekuwu-not-just-another-ad-cs-esc' }
+        'S52' = @{ Title = 'RFC 5280: Internet X.509 Public Key Infrastructure Certificate and CRL Profile (CRL distribution points, authority information access)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc5280' }
+        'S53' = @{ Title = 'RFC 2585: Internet X.509 Public Key Infrastructure Operational Protocols: FTP and HTTP (application/pkix-cert, application/pkix-crl)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc2585' }
     }
 
     Codes = @{
@@ -89,6 +91,7 @@
     }
 
     Rules = @(
+        @{ StatusCode = 'CONTENT_WRONG_TYPE'; Match = 'is served with Content-Type|is Base64 text, not DER'; Topic = 'HTTP_CONTENT_LABEL' }
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA-side settings of .* could not be read'; Topic = 'CA_SETTINGS_NOT_READ' }
         @{ Category = 'CA'; StatusCode = 'NOT_CONFIGURED'; Match = '^CA auditing'; Topic = 'CA_AUDIT_OFF' }
