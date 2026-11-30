@@ -1037,3 +1037,16 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (F2-02, live both accounts); signing certificate missing blocked. RP-18 and RP-19 proven. C4 skipped (budget).
 - FIX-2 Part D: final runs equal the last NIGHT-1 runs plus the intended changes (OCSP configured; the new detections; "needs rights"
   for the normal user, exit 6). Nothing injected, no test object left. Next: independent verification of FIX-2; F2-01 real OCSP request.
+
+## 2026-11-30: BUILD-2 (unattended, owner-approved), Parts A and B
+- A: owner decisions D15 (a real anonymous OCSP request is approved, F2-01), D16 (PW-9 closed), D17 (root backup stays) and D18
+  (learner-friendly lab names) recorded in CLAUDE.md, ROADMAP and PARITY; the private name map covers the new host, CA and template names
+  (both local hooks proven to block them). Full suite after FIX-2: 2303 run, 2303 passed, 0 failed, 12 min 41 s. Baselines: administrator
+  114 findings (Warning 6, exit 3), standard user 111 (Warning 4, "needs rights" 2, exit 6).
+- B: the second hierarchy is complete: `Example-Sub-CA2` on `sub-ca02`, an Enterprise Subordinate CA signed by the offline
+  `Example-Root-CA2` (RSA 4096, SHA-256, 10 years, path length 0), HTTP-first CDP/AIA on the `pki` alias, CRLs written by the CA to a share
+  on `web01` that only its computer account may write, weekly base and daily delta CRL, auditing on, three new templates (TLS web server
+  with manager approval, computer and user authentication built from AD) and one certificate from each, verified over HTTP end to end.
+  Every step, setting, reason, check and undo: `docs/LAB-BUILD.md` section 7. Product: the new hierarchy is green for both accounts; five
+  new defects (B2-01 Medium: two hierarchies are never shown as such; B2-02..05 Low) in SCENARIOS 2.3. OCSP for the new CA deferred.
+- Next: Part C (eight fault scenarios on the new CA and the web folder), Part D (OCSP investigation, fixes, F2-01).
