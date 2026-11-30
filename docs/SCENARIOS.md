@@ -189,6 +189,18 @@ certificate's names. **New defect N1-07:** CES and CEP now answer 401 on their e
 | Issuing CA certificate missing from AIA (AD refuses an empty value: the object held only the older generation) | yes / yes | `NOT_DISCOVERED` + `CONFIG_MISMATCH` + local store, Confirmed | Partly: NTAuth/AIA topic speaks of an old generation (N1-12) | Yes | RP-11 | = inject | equal |
 | Template name on the CA list without an object | yes / yes, **wrong scale** | "23 names without an object", "22 only in AD, 22 only on the CA" | **No**: parser defect (N1-13, High) | Partly | RP-12 | = inject | equal |
 | Stale delta CRL written back to AD | yes / yes | `STALE_DATA` Warning, Confirmed (twice, two URL spellings) | Plausible (replication first; here a write-back) | Yes | RP-13 | = inject | equal |
+**D4: templates (new test templates only, published on `Example-Sub-CA` only during the test, then unpublished and deleted; no certificate was requested)**
+
+| Scenario | Detected (std / admin) | Code | First cause right? | Fix | Rollback | Restore check |
+|---|---|---|---|---|---|---|
+| ESC1 | yes / yes | `CONFIG_RISK` Fail, Referenced | Yes | RP-14 (broad rights removed) | proven (saved SDDL back: finding back) | equal |
+| ESC2 (Any Purpose) | yes / yes | `CONFIG_RISK` Fail | Yes | RP-14 | - | equal |
+| ESC3 (request agent, broad Enroll; schema 1 templates accept agents) | yes / yes | `CONFIG_RISK` Fail | Yes | RP-14 | - | equal |
+| ESC4 (Domain Users write) | yes / yes | `CONFIG_RISK` Fail | Yes | RP-14 | - | equal |
+| ESC9 (no security extension) | yes / yes | `CONFIG_RISK` Warning (review) | Yes | RP-14 | - | equal |
+| ESC13 (issuance policy linked to an empty universal test group) | yes / yes | `CONFIG_RISK` Warning | Yes | RP-14 | - | equal after the OID object and group were deleted |
+| ESC15, schema 1 copy with client authentication | yes / yes, as ESC1 | `CONFIG_RISK` Fail | ESC1 is true; ESC15 is not named | RP-14 | - | equal |
+| ESC15, schema 1, server authentication only | **missed / missed** (A5-12 confirmed live, N1-14) | - | - | not run | - | equal |
 ### S-01 Issuing CA service stopped (faults a2, c, f)
 - **Inject (re-inject recipe):** on `sub-ca01`: `Stop-Service CertSvc`. For the overdue-CRL part, wait until the delta CRL's
   next-publish time has passed (or first shorten the delta period, restart, publish, then stop). Variant to prove later: block the

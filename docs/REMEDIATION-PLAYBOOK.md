@@ -737,6 +737,61 @@ $o2 = [ADSI]('LDAP://' + $dn)
 Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.Properties['certificateRevocationList'].Value)), (Get-CrlNumber ([byte[]]$o2.Properties['deltaRevocationList'].Value)))
 ```
 
+### RP-14: Remove a broad group's enroll or write rights from a template (`Fix-TemplateBroadRights.ps1`)
+- Where and rights: Any domain-joined computer, Enterprise Admin (or write rights on the template's security). `-TemplateName` from the finding. Add the right narrow group first if real users depend on the template.
+- Proven in lab (NIGHT-1, 2026-11-30): on six test templates (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13) published on `Example-Sub-CA`: detect (both accounts) · fix · verify (finding gone) · rollback on ESC1 (saved SDDL written back: finding back) · fix again · templates deleted. The first version also removed the Authenticated Users read right (the .NET name GenericAll includes read bits); the bit test was corrected before the runs that count
+
+```powershell
+<#
+Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Authenticated Users, Domain Users, Domain
+Computers), which together with the template's other settings forms an escalation pattern (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15: broad
+Enroll; ESC4: broad write).
+Run on a domain-joined computer as an Enterprise Admin (or an account with write rights on the template's security), in Windows PowerShell 5.1.
+
+Why the fault happens: a template is duplicated from one meant for everybody, or a broad group is added "for testing" and never removed;
+the dangerous part is the combination with a setting such as "supply in the request", Any Purpose, the Certificate Request Agent EKU,
+no security extension or an issuance policy linked to a group.
+Why the fix works: without the broad group, only the accounts that really need the certificate may enroll (or change the template), so the
+pattern no longer applies to every user. Add the right narrow group first if real users depend on the template.
+Undo: write back the security descriptor saved in step 2 (Set-Acl with the saved SDDL) - only for a test.
+#>
+[CmdletBinding()]
+param([Parameter(Mandatory = $true)][string]$TemplateName,
+    [string]$BackupFolder = (Join-Path $env:TEMP ('TplRightsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$dn = 'CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Template {0} not found.' -f $TemplateName) }
+$o = [ADSI]('LDAP://' + $dn)
+$broad = { param([string]$s) ($s -eq 'S-1-1-0' -or $s -eq 'S-1-5-11' -or $s -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$') }
+$enroll = [guid]'0e10c968-78fb-11d2-90d4-00c04f79dc55'; $auto = [guid]'a05b8cc2-17bc-4802-a710-e7c15ab866a2'
+# Write-type rights by raw bit: WriteProperty 0x20, WriteDacl 0x40000, WriteOwner 0x80000, or full control (all of 0xF01FF). The .NET names
+# GenericAll / GenericWrite also contain read bits, so they are not used as masks here.
+function Get-BroadRule($sec) {
+    @($sec.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) | Where-Object {
+        $_.AccessControlType -eq 'Allow' -and (& $broad $_.IdentityReference.Value) -and (
+            (((([int]$_.ActiveDirectoryRights) -band 0x100) -ne 0) -and ($_.ObjectType -eq $enroll -or $_.ObjectType -eq $auto -or $_.ObjectType -eq [guid]::Empty)) -or
+            ((([int]$_.ActiveDirectoryRights) -band 0xC0020) -ne 0) -or (((([int]$_.ActiveDirectoryRights) -band 0xF01FF) -eq 0xF01FF))) })
+}
+# 1. Precheck (read-only).
+$sec = $o.ObjectSecurity
+$rules = Get-BroadRule $sec
+Write-Output ('Before: {0} broad grant(s): {1}' -f $rules.Count, (@($rules | ForEach-Object { '{0} {1}' -f $_.IdentityReference.Translate([Security.Principal.NTAccount]).Value, $_.ActiveDirectoryRights }) -join '; '))
+if ($rules.Count -eq 0) { Write-Output 'No broad group may enroll in or write to this template: nothing to do.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$sec.GetSecurityDescriptorSddlForm('Access') | Out-File (Join-Path $BackupFolder ('{0}-dacl-before.sddl.txt' -f $TemplateName))
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change: remove exactly those grants.
+foreach ($r in $rules) { [void]$sec.RemoveAccessRuleSpecific($r) }
+$o.ObjectSecurity = $sec
+$o.CommitChanges()
+# 4. Verify.
+$left = Get-BroadRule (([ADSI]('LDAP://' + $dn)).ObjectSecurity)
+Write-Output ('After: {0} broad grant(s) left' -f $left.Count)
+if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
+```
+
 ## Candidates (not proven; do not present as proven)
 
 Root causes below were established by read-only investigation on 2026-11-29 (`docs/SCENARIOS.md` §2). The fixes are **planned**, not run.
