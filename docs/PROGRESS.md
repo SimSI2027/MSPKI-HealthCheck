@@ -1087,3 +1087,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   summary; the PKI services page opens on the service that most needs a look.
 - Status: fixed and built, awaiting independent verification; rubric scores are in GUI-DESIGN section 7, marked "awaiting independent
   discriminator". Next: see ROADMAP (items left from the whole-window review).
+- GUI-1 Part D: three rubric rounds judged from rendered frames only (lab run and the estate sample, light and dark, minimum size and
+  1920 x 1080), logged in GUI-DESIGN section 7. Scores after round 3, self-assessed: A1 8, A2 8, A3 7, A4 8, A5 7, A6 8, A7 8, A8 9,
+  A9 8, A10 8; B1 9, B2 8, B3 8, B4 8, B5 8; C1 8, C2 8, C3 8, C4 7. **Not declared a pass: awaiting independent discriminator.** The
+  real window was driven from outside by keyboard and read through UI Automation (`tools/dev/tester/TesterSteps5.ps1`, steps PKI and
+  KEYS): 13 of 13 checks on the estate sample and on a lab run. Four frames of the estate sample are in `docs/img/gui-1/`.
+- GUI-1 Part E: one timed full suite: 2455 run, 2453 passed, 1 failed, 1 skipped, 12 min 10 s. The failure was from this session (the
+  action button of the "no issued certificates" state had no accessible name); fixed, with an assertion in the window test, and the
+  failing file re-run green with the window tests (119 passed). The full suite was not run a second time.
+- Open for a person: a screen reader, real Windows high contrast, focus visibility, DPI above 100 percent, a normal-user run on a
+  computer with the AD CS management tools. Next: the independent rubric round on GUI-1, then the ROADMAP "GUI-1 follow-ups".

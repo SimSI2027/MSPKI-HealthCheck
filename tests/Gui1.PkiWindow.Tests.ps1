@@ -278,6 +278,7 @@ BeforeAll {
             Open-MspkiGuiResultsFile -Path $notAsked; & $settle
             Invoke-MspkiGuiCommand -Name 'pkiissued'; & $settle
             Invoke-MspkiGuiPkiIssuedAction -Tag ([string]$ui.BtnPkiIssuedAction.Tag); Wait-MspkiGuiIdle -Rounds 3
+            $r.ActionUiaName = [string][System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($ui.BtnPkiIssuedAction).GetName(); $r.ActionText = [string]$ui.TxtPkiIssuedAction.Text
             $r.ActionOpensOptions = [bool]$ui.ExpOptions.IsExpanded
             $ui.ExpOptions.IsExpanded = $false
 
@@ -524,6 +525,8 @@ Describe 'Issued certificates in the window (B3)' {
         $s[1] | Should -BeLike 'True|This computer cannot read what the CAs issued|Show the findings|findings|*'
         $s[2] | Should -BeLike 'True|This account may not read what the CAs issued|Show the findings|findings|*'
         $script:W.ActionOpensOptions | Should -BeTrue
+        $script:W.ActionText | Should -Not -BeNullOrEmpty
+        $script:W.ActionUiaName | Should -Be $script:W.ActionText -Because 'the button is named for screen readers by what it says (full suite, Audit 2 L11)'
     }
 }
 
