@@ -2754,7 +2754,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                   <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
-                                      <TextBlock x:Name="IssStatusGlyph" Text="&#xE73E;" VerticalAlignment="Center">
+                                      <TextBlock x:Name="IssStatusGlyph" VerticalAlignment="Center">
                                         <TextBlock.Style>
                                           <!-- The glyph is a style value, not a local one: a local Text outranks the triggers, which then never changed it. -->
                                           <Style TargetType="TextBlock" BasedOn="{StaticResource PkiToneGlyph}">
