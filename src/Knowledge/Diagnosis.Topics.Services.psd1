@@ -110,6 +110,19 @@
                    Fix = @('Recreate the templates (copies of the two built-ins) and publish them.') }
             ) }
 
+        'OCSP_UNAVAILABLE' = @{
+            Title = 'The OCSP responder that certificates name answers "service unavailable"'
+            What = 'Certificates (or the CA''s URL settings) name this Online Responder, so clients ask it first. Its address answers HTTP 503: IIS has no running application behind /ocsp. Every client then waits for the request to fail and falls back to the CRLs, which is slower and fails where the CRLs are not reachable (for example LDAP-only CRLs outside the domain).'
+            Sources = @('S25', 'S36')
+            Causes = @(
+                @{ Id = 'pool-stopped'; Cause = 'The IIS application pool of the responder (OCSPISAPIAppPool) is stopped: by hand, during maintenance, or by rapid-fail protection after repeated crashes.'
+                   Confirm = @('On the OCSP host (owner): Get-WebAppPoolState OCSPISAPIAppPool (view only); System log, source WAS, events 5002 and 5021 (rapid-fail protection).')
+                   Fix = @('Start the pool (Start-WebAppPool OCSPISAPIAppPool); if rapid-fail protection stopped it, find the crash in the Application log first.') }
+                @{ Id = 'site-stopped'; Cause = 'The web site that hosts /ocsp (normally Default Web Site) is stopped, or IIS itself (W3SVC, WAS) is stopped.'
+                   Confirm = @('On the OCSP host (owner): Get-Website, Get-Service W3SVC, WAS (view only).')
+                   Fix = @('Start the web site and the IIS services.') }
+            ) }
+
         'NDES_UNREACHABLE' = @{
             Title = 'A known NDES server does not answer: SCEP enrollment through it is down'
             What = 'The host is named as an NDES server by evidence in AD (the accounts allowed to enroll for the NDES RA certificates, or certificates the CA issued to it) and resolves in DNS, but neither HTTP nor HTTPS answered. Devices and Intune that enroll through this server get no certificates until it answers again. The tool sent no SCEP request.'

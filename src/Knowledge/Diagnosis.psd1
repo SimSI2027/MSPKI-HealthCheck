@@ -132,6 +132,7 @@
         @{ Category = 'Template'; Match = 'review pattern ESC15:'; Topic = 'ESC15' }
         @{ Category = 'Template'; Match = 'could not be read|were not returned by the directory|review was not done'; Topic = 'TEMPLATE_ACL_UNREADABLE' }
         @{ Category = 'NDES'; Match = 'SCEP is not reachable on this NDES server'; Topic = 'NDES_UNREACHABLE' }
+        @{ Category = 'OCSP'; StatusCode = 'SERVICE_FAILING'; Match = 'answers HTTP 503'; Topic = 'OCSP_UNAVAILABLE' }
         @{ Category = 'NDES'; StatusCode = 'SERVICE_FAILING'; Topic = 'NDES_SERVER_ERROR' }
         @{ Category = 'NDES'; StatusCode = 'OBJECT_EXPIRED'; Topic = 'NDES_RA_EXPIRED' }
         @{ Category = 'NDES'; StatusCode = 'CONFIG_RISK'; Match = 'admin page'; Topic = 'NDES_ADMIN_OPEN' }

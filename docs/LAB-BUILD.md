@@ -111,8 +111,10 @@ list of `Example-Sub-CA`; the CA's template list.
 
 **Verified.** The responder enrolled its own signing certificate at once (revocation configuration status 0). A new certificate from
 the standard `WebServer` template carries the OCSP address; `certutil -verify -urlfetch` reports "Verified OCSP" for it. The
-certificate was then revoked, the CRLs published, and the result checked again (see `docs/SCENARIOS.md` 3.2 for what the responder
-answered and when); finally the test certificate and its key were deleted.
+certificate was then revoked and the CRLs published (both base and delta CRL in AD list it). **Open:** ten minutes later, after two
+restarts of the responder and a chain-cache resync on its host, the responder still answered "good" for it; the cause (most likely
+the responder's CRL cache, which the 15-minute refresh setting should bound) is not yet found. Recheck before relying on the responder
+for revocation. The test certificate and its key were deleted.
 
 **How to undo it.** On `root-ca01`: delete the revocation configuration (Online Responder Management, or `OCSPAdmin`
 `DeleteCAConfiguration` + `SetConfiguration`), then delete the OCSP signing certificate from the computer store (or import the saved

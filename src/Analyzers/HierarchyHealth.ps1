@@ -364,7 +364,20 @@ function Test-MspkiOcspResponderUse {
     $failing = ([int]$Http.HttpStatus -ge 500)
     if ($failing) { $ev += ('HTTP {0} is the status line this computer received. The web server''s own log can show 200 for the same request (seen in the lab with an Online Responder that has no revocation configuration); what the client receives is what counts.' -f $Http.HttpStatus) }
     $p = @{ Category = 'OCSP'; Role = 'OCSPEndpoint'; Target = $HostName; Endpoint = $Http.Url; Sources = @('HTTP:StandardPath', 'Analysis:OcspUse'); Evidence = $ev }
-    if ($refs.Count -gt 0) {
+    if ($refs.Count -gt 0 -and [int]$Http.HttpStatus -eq 503) {
+        # FIX-2 C3 (F2-02): a responder that certificates name but whose address answers 503 is down for every client (its application pool
+        # or web site is stopped). 503 is unambiguous, unlike the 500 that a plain request gets from a working responder.
+        $p += @{ Status = 'Warning'; StatusCode = 'SERVICE_FAILING'; Severity = 'High'; Confidence = 'Confirmed'
+            Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s) but its address answers HTTP 503 (service unavailable): no client gets an OCSP answer, so clients fall back to the CRLs or fail.' -f $HostName, $refs.Count)
+            Notes = 'HTTP 503 comes from IIS when the application pool behind /ocsp (OCSPISAPIAppPool) or the web site is stopped, or rapid-fail protection stopped the pool.' }
+    }
+    elseif ($refs.Count -gt 0 -and $failing) {
+        # FIX-2 C3 (F2-01): a plain GET of /ocsp/ is not an OCSP request; a working responder answers it with 500 too, so the run cannot tell
+        # a working responder from one whose service is stopped. It says so instead of calling it healthy.
+        $p += @{ Status = 'Information'; StatusCode = 'OK'; Confidence = 'Confirmed'
+            Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it; whether it answers OCSP requests was not tested (a plain request answers HTTP {2} whether the responder works or not).' -f $HostName, $refs.Count, $Http.HttpStatus) }
+    }
+    elseif ($refs.Count -gt 0) {
         $p += @{ Status = 'Pass'; StatusCode = 'OK'; Confidence = 'Confirmed'; Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it.' -f $HostName, $refs.Count) }
     }
     else {
