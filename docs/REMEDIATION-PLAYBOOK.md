@@ -34,17 +34,19 @@ the same. Names are the generic ones of `docs/NAMING.md`.
 
 ## Proven fixes
 
-None yet. "Proven" needs all of rule 1, including the rollback and its restore check. Lab Batch 1A (2026-11-29) ran the fix and the
-verify of five repairs on real faults; none was rolled back, so they are listed in the next section, not here.
+RP-01, RP-02, RP-03, RP-04 and RP-05 are **proven** since session NIGHT-1 (2026-11-30, owner-approved unattended run, product commit `9d68b28`): each fault was
+re-injected on the repaired lab, detected by the product as `CORP\std-user` and as `CORP\pki-admin`, fixed with the tested script in
+"Tested fix scripts" below (not by hand), verified on the server and by a product run of both accounts, rolled back (for RP-05 with the
+script's own backup, which differs from the inject; for the others the rollback is the same action as the inject) and restored; the final
+run of both accounts equals the baseline apart from time-moving values. RP-01b is not proven (its effect shows only at a cold start).
 
-## Fix and verify proven in the lab (rollback not run yet: no Fix button until it is)
+## Proven fix entries (fix and verify first run 2026-11-29 in Lab Batch 1A; full cycle 2026-11-30 in NIGHT-1)
 
 Lab Batch 1A, 2026-11-29 local time (00:39 to 00:49 UTC on 2026-11-30), approved by the owner; product commit `bf1879c`. The "inject" of
-each was the real fault found in the lab. Each repair was verified by a direct check on the server **and** by a product run as
-`CORP\pki-admin` and as `CORP\std-user` (not elevated). Every rollback below is written from the backup that was taken, and is **untested**.
+each was the real fault found in the lab. NIGHT-1 re-injected each one and ran the full cycle (dates in each entry).
 
 ### RP-01 Start Certificate Services on the issuing CA (S-01)
-- Status:            Fix and verify proven in the lab on 2026-11-29 (scenario S-01, product commit `bf1879c`). Rollback not run.
+- Status:            Proven in the lab on 2026-11-30 (scenario S-01, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
 - Symptom:           The product cannot read the CA (today it says "the CA host turned down this account", `PERMISSION_DENIED`, also for an
                      administrator: product defect PD-1); NDES answers HTTP 500 to GetCACaps and GetCACert (`SERVICE_FAILING`); the CA's delta
                      CRL is past its next-publish time (Timeline only, PD-4). `certutil -ping` fails at once for every account.
@@ -79,7 +81,7 @@ each was the real fault found in the lab. Each repair was verified by a direct c
 - Notes:             A stop-gap. The real repair is an HTTP CDP in the CA's own certificate (S-03, then a renewal, S-90).
 
 ### RP-02 Create the reverse lookup zone and the PTR records of the PKI hosts (S-07)
-- Status:            Fix and verify proven in the lab on 2026-11-29 (scenario S-07, product commit `bf1879c`). Rollback not run.
+- Status:            Proven in the lab on 2026-11-30 (scenario S-07, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
 - Symptom:           One Information finding per host: "No reverse DNS (PTR) record for <host> (<address>)" (`NOT_CONFIGURED`). Five in the lab.
 - Cause:             The DNS server has no reverse lookup zone for the server subnet (the product does not say this: PD-7).
 - How to confirm:    (check) on `dc01`: `Get-DnsServerZone` lists no reverse zone for the subnet. (check) `Resolve-DnsName <address> -Type PTR -DnsOnly` fails.
@@ -96,7 +98,7 @@ each was the real fault found in the lab. Each repair was verified by a direct c
 - Notes:             One zone cleared five findings. Guided only in Fix mode version 1 (DNS, OD-6).
 
 ### RP-03 Add the DNS alias that a certificate names (S-08)
-- Status:            Fix and verify proven in the lab on 2026-11-29 (scenario S-08, product commit `bf1879c`). Rollback not run.
+- Status:            Proven in the lab on 2026-11-30 (scenario S-08, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
 - Symptom:           Warning `DNS_FAIL`: a certificate in the computer store names `app.corp.example.test` in its Subject Alternative Name, but
                      the name has no DNS record; plus an identity note for the name.
 - Cause:             The alias was put into the certificate request and never created in DNS.
@@ -115,7 +117,7 @@ each was the real fault found in the lab. Each repair was verified by a direct c
 - Notes:             A decision, not only a repair: adding the alias makes the name reachable. Guided only in Fix mode version 1 (OD-6).
 
 ### RP-04 Remove a leftover CA certificate of an earlier installation from NTAuth (S-06)
-- Status:            Fix and verify proven in the lab on 2026-11-29 (scenario S-06, product commit `bf1879c`). Rollback not run.
+- Status:            Proven in the lab on 2026-11-30 (scenario S-06, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
 - Symptom:           Warning `CONFIG_MISMATCH`: "A generation of Example-Sub-CA (valid to ...) is in NTAuth but not in the AIA container."
 - Cause:             The CA was removed and installed again with the same name and a new key; AIA was cleaned, NTAuth was not.
 - How to confirm:    (check) the CA is running and its own certificate (the file in its `CertEnroll` folder, or the CA's certificate list) is a
@@ -141,7 +143,7 @@ each was the real fault found in the lab. Each repair was verified by a direct c
                      could be read, the product called this certificate "Unknown" instead of "Historical" and added a second warning (PD-10).
 
 ### RP-05 Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host (S-02)
-- Status:            Fix and verify proven in the lab on 2026-11-29 (scenario S-02, product commit `bf1879c`). Rollback not run.
+- Status:            Proven in the lab on 2026-11-30 (scenario S-02, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
 - Symptom:           A normal user cannot read the CA: `PERMISSION_DENIED` ("the CA host turned down this account"); `certutil -ping` fails for
                      the user and works for an administrator. Enrollment by non-administrators fails in the same way.
 - Cause:             The machine-wide limits `MachineAccessRestriction` and `MachineLaunchRestriction` (`HKLM\SOFTWARE\Microsoft\Ole`) have no
@@ -169,6 +171,225 @@ each was the real fault found in the lab. Each repair was verified by a direct c
 - Notes:             The flag method was enough: no Component Services dialog, no second restart, no host restart. The CA configuration holds
                      two values named `SetupStatus` (one per CA, one for the service); the flag is in the service-level one. The product's
                      advice names neither the flag nor this repair (PD-12).
+
+## Tested fix scripts (candidates for "Copy fix script", REQUIREMENTS FS-01 to FS-05)
+
+Each script below ran in NIGHT-1 on the lab exactly as printed (lab names were passed as parameters at run time; none is in the text). Each
+has a read-only precheck that stops when the fault is absent, a backup before the change, the change, and the verify step. The comment block
+says why the fault happens, why the fix works and how to undo it.
+
+### RP-01: `Fix-CaServiceStopped.ps1`
+- Where and rights: On the CA host, elevated, local administrator.
+- Proven in lab (NIGHT-1): inject 2026-11-30 (service stopped) · detect 2026-11-30 (`SERVICE_STOPPED`, Fail, Confirmed, both accounts) · fix 2026-11-30 · verify 2026-11-30 (both runs equal the baseline) · rollback = the inject · `sub-ca01`
+
+```powershell
+<#
+Fix: Certificate Services is stopped on a CA host (scenario S-01, playbook RP-01).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
+
+Why the fault happens: the CA service (CertSvc) is not running. It stopped by hand, crashed, or failed at boot (for example with
+0x80092013 when the revocation of its own CA certificate could not be checked because the directory was not ready). Service recovery
+actions do not cover a failed start, so it stays stopped. While it is down the CA issues nothing and publishes no CRL.
+Why the fix works: starting the service needs no configuration change; at start the CA publishes any overdue CRL by itself.
+Undo: Stop-Service CertSvc (puts back the stopped state; only for a test).
+#>
+[CmdletBinding()]
+param([string]$BackupFolder = (Join-Path $env:TEMP ('CaServiceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+# 1. Precheck (read-only): stop without change when the fault is not present.
+$svc = Get-Service -Name CertSvc
+if ($svc.Status -eq 'Running') { Write-Output 'CertSvc is already running: nothing to do.'; return }
+# 2. Backup (read-only copy of the service state and settings).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+sc.exe query CertSvc | Out-File (Join-Path $BackupFolder 'certsvc-query.txt')
+sc.exe qc CertSvc | Out-File (Join-Path $BackupFolder 'certsvc-config.txt')
+sc.exe qfailure CertSvc | Out-File (Join-Path $BackupFolder 'certsvc-failure.txt')
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change: start the service.
+Start-Service -Name CertSvc
+# 4. Verify: running, and the CA answers on its request interface.
+$deadline = (Get-Date).AddSeconds(60)
+do { Start-Sleep -Seconds 2; $svc = Get-Service -Name CertSvc } while ($svc.Status -ne 'Running' -and (Get-Date) -lt $deadline)
+$ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+$ping = certutil -config ('{0}\{1}' -f $env:COMPUTERNAME, $ca) -ping 2>&1
+Write-Output ('CertSvc: {0}' -f $svc.Status)
+Write-Output (@($ping) -join ' | ')
+if ($svc.Status -ne 'Running') { throw 'CertSvc did not reach Running: see the Application log (source CertificationAuthority).' }
+```
+
+### RP-02: `Fix-ReverseZone.ps1`
+- Where and rights: On the DNS server, elevated, DNS administrator. Example: `-Subnet24 192.0.2 -Hosts @{ 10 = 'dc01.corp.example.test'; 20 = 'sub-ca01.pki.example.test' }`.
+- Proven in lab (NIGHT-1): inject 2026-11-30 (zone deleted after an export) · detect 2026-11-30 (one `NOT_CONFIGURED` finding for the subnet, SOA evidence) · fix · verify · rollback = the inject · `dc01`
+
+```powershell
+<#
+Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (scenario S-07, playbook RP-02).
+Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+
+Why the fault happens: the reverse zone of that subnet was never created (or was deleted); dynamic DNS can then register no PTR record.
+Why the fix works: an AD-integrated reverse zone with secure updates lets each server register its own PTR at its next DNS
+registration; the PTR records of the PKI hosts are added now so the fix is visible at once.
+Undo: Remove-DnsServerZone -Name <zone> -Force (only for a test).
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,3}$')][string]$Subnet24,   # e.g. 192.0.2
+    [Parameter(Mandatory = $true)][hashtable]$Hosts,                                                  # last octet => FQDN
+    [ValidateSet('Forest', 'Domain')][string]$ReplicationScope = 'Forest'
+)
+$ErrorActionPreference = 'Stop'
+$o = $Subnet24.Split('.')
+$zone = '{0}.{1}.{2}.in-addr.arpa' -f $o[2], $o[1], $o[0]
+# 1. Precheck (read-only).
+$z = Get-DnsServerZone -Name $zone -ErrorAction SilentlyContinue
+# 2. Backup: the list of reverse zones as they are now.
+Get-DnsServerZone | Where-Object IsReverseLookupZone | Select-Object ZoneName, ZoneType, IsDsIntegrated, ReplicationScope | Format-Table -AutoSize | Out-String | Write-Output
+# 3. Change: create the zone when missing; add each PTR that is missing.
+if ($null -eq $z) { Add-DnsServerPrimaryZone -NetworkId ('{0}.0/24' -f $Subnet24) -ReplicationScope $ReplicationScope -DynamicUpdate Secure; Write-Output ('Created {0}' -f $zone) }
+else { Write-Output ('{0} exists already' -f $zone) }
+foreach ($k in $Hosts.Keys) {
+    $have = Get-DnsServerResourceRecord -ZoneName $zone -Name ([string]$k) -RRType Ptr -ErrorAction SilentlyContinue
+    if ($null -eq $have) { Add-DnsServerResourceRecordPtr -ZoneName $zone -Name ([string]$k) -PtrDomainName ([string]$Hosts[$k]); Write-Output ('Added PTR {0} -> {1}' -f $k, $Hosts[$k]) }
+}
+# 4. Verify: every address answers with its name.
+foreach ($k in $Hosts.Keys) { $a = '{0}.{1}' -f $Subnet24, $k; $r = Resolve-DnsName $a -Type PTR -DnsOnly -ErrorAction SilentlyContinue; Write-Output ('{0} -> {1}' -f $a, (@($r.NameHost) -join ',')) }
+```
+
+### RP-03: `Fix-MissingAlias.ps1`
+- Where and rights: On the DNS server, elevated, DNS administrator. Example: `-ZoneName corp.example.test -Alias app -TargetHost web01.corp.example.test`.
+- Proven in lab (NIGHT-1): inject 2026-11-30 (CNAME deleted) · detect 2026-11-30 (`DNS_FAIL`, Warning, Confirmed) · fix · verify · rollback = the inject · `dc01`
+
+```powershell
+<#
+Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (scenario S-08, playbook RP-03).
+Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
+
+Why the fault happens: the alias was planned (put in the certificate request, or in a CA's URL list) but its DNS record was never added,
+or it was deleted. Clients that use that name fail to connect although the server works.
+Why the fix works: a CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.
+Undo: Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$ZoneName,     # e.g. corp.example.test
+    [Parameter(Mandatory = $true)][string]$Alias,        # e.g. app (relative to the zone)
+    [Parameter(Mandatory = $true)][string]$TargetHost    # e.g. web01.corp.example.test
+)
+$ErrorActionPreference = 'Stop'
+# 1. Precheck (read-only): no record of any type with that name; the target resolves.
+$have = Get-DnsServerResourceRecord -ZoneName $ZoneName -Name $Alias -ErrorAction SilentlyContinue
+if ($null -ne $have) { Write-Output ('{0}.{1} already has a record ({2}): nothing to do.' -f $Alias, $ZoneName, (@($have.RecordType) -join ',')); return }
+if ($null -eq (Resolve-DnsName $TargetHost -DnsOnly -ErrorAction SilentlyContinue)) { throw ('The target {0} does not resolve: stopping.' -f $TargetHost) }
+# 2. Backup: nothing to save (the name has no record); the state is written to the output.
+Write-Output ('Before: no record named {0} in {1}' -f $Alias, $ZoneName)
+# 3. Change.
+Add-DnsServerResourceRecordCName -ZoneName $ZoneName -Name $Alias -HostNameAlias $TargetHost
+# 4. Verify.
+$r = Resolve-DnsName ('{0}.{1}' -f $Alias, $ZoneName) -DnsOnly
+Write-Output (@($r | ForEach-Object { '{0} {1} {2}{3}' -f $_.Name, $_.Type, $_.NameHost, $_.IPAddress }) -join ' | ')
+```
+
+### RP-04: `Fix-NtAuthLeftover.ps1`
+- Where and rights: Any domain-joined computer, Enterprise Admin. `-Thumbprint` is the leftover certificate named in the finding.
+- Proven in lab (NIGHT-1): inject 2026-11-30 (saved leftover published again) · detect 2026-11-30 (one `CONFIG_MISMATCH` finding, Confirmed, first cause right) · fix · verify · rollback = the inject · forest NTAuth object. The first run of the script stopped on a script bug before any change (the configuration partition name was read as a collection); fixed, then run
+
+```powershell
+<#
+Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (scenario S-06, playbook RP-04).
+Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Changes one forest-wide AD object.
+
+Why the fault happens: a CA was reinstalled with a new key; AIA was cleaned, NTAuth was not. The old certificate stays trusted for
+sign-in with certificates (smart card, PKINIT, client authentication) although no CA signs with that key any more.
+Why the fix works: removing only that one value leaves every current CA certificate in NTAuth; computers drop it at their next policy
+refresh.
+Undo: certutil -dspublish -f <the saved .cer file> NTAuthCA
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$Thumbprint,
+    [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$dn = 'CN=NTAuthCertificates,CN=Public Key Services,CN=Services,{0}' -f $cfg
+$o = [ADSI]('LDAP://' + $dn)
+# 1. Precheck (read-only): exactly one value with that thumbprint, and it is not a certificate an Enterprise CA object carries.
+$vals = @($o.Properties['cACertificate'])
+$match = @($vals | Where-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint -eq $Thumbprint.ToUpperInvariant() })
+if ($match.Count -eq 0) { Write-Output 'That certificate is not in NTAuthCertificates: nothing to do.'; return }
+if ($match.Count -gt 1) { throw 'More than one value has that thumbprint: stopping, check by hand.' }
+$es = [ADSI]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,{0}' -f $cfg)
+foreach ($ca in $es.Children) {
+    foreach ($c in @($ca.Properties['cACertificate'])) {
+        if ((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$c)).Thumbprint -eq $Thumbprint.ToUpperInvariant()) { throw ('{0} still carries this certificate: it is not a leftover. Stopping.' -f $ca.Name) }
+    }
+}
+# 2. Backup: every NTAuth value as a .cer file.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+foreach ($v in $vals) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+if (-not (Test-Path (Join-Path $BackupFolder ('ntauth-{0}.cer' -f $Thumbprint.ToUpperInvariant())))) { throw 'Backup not written: stopping before any change.' }
+Write-Output ('Backup of {0} value(s) written to {1}' -f $vals.Count, $BackupFolder)
+# 3. Change: remove that one value.
+[void]$o.Properties['cACertificate'].Remove($match[0])
+$o.CommitChanges()
+# 4. Verify: re-read; the value is gone and the others are still there.
+$o2 = [ADSI]('LDAP://' + $dn)
+$left = @($o2.Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
+Write-Output ('NTAuthCertificates now holds {0} value(s): {1}' -f $left.Count, ($left -join ', '))
+if ($left -contains $Thumbprint.ToUpperInvariant()) { throw 'The value is still there.' }
+```
+
+### RP-05: `Fix-CaDcomLimits.ps1`
+- Where and rights: On the CA host, elevated, local administrator. Restarts Certificate Services.
+- Proven in lab (NIGHT-1): inject 2026-11-30 (the two faulty limit values written back) · detect 2026-11-30 (standard user refused, first cause right) · fix · verify · rollback 2026-11-30 (`reg import` of the script's own backup: refused again) · restore (script again) · `root-ca01`
+
+```powershell
+<#
+Fix: the machine-wide DCOM limits of a CA host lack the "Certificate Service DCOM Access" entries, so normal users are refused
+(0x80070005 / "RPC server unavailable" for non-administrators) while administrators can read the CA (scenario S-02, playbook RP-05).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (a few seconds).
+
+Why the fault happens: AD CS setup writes that group (S-1-5-32-574) into the machine-wide limits (HKLM\SOFTWARE\Microsoft\Ole,
+MachineAccessRestriction and MachineLaunchRestriction) once, and records that in the CA's SetupStatus flag
+SETUP_DCOM_SECURITY_UPDATED_FLAG. If the limits are later replaced (an in-place upgrade, a policy, a hand edit), the flag stays set and
+the CA never writes them again.
+Why the fix works: clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.
+Undo: import the backup of HKLM\SOFTWARE\Microsoft\Ole written in step 2 (reg import) and restart CertSvc; only for a test.
+#>
+[CmdletBinding()]
+param([string]$BackupFolder = (Join-Path $env:TEMP ('CaDcomFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$sid = 'S-1-5-32-574'
+function Test-LimitEntry {
+    $o = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Ole'
+    $r = @{}
+    foreach ($n in 'MachineAccessRestriction', 'MachineLaunchRestriction') {
+        $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor([byte[]]$o.$n, 0)
+        $r[$n] = (@($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $sid }).Count -gt 0)
+    }
+    return $r
+}
+# 1. Precheck (read-only): the group exists and holds Authenticated Users; the limits lack its entry.
+$before = Test-LimitEntry
+if ($before.MachineAccessRestriction -and $before.MachineLaunchRestriction) { Write-Output 'Both machine-wide limits already carry the Certificate Service DCOM Access entry: nothing to do.'; return }
+$members = net localgroup 'Certificate Service DCOM Access' 2>&1
+Write-Output ('Group members: {0}' -f ((@($members) | Select-Object -Skip 6 | Where-Object { $_ -and $_ -notlike 'The command*' }) -join ', '))
+# 2. Backup: the Ole key and the CA configuration key.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+reg.exe export 'HKLM\SOFTWARE\Microsoft\Ole' (Join-Path $BackupFolder 'ole-before.reg') /y | Out-Null
+reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration' (Join-Path $BackupFolder 'certsvc-config-before.reg') /y | Out-Null
+if (-not (Test-Path (Join-Path $BackupFolder 'ole-before.reg'))) { throw 'Backup not written: stopping before any change.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change: clear the setup flag, then restart the CA service so that it writes its DCOM security again.
+certutil -setreg SetupStatus -SETUP_DCOM_SECURITY_UPDATED_FLAG | Out-Null
+Restart-Service -Name CertSvc
+Start-Sleep -Seconds 10
+# 4. Verify: both limits now carry the entry; the flag is set again by the CA; the service runs.
+$after = Test-LimitEntry
+Write-Output ('MachineAccessRestriction has the entry: {0}; MachineLaunchRestriction has the entry: {1}' -f $after.MachineAccessRestriction, $after.MachineLaunchRestriction)
+Write-Output ('SetupStatus: 0x{0:x}; CertSvc: {1}' -f (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus, (Get-Service CertSvc).Status)
+if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction)) { throw 'The entries were not written: restore the backup (reg import) and use Component Services > My Computer > COM Security > Edit Limits instead.' }
+```
 
 ## Candidates (not proven; do not present as proven)
 

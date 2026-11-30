@@ -147,6 +147,25 @@ not installed on this computer" and the Intune connector check (PD-11). Nothing 
 | S-06 | Publish the saved leftover certificate to NTAuth again (`certutil -dspublish -f <file> NTAuthCA`). | `CONFIG_MISMATCH` warning; with the CA readable also PD-10's second warning. | No |
 | S-02 | On `root-ca01`: import the saved export of the machine-wide COM settings (the faulty values), restart the CA service. The setup flag stays set, so the CA does not repair it by itself. | Standard user refused (`PERMISSION_DENIED`); administrator reads. | No |
 
+### 3.1 NIGHT-1 (2026-11-30, unattended, owner-approved): results per scenario
+
+Each scenario: write-ahead ledger with the restore commands, backup read back, inject, direct check on the server, product run as
+`CORP\std-user` (real non-elevated run, `IsAdmin` false) and as `CORP\pki-admin`, fix by a tested script (`docs/REMEDIATION-PLAYBOOK.md`,
+"Tested fix scripts"), verify on the server and with both runs, rollback where it differs from the inject, restore check (the run must
+equal the baseline apart from time-moving values). Baseline (D1): both accounts 108 findings, Warning 7, exit 5, identical.
+
+**D1: re-inject of the Batch 1A repairs, checking the FIX-1 changes against live faults**
+
+| Scenario | Detected (std / admin) | Code, confidence | First cause right? | Advice leads to the fix? | Fix script | Rollback | Restore check |
+|---|---|---|---|---|---|---|---|
+| S-01 issuing CA service stopped | yes / yes | `SERVICE_STOPPED` Fail, Confirmed (PD-1 holds, also for the standard user) | Partly: "stopped itself at start-up (0x80092013)" is ranked first although the CRLs were not overdue (N1-05) | Yes | RP-01 OK | = inject | equal |
+| S-02 root CA host DCOM limits | std yes; admin reads (correct) | `PERMISSION_DENIED` Skipped, Inferred | Yes (PD-2 and PD-12 hold) | Yes | RP-05 OK | proven: `reg import` of the script's backup, refused again | equal |
+| S-06 NTAuth leftover | yes / yes | `CONFIG_MISMATCH` Warning, Confirmed: one finding (PD-10 holds) plus a correct "not yet in this computer's NTAuth store" | Yes | Yes | RP-04 OK (after a script bug, no change made) | = inject | equal |
+| S-07 reverse zone removed | yes / yes | `NOT_CONFIGURED` Information, Confirmed: one finding for the subnet (PD-7 holds) | Yes | Yes | RP-02 OK | = inject | equal |
+| S-08 alias record removed | yes / yes | `DNS_FAIL` Warning, Confirmed | Yes ("planned alias never added"; here deleted) | Yes | RP-03 OK | = inject | equal |
+
+Also seen: with the issuing CA stopped, NDES kept answering GetCACaps and GetCACert with 200 (it serves cached CA data), so no NDES
+finding is right; the CA's "LDAP only" warnings disappear while it cannot be read (N1-04).
 ### S-01 Issuing CA service stopped (faults a2, c, f)
 - **Inject (re-inject recipe):** on `sub-ca01`: `Stop-Service CertSvc`. For the overdue-CRL part, wait until the delta CRL's
   next-publish time has passed (or first shorten the delta period, restart, publish, then stop). Variant to prove later: block the
