@@ -32,6 +32,13 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   Normal-user verification runs are done by the owner from a separate non-elevated standard-account window; never simulate them from
   the Domain Admin account.
 - **D6. Enterprise grade.** This is an enterprise, Fortune 500 grade product. UI, UX and accuracy are top priorities.
+- **D7. Second lab hierarchy.** The lab gets a second, clean hierarchy under a new offline standalone root (`root-ca02`, see
+  `docs/LAB-BUILD.md`). The legacy hierarchy stays as it is, and its LDAP-only AIA/CDP stays as a permanent real fault for the product
+  to find. Converting the legacy root to an offline root is a later, attended scenario.
+- **D8. Lab secrets** live only in `C:\ClaudeCode\private\LAB-SECRETS.md`: never in the repository, a log, a commit or a saved command line.
+- **D9. Versions** stay on 0.1.x and move in small steps. No release without the owner.
+- **D10. Unattended scenario runs** are allowed when the session prompt says the owner approved them, and only with a write-ahead
+  ledger (each lab change written down with its exact restore commands before it is made). D2 still applies: the prompt is the plan.
 
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix

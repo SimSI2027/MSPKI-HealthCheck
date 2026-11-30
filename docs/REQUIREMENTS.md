@@ -430,3 +430,33 @@ only exception to hard rule 1, and every other rule of `CLAUDE.md` applies to it
 | FX-70 | Each fix is built red then green against fakes: first the tests that fail, then the code. | Review rule; test files carry the red commit in the history. |
 | FX-71 | No automated test contacts or changes a real system; the mechanism wrappers throw when the test guard is set and no fake is installed. | Guard test. |
 | FX-72 | A fix becomes a Button only after lab proof in an approved batch: inject, detect, fix, verify, rollback, each with a date, recorded in the catalog and in the playbook. | FX-20e. |
+
+## 11. Fix scripts and inventory views (owner, 2026-11-29, session NIGHT-1)
+Each requirement has an id and a test. "Lab-proven" means all four steps ran in an approved batch and were recorded with dates in
+`docs/REMEDIATION-PLAYBOOK.md` under "Proven fixes": inject, fix, verify and rollback.
+
+### 11.1 "Copy fix script"
+| Id | Requirement | Test |
+|---|---|---|
+| FS-01 | Every non-passing finding whose fault has a lab-proven fix offers **Copy fix script**: it copies a standalone, commented Windows PowerShell 5.1 script that the user reviews and runs themselves. The product never runs it (hard rule 1); copying text to the clipboard is the only action. | View-model test: a finding whose topic has a proven script shows the action; one without does not. Static: no code path executes the script text. |
+| FS-02 | The script is shown next to: why the fault happens, why the fix works, the rights needed (and on which host), how to verify, and how to undo. A script without all five texts is not offered. | Catalog test: every script entry has the five fields, non-empty. |
+| FS-03 | Only scripts proven by inject, fix, verify and rollback may be offered. The catalog entry carries the four dates and the playbook id; an entry with a missing date is never shown. | Catalog test against `docs/REMEDIATION-PLAYBOOK.md`: every offered id is under "Proven fixes" with four dates. |
+| FS-04 | The script text is data (read with `Import-PowerShellDataFile`, literals only), takes the target names from the finding as parameters with the discovered values filled in as defaults, and holds no environment data in the repository. It obeys hard rules 5 to 7: in-box only, no encoded or downloaded code, no secrets. | Diagnosis-style literal test; hygiene patterns (no `Invoke-Expression`, no Base64 code, no credential APIs) applied to every script text. |
+| FS-05 | Every script starts with a read-only precheck that stops without change when the fault is not present, writes a backup before the change, and ends with the same verify step the playbook names. | Static test per script: a precheck block, a backup block and a verify block exist in that order. |
+
+### 11.2 "CAs and templates" view
+| Id | Requirement | Test |
+|---|---|---|
+| CT-01 | A matrix shows which CA publishes which template: one row per template object, one column per Enterprise CA, each cell saying "published (AD says so)", "published (the CA confirms)", "AD and CA disagree" or empty. It works for a normal domain user (AD only, `Referenced`); the CA's own list (`Confirmed`) is added when the CA answers. | Model test with a fixture: every cell state; a run without CA access gives only Referenced cells. |
+| CT-02 | For every template the view shows: display name, schema version, purposes (EKU), validity, where the subject comes from, approval and signature requirements, minimum key size, who may enrol and auto-enrol (summarised), and links to its risk findings. | Model test: each field filled from a fixture template; the risk links name existing finding ids. |
+| CT-03 | Findings: a template published on no CA (Information), a CA that publishes nothing (Warning), AD and CA lists that disagree (Warning, both lists in the evidence). | One test per finding. |
+| CT-04 | The relations are in the entity graph (CA `publishes` template) and the matrix is in `results.json`; `report.html` has a matrix section and `template-matrix.csv` is written. | Reporter tests. |
+
+### 11.3 "Issued certificates" view
+| Id | Requirement | Test |
+|---|---|---|
+| IC-01 | An opt-in switch (off by default) reads what each CA has issued: request id, template, requester, common name, valid from, valid to, serial number, status. Never a certificate or key blob. | Parameter test (default off); column list test. |
+| IC-02 | It runs only when the in-box CA administration view component exists on the computer and the account may read the CA. Otherwise one honest, distinct status per CA: component not present (`UNSUPPORTED`), or permission denied (`PERMISSION_DENIED`), each saying what is needed. | Fake view: component missing; access denied; both give their own status. |
+| IC-03 | Read-only, paged, capped (default 50,000 rows per CA; the result says when it was truncated), cancellable, with a time limit per CA. | Fake view with more rows than the cap: truncated flag and count; time-limit fake. |
+| IC-04 | Summaries: per CA and template counts; certificates expiring within 30, 60 and 90 days; top requesters; certificates from templates that no CA publishes now. In `results.json`; the rows in `issued-certificates.csv` under the run folder. | Model test over a fake result set. |
+| IC-05 | Plain COM automation of the in-box view only: no `certutil`, no compiled code. | Hygiene test over the reader file. |
