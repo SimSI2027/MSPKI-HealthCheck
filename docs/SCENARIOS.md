@@ -166,6 +166,29 @@ equal the baseline apart from time-moving values). Baseline (D1): both accounts 
 
 Also seen: with the issuing CA stopped, NDES kept answering GetCACaps and GetCACert with 200 (it serves cached CA data), so no NDES
 finding is right; the CA's "LDAP only" warnings disappear while it cannot be read (N1-04).
+**D2: approved repair of the HTTPS binding on `root-ca01` (kept repaired)**
+
+A web server certificate for the host was requested on the host itself (key not exportable), issued through the default `WebServer`
+template of `Example-Sub-CA`, accepted on the host and bound to port 443 (IIS configuration and the old binding backed up first).
+Product afterwards (both accounts identical, 107 findings, Warning 5, exit 3; this is the baseline for D3 onwards): the TLS reset
+warning, "Web Enrollment installed but not usable" and "CES/CEP could not be tested" are gone; Web Enrollment "answers"
+(HTTP 403.4 over plain HTTP before any sign-in, Windows sign-in over HTTPS: no ESC8 exposure); a new Pass for the served
+certificate's names. **New defect N1-07:** CES and CEP now answer 401 on their exact standard paths, yet the summary says
+"0 answered" (they are installed, not published in AD).
+
+**D3: CA configuration**
+
+| Scenario | Detected (std / admin) | Code, confidence | First cause right? | Advice leads to the fix? | Fix script | Rollback | Restore check |
+|---|---|---|---|---|---|---|---|
+| Root CA service stopped | yes / yes | `SERVICE_STOPPED` Fail, Confirmed | **No**: own-certificate revocation at start-up, impossible for a root (N1-09) | Yes | RP-01 | = inject | equal |
+| CA auditing off (the real state of both legacy CAs) | **missed / missed** | none; not listed as "not covered" either (N1-10) | - | - | RP-06 | proven | equal |
+| ESC6 flag | missed / missed (expected: CA-side, listed as not covered) | - | - | - | RP-07 | = inject | equal |
+| ESC11 encryption not enforced | missed / missed (expected, same) | - | - | - | RP-08 | = inject | equal |
+| ESC7: empty test group with Manage CA | missed / missed (expected, same) | - | - | - | RP-09 | proven | equal |
+| Issuing CA certificate missing from NTAuth | yes / yes | `NOT_DISCOVERED` Warning, Confirmed | Partly: generic topic (N1-11) | Yes | RP-10 | = inject | equal |
+| Issuing CA certificate missing from AIA (AD refuses an empty value: the object held only the older generation) | yes / yes | `NOT_DISCOVERED` + `CONFIG_MISMATCH` + local store, Confirmed | Partly: NTAuth/AIA topic speaks of an old generation (N1-12) | Yes | RP-11 | = inject | equal |
+| Template name on the CA list without an object | yes / yes, **wrong scale** | "23 names without an object", "22 only in AD, 22 only on the CA" | **No**: parser defect (N1-13, High) | Partly | RP-12 | = inject | equal |
+| Stale delta CRL written back to AD | yes / yes | `STALE_DATA` Warning, Confirmed (twice, two URL spellings) | Plausible (replication first; here a write-back) | Yes | RP-13 | = inject | equal |
 ### S-01 Issuing CA service stopped (faults a2, c, f)
 - **Inject (re-inject recipe):** on `sub-ca01`: `Stop-Service CertSvc`. For the overdue-CRL part, wait until the delta CRL's
   next-publish time has passed (or first shorten the delta period, restart, publish, then stop). Variant to prove later: block the

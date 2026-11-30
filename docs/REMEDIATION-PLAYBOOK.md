@@ -38,7 +38,7 @@ RP-01, RP-02, RP-03, RP-04 and RP-05 are **proven** since session NIGHT-1 (2026-
 re-injected on the repaired lab, detected by the product as `CORP\std-user` and as `CORP\pki-admin`, fixed with the tested script in
 "Tested fix scripts" below (not by hand), verified on the server and by a product run of both accounts, rolled back (for RP-05 with the
 script's own backup, which differs from the inject; for the others the rollback is the same action as the inject) and restored; the final
-run of both accounts equals the baseline apart from time-moving values. RP-01b is not proven (its effect shows only at a cold start).
+run of both accounts equals the baseline apart from time-moving values. RP-01b is not proven (its effect shows only at a cold start). RP-06 to RP-13 (NIGHT-1 D3) are proven the same way; their entries are the "Tested fix scripts" below (why, fix, rights, verify and undo are in each script's comment block). RP-06 to RP-09 repair faults the product does not detect today (CA-side settings): they are proven fixes, but no finding offers them yet.
 
 ## Proven fix entries (fix and verify first run 2026-11-29 in Lab Batch 1A; full cycle 2026-11-30 in NIGHT-1)
 
@@ -389,6 +389,352 @@ $after = Test-LimitEntry
 Write-Output ('MachineAccessRestriction has the entry: {0}; MachineLaunchRestriction has the entry: {1}' -f $after.MachineAccessRestriction, $after.MachineLaunchRestriction)
 Write-Output ('SetupStatus: 0x{0:x}; CertSvc: {1}' -f (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus, (Get-Service CertSvc).Status)
 if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction)) { throw 'The entries were not written: restore the backup (reg import) and use Component Services > My Computer > COM Security > Edit Limits instead.' }
+```
+
+### RP-06: CA auditing off (`Fix-CaAuditing.ps1`)
+- Where and rights: On the CA host, elevated, local administrator. Restarts Certificate Services.
+- Proven in lab (NIGHT-1, 2026-11-30): found as the real state of both legacy CAs (auditing off) · not detected by the product (N1-10) · fix on `sub-ca01` (event 4880 logged afterwards) · verify · rollback (value removed, `auditpol /restore` of the script backup) to the lab baseline. The first run stopped at its backup step (argument quoting) before any change; fixed
+
+```powershell
+<#
+Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is off).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (a few seconds).
+
+Why the fault happens: AD CS setup leaves auditing off. Two switches are needed: the CA decides what to audit (AuditFilter, 127 = all seven
+event groups: start/stop, backup/restore, certificate requests, revocation and CRLs, CA security, key archival, CA configuration), and
+Windows decides whether the Security log records it (the Object Access subcategory "Certification Services"). Either one off = no events.
+Why the fix works: both switches on, then a service restart so the CA reads its filter.
+Undo: certutil -setreg CA\AuditFilter <the old value from the backup> (or delete the value), auditpol to the old setting, restart CertSvc.
+#>
+[CmdletBinding()]
+param([string]$BackupFolder = (Join-Path $env:TEMP ('CaAuditFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+$key = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
+# 1. Precheck (read-only).
+$filter = (Get-ItemProperty $key).AuditFilter
+$sub = (auditpol /get /subcategory:"Certification Services" /r | ConvertFrom-Csv | Select-Object -First 1).'Inclusion Setting'
+Write-Output ('Before: AuditFilter = {0}; audit subcategory = {1}' -f $(if ($null -eq $filter) { '(not set)' } else { $filter }), $sub)
+if ($filter -eq 127 -and $sub -eq 'Success and Failure') { Write-Output 'Auditing is already complete: nothing to do.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+('AuditFilter={0}' -f $(if ($null -eq $filter) { 'absent' } else { $filter })) | Out-File (Join-Path $BackupFolder 'auditfilter-before.txt')
+$bp = Join-Path $BackupFolder 'auditpol-before.csv'
+auditpol /backup "/file:$bp" | Out-Null
+if (-not (Test-Path (Join-Path $BackupFolder 'auditpol-before.csv'))) { throw 'Backup not written: stopping before any change.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change.
+certutil -setreg CA\AuditFilter 127 | Out-Null
+auditpol /set /subcategory:"Certification Services" /success:enable /failure:enable | Out-Null
+Restart-Service -Name CertSvc
+Start-Sleep -Seconds 5
+# 4. Verify.
+$f2 = (Get-ItemProperty $key).AuditFilter
+$s2 = (auditpol /get /subcategory:"Certification Services" /r | ConvertFrom-Csv | Select-Object -First 1).'Inclusion Setting'
+$ev = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4880; StartTime = (Get-Date).AddMinutes(-2) } -MaxEvents 1 -ErrorAction SilentlyContinue
+Write-Output ('After: AuditFilter = {0}; audit subcategory = {1}; CertSvc {2}; event 4880 (service started) logged: {3}' -f $f2, $s2, (Get-Service CertSvc).Status, [bool]$ev)
+if ($f2 -ne 127) { throw 'AuditFilter was not set.' }
+```
+
+### RP-07: ESC6: SAN from request attributes (`Fix-CaSanAttributeFlag.ps1`)
+- Where and rights: On the CA host, elevated, local and CA administrator. Restarts Certificate Services.
+- Proven in lab (NIGHT-1, 2026-11-30): inject (flag set on `sub-ca01`) · not detected (CA-side ESC6 is listed as not checked by this tool) · fix · verify (flags exactly as before) · rollback = the inject
+
+```powershell
+<#
+Fix: the CA's policy module has EDITF_ATTRIBUTESUBJECTALTNAME2 set (the "ESC6" pattern): any requester may put a subject alternative name
+into the request ATTRIBUTES (san:upn=...) for any template the CA issues, and the CA writes it into the certificate.
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate Services.
+
+Why the fault happens: the flag is set by hand, usually after an old guide for adding names to web server certificates. It turns every
+template into one where the requester chooses the name. (Microsoft's May 2022 update makes the CA put the requester's SID into the
+certificate, which limits but does not remove the risk.)
+Why the fix works: clearing the flag makes the CA ignore SAN request attributes; names come only from the template rules again.
+Undo: certutil -setreg policy\EditFlags +EDITF_ATTRIBUTESUBJECTALTNAME2 and restart CertSvc (only for a test).
+#>
+[CmdletBinding()]
+param([string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc6Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$flag = 0x40000
+$ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+$pk = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}\PolicyModules\CertificateAuthority_MicrosoftDefault.Policy' -f $ca
+# 1. Precheck (read-only).
+$ef = [int64](Get-ItemProperty $pk).EditFlags
+Write-Output ('Before: EditFlags 0x{0:x}; EDITF_ATTRIBUTESUBJECTALTNAME2 set: {1}' -f $ef, (($ef -band $flag) -ne 0))
+if (($ef -band $flag) -eq 0) { Write-Output 'The flag is not set: nothing to do.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$pkReg = $pk -replace '^HKLM:\\', 'HKLM\'
+reg.exe export $pkReg (Join-Path $BackupFolder 'policy-before.reg') /y | Out-Null
+if (-not (Test-Path (Join-Path $BackupFolder 'policy-before.reg'))) { throw 'Backup not written: stopping before any change.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change.
+certutil -setreg policy\EditFlags -EDITF_ATTRIBUTESUBJECTALTNAME2 | Out-Null
+Restart-Service -Name CertSvc
+Start-Sleep -Seconds 5
+# 4. Verify.
+$ef2 = [int64](Get-ItemProperty $pk).EditFlags
+Write-Output ('After: EditFlags 0x{0:x}; flag set: {1}; CertSvc {2}' -f $ef2, (($ef2 -band $flag) -ne 0), (Get-Service CertSvc).Status)
+if (($ef2 -band $flag) -ne 0) { throw 'The flag is still set.' }
+```
+
+### RP-08: ESC11: encrypted requests not enforced (`Fix-CaRequestEncryption.ps1`)
+- Where and rights: On the CA host, elevated, local and CA administrator. Restarts Certificate Services.
+- Proven in lab (NIGHT-1, 2026-11-30): inject (flag cleared on `sub-ca01`) · not detected (CA-side ESC11, listed as not checked) · fix · verify · rollback = the inject
+
+```powershell
+<#
+Fix: the CA does not require encrypted (packet privacy) RPC for certificate requests: IF_ENFORCEENCRYPTICERTREQUEST (0x200) is clear in
+the CA's InterfaceFlags (the "ESC11" pattern): requests over plain RPC can be relayed (NTLM relay to the ICertPassage interface).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services.
+
+Why the fault happens: the flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before
+the default changed and never updated.
+Why the fix works: with the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.
+Undo: certutil -setreg CA\InterfaceFlags -IF_ENFORCEENCRYPTICERTREQUEST and restart CertSvc (only for a test).
+#>
+[CmdletBinding()]
+param([string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc11Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$flag = 0x200
+$ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+$k = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
+# 1. Precheck (read-only).
+$f = [int64](Get-ItemProperty $k).InterfaceFlags
+Write-Output ('Before: InterfaceFlags 0x{0:x}; IF_ENFORCEENCRYPTICERTREQUEST set: {1}' -f $f, (($f -band $flag) -ne 0))
+if (($f -band $flag) -ne 0) { Write-Output 'Encryption is already enforced: nothing to do.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+('InterfaceFlags=0x{0:x}' -f $f) | Out-File (Join-Path $BackupFolder 'interfaceflags-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'interfaceflags-before.txt'))) { throw 'Backup not written: stopping before any change.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change.
+certutil -setreg CA\InterfaceFlags +IF_ENFORCEENCRYPTICERTREQUEST | Out-Null
+Restart-Service -Name CertSvc
+Start-Sleep -Seconds 5
+# 4. Verify.
+$f2 = [int64](Get-ItemProperty $k).InterfaceFlags
+Write-Output ('After: InterfaceFlags 0x{0:x}; enforced: {1}; CertSvc {2}' -f $f2, (($f2 -band $flag) -ne 0), (Get-Service CertSvc).Status)
+if (($f2 -band $flag) -eq 0) { throw 'The flag is still clear.' }
+```
+
+### RP-09: ESC7: an unwanted CA manager (`Fix-CaSecurityEntry.ps1`)
+- Where and rights: On the CA host, elevated, local and CA administrator. `-Sid` of the principal to remove. Restarts Certificate Services.
+- Proven in lab (NIGHT-1, 2026-11-30): inject (empty test group given Manage CA on `sub-ca01`) · not detected (CA-side ESC7, listed as not checked) · fix · verify (security descriptor exactly as before) · rollback (script backup written back: entry back) · restore
+
+```powershell
+<#
+Fix: a principal that should not manage the CA holds "Manage CA" or "Issue and Manage Certificates" in the CA's own security (the "ESC7"
+pattern): it can change the CA's configuration, approve pending requests or issue failed ones.
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate Services.
+
+Why the fault happens: CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.
+Why the fix works: removing that principal's Allow entries from the CA security leaves the CA's other administrators untouched; the CA reads
+its security at start.
+Undo: import the backup of the CA configuration key's Security value written in step 2 and restart CertSvc (only for a test).
+#>
+[CmdletBinding()]
+param([Parameter(Mandatory = $true)][ValidatePattern('^S-1-5-')][string]$Sid,
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+$k = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
+$names = @{ 1 = 'Manage CA'; 2 = 'Issue and Manage Certificates'; 0x100 = 'Read'; 0x200 = 'Request Certificates' }
+function Get-Text($sd) { @($sd.DiscretionaryAcl | ForEach-Object { $r = @($names.Keys | Where-Object { ($_ -band $_.AccessMask) }) ; '{0} {1} mask 0x{2:x}' -f $_.AceType, $_.SecurityIdentifier.Value, $_.AccessMask }) -join '; ' }
+# 1. Precheck (read-only).
+$bytes = [byte[]](Get-ItemProperty $k).Security
+$sd = New-Object System.Security.AccessControl.RawSecurityDescriptor($bytes, 0)
+$hits = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and $_.AceQualifier -eq 'AccessAllowed' -and (($_.AccessMask -band 3) -ne 0) })
+Write-Output ('Before: {0}' -f (Get-Text $sd))
+if ($hits.Count -eq 0) { Write-Output ('{0} holds no CA management right: nothing to do.' -f $Sid); return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+[IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ca-security-before.bin'), $bytes)
+if (-not (Test-Path (Join-Path $BackupFolder 'ca-security-before.bin'))) { throw 'Backup not written: stopping before any change.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change: remove that principal's Allow entries that grant Manage CA or Issue and Manage Certificates.
+for ($i = $sd.DiscretionaryAcl.Count - 1; $i -ge 0; $i--) {
+    $a = $sd.DiscretionaryAcl[$i]
+    if ($a.SecurityIdentifier.Value -eq $Sid -and $a.AceQualifier -eq 'AccessAllowed' -and (($a.AccessMask -band 3) -ne 0)) { $sd.DiscretionaryAcl.RemoveAce($i) }
+}
+$out = New-Object byte[] $sd.BinaryLength; $sd.GetBinaryForm($out, 0)
+Set-ItemProperty -Path $k -Name Security -Value $out -Type Binary
+Restart-Service -Name CertSvc
+Start-Sleep -Seconds 5
+# 4. Verify.
+$sd2 = New-Object System.Security.AccessControl.RawSecurityDescriptor([byte[]](Get-ItemProperty $k).Security, 0)
+Write-Output ('After: {0}; CertSvc {1}' -f (Get-Text $sd2), (Get-Service CertSvc).Status)
+if (@($sd2.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (($_.AccessMask -band 3) -ne 0) }).Count -gt 0) { throw 'The entry is still there.' }
+```
+
+### RP-10: A CA certificate missing from NTAuth (`Fix-NtAuthMissing.ps1`)
+- Where and rights: Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate named in the finding (export it from the CA or AIA).
+- Proven in lab (NIGHT-1, 2026-11-30): inject (current `Example-Sub-CA` certificate removed from NTAuth) · detect (both accounts, Warning, Confirmed; generic topic, N1-11) · fix · verify · rollback = the inject
+
+```powershell
+<#
+Fix: the current certificate of an issuing CA is missing from NTAuthCertificates, so domain controllers reject sign-in with certificates it
+issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping).
+Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Adds one value to a forest-wide AD object.
+
+Why the fault happens: the value was removed by a cleanup, or the CA certificate was renewed and the new one never published (an Enterprise
+CA publishes it at install and renewal only when the account has the rights).
+Why the fix works: certutil -dspublish adds exactly that certificate to the object; domain controllers and clients pick it up at their next
+policy refresh (about 8 hours, or gpupdate /force; certutil -pulse on a client).
+Undo: certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=Services,<config DN>?cACertificate?base?objectClass=certificationAuthority"
+(select that certificate) - only for a test.
+#>
+[CmdletBinding()]
+param([Parameter(Mandatory = $true)][string]$CertificateFile,
+    [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($CertificateFile)
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$o = [ADSI]('LDAP://CN=NTAuthCertificates,CN=Public Key Services,CN=Services,{0}' -f $cfg)
+# 1. Precheck (read-only): not there yet; the file is a CA certificate that an Enterprise CA object carries.
+$tps = @($o.Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
+if ($tps -contains $cert.Thumbprint) { Write-Output 'The certificate is already in NTAuthCertificates: nothing to do.'; return }
+$bc = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' }
+if ($null -eq $bc -or -not ([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc).CertificateAuthority) { throw 'The file is not a CA certificate: stopping.' }
+# 2. Backup: the current values.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+foreach ($v in @($o.Properties['cACertificate'])) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+Write-Output ('Backup of {0} value(s) written to {1}' -f $tps.Count, $BackupFolder)
+# 3. Change.
+certutil -dspublish -f $CertificateFile NTAuthCA | Select-Object -Last 1 | Write-Output
+# 4. Verify.
+$o2 = [ADSI]('LDAP://CN=NTAuthCertificates,CN=Public Key Services,CN=Services,{0}' -f $cfg)
+$now = @($o2.Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
+Write-Output ('NTAuthCertificates now holds {0} value(s); added certificate present: {1}' -f $now.Count, ($now -contains $cert.Thumbprint))
+if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.' }
+```
+
+### RP-11: A CA certificate missing from its AIA object (`Fix-AiaMissing.ps1`)
+- Where and rights: Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate; `-Kind SubCA` or `RootCA`.
+- Proven in lab (NIGHT-1, 2026-11-30): inject (the AIA object held only the older generation; AD refuses an empty value) · detect (both accounts) · fix · verify · rollback = the inject
+
+```powershell
+<#
+Fix: the current certificate of a CA is missing from its object in the AIA container (CN=<CA>,CN=AIA,CN=Public Key Services), so clients
+that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses) cannot find the issuer certificate.
+Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.
+
+Why the fault happens: a cleanup removed the value, or a renewed CA certificate was never published (the CA publishes at install and
+renewal only when the account has the rights).
+Why the fix works: certutil -dspublish with the type SubCA (an issuing CA) or RootCA (a root) writes exactly that certificate to the CA's
+AIA object (and, for RootCA, to Certification Authorities); nothing else changes.
+Undo: remove that value from the AIA object again (only for a test).
+#>
+[CmdletBinding()]
+param([Parameter(Mandatory = $true)][string]$CertificateFile, [ValidateSet('SubCA', 'RootCA')][string]$Kind = 'SubCA',
+    [string]$BackupFolder = (Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($CertificateFile)
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$cn = ($cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false))
+$dn = 'CN={0},CN=AIA,CN=Public Key Services,CN=Services,{1}' -f $cn, $cfg
+# 1. Precheck (read-only).
+$exists = [ADSI]::Exists('LDAP://' + $dn)
+$tps = @(); if ($exists) { $tps = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint }) }
+Write-Output ('Before: AIA object {0} exists: {1}; values: {2}' -f $cn, $exists, ($tps -join ', '))
+if ($tps -contains $cert.Thumbprint) { Write-Output 'The certificate is already in its AIA object: nothing to do.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+if ($exists) { foreach ($v in @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'])) { $x = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('aia-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) } }
+('AIA object existed: {0}; values: {1}' -f $exists, ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change.
+certutil -dspublish -f $CertificateFile $Kind | Select-Object -Last 1 | Write-Output
+# 4. Verify.
+$now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,[byte[]]$_)).Thumbprint })
+Write-Output ('After: values {0}' -f ($now -join ', '))
+if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.' }
+```
+
+### RP-12: A published template name without a template object (`Fix-TemplateNameWithoutObject.ps1`)
+- Where and rights: Any domain-joined computer, Enterprise Admin. `-CaName` and `-TemplateName` from the finding.
+- Proven in lab (NIGHT-1, 2026-11-30): inject (a test name added to `Example-Sub-CA`'s list) · detect (both accounts, but at the wrong scale: parser defect N1-13) · fix · verify · rollback = the inject
+
+```powershell
+<#
+Fix: an Enterprise CA's list of templates to issue (certificateTemplates on its Enrollment Services object) names a template that has no
+template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes.
+Run on a domain-joined computer as an Enterprise Admin (or with write rights on that Enrollment Services object), in Windows PowerShell 5.1.
+
+Why the fault happens: the template object was deleted (or renamed) in AD while the CA kept its name in the list, or a name was typed by hand.
+Why the fix works: removing exactly that name from the list makes AD and the CA agree again; the CA reloads its list within minutes. The same
+change is "Certificate Templates > Delete" in the CA console.
+Undo: add the name back to certificateTemplates (only for a test).
+#>
+[CmdletBinding()]
+param([Parameter(Mandatory = $true)][string]$CaName, [Parameter(Mandatory = $true)][string]$TemplateName,
+    [string]$BackupFolder = (Join-Path $env:TEMP ('TplNameFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$es = [ADSI]('LDAP://CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg)
+$list = @($es.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
+# 1. Precheck (read-only): the name is in the list and no template object of that name exists.
+if ($list -notcontains $TemplateName) { Write-Output ('{0} does not list {1}: nothing to do.' -f $CaName, $TemplateName); return }
+if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { throw ('A template object {0} exists: this is not a name without an object. Stopping.' -f $TemplateName) }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$list | Out-File (Join-Path $BackupFolder 'certificateTemplates-before.txt')
+Write-Output ('Backup of {0} name(s) written to {1}' -f $list.Count, $BackupFolder)
+# 3. Change.
+[void]$es.Properties['certificateTemplates'].Remove($TemplateName)
+$es.CommitChanges()
+# 4. Verify.
+$now = @(([ADSI]$es.Path).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
+Write-Output ('{0} now lists {1} template(s); {2} present: {3}' -f $CaName, $now.Count, $TemplateName, ($now -contains $TemplateName))
+```
+
+### RP-13: A stale CRL in Active Directory (`Fix-StaleCrlInAd.ps1`)
+- Where and rights: An admin workstation (or the CA host), local administrator on the CA host and Enterprise Admin. `-CaHost`, `-CaName`.
+- Proven in lab (NIGHT-1, 2026-11-30): inject (newer delta CRL published, the older one written back to AD) · detect (both accounts, `STALE_DATA`) · fix · verify · rollback = the inject. The first version ran inside a remote session on the CA host and could not reach AD (no second hop); it now runs from a workstation
+
+```powershell
+<#
+Fix: the CRL that Active Directory serves for a CA (its CDP object, certificateRevocationList or deltaRevocationList) is older than the CRL
+the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail.
+Run on an admin workstation or the CA host, in Windows PowerShell 5.1, as an account that is local administrator on the CA host (it reads
+the CertEnroll folder over the admin share) and may write the CA's CDP object in AD (Enterprise Admins).
+
+Why the fault happens: publication to AD failed (the CA could not reach a domain controller, rights on the CDP object, replication), or an
+old CRL was written back by hand or by a restore.
+Why the fix works: the CA's current CRL files in CertEnroll are what it last signed; certutil -dspublish writes exactly those bytes into the
+CA's CDP object, without making a new CRL.
+Undo: write the saved old CRL back (certutil -dspublish -f <saved file> <CDP container name>) - only for a test.
+#>
+[CmdletBinding()]
+param([Parameter(Mandatory = $true)][string]$CaHost, [Parameter(Mandatory = $true)][string]$CaName, [string]$BackupFolder = (Join-Path $env:TEMP ('CrlAdFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$ca = $CaName
+$short = ($CaHost -split '\.')[0]
+$dir = '\\{0}\ADMIN$\System32\CertSrv\CertEnroll' -f $CaHost
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$dn = 'CN={0},CN={1},CN=CDP,CN=Public Key Services,CN=Services,{2}' -f $ca, $short, $cfg
+function Get-CrlNumber([byte[]]$b) { if ($null -eq $b -or $b.Count -lt 10) { return '' }; $f = Join-Path $env:TEMP ('crl-{0}.tmp' -f [guid]::NewGuid().ToString('N')); [IO.File]::WriteAllBytes($f, $b); $n = (certutil -dump $f | Select-String 'CRL Number=' | Select-Object -First 1).Line; Remove-Item $f; return ([string]$n).Trim() }
+# 1. Precheck (read-only): compare the CA's files with AD.
+$o = [ADSI]('LDAP://' + $dn)
+$adBase = [byte[]]$o.Properties['certificateRevocationList'].Value; $adDelta = [byte[]]$o.Properties['deltaRevocationList'].Value
+$fBase = Join-Path $dir ('{0}.crl' -f $ca); $fDelta = Join-Path $dir ('{0}+.crl' -f $ca)
+$caBase = [IO.File]::ReadAllBytes($fBase); $caDelta = $null; if (Test-Path $fDelta) { $caDelta = [IO.File]::ReadAllBytes($fDelta) }
+function Test-SameBytes([byte[]]$a, [byte[]]$b) { if ($null -eq $a -or $null -eq $b -or $a.Count -ne $b.Count) { return $false }; for ($i = 0; $i -lt $a.Count; $i++) { if ($a[$i] -ne $b[$i]) { return $false } }; return $true }
+$baseSame = Test-SameBytes $adBase $caBase
+$deltaSame = ($null -eq $caDelta) -or (Test-SameBytes $adDelta $caDelta)
+Write-Output ('Before: base AD {0} / CA {1}; delta AD {2} / CA {3}' -f (Get-CrlNumber $adBase), (Get-CrlNumber $caBase), (Get-CrlNumber $adDelta), (Get-CrlNumber $caDelta))
+if ($baseSame -and $deltaSame) { Write-Output 'AD serves the CA''s current CRLs: nothing to do.'; return }
+# 2. Backup: what AD serves now.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+if ($adBase) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-base-before.crl'), $adBase) }
+if ($adDelta) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-delta-before.crl'), $adDelta) }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change: write the CA's current files into its CDP object.
+if (-not $baseSame) { certutil -dspublish -f $fBase $short | Select-Object -Last 1 | Write-Output }
+if (-not $deltaSame) { certutil -dspublish -f $fDelta $short | Select-Object -Last 1 | Write-Output }
+# 4. Verify.
+$o2 = [ADSI]('LDAP://' + $dn)
+Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.Properties['certificateRevocationList'].Value)), (Get-CrlNumber ([byte[]]$o2.Properties['deltaRevocationList'].Value)))
 ```
 
 ## Candidates (not proven; do not present as proven)
