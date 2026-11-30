@@ -63,6 +63,7 @@
         'S42' = @{ Title = 'Service overview and network port requirements for Windows'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements' }
         'S43' = @{ Title = 'Configure certificate auto-enrollment for Network Policy Server (the Group Policy setting Certificate Services Client - Auto-Enrollment)'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/configure-server-certificate-autoenrollment' }
         'S44' = @{ Title = 'Troubleshoot domain controller location issues in Windows'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/troubleshoot-domain-controller-location-issues' }
+        'S45' = @{ Title = 'The SetupStatus entry of a CA and its flags (question on the MS-CSRA protocol documentation; SETUP_DCOM_SECURITY_UPDATED_FLAG)'; Publisher = 'Microsoft Q&A'; Url = 'https://learn.microsoft.com/en-us/answers/questions/260904/ms-csra-icertadmind2-getconfigentry-setupstatus-en' }
     }
 
     Codes = @{

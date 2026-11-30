@@ -3,6 +3,19 @@
 Newest entry first. Keep each entry to 3–6 lines: phase, what was done, what is next, open issues.
 Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 
+## 2026-11-29: FIX-1, product fixes for accuracy, diagnosis and honesty (no lab change; every item "Fixed, awaiting independent verification")
+- Part 1 (High). 1.1 `6fff2eb` (PD-1, PD-9, A5-04): an unread CA is kept apart as refused / CA service not running / host unreachable /
+  cause not known. The state of Certificate Services is read on that CA host only (in-box `Get-Service`, read-only, only after the CA
+  read failed): `SERVICE_STOPPED` (Fail, Confirmed), `PERMISSION_DENIED` only with the service known to run, else `CA_NO_ANSWER`
+  (Warning, cause not known). Method outcome, coverage model (state `Failed`, `Why` per class) and the coverage list follow the finding.
+- 1.2 `73bdd9a` (PD-3): findings of a run are linked before causes are ranked (`src/Analyzers/Correlation.ps1`); NDES gets the cause
+  "its CA is not available", first and "Most likely" only when that CA was stopped or unread in the same run.
+- 1.3 `1a95f32` (PD-4, A5-02): `PUBLICATION_OVERDUE` (Warning, Medium) for a base or delta CRL past its next-publish time with no newer
+  CRL seen; Timeline (same grace period), CA card ("New CRL overdue"), report and summary read the finding. 1.4 `a1133b6` (A5-05, A5-08):
+  a CA card no longer fails for a dependent service; History shows "partial" and gives an unfinished run no score.
+- Decisions: `CA_NO_ANSWER` is a Warning with confidence Unknown and exit code 5 (incomplete); the service query is made for every
+  account and reports "could not be read" when refused (it cannot tell refused from unreachable: the cmdlet gives one error for both).
+
 ## 2026-11-29: LAB-BATCH-1A, approved lab batch: plan steps 1 to 5 repaired by hand (documents only; no product code, test or tool changed)
 - Owner approved steps 1 (with delayed start), 2, 3, 4, 5; steps 6 to 8 not approved and not started. Each step: backup read back, change
   as planned, direct check on the server, product run as administrator and as the standard user (`IsAdmin` false). All five done and

@@ -264,12 +264,12 @@ Describe 'Ranking uses what the tool observed' {
         $dns.Causes[0].Id | Should -Be 'dns-slow'
     }
 
-    It 'an anonymous-logon observation outranks the usual DCOM group cause; without it the DCOM group stays first' {
+    It 'an anonymous-logon observation outranks the usual cause; without it the lab-proven cause (machine-wide DCOM limits) stays first (FIX-1, PD-2)' {
         $base = 'The CA host ca01.pki.example.test turned down this account''s request to read the CA (DCOM reported "RPC server unavailable", error 0x800706BA, but it answered within 22 ms on TCP 135).'
         $plain = & $script:Diag (& $script:NewF -Category 'CA' -Status 'Skipped' -Code 'PERMISSION_DENIED' -Message $base -Evidence @('Answered within 5000 ms after TCP 135 was reachable.'))
         $anon = & $script:Diag (& $script:NewF -Category 'CA' -Status 'Skipped' -Code 'PERMISSION_DENIED' -Message $base -Evidence @('System log: DistributedCOM 10027 for ANONYMOUS LOGON'))
         $plain.Topic | Should -Be 'RPC_ACCESS_DENIED'
-        $plain.Causes[0].Id | Should -Be 'dcom-access-group'
+        $plain.Causes[0].Id | Should -Be 'com-security-limits'
         $anon.Causes[0].Id | Should -Be 'user-rights-gpo'
     }
 
@@ -280,7 +280,8 @@ Describe 'Ranking uses what the tool observed' {
         $d.Topic | Should -Be 'RPC_ACCESS_DENIED'
         @($d.Causes | ForEach-Object { $_.Because } | Where-Object { $_ -match 'another CA|administrator' }).Count | Should -Be 0
         $real = & $script:Diag (& $script:NewF -Category 'CA' -Status 'Skipped' -Code 'PERMISSION_DENIED' -Message $msg -Evidence @('Another CA answered the same account in this run: ca02.pki.example.test'))
-        @($real.Causes[0].Because | Where-Object { $_ -match 'another CA answered' }).Count | Should -Be 1
+        # FIX-1 (A5-09): "another CA answered" fits every cause of a refusal, so it supports none of them.
+        @($real.Causes | Where-Object { $_.Supported }).Count | Should -Be 0
     }
 
     It 'a weak hint does not earn "most likely": a timeout cannot tell a missing web role from a filtering firewall' {
@@ -322,9 +323,10 @@ Describe 'Ranking uses what the tool observed' {
         $d.Basis | Should -Be 'Typical'
         $d.Causes[0].Likelihood | Should -Be 'Most common' -Because 'nothing observed separates the causes here, so it must not say "most likely"'
         $seen = & $script:Diag (& $script:NewF -Category 'CA' -Status 'Skipped' -Code 'PERMISSION_DENIED' -Message 'The CA host x turned down this account''s request (answered within 22 ms).' -Evidence @('Answered within 5000 ms after TCP 135 was reachable.'))
-        $seen.Basis | Should -Be 'Observed'
-        $seen.Causes[0].Likelihood | Should -Be 'Most likely'
-        foreach ($c in $d.Causes) { $c.FixOwner | Should -Be 'PKI owner' }
+        # FIX-1 (A5-09): the timing fits every cause of a refusal, so it makes none of them "most likely".
+        $seen.Basis | Should -Be 'Typical'
+        $seen.Causes[0].Likelihood | Should -Be 'Most common'
+        foreach ($c in $d.Causes) { $c.FixOwner | Should -Match 'owner' }
         $d.Causes[0].Confirm | Should -Not -Be $d.Causes[0].Fix
     }
 

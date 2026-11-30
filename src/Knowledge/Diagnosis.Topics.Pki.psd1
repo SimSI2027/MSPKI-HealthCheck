@@ -111,12 +111,12 @@
             Title = 'Revocation and CA certificate data is published only over LDAP'
             Verdict = 'Accept and document'
             VerdictWhy = 'Fine when every client is a domain member that reaches a domain controller: record that decision; otherwise add an HTTP address.'
-            What = 'The CA lists only LDAP URLs for its CDP or AIA. Only computers that can query this forest''s directory can fetch the CRL or the CA certificate. Computers outside the domain, non-Windows systems, devices and other forests cannot, so their revocation checks fail or are skipped.'
-            Sources = @('S14', 'S15')
+            What = 'The CA lists only LDAP URLs for its CDP or AIA. Only computers that can query this forest''s directory can fetch the CRL or the CA certificate. Computers outside the domain, non-Windows systems, devices and other forests cannot, so their revocation checks fail or are skipped. There is a second consequence inside the domain: a subordinate CA checks the revocation of its own CA certificate every time its service starts. When that certificate names only LDAP addresses, the CA needs a domain controller that already answers at that moment; after a cold start of the whole environment the directory may not be ready yet, the check fails (error 0x80092013, revocation server offline), Certificate Services stops itself and stays stopped until someone starts it. This happened in the lab.'
+            Sources = @('S14', 'S15', 'S03')
             Causes = @(
                 @{ Id = 'ldap-only-by-choice'; Cause = 'It is a deliberate or inherited choice: an Enterprise CA can serve a domain-only audience with LDAP alone, and nobody added an HTTP location.'
                    Confirm = @('Ask which computers and devices need to check certificates from this CA (non-domain computers, Linux, network devices, other forests).')
-                   Fix = @('If any such client exists, add an HTTP CDP and AIA location on a simple web server (port 80), publish the files there, and put the HTTP URLs first. This only affects certificates issued afterwards.')
+                   Fix = @('If any such client exists, add an HTTP CDP and AIA location on a simple web server (port 80), publish the files there, and put the HTTP URLs first. This only affects certificates issued afterwards.', 'For a subordinate CA whose own certificate names only LDAP CRL addresses: until that certificate is renewed with an HTTP address, give Certificate Services the delayed automatic start on the CA host so that the directory is up first, and check after every cold start that the service is running.')
                    Signals = @(@{ When = 'no HTTP URL'; Weight = 10; Because = 'the extension lists no HTTP URL at all' }) }
                 @{ Id = 'only-domain-clients'; Cause = 'All clients are domain members in this forest, so LDAP is enough for them. It then works, with the risk that outside clients fail.'
                    Confirm = @('Check whether any device or partner validates certificates from this CA.')
