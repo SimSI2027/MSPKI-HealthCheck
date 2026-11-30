@@ -375,7 +375,7 @@ function Test-MspkiOcspResponderUse {
         # FIX-2 C3 (F2-01): a plain GET of /ocsp/ is not an OCSP request; a working responder answers it with 500 too, so the run cannot tell
         # a working responder from one whose service is stopped. It says so instead of calling it healthy.
         $p += @{ Status = 'Information'; StatusCode = 'OK'; Confidence = 'Confirmed'
-            Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it; whether it answers OCSP requests was not tested (a plain request answers HTTP {2} whether the responder works or not).' -f $HostName, $refs.Count, $Http.HttpStatus) }
+            Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it. A plain request to /ocsp/ answers HTTP {2} whether the responder works or not, so whether it answers OCSP requests was not tested by it; a real OCSP request to each responder address checks that (a separate finding).' -f $HostName, $refs.Count, $Http.HttpStatus) }
     }
     elseif ($refs.Count -gt 0) {
         $p += @{ Status = 'Pass'; StatusCode = 'OK'; Confidence = 'Confirmed'; Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it.' -f $HostName, $refs.Count) }
