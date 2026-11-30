@@ -27,6 +27,7 @@ Names say the role, then a two-digit number. A new host gets the next number (`s
 |---|---|
 | Domain controller | `dc01.corp.example.test`, `dc02.corp.example.test` |
 | Offline or online root CA | `root-ca01.pki.example.test` |
+| Second root CA (the lab's offline standalone root, not domain-joined) | `root-ca02` (workgroup host: no DNS suffix) |
 | Issuing (subordinate) CA | `sub-ca01.pki.example.test`, `sub-ca02.pki.example.test` |
 | NDES / SCEP server | `ndes01.pki.example.test` |
 | Certificate Enrollment Web Service / Policy Web Service | `ces01.pki.example.test`, `cep01.pki.example.test` |
@@ -42,7 +43,7 @@ table above.
 ## Names inside Active Directory
 | Role | Generic name |
 |---|---|
-| Root CA (the CA's own name) | `Example-Root-CA` |
+| Root CA (the CA's own name) | `Example-Root-CA` (the second, offline root: `Example-Root-CA2`) |
 | Subordinate CA | `Example-Sub-CA` (a second one: `Example-Sub-CA2`) |
 | Custom certificate template | `Example-<purpose>`, for example `Example-WebServer`, `Example-RDPServerAuth`, `Example-NDES-01` |
 | Template applied to an application | `ExampleApp`, `ExampleApp2` |

@@ -985,3 +985,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   severity, "0 of 6 confirmed" beside a failing NDES, NTAuth wording, NDES in the publish column, no next step for the coverage gap).
 - Top remaining: N-1 (overdue CRL only on the Timeline), PR-1, PR-2 + N-2, S3 (RA enrollers not named), R-B10.
 - Open: the published v0.1.0-test1 zip predates rounds 0/0B and batches 1-2; round 1 needs a new release build. Next: batch 3 on the above.
+
+## 2026-11-30: NIGHT-1 (unattended, owner-approved), Parts A and B
+- A: owner decisions D7 to D10 in CLAUDE.md (second lab hierarchy, lab secrets only in the private secrets file, 0.1.x, unattended runs
+  with a write-ahead ledger); REQUIREMENTS §11: FS-01..05 (Copy fix script), CT-01..04 (CAs and templates matrix), IC-01..05 (issued
+  certificates). New host and CA names and the lab password are in the private name guard; both hooks refuse them (tested, discarded).
+- B: offline standalone root `Example-Root-CA2` on `root-ca02` built and published (docs/LAB-BUILD.md: every setting, why, repeat,
+  verify). Publication point `/pki` on `web01` with alias `pki`. Verified: anonymous HTTP 200 with RFC 2585 types, CRL signature,
+  AD objects, trusted by `web01`. Product (admin and standard user, 108 findings each, W7): root listed as standalone, chain and
+  CRL Pass; two gaps recorded (offline root that issues nothing is never described as such; mixed confidence for one certificate fact).
+- Next: Part C (parity inventory, CA/template matrix, issued-certificate inventory).
