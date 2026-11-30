@@ -83,9 +83,55 @@
                    Fix = @('Update the older side so both use packet integrity; do not turn the hardening off.') }
             ) }
 
+        'CA_NO_ANSWER' = @{
+            Title = 'The CA could not be read and the cause is not known (service not running, or this account refused)'
+            Verdict = 'Ask the PKI owner'
+            VerdictWhy = 'It may be a CA outage or only a permission; one check on the CA host by someone with rights there settles it.'
+            What = 'The CA host answered on TCP 135 and then ended the request at once with error 0x800706BA ("RPC server unavailable"). Windows gives that same error when Certificate Services is not running on the host and when the host refuses the account at the DCOM layer, so the error alone does not say which it is. The tool tried to read the state of the service on the CA host and was not able to with this account. Until someone with rights on the CA host checks, treat it as a possible CA outage. The causes are listed most common first; a cause is called likely only when something else in this run points at it.'
+            Sources = @('S01', 'S03', 'S42', 'S17')
+            Causes = @(
+                @{ Id = 'certsvc-not-running'; Cause = 'Certificate Services on the CA host is not running: it was stopped, or it stopped itself at start-up (for example because it could not check the revocation of its own CA certificate, error 0x80092013). No account can read the CA then, and services that enroll through it fail.'
+                   Confirm = @('On the CA host (owner): Get-Service CertSvc  (Stopped confirms this cause).', 'From this computer as an administrator of the CA host: certutil -config "<CAHost>\<CAName>" -ping  (it fails for an administrator too when the service is down; a permission would not stop an administrator).', 'On the CA host (owner): Application log, source CertificationAuthority, around the last start: events 100, 48 or 91 name the reason.')
+                   Fix = @('Start Certificate Services on the CA host after removing the reason it stopped (see the topic "Certificate Services is not running on the CA host").')
+                   Signals = @(@{ When = '(?m)^Evidence: Linked:.*past its next-publish time'; Weight = 20; Because = 'a CRL of this CA is past the time the CA planned to publish the next one, and no newer CRL was seen: a running CA publishes on time, a CA that only refuses this account still does' }
+                               @{ When = '(?m)^Evidence: Linked:.*enrolls through this CA is failing'; Weight = 5; Because = 'a service that enrolls through this CA is failing in this run (this fits a stopped CA, and also a CA host that refuses ordinary accounts)' }) }
+                @{ Id = 'dcom-refused'; Cause = 'Certificate Services is running, but the CA host refuses this account at the DCOM layer: the machine-wide DCOM limits have no entry for the group "Certificate Service DCOM Access", or that group does not contain Authenticated Users. An administrator of the CA host can then read the CA, an ordinary account cannot.'
+                   Confirm = @('On the CA host (owner): Get-Service CertSvc  (Running rules out the first cause).', 'From this computer: certutil -config "<CAHost>\<CAName>" -ping as this account fails at once, while the same command as an administrator of the CA host works.', 'On the CA host (owner): compare the machine-wide DCOM limits with a CA host that works (see the topic "The CA host turned down this account").')
+                   Fix = @('Put the "Certificate Service DCOM Access" entries back into the machine-wide DCOM limits of the CA host (see the topic "The CA host turned down this account").')
+                   Signals = @(@{ When = '(?m)^Evidence: Linked:.*enrolls through this CA is failing'; Weight = 5; Because = 'a service that enrolls through this CA is failing in this run (its service account is an ordinary account too)' }) }
+                @{ Id = 'port-reset'; Cause = 'A firewall or security device between this computer and the CA host rejects the CA''s dynamic RPC port with an immediate reset (instead of dropping the packets), which also fails within milliseconds.'
+                   Confirm = @('From a computer in the same network as the CA host: certutil -config "<CAHost>\<CAName>" -ping as the same account works there.', 'Ask the network team whether RPC dynamic ports (49152-65535, or the CA''s fixed port) are rejected between the two networks.')
+                   Fix = @('Allow the CA''s RPC dynamic ports from client networks, or fix the CA to one RPC port and allow that.') }
+                @{ Id = 'dcom-hardening'; Cause = 'DCOM hardening (KB5004442) on the CA host rejects the call because client and server do not agree on the authentication level.'
+                   Confirm = @('On the CA host (owner): System log, source DistributedCOM, events 10036 and 10037 at the time of the run.')
+                   Fix = @('Update the older side so both use packet integrity; do not turn the hardening off.') }
+            ) }
+
+        'CA_SERVICE_STOPPED' = @{
+            Title = 'Certificate Services is not running on the CA host'
+            Verdict = 'Act now'
+            VerdictWhy = 'The CA is down: it issues no certificates and publishes no CRLs, and what depends on it fails.'
+            What = 'The tool read the state of the Certificate Services service on the CA host and it is not running. This is an outage of the CA, not a permission of the account that ran the tool. While it lasts nobody can enroll or renew through this CA, services that use it (NDES, enrollment web services) answer with errors, and the CA''s CRLs run out when their next update passes, after which revocation checks fail for every certificate it issued.'
+            Sources = @('S03', 'S16', 'S17', 'S01')
+            Causes = @(
+                @{ Id = 'startup-revocation'; Cause = 'The service stopped itself at start-up because it could not check the revocation of its own CA certificate (error 0x80092013, revocation server offline): the issuing CA''s CRL is expired or was not reachable at that moment. When that CRL is published over LDAP only, a domain controller that is not ready yet during a cold start is enough.'
+                   Confirm = @('On the CA host (owner): sc.exe query CertSvc  (STOPPED with a service exit code such as 0x80092013).', 'On the CA host (owner): Application log, source CertificationAuthority: events 100 and 48 at the failed start.', 'certutil -verify -urlfetch <CACertificateFile> on the CA host (read only): can it fetch a current CRL of the parent CA now?')
+                   Fix = @('Make a current CRL of the parent CA reachable (publish a new one if it expired), then start Certificate Services on the CA host.', 'To keep it from coming back: publish the parent CA''s CRL over HTTP as well as LDAP, and consider the delayed automatic start for the service so the directory is up first.') }
+                @{ Id = 'stopped-by-hand'; Cause = 'The service was stopped for maintenance (a backup, a restore, a configuration change, an update) and not started again, or its start type is Manual or Disabled.'
+                   Confirm = @('On the CA host (owner): sc.exe qc CertSvc  (START_TYPE).', 'System log, source Service Control Manager: events 7036 and 7040 show who stopped it or changed the start type, and when.')
+                   Fix = @('Start Certificate Services and set the start type back to Automatic.') }
+                @{ Id = 'key-or-database'; Cause = 'The service cannot start because its private key (for example on a hardware security module that is offline) or its database is not available.'
+                   Confirm = @('On the CA host (owner): Application log, source CertificationAuthority and ESENT, at the failed start.', 'certutil -verifystore My on the CA host (read only): is the CA certificate''s private key reachable?')
+                   Fix = @('Bring the key store or the database volume back, then start the service; restore from backup only with the PKI owner.') }
+                @{ Id = 'ca-cert-expired'; Cause = 'The CA''s own certificate has expired, so the service refuses to start.'
+                   Confirm = @('In this report: the CA certificate findings for this CA (expiry date).')
+                   Fix = @('Renew the CA certificate (see the CA certificate topics), then start the service.')
+                   Signals = @(@{ When = '(?m)^Evidence: Linked:.*CA certificate.*expired'; Weight = 30; Because = 'this run found the CA''s certificate expired' }) }
+            ) }
+
         'RPC_ACCESS_DENIED' = @{
             Title = 'The CA host turned down this account (DCOM access denied, shown as "RPC server unavailable")'
-            What = 'The CA host answered quickly on TCP 135, then refused the DCOM request of the account that runs the tool. Windows shows that refusal as error 0x800706BA, "RPC server unavailable", which is misleading: the network and the CA service are fine, this one account is not allowed to talk to the CA over DCOM. The tool infers this from the timing (confidence Inferred), because the real fault code (access denied) is not visible to it.'
+            What = 'The CA host answered quickly on TCP 135, then ended the DCOM request of the account that runs the tool, and Certificate Services is running on that host (the tool read the service state, or the CA itself answered "access denied"). Windows shows such a refusal as error 0x800706BA, "RPC server unavailable", which is misleading: this account is not allowed to talk to the CA over DCOM. The refusal itself is inferred (confidence Inferred), because the real fault code (access denied) is not visible to the tool.'
             Sources = @('S01', 'S04', 'S02')
             Causes = @(
                 @{ Id = 'dcom-access-group'; Cause = 'The local group "Certificate Service DCOM Access" on the CA host does not contain Authenticated Users (the CA setup adds it; a rebuild or an upgrade can lose it), or the account is in none of the groups that group allows.'

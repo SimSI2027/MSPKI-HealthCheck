@@ -6,9 +6,10 @@
 
 $script:MspkiCoverageSchemaVersion = 1
 
-# Check states. Ran, Partial, Refused and NotAttempted count towards an area's total; NotApplicable (nothing to check) and Beyond (this tool
-# never makes this check from here) are listed but do not count.
-$script:MspkiCoverageCounted = @('Ran', 'Partial', 'Refused', 'NotAttempted')
+# Check states. Ran, Partial, Refused (the account was turned down), Failed (tried and did not work: unreachable, service not running, cause
+# not known) and NotAttempted (never tried) count towards an area's total; NotApplicable (nothing to check) and Beyond (this tool never
+# makes this check from here) are listed but do not count.
+$script:MspkiCoverageCounted = @('Ran', 'Partial', 'Refused', 'Failed', 'NotAttempted')
 
 function Get-MspkiCoverageCaFacts {
     <#
@@ -24,13 +25,16 @@ function Get-MspkiCoverageCaFacts {
         $name = [string]$ca.Name
         $cn = $(if ($null -ne $ca.PSObject.Properties['CommonName'] -and [string]$ca.CommonName) { [string]$ca.CommonName } else { $name })
         $unread = @($Findings | Where-Object {
-                $null -ne $_ -and [string]$_.Category -eq 'CA' -and [string]$_.Status -in @('Skipped', 'Error', 'Fail') -and [string]$_.Target -eq $name -and
+                $null -ne $_ -and [string]$_.Category -eq 'CA' -and ([string]$_.Status -in @('Skipped', 'Error', 'Fail') -or [string]$_.StatusCode -eq 'CA_NO_ANSWER') -and [string]$_.Target -eq $name -and
                 @($_.Sources | ForEach-Object { [string]$_ }) -contains 'CA:GetCAProperty'
             })[0]
         $why = ''; $whyText = ''
         if ($null -ne $unread) {
+            # FIX-1 item 1.1: one reason per class, by status code: refused, CA service not running, cause not known, not tried, unreachable.
             switch ([string]$unread.StatusCode) {
                 'PERMISSION_DENIED' { $why = 'Refused'; $whyText = 'the CA host turned down this account' }
+                'SERVICE_STOPPED' { $why = 'ServiceStopped'; $whyText = 'Certificate Services is not running on the CA host' }
+                'CA_NO_ANSWER' { $why = 'Unknown'; $whyText = 'the CA did not answer and the cause is not known (its service may be stopped, or its host refuses this account)' }
                 'NOT_APPLICABLE' { $why = 'NotTried'; $whyText = 'network checks were turned off' }
                 'NOT_TESTED' { $why = 'NotTried'; $whyText = 'it was not tried' }
                 default { $why = 'Unreachable'; $whyText = 'the CA could not be reached from this computer' }
@@ -64,8 +68,11 @@ function Get-MspkiCoverageCaCheck {
     if ($unread.Count -eq 0) { return (New-MspkiCoverageCheck -Id $Id -What $What -State 'Ran' -Done $Done) }
     $names = ($unread | ForEach-Object { $_.Name }) -join ', '
     $whys = @($unread | ForEach-Object { $_.WhyText } | Select-Object -Unique)
-    $whyText = $(if ($whys.Count -eq 1 -and $unread.Count -gt 1) { $whys[0] -replace '^the CA host ', 'the CA hosts ' -replace '^the CA could', 'the CAs could' } else { $whys -join '; ' })
-    $state = $(if ($unread.Count -lt $Cas.Count) { 'Partial' } elseif (@($unread | Where-Object { $_.Why -eq 'Refused' }).Count -gt 0) { 'Refused' } else { 'NotAttempted' })
+    $whyText = $(if ($whys.Count -eq 1 -and $unread.Count -gt 1) { ConvertTo-MspkiCoveragePluralWhy $whys[0] } else { $whys -join '; ' })
+    # Refused: the account was turned down. Failed: the read was tried and did not work (service not running, unreachable, cause not
+    # known). NotAttempted: it was never tried (network checks off).
+    $state = $(if ($unread.Count -lt $Cas.Count) { 'Partial' } elseif (@($unread | Where-Object { $_.Why -eq 'Refused' }).Count -eq $unread.Count) { 'Refused' }
+        elseif (@($unread | Where-Object { $_.Why -eq 'NotTried' }).Count -eq $unread.Count) { 'NotAttempted' } else { 'Failed' })
     $detail = '{0} for {1}: {2}.' -f $Gap, $names, $whyText; $detail = $detail.Substring(0, 1).ToUpperInvariant() + $detail.Substring(1)
     return (New-MspkiCoverageCheck -Id $Id -What $What -State $state -Detail $detail -Done $Done -Gap ('{0} ({1})' -f $Gap, $whyText))
 }
@@ -248,7 +255,7 @@ function Get-MspkiRunCoverage {
     $unreadCa = @($cas | Where-Object { -not $_.Read })
     if ($unreadCa.Count -gt 0) {
         $w = @($unreadCa | ForEach-Object { $_.WhyText } | Select-Object -Unique)
-        if ($w.Count -eq 1 -and $unreadCa.Count -gt 1) { $w = @($w[0] -replace '^the CA host ', 'the CA hosts ' -replace '^the CA could', 'the CAs could') }
+        if ($w.Count -eq 1 -and $unreadCa.Count -gt 1) { $w = @(ConvertTo-MspkiCoveragePluralWhy $w[0]) }
         $lead = $(if ($unreadCa.Count -eq 1) { '{0} could not be read' -f $unreadCa[0].Name } else { '{0} CAs could not be read ({1})' -f $unreadCa.Count, (($unreadCa | ForEach-Object { $_.Name }) -join ', ') })
         [void]$reasons.Add(('{0}: {1}' -f $lead, ($w -join '; ')))
     }
@@ -272,6 +279,13 @@ function Get-MspkiRunCoverage {
         Cas = @($cas)
         Areas = @($areas)
     }
+}
+
+function ConvertTo-MspkiCoveragePluralWhy {
+    # The reason one CA was not read, said for several CAs that share it.
+    param([string]$Why)
+    return ($Why -replace '^the CA host ', 'the CA hosts ' -replace '^the CA could', 'the CAs could' -replace '^the CA did not answer', 'the CAs did not answer' `
+            -replace 'its service may be stopped, or its host refuses', 'their service may be stopped, or their hosts refuse' -replace 'on the CA host$', 'on the CA hosts')
 }
 
 function Format-MspkiCoverageCount {

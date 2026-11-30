@@ -191,6 +191,11 @@ function Invoke-MspkiDiscovery {
             foreach ($f in @($propFindings | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' -and $_.Confidence -eq 'Inferred' })) {
                 $f.Evidence = [string[]](@($f.Evidence) + ('Other CA(s) answered the same account from this computer in this run: {0}. So this computer, the account and Kerberos work; the refusal is specific to this CA host.' -f $answered))
             }
+            # FIX-1 item 1.1: for a CA whose failure has no known cause the same fact rules out this computer and the account's sign-in,
+            # but it does not separate "service not running" from "this host refuses the account": both are specific to the CA host.
+            foreach ($f in @($propFindings | Where-Object { $_.StatusCode -eq 'CA_NO_ANSWER' })) {
+                $f.Evidence = [string[]](@($f.Evidence) + ('Other CA(s) answered the same account from this computer in this run: {0}. So this computer, the account and Kerberos work; the cause is on this CA host (its CA service or its access settings).' -f $answered))
+            }
         }
         Add-MspkiStageTiming -Stage 'Discovery:CAProperties' -Stopwatch $sw
 

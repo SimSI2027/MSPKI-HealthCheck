@@ -559,13 +559,19 @@ Describe 'Audit 2 L5 (audit 1 L8b): BUILTIN\Users and Anonymous Logon are broad 
 
 Describe 'Audit 2 L4: a permission verdict from timing says that timing is all it rests on' {
     It 'names a network device that resets the dynamic RPC port at once as another cause with the same timing, and keeps the result Inferred' {
-        $d = InModuleScope MspkiHealthCheck { Get-MspkiCaRpcFailureDiagnosis -HResult '800706BA' -ElapsedMs 1200 -HostName 'ca01.corp.example.test' }
+        # FIX-1 (PD-1): the timing alone no longer gives a refusal at all; the service on the CA host must be known to be running.
+        $d = InModuleScope MspkiHealthCheck { Get-MspkiCaRpcFailureDiagnosis -HResult '800706BA' -ElapsedMs 1200 -HostName 'ca01.corp.example.test' -ServiceState ([pscustomobject]@{ HostName = 'ca01.corp.example.test'; Read = $true; State = 'Running'; Running = $true; Detail = '' }) }
         $d.Kind | Should -Be 'RejectedQuickly'
         $d.Confidence | Should -Be 'Inferred'
         $d.Notes | Should -Match 'network device|firewall'
-        $d.Notes | Should -Match 'timing'
-        ($d.Evidence -join "`n") | Should -Match 'timing alone|rests on the timing'
-        $d.Message | Should -Match 'most likely'
+        ($d.Evidence -join "`n") | Should -Match 'refusal itself is inferred'
+        $d.Message | Should -Not -Match 'not a network or CA outage'
+    }
+    It 'gives no refusal from the timing alone (the service state was not read)' {
+        $d = InModuleScope MspkiHealthCheck { Get-MspkiCaRpcFailureDiagnosis -HResult '800706BA' -ElapsedMs 1200 -HostName 'ca01.corp.example.test' }
+        $d.Kind | Should -Be 'CauseUnknown'
+        $d.StatusCode | Should -Be 'CA_NO_ANSWER'
+        $d.Confidence | Should -Be 'Unknown'
     }
 }
 

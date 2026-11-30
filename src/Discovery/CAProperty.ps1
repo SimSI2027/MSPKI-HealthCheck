@@ -286,48 +286,87 @@ function Get-MspkiFirstCallElapsedMs {
 function Get-MspkiCaRpcFailureDiagnosis {
     <#
     .SYNOPSIS
-    Explains an RPC_S_SERVER_UNAVAILABLE (0x800706BA) from a CA after TCP 135 answered, using how fast it came back.
+    Explains a CA read that failed after TCP 135 answered (RPC_S_SERVER_UNAVAILABLE 0x800706BA, EPT_S_NOT_REGISTERED 0x800706D9 or no
+    answer in time), using how fast it came back and, when it could be read, the state of Certificate Services on the CA host.
 
     .DESCRIPTION
-    DCOM reports 0x800706BA for two very different situations, and the client API hides which one happened:
-    - Quick (within FastLimitMs): the CA host's RPC endpoint mapper (TCP 135) took the activation request and answered it with an
-      RPC fault, then closed the connection; no dynamic-port connection was even tried. In the lab this was RPC fault 5 (access
-      denied) for one domain account while another account read the same CA: the host refused this account at the DCOM layer
-      (machine-wide DCOM limits / the "Certificate Service DCOM Access" group, or DCOM hardening). The CA service itself is not
-      the cause, and it is not a network failure. Reported as PERMISSION_DENIED with Inferred confidence, because the fault code
-      itself is not visible to the tool.
-    - Slow: no answer from the dynamic RPC port the endpoint mapper handed out: a firewall between this computer and the CA
-      (49152-65535 or the CA's fixed port) is the usual cause. Reported as RPC_FAIL.
-    Returns $null for other HRESULTs.
+    DCOM reports 0x800706BA for very different situations, and the client API hides which one happened. Measured in the lab
+    (docs/SCENARIOS.md 2.2): the same quick failure came from a CA host that refused the account at the DCOM layer AND from a CA whose
+    service was stopped. The timing alone therefore never proves a refusal. The classes are kept apart like this:
+    - Service state read, not Running: the CA service is not running. SERVICE_STOPPED, Fail, Confirmed (whatever the timing).
+    - Quick failure, service state read as Running: the host refused this account. PERMISSION_DENIED, Skipped, Inferred (the fault code
+      itself is not visible to the tool; the running service is the Confirmed part).
+    - Quick failure, service state not read: the cause is not known. CA_NO_ANSWER, Warning, confidence Unknown, with ranked causes in
+      the knowledge base. Never "this account was turned down", never "not a CA outage".
+    - Slow failure or no answer in time (service Running or not read): the CA's RPC port does not answer. RPC_FAIL / TIMEOUT.
+    Host unreachable (DNS, TCP 135) is decided before this function. Returns $null for other HRESULTs.
     #>
     [CmdletBinding()]
     param(
         [string]$HResult,
         [int64]$ElapsedMs = -1,
         [string]$HostName = '',
+        [string]$CAName = '',
+        [AllowNull()]$ServiceState = $null,
+        [switch]$TimedOut,
+        [int]$TimeLimitSeconds = 0,
         [int]$FastLimitMs = 5000
     )
-    if (([string]$HResult).TrimStart('0x').ToUpperInvariant() -ne '800706BA') { return $null }
-    $timing = $(if ($ElapsedMs -ge 0) { ('The failing call came back after {0} ms.' -f $ElapsedMs) } else { 'The time of the failing call is unknown.' })
-    if ($ElapsedMs -ge 0 -and $ElapsedMs -le $FastLimitMs) {
+    $hr = ([string]$HResult).TrimStart('0x').ToUpperInvariant()
+    if (-not $TimedOut -and $hr -notin @('800706BA', '800706D9')) { return $null }
+    $svcLine = Get-MspkiCaServiceEvidenceLine -ServiceState $ServiceState
+    $svcRead = ($null -ne $ServiceState -and $ServiceState.Read)
+    $timing = $(if ($TimedOut) { ('The CA did not answer within {0} s.' -f $TimeLimitSeconds) } elseif ($ElapsedMs -ge 0) { ('The failing call came back after {0} ms.' -f $ElapsedMs) } else { 'The time of the failing call is unknown.' })
+    $caText = $(if ($CAName) { 'the CA {0}' -f $CAName } else { 'the CA' })
+    if ($svcRead -and -not $ServiceState.Running) {
         return [pscustomobject]@{
-            Kind = 'RejectedQuickly'; Status = 'Skipped'; StatusCode = 'PERMISSION_DENIED'; Confidence = 'Inferred'; Layer = 'PermissionDenied'
+            Kind = 'ServiceNotRunning'; Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Confirmed'; Layer = 'Fail'; Severity = 'High'; Outcome = 'ServiceStopped'
+            Message = ('Certificate Services on the CA host {0} is not running (service state: {1}), so {2} was not read. While the service is down the CA issues no certificates and publishes no new CRLs.' -f $HostName, $ServiceState.State, $caText)
+            Evidence = @($svcLine, $timing)
+            Notes = 'The service state was read from the CA host itself, so this is an outage of the CA and not a permission of the account running the tool. Services that depend on this CA (enrollment, NDES, CES) fail while it is down, and its CRLs run out when their next update passes.'
+            Remediation = 'On the CA host (owner): find out why the service stopped (Application log, source CertificationAuthority, at the time of the stop), then start Certificate Services. See the causes listed for this finding.'
+        }
+    }
+    $fast = (-not $TimedOut -and $ElapsedMs -ge 0 -and $ElapsedMs -le $FastLimitMs)
+    if ($fast -and $svcRead) {
+        return [pscustomobject]@{
+            Kind = 'RejectedQuickly'; Status = 'Skipped'; StatusCode = 'PERMISSION_DENIED'; Confidence = 'Inferred'; Layer = 'PermissionDenied'; Severity = 'None'; Outcome = 'PermissionDenied'
             # Test round 0 (raw internals on screen): the message is plain; the error code and the timing are in the evidence.
-            Message = ('The CA host {0} turned down this account''s request to read the CA, so the CA was not read. This is most likely a permission on the CA host for the account running the tool (the CA owner can check it), not a network or CA outage.' -f $HostName)
-            Evidence = @(('DCOM reported "RPC server unavailable" (error 0x800706BA) after {0} ms, while TCP 135 on the CA host answered.' -f $ElapsedMs), $timing, ('Answered within {0} ms after TCP 135 was reachable: a blocked dynamic RPC port would have taken many seconds (connection time-out). The permission verdict rests on the timing alone.' -f $FastLimitMs))
-            Notes = 'Windows DCOM shows "RPC server unavailable" when the remote RPC endpoint mapper refuses the activation request itself. On a lab CA this was RPC fault 5 (access denied) for one ordinary domain account, while an administrator account read the same CA. Confidence is Inferred: the tool cannot see the fault code. Less likely causes with the same signature: the CA host''s DCOM hardening rejects the authentication level, Certificate Services is being reinstalled, or a firewall or other network device rejects the dynamic RPC port with an immediate reset instead of dropping the packets (that also comes back within a few seconds). The tool tells these apart only by timing, which is why the permission verdict is Inferred.'
-            Remediation = 'On the CA host (owner): check that the account (normally through Authenticated Users or Domain Users) is in the local group "Certificate Service DCOM Access" and that the machine-wide DCOM limits (dcomcnfg > My Computer > COM Security) grant it Remote Access and Remote Activation; look for DCOM events 10027/10028 or 10036 in the CA host''s System log at the time of this run. Also check the CA''s Security tab grants Read or Request Certificates. Then run the tool again.'
+            Message = ('The CA host {0} turned down this account''s request to read the CA, so the CA was not read. Certificate Services is running on that host, so this points to a permission on the CA host for the account running the tool (the CA owner can check it).' -f $HostName)
+            Evidence = @(('DCOM reported "RPC server unavailable" (error 0x{0}) after {1} ms, while TCP 135 on the CA host answered.' -f $hr, $ElapsedMs), $timing, $svcLine,
+                ('Answered within {0} ms after TCP 135 was reachable, and the service is running: a blocked dynamic RPC port would have taken many seconds (connection time-out). The refusal itself is inferred: the fault code is not visible to the tool.' -f $FastLimitMs))
+            Notes = 'Windows DCOM shows "RPC server unavailable" when the remote RPC endpoint mapper refuses the activation request itself. On a lab CA this was RPC fault 5 (access denied) for an ordinary domain account while an administrator read the same CA. Confidence is Inferred: the tool cannot see the fault code. Less likely causes with the same signature: the CA host''s DCOM hardening rejects the authentication level, or a firewall or other network device rejects the dynamic RPC port with an immediate reset instead of dropping the packets.'
+            Remediation = 'On the CA host (owner): compare the machine-wide DCOM limits (dcomcnfg > My Computer > COM Security > Edit Limits) with a CA host that works: the group "Certificate Service DCOM Access" needs Remote Access and Remote Activation there; check that the group contains Authenticated Users; and check that the CA''s Security tab grants Read or Request Certificates. Then run the tool again.'
+        }
+    }
+    if ($fast) {
+        return [pscustomobject]@{
+            Kind = 'CauseUnknown'; Status = 'Warning'; StatusCode = 'CA_NO_ANSWER'; Confidence = 'Unknown'; Layer = 'Unknown'; Severity = 'ReviewRequired'; Outcome = 'NoAnswer'
+            Message = ('{0} on {1} could not be read, and this run cannot tell why: the host answered and then ended the request at once. Either Certificate Services is not running there, or the host refuses this account. The service state could not be read with this account.' -f ($caText.Substring(0, 1).ToUpperInvariant() + $caText.Substring(1)), $HostName)
+            Evidence = @(('DCOM reported "RPC server unavailable" (error 0x{0}) after {1} ms, while TCP 135 on the CA host answered.' -f $hr, $ElapsedMs), $timing, $svcLine,
+                'A quick failure after TCP 135 answered fits a stopped CA service and a DCOM refusal of this account equally; both were seen in the lab with this exact signature. A blocked dynamic RPC port would have taken many seconds.')
+            Notes = 'Windows reports the same error (0x800706BA, "RPC server unavailable") when Certificate Services is stopped and when the CA host refuses the account at the DCOM layer. The tool can only separate them by reading the service state on the CA host, which needs rights there. Until someone with those rights checks, treat this as a possible CA outage.'
+            Remediation = 'Ask the CA owner to check on the CA host that Certificate Services is running (Get-Service CertSvc). If it is running, the host refuses this account: see the DCOM causes listed for this finding. Then run the tool again.'
+        }
+    }
+    $svcNote = $(if ($svcRead) { ' Certificate Services is running on the host, so the service itself is up.' } else { '' })
+    if ($TimedOut) {
+        return [pscustomobject]@{
+            Kind = 'Timeout'; Status = 'Fail'; StatusCode = 'TIMEOUT'; Confidence = 'Referenced'; Layer = 'Timeout'; Severity = 'None'; Outcome = 'Timeout'
+            Message = ('The CA host {0} answers, but {1} did not answer within {2} s, so it was not read.' -f $HostName, $caText, $TimeLimitSeconds)
+            Evidence = @($timing, $svcLine)
+            Notes = ('TCP 135 answered, so dynamic RPC ports may be blocked between this computer and the CA, or the CA service is hung.' + $svcNote)
+            Remediation = 'Allow the CA''s RPC dynamic ports from client networks (or fix the CA to a known port and allow that), and check that Certificate Services is running and responsive on the CA host.'
         }
     }
     return [pscustomobject]@{
-        Kind = 'NoAnswer'; Status = 'Fail'; StatusCode = 'RPC_FAIL'; Confidence = 'Referenced'; Layer = 'Fail'
+        Kind = 'NoAnswer'; Status = 'Fail'; StatusCode = 'RPC_FAIL'; Confidence = 'Referenced'; Layer = 'Fail'; Severity = 'None'; Outcome = 'Unreachable'
         Message = ('The CA host {0} answers, but the CA itself could not be reached from this computer (its RPC port did not answer).' -f $HostName)
-        Evidence = @('DCOM error 0x800706BA (RPC server unavailable) after TCP 135 on the CA host answered.', $timing)
-        Notes = 'A slow "RPC server unavailable" after TCP 135 answered usually means a firewall blocks the dynamic RPC ports (49152-65535, or the port the CA is fixed to) between this computer and the CA, or the Certificate Services service is hung.'
+        Evidence = @(('DCOM error 0x{0} after TCP 135 on the CA host answered.' -f $hr), $timing, $svcLine)
+        Notes = ('A slow "RPC server unavailable" after TCP 135 answered usually means a firewall blocks the dynamic RPC ports (49152-65535, or the port the CA is fixed to) between this computer and the CA, or the Certificate Services service is hung.' + $svcNote)
         Remediation = 'Allow the CA''s RPC dynamic ports from client networks (or fix the CA to a known port and allow that), and check that Certificate Services is running on the CA host.'
     }
 }
-
 function Get-MspkiCAProperty {
     <#
     .SYNOPSIS
@@ -412,13 +451,22 @@ function Get-MspkiCAProperty {
     }
     $layers = @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass' }
     $triedEvidence = @(('Connection string(s) tried: {0}' -f ($configs -join ' | '))) + @($tried | ForEach-Object { 'Attempt: {0}' -f $_ })
+    # FIX-1 item 1.1: a CA that did not answer after TCP 135 answered. The state of Certificate Services on that CA host is asked for
+    # (read-only, that host only) so that "the service is not running" and "this account is refused" are not confused. A normal user
+    # usually may not read it; then the finding says that the cause is not known.
+    $commonSvc = @{} + $common
+    $commonSvc['Sources'] = @($src) + @('CAHost:ServiceState')
+    $newDiagFinding = {
+        param($Diag, [string[]]$MoreEvidence = @())
+        New-MspkiFinding @commonSvc -Status $Diag.Status -StatusCode $Diag.StatusCode -Confidence $Diag.Confidence -Severity $Diag.Severity `
+            -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; ContentStatus = $Diag.Layer } `
+            -Message $Diag.Message -Notes $Diag.Notes -Remediation $Diag.Remediation -Evidence ($triedEvidence + $Diag.Evidence + $MoreEvidence)
+    }
     if ($run.TimedOut) {
-        Add-MspkiMethodOutcome -Method $method -Outcome 'Timeout' -Detail ($tried -join '; ') -ElapsedMs $run.ElapsedMs
-        $f = New-MspkiErrorFinding -ErrorInfo (New-MspkiErrorInfo -Class 'Timeout' -Message ('No answer within {0} s.' -f $limit)) `
-            -Category 'CA' -Target $CA.Name -Endpoint $CA.Config -RelatedCA $CA.Name -Sources $src -Scope $scope -Evidence $triedEvidence `
-            -Action 'reading CA properties over DCOM' -UnreachableStatus 'Fail' `
-            -Notes 'TCP 135 answered, so dynamic RPC ports may be blocked between this computer and the CA, or the CA service is hung.'
-        [void]$findings.Add((Set-MspkiScopeCap -Finding $f))
+        $svc = Get-MspkiCaServiceState -HostName $CA.DnsHostName -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
+        $diag = Get-MspkiCaRpcFailureDiagnosis -TimedOut -TimeLimitSeconds $limit -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc
+        Add-MspkiMethodOutcome -Method $method -Outcome $diag.Outcome -Detail ($tried -join '; ') -ElapsedMs $run.ElapsedMs
+        [void]$findings.Add((Set-MspkiScopeCap -Finding (& $newDiagFinding $diag)))
         return [pscustomobject]@{ Data = $null; Findings = @($findings) }
     }
     if ($null -eq $raw) {
@@ -434,7 +482,14 @@ function Get-MspkiCAProperty {
         $hr = [string]$raw.Fatal.HResult
         $class = 'Error'
         if ($script:MspkiHResultClass.ContainsKey($hr)) { $class = $script:MspkiHResultClass[$hr] }
-        Add-MspkiMethodOutcome -Method $method -Outcome $class -Detail ('{0}: 0x{1}' -f ($tried -join '; '), $hr) -ElapsedMs $run.ElapsedMs
+        # A5-04 / PD-9: the method outcome has the class of the finding, so the coverage list never says "Unreachable" beside "refused".
+        $diag = $null
+        if ($hr -in @('800706BA', '800706D9')) {
+            $svc = Get-MspkiCaServiceState -HostName $CA.DnsHostName -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
+            $diag = Get-MspkiCaRpcFailureDiagnosis -HResult $hr -ElapsedMs (Get-MspkiFirstCallElapsedMs -Raw $raw -Run $run) -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc
+        }
+        $outcome = $(if ($null -ne $diag) { $diag.Outcome } else { $class })
+        Add-MspkiMethodOutcome -Method $method -Outcome $outcome -Detail ('{0}: 0x{1}' -f ($tried -join '; '), $hr) -ElapsedMs $run.ElapsedMs
         if ($script:MspkiCaNameMismatchHResult -contains $hr) {
             $f = New-MspkiFinding @common -Status 'Fail' -StatusCode 'CONFIG_MISMATCH' -Confidence 'Referenced' -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; ContentStatus = 'Fail' } `
                 -Message ('The host {0} answered, but no Certification Authority named {1} was found there (HRESULT 0x{2}).' -f $CA.DnsHostName, $CA.Name, $hr) `
@@ -447,15 +502,12 @@ function Get-MspkiCAProperty {
                 -Evidence ($triedEvidence + @('HResult: 0x80040154 (class not registered)', ('Message: {0}' -f $raw.Fatal.Message))) `
                 -Notes 'This is a limit of the computer running the tool, not a finding about the CA.'
         }
-        elseif ($null -ne ($diag = Get-MspkiCaRpcFailureDiagnosis -HResult $hr -ElapsedMs (Get-MspkiFirstCallElapsedMs -Raw $raw -Run $run) -HostName $CA.DnsHostName)) {
-            $f = New-MspkiFinding @common -Status $diag.Status -StatusCode $diag.StatusCode -Confidence $diag.Confidence `
-                -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; ContentStatus = $diag.Layer } `
-                -Message $diag.Message -Notes $diag.Notes -Remediation $diag.Remediation `
-                -Evidence ($triedEvidence + $diag.Evidence + @(('HResult: 0x{0}' -f $hr), ('Message: {0}' -f $raw.Fatal.Message)))
+        elseif ($null -ne $diag) {
+            $f = & $newDiagFinding $diag @(('HResult: 0x{0}' -f $hr), ('Message: {0}' -f $raw.Fatal.Message))
         }
         else {
             $notes = ''
-            if ($class -eq 'PermissionDenied') { $notes = 'The account running the tool needs Read (or Request Certificates) permission on the CA.' }
+            if ($class -eq 'PermissionDenied') { $notes = 'The CA itself answered "access denied": the CA service is running and refuses this account. The account running the tool needs Read (or Request Certificates) permission on the CA.' }
             if ($class -eq 'Unreachable') { $notes = 'TCP 135 answered but the CA did not: the Certificate Services service may be stopped, or dynamic RPC ports are blocked.' }
             $f = New-MspkiErrorFinding -ErrorInfo (New-MspkiErrorInfo -Class $class -HResult ('0x' + $hr) -Message $raw.Fatal.Message) `
                 -Category 'CA' -Target $CA.Name -Endpoint $CA.Config -RelatedCA $CA.Name -Sources $src -Scope $scope -Evidence $triedEvidence `

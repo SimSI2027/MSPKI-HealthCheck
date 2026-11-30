@@ -29,7 +29,7 @@ function Get-MspkiExitCode {
     if (@($all | Where-Object { $_.Status -eq 'Fail' -or $_.Status -eq 'Critical' }).Count -gt 0) { return 4 }
     if (@($all | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' }).Count -gt 0) { return 6 }
     if ($Incomplete) { return 5 }
-    if (@($all | Where-Object { $_.StatusCode -eq 'UNSUPPORTED' -or $_.Status -eq 'Error' }).Count -gt 0) { return 5 }
+    if (@($all | Where-Object { $_.StatusCode -eq 'UNSUPPORTED' -or $_.StatusCode -eq 'CA_NO_ANSWER' -or $_.Status -eq 'Error' }).Count -gt 0) { return 5 }
     if (@($all | Where-Object { $_.Status -eq 'Warning' }).Count -gt 0) { return 3 }
     if (@($all | Where-Object { $_.Status -eq 'Information' -and $_.StatusCode -ne 'OK' }).Count -gt 0) { return 2 }
     return 0
@@ -49,7 +49,7 @@ function Get-MspkiExitCodeInfo {
     switch ($Code) {
         4 { $drivers = @($all | Where-Object { $_.Status -eq 'Fail' -or $_.Status -eq 'Critical' }) }
         6 { $drivers = @($all | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' }) }
-        5 { $drivers = @($all | Where-Object { $_.StatusCode -eq 'UNSUPPORTED' -or $_.Status -eq 'Error' }) }
+        5 { $drivers = @($all | Where-Object { $_.StatusCode -eq 'UNSUPPORTED' -or $_.StatusCode -eq 'CA_NO_ANSWER' -or $_.Status -eq 'Error' }) }
         3 { $drivers = @($all | Where-Object { $_.Status -eq 'Warning' }) }
         2 { $drivers = @($all | Where-Object { $_.Status -eq 'Information' -and $_.StatusCode -ne 'OK' }) }
     }

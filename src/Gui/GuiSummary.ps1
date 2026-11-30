@@ -152,7 +152,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         $byCa = New-Object System.Collections.ArrayList
         $unreadCa = @($RunCoverage.Cas | Where-Object { $null -ne $_ -and -not (ConvertTo-MspkiGuiFlag $_.Read) })
         foreach ($ar in @($RunCoverage.Areas)) {
-            foreach ($c in @($ar.Checks | Where-Object { $null -ne $_ -and [string]$_.State -in @('Partial', 'Refused', 'NotAttempted') })) {
+            foreach ($c in @($ar.Checks | Where-Object { $null -ne $_ -and [string]$_.State -in @('Partial', 'Refused', 'Failed', 'NotAttempted') })) {
                 if ($unreadCa.Count -gt 0 -and ($caIds -contains [string]$c.Id -or ([string]$c.Id -eq 'services.ndesdb' -and [string]$c.Detail -match 'the CA itself could not be read'))) {
                     $w = [string]$c.What
                     # Lower-case the first letter only for a word, never for an acronym ("CRL numbers", "NDES requests").

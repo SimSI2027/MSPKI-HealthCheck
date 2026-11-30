@@ -12,6 +12,10 @@ $script:MspkiGuiOutcomeStyle = @{
     PermissionDenied = @('Could not check', 'Admin', 0xE72E, 'Access denied', 0)
     Error = @('Failed', 'Bad', 0xE711, 'Failed', 0)
     Unreachable = @('Failed', 'Bad', 0xE711, 'Unreachable', 0)
+    # FIX-1 item 1.1: a CA read that failed is shown with the class of its finding (never "Unreachable" beside "refused").
+    ServiceStopped = @('Failed', 'Bad', 0xE711, 'Service not running', 0)
+    NoAnswer = @('Failed', 'Warn', 0xE7BA, 'No answer', 0)
+    NotRead = @('Could not check', 'Admin', 0xE72E, 'Could not be read', 0)
     Timeout = @('Failed', 'Bad', 0xE916, 'Timed out', 0)
     Unsupported = @('Failed', 'Warn', 0xE7BA, 'Unsupported', 0)
     NotDomainJoined = @('Failed', 'Warn', 0xE7BA, 'Not domain-joined', 0)
@@ -575,7 +579,7 @@ $script:MspkiGuiMethodWords = [ordered]@{
     'AD:RootDSE' = 'Finding the forest and domain controller'; 'AD:PublicKeyServices' = 'Reading the Public Key Services containers'
     'AD:Forest' = 'Reading the forest'; 'AD:Partitions' = 'Reading the domain names'; 'AD:Sites' = 'Reading the sites'; 'AD:Trusts' = 'Reading the trusts'
     'AD:EnrollmentServices' = 'Reading the Enrollment Services objects'; 'AD:KRA' = 'Reading the key recovery agents'; 'AD:OID' = 'Reading the issuance policies'
-    'AD:ComputerSite' = 'Finding this computer''s site'; 'CA:GetCAProperty' = 'Reading the CA''s properties'; 'CA:CertificateAuthority.View' = 'Reading the CA database view'
+    'AD:ComputerSite' = 'Finding this computer''s site'; 'CA:GetCAProperty' = 'Reading the CA''s properties'; 'CAHost:ServiceState' = 'Reading the state of Certificate Services on the CA host';'CA:CertificateAuthority.View' = 'Reading the CA database view'
     'Local:EventLog' = 'Reading this computer''s event log'; 'Local:Win32_ComputerSystem' = 'Reading this computer''s domain membership'
 }
 
@@ -651,6 +655,13 @@ function Get-MspkiGuiCoverage {
                 if ($cats.Count -gt 0) { $fid = & $pick { param($f, $fs) ($cats -contains [string]$f.Category) -and (@($fs | Where-Object { ([string]$_).StartsWith($top + ':') }).Count -gt 0) } }
             }
         }
+        # A5-04 / PD-9: the row has the class of the finding that explains it. A results file written before FIX-1 recorded the CA read
+        # by its error number ("Unreachable" for 0x800706BA) while the finding said "refused"; the finding wins.
+        if ($fid -and $method -like 'CA:GetCAProperty*') {
+            $ff = @($live | Where-Object { [string]$_.Id -eq $fid })[0]
+            $byCode = @{ 'PERMISSION_DENIED' = 'PermissionDenied'; 'SERVICE_STOPPED' = 'ServiceStopped'; 'CA_NO_ANSWER' = 'NoAnswer' }
+            if ($null -ne $ff -and $byCode.ContainsKey([string]$ff.StatusCode)) { $o = $byCode[[string]$ff.StatusCode]; $st = $script:MspkiGuiOutcomeStyle[$o] }
+        }
         [pscustomobject]@{ Method = $method; What = $what; Outcome = $o; St = $st; Name = $name; Code = $code; CodeText = $codeText; Detail = $detail; Fid = $fid; ElapsedMs = [string]$m.ElapsedMs }
     })
     $groups = [ordered]@{}
@@ -668,7 +679,12 @@ function Get-MspkiGuiCoverage {
         $on = $(if ($r.Name) { ' for {0}' -f $r.Name } else { '' })
         $reason = switch ($o) {
             'Success' { $(if ($r.Detail) { $r.Detail } else { 'Read.' }) }
-            'PermissionDenied' { 'Refused{0}: the account running the check is not allowed to read it{1}.' -f $on, $why }
+            # "RPC server unavailable" is how Windows words a DCOM refusal; printed beside "Refused" it reads as an outage, so it stays in the
+            # technical detail (tooltip) only.
+            'PermissionDenied' { 'Refused{0}: the account running the check is not allowed to read it{1}.' -f $on, $(if ($why -match 'RPC server is unavailable') { '' } else { $why }) }
+            'ServiceStopped' { 'Certificate Services is not running on the CA host{0} (its service state was read in this run).' -f $on }
+            'NoAnswer' { 'No answer{0}, and the cause is not known: Certificate Services may be stopped on the CA host, or the host refuses this account.' -f $on }
+            'NotRead' { $(if ($r.Method -like 'CAHost:ServiceState*') { 'The state of Certificate Services on the CA host could not be read with this account (it needs rights on that host).' } else { 'Could not be read{0}.' -f $on }) }
             'Timeout' { 'No answer in time{0}{1}.' -f $on, $why }
             'Skipped' { $d = ([string]$r.Detail).Trim().TrimEnd('.'); $(if ($d) { 'Not tried: {0}.' -f ($d.Substring(0, 1).ToLowerInvariant() + $d.Substring(1)) -replace 'answered for RootDSE', 'answered' } else { 'Not tried in this run.' }) }
             default {

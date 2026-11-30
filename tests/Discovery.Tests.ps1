@@ -264,7 +264,7 @@ Describe 'Invoke-MspkiDiscovery' {
         InModuleScope MspkiHealthCheck -Parameters @{ F = $d.Findings } { param($F) Get-MspkiExitCode -Findings $F | Should -Be 6 }
     }
 
-    It 'reports a quick RPC failure after TCP 135 answered as an Inferred refusal of this account (PERMISSION_DENIED), with owner steps' {
+    It 'reports a quick RPC failure after TCP 135 answered as "cause not known" when the service state could not be read (FIX-1, PD-1), with owner steps' {
         & $script:mockAd
         Mock -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript {
             [pscustomobject]@{ Completed = $true; TimedOut = $false; ElapsedMs = 60; Errors = @()
@@ -273,15 +273,17 @@ Describe 'Invoke-MspkiDiscovery' {
         }
         $d = & $script:discover
         $p = $d.Findings | Where-Object { $_.Category -eq 'CA' -and $_.Endpoint -like '*\Example Issuing CA' -and $_.Message -notlike 'Enterprise CA*' }
-        $p.StatusCode | Should -Be 'PERMISSION_DENIED'
-        $p.Status | Should -Be 'Skipped'
-        $p.Confidence | Should -Be 'Inferred'
+        # The mocked runner answers the service-state query with the CA-shaped failure too, which the reader treats as "not read".
+        $p.StatusCode | Should -Be 'CA_NO_ANSWER'
+        $p.Status | Should -Be 'Warning'
+        $p.Confidence | Should -Be 'Unknown'
         $p.TcpStatus | Should -Be 'Pass'
-        $p.Message | Should -Match 'turned down this account'
+        $p.Message | Should -Not -Match 'turned down this account'
         $p.Message | Should -Not -Match '0x800706BA'   # test round 0: plain words in the message
         ($p.Evidence -join ' ') | Should -Match '25 ms'
         ($p.Evidence -join ' ') | Should -Match '0x800706BA'
-        $p.Remediation | Should -Match 'Certificate Service DCOM Access'
+        $p.Remediation | Should -Match 'Get-Service CertSvc'
+        InModuleScope MspkiHealthCheck -Parameters @{ F = $d.Findings } { param($F) Get-MspkiExitCode -Findings $F | Should -Be 5 }
     }
 
     It 'reports a slow RPC failure on the CA (dynamic port not answering) as RPC_FAIL, not PERMISSION_DENIED' {

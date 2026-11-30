@@ -83,7 +83,10 @@ this computer when there is no forest), so the list is never empty.
   findings, `RunInfo.Methods` and the inventory. `{ SchemaVersion; State (Full | Partial | NotChecked); Completed; AdRead; ChecksRan;
   ChecksTotal; Text; Reasons[]; Cas[] { Name; Read; Why; WhyText; CrlChecked; CrlCount; CertChecked }; Areas[] { Key; Name; State (Full |
   Partial | NotChecked | NotApplicable); Ran; Total; Short; Text; Checks[] { Id; What; State; Detail; Done; Gap; Counted }; Beyond[] { Short;
-  Text } } }`. Check states: `Ran`, `Partial`, `Refused`, `NotAttempted` (these count), `NotApplicable` (nothing to check) and `Beyond` (this
+  Text } } }`. `Cas[].Why` (FIX-1) is by the status code of the CA's read finding: `Refused` (`PERMISSION_DENIED`), `ServiceStopped`
+  (`SERVICE_STOPPED`: the service state was read on the CA host), `Unknown` (`CA_NO_ANSWER`: the cause could not be told), `NotTried`
+  (network checks off) or `Unreachable`. Check states: `Ran`, `Partial`, `Refused` (the account was turned down), `Failed` (tried and did
+  not work), `NotAttempted` (never tried) (these count), `NotApplicable` (nothing to check) and `Beyond` (this
   tool never checks it from here, for example the CA's registry flags: listed, never counted). The adapter rebuilds it for a file written
   before the field existed, so every reader (score, area bars, headline, Timeline, executive summary) uses one set of coverage facts.
 - Readers go through `ConvertFrom-MspkiResultsDocument` (exported): format 1 is accepted (no graph, empty `EntityIds`, a `Notice` the

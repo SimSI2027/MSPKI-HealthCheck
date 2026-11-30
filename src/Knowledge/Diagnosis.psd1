@@ -16,7 +16,7 @@
 # and Notes). Codes: the default topic of each StatusCode, so every code has an entry (tests/Diagnosis.Tests.ps1).
 @{
     SchemaVersion = 1
-    Updated       = '2026-11-22'
+    Updated       = '2026-11-29'
 
     Sources = @{
         'S01' = @{ Title = 'Error 0x800706ba "The RPC server is unavailable" when you enroll a certificate'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/error-0x800706ba-certificate-enrollment' }
@@ -77,7 +77,7 @@
         'CHAIN_UNTRUSTED_ROOT' = 'CHAIN_UNTRUSTED_ROOT'; 'CHAIN_PARTIAL' = 'CHAIN_PARTIAL'; 'CHAIN_INVALID' = 'CHAIN_INVALID'; 'CONFIG_RISK' = 'CONFIG_RISK'
         'INTERNAL_ERROR' = 'INTERNAL_ERROR'; 'CLOCK_SKEW' = 'CLOCK_SKEW'; 'CONFIG_MISMATCH' = 'CONFIG_MISMATCH'; 'STALE_REFERENCE' = 'STALE_REFERENCE'
         'DIRECTORY_UNAVAILABLE' = 'DIRECTORY_UNAVAILABLE'; 'DIRECTORY_ERROR' = 'DIRECTORY_ERROR'; 'DC_NOT_FOUND' = 'DC_NOT_FOUND'; 'NETWORK_PATH_FAIL' = 'NETWORK_PATH_FAIL'
-        'SERVICE_FAILING' = 'HTTP_SERVER_ERROR'
+        'SERVICE_FAILING' = 'HTTP_SERVER_ERROR'; 'SERVICE_STOPPED' = 'CA_SERVICE_STOPPED'; 'CA_NO_ANSWER' = 'CA_NO_ANSWER'
     }
 
     Rules = @(
