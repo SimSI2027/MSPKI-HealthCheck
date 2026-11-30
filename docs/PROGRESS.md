@@ -1016,3 +1016,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   `root-ca02` built and running, `/pki` on `web01` with alias `pki`, root published in AD, HTTPS on `root-ca01` repaired.
 - Next: owner steps (offline root key backup, `sub-ca02` VM); independent verification of C1, C2 and the seven fixes; open defects
   N1-07, N1-10, N1-14, N1-17 and the Lows; PW-2 and PW-5 window pages.
+
+## 2026-11-30: FIX-2 (unattended, owner-approved), Part A
+- A: the offline root `root-ca02` is backed up (key, certificate and CA database, in-box `Backup-CARoleService`; the database part ran
+  locally as SYSTEM through a temporary task because the backup interface refuses a remote logon). The copy is kept privately outside
+  the repository, verified by hash and by opening the key file; deleted from the root VM, which keeps running. A private list of the lab
+  machines the project still wants was written for the owner. Owner decisions D11 to D14 recorded (CLAUDE.md, ROADMAP, PARITY).
+- Next: Part B (CA-side settings, ESC15, sign-in-required endpoints, NDES kept without RA templates, cause ranking, Lows).
