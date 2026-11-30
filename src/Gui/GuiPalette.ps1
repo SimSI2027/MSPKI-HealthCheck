@@ -23,28 +23,48 @@ function New-MspkiGuiPaletteEntry {
     }
 }
 
-function Get-MspkiGuiPalettePage {
+function Get-MspkiGuiPageList {
     <#
     .SYNOPSIS
-    The pages of the window as palette items, in navigation order (Ctrl+1..9).
+    The pages of the window IN THE ORDER OF THE NAVIGATION PANE, in one table: the navigation tooltips, the palette and the key handler
+    all read it, so a shortcut can never point at another page than the one the eye sees (GUI-1; docs/GUI-DESIGN.md section 11.2).
+    Tab is the page's name in the window, Index its fixed page index ("page:<n>"), Position its place in the navigation (1-based).
+    Ctrl+1 to Ctrl+9 open positions 1 to 9; Learn, the tenth, is F1.
     #>
     [CmdletBinding()]
     param()
     $pages = @(
-        @('Overview', 'Score, what to do next and the discovery map', [char]0xE80F),
-        @('Findings', 'Every check result with its sources and evidence', [char]0xE8FD),
-        @('Discovery map', 'What the run found, as a map or a tree', [char]0xE81E),
-        @('Timeline', 'When CA certificates and CRLs run out, and the certificate chains', [char]0xE787),
-        @('Objects', 'Everything the run found, by type', [char]0xE8A9),
-        @('PKI services', 'CAs, web enrollment, OCSP, NDES, CEP/CES', [char]0xE968),
-        @('History', 'Earlier runs, the score over time, and what changed between two runs', [char]0xE81C),
-        @('Run log', 'What the run did, step by step', [char]0xE9D5),
-        @('Learn', 'What the objects and words of this window mean: concept cards and the glossary', [char]0xE7BE)
+        @('TabSummary', 0, 'Overview', 'Score, what to do next and the discovery map', 0xE80F),
+        @('TabFindings', 1, 'Findings', 'Every check result with its sources and evidence', 0xE8FD),
+        @('TabPki', 9, 'CAs and templates', 'Every CA under its root, which templates each CA serves, and what each CA has issued', 0xEB95),
+        @('TabMap', 2, 'Discovery map', 'What the run found, as a map or a tree', 0xE81E),
+        @('TabTimeline', 3, 'Timeline', 'When CA certificates and CRLs run out, and the certificate chains', 0xE787),
+        @('TabObjects', 4, 'Objects', 'Everything the run found, by type', 0xE8A9),
+        @('TabServices', 5, 'PKI services', 'CAs, web enrollment, OCSP, NDES, CEP/CES', 0xE968),
+        @('TabHistory', 6, 'History', 'Earlier runs, the score over time, and what changed between two runs', 0xE81C),
+        @('TabLog', 7, 'Run log', 'What the run did, step by step', 0xE9D5),
+        @('TabLearn', 8, 'Learn', 'What the objects and words of this window mean: concept cards and the glossary', 0xE7BE)
     )
-    $i = 0
+    $pos = 0
     return @(foreach ($p in $pages) {
-        New-MspkiGuiPaletteEntry -Kind Page -Title ('Go to ' + $p[0]) -Detail $p[1] -Glyph ([string]$p[2]) -Action ('page:{0}' -f $i) -Shortcut ('Ctrl+{0}' -f ($i + 1)) -Extra $p[0] -Seq $i
-        $i++
+        $pos++
+        [pscustomobject][ordered]@{
+            Tab = [string]$p[0]; Index = [int]$p[1]; Position = $pos; Title = [string]$p[2]; Detail = [string]$p[3]; Glyph = [string][char][int]$p[4]
+            Shortcut = $(if ($pos -le 9) { 'Ctrl+{0}' -f $pos } elseif ($p[0] -eq 'TabLearn') { 'F1' } else { '' })
+            Keys = $(if ($pos -le 9) { @(('D{0}' -f $pos), ('NumPad{0}' -f $pos)) } else { @() })
+        }
+    })
+}
+
+function Get-MspkiGuiPalettePage {
+    <#
+    .SYNOPSIS
+    The pages of the window as palette items, in navigation order, each with the shortcut of its place (Ctrl+1..9; Learn is F1).
+    #>
+    [CmdletBinding()]
+    param()
+    return @(foreach ($p in (Get-MspkiGuiPageList)) {
+        New-MspkiGuiPaletteEntry -Kind Page -Title ('Go to ' + $p.Title) -Detail $p.Detail -Glyph $p.Glyph -Action ('page:{0}' -f $p.Index) -Shortcut $p.Shortcut -Extra $p.Title -Seq ([int]$p.Position - 1)
     })
 }
 
@@ -65,7 +85,12 @@ function Get-MspkiGuiPaletteCommand {
         @('export', 'Export the filtered findings', 'Write the findings that match the filters to a CSV file under the output folder', [char]0xE896, '', 'csv save'),
         @('actions', 'Show all actions', 'Every "What to do next" action, most urgent first', [char]0xE762, '', 'what to do next todo'),
         @('score', 'How is this scored?', 'The health score in plain words', [char]0xE9CE, '', 'score explain help'),
-        @('options', 'Show the run options', 'Timeout, network checks, proxy, NDES admin probe', [char]0xE713, '', 'settings timeout proxy'),
+        @('options', 'Show the run options', 'Timeout, network checks, proxy, NDES admin probe, issued certificates', [char]0xE713, '', 'settings timeout proxy issued certificates opt-in'),
+        @('pkihier', 'Show the CA hierarchy', 'CAs and templates: every CA under the CA that signed it, one block per root', [char]0xE8A4, '', 'hierarchy root offline subordinate issuing tree chain cas'),
+        @('pkitpl', 'Show which CA publishes which template', 'CAs and templates: the template and CA matrix, with what Active Directory and each CA say', [char]0xE8A5, '', 'matrix templates published disagree enroll autoenroll'),
+        @('pkiissued', 'Show the issued certificates', 'CAs and templates: what each CA has issued, what expires soon and the top requesters', [char]0xE7C3, '', 'issued certificates expiring requester database inventory'),
+        @('pkiexport', 'Export the template matrix', 'Write the templates on show, with one column per CA, to a CSV file in the run''s folder', [char]0xE896, '', 'csv save templates matrix'),
+        @('pkiissuedexport', 'Export the issued certificates on show', 'Write the certificates that match the search and filters to a CSV file in the run''s folder', [char]0xE896, '', 'csv save issued certificates'),
         @('mapfit', 'Fit the map to the window', 'Show the whole Discovery map', [char]0xE9A6, 'Ctrl+0', 'zoom discovery map whole'),
         @('mapproblems', 'Show only problems on the map', 'Failing, warning and could-not-check objects with the path to them', [char]0xE7BA, '', 'discovery map filter failing broken'),
         @('mapreplay', 'Replay discovery', 'Play the discovery of this run again on the map', [char]0xE768, '', 'animation discovery map build'),

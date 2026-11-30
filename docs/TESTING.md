@@ -54,19 +54,20 @@ that says whether the window runs as a standard user or as Administrator.
 
 ## The window in one minute
 
-The navigation column on the left has nine pages. Each has a keyboard shortcut:
+The navigation column on the left has ten pages. Ctrl+1 to Ctrl+9 open them in the order shown; Learn is F1:
 
 | Page | Shortcut | What it shows |
 |---|---|---|
 | Overview | Ctrl+1 | The health score, the areas that make it up, "What to do next", and a live map of the run |
 | Findings | Ctrl+2 | Every result of the run, with search and filters |
-| Discovery map | Ctrl+3 | How the run found your PKI: CAs, the addresses they publish, the servers behind them |
-| Timeline | Ctrl+4 | What runs out when: CA certificates, CRLs, and the chain of a certificate |
-| Objects | Ctrl+5 | Every object the run saw (CAs, hosts, templates, addresses ...), grouped by type |
-| PKI services | Ctrl+6 | Web Enrollment, CES, CEP, NDES, OCSP and the Intune connector |
-| History | Ctrl+7 | Earlier runs, the score over time, and what changed between two runs |
-| Run log | Ctrl+8 | The run step by step |
-| Learn | Ctrl+9 | The PKI words used in the window, explained in plain language, with search |
+| CAs and templates | Ctrl+3 | Every CA under its root, which CA publishes which template, and what each CA issued (when the run read it) |
+| Discovery map | Ctrl+4 | How the run found your PKI: CAs, the addresses they publish, the servers behind them |
+| Timeline | Ctrl+5 | What runs out when: CA certificates, CRLs, and the chain of a certificate |
+| Objects | Ctrl+6 | Every object the run saw (CAs, hosts, templates, addresses ...), grouped by type |
+| PKI services | Ctrl+7 | Web Enrollment, CES, CEP, NDES, OCSP and the Intune connector |
+| History | Ctrl+8 | Earlier runs, the score over time, and what changed between two runs |
+| Run log | Ctrl+9 | The run step by step |
+| Learn | F1 | The PKI words used in the window, explained in plain language, with search |
 
 Other keys that work everywhere: **F5** runs a health check, **Esc** stops a run (or clears a search box), **Ctrl+O** opens an earlier
 run, **Ctrl+K** opens the command palette (a search box for every page, command, object and finding), **F6** moves between the parts of
@@ -84,7 +85,7 @@ Tick each step off. If something is not as described, write down the step number
 2. **You should see:** the Run button greys out and Cancel turns on. The Overview shows the run as it happens: a map that grows as the
    run finds CAs and addresses (solid blue while it is being checked), and a progress line. The status bar at the bottom names the
    current step and address. You can move the window and switch pages while it runs; it never freezes.
-3. Press **Ctrl+8** during the run: the Run log fills with lines (warnings amber, errors red). Press **Ctrl+1** to go back.
+3. Press **Ctrl+9** during the run: the Run log fills with lines (warnings amber, errors red). Press **Ctrl+1** to go back.
 4. When the run finishes, the Overview shows:
    - a **headline** sentence at the top that says, in one line, how your PKI is doing;
    - the **health score ring** (0 to 100) with a band (for example Healthy, Needs attention, At risk) and, if one area limits the
@@ -118,11 +119,26 @@ Tick each step off. If something is not as described, write down the step number
 3. **Export filtered view**: a notice at the bottom right says where the CSV was written (inside the run folder).
 4. **Remove every filter** brings the full list back.
 
+### 4b. CAs and templates (4 minutes)
+1. Press **Ctrl+3**. **Hierarchy** shows every CA under the CA that signed it, one block per root. Check it against what you know:
+   the right root above each CA, the type, the end date of each CA certificate. An offline root must read "Offline root CA" with
+   "Expected off", never as failing or "could not check". Select a CA: the pane on the right lists what it serves.
+2. Select **Templates**. One row per certificate template, one column per CA. A cell is an icon and a word: **Published** (the CA
+   confirms it), **AD says so** (the CA was not read), **AD only** / **CA only** (Active Directory and the CA disagree), or empty.
+   Try the chips (**On no CA**, **With findings**), the search box (Ctrl+F) and the CA filter; select a template and read its details
+   (purposes, validity, where the subject comes from, who may enrol). Move with the arrow keys; Enter goes to the details.
+3. **Export CSV** writes the rows on show into the run folder; **Copy** (or Ctrl+C) copies the selected rows.
+4. Select **Issued certificates**. Unless you turned the option on, the page says the certificates were not read, what the option reads
+   and why it is off by default, with a button to the run options. If you have the AD CS management tools and may read the CA, turn
+   **Issued certificates** on in Run options and run again: you get the counts, what expires in 30, 60 and 90 days, and a table.
+
+**Good means:** the hierarchy matches your PKI; nothing is cut off; every state says in plain words why something is not there.
+
 **Good means:** every result says how sure it is: **Confirmed** (seen), **Referenced** (named somewhere), **Inferred** (concluded) or **Unknown** (the tool could not see enough to say, for example a check that could not run).
 A guess must never say Confirmed.
 
 ### 5. Discovery map (3 minutes)
-1. Press **Ctrl+3**. You see the map of your PKI: each CA, the addresses it publishes (CDP, AIA, OCSP ...) and the servers behind them.
+1. Press **Ctrl+4**. You see the map of your PKI: each CA, the addresses it publishes (CDP, AIA, OCSP ...) and the servers behind them.
    Red dashed links are addresses that fail.
 2. Zoom with **Ctrl+plus** / **Ctrl+minus** and the mouse wheel, fit the map with **Ctrl+0**, drag to pan.
 3. Turn on **Only problems**: only failing, warning and could-not-check objects stay, with the path to them. Press Esc to clear.
@@ -131,7 +147,7 @@ A guess must never say Confirmed.
 6. Choose **Tree** (top of the page): the same objects as an indented list.
 
 ### 6. Timeline (3 minutes)
-1. Press **Ctrl+4**. It opens on what runs out first, selected and open on the right.
+1. Press **Ctrl+5**. It opens on what runs out first, selected and open on the right.
 2. Check against what you know: each CA certificate's end date (**Certificates**) and each CRL's next update (**CRLs**). With
    "Copies at each address" on, there is one row per address that served the CRL; an older copy at one address is worth a look.
 3. The "As of the run" date is the time of the run, not today.
@@ -139,16 +155,16 @@ A guess must never say Confirmed.
    the right; **Alt+Left** goes back.
 
 ### 7. Objects and PKI services (3 minutes)
-1. Press **Ctrl+5**. Every object is listed by type with a count at the bottom. Search for a host name; choose a type; tick
+1. Press **Ctrl+6**. Every object is listed by type with a count at the bottom. Search for a host name; choose a type; tick
    "Only objects that need attention".
 2. Select a host: the right side explains what it is, shows its addresses, DNS names, TLS names and web server, where it was seen and,
    in an amber block, anything expected but missing. Select a related object, then another: a path appears at the top; **Back** returns.
-3. Press **Ctrl+6**: one card per PKI service. Check it against what you know: which servers run Web Enrollment, NDES and OCSP; that
+3. Press **Ctrl+7**: one card per PKI service. Check it against what you know: which servers run Web Enrollment, NDES and OCSP; that
    CES and CEP say "none" when you have none; that the Intune connector says it was only checked on this computer.
 
 ### 8. History and compare (needs two runs; 3 minutes)
 1. Run the health check a second time (F5) and wait for it to finish.
-2. Press **Ctrl+7**. Both runs are listed under your forest, newest first, with their scores, and a small score-over-time line.
+2. Press **Ctrl+8**. Both runs are listed under your forest, newest first, with their scores, and a small score-over-time line.
 3. On the right, **What changed** compares the run on show with the run before it: New problems, Resolved, and what changed in between.
 4. Select an older run and choose **Compare** (or press Enter): the comparison is now against that run. Nothing is written; the earlier
    results are only read.
@@ -164,7 +180,7 @@ A guess must never say Confirmed.
 ### 10. Explain mode and Learn (3 minutes)
 1. Select the **Explain** button (top right). PKI words on the page get a dotted underline; point at one: a short explanation appears.
    Select Explain again to turn it off.
-2. Press **Ctrl+9** (Learn). Search for `CRL`, `AIA` or `NTAuth`: each word has a short and a longer explanation and related words.
+2. Press **F1** (Learn). Search for `CRL`, `AIA` or `NTAuth`: each word has a short and a longer explanation and related words.
    Search for nonsense: a "no match" text and a **Clear the search** button.
 
 ### 11. Themes (1 minute)
@@ -215,7 +231,7 @@ say "permission denied": that is expected and is not a fault.
 1. Close the window. Open Windows PowerShell with **Run as administrator** (with an account that can read the CAs, if you have one),
    start the window again and run.
 2. **You should see:** the badge in the title bar says Administrator, and fewer checks say "permission denied".
-3. History (Ctrl+7) shows both runs; **What changed** lists what the extra rights revealed.
+3. History (Ctrl+8) shows both runs; **What changed** lists what the extra rights revealed.
 
 ## For the project owner: the keyboard-focus check (REVIEW-FINAL F-43, about 15 minutes)
 
@@ -245,7 +261,7 @@ every step below, you must be able to say which control has the focus **without 
 | 11 | **Alt+Left** | The details go back one step; the outline is still visible somewhere sensible (note where) |
 | 12 | **Ctrl+K**, type `time`, **Down**, **Down** | The palette opens with the outline (or highlight) on its search box, then on the second result row 📷 |
 | 13 | **Esc** | The palette closes and the outline is back exactly where it was before step 12 |
-| 14 | **Ctrl+3**, then **Tab** until a node of the map has the outline | The outline on one map node (CA, address or host) 📷 |
+| 14 | **Ctrl+4**, then **Tab** until a node of the map has the outline | The outline on one map node (CA, address or host) 📷 |
 | 15 | Select the **Explain** button with Tab and press **Space** twice | Explain mode turns on and off; the outline stays on the button |
 
 **Report back:** for each step, OK or what you saw instead (and the screenshot if there is one). The steps where the outline disappears,

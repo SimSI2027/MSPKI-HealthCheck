@@ -235,9 +235,9 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
             Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
             $r = [ordered]@{}
             $settle = { $end = [DateTime]::Now.AddSeconds(60); do { Wait-MspkiGuiMapIdle -TimeoutMs 20000; Wait-MspkiGuiIdle -Rounds 2 } while ((($g.HistPending -gt 0) -or ($null -eq $g.HistRuns) -or ($null -ne $g.MapJob)) -and [DateTime]::Now -lt $end) }
-            # Click 1 (J4): Ctrl+7 opens History; the UI thread only asks the worker (timed), the runs and the comparison arrive after.
+            # Click 1 (J4): Ctrl+8 opens History (GUI-1: the shortcuts follow the navigation pane); the UI thread only asks the worker (timed), the runs and the comparison arrive after.
             $sw = [Diagnostics.Stopwatch]::StartNew()
-            [void](Invoke-MspkiGuiShortcut -Key 'D7' -Ctrl $true -Alt $false -Shift $false)
+            [void](Invoke-MspkiGuiShortcut -Key 'D8' -Ctrl $true -Alt $false -Shift $false)
             $r.SwitchMs = $sw.ElapsedMilliseconds
             $r.OnHistory = ($ui.Tabs.SelectedItem -eq $ui.TabHistory)
             & $settle
@@ -257,7 +257,7 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
             Invoke-MspkiGuiHistoryTag -Tag 'f:F0031'
             Wait-MspkiGuiIdle -Rounds 2
             $r.OpenedFinding = ($ui.Tabs.SelectedItem -eq $ui.TabFindings -and [string]$ui.FindingsGrid.SelectedItem.Id -eq 'F0031')
-            # The palette: the page (Ctrl+7) and "Compare with the run before" (back to the default pair).
+            # The palette: the page (Ctrl+8) and "Compare with the run before" (back to the default pair).
             $r.Palette = (@(Get-MspkiGuiPalettePage | ForEach-Object { $_.Title + '=' + $_.Shortcut }) -join ',')
             $r.Commands = (@(Get-MspkiGuiPaletteCommand -Available (Get-MspkiGuiCommandAvailability) | ForEach-Object { $_.Action }) -join ',')
             $r.HistPrevOn = [bool](Get-MspkiGuiCommandAvailability).histprev
@@ -293,7 +293,7 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
         $script:WinMsg = @($script:Win | Where-Object { $_ -is [string] })
     }
     It 'opened without a Windows message box' { $script:WinMsg.Count | Should -Be 0 }
-    It 'J4 click 1: Ctrl+7 opens History within the page-switch budget, with the run on show compared with the run before it' -Tag 'Perf' {
+    It 'J4 click 1: Ctrl+8 opens History within the page-switch budget, with the run on show compared with the run before it' -Tag 'Perf' {
         $script:WinR.OnHistory | Should -BeTrue
         $script:WinR.SwitchMs | Should -BeLessThan (Get-TestPerfBudget 150)
         $script:WinR.Rows | Should -Be 3
@@ -309,9 +309,9 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
         $script:WinR.PickedOld | Should -Be $script:PathC
         $script:WinR.OpenedFinding | Should -BeTrue
     }
-    It 'offers the page (Ctrl+7, the run log Ctrl+8) and "Compare with the run before" in the palette' {
-        $script:WinR.Palette | Should -Match 'Go to History=Ctrl\+7'
-        $script:WinR.Palette | Should -Match 'Go to Run log=Ctrl\+8'
+    It 'offers the page (Ctrl+8, the run log Ctrl+9) and "Compare with the run before" in the palette' {
+        $script:WinR.Palette | Should -Match 'Go to History=Ctrl\+8'
+        $script:WinR.Palette | Should -Match 'Go to Run log=Ctrl\+9'
         $script:WinR.Commands | Should -Match 'histprev'
         $script:WinR.HistPrevOn | Should -BeTrue
         $script:WinR.PrevOld | Should -Be $script:PairH.A

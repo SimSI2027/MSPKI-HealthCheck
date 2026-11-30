@@ -17,14 +17,23 @@ BeforeAll {
 }
 
 Describe 'Palette content' {
-    It 'lists the nine pages with their Ctrl+n shortcut' {
+    It 'lists the ten pages in navigation order, each with the shortcut of its place (GUI-1)' {
         $p = @(Get-MspkiGuiPalettePage)
-        $p.Count | Should -Be 9
+        $p.Count | Should -Be 10
         $p[0].Action | Should -Be 'page:0'
-        $p[7].Shortcut | Should -Be 'Ctrl+8'
-        $p[6].Title | Should -Be 'Go to History'
-        $p[3].Title | Should -Be 'Go to Timeline'; $p[3].Shortcut | Should -Be 'Ctrl+4'
+        # The page index of an existing page never changed; its shortcut follows its place in the navigation pane.
+        $p[2].Title | Should -Be 'Go to CAs and templates'; $p[2].Shortcut | Should -Be 'Ctrl+3'; $p[2].Action | Should -Be 'page:9'
+        $p[4].Title | Should -Be 'Go to Timeline'; $p[4].Shortcut | Should -Be 'Ctrl+5'; $p[4].Action | Should -Be 'page:3'
+        $p[7].Title | Should -Be 'Go to History'; $p[7].Shortcut | Should -Be 'Ctrl+8'
+        $p[8].Title | Should -Be 'Go to Run log'; $p[8].Shortcut | Should -Be 'Ctrl+9'
+        $p[9].Title | Should -Be 'Go to Learn'; $p[9].Shortcut | Should -Be 'F1'
         $p[1].Title | Should -Be 'Go to Findings'
+        # One table feeds the palette, the navigation tooltips and the key handler.
+        $list = @(Get-MspkiGuiPageList)
+        @($list | ForEach-Object { $_.Position }) | Should -Be @(1..10)
+        ($list | Where-Object { $_.Tab -eq 'TabPki' }).Keys | Should -Be @('D3', 'NumPad3')
+        @(($list | Where-Object { $_.Tab -eq 'TabLearn' }).Keys).Count | Should -Be 0
+        @($list | ForEach-Object { $_.Index } | Sort-Object) | Should -Be @(0..9)
     }
     It 'offers every command of the command bar and leaves out what is not available now' {
         $all = @(Get-MspkiGuiPaletteCommand)
@@ -60,7 +69,7 @@ Describe 'Find-MspkiGuiPaletteItem' {
         $r = @(Find-MspkiGuiPaletteItem -Query '' -Fixed $script:Fixed -Items $script:Items)
         $r[0].Kind | Should -Be 'Command'
         @($r | Where-Object Kind -eq 'Finding').Count | Should -Be 0
-        @($r | Where-Object Kind -eq 'Page').Count | Should -Be 9
+        @($r | Where-Object Kind -eq 'Page').Count | Should -Be 10
     }
     It 'finds a page by its name' {
         (@(Find-MspkiGuiPaletteItem -Query 'objects' -Fixed $script:Fixed -Items $script:Items))[0].Action | Should -Be 'page:4'

@@ -76,19 +76,20 @@ stops the run; what was found so far is kept and marked as partial. **Ctrl+O** o
 anything. **Run options**: the timeout for each probe, *Skip network* (read Active Directory only), *Use the system proxy* and *Also probe
 the NDES admin page*, all off by default, as on the command line.
 
-The window has nine pages, each one key away:
+The window has ten pages, each one key away (Ctrl+1 to Ctrl+9 follow the navigation pane from the top; Learn is F1):
 
 | Page | Key | What it shows |
 |---|---|---|
 | Overview | Ctrl+1 | A one-line headline; the health score (0 to 100) with its band and what holds it down, or "Partial score" when some checks could not run; one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens its findings; **What to do next**, the most urgent actions with their probable cause; the discovery map with **Replay discovery**; **Executive summary** |
 | Findings | Ctrl+2 | Every finding, with search, status chips, severity, category and confidence filters, grouping, sorting, copy and CSV export of the filtered view |
-| Discovery map | Ctrl+3 | The whole map: zoom (Ctrl+plus, Ctrl+minus, Ctrl+0 fits), search, "Only problems", replay, PNG export, and the same objects as a tree for screen readers |
-| Timeline | Ctrl+4 | What runs out when, counted from the time of the run: CA certificates per generation, CRLs with the copy served at every address, and the chain of a certificate with the result of each AIA and CDP address |
-| Objects | Ctrl+5 | Everything the run found, by type, with search and "Only objects that need attention"; each object shows what it is, where it exists, where it is expected but missing, and its related objects |
-| PKI services | Ctrl+6 | Web Enrollment, CES, CEP, NDES/SCEP, OCSP and the Intune connector; "not found", "cannot be checked from here" and "not checked in this run" are kept apart |
-| History | Ctrl+7 | The runs saved in the output folder (only read), the score over time, and **What changed** between the run on show and the run before it or any run you choose (**Compare**) |
-| Run log | Ctrl+8 | The run step by step, with a filter |
-| Learn | Ctrl+9 | The PKI words of the window in plain language, with search |
+| CAs and templates | Ctrl+3 | Three views of the estate. **Hierarchy**: every CA under the CA that signed it, one block per root, with its type, validity and time left, CRL state, templates served and certificates issued when known; an offline root is shown as expected to be off, never as a fault. **Templates**: which CA publishes which certificate template, and whether Active Directory and the CA agree, with search, filters, a details pane per template and CSV export. **Issued certificates** (only when the run option was on): what each CA issued, what expires within 30, 60 and 90 days, top requesters, and a searchable table |
+| Discovery map | Ctrl+4 | The whole map: zoom (Ctrl+plus, Ctrl+minus, Ctrl+0 fits), search, "Only problems", replay, PNG export, and the same objects as a tree for screen readers |
+| Timeline | Ctrl+5 | What runs out when, counted from the time of the run: CA certificates per generation, CRLs with the copy served at every address, and the chain of a certificate with the result of each AIA and CDP address |
+| Objects | Ctrl+6 | Everything the run found, by type, with search and "Only objects that need attention"; each object shows what it is, where it exists, where it is expected but missing, and its related objects |
+| PKI services | Ctrl+7 | Web Enrollment, CES, CEP, NDES/SCEP, OCSP and the Intune connector; "not found", "cannot be checked from here" and "not checked in this run" are kept apart |
+| History | Ctrl+8 | The runs saved in the output folder (only read), the score over time, and **What changed** between the run on show and the run before it or any run you choose (**Compare**) |
+| Run log | Ctrl+9 | The run step by step, with a filter |
+| Learn | F1 | The PKI words of the window in plain language, with search |
 
 - **What to do about it.** Every finding that is not passing opens a guided walkthrough: what it means, the likely causes in order (a cause
   the run saw evidence for is marked **Observed in this run**), each read-only check with a copy button and a box to tick (kept with the

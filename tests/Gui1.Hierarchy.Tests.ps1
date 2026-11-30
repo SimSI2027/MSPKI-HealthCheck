@@ -143,6 +143,31 @@ Describe 'Get-MspkiCaHierarchy (B2-01: every CA under its root)' {
         (& $script:h $inv2).Hierarchies[0].Nodes[0].Reason | Should -Be 'IssuerNotFound'
     }
 
+    It 'groups the CAs of the discovery tree under their roots when the forest has two or more hierarchies' {
+        $tree = Get-MspkiDiscoveryTree -Inventory (& $script:twoHierarchies) -Findings @()
+        $groups = @($tree.Children | Where-Object { $_.Type -eq 'Group' -and $_.Label -like 'Hierarchy *' })
+        $groups.Count | Should -Be 2
+        $groups[0].Label | Should -Be 'Hierarchy 1 of 2: Example-Root-CA (Enterprise root CA)'
+        $groups[1].Label | Should -Be 'Hierarchy 2 of 2: Example-Root-CA2 (offline root CA, expected to be off)'
+        @($groups[0].Children | ForEach-Object { $_.Type + ':' + $_.Label }) | Should -Be @('CA:Example-Root-CA', 'CA:Example-Sub-CA')
+        # The offline root is at the top of its own hierarchy (its certificate from AD), not in a "seen only in AD" group.
+        $groups[1].Children[0].Type | Should -Be 'Certificate'
+        $groups[1].Children[0].Detail[0] | Should -Be 'Subject: CN=Example-Root-CA2'
+        $groups[1].Children[1].Label | Should -Be 'Example-Sub-CA2'
+        @($tree.Children | Where-Object { $_.Type -eq 'CA' }).Count | Should -Be 0
+        @($tree.Children | Where-Object { $_.Label -like 'CA certificates seen only in AD*' }).Count | Should -Be 0
+    }
+
+    It 'leaves the discovery tree of a single hierarchy as it was' {
+        $inv = [pscustomobject]@{
+            EnterpriseCAs = @((& $script:ca 'Example-Root-CA' 'root-ca01.corp.example.test' 'Enterprise Root CA'), (& $script:ca 'Example-Sub-CA' 'sub-ca01.corp.example.test'))
+            CACertificates = @((& $script:cert 'Example-Root-CA' 'EnterpriseRoot' '1000' '' 'Example-Root-CA'), (& $script:cert 'Example-Sub-CA' 'EnterpriseSubordinate' '1111' '1000' 'Example-Sub-CA' 'Example-Root-CA'))
+        }
+        $tree = Get-MspkiDiscoveryTree -Inventory $inv -Findings @()
+        @($tree.Children | Where-Object { $_.Type -eq 'CA' } | ForEach-Object { $_.Label }) | Should -Be @('Example-Root-CA', 'Example-Sub-CA')
+        @($tree.Children | Where-Object { $_.Label -like 'Hierarchy *' }).Count | Should -Be 0
+    }
+
     It 'returns an empty model for no inventory and for no CA' {
         (& $script:h $null).Counts.Hierarchies | Should -Be 0
         (& $script:h ([pscustomobject]@{ EnterpriseCAs = @(); CACertificates = @() })).Counts.CAs | Should -Be 0

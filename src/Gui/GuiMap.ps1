@@ -180,6 +180,8 @@ function Get-MspkiGuiMapModel {
             $n = & $newNode $nid $id 'CA' $cn $(if ($trust) { $trust } else { 'Certificate only' }) ([string][char]0xEB95) 0
             $role = ''; if ($null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['Role']) { $role = [string]$e.Properties.Role }
             $n.CAType = $role
+            # GUI-1 (B2-01): a standalone root known only by its certificate is an offline root; it is expected to be off, and says so.
+            if (-not $trust -and $role -eq 'StandaloneRoot') { $n.Sub = 'Offline root, expected off' }
             if ($trust) {
                 $n | Add-Member -NotePropertyName Untrusted -NotePropertyValue $true
                 $note = ''; if ($null -ne $e.Properties.PSObject.Properties['TrustNote']) { $note = [string]$e.Properties.TrustNote }
@@ -376,7 +378,7 @@ function Get-MspkiGuiMapModel {
     }
     foreach ($n in $nodes.Values) {
         $st = New-Object System.Collections.Generic.List[string]
-        foreach ($id in $n.Members) { if ($Index.Findings.ContainsKey($id)) { foreach ($fid in $Index.Findings[$id]) { $st.Add([string]$FindingStatus[[string]$fid]) } } }
+        foreach ($id in $n.Members) { if ($Index.Findings.ContainsKey($id)) { foreach ($fid in $Index.Findings[$id]) { if ($n.Kind -eq 'CA' -and $FindingStatus.ContainsKey(('#opt:' + [string]$fid))) { continue }; $st.Add([string]$FindingStatus[[string]$fid]) } } }
         $tone = Get-MspkiGuiNodeHealth -Statuses $st.ToArray()
         # A CA whose properties this run could not read was not checked: say so instead of showing "no finding".
         if ($n.Unread -and $tone -in @('Neutral', 'Good')) { $tone = 'Admin' }
@@ -1014,6 +1016,15 @@ function Invoke-MspkiGuiMapJob {
     if ($Request.Kind -in @('History', 'HistoryCompare')) {
         if (-not (Get-Command -Name ConvertFrom-MspkiResultsDocument -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
         return (Invoke-MspkiGuiHistoryJob -Request $Request -Cache $Cache)
+    }
+    # The "CAs and templates" page (GUI-1): the hierarchy and the matrix of a run, and the issued-certificate rows (GuiPki.ps1). The hierarchy
+    # of a results file written before it was stored is rebuilt with the engine's own model function: the worker imports the module then.
+    if ($Request.Kind -in @('Pki', 'Issued', 'IssuedView')) {
+        if ($Request.Kind -eq 'Pki' -and -not (Get-Command -Name Get-MspkiCaHierarchy -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) {
+            $inv = $Request.Options.Inventory
+            if ($null -ne $inv -and ($null -eq $inv.PSObject.Properties['Hierarchy'] -or $null -eq $inv.Hierarchy)) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
+        }
+        return (Invoke-MspkiGuiPkiJob -Request $Request -Cache $Cache)
     }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     if (-not $Cache.ContainsKey('Gen') -or $Cache.Gen -ne $Request.Gen) {

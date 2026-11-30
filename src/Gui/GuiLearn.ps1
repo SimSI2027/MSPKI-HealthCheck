@@ -59,7 +59,7 @@ function Get-MspkiGuiExplainTip {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Entry)
-    return ('{0}: {1}{2}More on the Learn page (Ctrl+9).' -f $Entry.Term, $Entry.Short, [Environment]::NewLine)
+    return ('{0}: {1}{2}More on the Learn page (F1).' -f $Entry.Term, $Entry.Short, [Environment]::NewLine)
 }
 
 function Get-MspkiGuiLearnItem {

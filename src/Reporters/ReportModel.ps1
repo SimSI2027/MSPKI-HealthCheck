@@ -195,6 +195,7 @@ function Get-MspkiDiscoveryTree {
         return $n
     }
     $own = @{}
+    $caNodes = [ordered]@{}
     foreach ($ca in $cas) {
         $props = $ca.Properties
         $typeName = 'Enterprise CA (properties not read)'
@@ -204,7 +205,14 @@ function Get-MspkiDiscoveryTree {
         $caFindings = @($all | Where-Object { $_.Target -eq $ca.Name -and $_.RelatedCA -notmatch '[0-9A-F]{40}\)?$' -and "$($_.Endpoint)" -notlike 'CA property *' })
         $src = @('AD:EnrollmentServices')
         if ($null -ne $props) { $src += 'CA:GetCAProperty' }
+        # SCENARIOS B2-02: an optional read of the CA database that was not made (the issued-certificate inventory, the NDES rows) is not a
+        # check of the CA: it is listed under the CA in its own group and does not become the CA's status ("Skipped" on a healthy CA).
+        $optional = @($caFindings | Where-Object { [string]$_.Status -eq 'Skipped' -and @($_.Sources) -contains 'CA:CertificateAuthority.View' })
+        $caFindings = @($caFindings | Where-Object { $optional -notcontains $_ })
         $caNode = New-MspkiMapNode -Type 'CA' -Label $ca.Name -Detail $d -Sources $src -Confidence $conf -Findings (& $take $caFindings)
+        if ($optional.Count -gt 0) {
+            [void]$caNode.Children.Add((New-MspkiMapNode -Type 'Group' -Label ('Optional reads of the CA database that were not made ({0})' -f $optional.Count) -Sources @('CA:CertificateAuthority.View') -Findings (& $take $optional)))
+        }
 
         $mine = @($certs | Where-Object { $_.CAName -eq $ca.Name } | Sort-Object @{ Expression = { $_.Lifecycle -ne 'Current' } }, @{ Expression = { $_.Info.NotBefore }; Descending = $true })
         foreach ($c in $mine) { [void]$caNode.Children.Add((& $certNode $c)); $own[$c.Thumbprint] = $true }
@@ -245,8 +253,35 @@ function Get-MspkiDiscoveryTree {
                 -Detail @($names | Select-Object -First 200) -Sources @('AD:EnrollmentServices:certificateTemplates') -Confidence 'Referenced' -Findings (& $take $tf)
             [void]$caNode.Children.Add($g)
         }
-        [void]$root.Children.Add($caNode)
+        $caNodes[[string]$ca.Name] = $caNode
     }
+
+    # --- Hierarchies (GUI-1, SCENARIOS B2-01): with two or more trust anchors, every CA sits under its root, and an offline root (a
+    # certificate in AD, no Enterprise CA object) heads its own hierarchy instead of sitting among "certificates seen only in AD".
+    # A forest with one hierarchy keeps the flat list it always had.
+    $hier = $null
+    try { $hier = Get-MspkiCaHierarchy -Inventory $inv } catch { $hier = $null }
+    $anchors = @(); if ($null -ne $hier) { $anchors = @($hier.Hierarchies | Where-Object { [string]$_.RootKind -ne 'UnknownIssuer' }) }
+    $placedCa = @{}
+    if ($anchors.Count -ge 2) {
+        $total = @($hier.Hierarchies).Count
+        $hi = 0
+        foreach ($h in @($hier.Hierarchies)) {
+            $hi++
+            $what = switch ([string]$h.RootKind) { 'OfflineRoot' { 'offline root CA, expected to be off' } 'EnterpriseRoot' { 'Enterprise root CA' } 'UnknownIssuer' { 'issuer not found in this run' } default { 'root CA' } }
+            $g = New-MspkiMapNode -Type 'Group' -Label ('Hierarchy {0} of {1}: {2} ({3})' -f $hi, $total, $h.Root, $what) -Sources @('Certificate:AuthorityKeyIdentifier', 'AD:EnrollmentServices') `
+                -Detail @('Every CA in this group was signed, directly or through another CA, by this root.')
+            foreach ($n in @($h.Nodes)) {
+                if ($n.Enterprise -and $caNodes.Contains([string]$n.CAName)) { [void]$g.Children.Add($caNodes[[string]$n.CAName]); $placedCa[[string]$n.CAName] = $true; continue }
+                # A CA known only by its certificate: its certificate generations, newest first.
+                foreach ($c in @($certs | Where-Object { -not $own.ContainsKey($_.Thumbprint) -and [string]$_.Info.Subject -eq [string]$n.Subject } | Sort-Object @{ Expression = { $_.Info.NotBefore }; Descending = $true })) {
+                    [void]$g.Children.Add((& $certNode $c)); $own[$c.Thumbprint] = $true
+                }
+            }
+            if ($g.Children.Count -gt 0) { [void]$root.Children.Add($g) }
+        }
+    }
+    foreach ($name in $caNodes.Keys) { if (-not $placedCa.ContainsKey($name)) { [void]$root.Children.Add($caNodes[$name]) } }
 
     # --- CA certificates AD knows about but that belong to no CA with data
     $orphans = @($certs | Where-Object { -not $own.ContainsKey($_.Thumbprint) } | Sort-Object { $_.Info.Subject }, @{ Expression = { $_.Info.NotBefore }; Descending = $true })

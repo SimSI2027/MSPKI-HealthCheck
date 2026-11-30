@@ -6,23 +6,29 @@ BeforeAll {
     $script:testing = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\TESTING.md'))
     $script:readme = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'README.md'))
     $xaml = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml'))
-    $script:pages = @([regex]::Matches($xaml, '<TabItem x:Name="Tab\w+" Header="([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
-    # The shortcut handler maps Ctrl+1..Ctrl+9 to the pages in that order.
-    $app = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\GuiApp.ps1'))
-    $script:ctrlDigits = @([regex]::Matches($app, "'D(\d)' \{ Select-MspkiGuiTab -Index (\d);") | Where-Object { [int]$_.Groups[2].Value -eq ([int]$_.Groups[1].Value - 1) } | ForEach-Object { [int]$_.Groups[1].Value })
+    $script:tabs = @{}
+    foreach ($m in [regex]::Matches($xaml, '<TabItem x:Name="(Tab\w+)" Header="([^"]+)"')) { $script:tabs[$m.Groups[1].Value] = $m.Groups[2].Value }
+    # GUI-1: one table (Get-MspkiGuiPageList) gives the pages in the order of the navigation pane with the shortcut of each place; the key
+    # handler, the navigation tooltips and the palette read it. The navigation pane names its pages in the same order (Tag = the page).
+    . (Join-Path $script:RepoRoot 'src\Gui\GuiPalette.ps1')
+    $script:pageList = @(Get-MspkiGuiPageList)
+    $script:navOrder = @([regex]::Matches($xaml, '<ListBoxItem Tag="(Tab\w+)"') | ForEach-Object { $_.Groups[1].Value })
 }
 
 Describe 'docs\TESTING.md and README.md match the window (audit 4 M-4)' {
-    It 'the window has nine pages, each with a Ctrl+digit shortcut' {
-        $script:pages.Count | Should -Be 9
-        $script:ctrlDigits | Should -Be @(1..9)
+    It 'the window has ten pages; the navigation pane lists them in the order of the page table' {
+        $script:tabs.Count | Should -Be 10
+        $script:pageList.Count | Should -Be 10
+        $script:navOrder | Should -Be @($script:pageList | ForEach-Object { $_.Tab })
+        foreach ($p in $script:pageList) { $script:tabs[$p.Tab] | Should -Be $p.Title }
+        @($script:pageList | ForEach-Object { $_.Shortcut }) | Should -Be @('Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5', 'Ctrl+6', 'Ctrl+7', 'Ctrl+8', 'Ctrl+9', 'F1')
     }
 
     It '<Doc> names every page with its own shortcut' -TestCases @(@{ Doc = 'TESTING' }, @{ Doc = 'README' }) {
         $text = $(if ($Doc -eq 'TESTING') { $script:testing } else { $script:readme })
-        for ($i = 0; $i -lt $script:pages.Count; $i++) {
-            $row = '(?m)^\|\s*' + [regex]::Escape($script:pages[$i]) + '\s*\|\s*Ctrl\+' + ($i + 1) + '\s*\|'
-            $text | Should -Match $row -Because ('the page "{0}" is Ctrl+{1} in the window' -f $script:pages[$i], ($i + 1))
+        foreach ($p in $script:pageList) {
+            $row = '(?m)^\|\s*' + [regex]::Escape($p.Title) + '\s*\|\s*' + [regex]::Escape($p.Shortcut) + '\s*\|'
+            $text | Should -Match $row -Because ('the page "{0}" is {1} in the window' -f $p.Title, $p.Shortcut)
         }
     }
 

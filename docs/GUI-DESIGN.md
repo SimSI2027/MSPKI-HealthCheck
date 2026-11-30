@@ -74,7 +74,7 @@ error (run ended without results), no CAs found, plus every tab and the details 
 
 **Frame.** Custom title bar (in-box `WindowChrome`, no compiled code): app mark, name, version, a "Read-only" badge, the user
 badge and caption buttons (minimise, maximise/restore, close; close turns red on hover). Under it, left: navigation pane
-(Overview, Findings, Discovery map, Timeline, Objects, PKI services, History, Run log, with Ctrl+1..8; Learn joins as Ctrl+9 in GX9) and the environment the run sees (forest, domain, domain
+(Overview, Findings, CAs and templates, Discovery map, Timeline, Objects, PKI services, History, Run log with Ctrl+1..9 in that order, and Learn with F1: section 11.2) and the environment the run sees (forest, domain, domain
 controller, run as). Right: command bar (Run = the only primary button, Cancel, Open results, Open report, Open folder), the
 run-options strip (collapsed summary; expands to the form), a 3 px progress bar while running, then the page.
 
@@ -107,7 +107,7 @@ chips fully rounded. Controls 32 px; grid rows 36 px; nav items 36 px; title bar
 16 px in nav and command bar, 12–14 px inline. Glyph code points for data live in `GuiModel.ps1` / `GuiView.ps1`.
 
 **Accessibility.** Icon + text on every status, never colour alone. Full keyboard path: Tab order through the frame, arrow keys in
-nav, grid and tree; F5 run, Esc cancel / clear filter, Ctrl+F search, Ctrl+O open, Ctrl+K command palette, Ctrl+1..8 pages, F6 to the details pane, Alt+Left back. Visible focus ring on every
+nav, grid and tree; F5 run, Esc cancel / clear filter, Ctrl+F search, Ctrl+O open, Ctrl+K command palette, Ctrl+1..9 pages in navigation order (top row or number pad), F1 Learn, F6 to the details pane, Alt+Left back. Visible focus ring on every
 focusable control. Layout rounding on, so lines stay crisp from 100 % to 200 % DPI.
 
 ## 4. Feature inventory (every one must survive a redesign)
@@ -123,11 +123,11 @@ coverage (problems listed, successes collapsed) and run limits; Findings grid wi
 category / confidence filters, group by category, clear filters, sort, multi-select copy (Ctrl+C and context menu), export of the
 filtered view, empty-grid text, split details pane with copy; Discovery map tree with expand/collapse all, item count, details
 pane, drill into a finding and back; Run log with filter, level filter, auto-scroll, copy shown lines, count and empty text;
-status bar with state icon, current stage, current target, elapsed time, finding count and output folder; Objects page (Ctrl+5:
+status bar with state icon, current stage, current target, elapsed time, finding count and output folder; Objects page (Ctrl+6:
 every object of the graph grouped by type, search, type filter, "needs attention", count, empty text); object details pane (what it is
 and why it matters, properties, host identity, where it exists, expected-but-missing places apart, related objects, findings,
 breadcrumbs and Back) opened from the Findings pane, the Discovery map pane, the Objects list, KPI tiles and CA cards; PKI services page
-(Ctrl+6: Web Enrollment, CES, CEP, NDES/SCEP, OCSP, Intune connector, each with its state, instances, findings and what this run
+(Ctrl+7: Web Enrollment, CES, CEP, NDES/SCEP, OCSP, Intune connector, each with its state, instances, findings and what this run
 can see; "not found", "cannot be checked from here" and "not checked in this run" kept apart; opens details on the right); developer snapshots
 (`-Snapshot`, writes only under `out\`).
 
@@ -420,7 +420,10 @@ Object glyphs (no status): CA EB95, address E774, web host E968, directory E8D4,
 tree E8A4, timeline page E787 (calendar), Certificates view EB95 (the CA glyph), CRLs view and every CRL EA41 (a list; E8C9 is an exclamation mark and read as a warning), History page E81C (history), Chain view E71B
 (link), certificate on this computer E977 (a computer; never the key E8D7: the tool never reads keys), AD container E8D4 (the directory glyph); History: better E70E (chevron up), worse E70D (chevron down), changed E8AB (switch), object added
 E710 (plus), object gone E738 (minus, see the table). Commands: refresh E72C, run E768, open E8E5, folder E838, export E896 (CSV) and EB9F (image), copy E8C8, search E721, zoom in E8A3, zoom out
-E71F, fit E9A6.
+E71F, fit E9A6. CAs and templates page (GUI-1): the page and every CA EB95; Hierarchy view E8A4 (the tree glyph); Templates view and every
+template E8A5; Issued certificates view and one issued certificate EB95 (a certificate, as in the Timeline's Certificates view); matrix
+cell "AD says so" E8D4 (the directory glyph: only the directory was read), "Published" E73E, "AD only" / "CA only" E7BA; requester E77B
+(the account glyph).
 
 ## 9. Terms (use these words, and only these)
 | Say | Not | Meaning |
@@ -446,6 +449,15 @@ E71F, fit E9A6.
 | History / compare | diff, delta | the History page; "What changed" compares an older run with a newer one of the same forest |
 | new problem / resolved / changed / still open | added, fixed, modified | a failure or warning the newer run has and the older did not / the older had and the newer does not / in both with another status, code or severity / in both, the same |
 | objects added / gone | new entities, deleted | objects (by their ids, which are the same in every run) found by only one of the two runs |
+| hierarchy | tier, trust tree, PKI | a root CA and every CA signed under it; a forest can hold several ("Hierarchy 1 of 2") |
+| offline root CA; expected to be off | standalone root (on its own), unreachable, down | a root with a certificate in AD and no Enterprise CA object: normally switched off, never a fault |
+| issuer not known / issuer not found in this run | orphan CA | the CA's own certificate was not read / it names an issuer whose certificate the run did not find |
+| published (the CA confirms it); AD says so; AD only / CA only | enabled, assigned, mismatch | the states of a template on a CA: both lists agree; only AD was read; the two lists disagree |
+| on no CA | unused, orphaned template | a template no CA publishes |
+| serves | offers, hosts | "what a CA serves": the templates it publishes |
+| issued certificates | CA database, inventory dump | what a CA has issued, read only when the run option is on |
+| capped | truncated, cut off | the list was read up to the row limit and the CA holds more |
+| requester | enrollee, caller | the account that asked for a certificate |
 
 ### GX9 round 1 (2026-11-28; Explain mode, Learn page, tour, celebration; Alcyone `expired-crl`; light at 1360 x 860; frames 15 explain, 16-tour-1..4, 37 Learn, 37a search, 37b no match)
 - Defects: Explain mode underlined everyday words ("3 findings", "1 finding", action titles through "finding") so the page looked like a page of links
@@ -535,22 +547,28 @@ and every template by name.
 
 ### 11.3 Layout
 Page title and one line of purpose (hidden with compact navigation), the view switch on the right of the title. Below, the same
-master/detail as the other pages: the view on the left (5 parts, at least 420 px), a splitter, the details pane on the right (3 parts,
-300 to 640 px). The pane is the window's one pane component, with two new contents: a **template** and a **CA (what it serves)**.
+master/detail as the other pages: the view on the left (two thirds, at least 420 px), a splitter, the details pane on the right (one
+third, 300 to 560 px: this page gives its view more room than the 5 : 3 of the other pages, because its rows are wide). The pane is the
+window's one pane component, with new contents: a **template**, a **CA (what it serves)**, the **issued-certificate summary** and one
+**issued certificate**.
 
 | | Minimum size (1080 x 700, compact navigation) | 1920 x 1080 |
 |---|---|---|
-| Hierarchy | One block per hierarchy with a header ("Hierarchy 1 of 2 · root name · 2 CAs"). Rows are two lines (name; type and host), indented under their issuer with a connector. Columns: Status, Valid until (date and time left), CRL, Templates, Issued. About 9 rows visible | The same columns plus Key and signature and Host as their own columns; more rows; nothing wraps |
-| Templates | Count chips on one row (All, Published, On no CA, AD and CA disagree, With findings), search and two filters (CA, Purpose) on the next, then the grid: Template column frozen (220 px), Findings, then one column per CA (116 px), grouped by hierarchy in header order. Three CAs fit; more scroll sideways under a sticky header | About 9 CA columns visible, 22 rows; wider Template column with the display name and the name on one line |
-| Issued certificates | Summary strip (per-CA status, expiring 30 / 60 / 90 days, from templates no longer published) on one wrapping row; top templates and top requesters collapse into one "Top" row of chips; search and CA filter; the table (Request, Template, Requester, Common name, Valid to, Status) | Summary strip plus two side-by-side lists (by template, top requesters, ten rows each); the table adds CA, Valid from and Serial number |
+| Hierarchy | One block per hierarchy with a header ("Hierarchy 1 of 2 · root name · 2 CAs under it"). Rows are two lines (name; type), indented under their issuer with a connector. Columns: Status, Valid until (date and time left), CRL, Templates; Issued joins when the run read what a CA issued and the view is at least 650 px wide. About 6 rows visible. CA names drop the first word they all share (the organisation), as the map does; the full name is in the tooltip and the pane | The same columns plus Host (from 1020 px) and Key and signature (from 1240 px); nothing wraps or is cut |
+| Templates | Count chips on one row (All, Published, On no CA, AD and CA disagree, With findings), search and two filters (CA, Purpose) on the next, then the grid: Template column frozen (184 px), Findings, then one column per CA (104 px) in hierarchy order, each header saying the CA and "Hierarchy n". Three CAs fit; more scroll sideways under the sticky header | Template column 400 px with the display name and, in grey, the template's own name; CA columns 150 px; about 22 rows |
+| Issued certificates | Seven summary tiles on one row (certificates, expire in 30 / 60 / 90 days, unpublished template, revoked, expired), each a filter; search and CA filter; the table (Request, Template, Requester, Common name, Valid to, Status). The pane holds the summary (the result for each CA, the templates with the most certificates, the top requesters; each line filters the table) or the certificate selected in the table | The table adds CA (from 800 px), Valid from and Serial number (from 960 px) |
 
 ### 11.4 Hierarchy view
 - One hierarchy per trust anchor. A CA sits under the CA whose key signed its current certificate (AKI = SKI: confirmed; by name only:
   "issuer not confirmed", dashed connector, section 9). A CA whose issuer was not found heads its own block: "Issuer not found in this run".
 - **Offline root.** A root that has a certificate in AD and no Enterprise CA object is shown as "Offline root CA" with a neutral
-  "Expected to be off" mark and the sentence "A standalone root is normally kept switched off; this run checks its certificate and its
-  CRL where they are published." It never takes a failing or "could not check" colour for being unreachable, and it never counts as a
-  CA that was not read. Its CRL and its certificate are graded like any other, from their findings.
+  "Expected off" mark in the Status column ("Expected to be off" in its pane and in the summary line) and the sentence "A standalone
+  root is normally kept switched off and off the network; that is how it should be. This run never contacts it: it checks the root's
+  certificate and its CRL where they are published." It never takes a failing or "could not check" colour for being unreachable, and it
+  never counts as a CA that was not read. Its CRL and its certificate are graded like any other, from their findings; a warning or a
+  failure among them replaces the mark.
+- A CA whose own certificate was not read heads a block "Issuer not known" (the run does not know who signed it); a CA whose
+  certificate names an issuer that is not in the run heads "Issuer not found in this run". Neither is "expected to be off".
 - Each row: type (Enterprise root CA, Enterprise subordinate CA, Offline root CA, Standalone CA), status (worst finding of the CA
   itself, the CA card rule), validity (end date and time left as of the run, with the run's own warning and critical thresholds), CRL
   state (from the CRL findings of that CA key; "Not checked" says why), templates served (the CA's own count when it answered, else the
@@ -578,8 +596,10 @@ master/detail as the other pages: the view on the left (5 parts, at least 420 px
 - The rows are not in results.json. The window reads `issued-certificates.csv` beside the results file in the background worker into an
   in-memory table; filtering and sorting are computed in the worker and only the finished view is handed to the grid, so 50,000 rows stay
   smooth. Nothing is written.
-- Summary tiles are buttons that filter the table: expiring within 30, 60, 90 days; from templates no CA publishes now; a template; a
-  requester. The filter on show is a removable chip above the table.
+- Summary tiles are buttons that filter the table: expiring within 30, 60, 90 days; from templates no CA publishes now; revoked;
+  expired. The lines of the summary pane filter it by CA, template or requester. The filter on show is a removable chip above the table.
+- Selecting a row opens the certificate in the pane (every column in words, the time left as of the run, links to its template and its
+  CA); Back returns to the summary. Sorting a column is done in the worker too; the page keeps the sort column and direction itself.
 - A capped list says so in a warning strip above the table: "Capped: the first 50,000 rows of <CA> (lowest request ids). The CA holds
   more; counts and this table cover only these." with the way to raise the cap.
 

@@ -468,6 +468,28 @@ function Get-MspkiGuiWorstStatus {
     return $worst
 }
 
+function Test-MspkiGuiOptionalRead {
+    <#
+    .SYNOPSIS
+    True for a finding that only says an OPTIONAL read of a CA's database was not made (SCENARIOS B2-02): the issued-certificate inventory
+    (opt-in) or the NDES rows, skipped because the component is not on this computer, the right is missing or the option was off. Such a
+    finding is listed and counted like any other; it is not a check of the CA, so it never becomes the CA's headline status.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Finding)
+    if ($null -eq $Finding -or [string]$Finding.Status -ne 'Skipped') { return $false }
+    return (@($Finding.Sources) -contains 'CA:CertificateAuthority.View')
+}
+
+function Get-MspkiGuiOptionalReadMark {
+    # The optional reads among the findings, as "#opt:<finding id>" keys: the map worker gets them with the statuses, so a CA node can
+    # leave them out of its colour.
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    $h = @{}
+    foreach ($f in @($Findings)) { if (Test-MspkiGuiOptionalRead -Finding $f) { $h['#opt:' + [string]$f.Id] = 'Skipped' } }
+    return $h
+}
+
 function Get-MspkiGuiCaCard {
     <#
     .SYNOPSIS
@@ -559,7 +581,8 @@ function Get-MspkiGuiCaCard {
         $st = @($CA.Properties.SigningCertificates | Where-Object { $_.CrlState } | Select-Object -Last 1)
         if ($st.Count -gt 0) { $crlPill = New-MspkiGuiPill -Text ('CRL state: {0}' -f $st[0].CrlState) -Tone Info -Code 0xE946 }
     }
-    $worst = Get-MspkiGuiWorstStatus -Findings $mine
+    # SCENARIOS B2-02: an optional read of the CA's database that was not made is not a check of the CA: a healthy CA stays "Pass".
+    $worst = Get-MspkiGuiWorstStatus -Findings @($mine | Where-Object { -not (Test-MspkiGuiOptionalRead -Finding $_) })
     $statusPill = Get-MspkiGuiStatusPill -Value $worst
     if (-not $worst) { $statusPill = New-MspkiGuiPill -Text 'No findings' -Tone Neutral -Code 0xE738 }
     $tplCount = @($CA.Templates | Where-Object { $_ }).Count

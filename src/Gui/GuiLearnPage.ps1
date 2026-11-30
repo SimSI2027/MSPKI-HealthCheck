@@ -1,4 +1,4 @@
-# GX9 in the window: the Learn page (Ctrl+9), Explain mode (dotted underline + plain-words tooltip on the terms a page shows), the
+# GX9 in the window: the Learn page (F1), Explain mode (dotted underline + plain-words tooltip on the terms a page shows), the
 # first-run tour (four stops, offered once) and the small celebration of a healthy run. Data and rules come from GuiLearn.ps1.
 
 $script:MspkiGuiExplainIndex = $null
@@ -141,7 +141,7 @@ function Set-MspkiGuiExplainMode {
     $g.Settings.ExplainMode = $On
     [void](Save-MspkiGuiSettings -Settings $g.Settings -AllowedRoot ([string]$g.OutputRoot))
     Update-MspkiGuiExplain
-    if ($On) { [void](Show-MspkiGuiToast -Title 'Explain mode is on' -Text 'Terms with a dotted underline say what they mean when you point at them or reach them with Tab; Enter opens the term on the Learn page (Ctrl+9).' -Tone Info) }
+    if ($On) { [void](Show-MspkiGuiToast -Title 'Explain mode is on' -Text 'Terms with a dotted underline say what they mean when you point at them or reach them with Tab; Enter opens the term on the Learn page (F1).' -Tone Info) }
 }
 
 function Find-MspkiGuiExplainTerm {
@@ -246,7 +246,8 @@ function Update-MspkiGuiExplain {
         if ($v -is [System.Windows.Controls.TextBox] -or $v -is [System.Windows.Controls.Primitives.TextBoxBase]) { continue }
         if ($v -is [System.Windows.Controls.TextBlock]) {
             $text = [string]$v.Text
-            if (-not $v.IsVisible -or -not $text -or $v.Inlines.Count -gt 1 -or $text.Length -gt 600) { continue }
+            # (A one-character text is an icon glyph: no glossary term is that short, so it is skipped before any matching.)
+            if (-not $text -or $text.Length -lt 2 -or $text.Length -gt 600 -or -not $v.IsVisible -or $v.Inlines.Count -gt 1) { continue }
             $whole = Find-MspkiGuiExplainEntry -Text $text
             $terms = $(if ($null -ne $whole) { @([pscustomobject]@{ Index = 0; Length = $text.Length; Entry = $whole }) } else { @(Find-MspkiGuiExplainTerm -Text $text) })
             if ($terms.Count -eq 0) { continue }

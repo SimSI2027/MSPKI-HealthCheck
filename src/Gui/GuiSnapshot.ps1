@@ -265,6 +265,7 @@ function Get-MspkiGuiSnapshotExpectedPage {
     if ($n -eq 35) { return 'TabTimeline' }
     if ($n -eq 36) { return 'TabHistory' }
     if ($n -eq 37) { return 'TabLearn' }
+    if ($n -ge 45 -and $n -le 49) { return 'TabPki' }
     if ($n -ge 70 -and $n -le 79) { return 'TabObjects' }
     if ($n -ge 80 -and $n -le 89) { return 'TabServices' }
     if ($n -ge 90) { return 'TabFindings' }
@@ -722,6 +723,40 @@ function Invoke-MspkiGuiSnapshot {
             $ui.SvcScroll.ScrollToEnd(); Wait-MspkiGuiIdle -Rounds 3
             & $shot '82-services-bottom'
             $ui.SvcScroll.ScrollToTop()
+            # CAs and templates (GUI-1): the hierarchy (first CA, then an offline root), the matrix (all, with findings, one CA, on no CA, no
+            # match) and the issued certificates (the state of this run: rows with a filter and the breakdown, or the reason there are none).
+            & $page $ui.TabPki
+            Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
+            Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
+            & $shot '45-pki-hierarchy'
+            if ($null -ne $g.Pki) {
+                $off = @($g.Pki.View.Rows | Where-Object { $_.ExpectedOff })[0]
+                if ($null -ne $off) { $ui.PkiHierList.SelectedItem = $off; Wait-MspkiGuiIdle -Rounds 2; & $shot '45a-pki-hierarchy-offline-root' }
+                Set-MspkiGuiPkiView -Mode Templates; Wait-MspkiGuiIdle -Rounds 3
+                if ($ui.PkiGrid.Items.Count -gt 0) { $ui.PkiGrid.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 2 }
+                & $shot '46-pki-templates'
+                if ([int]$g.Pki.Matrix.Counts.WithRisks -gt 0) { Set-MspkiGuiPkiChip -Chip 'Risks'; Wait-MspkiGuiIdle -Rounds 2; $ui.PkiGrid.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 2; & $shot '46a-pki-templates-findings' }
+                Clear-MspkiGuiPkiMatrixFilter
+                if (@($g.Pki.Matrix.Columns).Count -gt 0) { $ui.FltPkiCa.SelectedIndex = @($g.Pki.Matrix.Columns).Count; Wait-MspkiGuiIdle -Rounds 3; & $shot '46b-pki-templates-one-ca' }
+                Clear-MspkiGuiPkiMatrixFilter
+                Set-MspkiGuiPkiChip -Chip 'Nowhere'; Wait-MspkiGuiIdle -Rounds 2
+                if ($ui.PkiGrid.Items.Count -gt 0) { $ui.PkiGrid.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 2 }
+                & $shot '46c-pki-templates-on-no-ca'
+                Clear-MspkiGuiPkiMatrixFilter
+                $ui.FltPki.Text = 'no-such-template'; Wait-MspkiGuiIdle -Rounds 2
+                & $shot '46d-pki-templates-nomatch'
+                Clear-MspkiGuiPkiMatrixFilter
+                Set-MspkiGuiPkiView -Mode Issued
+                Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
+                & $shot '47-pki-issued'
+                if ($g.Pki.Issued.HasRows -and $g.PkiIssued.Loaded) {
+                    Set-MspkiGuiPkiIssuedQuick -Tag 'q:exp90'; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
+                    & $shot '47a-pki-issued-expiring'
+                    Set-MspkiGuiPkiIssuedQuick -Tag 'q:all'; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
+                    if ($ui.PkiIssuedGrid.Items.Count -gt 0) { $ui.PkiIssuedGrid.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 3; & $shot '47b-pki-issued-certificate'; Invoke-MspkiGuiPkiPaneCommand -Tag 'Back' }
+                }
+                Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
+            }
             & $page $ui.TabLog
             & $shot '40-log'
             # GX9: Explain mode on the Overview, the four tour stops, and the Learn page (a term, a search, no match). Settings are not saved

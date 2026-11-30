@@ -19,6 +19,8 @@ $script:MspkiGui = $null
 . (Join-Path $PSScriptRoot 'GuiLearn.ps1')
 . (Join-Path $PSScriptRoot 'GuiLearnPage.ps1')
 . (Join-Path $PSScriptRoot 'GuiSummary.ps1')
+. (Join-Path $PSScriptRoot 'GuiPki.ps1')
+. (Join-Path $PSScriptRoot 'GuiPkiPage.ps1')
 
 function Import-MspkiGuiAssembly {
     <#
@@ -327,6 +329,8 @@ function Update-MspkiGuiOptionsSummary {
     if ([bool]$ui.ChkSkipNetwork.IsChecked) { $parts.Add('Active Directory only') } else { $parts.Add('network checks on') }
     if ([bool]$ui.ChkProxy.IsChecked) { $parts.Add('system proxy') } else { $parts.Add('direct web access') }
     if ([bool]$ui.ChkNdesAdmin.IsChecked) { $parts.Add('NDES admin probe on') } else { $parts.Add('NDES admin probe off') }
+    # Said only when it is on: the default (off) keeps the line short.
+    if ([bool]$ui.ChkIssued.IsChecked) { $parts.Add('issued certificates on') }
     $ui.TxtOptionsSummary.Text = ($parts -join $script:MspkiGuiDot)
 }
 
@@ -799,7 +803,8 @@ function Clear-MspkiGuiResult {
     $ui.MapTree.ItemsSource = $null
     $ui.MapHost.Content = Get-MspkiGuiEmptyPane -Text 'Select an object on the map, or an item in the tree, to see what was found and why.'
     $ui.FindingHost.Content = Get-MspkiGuiEmptyPane
-    foreach ($h in @('FindingHost', 'MapHost', 'ObjHost', 'SvcHost')) { Reset-MspkiGuiPaneNav -HostName $h }
+    foreach ($h in @('FindingHost', 'MapHost', 'ObjHost', 'SvcHost', 'PkiHost')) { Reset-MspkiGuiPaneNav -HostName $h }
+    Reset-MspkiGuiPkiPage
     $ui.SvcList.ItemsSource = $null
     $ui.SvcHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a service or a finding to see its details.'
     $ui.TxtSvcSummary.Text = ''
@@ -941,7 +946,7 @@ function Show-MspkiGuiResult {
     # The other pages, in an order where each step has what it needs (the Timeline uses the finding rows). A newer result cancels the rest.
     $g.ShowGeneration = 1 + [int]$g.ShowGeneration
     $gen = $g.ShowGeneration
-    foreach ($stage in @('Findings', 'Tree', 'Objects', 'Services', 'Timeline')) {
+    foreach ($stage in @('Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki')) {
         if ($Defer) {
             $act = [System.Action[string, int]]{ param($st, $gn) try { Invoke-MspkiGuiResultStage -Stage $st -Generation $gn } catch { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('WARNING Showing the results ({0}) stopped: {1}' -f $st, $_.Exception.Message) -Level 'Warning') } }
             [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, $act, $stage, $gen)
@@ -957,7 +962,7 @@ function Invoke-MspkiGuiResultStage {
     Timeline. Does nothing when a newer result was shown since it was queued.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][ValidateSet('Findings', 'Tree', 'Objects', 'Services', 'Timeline')][string]$Stage, [int]$Generation = 0)
+    param([Parameter(Mandatory = $true)][ValidateSet('Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki')][string]$Stage, [int]$Generation = 0)
     $g = $script:MspkiGui
     if ($null -eq $g -or $null -eq $g.Data -or ($Generation -and [int]$g.ShowGeneration -ne $Generation)) { return }
     $ui = $g.Ui
@@ -1012,6 +1017,7 @@ function Invoke-MspkiGuiResultStage {
             # Objects (the entity graph; results written before format 2 have none)
             $g.ObjRows = @(Get-MspkiGuiObjectList -Index $g.Index -RowById $g.RowById)
             $g.PaletteItems = Get-MspkiGuiPaletteIndex -Rows ($g.Rows.ToArray()) -ObjRows $g.ObjRows
+            Add-MspkiGuiPkiPalette
             $ui.ObjList.ItemsSource = $g.ObjRows
             $g.ObjView = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.ObjList.ItemsSource)
             if ($null -ne $g.ObjView) {
@@ -1051,6 +1057,10 @@ function Invoke-MspkiGuiResultStage {
         'Timeline' {
             # Timeline and chains (GX7): computed by the map worker after the Overview asked for its map (a new results generation starts there).
             Update-MspkiGuiTimelineData -Data $Data
+        }
+        'Pki' {
+            # CAs and templates (GUI-1): the hierarchy, the matrix table and the issued-certificate summary, computed by the worker.
+            Update-MspkiGuiPkiData -Data $Data
         }
     }
 }
@@ -1220,6 +1230,8 @@ function Start-MspkiGuiRun {
         SkipNetwork           = [bool]$ui.ChkSkipNetwork.IsChecked
         UseSystemProxy        = [bool]$ui.ChkProxy.IsChecked
         IncludeNdesAdminProbe = [bool]$ui.ChkNdesAdmin.IsChecked
+        # GUI-1 (REQUIREMENTS IC-01): the opt-in read of what each CA issued. Off unless the user turned the switch on.
+        IncludeIssuedCertificates = [bool]$ui.ChkIssued.IsChecked
     }
     Clear-MspkiGuiResult
     $g.LogRows.Clear()
@@ -1565,7 +1577,8 @@ function Select-MspkiGuiTab {
     [CmdletBinding()]
     param([int]$Index)
     $ui = $script:MspkiGui.Ui
-    $tabs = @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn)
+    # Page indexes are fixed (palette actions and tests use them); "CAs and templates" (GUI-1) is 9 although the navigation shows it third.
+    $tabs = @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn, $ui.TabPki)
     if ($Index -ge 0 -and $Index -lt $tabs.Count) { $ui.Tabs.SelectedItem = $tabs[$Index] }
 }
 
@@ -1683,6 +1696,8 @@ function Get-MspkiGuiCommandAvailability {
         options = [bool]$ui.ExpOptions.IsEnabled; copylog = (@($ui.LogList.Items).Count -gt 0)
         tlcerts = ($null -ne $g.TlModel -and [int]$g.TlModel.CertCount -gt 0); tlcrls = ($null -ne $g.TlModel -and [int]$g.TlModel.CrlCount -gt 0); tlchain = (@($g.TlChainIds).Count -gt 0)
         histprev = (Test-MspkiGuiHistoryCanComparePrevious); histrefresh = $true; tour = ($ui.PanelResults.Visibility -eq 'Visible'); execsummary = ($null -ne $g.Score)
+        pkihier = ($null -ne $g.Pki); pkitpl = ($null -ne $g.Pki); pkiissued = ($null -ne $g.Pki)
+        pkiexport = ($null -ne $g.Pki -and $null -ne $g.Pki.MatrixView -and [int]$g.Pki.MatrixView.Count -gt 0); pkiissuedexport = ($null -ne $g.Pki -and [bool]$g.PkiIssued.Loaded -and [int]$g.PkiIssued.Shown -gt 0)
     }
 }
 
@@ -1787,6 +1802,11 @@ function Invoke-MspkiGuiCommand {
         'histprev' { Select-MspkiGuiTab -Index 6; Invoke-MspkiGuiHistoryComparePrevious; Set-MspkiGuiFocusLater -Element $ui.HistList }
         'histrefresh' { Select-MspkiGuiTab -Index 6; Update-MspkiGuiHistoryPage -Force; Set-MspkiGuiFocusLater -Element $ui.HistList }
         'tour' { Start-MspkiGuiTour }
+        'pkihier' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Hierarchy; Set-MspkiGuiFocusLater -Element $ui.PkiHierList }
+        'pkitpl' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Templates; Set-MspkiGuiFocusLater -Element $ui.PkiGrid }
+        'pkiissued' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Issued; Set-MspkiGuiFocusLater -Element $(if ($ui.PkiIssuedData.Visibility -eq 'Visible') { $ui.FltPkiIssued } else { $ui.BtnPkiIssuedAction }) }
+        'pkiexport' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Templates; [void](Export-MspkiGuiPkiView -Grid Templates) }
+        'pkiissuedexport' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Issued; [void](Export-MspkiGuiPkiView -Grid Issued) }
         'execsummary' { [void](Invoke-MspkiGuiExecutiveSummary) }
         'about' {
             $about = Get-MspkiGuiAboutText -Build $g.Build -RunInfo $(if ($null -ne $g.Data) { $g.Data.RunInfo } else { $null }) -PsVersion ([string]$PSVersionTable.PSVersion)
@@ -1798,6 +1818,43 @@ function Invoke-MspkiGuiCommand {
         'mapproblems' { Select-MspkiGuiTab -Index 2; $ui.RbMapCanvas.IsChecked = $true; $ui.ChkMapProblems.IsChecked = $true; $g.MapExpanded = @{}; Update-MspkiGuiMapPage }
         'copylog' { & $click $ui.BtnCopyLog; if (@($ui.LogList.Items).Count -gt 0) { [void](Show-MspkiGuiToast -Text 'The run log is on the clipboard.' -Tone Good) } }
     }
+}
+
+function Set-MspkiGuiItemFocus {
+    <#
+    .SYNOPSIS
+    Puts the keyboard focus on the selected row of a list, or on a cell of the selected row of a grid (its current cell, else the first
+    column), so that the arrow keys continue from it at once. A grid that holds the focus only as a whole does not move with the arrows.
+    Returns $true when a row or a cell took the focus.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Element)
+    if ($Element -is [System.Windows.Controls.DataGrid]) {
+        $it = $Element.SelectedItem
+        if ($null -eq $it -and $Element.Items.Count -gt 0) { $it = $Element.Items[0] }
+        if ($null -eq $it) { return $false }
+        $col = $Element.CurrentCell.Column
+        if ($null -eq $col -or $col.Visibility -ne [System.Windows.Visibility]::Visible) { $col = @($Element.Columns | Where-Object { $_.Visibility -eq [System.Windows.Visibility]::Visible } | Sort-Object DisplayIndex)[0] }
+        if ($null -eq $col) { return $false }
+        $Element.ScrollIntoView($it, $col); $Element.UpdateLayout()
+        $row = $Element.ItemContainerGenerator.ContainerFromItem($it)
+        if ($null -eq $row) { return $false }
+        $q = New-Object System.Collections.Queue; $q.Enqueue($row)
+        while ($q.Count -gt 0) {
+            $v = $q.Dequeue()
+            if ($v -is [System.Windows.Controls.DataGridCell] -and $v.Column -eq $col) { return ([System.Windows.Input.Keyboard]::Focus($v) -eq $v) }
+            if ($v -is [System.Windows.Media.Visual]) { for ($k = 0; $k -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($v); $k++) { $q.Enqueue([System.Windows.Media.VisualTreeHelper]::GetChild($v, $k)) } }
+        }
+        return ([System.Windows.Input.Keyboard]::Focus($row) -eq $row)
+    }
+    if ($Element -is [System.Windows.Controls.ListBox]) {
+        $it = $Element.SelectedItem
+        if ($null -eq $it) { return $false }
+        $Element.ScrollIntoView($it); $Element.UpdateLayout()
+        $row = $Element.ItemContainerGenerator.ContainerFromItem($it)
+        if ($null -ne $row) { return ([System.Windows.Input.Keyboard]::Focus($row) -eq $row) }
+    }
+    return $false
 }
 
 function Set-MspkiGuiFocusLater {
@@ -1814,15 +1871,7 @@ function Set-MspkiGuiFocusLater {
         if ($null -eq $el) { return }
         $el.UpdateLayout()
         $done = $false
-        if ($el -is [System.Windows.Controls.ListBox] -or $el -is [System.Windows.Controls.DataGrid]) {
-            $it = $el.SelectedItem
-            if ($null -ne $it) {
-                $el.ScrollIntoView($it)
-                $el.UpdateLayout()
-                $row = $el.ItemContainerGenerator.ContainerFromItem($it)
-                if ($null -ne $row) { $done = [System.Windows.Input.Keyboard]::Focus($row) -eq $row }
-            }
-        }
+        if ($el -is [System.Windows.Controls.ListBox] -or $el -is [System.Windows.Controls.DataGrid]) { $done = [bool](Set-MspkiGuiItemFocus -Element $el) }
         if (-not $done) { [void][System.Windows.Input.Keyboard]::Focus($el) }
     }
     [void]$script:MspkiGui.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, $cb)
@@ -1842,6 +1891,8 @@ function Invoke-MspkiGuiPaletteAction {    <#
     if ($Action -match '^cmd:([a-z]+)$') { Close-MspkiGuiPalette; Invoke-MspkiGuiCommand -Name $Matches[1]; return }
     if ($Action -match '^finding:(.+)$') { Close-MspkiGuiPalette -NoReturn; Show-MspkiGuiFinding -Id $Matches[1]; Set-MspkiGuiFocusLater -Element $ui.FindingsGrid; return }
     if ($Action -match '^ent:(.+)$') { Close-MspkiGuiPalette -NoReturn; Show-MspkiGuiObject -Id $Matches[1]; Set-MspkiGuiFocusLater -Element $ui.ObjList; return }
+    # GUI-1: a CA or a template of the "CAs and templates" page.
+    if ($Action -match '^pki:(ca|tpl):(.+)$') { Close-MspkiGuiPalette -NoReturn; Open-MspkiGuiPkiItem -What ('{0}:{1}' -f $Matches[1], $Matches[2]); return }
 }
 
 function Move-MspkiGuiRegionFocus {
@@ -1864,6 +1915,13 @@ function Move-MspkiGuiRegionFocus {
     elseif ($sel -eq $ui.TabHistory) { $content = $ui.HistList; $details = $(if ($ui.HistCmpScroll.IsVisible) { $ui.HistCmpScroll } else { $null }) }
     elseif ($sel -eq $ui.TabObjects) { $content = $ui.ObjList; $details = $ui.ObjHost }
     elseif ($sel -eq $ui.TabServices) { $content = $ui.SvcList; $details = $ui.SvcHost }
+    elseif ($sel -eq $ui.TabPki) {
+        $details = $ui.PkiHost
+        if ($ui.PkiEmptyPanel.IsVisible) { $content = $ui.BtnPkiRun; $details = $null }
+        elseif ($ui.PkiTplPanel.IsVisible) { $content = $ui.PkiGrid }
+        elseif ($ui.PkiIssuedPanel.IsVisible) { $content = $(if ($ui.PkiIssuedData.IsVisible) { $ui.PkiIssuedGrid } else { $ui.PkiIssuedState }) }
+        else { $content = $ui.PkiHierList }
+    }
     $bar = $ui.BtnRun; if (-not $bar.IsEnabled) { $bar = $ui.BtnOpenResults }
     $regions = @($ui.NavList, $bar, $content, $details) | Where-Object { $null -ne $_ -and $_.IsVisible }
     if (@($regions).Count -eq 0) { return }
@@ -1873,6 +1931,8 @@ function Move-MspkiGuiRegionFocus {
     $step = 1; if ($Back) { $step = -1 }
     $n = @($regions).Count
     $next = $regions[((($cur + $step) % $n) + $n) % $n]
+    # A list or a grid takes the focus on its selected row (a grid on a cell of it), so the arrow keys move from there at once.
+    if (($next -is [System.Windows.Controls.ListBox] -or $next -is [System.Windows.Controls.DataGrid]) -and $next -ne $ui.NavList -and (Set-MspkiGuiItemFocus -Element $next)) { return }
     if ($next.Focusable -and $next.IsEnabled) { [void][System.Windows.Input.Keyboard]::Focus($next) }
     if (-not $next.IsKeyboardFocusWithin) { [void]$next.MoveFocus((New-Object System.Windows.Input.TraversalRequest([System.Windows.Input.FocusNavigationDirection]::First))) }
     if (-not $next.IsKeyboardFocusWithin) {
@@ -1917,7 +1977,8 @@ function Invoke-MspkiGuiShortcut {
         # B-7: Esc closes the score explanation first.
         if ($u.PopScore.IsOpen) { $u.PopScore.IsOpen = $false; [void]$u.BtnScoreHow.Focus(); return $true }
         $f = [System.Windows.Input.Keyboard]::FocusedElement
-        if (($f -eq $u.FltText -and $u.FltText.Text) -or ($f -eq $u.FltLog -and $u.FltLog.Text) -or ($f -eq $u.FltObj -and $u.FltObj.Text) -or ($f -eq $u.FltMap -and $u.FltMap.Text)) { $f.Text = ''; return $true }
+        # A5-22: Esc clears the search box that has the focus on every page (Learn and the two of "CAs and templates" included).
+        foreach ($box in @($u.FltText, $u.FltLog, $u.FltObj, $u.FltMap, $u.FltLearn, $u.FltPki, $u.FltPkiIssued)) { if ($null -ne $box -and $f -eq $box -and $box.Text) { $box.Text = ''; return $true } }
         # On the map: Esc first clears the search, then the filters (the focus stays where it is).
         if ($u.Tabs.SelectedItem -eq $u.TabMap -and $null -eq $s.Run -and $null -ne $s.MapPageModel -and ($u.FltMap.Text -or $s.MapPageModel.Filtered)) { if ($u.FltMap.Text) { $u.FltMap.Text = '' } else { Clear-MspkiGuiMapFilter }; return $true }
         if ($null -ne $s.Run) { Request-MspkiGuiCancel; return $true }
@@ -1927,20 +1988,17 @@ function Invoke-MspkiGuiShortcut {
         $sel = $u.Tabs.SelectedItem
         $h = ''
         if ($sel -eq $u.TabFindings) { $h = 'FindingHost' } elseif ($sel -eq $u.TabMap) { $h = 'MapHost' } elseif ($sel -eq $u.TabObjects) { $h = 'ObjHost' } elseif ($sel -eq $u.TabServices) { $h = 'SvcHost' } elseif ($sel -eq $u.TabTimeline) { $h = 'TimelineHost' }
+        if ($sel -eq $u.TabPki -and $null -ne $u.PkiHost.Content) { Invoke-MspkiGuiPkiPaneCommand -Tag 'Back'; return $true }
         if ($h -and $null -ne $u[$h].Content) { Invoke-MspkiGuiPaneCommand -HostName $h -Tag 'Back'; return $true }
         return $false
     }
+    # F1: the Learn page (the key every Windows user tries for help; GUI-1).
+    if ($Key -eq 'F1' -and -not $Ctrl -and -not $Alt) { Select-MspkiGuiTab -Index 8; return $true }
     if ($Ctrl) {
+        # Ctrl+1 to Ctrl+9: the pages in the order of the navigation pane, on the top row and on the number pad (GUI-1, A5-22). The map's
+        # Ctrl+0 (fit) is handled below.
+        foreach ($p in (Get-MspkiGuiPageList)) { if (@($p.Keys) -contains $Key) { Select-MspkiGuiTab -Index ([int]$p.Index); return $true } }
         switch ($Key) {
-            'D1' { Select-MspkiGuiTab -Index 0; return $true }
-            'D2' { Select-MspkiGuiTab -Index 1; return $true }
-            'D3' { Select-MspkiGuiTab -Index 2; return $true }
-            'D4' { Select-MspkiGuiTab -Index 3; return $true }
-            'D5' { Select-MspkiGuiTab -Index 4; return $true }
-            'D6' { Select-MspkiGuiTab -Index 5; return $true }
-            'D7' { Select-MspkiGuiTab -Index 6; return $true }
-            'D8' { Select-MspkiGuiTab -Index 7; return $true }
-            'D9' { Select-MspkiGuiTab -Index 8; return $true }
             'O' { if ($u.BtnOpenResults.IsEnabled) { Invoke-MspkiGuiOpenDialog } else { Request-MspkiGuiOpenAfterRun }; return $true }
             { $_ -in @('OemPlus', 'Add', 'OemMinus', 'Subtract', 'D0', 'NumPad0') -and $u.Tabs.SelectedItem -eq $u.TabMap -and $u.MapCanvasPanel.IsVisible } { [void](Invoke-MspkiGuiMapKey -Key ([System.Windows.Input.Key]$Key)); return $true }
             'F' {
@@ -1948,6 +2006,12 @@ function Invoke-MspkiGuiShortcut {
                 elseif ($u.Tabs.SelectedItem -eq $u.TabLog) { [void]$u.FltLog.Focus(); return $true }
                 elseif ($u.Tabs.SelectedItem -eq $u.TabLearn) { [void]$u.FltLearn.Focus(); return $true }
                 elseif ($u.Tabs.SelectedItem -eq $u.TabObjects) { [void]$u.FltObj.Focus(); return $true }
+                elseif ($u.Tabs.SelectedItem -eq $u.TabPki) {
+                    # The search of the view on show; the Hierarchy has none, so the Templates view opens with its search.
+                    if ($u.PkiIssuedPanel.IsVisible) { if ($u.PkiIssuedData.IsVisible) { [void]$u.FltPkiIssued.Focus() } }
+                    else { if (-not $u.PkiTplPanel.IsVisible) { Set-MspkiGuiPkiView -Mode Templates; $u.PkiTplPanel.UpdateLayout() }; [void]$u.FltPki.Focus() }
+                    return $true
+                }
                 elseif ($u.Tabs.SelectedItem -eq $u.TabMap) { $u.RbMapCanvas.IsChecked = $true; [void]$u.FltMap.Focus(); return $true }
             }
         }
@@ -2066,7 +2130,7 @@ function Initialize-MspkiGuiApplication {
 
     # Options summary
     $ui.TxtTimeout.Add_TextChanged({ Update-MspkiGuiOptionsSummary })
-    foreach ($n in @('ChkSkipNetwork', 'ChkProxy', 'ChkNdesAdmin')) { $ui[$n].Add_Click({ Update-MspkiGuiOptionsSummary }) }
+    foreach ($n in @('ChkSkipNetwork', 'ChkProxy', 'ChkNdesAdmin', 'ChkIssued')) { $ui[$n].Add_Click({ Update-MspkiGuiOptionsSummary }) }
 
     # Findings: filters, grouping, selection, copy, export
     $ui.FltText.Add_TextChanged({ Update-MspkiGuiFilter })
@@ -2153,6 +2217,20 @@ function Initialize-MspkiGuiApplication {
     Initialize-MspkiGuiMapPage
     Initialize-MspkiGuiTimelinePage
     Initialize-MspkiGuiHistoryPage
+    Initialize-MspkiGuiPkiPage
+
+    # Navigation (GUI-1): an item names its page (Tag), so the order of the pane is free of the fixed page indexes. Tooltips carry the
+    # shortcut of the item's place, from the one page table.
+    $pageByTab = @{}; foreach ($p in (Get-MspkiGuiPageList)) { $pageByTab[$p.Tab] = $p }
+    foreach ($it in $ui.NavList.Items) { $p = $pageByTab[[string]$it.Tag]; if ($null -ne $p) { $it.ToolTip = $(if ($p.Shortcut) { '{0} ({1})' -f $p.Title, $p.Shortcut } else { $p.Title }) } }
+    $ui.NavList.SelectedIndex = 0
+    $ui.NavList.Add_SelectionChanged({
+        $u = $script:MspkiGui.Ui
+        $it = $u.NavList.SelectedItem
+        if ($null -eq $it -or -not [string]$it.Tag) { return }
+        $tab = $u[[string]$it.Tag]
+        if ($null -ne $tab -and $u.Tabs.SelectedItem -ne $tab) { $u.Tabs.SelectedItem = $tab }
+    })
 
     # Objects page: search, type filter, needs-attention switch, selection
     $ui.FltObj.Add_TextChanged({ Update-MspkiGuiObjectFilter })
@@ -2177,6 +2255,10 @@ function Initialize-MspkiGuiApplication {
         $u = $script:MspkiGui.Ui
         # D-28: on the Overview the live ring and stage line show the progress; the thin top bar is for the other pages.
         $u.Progress.Opacity = $(if ($u.Tabs.SelectedItem -eq $u.TabSummary) { 0.0 } else { 1.0 })
+        # The navigation pane follows the page (a shortcut, the palette or a link changed it).
+        $tabName = ''; if ($null -ne $u.Tabs.SelectedItem) { $tabName = [string]$u.Tabs.SelectedItem.Name }
+        foreach ($it in $u.NavList.Items) { if ([string]$it.Tag -eq $tabName) { if ($u.NavList.SelectedItem -ne $it) { $u.NavList.SelectedItem = $it }; break } }
+        if ($u.Tabs.SelectedItem -eq $u.TabPki) { try { Set-MspkiGuiPkiView } catch { $null = $_ } }
         Request-MspkiGuiExplainUpdate
         if ($u.Tabs.SelectedItem -eq $u.TabHistory) { Update-MspkiGuiHistoryPage }
         if ($u.Tabs.SelectedItem -eq $u.TabLog) {

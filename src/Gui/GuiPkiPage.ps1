@@ -1,0 +1,795 @@
+# "CAs and templates" page (GUI-1; docs/GUI-DESIGN.md section 11), window side. The hierarchy rows, the matrix table and the issued-
+# certificate table are computed in the background worker (Invoke-MspkiGuiPkiJob, pure, in GuiPki.ps1); this file only hands finished
+# data to the lists and grids, so the window's thread never works on more than what is on screen. Nothing is written except the two
+# exports the user asks for (CSV files in the run's own folder). Loaded by GuiApp.ps1.
+
+$script:MspkiGuiPkiIssuedColumns = @('CA', 'RequestId', 'Template', 'Requester', 'CommonName', 'ValidFrom', 'ValidTo', 'Serial', 'Status')
+
+function Reset-MspkiGuiPkiPage {
+    # Forgets what the page showed (a new run starts, or another results file is about to be shown) and shows the empty state.
+    [CmdletBinding()]
+    param([string]$Text = 'There are no results yet. Run a health check, or open an earlier results.json.')
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $ui -or $null -eq $ui.PkiHierList) { return }
+    $g.Pki = $null; $g.PkiPalette = $null
+    $g.PkiIssued = @{ Text = ''; Ca = ''; Quick = ''; Sort = 'RequestId ASC'; SortPath = 'RequestId'; SortDesc = $false; Seq = 0; Loaded = $false; Loading = $false; Rows = 0; Shown = 0; Error = '' }
+    $g.PkiBack = New-Object System.Collections.Stack
+    $g.PkiSilent = $true
+    try {
+        $ui.PkiHierList.ItemsSource = $null
+        $ui.PkiGrid.ItemsSource = $null
+        $ui.PkiIssuedGrid.ItemsSource = $null
+        while ($ui.PkiGrid.Columns.Count -gt 2) { $ui.PkiGrid.Columns.RemoveAt($ui.PkiGrid.Columns.Count - 1) }
+        foreach ($n in 'PkiTileList', 'PkiNoticeList', 'PkiIssuedStateCaList') { $ui[$n].ItemsSource = $null }
+        $ui.FltPki.Text = ''; $ui.FltPkiIssued.Text = ''
+        foreach ($n in 'FltPkiCa', 'FltPkiPurpose', 'FltPkiIssuedCa') { $ui[$n].ItemsSource = @('All'); $ui[$n].SelectedIndex = 0 }
+        foreach ($n in 'ChipPkiPub', 'ChipPkiNone', 'ChipPkiDis', 'ChipPkiRisk') { $ui[$n].IsChecked = $false }
+        $ui.ChipPkiAll.IsChecked = $true
+        foreach ($n in 'RunPkiAll', 'RunPkiPub', 'RunPkiNone', 'RunPkiDis', 'RunPkiRisk') { $ui[$n].Text = '' }
+    }
+    finally { $g.PkiSilent = $false }
+    $ui.TxtPkiHierSummary.Text = ''; $ui.TxtPkiTplShowing.Text = ''; $ui.TxtPkiIssuedShowing.Text = ''
+    $ui.PkiQuickChip.Visibility = 'Collapsed'
+    $ui.TxtPkiEmpty.Text = $Text
+    $ui.BtnPkiRun.Visibility = 'Visible'
+    $ui.PkiEmptyPanel.Visibility = 'Visible'
+    $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a CA or a template to see its details.'
+}
+
+function Update-MspkiGuiPkiData {
+    <#
+    .SYNOPSIS
+    A run is on show: asks the background worker for the hierarchy, the matrix table and the issued-certificate summary. The page fills
+    in when they arrive (Complete-MspkiGuiPkiJob).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Data)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $ui.TxtPkiEmpty.Text = 'Building the hierarchy and the template matrix...'
+    $ui.BtnPkiRun.Visibility = 'Collapsed'
+    $ui.PkiEmptyPanel.Visibility = 'Visible'
+    Request-MspkiGuiMapJob -Kind Pki -Options @{ Inventory = $Data.Inventory; Findings = @($Data.Findings | Where-Object { $null -ne $_ }); RunInfo = $Data.RunInfo; OutputFolder = [string]$Data.OutputFolder }
+}
+
+function Get-MspkiGuiPkiMode {
+    $ui = $script:MspkiGui.Ui
+    if ([bool]$ui.RbPkiTpl.IsChecked) { return 'Templates' }
+    if ([bool]$ui.RbPkiIssued.IsChecked) { return 'Issued' }
+    return 'Hierarchy'
+}
+
+function Set-MspkiGuiPkiView {
+    <#
+    .SYNOPSIS
+    Shows one of the page's three views. The issued-certificate rows are read the first time their view is shown.
+    #>
+    [CmdletBinding()]
+    param([ValidateSet('Hierarchy', 'Templates', 'Issued', '')][string]$Mode = '')
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($Mode -eq 'Hierarchy') { $ui.RbPkiHier.IsChecked = $true } elseif ($Mode -eq 'Templates') { $ui.RbPkiTpl.IsChecked = $true } elseif ($Mode -eq 'Issued') { $ui.RbPkiIssued.IsChecked = $true }
+    $m = Get-MspkiGuiPkiMode
+    $ui.PkiHierPanel.Visibility = $(if ($m -eq 'Hierarchy') { 'Visible' } else { 'Collapsed' })
+    $ui.PkiTplPanel.Visibility = $(if ($m -eq 'Templates') { 'Visible' } else { 'Collapsed' })
+    $ui.PkiIssuedPanel.Visibility = $(if ($m -eq 'Issued') { 'Visible' } else { 'Collapsed' })
+    if ($null -eq $g.Pki) { return }
+    if ($m -eq 'Issued') { Request-MspkiGuiPkiIssuedLoad; Update-MspkiGuiPkiIssuedColumns }
+    # The pane follows the view when the view changes; coming back to the page keeps what the pane showed.
+    $c = $ui.PkiHost.Content
+    if ([string]$g.Pki.Mode -ne $m -or $null -eq $c -or $null -eq $c.PSObject.Properties['Kind'] -or [string]$c.Kind -notin @('Pki', 'Finding', 'Entity')) { $g.Pki.Mode = $m; Update-MspkiGuiPkiPaneForView }
+    Request-MspkiGuiExplainUpdate
+}
+
+function Update-MspkiGuiPkiPaneForView {
+    <#
+    .SYNOPSIS
+    The details pane belongs to the view on show: the selected CA in Hierarchy, the selected template (or the CA chosen in the CA filter)
+    in Templates, and in Issued certificates the certificate that is selected, else the summary (by CA, top templates, top requesters).
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Pki) { return }
+    $g.PkiBack = New-Object System.Collections.Stack
+    switch (Get-MspkiGuiPkiMode) {
+        'Hierarchy' {
+            $row = $ui.PkiHierList.SelectedItem
+            if ($null -ne $row) { Show-MspkiGuiPkiPane -Tag ([string]$row.Tag) } else { $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a CA to see what it serves.' }
+        }
+        'Templates' {
+            $rv = $ui.PkiGrid.SelectedItem
+            $i = [int]$ui.FltPkiCa.SelectedIndex - 1
+            if ($rv -is [System.Data.DataRowView]) { Show-MspkiGuiPkiPane -Tag ('tpl:' + [string]$rv['Name']) }
+            elseif ($i -ge 0 -and $i -lt @($g.Pki.Matrix.Columns).Count) { Show-MspkiGuiPkiPane -Tag ('pkica:' + [string]@($g.Pki.Matrix.Columns)[$i].Key) }
+            else { $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a template to see what it issues, who may request it and where it is published.' }
+        }
+        'Issued' {
+            $rv = $ui.PkiIssuedGrid.SelectedItem
+            if ($g.Pki.Issued.HasRows -and $rv -is [System.Data.DataRowView]) { Show-MspkiGuiPkiIssuedRow -Row $rv }
+            elseif ($g.Pki.Issued.HasRows) { $ui.PkiHost.Content = Get-MspkiGuiIssuedSummaryPane -View $g.Pki.Issued -Labels $g.Pki.View.Labels }
+            else { $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'This run holds no issued certificates. The reason, and what to do, is on the left.' }
+        }
+    }
+}
+
+function Show-MspkiGuiPkiIssuedRow {
+    # One issued certificate in the details pane, with links to its template and its CA on this page.
+    param([Parameter(Mandatory = $true)]$Row)
+    $g = $script:MspkiGui
+    if ($null -eq $g.Pki) { return }
+    $h = @{}
+    foreach ($c in 'CA', 'RequestText', 'Template', 'Requester', 'CommonName', 'ValidFrom', 'ValidTo', 'Serial', 'Status', 'Unpublished') { $v = $Row[$c]; if ($v -is [System.DBNull]) { $v = $null }; $h[$c] = $v }
+    # Template names by lower-case name (the CA records a version 1 template by its name), and CA rows by name.
+    $names = @{}; foreach ($k in $g.Pki.Matrix.ByName.Keys) { $names[([string]$k).ToLowerInvariant()] = [string]$k }
+    $keys = @{}; foreach ($r in @($g.Pki.View.Rows)) { if ($r.Enterprise) { $keys[[string]$r.CAName] = [string]$r.Key } }
+    $g.PkiBack = New-Object System.Collections.Stack
+    $g.Ui.PkiHost.Content = Get-MspkiGuiIssuedRowPane -Row $h -AsOf (Get-MspkiGuiPkiAsOf) -TemplateNames $names -CaKeys $keys
+}
+
+function Update-MspkiGuiPkiIssuedColumns {
+    # The issued table shows what fits: CA, Valid from and Serial number leave first (each is in the certificate's details pane).
+    $ui = $script:MspkiGui.Ui
+    $w = [double]$ui.PkiIssuedGrid.ActualWidth
+    if ($w -le 0) { return }
+    $ui.ColIssCa.Visibility = $(if ($w -ge 800) { 'Visible' } else { 'Collapsed' })
+    $ui.ColIssFrom.Visibility = $(if ($w -ge 960) { 'Visible' } else { 'Collapsed' })
+    $ui.ColIssSerial.Visibility = $(if ($w -ge 960) { 'Visible' } else { 'Collapsed' })
+}
+
+function New-MspkiGuiPkiCaColumn {
+    # One CA column of the matrix: header = the CA and its hierarchy; cell = the icon (in its tone) and the word of the cell state.
+    # The cell template is fixed markup with the column's number in its three bindings (the row's W, G and T columns of that CA).
+    param([Parameter(Mandatory = $true)]$Column)
+    $ui = $script:MspkiGui.Ui
+    $i = [int]$Column.Index
+    $markup = ('<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel Orientation="Horizontal">' +
+        '<TextBlock Style="{{DynamicResource PkiToneGlyph}}" Tag="{{Binding [T{0}]}}" Text="{{Binding [G{0}]}}" VerticalAlignment="Center"/>' +
+        '<TextBlock Text="{{Binding [W{0}]}}" VerticalAlignment="Center"/></StackPanel></DataTemplate>') -f $i
+    $col = New-Object System.Windows.Controls.DataGridTemplateColumn
+    $col.CellTemplate = [System.Windows.Markup.XamlReader]::Parse($markup)
+    $col.Header = $Column
+    $col.HeaderTemplate = $ui.TabPki.FindResource('PkiCaHeader')
+    $col.SortMemberPath = 'R{0}' -f $i
+    $col.Width = New-Object System.Windows.Controls.DataGridLength(118)
+    $col.MinWidth = 96
+    return $col
+}
+
+function Complete-MspkiGuiPkiJob {
+    # A job of this page came back from the worker: the page's data (Pki), or the issued-certificate rows or a view of them.
+    param([Parameter(Mandatory = $true)]$Result)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($Result.Kind -in @('Issued', 'IssuedView')) { Complete-MspkiGuiPkiIssuedJob -Result $Result; return }
+    if ($null -ne $Result.PSObject.Properties['Error'] -and $Result.Error) { Reset-MspkiGuiPkiPage -Text ('The hierarchy and the template matrix could not be built: {0}' -f $Result.Error); $ui.BtnPkiRun.Visibility = 'Collapsed'; return }
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $view = $Result.View
+    $table = $Result.Matrix
+    $g.Pki = @{ View = $view; Matrix = $table; HasMatrix = [bool]$Result.HasMatrix; Issued = $Result.Issued; MatrixView = $null; Chip = 'All'; Mode = ''; BuildMs = [int]$Result.Ms }
+    $g.PkiBack = New-Object System.Collections.Stack
+    $g.PkiSilent = $true
+    try {
+        # Hierarchy
+        $rows = @($view.Rows)
+        $ui.PkiHierList.ItemsSource = $rows
+        $cv = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.PkiHierList.ItemsSource)
+        if ($null -ne $cv) { $cv.GroupDescriptions.Clear(); [void]$cv.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('Group'))) }
+        $ui.TxtPkiHierSummary.Text = [string]$view.Summary
+        # Matrix: one column per CA in hierarchy order, the rows as a native view (published first, then by name).
+        while ($ui.PkiGrid.Columns.Count -gt 2) { $ui.PkiGrid.Columns.RemoveAt($ui.PkiGrid.Columns.Count - 1) }
+        foreach ($c in @($table.Columns)) { $ui.PkiGrid.Columns.Add((New-MspkiGuiPkiCaColumn -Column $c)) }
+        $g.PkiGridSized = $false
+        foreach ($c in $ui.PkiGrid.Columns) { $c.SortDirection = $null }
+        $dv = $Result.MatrixView
+        $g.Pki.MatrixView = $dv
+        $ui.PkiGrid.ItemsSource = $dv
+        if ($dv.Count -gt 0) { $ui.PkiGrid.SelectedIndex = 0 }
+        $k = $table.Counts
+        $ui.RunPkiAll.Text = [string]$k.Templates; $ui.RunPkiPub.Text = [string]$k.Published; $ui.RunPkiNone.Text = [string]$k.Nowhere; $ui.RunPkiDis.Text = [string]$k.Disagree; $ui.RunPkiRisk.Text = [string]$k.WithRisks
+        foreach ($n in 'ChipPkiPub', 'ChipPkiNone', 'ChipPkiDis', 'ChipPkiRisk') { $ui[$n].IsChecked = $false }
+        $ui.ChipPkiAll.IsChecked = $true
+        $ui.FltPki.Text = ''
+        $ui.FltPkiCa.ItemsSource = @('All') + @($table.Columns | ForEach-Object { [string]$_.Name }); $ui.FltPkiCa.SelectedIndex = 0
+        $ui.FltPkiPurpose.ItemsSource = @('All') + @($table.Purposes); $ui.FltPkiPurpose.SelectedIndex = 0
+        if (@($table.NotRead).Count -gt 0) {
+            $ui.TxtPkiTplNote.Text = '{0} not read in this run: {1}. {2} from Active Directory only ("AD says so"); the CA''s own list could not confirm {3}.' -f $(if (@($table.NotRead).Count -eq 1) { 'One CA was' } else { '{0} CAs were' -f @($table.NotRead).Count }), (@($table.NotRead) -join ', '), $(if (@($table.NotRead).Count -eq 1) { 'Its column is' } else { 'Their columns are' }), $(if (@($table.NotRead).Count -eq 1) { 'it' } else { 'them' })
+            $ui.PkiTplNote.Visibility = 'Visible'
+        }
+        else { $ui.PkiTplNote.Visibility = 'Collapsed' }
+        # Issued certificates: the state of the run; the rows are read when the view is first shown.
+        Show-MspkiGuiPkiIssuedState
+    }
+    finally { $g.PkiSilent = $false }
+    Update-MspkiGuiPkiMatrixFilter
+    # The page's own empty states.
+    if ($rows.Count -eq 0) {
+        $d = $g.Data
+        $ui.TxtPkiEmpty.Text = $(if ($null -ne $d -and -not (Test-MspkiGuiAdRead -Data $d)) { Get-MspkiGuiAdNotReadText -Data $d -WithAdvice } else { 'No CA was found in this run: Active Directory lists no Enterprise CA and holds no CA certificate.' })
+        $ui.BtnPkiRun.Visibility = 'Collapsed'
+        $ui.PkiEmptyPanel.Visibility = 'Visible'
+        $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'There is no CA to show.'
+    }
+    else {
+        $ui.PkiEmptyPanel.Visibility = 'Collapsed'
+        $ui.PkiHierList.SelectedIndex = 0
+    }
+    Set-MspkiGuiPkiView
+    Update-MspkiGuiPkiWideMode
+    # The palette finds every CA and every template of this page by name.
+    try { $g.PkiPalette = @($Result.Palette); Add-MspkiGuiPkiPalette } catch { $null = $_ }
+    $g.Pki.ApplyMs = [int]$sw.ElapsedMilliseconds
+}
+
+function Update-MspkiGuiPkiWideMode {
+    # Wide screens get one more column in the hierarchy (key and signature); narrow ones keep the five that matter.
+    $ui = $script:MspkiGui.Ui
+    $w = [double]$ui.PkiHierList.ActualWidth
+    if ($script:MspkiGui.SnapshotMode -and $w -le 0) { return }
+    $wide = ($w -ge 1020)
+    $ui.PkiHierList.Tag = $(if ($wide) { 'Wide' } else { '' })
+    $ui.TxtPkiHierHostHead.Visibility = $(if ($wide) { 'Visible' } else { 'Collapsed' })
+    $ui.TxtPkiHierKeyHead.Visibility = $(if ($w -ge 1240) { 'Visible' } else { 'Collapsed' })
+    # The Issued column is there only when the run read what at least one CA issued.
+    $g = $script:MspkiGui
+    # ...and when there is room for it (at the minimum size the count is in the CA's pane and on the Issued certificates view).
+    $ui.TxtPkiHierIssuedHead.Visibility = $(if ($null -ne $g.Pki -and [bool]$g.Pki.View.AnyIssued -and ($w -ge 650 -or $w -le 0)) { 'Visible' } else { 'Collapsed' })
+    # The matrix: three layouts by width. Narrow keeps three CA columns on screen at the minimum size; wide shows the template's own name
+    # beside its display name.
+    $gw = [double]$ui.PkiGrid.ActualWidth
+    if ($gw -gt 0) {
+        $mode = $(if ($gw -ge 940) { 'Wide' } elseif ($gw -lt 660) { 'Narrow' } else { '' })
+        if ([string]$ui.PkiGrid.Tag -ne $mode -or -not $g.PkiGridSized) {
+            $g.PkiGridSized = $true
+            $ui.PkiGrid.Tag = $mode
+            $nameW = 212; $riskW = 118; $caW = 118
+            if ($mode -eq 'Wide') { $nameW = 400; $caW = 150 } elseif ($mode -eq 'Narrow') { $nameW = 184; $riskW = 104; $caW = 104 }
+            $ui.ColPkiName.Width = New-Object System.Windows.Controls.DataGridLength($nameW)
+            $ui.ColPkiRisk.Width = New-Object System.Windows.Controls.DataGridLength($riskW)
+            for ($i = 2; $i -lt $ui.PkiGrid.Columns.Count; $i++) { $ui.PkiGrid.Columns[$i].Width = New-Object System.Windows.Controls.DataGridLength($caW) }
+        }
+    }
+}
+
+function Update-MspkiGuiPkiMatrixFilter {
+    <#
+    .SYNOPSIS
+    Applies the search, the chip, the CA and the purpose to the matrix (a native row filter: no PowerShell runs per row), and says how
+    many templates are on show. Choosing a CA also opens that CA in the details pane: what it serves.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($g.PkiSilent -or $null -eq $g.Pki -or $null -eq $g.Pki.MatrixView) { return }
+    $dv = $g.Pki.MatrixView
+    $caIndex = [int]$ui.FltPkiCa.SelectedIndex - 1
+    $purpose = ''; if ([int]$ui.FltPkiPurpose.SelectedIndex -gt 0) { $purpose = [string]$ui.FltPkiPurpose.SelectedItem }
+    $filter = Get-MspkiGuiPkiMatrixFilter -Text ([string]$ui.FltPki.Text) -Chip ([string]$g.Pki.Chip) -CaIndex $caIndex -Purpose $purpose
+    if ([string]$dv.RowFilter -ne $filter) { $dv.RowFilter = $filter }
+    $total = [int]$g.Pki.Matrix.Counts.Templates
+    $shown = [int]$dv.Count
+    $ui.TxtPkiTplShowing.Text = $(if ($total -eq 0) { '' } elseif ($shown -eq $total) { 'Showing all {0}' -f (Format-MspkiGuiCount -Count $total -Singular 'template') } else { 'Showing {0} of {1}' -f $shown, (Format-MspkiGuiCount -Count $total -Singular 'template') })
+    if ($total -eq 0) {
+        $ui.TxtPkiTplEmpty.Text = $(if (-not $g.Pki.HasMatrix) { 'This results file has no template matrix: it was written by an older version of the tool. Run the health check again to see which CA publishes which template.' } else { 'No certificate template was read in this run. Templates are read from Active Directory (Certificate Templates container).' })
+        $ui.BtnPkiTplEmptyClear.Visibility = 'Collapsed'; $ui.PkiTplEmpty.Visibility = 'Visible'
+    }
+    elseif ($shown -eq 0) { $ui.TxtPkiTplEmpty.Text = 'No template matches the search and the filters.'; $ui.BtnPkiTplEmptyClear.Visibility = 'Visible'; $ui.PkiTplEmpty.Visibility = 'Visible' }
+    else { $ui.PkiTplEmpty.Visibility = 'Collapsed' }
+    $ui.BtnPkiTplExport.IsEnabled = ($shown -gt 0)
+    # A filter that removed the selected row selects the first row on show, so the arrow keys and the pane always have a row.
+    if ($shown -gt 0 -and $null -eq $ui.PkiGrid.SelectedItem) { $ui.PkiGrid.SelectedIndex = 0 }
+}
+
+function Set-MspkiGuiPkiChip {
+    # One chip is on at a time (All, Published, On no CA, AD and CA disagree, With findings).
+    param([string]$Chip)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Pki) { return }
+    $g.Pki.Chip = $Chip
+    $g.PkiSilent = $true
+    try { foreach ($n in 'ChipPkiAll', 'ChipPkiPub', 'ChipPkiNone', 'ChipPkiDis', 'ChipPkiRisk') { $ui[$n].IsChecked = ([string]$ui[$n].Tag -eq $Chip) } } finally { $g.PkiSilent = $false }
+    Update-MspkiGuiPkiMatrixFilter
+}
+
+function Clear-MspkiGuiPkiMatrixFilter {
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Pki) { return }
+    $g.PkiSilent = $true
+    try { $ui.FltPki.Text = ''; $ui.FltPkiCa.SelectedIndex = 0; $ui.FltPkiPurpose.SelectedIndex = 0 } finally { $g.PkiSilent = $false }
+    Set-MspkiGuiPkiChip -Chip 'All'
+}
+
+function Invoke-MspkiGuiPkiMatrixSort {
+    # A column header was clicked: published or "with findings" first on the first click of those columns; the template name breaks ties.
+    param($Column)
+    $g = $script:MspkiGui
+    if ($null -eq $g.Pki -or $null -eq $g.Pki.MatrixView -or $null -eq $Column) { return }
+    $path = [string]$Column.SortMemberPath
+    if (-not $path) { return }
+    $firstDesc = ($path -ne 'Title')
+    $dir = $Column.SortDirection
+    $new = [System.ComponentModel.ListSortDirection]::Ascending
+    if ($null -eq $dir) { if ($firstDesc) { $new = [System.ComponentModel.ListSortDirection]::Descending } }
+    elseif ($dir -eq [System.ComponentModel.ListSortDirection]::Ascending) { $new = [System.ComponentModel.ListSortDirection]::Descending }
+    foreach ($c in $g.Ui.PkiGrid.Columns) { $c.SortDirection = $null }
+    $Column.SortDirection = $new
+    $word = $(if ($new -eq [System.ComponentModel.ListSortDirection]::Descending) { 'DESC' } else { 'ASC' })
+    $g.Pki.MatrixView.Sort = $(if ($path -eq 'Title') { 'Title {0}' -f $word } else { '{0} {1}, Title ASC' -f $path, $word })
+}
+
+function Show-MspkiGuiPkiPane {
+    <#
+    .SYNOPSIS
+    Shows a template ("tpl:<name>") or a CA ("pkica:<key>") in the page's details pane. -Push keeps the pane on show for Back (a link
+    inside the pane was followed); without it the selection in the list changed and the trail starts again.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Tag, [switch]$Push)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Pki) { return }
+    $cur = $ui.PkiHost.Content
+    if ($Push -and $null -ne $cur -and [string]$cur.Kind -eq 'Pki') { if ([string]$cur.Key -eq $Tag) { return }; $g.PkiBack.Push($cur) }
+    elseif (-not $Push) { $g.PkiBack = New-Object System.Collections.Stack; Reset-MspkiGuiPaneNav -HostName 'PkiHost' }
+    $canBack = ($g.PkiBack.Count -gt 0)
+    $backText = 'Back'; if ($canBack) { $backText = 'Back to {0}' -f $g.PkiBack.Peek().Title }
+    $pane = $null
+    if ($Tag.StartsWith('tpl:')) {
+        $name = $Tag.Substring(4)
+        if ($g.Pki.Matrix.ByName.ContainsKey($name)) { $pane = Get-MspkiGuiPkiTemplatePane -Template $g.Pki.Matrix.ByName[$name] -Columns @($g.Pki.Matrix.Columns) -RowById $g.RowById -CanGoBack $canBack -BackText $backText }
+    }
+    elseif ($Tag.StartsWith('pkica:')) {
+        $key = $Tag.Substring(6)
+        $row = @($g.Pki.View.Rows | Where-Object { [string]$_.Key -eq $key })[0]
+        if ($null -ne $row) {
+            $ent = ''
+            if ($row.Enterprise) { $ent = [string](@(Find-MspkiGuiEntityId -Index $g.Index -Name ([string]$row.CAName) -Type 'CA') | Select-Object -First 1) }
+            elseif ($row.Node.Thumbprint -and $null -ne $g.Index -and $g.Index.Entities.ContainsKey(('cacert:' + ([string]$row.Node.Thumbprint).ToLowerInvariant()))) { $ent = 'cacert:' + ([string]$row.Node.Thumbprint).ToLowerInvariant() }
+            $matrix = $null; if ($null -ne $g.Data -and $null -ne $g.Data.Inventory -and $null -ne $g.Data.Inventory.PSObject.Properties['TemplateMatrix']) { $matrix = $g.Data.Inventory.TemplateMatrix }
+            $ci = -1; foreach ($c in @($g.Pki.Matrix.Columns)) { if ([string]$c.Name -eq [string]$row.CAName) { $ci = [int]$c.Index; break } }
+            $pane = Get-MspkiGuiPkiCaPane -Row $row -View $g.Pki.View -Matrix $matrix -Inventory $g.Data.Inventory -EntityId $ent -CanGoBack $canBack -BackText $backText -Table $g.Pki.Matrix.Table -ColumnIndex $ci
+        }
+    }
+    if ($null -eq $pane) { if ($Push -and $g.PkiBack.Count -gt 0) { [void]$g.PkiBack.Pop() }; return }
+    $ui.PkiHost.Content = $pane
+}
+
+function Request-MspkiGuiPkiPane {
+    <#
+    .SYNOPSIS
+    Shows a pane in the next short step of the window's thread: the selection (a row lights up, a filter is applied) is one step, building
+    its details is the next, so neither holds the thread for long. The latest request wins. -Row: an issued-certificate row instead of a tag.
+    #>
+    [CmdletBinding()]
+    param([string]$Tag = '', $Row = $null)
+    $g = $script:MspkiGui
+    $first = ($null -eq $g.PkiPendingPane)
+    # The view it was asked from: a request that arrives after the user moved to another view is dropped (the pane belongs to the view on show).
+    $g.PkiPendingPane = @{ Tag = $Tag; Row = $Row; Mode = (Get-MspkiGuiPkiMode) }
+    if (-not $first) { return }
+    [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{
+            $q = $script:MspkiGui
+            $p = $q.PkiPendingPane; $q.PkiPendingPane = $null
+            if ($null -eq $p -or $null -eq $q.Pki -or [string]$p.Mode -ne (Get-MspkiGuiPkiMode)) { return }
+            try { if ($null -ne $p.Row) { Show-MspkiGuiPkiIssuedRow -Row $p.Row } elseif ($p.Tag) { Show-MspkiGuiPkiPane -Tag ([string]$p.Tag) } } catch { $null = $_ }
+        })
+}
+
+function Invoke-MspkiGuiPkiPaneCommand {
+    # A click inside the page's details pane: a template, a CA, Back along this page's own trail; everything else (Copy, a finding, the CA
+    # object and its breadcrumbs) is the window's shared pane behaviour.
+    param([AllowEmptyString()][string]$Tag)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if (-not $Tag) { return }
+    $c = $ui.PkiHost.Content
+    if ($Tag.StartsWith('tpl:') -or $Tag.StartsWith('pkica:')) { Show-MspkiGuiPkiPane -Tag $Tag -Push; return }
+    # "Show all N in the Templates view": the matrix filtered to one CA.
+    if ($Tag.StartsWith('pkiserve:')) {
+        $key = $Tag.Substring(9); $i = 0
+        foreach ($col in @($g.Pki.Matrix.Columns)) { $i++; if ([string]$col.Key -eq $key) { Clear-MspkiGuiPkiMatrixFilter; Set-MspkiGuiPkiView -Mode Templates; $ui.FltPkiCa.SelectedIndex = $i; Set-MspkiGuiFocusLater -Element $ui.PkiGrid; break } }
+        return
+    }
+    # A line of the issued-certificate summary filters the table: one CA, one template or one requester.
+    if ($Tag.StartsWith('qc:')) { $i = [array]::IndexOf(@($ui.FltPkiIssuedCa.ItemsSource), $Tag.Substring(3)); if ($i -ge 0) { $ui.FltPkiIssuedCa.SelectedIndex = $i }; return }
+    if ($Tag.StartsWith('qt:') -or $Tag.StartsWith('qr:')) { Set-MspkiGuiPkiIssuedQuick -Tag $Tag; return }
+    if ($Tag -eq 'Back' -and $null -ne $c -and [string]$c.Kind -eq 'Pki') {
+        if ($g.PkiBack.Count -gt 0) { $ui.PkiHost.Content = $g.PkiBack.Pop() }
+        elseif ([string]$c.Sub -eq 'Issued') { $g.PkiSilent = $true; try { $ui.PkiIssuedGrid.SelectedItem = $null } finally { $g.PkiSilent = $false }; $ui.PkiHost.Content = Get-MspkiGuiIssuedSummaryPane -View $g.Pki.Issued -Labels $g.Pki.View.Labels }
+        return
+    }
+    Invoke-MspkiGuiPaneCommand -HostName 'PkiHost' -Tag $Tag
+}
+
+function Open-MspkiGuiPkiItem {
+    <#
+    .SYNOPSIS
+    Opens the page on one CA ("ca:<key>") or one template ("tpl:<name>"): from the palette, a CA card or another page. The row is selected
+    in its view so the list and the pane agree.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$What)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $ui.Tabs.SelectedItem = $ui.TabPki
+    if ($null -eq $g.Pki) { return }
+    if ($What.StartsWith('tpl:')) {
+        $name = $What.Substring(4)
+        Clear-MspkiGuiPkiMatrixFilter
+        Set-MspkiGuiPkiView -Mode Templates
+        foreach ($rv in $g.Pki.MatrixView) { if ([string]$rv['Name'] -eq $name) { $ui.PkiGrid.SelectedItem = $rv; $ui.PkiGrid.ScrollIntoView($rv); break } }
+        Set-MspkiGuiFocusLater -Element $ui.PkiGrid
+        return
+    }
+    $key = $What -replace '^(pki)?ca:', ''
+    if ($What.StartsWith('ca:ca:') -or $What.StartsWith('ca:dn:') -or $What.StartsWith('ca:unknown:')) { $key = $What.Substring(3) }
+    Set-MspkiGuiPkiView -Mode Hierarchy
+    $row = @($g.Pki.View.Rows | Where-Object { [string]$_.Key -eq $key })[0]
+    if ($null -ne $row) { $ui.PkiHierList.SelectedItem = $row; $ui.PkiHierList.ScrollIntoView($row) }
+    Set-MspkiGuiFocusLater -Element $ui.PkiHierList
+}
+
+function Get-MspkiGuiPkiSelectedText {
+    # The selected rows of the grid on show as tab-separated text with a header line (what Copy and Ctrl+C put on the clipboard).
+    param([ValidateSet('Templates', 'Issued')][string]$Grid)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $clean = { param($v) ([string]$v) -replace '[\t\r\n]+', ' ' }
+    $lines = New-Object System.Collections.ArrayList
+    if ($Grid -eq 'Templates') {
+        if ($null -eq $g.Pki) { return '' }
+        $sel = @($ui.PkiGrid.SelectedItems | Where-Object { $_ -is [System.Data.DataRowView] })
+        if ($sel.Count -eq 0) { return '' }
+        $x = Get-MspkiGuiPkiMatrixExport -Rows $sel -Columns @($g.Pki.Matrix.Columns) -ByName $g.Pki.Matrix.ByName
+        [void]$lines.Add((@($x.Head) -join "`t"))
+        foreach ($r in $x.Rows) { [void]$lines.Add((@($r | ForEach-Object { & $clean $_ }) -join "`t")) }
+    }
+    else {
+        $sel = @($ui.PkiIssuedGrid.SelectedItems | Where-Object { $_ -is [System.Data.DataRowView] })
+        if ($sel.Count -eq 0) { return '' }
+        [void]$lines.Add((@('CA', 'Request id', 'Template', 'Requester', 'Common name', 'Valid from', 'Valid to', 'Serial number', 'Status') -join "`t"))
+        foreach ($r in $sel) { [void]$lines.Add((@($script:MspkiGuiPkiIssuedColumns | ForEach-Object { $v = $r[$_]; if ($v -is [datetime]) { $v.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture) } else { & $clean $v } }) -join "`t")) }
+    }
+    return ($lines -join "`r`n")
+}
+
+function Export-MspkiGuiPkiView {
+    <#
+    .SYNOPSIS
+    Writes the rows on show (the matrix, or the issued certificates) to a CSV file in the run's output folder (never anywhere else), with
+    the same quoting and formula neutralising as findings.csv. Returns the path, or '' when nothing was written.
+    #>
+    [CmdletBinding()]
+    param([ValidateSet('Templates', 'Issued')][string]$Grid = 'Templates')
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Pki) { return '' }
+    $head = @(); $rows = @(); $what = 'template'; $file = 'templates-view'
+    if ($Grid -eq 'Templates') {
+        $x = Get-MspkiGuiPkiMatrixExport -Rows @($g.Pki.MatrixView) -Columns @($g.Pki.Matrix.Columns) -ByName $g.Pki.Matrix.ByName
+        $head = @($x.Head); $rows = @($x.Rows)
+    }
+    else {
+        $what = 'certificate'; $file = 'issued-certificates-view'
+        $view = $ui.PkiIssuedGrid.ItemsSource
+        if ($null -eq $view) { return '' }
+        $head = @('CA', 'Request id', 'Template', 'Requester', 'Common name', 'Valid from', 'Valid to', 'Serial number', 'Status')
+        $rows = @(foreach ($r in $view) { , @($script:MspkiGuiPkiIssuedColumns | ForEach-Object { $v = $r[$_]; if ($v -is [datetime]) { $v.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture) } else { [string]$v } }) })
+    }
+    if ($rows.Count -eq 0) { [void](Show-MspkiGuiToast -Text 'Nothing is on show, so there is nothing to export.' -Tone Info); return '' }
+    $folder = ''
+    if ($null -ne $g.Data -and $g.Data.OutputFolder) { $folder = [string]$g.Data.OutputFolder }
+    $rootFull = [System.IO.Path]::GetFullPath($g.OutputRoot).TrimEnd('\') + '\'
+    if (-not $folder -or -not ([System.IO.Path]::GetFullPath($folder).TrimEnd('\') + '\').StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) { $folder = $g.OutputRoot }
+    $path = Join-Path $folder ('{0}-{1}.csv' -f $file, [DateTime]::Now.ToString('yyyyMMdd-HHmmss'))
+    try {
+        $mod = Get-Module -Name MspkiHealthCheck
+        & $mod {
+            param($p, $h, $r)
+            $sb = New-Object System.Text.StringBuilder
+            [void]$sb.Append((($h | ForEach-Object { ConvertTo-MspkiCsvField $_ }) -join ',')).Append("`r`n")
+            foreach ($line in $r) { [void]$sb.Append((($line | ForEach-Object { ConvertTo-MspkiCsvField $_ }) -join ',')).Append("`r`n") }
+            [void](Use-MspkiOutputFolder -Path (Split-Path -Parent $p))
+            Write-MspkiOutputFile -Path $p -Content $sb.ToString() -Bom
+        } $path $head $rows
+        $g.LastExport = $path
+        $n = Format-MspkiGuiCount -Count $rows.Count -Singular $what
+        Set-MspkiGuiState -Text ('Exported {0} to {1}' -f $n, (Split-Path -Leaf $path)) -State Done
+        if (-not (Show-MspkiGuiToast -Title 'Export finished' -Text ('{0} written to {1}' -f $n, $path) -Tone Good)) { Show-MspkiGuiMessage -Text ('Exported {0} to:{1}{2}' -f $n, [Environment]::NewLine, $path) -Title 'Export finished' }
+        return $path
+    }
+    catch { Show-MspkiGuiMessage -Text ('The export failed: {0}' -f $_.Exception.Message) -Title 'Export' -Icon 'Warning'; return '' }
+}
+
+# ----- Issued certificates ---------------------------------------------------------------------------------------------------------------
+
+function Show-MspkiGuiPkiIssuedState {
+    # Shows the state of the issued certificates of the run on show: the tiles and lists when rows were read, else the reason and what to do.
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Pki) { return }
+    $v = $g.Pki.Issued
+    if ($v.HasRows) {
+        $ui.PkiTileList.ItemsSource = @($v.Tiles)
+        $ui.PkiNoticeList.ItemsSource = @($v.Notices)
+        $ui.FltPkiIssuedCa.ItemsSource = @('All') + @($v.CaRows | Where-Object { $_.Rows -gt 0 } | ForEach-Object { [string]$_.Name }); $ui.FltPkiIssuedCa.SelectedIndex = 0
+        $ui.FltPkiIssued.Text = ''
+        $ui.PkiIssuedState.Visibility = 'Collapsed'; $ui.PkiIssuedData.Visibility = 'Visible'
+        $ui.TxtPkiIssuedShowing.Text = ''
+        $ui.PkiIssuedGridEmpty.Visibility = 'Collapsed'
+        return
+    }
+    $ui.GlyphPkiIssuedState.Text = [string]$v.Glyph
+    $ui.TxtPkiIssuedTitle.Text = [string]$v.Title
+    $ui.TxtPkiIssuedText.Text = [string]$v.Text
+    $ui.TxtPkiIssuedWhy.Text = [string]$v.Why; $ui.TxtPkiIssuedWhy.Visibility = $(if ($v.Why) { 'Visible' } else { 'Collapsed' })
+    $ui.TxtPkiIssuedAction.Text = [string]$v.ActionText
+    $ui.BtnPkiIssuedAction.Tag = [string]$v.ActionTag
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnPkiIssuedAction, [string]$v.ActionText)
+    $ui.BtnPkiIssuedAction.Visibility = $(if ($v.ActionText) { 'Visible' } else { 'Collapsed' })
+    $ui.PkiIssuedStateCaList.ItemsSource = @($v.CaRows)
+    $ui.PkiIssuedStateCas.Visibility = $(if (@($v.CaRows).Count -gt 0) { 'Visible' } else { 'Collapsed' })
+    $ui.PkiIssuedData.Visibility = 'Collapsed'; $ui.PkiIssuedState.Visibility = 'Visible'
+}
+
+function Set-MspkiGuiPkiIssuedBusy {
+    param([bool]$Busy)
+    $ui = $script:MspkiGui.Ui
+    $ui.PkiIssuedBusy.Visibility = $(if ($Busy) { 'Visible' } else { 'Collapsed' })
+    # Reduced motion: a still bar and the words; no moving stripe.
+    $ui.PkiIssuedBusy.IsIndeterminate = ($Busy -and -not (Test-MspkiGuiReducedMotion))
+}
+
+function Request-MspkiGuiPkiIssuedLoad {
+    # The first time the Issued view is shown for a run that has rows: read issued-certificates.csv in the background worker.
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Pki -or -not $g.Pki.Issued.HasRows) { return }
+    $st = $g.PkiIssued
+    if ($st.Loaded -or $st.Loading) { return }
+    $v = $g.Pki.Issued
+    if (-not $v.RowsFileFound) {
+        $st.Error = 'The rows are in issued-certificates.csv, which is not beside this results file. The summary above comes from results.json; open the results from the run''s own folder to see the table.'
+        $ui.TxtPkiIssuedGridEmpty.Text = $st.Error; $ui.PkiIssuedGridEmpty.Visibility = 'Visible'
+        foreach ($n in 'BtnPkiIssuedExport', 'BtnPkiIssuedCopy') { $ui[$n].IsEnabled = $false }
+        return
+    }
+    $st.Loading = $true
+    $ui.TxtPkiIssuedShowing.Text = 'Reading issued-certificates.csv ({0} rows)...' -f ([int]$v.Total).ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture)
+    Set-MspkiGuiPkiIssuedBusy -Busy $true
+    $unpub = @()
+    $ic = $g.Data.Inventory.IssuedCertificates
+    foreach ($c in @($ic.CAs)) { if ($null -ne $c -and $null -ne $c.PSObject.Properties['Summary'] -and $null -ne $c.Summary -and $null -ne $c.Summary.FromUnpublishedTemplates) { $unpub += @($c.Summary.FromUnpublishedTemplates.Templates) } }
+    $st.Seq = 1 + [int]$st.Seq
+    Request-MspkiGuiMapJob -Kind Issued -Options @{ Path = [string]$v.RowsPath; Unpublished = @($unpub | Where-Object { $_ }); Filter = ''; Sort = [string]$st.Sort; Seq = [int]$st.Seq }
+}
+
+function Get-MspkiGuiPkiAsOf {
+    # The time of the run on show: "expires within 30 days" counts from it.
+    $d = $script:MspkiGui.Data
+    $t = $null
+    if ($null -ne $d -and $null -ne $d.RunInfo) { $t = ConvertTo-MspkiGuiDateTime -Value $d.RunInfo.StartedUtc }
+    if ($null -eq $t) { return [DateTime]::UtcNow }
+    return $t.ToUniversalTime()
+}
+
+function Request-MspkiGuiPkiIssuedView {
+    # The search, the CA, the quick filter or the sort changed: the worker filters and sorts; the grid gets the finished view.
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($g.PkiSilent -or $null -eq $g.Pki -or -not $g.PkiIssued.Loaded) { return }
+    $st = $g.PkiIssued
+    $st.Text = [string]$ui.FltPkiIssued.Text
+    $st.Ca = ''; if ([int]$ui.FltPkiIssuedCa.SelectedIndex -gt 0) { $st.Ca = [string]$ui.FltPkiIssuedCa.SelectedItem }
+    $filter = Get-MspkiGuiIssuedFilter -Text $st.Text -Ca $st.Ca -Quick $st.Quick -AsOf (Get-MspkiGuiPkiAsOf)
+    $st.Seq = 1 + [int]$st.Seq
+    Set-MspkiGuiPkiIssuedBusy -Busy $true
+    Request-MspkiGuiMapJob -Kind IssuedView -Options @{ Path = [string]$g.Pki.Issued.RowsPath; Filter = $filter; Sort = [string]$st.Sort; Seq = [int]$st.Seq }
+}
+
+function Complete-MspkiGuiPkiIssuedJob {
+    # Rows (or a filtered, sorted view of them) arrived from the worker: hand the view to the grid. An older answer is dropped.
+    param([Parameter(Mandatory = $true)]$Result)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Pki) { return }
+    $st = $g.PkiIssued
+    $st.Loading = $false
+    if ($null -ne $Result.PSObject.Properties['Seq'] -and $null -ne $Result.Seq -and [int]$Result.Seq -ne [int]$st.Seq) { return }
+    Set-MspkiGuiPkiIssuedBusy -Busy $false
+    if ($Result.Error) {
+        $st.Error = [string]$Result.Error
+        $ui.PkiIssuedGrid.ItemsSource = $null
+        $ui.TxtPkiIssuedGridEmpty.Text = $st.Error; $ui.PkiIssuedGridEmpty.Visibility = 'Visible'
+        $ui.TxtPkiIssuedShowing.Text = ''
+        return
+    }
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $st.Loaded = $true; $st.Rows = [int]$Result.Rows; $st.Shown = [int]$Result.Shown
+    $ui.PkiIssuedGrid.ItemsSource = $Result.View
+    Set-MspkiGuiPkiIssuedSortMark
+    $fmt = { param([int]$n) $n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture) }
+    $ui.TxtPkiIssuedShowing.Text = $(if ($st.Shown -eq $st.Rows) { 'Showing all {0} certificates' -f (& $fmt $st.Rows) } else { 'Showing {0} of {1} certificates' -f (& $fmt $st.Shown), (& $fmt $st.Rows) })
+    if ($st.Shown -eq 0) { $ui.TxtPkiIssuedGridEmpty.Text = 'No certificate matches the search and the filters.'; $ui.PkiIssuedGridEmpty.Visibility = 'Visible' } else { $ui.PkiIssuedGridEmpty.Visibility = 'Collapsed' }
+    $ui.BtnPkiIssuedExport.IsEnabled = ($st.Shown -gt 0)
+    $label = Get-MspkiGuiIssuedQuickLabel -Quick ([string]$st.Quick)
+    $ui.TxtPkiQuick.Text = $label
+    $ui.PkiQuickChip.Visibility = $(if ($label) { 'Visible' } else { 'Collapsed' })
+    $st.LastWorkerMs = [int]$Result.Ms; $st.LastApplyMs = [int]$sw.ElapsedMilliseconds
+}
+
+function Set-MspkiGuiPkiIssuedQuick {
+    # A summary tile, a template or a requester was chosen ("q:all" removes the quick filter).
+    param([AllowEmptyString()][string]$Tag)
+    $g = $script:MspkiGui
+    if ($null -eq $g.Pki) { return }
+    $g.PkiIssued.Quick = $(if ($Tag -eq 'q:all') { '' } else { $Tag })
+    if (-not $g.PkiIssued.Loaded) { Request-MspkiGuiPkiIssuedLoad; return }
+    Request-MspkiGuiPkiIssuedView
+}
+
+function Clear-MspkiGuiPkiIssuedFilter {
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Pki) { return }
+    $g.PkiSilent = $true
+    try { $ui.FltPkiIssued.Text = ''; $ui.FltPkiIssuedCa.SelectedIndex = 0 } finally { $g.PkiSilent = $false }
+    $g.PkiIssued.Quick = ''
+    Request-MspkiGuiPkiIssuedView
+}
+
+
+function Add-MspkiGuiPkiPalette {
+    # Puts the page's CAs and templates into the palette's index, whichever arrived first (the index of findings and objects, or these).
+    $g = $script:MspkiGui
+    if ($null -eq $g.PkiPalette -or @($g.PkiPalette).Count -eq 0) { return }
+    $list = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($i in @($g.PaletteItems)) { if ($null -ne $i -and -not ([string]$i.Action).StartsWith('pki:')) { $list.Add($i) } }
+    foreach ($i in @($g.PkiPalette)) { if ($null -ne $i) { $list.Add($i) } }
+    $g.PaletteItems = $list.ToArray()
+}
+
+function Invoke-MspkiGuiPkiIssuedSort {
+    # A header of the issued table was clicked: the worker sorts; the request id breaks ties so the order is stable. The page keeps the
+    # column and direction itself, because the grid forgets its arrows each time it is given a new view.
+    param($Column)
+    $g = $script:MspkiGui
+    if ($null -eq $g.Pki -or $null -eq $Column -or -not $g.PkiIssued.Loaded) { return }
+    $path = [string]$Column.SortMemberPath
+    if (-not $path) { return }
+    $st = $g.PkiIssued
+    $desc = ([string]$st.SortPath -eq $path -and -not [bool]$st.SortDesc)
+    $st.SortPath = $path; $st.SortDesc = $desc
+    $word = $(if ($desc) { 'DESC' } else { 'ASC' })
+    $st.Sort = $(if ($path -eq 'RequestId') { 'RequestId {0}' -f $word } else { '{0} {1}, RequestId ASC' -f $path, $word })
+    Request-MspkiGuiPkiIssuedView
+}
+
+function Set-MspkiGuiPkiIssuedSortMark {
+    # The arrow in the header of the column the table is sorted by.
+    $g = $script:MspkiGui
+    $st = $g.PkiIssued
+    foreach ($c in $g.Ui.PkiIssuedGrid.Columns) {
+        if ([string]$st.SortPath -and [string]$c.SortMemberPath -eq [string]$st.SortPath) { $c.SortDirection = $(if ($st.SortDesc) { [System.ComponentModel.ListSortDirection]::Descending } else { [System.ComponentModel.ListSortDirection]::Ascending }) }
+        else { $c.SortDirection = $null }
+    }
+}
+
+function Invoke-MspkiGuiPkiIssuedAction {
+    # The button of a "rows are not there" state: open the run options on the switch, or the findings that say why.
+    param([AllowEmptyString()][string]$Tag)
+    $ui = $script:MspkiGui.Ui
+    if ($Tag -eq 'options') { $ui.ExpOptions.IsExpanded = $true; Set-MspkiGuiFocusLater -Element $ui.ChkIssued; return }
+    if ($Tag -eq 'findings') { Clear-MspkiGuiFilter; Select-MspkiGuiTab -Index 1; $ui.FltText.Text = 'issued'; Set-MspkiGuiFocusLater -Element $ui.FindingsGrid }
+}
+
+function Initialize-MspkiGuiPkiPage {
+    <#
+    .SYNOPSIS
+    Wires the page: view switch, hierarchy selection, matrix filters, sorting, copy and export, the issued-certificate tiles, search and
+    sort, and the details pane.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $g.Pki = $null; $g.PkiSilent = $false
+    $g.PkiIssued = @{ Text = ''; Ca = ''; Quick = ''; Sort = 'RequestId ASC'; SortPath = 'RequestId'; SortDesc = $false; Seq = 0; Loaded = $false; Loading = $false; Rows = 0; Shown = 0; Error = '' }
+    $g.PkiBack = New-Object System.Collections.Stack
+    $btnClick = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+    foreach ($n in 'RbPkiHier', 'RbPkiTpl', 'RbPkiIssued') { $ui[$n].Add_Checked({ try { Set-MspkiGuiPkiView } catch { $null = $_ } }) }
+    $ui.BtnPkiRun.Add_Click({ Start-MspkiGuiRun })
+
+    # Hierarchy: a row opens its CA in the pane; Enter moves the focus to the pane.
+    $ui.PkiHierList.Add_SelectionChanged({
+        $s = $script:MspkiGui
+        if ($s.PkiSilent) { return }
+        $row = $s.Ui.PkiHierList.SelectedItem
+        if ($null -ne $row) { Request-MspkiGuiPkiPane -Tag ([string]$row.Tag) }
+    })
+    $ui.PkiHierList.Add_SizeChanged({ try { Update-MspkiGuiPkiWideMode } catch { $null = $_ } })
+    $ui.PkiGrid.Add_SizeChanged({ try { Update-MspkiGuiPkiWideMode } catch { $null = $_ } })
+    $toPane = {
+        param($sender, $e)
+        if ($e.Key -eq [System.Windows.Input.Key]::Return) { $h = $script:MspkiGui.Ui.PkiHost; if ($null -ne $h.Content -and [string]$h.Content.Kind -ne 'None') { [void]$h.MoveFocus((New-Object System.Windows.Input.TraversalRequest([System.Windows.Input.FocusNavigationDirection]::First))); $e.Handled = $true } }
+    }
+    $ui.PkiHierList.Add_PreviewKeyDown($toPane)
+
+    # Matrix: chips, search, filters, selection, sorting, copy, export.
+    foreach ($n in 'ChipPkiAll', 'ChipPkiPub', 'ChipPkiNone', 'ChipPkiDis', 'ChipPkiRisk') { $ui[$n].Add_Click({ param($sender, $e) if (-not $script:MspkiGui.PkiSilent) { Set-MspkiGuiPkiChip -Chip ([string]$sender.Tag) } }) }
+    $ui.FltPki.Add_TextChanged({ Update-MspkiGuiPkiMatrixFilter })
+    $ui.FltPkiPurpose.Add_SelectionChanged({ Update-MspkiGuiPkiMatrixFilter })
+    $ui.FltPkiCa.Add_SelectionChanged({
+        $s = $script:MspkiGui
+        if ($s.PkiSilent -or $null -eq $s.Pki) { return }
+        Update-MspkiGuiPkiMatrixFilter
+        # Selecting a CA shows what it serves: the grid keeps only its templates and the pane opens the CA.
+        $i = [int]$s.Ui.FltPkiCa.SelectedIndex - 1
+        if ($i -lt 0 -or $i -ge @($s.Pki.Matrix.Columns).Count) { return }
+        # In its own short step after the grid has been filtered (the latest request wins: the CA, not the first row of its list).
+        Request-MspkiGuiPkiPane -Tag ('pkica:' + [string]@($s.Pki.Matrix.Columns)[$i].Key)
+    })
+    $ui.BtnPkiTplClear.Add_Click({ Clear-MspkiGuiPkiMatrixFilter })
+    $ui.BtnPkiTplEmptyClear.Add_Click({ Clear-MspkiGuiPkiMatrixFilter })
+    $ui.PkiGrid.Add_SelectionChanged({
+        $s = $script:MspkiGui
+        if ($s.PkiSilent) { return }
+        $rv = $s.Ui.PkiGrid.SelectedItem
+        if ($rv -is [System.Data.DataRowView]) { Request-MspkiGuiPkiPane -Tag ('tpl:' + [string]$rv['Name']) }
+    })
+    $ui.PkiGrid.Add_Sorting({ param($sender, $e) $e.Handled = $true; try { Invoke-MspkiGuiPkiMatrixSort -Column $e.Column } catch { $null = $_ } })
+    $copyTpl = { $t = Get-MspkiGuiPkiSelectedText -Grid Templates; if ($t -and (Set-MspkiGuiClipboard -Text $t)) { [void](Show-MspkiGuiToast -Text 'The selected templates are on the clipboard.' -Tone Good) } }
+    $script:MspkiGuiPkiCopyTpl = $copyTpl
+    $ui.PkiGrid.Add_PreviewKeyDown({
+        param($sender, $e)
+        if ($e.Key -eq [System.Windows.Input.Key]::C -and ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control)) { & $script:MspkiGuiPkiCopyTpl; $e.Handled = $true; return }
+        if ($e.Key -eq [System.Windows.Input.Key]::Return) { $h = $script:MspkiGui.Ui.PkiHost; [void]$h.MoveFocus((New-Object System.Windows.Input.TraversalRequest([System.Windows.Input.FocusNavigationDirection]::First))); $e.Handled = $true }
+    })
+    $ui.BtnPkiTplCopy.Add_Click({ & $script:MspkiGuiPkiCopyTpl })
+    $ui.MenuPkiCopyRows.Add_Click({ & $script:MspkiGuiPkiCopyTpl })
+    $ui.MenuPkiCopyName.Add_Click({ $rv = $script:MspkiGui.Ui.PkiGrid.SelectedItem; if ($rv -is [System.Data.DataRowView]) { [void](Set-MspkiGuiClipboard -Text ([string]$rv['Name'])) } })
+    $ui.BtnPkiTplExport.Add_Click({ [void](Export-MspkiGuiPkiView -Grid Templates) })
+    $rightSelect = {
+        param($sender, $e)
+        $d = $e.OriginalSource -as [System.Windows.DependencyObject]
+        while ($null -ne $d -and $d -isnot [System.Windows.Controls.DataGridRow]) { $d = [System.Windows.Media.VisualTreeHelper]::GetParent($d) }
+        if ($null -ne $d -and -not $d.IsSelected) { $sender.SelectedItems.Clear(); $d.IsSelected = $true }
+    }
+    $ui.PkiGrid.Add_PreviewMouseRightButtonDown($rightSelect)
+    $ui.PkiIssuedGrid.Add_PreviewMouseRightButtonDown($rightSelect)
+
+    # Issued certificates: tiles and top lists filter; search is debounced; sorting and filtering happen in the worker.
+    $quick = [System.Windows.RoutedEventHandler]{ param($s, $e) $t = (& $script:MspkiGuiTagOf $e); if ($t) { Set-MspkiGuiPkiIssuedQuick -Tag $t } }
+    $ui.PkiTileList.AddHandler($btnClick, $quick)
+    $ui.PkiIssuedGrid.Add_SizeChanged({ try { Update-MspkiGuiPkiIssuedColumns } catch { $null = $_ } })
+    $ui.PkiIssuedGrid.Add_SelectionChanged({
+        $s = $script:MspkiGui
+        if ($s.PkiSilent -or $null -eq $s.Pki) { return }
+        $rv = $s.Ui.PkiIssuedGrid.SelectedItem
+        if ($rv -is [System.Data.DataRowView]) { Request-MspkiGuiPkiPane -Row $rv }
+    })
+    $ui.BtnPkiQuickClear.Add_Click({ Set-MspkiGuiPkiIssuedQuick -Tag 'q:all' })
+    $g.PkiSearchTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $g.PkiSearchTimer.Interval = [TimeSpan]::FromMilliseconds(220)
+    $g.PkiSearchTimer.Add_Tick({ $script:MspkiGui.PkiSearchTimer.Stop(); try { Request-MspkiGuiPkiIssuedView } catch { $null = $_ } })
+    $ui.FltPkiIssued.Add_TextChanged({ $s = $script:MspkiGui; if ($s.PkiSilent) { return }; $s.PkiSearchTimer.Stop(); $s.PkiSearchTimer.Start() })
+    $ui.FltPkiIssuedCa.Add_SelectionChanged({ Request-MspkiGuiPkiIssuedView })
+    $ui.BtnPkiIssuedClear.Add_Click({ Clear-MspkiGuiPkiIssuedFilter })
+    $ui.PkiIssuedGrid.Add_Sorting({ param($sender, $e) $e.Handled = $true; try { Invoke-MspkiGuiPkiIssuedSort -Column $e.Column } catch { $null = $_ } })
+    $copyIss = { $t = Get-MspkiGuiPkiSelectedText -Grid Issued; if ($t -and (Set-MspkiGuiClipboard -Text $t)) { [void](Show-MspkiGuiToast -Text 'The selected certificates are on the clipboard.' -Tone Good) } }
+    $script:MspkiGuiPkiCopyIss = $copyIss
+    $ui.PkiIssuedGrid.Add_PreviewKeyDown({ param($sender, $e) if ($e.Key -eq [System.Windows.Input.Key]::C -and ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control)) { & $script:MspkiGuiPkiCopyIss; $e.Handled = $true } })
+    $ui.BtnPkiIssuedCopy.Add_Click({ & $script:MspkiGuiPkiCopyIss })
+    $ui.MenuPkiIssuedCopy.Add_Click({ & $script:MspkiGuiPkiCopyIss })
+    $ui.BtnPkiIssuedExport.Add_Click({ [void](Export-MspkiGuiPkiView -Grid Issued) })
+    $ui.BtnPkiIssuedAction.Add_Click({ param($sender, $e) Invoke-MspkiGuiPkiIssuedAction -Tag ([string]$sender.Tag) })
+
+    # The details pane of this page.
+    $ui.PkiHost.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) Invoke-MspkiGuiPkiPaneCommand -Tag (& $script:MspkiGuiTagOf $e) })
+    Reset-MspkiGuiPkiPage
+}

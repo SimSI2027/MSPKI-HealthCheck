@@ -436,11 +436,13 @@ function Show-MspkiGuiMap {
 function Get-MspkiGuiMapCaption {
     # Column captions: what each column holds, at the column's x.
     param([Parameter(Mandatory = $true)]$Model)
-    $first = @{}; $caLayers = @{}
+    $first = @{}; $caLayers = @{}; $svcLayers = @{}
     foreach ($n in $Model.Nodes) {
         $l = [int]$n.Layer
         if (-not $first.ContainsKey($l)) { $first[$l] = $n }
         if ($n.Kind -in @('CA', 'Unknown')) { $caLayers[$l] = $true }
+        # A5-31: a service (NDES) in the column of the addresses is named in the column's caption: a service is not an address.
+        if ([string]$n.KindText -eq 'NDES') { $svcLayers[$l] = $true }
     }
     $out = @()
     foreach ($l in 0..([int]$Model.Layers - 1)) {
@@ -448,7 +450,7 @@ function Get-MspkiGuiMapCaption {
         $f = $first[$l]
         $text = switch ([string]$f.Kind) {
             { $_ -in @('CA', 'Unknown') } { $(if ($caLayers.Count -gt 1 -and $l -eq 0) { 'Root CAs' } elseif ($caLayers.Count -gt 1) { 'Issuing CAs' } else { 'Certification authorities' }) }
-            { $_ -in @('Endpoint', 'Cluster') } { 'Addresses the CAs publish' }
+            { $_ -in @('Endpoint', 'Cluster') } { $(if ($svcLayers.ContainsKey($l)) { 'Addresses the CAs publish, and services' } else { 'Addresses the CAs publish' }) }
             default { 'Served by' }
         }
         $out += [pscustomobject]@{ Text = $text; X = [double]$f.X }
@@ -626,6 +628,9 @@ function Update-MspkiGuiMission {
     $ui.BannerTitle.Text = Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $findings) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage $g.Coverage
     $status = @{}
     foreach ($f in $findings) { $status[[string]$f.Id] = [string]$f.Status }
+    # SCENARIOS B2-02: optional reads of a CA database that were not made are marked, so a CA node leaves them out of its colour.
+    $marks = Get-MspkiGuiOptionalReadMark -Findings $findings
+    foreach ($k in $marks.Keys) { $status[$k] = $marks[$k] }
     # The map is computed by the background map worker (GuiMapPage.ps1); a new generation drops anything still pending for the last results.
     Reset-MspkiGuiMapPage
     $g.MapStatus = $status

@@ -39,18 +39,19 @@ Each journey has a target that the usability rubric checks (`docs/GUI-DESIGN.md`
 | J6 | **"Give me a report for my boss"** | Priya → Dana | Command palette "Export executive summary" or the Overview's export button → one printable HTML page: score, trend, per-area status, top 3 actions in plain words, what was not checked | a one-page summary in 2 clicks, readable by someone who knows no PKI |
 
 ## 4. Information architecture
-### Pages (left navigation, Ctrl+1..9)
+### Pages (left navigation; Ctrl+1 to Ctrl+9 in this order, Learn is F1: GUI-1, `docs/GUI-DESIGN.md` section 11.2)
 | # | Page | Purpose | Status |
 |---|---|---|---|
-| 1 | **Overview (mission control)** | score, areas, what to do next, live map, CA cards, top issues, coverage | exists; redesigned in GX2 |
+| 1 | **Overview (mission control)** | score, areas, what to do next, live map, CA cards (grouped by hierarchy), top issues, coverage | exists; redesigned in GX2 |
 | 2 | **Findings** | the full list; filters; the guided walkthrough in the details pane | done (walkthrough GX3; readable grid GX8b) |
-| 3 | **Map** | the hierarchy as a full-page interactive canvas (zoom, pan, focus a CA), with the existing tree as an alternative view | done in GX6 (map and tree) |
-| 4 | **Timeline** | CA certificate and CRL lifecycle: expiry countdowns, the CRL "heartbeat" (publish, next update, overlap) | done in GX7 (Ctrl+4) |
-| 5 | **Objects** | every object of the graph, searchable | exists |
-| 6 | **PKI services** | Web Enrollment, CES, CEP, NDES, OCSP, Intune connector | exists |
-| 7 | **History** | earlier runs, score trend, compare two runs | done in GX8 (Ctrl+7) |
-| 8 | **Run log** | the live log | exists (Ctrl+8) |
-| 9 | **Learn** | concept cards and the glossary, opened from any "Explain" link | GX9 (Ctrl+9) |
+| 3 | **CAs and templates** | the estate: every CA under its root, the template and CA matrix, the issued certificates when the run read them | done in GUI-1 (Ctrl+3) |
+| 4 | **Map** | the hierarchy as a full-page interactive canvas (zoom, pan, focus a CA), with the existing tree as an alternative view | done in GX6 (map and tree; Ctrl+4) |
+| 5 | **Timeline** | CA certificate and CRL lifecycle: expiry countdowns, the CRL "heartbeat" (publish, next update, overlap) | done in GX7 (Ctrl+5) |
+| 6 | **Objects** | every object of the graph, searchable | exists (Ctrl+6) |
+| 7 | **PKI services** | Web Enrollment, CES, CEP, NDES, OCSP, Intune connector | exists (Ctrl+7) |
+| 8 | **History** | earlier runs, score trend, compare two runs | done in GX8 (Ctrl+8) |
+| 9 | **Run log** | the live log | exists (Ctrl+9) |
+| 10 | **Learn** | concept cards and the glossary, opened from any "Explain" link | GX9 (F1) |
 
 ### One drill-down pattern everywhere
 - Anything that stands for an object or a finding (a map node, a score bar, an action, a tile, a row, a chip, a timeline bar) opens the

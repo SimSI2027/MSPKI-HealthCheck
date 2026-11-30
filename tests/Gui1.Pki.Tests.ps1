@@ -45,6 +45,8 @@ Describe 'Hierarchy view (B1)' {
         $root.KindText | Should -Be 'Offline root CA'
         $root.OffPill.Text | Should -Be 'Expected to be off'
         $root.OffPill.Tone | Should -Be 'Neutral'
+        $root.ShownPill.Text | Should -Be 'Expected off'
+        $root.Sub | Should -Be 'Offline root CA'
         $root.StatusPill.Tone | Should -Not -BeIn @('Bad', 'Admin')
         $root.CrlPill.Text | Should -Be 'CRL healthy'
         $root.TemplatesText | Should -Be ([string][char]0x2014)
@@ -53,7 +55,9 @@ Describe 'Hierarchy view (B1)' {
 
     It 'gives each CA its type, validity with the time left, CRL state, templates served and issued count' {
         $sub = @($script:View.Rows | Where-Object { $_.Name -eq 'Example-Sub-CA2' })[0]
-        $sub.Sub | Should -Be ('Enterprise subordinate CA' + $script:MspkiGuiPkiSep + 'sub-ca02.pki.example.test')
+        $sub.Sub | Should -Be 'Enterprise subordinate CA'
+        $sub.Host | Should -Be 'sub-ca02.pki.example.test'
+        $sub.Label | Should -Be 'Sub-CA2'
         $sub.ValidDate | Should -Match '^\d{1,2} [A-Z][a-z]{2} 20\d\d$'
         $sub.ValidLeft | Should -Be '9 years left'
         $sub.CrlPill.Text | Should -Be 'CRL healthy'
@@ -98,6 +102,8 @@ Describe 'Template and CA matrix (B2)' {
     It 'orders the CA columns by hierarchy and says under which root each CA sits' {
         @($script:Table.Columns | ForEach-Object { $_.Name }) | Should -Be @('Example Issuing CA 01', 'Example-Sub-CA2', 'Example Issuing CA 02')
         $script:Table.Columns[1].Under | Should -Be 'Under Example-Root-CA2'
+        $script:Table.Columns[1].Label | Should -Be 'Sub-CA2'
+        $script:Table.Columns[1].UnderShort | Should -BeLike 'Hierarchy *'
         $script:Table.Columns[1].Read | Should -BeTrue
         $script:Table.Columns[2].Read | Should -BeFalse
         $script:Table.NotRead | Should -Be @('Example Issuing CA 02')
@@ -206,10 +212,10 @@ Describe 'Template and CA panes' {
         $facts['Manager approval'] | Should -BeLike 'Required*'
         $facts['Authorised signatures'] | Should -Be 'None required'
         $facts['Minimum key size'] | Should -Be '2048 bits'
-        $facts['May enrol'] | Should -Not -BeNullOrEmpty
+        $facts['May enrol'] | Should -Be '2 other accounts or groups'
         $facts['May auto-enrol'] | Should -Not -BeNullOrEmpty
         $pub = @($p.Sections | Where-Object { $_.Title -like 'Published on*' })[0]
-        @($pub.Links | ForEach-Object { $_.Name }) | Should -Be @('Example-Sub-CA2')
+        @($pub.Links | ForEach-Object { $_.Name }) | Should -Be @('Sub-CA2')
         $pub.Links[0].Tag | Should -Be 'pkica:ca:example-sub-ca2'
         $pub.Links[0].Pill.Text | Should -Be 'Published'
         $risk = @($p.Sections | Where-Object { $_.Title -like 'Risk findings*' })[0]
@@ -238,7 +244,7 @@ Describe 'Template and CA panes' {
         @($serves.Links | ForEach-Object { $_.Tag }) | Sort-Object | Should -Be @('tpl:Example-ComputerAuth', 'tpl:Example-TLSWebServer', 'tpl:Example-UserAuth')
         (@($serves.Links | Where-Object { $_.Tag -eq 'tpl:Example-UserAuth' })[0]).Pill.Text | Should -Be 'AD only'
         $place = @($p.Sections | Where-Object { $_.Title -eq 'Place in the hierarchy' })[0]
-        $place.Links[0].Name | Should -Be 'Example-Root-CA2'
+        $place.Links[0].Name | Should -Be 'Root-CA2'
         $place.Links[0].Sub | Should -Be 'Signed this CA'
         $p.HasEntity | Should -BeTrue; $p.EntityTag | Should -Be 'ent:ca:x'
     }
@@ -249,7 +255,7 @@ Describe 'Template and CA panes' {
         $p.HasNote | Should -BeTrue
         $p.Note | Should -BeLike 'A standalone root is normally kept switched off*This run never contacts it*'
         @($p.Pills | ForEach-Object { $_.Text }) | Should -Contain 'Expected to be off'
-        (@($p.Sections | Where-Object { $_.Title -eq 'Place in the hierarchy' })[0]).Links[0].Name | Should -Be 'Example-Sub-CA2'
+        (@($p.Sections | Where-Object { $_.Title -eq 'Place in the hierarchy' })[0]).Links[0].Name | Should -Be 'Sub-CA2'
         (@($p.Sections | Where-Object { $_.Title -eq 'What it serves' })[0]).Text | Should -BeLike 'Not an Enterprise CA*'
     }
 
@@ -257,10 +263,89 @@ Describe 'Template and CA panes' {
         $big = & $script:NewEstate (Join-Path $TestDrive 'cap') @{ ExtraTemplates = 400; ExtraCas = 2; IssuedState = 'NotRequested' }
         $v = Get-MspkiGuiPkiHierarchyView -Inventory $big.Inventory -Findings @($big.Findings) -RunInfo $big.RunInfo
         $row = @($v.Rows | Where-Object { $_.Enterprise -and $_.TemplateCount -gt 60 })[0]
-        $p = Get-MspkiGuiPkiCaPane -Row $row -View $v -Matrix $big.Inventory.TemplateMatrix -Inventory $big.Inventory
+        $tb = New-MspkiGuiPkiMatrixTable -Matrix $big.Inventory.TemplateMatrix -Hierarchy $v.Model
+        $ci = [int](@($tb.Columns | Where-Object { $_.Name -eq $row.CAName })[0]).Index
+        $p = Get-MspkiGuiPkiCaPane -Row $row -View $v -Matrix $big.Inventory.TemplateMatrix -Inventory $big.Inventory -Table $tb.Table -ColumnIndex $ci -MaxTemplates 30
+        $slow = Get-MspkiGuiPkiCaPane -Row $row -View $v -Matrix $big.Inventory.TemplateMatrix -Inventory $big.Inventory -MaxTemplates 30
         $s = @($p.Sections | Where-Object { $_.Title -like 'What it serves*' })[0]
-        $s.Links.Count | Should -Be 60
-        $s.More | Should -BeLike 'The first 60 of *'
+        # 30 templates and one line that opens them all in the Templates view; the table and the matrix give the same list.
+        $s.Links.Count | Should -Be 31
+        $s.Links[30].Tag | Should -Be ('pkiserve:' + $row.Key)
+        $s2 = @($slow.Sections | Where-Object { $_.Title -like 'What it serves*' })[0]
+        $s2.Title | Should -Be $s.Title
+        @($s2.Links | ForEach-Object { $_.Tag } | Sort-Object) | Should -Be @($s.Links | ForEach-Object { $_.Tag } | Sort-Object)
+        $s.More | Should -BeLike 'The first 30 of *, by name.'
+    }
+}
+
+Describe 'Readable labels' {
+    It 'names well-known purposes and leaves an unknown OID as it is' {
+        Get-MspkiGuiPkiPurposeText -Purposes '1.3.6.1.4.1.311.10.3.4, 1.3.6.1.5.5.7.3.4, Client Authentication (1.3.6.1.5.5.7.3.2), 1.2.3.4.5' |
+            Should -Be 'Encrypting File System (1.3.6.1.4.1.311.10.3.4), Secure Email (1.3.6.1.5.5.7.3.4), Client Authentication (1.3.6.1.5.5.7.3.2), 1.2.3.4.5'
+        Get-MspkiGuiPkiPurposeText -Purposes 'any purpose (the template has no EKU)' | Should -Be 'any purpose (the template has no EKU)'
+        Get-MspkiGuiPkiPurposeText -Purposes '' | Should -Be ''
+        Get-MspkiGuiPkiPurposeList -Purposes 'Secure Email (1.3.6.1.5.5.7.3.4), Client Authentication (1.3.6.1.5.5.7.3.2)' | Should -Be @('Secure Email', 'Client Authentication')
+    }
+
+    It 'says who may enrol in plain words (B2-04: no "account(s) or group(s)")' {
+        Get-MspkiGuiPkiRightText -Text 'Domain Computers, 3 other account(s) or group(s)' | Should -Be 'Domain Computers, 3 other accounts or groups'
+        Get-MspkiGuiPkiRightText -Text '1 other account(s) or group(s)' | Should -Be '1 other account or group'
+        Get-MspkiGuiPkiRightText -Text 'nobody (no Allow entry grants it)' | Should -Be 'nobody (no Allow entry grants it)'
+    }
+
+    It 'drops the word every name shares, and only then' {
+        $m = Get-MspkiGuiPkiShortName -Names @('Example Root CA', 'Example Issuing CA 01', 'Example-Sub-CA2')
+        $m['Example Issuing CA 01'] | Should -Be 'Issuing CA 01'; $m['Example-Sub-CA2'] | Should -Be 'Sub-CA2'
+        (Get-MspkiGuiPkiShortName -Names @('Example Root CA', 'Other Issuing CA'))['Other Issuing CA'] | Should -Be 'Other Issuing CA'
+        (Get-MspkiGuiPkiShortName -Names @('Example Root CA'))['Example Root CA'] | Should -Be 'Example Root CA'
+        (Get-MspkiGuiPkiShortName -Names @('RootCA', 'SubCA'))['SubCA'] | Should -Be 'SubCA'
+    }
+
+    It 'shortens the CRL pill for the CRL column and keeps its icon and tone' {
+        $c = Get-MspkiGuiPkiCrlCell -Pill (New-MspkiGuiPill -Text 'New CRL overdue' -Tone Warn -Code 0xE7BA)
+        $c.Text | Should -Be 'Overdue'; $c.Tone | Should -Be 'Warn'; $c.Glyph | Should -Be ([string][char]0xE7BA)
+        (Get-MspkiGuiPkiCrlCell -Pill (New-MspkiGuiPill -Text 'CRL healthy' -Tone Good)).Text | Should -Be 'Healthy'
+        (Get-MspkiGuiPkiCrlCell -Pill (New-MspkiGuiPill -Text 'CRL not checked: none found where the CA publishes them')).Text | Should -Be 'Not checked'
+        (Get-MspkiGuiPkiCrlCell -Pill (New-MspkiGuiPill -Text 'CRL could not be checked' -Tone Admin)).Text | Should -Be 'Could not check'
+    }
+}
+
+Describe 'Issued certificates: the details pane' {
+    It 'sums the run up: each CA, the templates and the requesters, every line a filter' {
+        $v = Get-MspkiGuiIssuedView -Inventory $script:Estate.Inventory -OutputFolder $script:Estate.OutputFolder
+        $p = Get-MspkiGuiIssuedSummaryPane -View $v -Labels $script:View.Labels
+        $p.Kind | Should -Be 'Pki'; $p.Sub | Should -Be 'IssuedSummary'
+        $p.Title | Should -Match '^[\d,]+ certificates from \d CAs$'
+        $byCa = $p.Sections[0]
+        $byCa.Title | Should -BeLike 'By CA (*'
+        (@($byCa.Links | Where-Object { $_.Name -eq 'Sub-CA2' })[0]).Tag | Should -Be 'qc:Example-Sub-CA2'
+        # A CA that was not read has no rows to show: its line says why and filters nothing.
+        (@($byCa.Links | Where-Object { $_.Name -eq 'Issuing CA 02' })[0]).Tag | Should -Be ''
+        @($p.Pills | ForEach-Object { $_.Text }) | Should -Contain 'Some CAs were not read'
+        $req = @($p.Sections | Where-Object { $_.Title -eq 'Top requesters' })[0]
+        $req.Links[0].Tag | Should -BeLike 'qr:CORP\*'
+        $req.Links[0].Name | Should -Not -BeLike 'CORP\*'
+        $req.Links[0].Sub | Should -Be 'Requester in CORP'
+    }
+
+    It 'shows one certificate with the time it has left as of the run and links to its template and CA' {
+        $asOf = [DateTime]::new(2026, 11, 20, 0, 0, 0, [DateTimeKind]::Utc)
+        $row = @{ CA = 'Example-Sub-CA2'; RequestText = '7'; Template = 'Example-TLSWebServer'; Requester = 'CORP\std-user'; CommonName = 'web01.corp.example.test'
+            ValidFrom = $asOf.AddDays(-300); ValidTo = $asOf.AddDays(12); Serial = '61000007'; Status = 'Issued'; Unpublished = $false }
+        $p = Get-MspkiGuiIssuedRowPane -Row $row -AsOf $asOf -TemplateNames @{ 'example-tlswebserver' = 'Example-TLSWebServer' } -CaKeys @{ 'Example-Sub-CA2' = 'ca:example-sub-ca2' }
+        $p.Title | Should -Be 'web01.corp.example.test'
+        @($p.Pills | ForEach-Object { $_.Text }) | Should -Contain 'Expires in 12 days'
+        $facts = @{}; foreach ($f in $p.Sections[0].Facts) { $facts[$f.Name] = $f.Value }
+        $facts['Valid to'] | Should -BeLike '2 Dec 2026, 00:00 UTC (12 days left, as of the run)'
+        $facts['Serial number'] | Should -Be '61000007'
+        @($p.Sections[1].Links | ForEach-Object { $_.Tag }) | Should -Be @('tpl:Example-TLSWebServer', 'pkica:ca:example-sub-ca2')
+        $p.CanGoBack | Should -BeTrue; $p.BackText | Should -Be 'Back to the summary'
+        # A revoked certificate from a template that no longer exists says both.
+        $row.Status = 'Revoked'; $row.Template = 'Example-Old'; $row.Unpublished = $true
+        $q = Get-MspkiGuiIssuedRowPane -Row $row -AsOf $asOf
+        @($q.Pills | ForEach-Object { $_.Text }) | Should -Contain 'Revoked'
+        @($q.Pills | ForEach-Object { $_.Text }) | Should -Contain 'Template not published'
+        $q.Sections[1].More | Should -BeLike 'Template "Example-Old" is not among the templates this run read*'
     }
 }
 

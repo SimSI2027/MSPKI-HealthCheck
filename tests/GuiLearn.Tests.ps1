@@ -144,8 +144,8 @@ Describe 'GX9 in the real window: Explain mode, Learn page, tour' {
             $r.Tip = [System.Windows.Automation.AutomationProperties]::GetHelpText($hl)
             $ui.TglExplain.IsChecked = $false; $r.After = Update-MspkiGuiExplain
             $r.Restored = (@($tb.Inlines | Where-Object { $_ -is [System.Windows.Documents.Hyperlink] }).Count -eq 0)
-            # Ctrl+9 opens Learn; a term opens; the search narrows; Ctrl+F goes to the search.
-            [void](Invoke-MspkiGuiShortcut -Key 'D9' -Ctrl $true -Alt $false -Shift $false)
+            # F1 opens Learn (GUI-1); a term opens; the search narrows; Ctrl+F goes to the search.
+            [void](Invoke-MspkiGuiShortcut -Key 'F1' -Ctrl $false -Alt $false -Shift $false)
             $r.OnLearn = ($ui.Tabs.SelectedItem -eq $ui.TabLearn)
             Show-MspkiGuiLearnItem -Name 'CDP'; Wait-MspkiGuiIdle -Rounds 2
             $r.Detail = [string]$ui.LearnDetail.DataContext.Title
@@ -174,15 +174,15 @@ Describe 'GX9 in the real window: Explain mode, Learn page, tour' {
     It 'underlines the terms of the page with their meaning, within budget, and restores them' -Tag 'Perf' {
         $script:Win.Explained | Should -BeGreaterThan 5
         $script:Win.ExplainMs | Should -BeLessThan (Get-TestPerfBudget 400)
-        $script:Win.Tip | Should -Match 'Learn page \(Ctrl\+9\)'
+        $script:Win.Tip | Should -Match 'Learn page \(F1\)'
         $script:Win.After | Should -Be 0
         $script:Win.Restored | Should -BeTrue
     }
-    It 'opens Learn with Ctrl+9, shows a term, and has a designed no-match state' {
+    It 'opens Learn with F1, shows a term, and has a designed no-match state' {
         $script:Win.OnLearn | Should -BeTrue
         $script:Win.Detail | Should -Be 'CDP'
         $script:Win.Empty | Should -BeTrue
-        $script:Win.Pages | Should -Match 'Ctrl\+9$'
+        $script:Win.Pages | Should -Match ',F1$'
     }
     It 'walks the four tour stops and closes, remembering it in out\gui-settings.json' {
         $script:Win.TourOn | Should -BeTrue
