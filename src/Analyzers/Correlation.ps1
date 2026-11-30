@@ -74,5 +74,23 @@ function Add-MspkiFindingCorrelation {
             }
         }
     }
+    # FIX-2 B5 (N1-05): a stopped subordinate CA checks its own certificate against its issuer's CRL at start-up. The state of that CRL in
+    # this run is evidence for or against "it stopped itself at start-up because the revocation check failed".
+    foreach ($n in @($caRead.Keys)) {
+        $c = $caRead[$n]
+        if ([string]$c.StatusCode -ne 'SERVICE_STOPPED') { continue }
+        $m = [regex]::Match((@($c.Evidence) -join "`n"), 'certificate is issued by (.+?): at start-up')
+        if (-not $m.Success) { continue }
+        $issuer = $m.Groups[1].Value
+        $crls = @($all | Where-Object { [string]$_.Category -eq 'CRL' -and [string]$_.Target -eq $issuer })
+        $bad = @($crls | Where-Object { [string]$_.StatusCode -in @('OBJECT_EXPIRED', 'PUBLICATION_OVERDUE') -or [string]$_.Status -in @('Fail', 'Critical') })
+        $good = @($crls | Where-Object { [string]$_.Status -eq 'Pass' -and [string]$_.Message -like 'base CRL of *' })
+        if ($bad.Count -gt 0) {
+            if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: a CRL of the issuing CA {0}, which the start-up check of this CA''s certificate needs, is not usable in this run: {1} (finding {2}).' -f $issuer, [string]$bad[0].StatusCode, [string]$bad[0].Id)) { $added++ }
+        }
+        elseif ($good.Count -gt 0) {
+            if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: the base CRL of the issuing CA {0} was fetched in this run and is current (finding {1}): the revocation check of this CA''s own certificate would pass now.' -f $issuer, [string]$good[0].Id)) { $added++ }
+        }
+    }
     return $added
 }

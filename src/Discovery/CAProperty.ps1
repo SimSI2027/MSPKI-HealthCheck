@@ -332,7 +332,9 @@ function Get-MspkiCaRpcFailureDiagnosis {
         [int]$TimeLimitSeconds = 0,
         [int]$FastLimitMs = 5000,
         # NIGHT-1 N1-09: the CA's certificate on its Enrollment Services object is self-signed (a root). A root never checks its own revocation.
-        [switch]$IsRoot
+        [switch]$IsRoot,
+        # FIX-2 B5 (N1-05): the issuer of a subordinate CA's certificate, so the run can link the CRL that its start-up check needs.
+        [string]$IssuerName = ''
     )
     $hr = ([string]$HResult).TrimStart('0x').ToUpperInvariant()
     if (-not $TimedOut -and $hr -notin @('800706BA', '800706D9')) { return $null }
@@ -344,7 +346,8 @@ function Get-MspkiCaRpcFailureDiagnosis {
         return [pscustomobject]@{
             Kind = 'ServiceNotRunning'; Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Confirmed'; Layer = 'Fail'; Severity = 'High'; Outcome = 'ServiceStopped'
             Message = ('Certificate Services on the CA host {0} is not running (service state: {1}), so {2} was not read. While the service is down the CA issues no certificates and publishes no new CRLs.' -f $HostName, $ServiceState.State, $caText)
-            Evidence = @(@($svcLine, $timing) + $(if ($IsRoot) { @('This CA is a root CA: its certificate on the Enrollment Services object is self-signed, so it never checks the revocation of its own certificate.') } else { @() }))
+            Evidence = @(@($svcLine, $timing) + $(if ($IsRoot) { @('This CA is a root CA: its certificate on the Enrollment Services object is self-signed, so it never checks the revocation of its own certificate.') }
+                elseif ($IssuerName) { @(('This CA''s certificate is issued by {0}: at start-up the CA checks the revocation of its own certificate against that CA''s CRL.' -f $IssuerName)) } else { @() }))
             Notes = 'The service state was read from the CA host itself, so this is an outage of the CA and not a permission of the account running the tool. Services that depend on this CA (enrollment, NDES, CES) fail while it is down, and its CRLs run out when their next update passes.'
             Remediation = 'On the CA host (owner): find out why the service stopped (Application log, source CertificationAuthority, at the time of the stop), then start Certificate Services. See the causes listed for this finding.'
         }
@@ -486,7 +489,7 @@ function Get-MspkiCAProperty {
     }
     if ($run.TimedOut) {
         $svc = Get-MspkiCaServiceState -HostName $CA.DnsHostName -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
-        $diag = Get-MspkiCaRpcFailureDiagnosis -TimedOut -TimeLimitSeconds $limit -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc -IsRoot:(@($CA.Certificates | Where-Object { $null -ne $_ -and $_.Subject -eq $_.Issuer }).Count -gt 0)
+        $diag = Get-MspkiCaRpcFailureDiagnosis -TimedOut -TimeLimitSeconds $limit -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc -IsRoot:(@($CA.Certificates | Where-Object { $null -ne $_ -and $_.Subject -eq $_.Issuer }).Count -gt 0) -IssuerName (Get-MspkiCaIssuerName -CA $CA)
         Add-MspkiMethodOutcome -Method $method -Outcome $diag.Outcome -Detail ($tried -join '; ') -ElapsedMs $run.ElapsedMs
         [void]$findings.Add((Set-MspkiScopeCap -Finding (& $newDiagFinding $diag)))
         return [pscustomobject]@{ Data = $null; Findings = @($findings) }
@@ -508,7 +511,7 @@ function Get-MspkiCAProperty {
         $diag = $null
         if ($hr -in @('800706BA', '800706D9')) {
             $svc = Get-MspkiCaServiceState -HostName $CA.DnsHostName -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
-            $diag = Get-MspkiCaRpcFailureDiagnosis -HResult $hr -ElapsedMs (Get-MspkiFirstCallElapsedMs -Raw $raw -Run $run) -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc -IsRoot:(@($CA.Certificates | Where-Object { $null -ne $_ -and $_.Subject -eq $_.Issuer }).Count -gt 0)
+            $diag = Get-MspkiCaRpcFailureDiagnosis -HResult $hr -ElapsedMs (Get-MspkiFirstCallElapsedMs -Raw $raw -Run $run) -HostName $CA.DnsHostName -CAName $CA.Name -ServiceState $svc -IsRoot:(@($CA.Certificates | Where-Object { $null -ne $_ -and $_.Subject -eq $_.Issuer }).Count -gt 0) -IssuerName (Get-MspkiCaIssuerName -CA $CA)
         }
         $outcome = $(if ($null -ne $diag) { $diag.Outcome } else { $class })
         Add-MspkiMethodOutcome -Method $method -Outcome $outcome -Detail ('{0}: 0x{1}' -f ($tried -join '; '), $hr) -ElapsedMs $run.ElapsedMs
@@ -577,4 +580,12 @@ function Get-MspkiCARoleFromType {
     param([string]$CATypeName)
     if ($script:MspkiSchema.Role -contains $CATypeName) { return $CATypeName }
     return 'Unknown'
+}
+
+function Get-MspkiCaIssuerName {
+    # FIX-2 B5: the issuer of the newest non-self-signed certificate on a CA's Enrollment Services object ('' for a root or none).
+    param($CA)
+    $c = @($CA.Certificates | Where-Object { $null -ne $_ -and $_.Subject -ne $_.Issuer } | Sort-Object NotAfter -Descending) | Select-Object -First 1
+    if ($null -eq $c) { return '' }
+    return [string]$c.Issuer
 }

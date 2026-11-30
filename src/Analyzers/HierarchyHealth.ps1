@@ -266,6 +266,7 @@ function Test-MspkiNtAuthAiaMatch {
             # FIX-1 item 2.6 (PD-10): when the CA was read and does not list the certificate, the finding says so: more evidence makes
             # the statement sharper, not vaguer. Without the CA read it claims nothing about the CA's own list (A5-09).
             Message = $(if ($leftover) { 'A certificate with the name of {0} (valid to {1:yyyy-MM-dd}) that the CA itself does not list is in NTAuth but not in the AIA container: a leftover of an earlier installation that is still trusted for logon.' -f $name, $c.NotAfter }
+                elseif ([string]$c.Lifecycle -eq 'Current') { 'The current certificate of {0} (valid to {1:yyyy-MM-dd}) is in NTAuth but not in the AIA container: clients cannot download it from AD to build chains for the certificates the CA issues now.' -f $name, $c.NotAfter }
                 else { 'A generation of {0} (valid to {1:yyyy-MM-dd}) is in NTAuth but not in the AIA container.' -f $name, $c.NotAfter })
             Evidence = $ev
             Notes = 'NTAuth decides which CAs may issue logon certificates (smart card, Windows Hello, NDES/Intune device logon); AIA is where domain clients find a CA certificate to build a chain. A certificate in NTAuth only is either an older CA certificate that was renewed (certificates still issued under it may fail to chain on clients that do not have it cached) or the certificate of an earlier installation of a CA with the same name, which is still trusted for logon. The evidence lines say which of the two this run can support.'
