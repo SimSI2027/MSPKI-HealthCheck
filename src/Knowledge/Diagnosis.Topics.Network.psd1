@@ -1,4 +1,4 @@
-﻿# MSPKI Health Check diagnosis knowledge base, topics: Network. DATA ONLY. Format and rules: see Diagnosis.psd1.
+# MSPKI Health Check diagnosis knowledge base, topics: Network. DATA ONLY. Format and rules: see Diagnosis.psd1.
 @{
         # ===== Network and web protocol =====
         'DNS_NO_ANSWER' = @{
@@ -259,7 +259,7 @@
             Sources = @('S52', 'S53', 'S15')
             Causes = @(
                 @{ Id = 'mime-map-changed'; Cause = 'The MIME map of the web site or of the publication folder was changed (or the folder sits on a server whose MIME map was customised), so .crl or .crt files get another type.'
-                   Confirm = @('Request the file and read the Content-Type header (for example Invoke-WebRequest -Method Head <Url>).', 'On the web server (owner): read the staticContent mimeMap for .crl and .crt at the folder, the site and the server level.')
+                   Confirm = @('Request the file in a browser with its developer tools open and read the Content-Type header of the answer.', 'On the web server (owner): read the staticContent mimeMap for .crl and .crt at the folder, the site and the server level.')
                    Fix = @('Map .crl to application/pkix-crl and .crt to application/pkix-cert at the publication folder (IIS: staticContent mimeMap; a tested script is in the remediation playbook, RP-21).')
                    Signals = @(@{ When = 'is served with Content-Type'; Weight = 20; Because = 'the received Content-Type is not one of the accepted types' }) }
                 @{ Id = 'base64-copied'; Cause = 'The CA certificate was copied to the web folder from a Base64 file (for example the .crt that certreq -retrieve writes, or an export in Base64 format) instead of the DER file the CA writes to its CertEnroll folder.'

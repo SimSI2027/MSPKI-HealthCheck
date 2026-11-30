@@ -1088,7 +1088,7 @@ Run on the web server in an elevated Windows PowerShell 5.1 window, as a local a
 Example: -SitePath "Default Web Site/pki" -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
 Why the fault happens: someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server
-whose MIME map was customised. RFC 5280 (4.2.1.13) says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl,
+whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl,
 and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices
 (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.
 Why the fix works: a mimeMap at the publication folder's own location overrides any inherited mapping; IIS then sends the RFC types.

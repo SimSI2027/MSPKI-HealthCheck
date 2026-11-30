@@ -145,10 +145,10 @@ new CA.
 | B2-05 | The same CA is named two ways in one run: "Example-Sub-CA2" (CA findings) and its full subject "CN=Example-Sub-CA2, DC=corp, DC=example, DC=test" (CRL targets) | Low | Open |
 | B2-06 | (Fixed `9640777`, awaiting independent verification) `RETRIEVAL_ORDER` ("Windows clients try 1 failing URL before the one that works") ranks "an old or unreachable URL is still listed before the working HTTP URL" first, also when the failing URL is the HTTP one that just broke and LDAP is the one working; it should point at the failing address's own finding | Medium | Open |
 | B2-07 | One missing DNS record of the publication alias gives 14 findings, five of them identical Fails ("does not resolve") for AIA and CDP | Low | Open |
-| B2-08 | (Fixed `6e7f75e`, awaiting independent verification) A CRL or CA certificate served with a wrong Content-Type (`text/plain`) is never reported: the type is read into the evidence and not judged (RFC 5280 4.2.1.13 and 4.2.2.1, RFC 2585) | Medium | Open |
+| B2-08 | (Fixed `6e7f75e`, awaiting independent verification) A CRL or CA certificate served with a wrong Content-Type (`text/plain`) is never reported: the type is read into the evidence and not judged (RFC 5280 and RFC 2585) | Medium | Open |
 | B2-09 | (Fixed `9640777`, awaiting independent verification) Delta CRL blocked by IIS double escaping answers 404 (substatus 11), and the HTTP 404 topic has no double-escaping cause (it exists only under HTTP 400), so "never copied" ranks first although the URL ends in `+.crl` and the base CRL in the same folder downloads | Medium | Open |
 | B2-10 | For one stopped web site the stale-reference findings rank "the host is switched off" first while the endpoint findings of the same run say "the host answers and refuses" | Low | Open |
-| B2-11 | (Fixed `6e7f75e`, awaiting independent verification) An HTTP AIA file that is Base64 text instead of DER is accepted silently (RFC 5280 4.2.2.1 asks for DER) | Low | Open |
+| B2-11 | (Fixed `6e7f75e`, awaiting independent verification) An HTTP AIA file that is Base64 text instead of DER is accepted silently (RFC 5280 asks for DER) | Low | Open |
 | B2-12 | (Fixed `9640777`, awaiting independent verification) `NTAUTH_MISSING` ranks "the CA issues nothing used to sign in, so it needs no NTAuth entry" first although the run knows the CA publishes client-authentication templates | Medium | Open |
 ## 3. Batch 1: repair the real lab faults (safest first)
 

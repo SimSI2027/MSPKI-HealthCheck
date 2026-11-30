@@ -71,9 +71,10 @@ function New-MspkiOcspRequest {
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$IssuerCertificate,
+        [Parameter(Mandatory = $true)]$IssuerCertificate,   # an X509Certificate2 read by the run (built only in src/Model/Certificate.ps1)
         [Parameter(Mandatory = $true)][string]$SerialHex
     )
+    if ($IssuerCertificate -isnot [System.Security.Cryptography.X509Certificates.X509Certificate2]) { throw 'The issuer must be a certificate object.' }
     $sha1 = [System.Security.Cryptography.SHA1]::Create()
     try {
         $nameHash = $sha1.ComputeHash($IssuerCertificate.SubjectName.RawData)

@@ -547,7 +547,8 @@ function Get-MspkiPublicationLabelIssue {
     $what = $(if ($isCrl) { 'CRL' } else { 'CA certificate' })
     $parts = New-Object System.Collections.Generic.List[string]
     $ev = New-Object System.Collections.Generic.List[string]
-    if ($ok -notcontains $type) {
+    # A missing label is not reported: only a label that names another type (seen live: text/plain).
+    if ($type -and $ok -notcontains $type) {
         $parts.Add(('is served with Content-Type {0}; RFC 5280 asks for {1} (RFC 2585)' -f $(if ($type) { $type } else { '(none)' }), $want))
         $ev.Add(('Content-Type received: {0}; accepted: {1}' -f $(if ($type) { $type } else { '(none)' }), ($ok -join ', ')))
     }
@@ -569,7 +570,7 @@ function Get-MspkiOcspIssuerCertificate {
     param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{})
     $names = @($Lead.RelatedCAs | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
     if ($names.Count -eq 0 -or $null -eq $KnownCertificate -or $KnownCertificate.Count -eq 0) { return $null }
-    $now = (Get-Date).ToUniversalTime()
+    $now = Get-MspkiUtcNow
     $c = @($KnownCertificate.Values | Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509Certificate2] } | Where-Object {
             $cn = $_.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
             $cn -and $names -contains $cn.ToLowerInvariant() -and $_.NotBefore.ToUniversalTime() -le $now -and $_.NotAfter.ToUniversalTime() -gt $now } |
@@ -613,7 +614,7 @@ function Test-MspkiOcspResponderAnswer {
     $ca = $issuer.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
     # A serial number unique to this run: no responder can have a cached answer for it, so the answer shows the live service (a fixed
     # number can be answered from the responder's response cache even while its service is stopped: seen in the lab, BUILD-2).
-    $serial = $(if ($script:MspkiOcspTestSerial) { $script:MspkiOcspTestSerial } else { '7E' + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss') })
+    $serial = $(if ($script:MspkiOcspTestSerial) { $script:MspkiOcspTestSerial } else { '7E' + (Get-MspkiUtcNow).ToString('yyyyMMddHHmmss') })
     $q = New-MspkiOcspRequest -IssuerCertificate $issuer -SerialHex $serial
     $get = Get-MspkiOcspGetUrl -ResponderUrl $Url -RequestBytes $q.Bytes
     $http = Invoke-MspkiHttpGet -Url $get -TimeoutMs $TimeoutMs -MaxBytes $script:MspkiOcspMaxBytes -MaxRedirects 0
@@ -676,7 +677,7 @@ function Test-MspkiOcspResponderAnswer {
     $r2 = $null
     if ($h2.Code -eq 'OK') { try { $r2 = ConvertFrom-MspkiOcspResponse -Bytes $h2.Bytes } catch { $r2 = $null } }
     $s2 = $null; if ($null -ne $r2 -and $r2.ResponseStatus -eq 0) { $s2 = @($r2.Responses | Where-Object { $_.SerialHex -eq '01' })[0] }
-    $received = (Get-Date).ToUniversalTime()
+    $received = Get-MspkiUtcNow
     if ($null -ne $s2 -and $null -ne $r2.ProducedAt -and ($received - $r2.ProducedAt).TotalMinutes -gt 10) {
         $r = $r2; $s = $s2
         [void]$ev.Add(('Second request, fixed test serial number 01: answer produced at {0}, status {1}, next update {2}' -f $r2.ProducedAt.ToString('yyyy-MM-ddTHH:mm:ssZ'), $s2.CertStatus, $(if ($s2.NextUpdate) { $s2.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(none)' })))

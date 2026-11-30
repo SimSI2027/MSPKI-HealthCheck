@@ -1056,3 +1056,15 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   RP-20 to RP-24 (CRL file missing, Content-Type, double escaping, share not writable, web site stopped); RP-01, RP-03, RP-10 and RP-11
   proven again on the new CA. New defects B2-06 to B2-12 (four Medium). A build error was found and corrected: the web copy of the sub
   CA certificate was Base64 text, not DER (the product did not notice: B2-11). Next: Part D.
+- BUILD-2 Part D: D1 (30-minute box) the FIX-2 riddle is solved and proven: the Online Responder caches each signed answer in its IIS
+  worker until the answer's next update (the base CRL's, two weeks) and keeps serving it after loading a newer CRL; a service restart
+  does not clear it, an application pool recycle does (playbook RP-25). D2 fixed B2-06, B2-08, B2-09, B2-11, B2-12 (red then green,
+  awaiting independent verification). D3 F2-01 built under owner decision D15: one anonymous RFC 6960 GET to responder addresses from CA
+  configuration or verified certificates, 64 KB cap, time-limited, with a serial unique to each run (live, a stopped responder answered a
+  fixed number from its cache); live proof with the service stopped: both accounts Fail with "service stopped" first; a working
+  responder is Pass; an answer from the response cache is reported as Information.
+- BUILD-2 Part E: nothing left injected; final runs equal the build baseline plus the intended changes; the offline root was shut down
+  from inside Windows and the runs of both accounts did not change at all. The root must be started again before 2027-05-30 to renew
+  its CRL (LAB-BUILD 7.9).
+- Next: independent verification of BUILD-2 (D2, D3) and FIX-2; B2-01 (a hierarchy view per root) as a requirement; the Lows B2-02/03/
+  04/05/07/10 and F2-03; CA expiry scenarios on the new hierarchy (attended).

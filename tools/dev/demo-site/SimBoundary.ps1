@@ -367,6 +367,31 @@ function Invoke-MspkiHttpRequest {
         if ($t.Code -and $t.Code -ne 'OK') { $out.FailStatus = 'TrustFailure'; $out.Error = 'The underlying connection was closed: Could not establish trust relationship for the SSL/TLS secure channel.'; return $out }
     }
     $key = $u.AbsoluteUri
+    # An OCSP request in the GET form (RFC 6960 A.1) to a responder the world defines (an entry with Content-Type application/ocsp-response
+    # for the responder address): the simulated responder answers "good" for the certificate that was asked about (BUILD-2, F2-01).
+    if (-not $script:MspkiSim.Http.ContainsKey($key)) {
+        $base = $key.Substring(0, $key.LastIndexOf('/'))
+        $rb = $script:MspkiSim.Http[$base]
+        if ($null -ne $rb -and [string]$rb.ContentType -eq 'application/ocsp-response' -and [int]$rb.Status -eq 200) {
+            Step-MspkiSimClock (Get-MspkiSimLatency 'Http')
+            $req = [Convert]::FromBase64String([Uri]::UnescapeDataString($key.Substring($base.Length + 1)))
+            $e = Read-MspkiDerElement -Bytes $req -Offset 0
+            $tbs = (Get-MspkiDerChild -Bytes $req -Element $e)[0]
+            $list = (Get-MspkiDerChild -Bytes $req -Element $tbs)[0]
+            $one = (Get-MspkiDerChild -Bytes $req -Element $list)[0]
+            $certId = Get-MspkiDerBytes -Bytes $req -Element ((Get-MspkiDerChild -Bytes $req -Element $one)[0]) -WithHeader
+            $now = Get-MspkiUtcNow
+            $time = { param([DateTime]$d) New-MspkiDerTlv -Tag 0x18 -Content ([Text.Encoding]::ASCII.GetBytes($d.ToString('yyyyMMddHHmmss') + 'Z')) }
+            $single = New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @($certId, ([byte[]](0x80, 0x00)), (& $time $now.AddHours(-1)), (New-MspkiDerTlv -Tag 0xA0 -Content (& $time $now.AddDays(7)))))
+            $rd = New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @((New-MspkiDerTlv -Tag 0xA1 -Content ([byte[]](0x30, 0x00))), (& $time $now), (New-MspkiDerTlv -Tag 0x30 -Content $single)))
+            $basic = New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @($rd, ([byte[]](0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B, 0x05, 0x00)), (New-MspkiDerTlv -Tag 0x03 -Content ([byte[]](@(0) + @(1..16))))))
+            $oid = [byte[]](0x06, 0x09, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01)
+            $body = New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @(([byte[]](0x0A, 0x01, 0x00)), (New-MspkiDerTlv -Tag 0xA0 -Content (New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @($oid, (New-MspkiDerTlv -Tag 0x04 -Content $basic)))))))
+            $out.Answered = $true; $out.StatusCode = 200; $out.Server = [string]$rb.Server; $out.ContentType = 'application/ocsp-response'
+            if ($ReadBody) { if ($body.Length -gt $MaxBytes) { $out.TooLarge = $true } else { $out.Bytes = $body } }
+            return $out
+        }
+    }
     Assert-MspkiSimKnown ($script:MspkiSim.Http.ContainsKey($key)) ('the HTTP GET of {0}' -f $key)
     $resp = $script:MspkiSim.Http[$key]
     Step-MspkiSimClock (Get-MspkiSimLatency 'Http')
