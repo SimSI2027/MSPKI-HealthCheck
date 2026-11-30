@@ -15,8 +15,21 @@ The rules in `CLAUDE.md` apply everywhere and take priority over anything below.
   directly), `-IncludeNdesAdminProbe` (opt-in: also send the one anonymous request to the NDES admin page),
   `-CertificateFile <path.cer>` (end-to-end validation), `-IncludeCertUtilVerify` (opt-in).
 - No administrative rights needed. Checks that need extra rights record `PermissionDenied` and the run continues.
-- Exit codes: `0` passed or not applicable, `2` informational, `3` warnings, `4` failures or critical,
-  `5` incomplete because something is unsupported, `6` incomplete because of permissions.
+- Exit codes (decided in FIX-1 item 2.7, PD-11; `src/Model/ExitCode.ps1`, `tests/Fix1.ExitCode.Tests.ps1`). The highest-ranking row
+  that applies wins, in the order 4, 6, 5, 3, 2, 0:
+
+  | Code | Name | When |
+  |---|---|---|
+  | `4` | Failures | at least one finding is Fail or Critical |
+  | `6` | Incomplete (permissions) | a check was refused to this account (`PERMISSION_DENIED`) |
+  | `5` | Incomplete (a check could not be completed) | a check this tool makes could not be completed for another reason: status Error; `UNSUPPORTED` (this computer cannot make the check); `CA_NO_ANSWER` (a CA did not answer, cause not known); `NOT_TESTED` (a service could not be asked at all); or the run was interrupted |
+  | `3` | Warnings | at least one Warning |
+  | `2` | Informational | an Information finding that is more than a plain inventory fact (its code is not `OK`) |
+  | `0` | Passed | every check passed or was not applicable |
+
+  What does **not** make a run incomplete: a finding with the status NotApplicable, whatever its code, and a check that is skipped by
+  design or by the user's own switch (Skipped with `NOT_APPLICABLE`: `-SkipNetwork`, the Intune connector on another computer, which
+  this tool never looks for, the CA database reader that is not installed on this computer). Nothing the tool can do was left undone.
 
 ## 3. Finding model (build this first; everything else depends on it)
 Every result is one object created by `New-MspkiFinding`:

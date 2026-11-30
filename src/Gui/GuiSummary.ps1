@@ -172,7 +172,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         # The discovery methods and skipped findings that the coverage model already explains are not listed twice.
         foreach ($f in @($Findings | Where-Object { $null -ne $_ })) {
             $src = @($f.Sources | ForEach-Object { [string]$_ })
-            if ($src -contains 'CA:GetCAProperty' -or $src -contains 'CA:CertificateAuthority.View' -or ([string]$f.Status -eq 'Skipped' -and [string]$f.StatusCode -eq 'UNSUPPORTED')) { $linked[[string]$f.Id] = $true }
+            if ($src -contains 'CA:GetCAProperty' -or $src -contains 'CA:CertificateAuthority.View' -or ([string]$f.Status -eq 'Skipped' -and ([string]$f.StatusCode -eq 'UNSUPPORTED' -or ([string]$f.StatusCode -eq 'NOT_APPLICABLE' -and [string]$f.Category -eq 'IntuneConnector')))) { $linked[[string]$f.Id] = $true }
         }
     }
     if ($null -ne $Coverage -and $null -eq $RunCoverage) { foreach ($c in @($Coverage.Attention)) { $t = [string]$c.Reason; if ($t -notlike ([string]$c.MethodText + '*')) { $t = '{0}: {1}' -f $c.MethodText, $t }; [void]$gaps.Add($t); if ($c.FindingTag) { $linked[[string]$c.FindingTag] = $true } } }

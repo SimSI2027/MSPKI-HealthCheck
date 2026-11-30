@@ -347,7 +347,10 @@ Describe 'CA connection: connection strings, trace, and classification of the fi
         Mock -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript ([scriptblock]::Create(("[pscustomobject]@{{ Completed = `$true; TimedOut = `$false; ElapsedMs = 7; Errors = @(); Output = @(@{{ Values = @{{}}; Errors = @{{}}; Count = -1; Fatal = @{{ HResult = '{0}'; Message = 'x' }}; Trace = @() }}) }}" -f $Hr)))
         $r = & $script:read
         $r.Findings[0].StatusCode | Should -Be $Code
-        Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript -Times 1 -Exactly
+        # One CA connection string only. FIX-1: after a quick RPC failure one more time-limited call follows, the read of the service
+        # state on that CA host (its first argument is the host, not a connection string); "access denied" needs none.
+        Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript -Times 1 -Exactly -ParameterFilter { $ArgumentList.Count -ge 2 -and $ArgumentList[1] -is [hashtable] }
+        Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript -Times $(if ($Hr -eq '800706BA') { 1 } else { 0 }) -Exactly -ParameterFilter { -not ($ArgumentList.Count -ge 2 -and $ArgumentList[1] -is [hashtable]) }
     }
 
     It 'reports a COM class that is not registered on this computer as NOT_APPLICABLE, the same code as the missing CertificateAuthority.View class (a limit of this computer, not of the CA)' {

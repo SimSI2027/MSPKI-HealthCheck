@@ -6,8 +6,9 @@ MSPKI Health Check: read-only, self-discovering health check for Microsoft AD CS
 Run on any domain-joined Windows computer with Windows PowerShell 5.1. No configuration file, no
 installation, no external modules. Output goes to <OutputPath>\<yyyyMMdd-HHmmss>\.
 
-Exit codes: 0 passed, 2 informational, 3 warnings, 4 failures, 5 incomplete (unsupported or error),
-6 incomplete (permissions).
+Exit codes: 0 passed, 2 informational, 3 warnings, 4 failures, 5 incomplete (a check could not be completed:
+unsupported here, an error, a CA or service that could not be asked), 6 incomplete (permissions). A check that is
+not applicable or skipped by design does not make a run incomplete.
 
 .PARAMETER OutputPath
 Root folder for run output. Default: the out folder next to this script. Each run writes results.json,

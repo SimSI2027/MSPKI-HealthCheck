@@ -60,9 +60,11 @@ function Test-MspkiIntuneConnector {
     }
     foreach ($n in @($NdesHosts | Where-Object { $_ -and @('ConfirmedEndpoint', 'ReferencedEndpoint', 'ProbableCandidate') -contains $_.Classification })) {
         if (Test-MspkiIsLocalHost -HostName $n.Host -ComputerName $ComputerName -DnsDomain $DnsDomain) { continue }
-        [void]$findings.Add((New-MspkiFinding @common -Target $n.Host -Status 'Skipped' -StatusCode 'UNSUPPORTED' -Confidence 'Unknown' -Sources @('Local:Win32_Service') `
+        # FIX-1 item 2.7 (PD-11): this question is never asked of another computer, by design. It is a limit of the tool that is said
+        # (NOT_APPLICABLE), not a check that failed on this computer (UNSUPPORTED), so it does not make the run "incomplete".
+        [void]$findings.Add((New-MspkiFinding @common -Target $n.Host -Status 'Skipped' -StatusCode 'NOT_APPLICABLE' -Confidence 'Unknown' -Sources @('Local:Win32_Service') `
             -Layers @{ DiscoveryStatus = 'Skipped' } `
-            -Message ('Whether the NDES host {0} runs the Intune Certificate Connector was not checked: remote connector discovery is not reliable without Microsoft Graph.' -f $n.Host) `
+            -Message ('Whether the NDES host {0} runs the Intune Certificate Connector was not checked: by design the connector is only looked for on this computer (finding it on another computer is not reliable without Microsoft Graph).' -f $n.Host) `
             -Evidence @(('NDES host: {0} ({1})' -f $n.Host, $n.Classification), ('This computer: {0}' -f $ComputerName), 'The connector is detected on the local computer only.') `
             -Notes 'An NDES host is not assumed to be a connector host.'))
     }

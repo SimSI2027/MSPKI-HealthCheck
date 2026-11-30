@@ -117,6 +117,7 @@
         @{ Category = 'NDES'; Match = 'no Enterprise CA publishes them'; Topic = 'NDES_RA_TEMPLATE_UNPUBLISHED' }
         @{ Category = 'NDES'; Match = 'UnconfirmedCandidate'; Topic = 'NDES_CANDIDATE_UNCONFIRMED' }
         @{ Category = 'IntuneConnector'; StatusCode = 'UNSUPPORTED'; Topic = 'INTUNE_REMOTE_NOT_CHECKED' }
+        @{ Category = 'IntuneConnector'; StatusCode = 'NOT_APPLICABLE'; Match = 'was not checked'; Topic = 'INTUNE_REMOTE_NOT_CHECKED' }
         @{ Category = 'IntuneConnector'; Match = 'Possible Intune'; Topic = 'INTUNE_WEAK_MATCH' }
         @{ Category = 'IntuneConnector'; StatusCode = @('NOT_DISCOVERED', 'NOT_CONFIGURED'); Topic = 'INTUNE_NOT_FOUND' }
         @{ Category = 'CEP'; Match = 'No enrollment policy web service'; Topic = 'CEP_NOT_CONFIGURED' }

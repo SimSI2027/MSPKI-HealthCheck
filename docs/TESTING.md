@@ -296,7 +296,7 @@ with an exit code (type `$LASTEXITCODE` to see it again):
 | 2 | Some information worth a look, no warnings. |
 | 3 | At least one warning. |
 | 4 | At least one failure, for example an expired certificate or a web address that does not answer. |
-| 5 | The run is incomplete: something is not supported on this computer, a check hit an error, or you stopped it. |
+| 5 | The run is incomplete: a check could not be completed (not supported on this computer, an error, a CA that did not answer for an unknown reason, a service that could not be tested), or you stopped it. A check that is not applicable or skipped by design does not count. |
 | 6 | The run is incomplete because the account lacks permission for some checks. Expected for a normal user. |
 
 ## What the tool does and does not do

@@ -55,8 +55,9 @@ To see what the report looks like without a domain, run the demo (it uses saniti
 .\demo\Invoke-MspkiDemo.ps1 -Open       # writes out\demo\report.html and findings.csv
 ```
 
-Exit codes: `0` passed · `2` informational · `3` warnings · `4` failures · `5` incomplete (unsupported or
-error) · `6` incomplete (permissions).
+Exit codes: `0` passed · `2` informational · `3` warnings · `4` failures · `5` incomplete (a check could not be
+completed: unsupported here, an error, a CA or service that could not be asked) · `6` incomplete (permissions).
+A check that is not applicable or skipped by design does not make a run incomplete (`docs/REQUIREMENTS.md` §2).
 
 ## Using the window
 

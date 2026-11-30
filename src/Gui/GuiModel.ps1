@@ -594,6 +594,8 @@ function Test-MspkiGuiExpectedGap {
     if ($null -eq $Finding -or [string]$Finding.Status -ne 'Skipped') { return $false }
     $code = [string]$Finding.StatusCode
     if ($code -eq 'UNSUPPORTED') { return $true }
+    # FIX-1 item 2.7: the Intune connector on another host is skipped by design (NOT_APPLICABLE since FIX-1): an expected gap as before.
+    if ($code -eq 'NOT_APPLICABLE' -and [string]$Finding.Category -eq 'IntuneConnector') { return $true }
     if ($code -eq 'PERMISSION_DENIED') {
         $src = @($Finding.Sources | ForEach-Object { [string]$_ })
         return ($src -contains 'CA:CertificateAuthority.View' -and $src -notcontains 'CA:GetCAProperty')

@@ -196,7 +196,8 @@ function Get-MspkiRunCoverage {
                 New-MspkiCoverageCheck -Id 'services.ndesdb' -What 'NDES requests in each CA''s database' -State $st -Detail ('The CA database was not read for NDES requests on {0}: {1}.' -f (Format-MspkiCoverageCount $dbSkipped.Count 'CA'), $why) -Gap ('CA databases not read for NDES ({0})' -f $why)
             })
         $intF = @(& $of @('IntuneConnector'))
-        $intRemote = @($intF | Where-Object { [string]$_.Status -eq 'Skipped' -and [string]$_.StatusCode -eq 'UNSUPPORTED' })
+        # The connector on another host is never looked for (by design): NOT_APPLICABLE since FIX-1, UNSUPPORTED in results written before.
+        $intRemote = @($intF | Where-Object { [string]$_.Status -eq 'Skipped' -and [string]$_.StatusCode -in @('UNSUPPORTED', 'NOT_APPLICABLE') })
         $int = $(if ($intF.Count -gt 0 -and $intRemote.Count -eq $intF.Count) { New-MspkiCoverageCheck -Id 'services.intune' -What 'Intune Certificate Connector looked for' -State 'Beyond' -Detail 'Whether another host runs the Intune Certificate Connector: this tool does not read the services of other computers.' }
             else { & $byFindings 'services.intune' 'Intune Certificate Connector looked for' $intF 'Intune connector looked for' 'Intune connector not looked for' })
         $beyondSvc = @()

@@ -1,17 +1,43 @@
 # Exit codes (REQUIREMENTS section 2):
 #   0 passed or not applicable, 2 informational, 3 warnings, 4 failures or critical,
-#   5 incomplete because something is unsupported (or a check errored, or the run was interrupted),
+#   5 incomplete: a check this tool makes could not be completed for a reason other than permissions, or the run was interrupted,
 #   6 incomplete because of permissions.
 # Precedence: 4 > 6 > 5 > 3 > 2 > 0. Information findings with StatusCode OK are plain inventory facts
 # and do not raise the exit code.
+#
+# What makes a run incomplete (5), FIX-1 item 2.7 (PD-11): a finding that says a check could NOT BE COMPLETED:
+#   - status Error (an unexpected error, which can be a fault of this tool);
+#   - UNSUPPORTED: this computer cannot make the check (no signature APIs, COM class missing, not Windows PowerShell 5.1);
+#   - CA_NO_ANSWER: a CA did not answer and the cause is not known;
+#   - NOT_TESTED: something the tool looks for could not be asked at all (HTTPS of the host does not work).
+# What does NOT make it incomplete: a finding with the status NotApplicable (whatever its code), and a check that was skipped by design
+# or by the user's own switch (Skipped / NOT_APPLICABLE: -SkipNetwork, the Intune connector on another computer, the CA database
+# reader that is not installed here). Nothing the tool can do was left undone in those cases.
 
 $script:MspkiExitCodeTable = @{
     0 = @{ Name = 'Passed'; Meaning = 'Every check passed or was not applicable.' }
     2 = @{ Name = 'Informational'; Meaning = 'No warnings or failures, but some findings need a look (information that is not a plain inventory fact).' }
     3 = @{ Name = 'Warnings'; Meaning = 'At least one warning and no failures.' }
     4 = @{ Name = 'Failures'; Meaning = 'At least one failure or critical finding.' }
-    5 = @{ Name = 'Incomplete (unsupported or error)'; Meaning = 'A check is unsupported on this computer, errored, or the run was interrupted, so the result is incomplete.' }
+    5 = @{ Name = 'Incomplete (a check could not be completed)'; Meaning = 'A check this tool makes could not be completed (unsupported on this computer, an error, a CA that did not answer for an unknown reason, a service that could not be tested), or the run was interrupted, so the result is incomplete. Checks that are not applicable or skipped by design do not count.' }
     6 = @{ Name = 'Incomplete (permissions)'; Meaning = 'A check was skipped because the account running the tool lacks permission, so the result is incomplete.' }
+}
+
+$script:MspkiIncompleteCodes = @('UNSUPPORTED', 'CA_NO_ANSWER', 'NOT_TESTED')
+
+function Test-MspkiIncompleteFinding {
+    <#
+    .SYNOPSIS
+    True for a finding that says a check this tool makes could not be completed (exit code 5). A finding with the status NotApplicable
+    never is; a check skipped by design or by the user's switch (NOT_APPLICABLE) never is.
+    #>
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding) { return $false }
+    $st = [string]$Finding.Status
+    if ($st -eq 'NotApplicable') { return $false }
+    if ($st -eq 'Error') { return $true }
+    return ($script:MspkiIncompleteCodes -contains [string]$Finding.StatusCode)
 }
 
 function Get-MspkiExitCode {
@@ -29,7 +55,7 @@ function Get-MspkiExitCode {
     if (@($all | Where-Object { $_.Status -eq 'Fail' -or $_.Status -eq 'Critical' }).Count -gt 0) { return 4 }
     if (@($all | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' }).Count -gt 0) { return 6 }
     if ($Incomplete) { return 5 }
-    if (@($all | Where-Object { $_.StatusCode -eq 'UNSUPPORTED' -or $_.StatusCode -eq 'CA_NO_ANSWER' -or $_.StatusCode -eq 'NOT_TESTED' -or $_.Status -eq 'Error' }).Count -gt 0) { return 5 }
+    if (@($all | Where-Object { Test-MspkiIncompleteFinding -Finding $_ }).Count -gt 0) { return 5 }
     if (@($all | Where-Object { $_.Status -eq 'Warning' }).Count -gt 0) { return 3 }
     if (@($all | Where-Object { $_.Status -eq 'Information' -and $_.StatusCode -ne 'OK' }).Count -gt 0) { return 2 }
     return 0
@@ -49,7 +75,7 @@ function Get-MspkiExitCodeInfo {
     switch ($Code) {
         4 { $drivers = @($all | Where-Object { $_.Status -eq 'Fail' -or $_.Status -eq 'Critical' }) }
         6 { $drivers = @($all | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' }) }
-        5 { $drivers = @($all | Where-Object { $_.StatusCode -eq 'UNSUPPORTED' -or $_.StatusCode -eq 'CA_NO_ANSWER' -or $_.StatusCode -eq 'NOT_TESTED' -or $_.Status -eq 'Error' }) }
+        5 { $drivers = @($all | Where-Object { Test-MspkiIncompleteFinding -Finding $_ }) }
         3 { $drivers = @($all | Where-Object { $_.Status -eq 'Warning' }) }
         2 { $drivers = @($all | Where-Object { $_.Status -eq 'Information' -and $_.StatusCode -ne 'OK' }) }
     }

@@ -119,23 +119,23 @@ Describe 'Intune connector findings' {
         ($f[0].Evidence -join "`n") | Should -Match 'Not read: Local:Win32_Service \(PermissionDenied\)'
     }
 
-    It 'reports an NDES host other than this computer as UNSUPPORTED with the Microsoft Graph note, and does not assume it is a connector host' {
+    It 'reports an NDES host other than this computer as skipped by design (NOT_APPLICABLE since FIX-1, PD-11) with the Microsoft Graph note, and does not assume it is a connector host' {
         $ndes = @([pscustomobject]@{ Host = 'scep-gw01.corp.example.test'; Classification = 'ConfirmedEndpoint'; Confirmed = $true })
         $f = & $script:run (& $script:local) $ndes
-        $u = @($f | Where-Object { $_.StatusCode -eq 'UNSUPPORTED' })
+        $u = @($f | Where-Object { $_.Status -eq 'Skipped' -and $_.StatusCode -eq 'NOT_APPLICABLE' })
         $u.Count | Should -Be 1
         $u[0].Target | Should -Be 'scep-gw01.corp.example.test'
         $u[0].Status | Should -Be 'Skipped'
-        $u[0].Message | Should -Match 'remote connector discovery is not reliable without Microsoft Graph'
+        $u[0].Message | Should -Match 'not reliable without Microsoft Graph'
         $u[0].Notes | Should -Match 'not assumed to be a connector host'
         @($f | Where-Object { $_.Message -like '*was detected*' }).Count | Should -Be 0
     }
 
-    It 'does not report UNSUPPORTED for this computer or for NDES candidates that are not probable' {
+    It 'does not report a skipped remote check for this computer or for NDES candidates that are not probable' {
         $ndes = @([pscustomobject]@{ Host = 'examplehost01.corp.example.test'; Classification = 'ConfirmedEndpoint'; Confirmed = $true },
                   [pscustomobject]@{ Host = 'scep-gw09'; Classification = 'UnconfirmedCandidate'; Confirmed = $false })
         $f = & $script:run (& $script:local) $ndes
-        @($f | Where-Object { $_.StatusCode -eq 'UNSUPPORTED' }).Count | Should -Be 0
+        @($f | Where-Object { $_.Status -eq 'Skipped' }).Count | Should -Be 0
         ($f[0].Evidence -join "`n") | Should -Match 'This computer is also an NDES host \(ConfirmedEndpoint\)'
     }
 }
