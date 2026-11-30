@@ -1,4 +1,4 @@
-﻿# MSPKI Health Check diagnosis knowledge base, topics: Services. DATA ONLY. Format and rules: see Diagnosis.psd1.
+# MSPKI Health Check diagnosis knowledge base, topics: Services. DATA ONLY. Format and rules: see Diagnosis.psd1.
 @{
         # ===== NDES / SCEP, Intune Certificate Connector, CES / CEP, Web Enrollment, identity and local evidence =====
         'NDES_NOT_DISCOVERED' = @{
@@ -110,6 +110,28 @@
                    Fix = @('Recreate the templates (copies of the two built-ins) and publish them.') }
             ) }
 
+        'OCSP_ERROR_STATUS' = @{
+            Title = 'The OCSP responder answers a valid request with an error'
+            What = 'The tool sent the responder one anonymous, valid OCSP request for a certificate of the CA that names it, and got an error instead of a signed answer. Every client that asks this responder gets the same: it waits, then falls back to the CRLs (when the certificate names them) or fails the revocation check.'
+            Sources = @('S54', 'S25', 'S36')
+            Causes = @(
+                @{ Id = 'service-stopped'; Cause = 'The Online Responder service (OCSPSvc) is stopped. IIS and the /ocsp application still run, so the address answers, but every request fails with HTTP 500.'
+                   Confirm = @('On the responder host: Get-Service OCSPSvc (read-only).', 'Look for Online Responder service stop events in the System log.')
+                   Fix = @('Start the Online Responder service and set it to start automatically (a tested script is in the remediation playbook, RP-18).')
+                   Signals = @(@{ When = 'HTTP 500'; Weight = 40; Because = 'the responder answered HTTP 500 to a valid request' }) }
+                @{ Id = 'no-revocation-config'; Cause = 'The responder has no revocation configuration for this CA (answer "unauthorized"): it was never added, was deleted, or names another CA certificate (for example after the CA was renewed with a new key).'
+                   Confirm = @('Online Responder Management on the responder host: Revocation Configuration lists this CA and its current certificate.')
+                   Fix = @('Add (or update) the revocation configuration for this CA certificate in Online Responder Management.')
+                   Signals = @(@{ When = 'unauthorized'; Weight = 50; Because = 'the responder answered "unauthorized"' }) }
+                @{ Id = 'config-broken'; Cause = 'The revocation configuration for this CA exists but cannot answer: its OCSP signing certificate is missing, expired or its key is not usable, or it cannot download the CA''s CRL (answer "tryLater" or "internalError").'
+                   Confirm = @('Online Responder Management: the status of the revocation configuration and of its signing certificate.', 'The Application log of the responder host (source Microsoft-Windows-OnlineResponder*).')
+                   Fix = @('Renew or re-enroll the OCSP signing certificate and make sure the CA''s CRL addresses in the revocation configuration answer.')
+                   Signals = @(@{ When = 'tryLater|internalError'; Weight = 40; Because = 'the responder answered "tryLater" or "internalError"' }) }
+                @{ Id = 'request-refused'; Cause = 'The responder refuses this kind of request (answer "malformedRequest" or "sigRequired"): it may not accept the GET form or a SHA-1 CertID, or it demands signed requests.'
+                   Confirm = @('Run certutil -url <a certificate that names this responder> and choose OCSP: a working Windows client request succeeds where this one fails.')
+                   Fix = @('Allow unsigned requests in the responder settings; for a third-party responder check its request policy.')
+                   Signals = @(@{ When = 'malformedRequest|sigRequired'; Weight = 50; Because = 'the responder refused the request itself' }) }
+            ) }
         'OCSP_UNAVAILABLE' = @{
             Title = 'The OCSP responder that certificates name answers "service unavailable"'
             What = 'Certificates (or the CA''s URL settings) name this Online Responder, so clients ask it first. Its address answers HTTP 503: IIS has no running application behind /ocsp. Every client then waits for the request to fail and falls back to the CRLs, which is slower and fails where the CRLs are not reachable (for example LDAP-only CRLs outside the domain).'

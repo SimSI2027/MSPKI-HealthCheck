@@ -72,6 +72,7 @@
         'S51' = @{ Title = 'EKUwu: not just another AD CS ESC (ESC15)'; Publisher = 'TrustedSec'; Url = 'https://trustedsec.com/blog/ekuwu-not-just-another-ad-cs-esc' }
         'S52' = @{ Title = 'RFC 5280: Internet X.509 Public Key Infrastructure Certificate and CRL Profile (CRL distribution points, authority information access)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc5280' }
         'S53' = @{ Title = 'RFC 2585: Internet X.509 Public Key Infrastructure Operational Protocols: FTP and HTTP (application/pkix-cert, application/pkix-crl)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc2585' }
+        'S54' = @{ Title = 'RFC 6960: X.509 Internet Public Key Infrastructure Online Certificate Status Protocol (OCSP)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc6960' }
     }
 
     Codes = @{
@@ -136,6 +137,7 @@
         @{ Category = 'Template'; Match = 'could not be read|were not returned by the directory|review was not done'; Topic = 'TEMPLATE_ACL_UNREADABLE' }
         @{ Category = 'NDES'; Match = 'SCEP is not reachable on this NDES server'; Topic = 'NDES_UNREACHABLE' }
         @{ Category = 'OCSP'; StatusCode = 'SERVICE_FAILING'; Match = 'answers HTTP 503'; Topic = 'OCSP_UNAVAILABLE' }
+        @{ Category = 'OCSP'; Match = 'to a valid OCSP request|a valid OCSP request for .* with the OCSP status'; Topic = 'OCSP_ERROR_STATUS' }
         @{ Category = 'NDES'; StatusCode = 'SERVICE_FAILING'; Topic = 'NDES_SERVER_ERROR' }
         @{ Category = 'NDES'; StatusCode = 'OBJECT_EXPIRED'; Topic = 'NDES_RA_EXPIRED' }
         @{ Category = 'NDES'; StatusCode = 'CONFIG_RISK'; Match = 'admin page'; Topic = 'NDES_ADMIN_OPEN' }

@@ -363,8 +363,10 @@ function Test-MspkiLeadEndpoint {
             return $out
         }
         if ($Lead.Kind -eq 'OCSP') {
+            $o = Test-MspkiOcspResponderAnswer -Lead $Lead -Url $Url -KnownCertificate $KnownCertificate -TimeoutMs $ms -Layers $layers -Evidence @($ev)
+            if ($null -ne $o) { [void]$out.Findings.Add($o); return $out }
             [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Information' -Code 'OK' -Layers $layers `
-                -Message ('OCSP responder {0} accepts TCP connections. Reachability is not OCSP health; a full check needs -CertificateFile (later phase).' -f $n.Host) `
+                -Message ('OCSP responder {0} accepts TCP connections. No OCSP request was sent: {1}' -f $n.Host, (Get-MspkiOcspNotSentReason -Lead $Lead -KnownCertificate $KnownCertificate)) `
                 -Evidence @($ev)))
             return $out
         }
@@ -555,6 +557,108 @@ function Get-MspkiPublicationLabelIssue {
     }
     if ($parts.Count -eq 0) { return $null }
     return [pscustomobject]@{ Message = ('The {0} at this address {1}. Windows clients still read it; other clients and devices may refuse it.' -f $what, ($parts -join ', and ')); Evidence = @($ev) }
+}
+
+function Get-MspkiOcspIssuerCertificate {
+    <#
+    .SYNOPSIS
+    The CA certificate an OCSP request for this lead is built from: a trusted CA certificate of the CA the lead belongs to (its RelatedCAs,
+    taken from CA configuration or a verified certificate), currently valid, the newest one. $null when there is none.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{})
+    $names = @($Lead.RelatedCAs | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    if ($names.Count -eq 0 -or $null -eq $KnownCertificate -or $KnownCertificate.Count -eq 0) { return $null }
+    $now = (Get-Date).ToUniversalTime()
+    $c = @($KnownCertificate.Values | Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509Certificate2] } | Where-Object {
+            $cn = $_.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+            $cn -and $names -contains $cn.ToLowerInvariant() -and $_.NotBefore.ToUniversalTime() -le $now -and $_.NotAfter.ToUniversalTime() -gt $now } |
+        Sort-Object -Property NotBefore -Descending)
+    if ($c.Count -eq 0) { return $null }
+    return $c[0]
+}
+
+function Get-MspkiOcspNotSentReason {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{})
+    if ([string]$Lead.Trust -notin @('Authoritative', 'Verified')) { return 'the address was not taken from CA configuration or a verified certificate, so no request goes to it (rule 4).' }
+    if (@($Lead.RelatedCAs | Where-Object { $_ }).Count -eq 0) { return 'no CA is known for this address, so the request could not name a certificate.' }
+    return ('no trusted, currently valid certificate of {0} was read in this run, so the request could not name its issuer.' -f (@($Lead.RelatedCAs) -join ', '))
+}
+
+function Test-MspkiOcspResponderAnswer {
+    <#
+    .SYNOPSIS
+    Sends one anonymous OCSP request (RFC 6960 GET form, no nonce, no signature, no credentials) to a responder address that CA
+    configuration or a verified certificate names, and grades the answer (owner decision D15, F2-01). Returns one finding, or $null when no
+    request may or can be sent (the caller then reports why).
+
+    .DESCRIPTION
+    The request asks about a test serial number (01) of the CA the address belongs to: what matters is whether the responder answers a valid
+    request with a successful, signed response for that CA. A CRL-based responder answers "good" for any number not on its CRL, so the
+    status it gives for the test number is reported, not graded. The response signature is not verified.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]$Lead,
+        [Parameter(Mandatory = $true)][string]$Url,
+        [hashtable]$KnownCertificate = @{},
+        [int]$TimeoutMs = 5000,
+        [hashtable]$Layers = @{},
+        [string[]]$Evidence = @()
+    )
+    if ([string]$Lead.Trust -notin @('Authoritative', 'Verified')) { return $null }
+    $issuer = Get-MspkiOcspIssuerCertificate -Lead $Lead -KnownCertificate $KnownCertificate
+    if ($null -eq $issuer) { return $null }
+    $ca = $issuer.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+    $q = New-MspkiOcspRequest -IssuerCertificate $issuer -SerialHex '01'
+    $get = Get-MspkiOcspGetUrl -ResponderUrl $Url -RequestBytes $q.Bytes
+    $http = Invoke-MspkiHttpGet -Url $get -TimeoutMs $TimeoutMs -MaxBytes $script:MspkiOcspMaxBytes -MaxRedirects 0
+    $ev = New-Object System.Collections.ArrayList
+    foreach ($e in $Evidence) { [void]$ev.Add($e) }
+    [void]$ev.Add(('OCSP request (RFC 6960, GET form, anonymous, no nonce): issuer {0} [{1}], SHA-1 name hash {2}, key hash {3}, test serial number {4}' -f $issuer.Subject, $issuer.Thumbprint, $q.NameHashHex, $q.KeyHashHex, $q.SerialHex))
+    [void]$ev.Add(('Answer: HTTP {0} ({1}), Content-Type {2}, {3} bytes, after {4} ms' -f $http.HttpStatus, $http.Code, $http.ContentType, @($http.Bytes).Count, $http.ElapsedMs))
+    $l = @{}; foreach ($k in $Layers.Keys) { $l[$k] = $Layers[$k] }
+    $fallback = 'Clients that get no usable OCSP answer fall back to the CRLs (when the certificate names them) or fail the revocation check; every client waits for the OCSP request first.'
+    if ($http.Code -eq 'SIZE_LIMIT') {
+        $l['HttpStatus'] = 'Pass'; $l['ContentStatus'] = 'Fail'
+        return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'SIZE_LIMIT' -Layers $l -Evidence @($ev) `
+            -Message ('The OCSP responder at {0} answered a valid OCSP request with more than {1} KB. An OCSP response is a few KB, so this is not one; it was not read.' -f $Url, [int]($script:MspkiOcspMaxBytes / 1KB)) -Notes $fallback)
+    }
+    if ($http.Code -ne 'OK') {
+        $l['HttpStatus'] = 'Fail'
+        $msg = $(if ($http.HttpStatus -eq 503) { 'The OCSP responder at {0} answers HTTP 503 (service unavailable) to a valid OCSP request for {1}.' -f $Url, $ca }
+            elseif ($http.HttpStatus -gt 0) { 'The OCSP responder at {0} returns an error to a valid OCSP request for {1}: HTTP {2}.' -f $Url, $ca, $http.HttpStatus }
+            else { 'The OCSP responder at {0} gave no answer to a valid OCSP request for {1}: {2} {3}' -f $Url, $ca, $http.Code, $http.Error })
+        return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $(if ($http.HttpStatus -eq 503) { 'SERVICE_FAILING' } else { [string]$http.Code }) -Confidence 'Confirmed' `
+            -Layers $l -Evidence @($ev) -Message $msg.Trim() -Notes $fallback)
+    }
+    $l['HttpStatus'] = 'Pass'
+    $r = $null
+    try { $r = ConvertFrom-MspkiOcspResponse -Bytes $http.Bytes } catch { [void]$ev.Add(('Not an OCSP response: {0}' -f (Get-MspkiErrorInfo $_).Message)) }
+    if ($null -eq $r) {
+        $l['ContentStatus'] = 'Fail'
+        return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'CONTENT_WRONG_TYPE' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+            -Message ('The OCSP responder at {0} answers HTTP 200 to a valid OCSP request, but the answer is not an OCSP response.' -f $Url) -Notes $fallback)
+    }
+    [void]$ev.Add(('OCSP response status: {0} ({1}); type {2}; produced at {3}; {4} certificate(s) included' -f $r.StatusName, $r.ResponseStatus, $(if ($r.ResponseType) { $r.ResponseType } else { '(none)' }), $(if ($r.ProducedAt) { $r.ProducedAt.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '-' }), $r.CertificateCount))
+    if ($r.ResponseStatus -ne 0) {
+        $l['ContentStatus'] = 'Fail'
+        return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'SERVICE_FAILING' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+            -Message ('The OCSP responder at {0} answers a valid OCSP request for {1} with the OCSP status "{2}" instead of a signed answer.' -f $Url, $ca, $r.StatusName) -Notes $fallback)
+    }
+    $mine = @($r.Responses | Where-Object { $_.NameHashHex -eq $q.NameHashHex -and $_.KeyHashHex -eq $q.KeyHashHex -and $_.SerialHex -eq $q.SerialHex })
+    if ($r.ResponseType -ne $script:MspkiOcspBasicOid -or $mine.Count -eq 0) {
+        $l['ContentStatus'] = 'Warning'
+        return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Warning' -Code 'CONTENT_MISMATCH' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+            -Message ('The OCSP responder at {0} answers "successful", but not with a basic response about the certificate that was asked for ({1}).' -f $Url, $ca) -Notes $fallback)
+    }
+    $s = $mine[0]
+    [void]$ev.Add(('Answer for the test serial number: {0}; revocation data this update {1}, next update {2}' -f $s.CertStatus, $s.ThisUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $(if ($s.NextUpdate) { $s.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(none)' })))
+    $l['ContentStatus'] = 'Pass'
+    return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+        -Message ('The OCSP responder at {0} answers a valid OCSP request for {1} correctly: a successful, signed response (status "{2}" for a test serial number).' -f $Url, $ca, $s.CertStatus) `
+        -Notes 'The response signature and the responder''s signing certificate were not verified. The status given for the test serial number is not graded: a CRL-based responder answers "good" for any number that is not on its CRL.')
 }
 
 function Add-MspkiPublicationLabelFinding {
