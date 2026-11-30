@@ -340,7 +340,7 @@ Describe 'CA connection: connection strings, trace, and classification of the fi
     }
 
     It 'does not try another string after <Name>' -TestCases @(
-        @{ Name = 'a quick RPC failure'; Hr = '800706BA'; Code = 'PERMISSION_DENIED' }
+        @{ Name = 'a quick RPC failure'; Hr = '800706BA'; Code = 'CA_NO_ANSWER' }   # FIX-1 (PD-1): the cause is not known from the timing alone
         @{ Name = 'access denied'; Hr = '80070005'; Code = 'PERMISSION_DENIED' }
     ) {
         param($Name, $Hr, $Code)

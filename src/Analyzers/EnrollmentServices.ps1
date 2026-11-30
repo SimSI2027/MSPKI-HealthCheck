@@ -363,6 +363,7 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
     $null = Register-MspkiEnrollmentLead -Inventory $inv -SkipNetwork:$SkipNetwork
     $leads = @(Get-MspkiLead | Where-Object { $_.Kind -eq 'CES' -or $_.Kind -eq 'CEP' })
     $silent = New-Object System.Collections.ArrayList
+    $untested = [ordered]@{}   # host -> { Lines; Codes; CAs }: standard addresses that could not be asked at all (TLS to the host fails)
     $responding = 0
     foreach ($lead in $leads) {
         foreach ($url in @($lead.Variants)) {
@@ -370,9 +371,26 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
             foreach ($f in $r.Findings) { [void]$findings.Add($f) }
             if ($r.Origin -eq 'ConstructedCandidate') {
                 if ($r.Responding) { $responding++ }
+                elseif ($r.State -eq 'NotConfirmed' -and [string]$r.Summary -like 'TLS *') {
+                    # FIX-1 item 2.3 (PD-6): the port is open but TLS fails, so no request was sent. That is "could not test", not
+                    # "nothing there": these services answer over HTTPS only.
+                    $h = (ConvertTo-MspkiNormalizedUrl -Url $url).Host
+                    if (-not $untested.Contains($h)) { $untested[$h] = @{ Lines = (New-Object System.Collections.ArrayList); Codes = (New-Object System.Collections.ArrayList); CAs = (New-Object System.Collections.ArrayList) } }
+                    [void]$untested[$h].Lines.Add(('{0}: not tested ({1})' -f $url, $r.Summary))
+                    $tc = ([string]$r.Summary).Substring(4).Trim(); if ($untested[$h].Codes -notcontains $tc) { [void]$untested[$h].Codes.Add($tc) }
+                    foreach ($rc in @($lead.RelatedCAs)) { if ($rc -and $untested[$h].CAs -notcontains $rc) { [void]$untested[$h].CAs.Add($rc) } }
+                }
                 elseif ($r.State -ne 'NotTested') { [void]$silent.Add(('{0}: {1} ({2})' -f $url, $r.State, $r.Summary)) }
             }
         }
+    }
+    foreach ($h in $untested.Keys) {
+        $u = $untested[$h]
+        [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category 'CES' -Role 'CESEndpoint' -Target $h -RelatedCA (@($u.CAs) -join ', ') -Status 'Skipped' -StatusCode 'NOT_TESTED' `
+            -Confidence 'Confirmed' -Sources 'Constructed:CAHost' -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; TlsStatus = 'Fail' } `
+            -Message ('Enrollment web services (CES and CEP) could not be tested on the CA host {0}: HTTPS on this host does not work from this computer ({1}), and these services answer over HTTPS only. Whether they are installed there is not known.' -f $h, (@($u.Codes) -join ', ')) `
+            -Evidence (@('Classification: ConstructedCandidate', ('{0} standard Microsoft address(es) on this Enterprise CA host could not be asked: the port accepts connections, the TLS handshake fails, so no request was sent.' -f $u.Lines.Count)) + @($u.Lines)) `
+            -Notes '"Could not test" is not "not found": a role service may well be installed on this host. Repair HTTPS on the host (see the TLS finding for it), or ask the owner of the host which AD CS role services it carries. An enrollment service that nothing publishes (no address in Active Directory or in policy) is not used by clients.'))
     }
     if ($silent.Count -gt 0) {
         [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category 'CES' -Role 'CESEndpoint' -Target 'Constructed candidates' -Status 'NotApplicable' -StatusCode 'NOT_DISCOVERED' `

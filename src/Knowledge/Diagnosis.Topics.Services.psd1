@@ -64,6 +64,22 @@
                    Fix = @('Give IIS_IUSRS the user right (through the GPO that manages it), or repair or reinstall the Intune Certificate Connector.') }
             ) }
 
+        'SERVICE_NOT_TESTED' = @{
+            Title = 'A service could not be tested (this is not "not found")'
+            Verdict = 'Ask the PKI owner'
+            VerdictWhy = 'The tool could not ask; the owner of the host knows which role services it carries.'
+            What = 'The tool tries the standard Microsoft addresses of enrollment web services on the hosts of Enterprise CAs. On this host the port for HTTPS accepts connections, but the TLS handshake fails, so no request could be sent. The services answer over HTTPS only, so the tool cannot say whether they are installed. This is a gap in what was checked, kept apart from "asked and nothing answered".'
+            Sources = @('S11', 'S12', 'S34')
+            Causes = @(
+                @{ Id = 'https-broken'; Cause = 'HTTPS on the host is broken for every site: the HTTPS binding names a certificate that is no longer in the computer store (or none at all), so the server closes every handshake. Role services installed on the host that require SSL are then unusable as well.'
+                   Confirm = @('In this report: the TLS finding for port 443 of this host.', 'On the host (owner): netsh http show sslcert  (read only) and compare the certificate hash with the certificates in the computer store.', 'On the host (owner): Get-WindowsFeature ADCS-*  (read only) lists the AD CS role services that are installed.')
+                   Fix = @('Bind a valid web server certificate to port 443, or remove the binding and the role services the host should not carry (a decision for the PKI owner, in particular on a root CA).') }
+                @{ Id = 'tls-not-accepted-here'; Cause = 'HTTPS works for other clients, but this computer cannot complete the handshake (no common protocol version or cipher, or a device in between ends it).'
+                   Confirm = @('From another computer: open https://<Host>/ in a browser, or Test-NetConnection <Host> -Port 443 followed by a TLS test.')
+                   Fix = @('Align the TLS settings of client and server; run the tool again from a computer that can connect.')
+                   FixOwner = 'Server owner' }
+            ) }
+
         'NDES_ADMIN_OPEN' = @{
             Title = 'The NDES admin page answers an anonymous request'
             What = 'The NDES administration page is meant for the NDES administrator, because it can generate enrollment challenge passwords. An open page lets anyone who can reach it obtain a challenge and request certificates.'

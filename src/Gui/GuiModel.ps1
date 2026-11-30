@@ -59,7 +59,8 @@ function Get-MspkiGuiStatusKey {
     #>
     [CmdletBinding()]
     param([AllowEmptyString()][AllowNull()][string]$Status, [AllowEmptyString()][AllowNull()][string]$StatusCode = '')
-    if ($Status -eq 'Skipped' -and @('PERMISSION_DENIED', 'UNSUPPORTED') -contains [string]$StatusCode) { return 'CouldNotCheck' }
+    # FIX-1 item 2.3: NOT_TESTED (the tool could not ask at all) is "Could not check" too, never "Skipped" or "not found".
+    if ($Status -eq 'Skipped' -and @('PERMISSION_DENIED', 'UNSUPPORTED', 'NOT_TESTED') -contains [string]$StatusCode) { return 'CouldNotCheck' }
     return [string]$Status
 }
 

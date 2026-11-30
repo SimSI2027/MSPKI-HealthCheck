@@ -203,7 +203,15 @@ function Get-MspkiRunCoverage {
         if ($int.State -eq 'Beyond') { $beyondSvc += ('Intune connector on another host :: ' + $int.Detail) }
         & $addArea 'Services' 'Enrollment services' @(
             (& $byFindings 'services.webenrollment' 'Web Enrollment looked for on each CA host' @(& $of @('WebEnrollment')) 'Web Enrollment looked for' 'Web Enrollment not looked for' $true)
-            (& $byFindings 'services.cescep' 'Enrollment web services (CES, CEP) looked for' @(& $of @('CES', 'CEP')) 'CES and CEP looked for' 'CES and CEP not looked for')
+            $(  # FIX-1 item 2.3 (PD-6): a host whose HTTPS does not work could not be asked; the check is then partial, not "ran".
+                $cesF = @(& $of @('CES', 'CEP'))
+                $cesNt = @($cesF | Where-Object { [string]$_.StatusCode -eq 'NOT_TESTED' })
+                if ($cesNt.Count -gt 0) {
+                    $ntHosts = (@($cesNt | ForEach-Object { [string]$_.Target } | Select-Object -Unique) -join ', ')
+                    New-MspkiCoverageCheck -Id 'services.cescep' -What 'Enrollment web services (CES, CEP) looked for' -State $(if ($cesNt.Count -lt $cesF.Count) { 'Partial' } else { 'Failed' }) `
+                        -Detail ('CES and CEP could not be tested on {0}: HTTPS on that host does not work from this computer.' -f $ntHosts) -Done 'CES and CEP looked for where they could be asked' -Gap ('CES and CEP not tested on {0} (HTTPS there does not work)' -f $ntHosts)
+                }
+                else { & $byFindings 'services.cescep' 'Enrollment web services (CES, CEP) looked for' $cesF 'CES and CEP looked for' 'CES and CEP not looked for' })
             (& $byFindings 'services.ndes' 'NDES looked for and its SCEP answers tested' $ndesOther 'NDES looked for and tested' 'NDES not looked for')
             $dbCheck
             $int
