@@ -1,6 +1,7 @@
 # Break/fix scenarios for the lab
 
-Status: catalog for owner approval (session DESIGN-1, 2026-11-29). Nothing here has been run. Names are the generic ones of
+Status: catalog (session DESIGN-1, 2026-11-29). **Batch 1, steps 1 to 5, ran on 2026-11-29 (session LAB-BATCH-1A, approved by the
+owner): results in section 3.0.** Nothing else here has been run. Names are the generic ones of
 `docs/NAMING.md`: `dc01`, `root-ca01` (Example-Root-CA), `sub-ca01` (Example-Sub-CA), `ndes01`, `web01` (the computer the tool runs on),
 `CORP\pki-admin`, `CORP\std-user`. The plan with the real names of a batch lives outside the repository.
 
@@ -71,10 +72,60 @@ entries of older CES applications remain in the web configuration. The product r
 | PD-7 | No-PTR findings: one finding per host; the common cause (no reverse zone) is never stated. | Low |
 | PD-8 | The product logged HTTP 500 for the OCSP path while the web server's log recorded 200 for the same request. Not explained; needs a look at how the answer is read. | Low (to investigate) |
 | PD-9 | An administrator run still shows the CA read method as "Unreachable" beside a "refused" finding (A5-04). | Medium (known) |
+| PD-10 | Found in Batch 1A. Once the issuing CA could be read (its own list holds **one** signing certificate), the leftover certificate in NTAuth was described **worse**, not better: its lifecycle went from "Historical" to "Unknown", the CA line said "2 CA certificate(s)", and a new Warning appeared (`NOT_DISCOVERED`, Inferred: "has 2 CA certificates ... could not tell whether the other one is historical") whose Remediation field is empty. "Published in AD, same CA name, not among the CA's own signing certificates" is the strongest evidence of a leftover and should give one finding (the NTAuth one), not two. | Medium |
+| PD-11 | Found in Batch 1A. With no failure left, the run still exits with code 5 ("incomplete: unsupported or error") for both accounts, because the check "does the NDES host run the Intune connector" is always Skipped/`UNSUPPORTED`. Wherever a working NDES host exists the exit code can therefore never be 0, 2 or 3, although nothing the tool can do was left undone. | Medium (automation reads the exit code) |
+| PD-12 | Found in Batch 1A (adds to PD-2). The advice for a CA that refuses normal users names neither the confirmed cause (the group's entry is missing from the machine-wide limits **while** the CA's setup flag says its DCOM security was applied, so the CA never repairs it) nor the repair that worked (clear that flag, restart the CA service). It points to events that are not written and to the Component Services dialog only. | Medium |
+| PD-13 | Found in Batch 1A (confirms PD-1, PD-3, PD-4 by repair). Starting the one service removed the "refused" finding for **both** accounts and the NDES failure, and the CA published its overdue delta CRL within seconds. None of the three baseline findings pointed at the service. The baseline run folders of both accounts are kept (outside the repository) as the faulty-state evidence for the tests of D1-WP1 and D1-WP2. | (evidence, no new defect) |
 
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
+
+### 3.0 Results of Batch 1A (2026-11-29 local; 00:39 to 00:49 UTC on 2026-11-30)
+
+Approved by the owner: plan steps 1 (with the delayed start), 2, 3, 4 and 5, in that order. Steps 6, 7 and 8 were **not** approved and
+were not started. Checkpoints of all lab servers existed. Each step: backup taken and read back, change exactly as planned, direct check
+on the server, product run as `CORP\pki-admin` and as `CORP\std-user` (a real non-elevated run of that account, `IsAdmin` false in
+`results.json`). No product file was changed. Product commit `bf1879c`. Log, backups and run folders with real names: outside the repository.
+
+| Step | Scenario | Result | Verification on the server | In the product (both accounts unless said) |
+|---|---|---|---|---|
+| 1 | S-01 | **Done, verified** | Service Running, event 26; `certutil -ping` answers; delta CRL number +1 in AD 16 s after the start (published by the CA itself); base CRL was not due, so a new base and delta were published by hand (`certutil -CRL`), both in AD; NDES GetCACaps and GetCACert answer 200 with no change on `ndes01` | "Refused" for Example-Sub-CA gone; NDES Fail gone; CA read (14 more Pass). New, correct: AIA and CDP LDAP-only warnings for Example-Sub-CA (fault b is now judged for it). New, wrong: PD-10. Standard user still refused by the root CA (expected) |
+| 1b | S-01 | **Applied**; effect unproven | `sc.exe qc` shows `AUTO_START (DELAYED)` | n/a (shows only at the next cold start) |
+| 2 | S-07 | **Done, verified** | Zone exists (directory-integrated, forest scope, secure updates); five PTR lookups answer | The five no-PTR findings are gone |
+| 3 | S-08 | **Done, verified** (option: add the alias) | The alias resolves to `web01` and its address | `DNS_FAIL` warning and identity note gone; new Pass "every DNS name in the certificate resolves" |
+| 4 | S-06 | **Done, verified** | NTAuth holds two values (current Example-Sub-CA certificate, root); the leftover is saved as a file | `CONFIG_MISMATCH` warning gone; PD-10's warning gone; new Pass "every CA certificate in NTAuth ... is also in AIA"; each CA shows one certificate |
+| 5 | S-02 | **Done, verified** (flag method only) | Both machine-wide limits now carry the group's entries, equal to `sub-ca01`; the setup flag is set again; CA service Running | Standard user: "refused" for Example-Root-CA gone, the CA is read (6 more Pass). Administrator: unchanged |
+| 6, 7, 8 | S-05, S-04, S-09, S-03 | **Not approved, not started** | | Their seven warnings remain (below) |
+
+Nothing was restored; no step failed. One deviation from the plan's text: in step 4 the plan's guard line stopped the script before any
+change (it counted the bytes of the one matching value); the matches were then counted one by one and the same single value was removed.
+In step 5 the plan's caution "the flag method may do nothing" was wrong: it had read the per-CA value; the service-level value had the flag set.
+
+**Findings before and after**
+
+| Run | Administrator | Standard user |
+|---|---|---|
+| Baseline | 94: Fail 1, Warning 7, Skipped 3, Pass 36; exit 4 | 89: Fail 1, Warning 7, Skipped 4, Pass 30; exit 4 |
+| After step 1 | 110: Fail 0, Warning 10, Skipped 3, Pass 50; exit 5 | 105: Fail 0, Warning 10, Skipped 4, Pass 44; exit 6 |
+| After steps 2 to 4 | 100: Fail 0, Warning 7, Skipped 3, Pass 49; exit 5 | 95: Fail 0, Warning 7, Skipped 4, Pass 43; exit 6 |
+| After step 5 | 100: Fail 0, Warning 7, Skipped 3, Pass 49; exit 5 | 100: Fail 0, Warning 7, Skipped 3, Pass 49; exit 5 |
+
+After step 5 both accounts get the same 100 findings. Faults of section 2.2 now cleared in the tool: a1, a2, c (it never was a
+finding), e, f, h, i. Not cleared, because their steps were not approved: b (four warnings: AIA and CDP over LDAP only, both CAs), d1
+(OCSP responder nothing names), d2 (port 443 resets TLS), g (Web Enrollment not usable). The three Skipped are two "CA database reader
+not installed on this computer" and the Intune connector check (PD-11). Nothing that should have changed stayed unchanged.
+
+**Re-inject recipes after the repair (all untested: nothing was re-injected in this batch)**
+
+| Scenario | Recipe | What to expect | Tested |
+|---|---|---|---|
+| S-01 | On `sub-ca01`: `Stop-Service CertSvc`. | CA read fails for every account, NDES answers 500 on the next request. The "overdue CRL" part needs the delta CRL's next-publish time to pass (now two weeks away), or a shortened delta period first. | No |
+| S-01 (start type) | On `sub-ca01`: `sc.exe config CertSvc start= auto`. | Only visible at a cold start of the whole lab. | No |
+| S-07 | On `dc01`: remove the reverse zone of the server subnet. | Five `NOT_CONFIGURED` findings. | No |
+| S-08 | On `dc01`: remove the alias record. | `DNS_FAIL` warning and identity note (clients cache the old answer for a while). | No |
+| S-06 | Publish the saved leftover certificate to NTAuth again (`certutil -dspublish -f <file> NTAuthCA`). | `CONFIG_MISMATCH` warning; with the CA readable also PD-10's second warning. | No |
+| S-02 | On `root-ca01`: import the saved export of the machine-wide COM settings (the faulty values), restart the CA service. The setup flag stays set, so the CA does not repair it by itself. | Standard user refused (`PERMISSION_DENIED`); administrator reads. | No |
 
 ### S-01 Issuing CA service stopped (faults a2, c, f)
 - **Inject (re-inject recipe):** on `sub-ca01`: `Stop-Service CertSvc`. For the overdue-CRL part, wait until the delta CRL's
@@ -257,7 +308,7 @@ Checkpoints of **all** PKI servers and `dc01`, taken together with the servers s
 
 | Batch | Content | Risk | Gate before it starts |
 |---|---|---|---|
-| 1 | The real lab faults (S-01 to S-09) | Low to High, safest first | The owner approves the private plan; checkpoints of the three PKI servers |
+| 1 | The real lab faults (S-01 to S-09) | Low to High, safest first | The owner approves the private plan; checkpoints of the three PKI servers. **Steps 1 to 5 done 2026-11-29 (section 3.0).** Open: steps 6 to 8 (S-03, S-04, S-05, S-09) and one re-inject cycle per repaired fault |
 | 2 | CA service, CRL and AIA publication, NTAuth and containers (S-20 to S-30) | Low to Medium | Batch 1 done and the lab healthy; PD-1 and PD-4 fixed, or their wrong output accepted as "expected today" |
 | 3 | OCSP, NDES/SCEP, Web Enrollment, CES/CEP (S-40 to S-50) | Medium | Decisions of S-04, S-05 and S-09 made |
 | 4 | Template and CA security (S-60 to S-72) | Medium to High | Test templates only; time-boxed |
