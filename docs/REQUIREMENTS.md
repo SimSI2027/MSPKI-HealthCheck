@@ -327,3 +327,89 @@ The work is tracked as five build phases. Each one groups the detailed steps in 
   certificates itself while it builds a chain for the TLS probe; those fetches are not bounded or logged by this tool.
 - There are still no recorded samples from a real AD CS: the CR_PROP ids, the `CertificateAuthority.View` column names, the
   `msPKI-Enrollment-Servers` layout and the v4 template attribute formats are assumptions until the first live run (docs/TESTING.md).
+
+## 10. Remediation (Fix mode)
+Owner decision D3 (2026-11-29). Design: `docs/FIX-MODE.md`. Scenarios and lab proof: `docs/SCENARIOS.md`. Proven fixes:
+`docs/REMEDIATION-PLAYBOOK.md`. Sections 1 to 9 describe the scan engine, which stays read-only. Everything in this section is the
+only exception to hard rule 1, and every other rule of `CLAUDE.md` applies to it unchanged (D4). Each requirement has an id and a test.
+"Fake" means a test double of a mechanism (§10.7); no automated test changes a real system.
+
+### 10.1 Separation from the scan engine
+| Id | Requirement | Test |
+|---|---|---|
+| FX-01 | Every line of code that can change anything outside `out\` lives in `src\Remediation\`, a module of its own (`MspkiRemediation.psd1`). | Static: a list of state-changing calls (directory commit, registry set, service control, COM admin methods, file writes outside the output guard) is searched in every other folder and in both entry scripts; zero hits. |
+| FX-02 | The scan engine never loads, dot-sources, names or calls the Remediation module. The dependency is one way: Remediation may call engine functions to read and to verify. | Static: the word and the module name do not occur in `src\MspkiHealthCheck.psm1`, `src\Model`, `Probes`, `Discovery`, `Analyzers`, `Reporters`, `Knowledge` or `Invoke-MspkiHealthCheck.ps1`. Dynamic: after a full engine run in a fresh process, no command of the Remediation module exists in the session. |
+| FX-03 | With Fix mode off, the window has not imported the Remediation module. It is imported when the switch is turned on, and removed when it is turned off. | Window test: command count before, on, after. |
+| FX-04 | The fix catalog is data only (`src\Remediation\Catalog\*.psd1`, read with `Import-PowerShellDataFile`). A catalog entry names its functions; the names must be in the module's fixed allow-list. No script text, no command line and no encoded data in the catalog. | Same checks as `tests/Diagnosis.Tests.ps1` (literals only), plus: every function name in the catalog exists in the allow-list, and nothing outside the allow-list can be reached from an entry. |
+| FX-05 | A fix never edits a run's `results.json`, `report.html` or `findings.csv`. What a fix did is recorded only in the change journal (§10.6); the next run shows the new state. | File hashes of the run folder before and after a fake fix are equal. |
+| FX-06 | `Invoke-MspkiHealthCheck.ps1` has no Fix mode parameter. Fix mode is reachable only from the window (users only ever use the GUI). | Parameter list test. |
+
+### 10.2 The Fix mode switch
+| Id | Requirement | Test |
+|---|---|---|
+| FX-10 | Fix mode is off at every start of the window. The setting is never saved. | Start the window twice with the switch turned on in between; second start is off; no settings file holds it. |
+| FX-11 | While Fix mode is on, a banner is visible on every page. It names the account, says that this window can change the environment, and carries the word "Experimental". It cannot be closed while the mode is on. | View-model test for every page; snapshot frames. |
+| FX-12 | Fix mode is labelled Experimental until an independent audit of the Remediation module has passed. The state is one constant in the module; the audit that clears it is named in `docs/FIX-MODE.md`. | The label is shown whenever the constant is set; a docs test fails when the constant is cleared without an audit entry. |
+| FX-13 | Fix mode can be turned on only for a live run of this session: same computer, same account, finished, and not older than 30 minutes. It is refused for an earlier run opened from disk, for a cancelled run, and for demo or simulated data. The refusal says why. | One test per refusal. |
+| FX-14 | Turning the switch on changes nothing by itself: it only reveals the fix state of each finding. | With a recording fake, zero mechanism calls after switching on. |
+| FX-15 | The product never elevates itself (no `runas`, no UAC prompt it triggers, no credential prompt). Rights are those of the account that started the window. | Static: no credential or elevation API in `src\Remediation\` or `src\Gui\`. |
+
+### 10.3 Fix eligibility
+| Id | Requirement | Test |
+|---|---|---|
+| FX-20 | A Fix button is offered only when ALL of the following are true. If one is false the finding gets guided steps instead (FX-23). | One test per condition: all true gives a button; each one false alone gives no button, with the reason recorded. |
+| FX-20a | **Confirmed cause.** The cause the fix addresses is proven by evidence read in this run: the finding is `Confirmed`, and the fix's own precheck reads the faulty state directly (for example the service state, the attribute value). A ranked "most likely" cause, an `Inferred` or `Referenced` finding, or evidence from an earlier run never qualifies. | Inferred finding with a matching catalog entry: no button. Precheck that cannot read the state: no button. |
+| FX-20b | **Deterministic.** The same before-state always produces the same single change. No choice is made for the user, and nothing depends on a guess. | The plan built twice from one state is identical (hash). |
+| FX-20c | **Backup and restore.** The prior state can be saved in a form the rollback can put back, and the backup was written and read back before the change. | Apply is refused when the backup cannot be written or read back. |
+| FX-20d | **Rights checked live.** The account's rights were tested against the exact target in this session, without changing it, and are sufficient. Group names alone are not proof. | Fake that denies the rights probe: button disabled (FX-21). |
+| FX-20e | **Proven in the lab.** The catalog entry carries dates for all five lab steps (inject, detect, fix, verify, rollback) and the fix is listed under "Proven fixes" in the playbook. | Catalog test: an entry with a missing date cannot have `Mode = 'Button'`. |
+| FX-20f | **In scope.** The target was discovered by this run, belongs to this forest (`Scope = Local`), and the fix acts on that target only. | External or OtherForest target: no button. |
+| FX-20g | **Unchanged since the run.** The precheck immediately before the change finds the same state that the preview showed. | State changed between preview and apply: apply stops, nothing is changed. |
+| FX-21 | When a fix exists but the rights are missing, the button is shown disabled, with the reason and the exact rights needed, the account that was tested and how it was tested. It is never hidden. | View-model test; the text names the right and the target. |
+| FX-22 | A fix whose automation is too risky or not fully reversible is `Guided`: steps, never a button. No code path can apply a Guided entry. | Catalog test: a Guided entry names no apply function; calling apply with its id throws. |
+| FX-23 | Every non-passing finding family is classed in the catalog as Button, Guided or No fix, with the reason (`docs/FIX-MODE.md` §7). A family without a class fails the build. | Test over the status codes and knowledge topics. |
+
+### 10.4 The life of one fix
+| Id | Requirement | Test |
+|---|---|---|
+| FX-30 | Every fix runs these stages in this order: precheck, preview, backup, apply, verify; rollback stays available afterwards. A failed stage stops the sequence. A failure after apply offers rollback at once. | Recording fake: order, and the stop at each stage. |
+| FX-31 | The preview shows the exact change: target, value before, value after, the mechanism used, and the manual steps that do the same. What is confirmed is what is applied: apply accepts only the plan object the preview showed (checked by hash). | Changed plan after preview: apply refuses. |
+| FX-32 | Before the user confirms, the dialog states: risk level (Low, Medium, High), reversibility (Full or Partial; a fix that is not reversible is never a button), restart impact (none, or which service restarts, for about how long, and who is affected; a fix that needs a reboot is never a button), and change-window advice. | Catalog test: all four fields present for every Button entry; view-model test that all four are in the dialog. |
+| FX-33 | The backup is written under `out\fix\<fix run id>\` through the output guard, before apply. It holds the before-state in restorable form and never a key, password or other secret. | Apply without a readable backup is refused; secret-pattern scan of the backup in the fake runs. |
+| FX-34 | Verify re-runs the engine checks that produced the finding (the same functions the scan uses) and shows the result. "Fixed" is shown only when the finding is gone or passes. Otherwise the state is "Changed, not verified" and rollback is offered. Success is never claimed without verify evidence. | Fake where apply succeeds and the check still fails: state "Changed, not verified". |
+| FX-35 | Rollback restores the saved state, then re-runs the same checks and confirms the original finding is back (restore check). It is offered only while the backup exists and the current state still equals the after-state; otherwise guided restore steps are shown. | Rollback after a third-party change: refused with guided steps. |
+| FX-36 | One fix at a time. Stages before apply can be cancelled. The apply stage is one short step and cannot be cancelled halfway. | Second fix while one runs: refused. |
+| FX-37 | Every call has a timeout. When a call times out after apply started, the state is read again and reported as it is ("unknown" when it cannot be read), never assumed. | Timeout fake. |
+
+### 10.5 Confirmation
+| Id | Requirement | Test |
+|---|---|---|
+| FX-40 | Two steps: Review (the preview) and Confirm. Cancel is the default button; Enter never confirms; the confirm button is enabled only after the preview was shown in full. | Keyboard test on the dialog. |
+| FX-41 | A High-risk fix needs typed confirmation: the user types the name of the target. | Wrong text: confirm stays disabled. |
+| FX-42 | No "fix all". Each fix is reviewed and confirmed on its own. (A queue for Low-risk fixes is an open owner decision; default: none.) | No command applies more than one plan. |
+| FX-43 | A confirmation is for one fix on one target, once. It is never remembered. | Second run of the same fix asks again. |
+
+### 10.6 Audit trail
+| Id | Requirement | Test |
+|---|---|---|
+| FX-50 | Every stage of every fix (including refused, cancelled and failed ones) is appended to `out\fix\journal.jsonl`: who (account and SID), on which computer, when (UTC), fix id and catalog version, product version and commit, the run the evidence came from, target, before, after, mechanism, result, verify result, backup path. | Journal content after fake runs of each outcome. |
+| FX-51 | The journal is append-only for the product, and each line carries the SHA-256 of the line before it, so a removed or edited line is visible. The window shows "journal intact" or "journal changed". | Edit a line: the check reports it. |
+| FX-52 | Each fix also writes a change record a person can attach to a change ticket (plain HTML or text, one page). | File exists and holds the FX-50 fields. |
+| FX-53 | Journal and change records hold no secret and no key material. | Pattern scan in tests. |
+
+### 10.7 Safety limits
+| Id | Requirement | Test |
+|---|---|---|
+| FX-60 | No secrets are handled. No key is created, exported, imported or deleted. No certificate is requested, issued, renewed or revoked. No password is set or read. | Static scan of `src\Remediation\` for the enrollment, key and credential APIs. |
+| FX-61 | A fix uses only the mechanisms listed in `docs/FIX-MODE.md` §3, each behind one wrapper function that tests replace with a fake. Windows PowerShell 5.1 and in-box components only; hard rule 6 (AV/EDR-safe) applies in full. | Static: the mechanism APIs occur only in the wrapper files; hygiene test extended to the folder. |
+| FX-62 | No fix deletes an object, replaces a whole security descriptor, or changes more than the one value its preview shows. | Recording fake: one write per plan, equal to the preview. |
+| FX-63 | No fix runs code on another computer: no PowerShell remoting, no remote process, no scheduled task, no service creation, no file copied to another computer. (Whether a fix may act on a remote host at all, or only when the window runs on that host, is an open owner decision.) | Static scan. |
+| FX-64 | Every action is documented: the playbook entry gives manual steps that do exactly what the button does. Nothing is hidden, obfuscated or encoded. | Docs test: every Button entry has a playbook entry. |
+| FX-65 | A normal user can turn Fix mode on; every fix then shows as "needs more rights" with the reason (D5). Nothing in the scan result changes because Fix mode is on. | Run as a standard user (owner's verification) and a view-model test with a denying fake. |
+
+### 10.8 Tests and proof
+| Id | Requirement | Test |
+|---|---|---|
+| FX-70 | Each fix is built red then green against fakes: first the tests that fail, then the code. | Review rule; test files carry the red commit in the history. |
+| FX-71 | No automated test contacts or changes a real system; the mechanism wrappers throw when the test guard is set and no fake is installed. | Guard test. |
+| FX-72 | A fix becomes a Button only after lab proof in an approved batch: inject, detect, fix, verify, rollback, each with a date, recorded in the catalog and in the playbook. | FX-20e. |

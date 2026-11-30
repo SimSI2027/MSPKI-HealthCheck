@@ -4,6 +4,7 @@
 A read-only health check for Microsoft AD CS that discovers everything itself. It runs on any
 domain-joined Windows computer with Windows PowerShell 5.1. It needs no config file, no install and no hardcoded
 environment data. Requirements and phases: `docs/REQUIREMENTS.md`. Current state: `docs/PROGRESS.md`.
+An optional Fix mode (remediation, off by default, a separate module) is being designed: `docs/FIX-MODE.md`.
 **The repository is public on GitHub: treat everything written here as visible to the world.**
 
 ## Standing directives (they apply to every session)
@@ -11,15 +12,33 @@ environment data. Requirements and phases: `docs/REQUIREMENTS.md`. Current state
   engaging, even enjoyable. Backend work is judged by what the window can show.
 - **GitHub never contains lab host or domain names**, in current files or in history. IP addresses are allowed. Replace names with the
   generic ones in `docs/NAMING.md`. The real-to-generic map lives only in `C:\ClaudeCode\private\NAME-MAP.txt` (never committed).
-- **Lab infrastructure access is for OBSERVATION ONLY:** collecting information and understanding how things work. Never change
-  anything on a lab server.
+- **Lab servers are changed only inside an approved scenario batch (D2).** The lab is isolated and exists to be broken and fixed. A
+  lab server may be changed ONLY inside a scenario batch (`docs/SCENARIOS.md`) whose written plan the owner has approved for that
+  session. Outside an approved batch, lab infrastructure access is for OBSERVATION ONLY: collecting information and understanding
+  how things work, and nothing on a lab server is changed. A session that does not name an approved batch has none.
 - **Every non-passing finding must explain itself:** likely causes (ranked), how to confirm each one, how to fix it, and sources.
 - **Online research is encouraged** (Microsoft Learn, GitHub, other reputable sources). Learn from it and cite it, but never copy code
   from other projects (licences).
 
+### Owner decisions of 2026-11-29 (standing; authorised by the owner)
+- **D1. Session account.** Claude Code sessions run as Domain Admin on the dev VM. This is intended; do not ask about it.
+- **D2. Lab changes.** As the lab directive above says: only inside a scenario batch whose written plan the owner approved; otherwise
+  observation only.
+- **D3. Fix mode.** The product gets a Fix mode (remediation). The scan engine stays read-only (hard rule 1).
+- **D4. Base rules never change,** in the scan engine or in Fix mode: Windows PowerShell 5.1 and in-box components only; no installs,
+  no external modules; AV/EDR-safe; nothing that could be considered malicious; nothing obfuscated. If a fix seems to need anything
+  that is not in-box, do NOT adopt it: list it as an open owner decision (`docs/FIX-MODE.md`).
+- **D5. Normal user first.** The product must still work for a normal domain user. Admin rights unlock more; they are never required.
+  Normal-user verification runs are done by the owner from a separate non-elevated standard-account window; never simulate them from
+  the Domain Admin account.
+- **D6. Enterprise grade.** This is an enterprise, Fortune 500 grade product. UI, UX and accuracy are top priorities.
+
 ## Hard rules (never break these)
-1. **Read-only.** Never install, enroll, request, revoke, publish, restart, repair or configure anything.
-   Never write to AD, the registry, a CA or any remote system. The only writes allowed are files under `out/`.
+1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
+   mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
+   configures anything, and never writes to AD, the registry, a CA or any remote system; its only writes are files under `out/`.
+   The Remediation module lives in `src\Remediation\` only, is never loaded or called by the scan engine, and follows
+   REQUIREMENTS §10 and `docs/FIX-MODE.md`. Every other rule below applies to it unchanged (D4).
 2. **No environment data in the project.** No real domain, forest, host, server, URL, IP, OU, account or
    organisation name may appear in code, comments, tests, fixtures, docs or commit messages. Use the reserved
    names `example.test`, `corp.example.test` and `pki.example.test` in examples and fixtures.
@@ -76,8 +95,10 @@ environment data. Requirements and phases: `docs/REQUIREMENTS.md`. Current state
 ## Lab dev machine
 On the lab dev machine, admin rights and research tools (Wireshark/Npcap, RSAT, PSPKI, Sysinternals and so on) are allowed for
 investigation only. The product must never depend on them: a normal user on a clean machine with Windows PowerShell 5.1 only.
-Never change anything on other lab servers; if a lab fix is needed, write exact steps for the owner. Captures, logs, `out\` and
-`C:\ClaudeCode\private\LAB-FACTS.md` hold real names: keep them outside the repo and never commit them.
+Lab servers are changed only inside a scenario batch whose written plan the owner approved (D2; plans with real names live in
+`C:\ClaudeCode\private\lab-batch-<n>\`); outside an approved batch change nothing on a lab server and write exact steps for the owner
+instead. Captures, logs, `out\`, `C:\ClaudeCode\private\LAB-FACTS.md` and the batch plans hold real names: keep them outside the repo
+and never commit them.
 
 ## Developer-only tools (`tools\dev\`)
 (Owner decision, 2026-11-23, for the demo site, DS2.) `tools\dev\` holds developer-only generators that never ship and that the product
@@ -107,6 +128,7 @@ src/Discovery/   # AD Configuration partition, CA COM properties, local policy a
 src/Probes/      # DNS, TCP, HTTP, TLS, LDAP: cached and time-limited
 src/Analyzers/   # CA/hierarchy, CRL, endpoints, AD containers, templates, CEP/CES, NDES, stale refs
 src/Reporters/   # JSON, CSV, HTML, log
+src/Remediation/ # PLANNED (Fix mode, docs/FIX-MODE.md): the only code that may change anything; never loaded by the scan engine
 src/Knowledge/   # Diagnosis.psd1 (sources, status-code defaults, rules) + Diagnosis.Topics.<Area>.psd1 (causes, checks, fixes): data only; loader and ranking in src/Model/Diagnosis.ps1;
                  # sources with dates in docs/KNOWLEDGE-SOURCES.md
 src/Gui/         # GUI only: MainWindow.xaml + Theme.xaml (look: see docs/GUI-DESIGN.md), GuiModel.ps1 / GuiView.ps1 (pure data helpers and view models),
