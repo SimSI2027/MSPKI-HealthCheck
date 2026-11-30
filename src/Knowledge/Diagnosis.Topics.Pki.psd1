@@ -278,7 +278,12 @@
             Causes = @(
                 @{ Id = 'not-a-logon-ca'; Cause = 'The CA issues certificates that are not used to sign in to AD (web servers, code signing), so it does not need an NTAuth entry.'
                    Confirm = @('Check the templates the CA publishes: any smart card logon or domain controller template means it needs the entry.')
-                   Fix = @('Nothing if it is not a logon CA.') }
+                   Fix = @('Nothing if it is not a logon CA.')
+                   Signals = @(@{ When = 'publishes \d+ template\(s\) that can be used to sign in'; Weight = -30; Because = 'this CA publishes templates that can be used to sign in' }) }
+                @{ Id = 'removed-or-not-added'; Cause = 'The certificate of this Enterprise CA was removed from NTAuthCertificates, or setup ran without Enterprise Admin rights and never added it. Sign-in with its certificates (smart card, Windows Hello for Business, certificate mapping) fails on domain controllers.'
+                   Confirm = @('certutil -viewstore -enterprise NTAuth (read-only): the CA certificate is not listed.', 'Look at the templates this CA publishes in the finding evidence: client authentication or smart card logon means it needs the entry.')
+                   Fix = @('An Enterprise Admin adds the CA certificate again: certutil -dspublish -f <CA certificate file> NTAuthCA; clients and domain controllers pick it up at their next policy refresh.')
+                   Signals = @(@{ When = 'can be used to sign in: '; Weight = 50; Because = 'the evidence names templates of this CA that can be used to sign in' }) }
                 @{ Id = 'standalone-or-third-party'; Cause = 'It is a standalone or third-party CA. These are not added automatically; only an Enterprise CA installed by an Enterprise Admin gets its certificate in NTAuth.'
                    Confirm = @('certutil -viewstore -enterprise NTAuth')
                    Fix = @('Publish the CA certificate to the NTAuth store (an Enterprise Admin action), then run gpupdate on clients.') }

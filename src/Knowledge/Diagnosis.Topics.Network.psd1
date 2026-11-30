@@ -117,6 +117,10 @@
                    Confirm = @('Compare the file name in the URL with the files in the CRL folder on the web server (owner).', 'On a CA: look at the CDP extension "Publish CRLs to this location" setting.')
                    Fix = @('Publish a new CRL and make sure the CA writes into the folder the web site serves; copy offline root files by hand.')
                    Signals = @(@{ When = 'Category=(CRL|CDP)'; Weight = 15; Because = 'the missing file is a CRL' }) }
+                @{ Id = 'double-escaping'; Cause = 'The file is a delta CRL whose name contains a plus sign (Name+.crl) and IIS request filtering refuses it because double escaping is not allowed for that folder. IIS answers 404 (substatus 404.11), not 400, so it looks like a missing file.'
+                   Confirm = @('Request the base CRL in the same folder (the same name without the plus sign): if it downloads and the delta does not, the file name is the problem.', 'On the web server (owner): read the requestFiltering allowDoubleEscaping setting of the CRL folder, or look for substatus 11 next to the 404 in the IIS log.')
+                   Fix = @('On the CDP web site allow double escaping in request filtering for the CRL folder only, or stop publishing delta CRLs if clients do not need them.')
+                   Signals = @(@{ When = '\+\.crl|%2B\.crl'; Weight = 45; Because = 'the URL ends in a delta CRL name with a plus sign' }) }
                 @{ Id = 'name-mismatch'; Cause = 'The file name differs from the name in the extension (renewal suffix such as (1) in the CA certificate name, spaces or case). The name must match exactly.'
                    Confirm = @('List the web folder and compare each character of the file name with the URL in the certificate.')
                    Fix = @('Copy the file under the exact name the URL uses, or correct the extension for new certificates.')
@@ -319,6 +323,10 @@
                 @{ Id = 'ldap-from-outside'; Cause = 'The first URL is LDAP, which computers outside the domain network cannot use, so they always wait for it to fail.'
                    Confirm = @('Check whether the failing URL starts with ldap://.')
                    Fix = @('List the HTTP URL first.')
-                   Signals = @(@{ When = 'ldap:'; Weight = 20; Because = 'the failing URL is an LDAP URL' }) }
+                   Signals = @(@{ When = 'Evidence: \d+\. ldaps?://[^\r\n]*-> Failed'; Weight = 30; Because = 'the failing URL is an LDAP URL' }) }
+                @{ Id = 'first-url-broken'; Cause = 'The order is right: the HTTP address listed first normally works and has just stopped answering (its DNS record, web site or file is gone), so clients fall back to the later address. Repair the first address; do not reorder the list.'
+                   Confirm = @('Read the finding of the failing address itself (DNS, TCP or HTTP status) in the same run.', 'Request the failing HTTP address from another computer.')
+                   Fix = @('Repair what the failing address''s own finding names (the DNS alias, the web site, the file, the folder settings).')
+                   Signals = @(@{ When = 'Evidence: 1\. https?://[^\r\n]*-> Failed'; Weight = 40; Because = 'the failing URL is the HTTP address listed first' }) }
             ) }
 }
