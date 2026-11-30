@@ -63,7 +63,7 @@ function Get-MspkiGuiPkiCrlCell {
     # The CRL pill for the hierarchy's CRL column: the same icon and tone, without the word the column header already says ("Healthy").
     param([Parameter(Mandatory = $true)]$Pill)
     $t = [string]$Pill.Text
-    if ($t -match '^CRL not checked') { $t = 'Not checked' }
+    if ($t -match '^CRLs? not checked') { $t = 'Not checked' }
     elseif ($t -eq 'New CRL overdue') { $t = 'Overdue' }
     elseif ($t -eq 'CRL could not be checked') { $t = 'Could not check' }
     else { $t = ($t -replace '^CRL state: ', '') -replace '^CRL ', '' }

@@ -490,6 +490,46 @@ function Get-MspkiGuiOptionalReadMark {
     return $h
 }
 
+function Get-MspkiGuiOtherCaNames {
+    <#
+    .SYNOPSIS
+    The names (lower case) of every CA in the run other than this one: Enterprise CAs and the CAs of the CA certificates. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Inventory, [AllowEmptyString()][string]$Name = '', [AllowEmptyString()][string]$CommonName = '')
+    $set = @{}
+    if ($null -eq $Inventory) { return $set }
+    $add = { param([string]$n) if ($n) { $set[$n.Trim().ToLowerInvariant()] = $true } }
+    foreach ($c in @($Inventory.EnterpriseCAs)) { if ($null -ne $c) { & $add ([string]$c.Name); if ($null -ne $c.PSObject.Properties['CommonName']) { & $add ([string]$c.CommonName) } } }
+    if ($null -ne $Inventory.PSObject.Properties['CACertificates']) {
+        foreach ($c in @($Inventory.CACertificates)) {
+            if ($null -eq $c) { continue }
+            if ($null -ne $c.PSObject.Properties['CAName']) { & $add ([string]$c.CAName) }
+            if ($null -ne $c.PSObject.Properties['Info'] -and $null -ne $c.Info -and [string]$c.Info.Subject -match '^CN=([^,]+)') { & $add $Matches[1] }
+        }
+    }
+    foreach ($n in @($Name, $CommonName)) { if ($n) { $set.Remove($n.Trim().ToLowerInvariant()) } }
+    return $set
+}
+
+function Test-MspkiGuiFindingOwnCa {
+    <#
+    .SYNOPSIS
+    True when a finding is about this CA itself (FIX-3 A1): its subject (the CN of a distinguished name, else the target) is not another CA
+    of the run, and a CRL finding counts only when this CA issued the CRL (the target of a CRL finding is its issuer). Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Finding, [string]$Name, [string]$CommonName, [hashtable]$OtherCas = @{})
+    $t = ([string]$Finding.Target).Trim()
+    $subject = $t
+    if ($t -match '^CN=([^,]+)') { $subject = $Matches[1].Trim() }
+    $s = $subject.ToLowerInvariant()
+    $own = ($s -eq ([string]$Name).ToLowerInvariant() -or $s -eq ([string]$CommonName).ToLowerInvariant())
+    if ([string]$Finding.Category -eq 'CRL') { return $own }
+    if ($own) { return $true }
+    return (-not $OtherCas.ContainsKey($s))
+}
+
 function Get-MspkiGuiCaCard {
     <#
     .SYNOPSIS
@@ -503,7 +543,12 @@ function Get-MspkiGuiCaCard {
         [AllowNull()]$RunInfo = $null
     )
     $name = [string]$CA.Name
+    $cn = $(if ($null -ne $CA.PSObject.Properties['CommonName'] -and [string]$CA.CommonName) { [string]$CA.CommonName } else { $name })
     $related = @($Findings | Where-Object { $null -ne $_ -and ($_.RelatedCA -eq $name -or (@(([string]$_.RelatedCA) -split '\s*,\s*') -contains $name) -or ($_.Category -eq 'CA' -and $_.Target -eq $name)) })
+    # FIX-3 A1 (REVIEW-GUI-1 D1): RelatedCA links a finding to every CA it touches (a root's CRL names the CAs under it). The card counts
+    # only the findings about this CA itself: never a finding whose subject is another CA of the run, and a CRL only when this CA issued it.
+    $others = Get-MspkiGuiOtherCaNames -Inventory $Inventory -Name $name -CommonName $cn
+    $related = @($related | Where-Object { Test-MspkiGuiFindingOwnCa -Finding $_ -Name $name -CommonName $cn -OtherCas $others })
     # FIX-1 item 1.4 (A5-05): the card states the health of the CA itself. A service that depends on the CA (NDES, Web Enrollment, the
     # enrollment web services, the Intune connector) has its own card on the PKI services page; when it fails, this card names it as a
     # dependent service and does not turn the CA "Failing".
@@ -559,12 +604,12 @@ function Get-MspkiGuiCaCard {
     # Batch 2 item 4: the same rule as the coverage model (Get-MspkiRunCoverage): a CRL finding whose issuer is this CA counts, so an unread
     # CA whose CRLs were checked in Active Directory never says "not read" here while the headline and the Timeline say "checked".
     if ($crlFindings.Count -eq 0) {
-        $cn = $(if ($null -ne $CA.PSObject.Properties['CommonName'] -and [string]$CA.CommonName) { [string]$CA.CommonName } else { [string]$CA.Name })
         $rx = '^CN=' + [regex]::Escape($cn) + '(,|$)'
         $crlFindings = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'CRL' -and [string]$_.Target -match $rx })
     }
     $crlPill = New-MspkiGuiPill -Text 'CRL not checked' -Tone Neutral -Code 0xE738
-    if (-not $CA.Properties) { $crlPill = New-MspkiGuiPill -Text 'CRL not checked: none found where the CA publishes them' -Tone Neutral -Code 0xE738 }
+    # An unread CA with no CRL of its own checked: the Overview's words ("CRLs not checked").
+    if (-not $CA.Properties) { $crlPill = New-MspkiGuiPill -Text 'CRLs not checked' -Tone Neutral -Code 0xE738 }
     if ($crlFindings.Count -gt 0) {
         $w = Get-MspkiGuiWorstStatus -Findings $crlFindings
         switch ($w) {
