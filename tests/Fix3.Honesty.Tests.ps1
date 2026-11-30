@@ -56,3 +56,38 @@ Describe 'A2 (D2): the certificate pane shows the same valid-from and valid-to a
         $facts['Valid to'] | Should -BeLike '10 Apr 2027, 21:32 UTC (*'
     }
 }
+
+Describe 'A3 (D3): an expired certificate is shown as expired, a revoked one as revoked, never with the green issued mark' {
+    BeforeAll {
+        $script:AsOf = [DateTime]::new(2026, 11, 20, 0, 0, 0, [DateTimeKind]::Utc)
+        $p = Join-Path $TestDrive 'issued-a3.csv'
+        [System.IO.File]::WriteAllLines($p, @(
+                '"CA","Request id","Template","Requester","Common name","Valid from","Valid to","Serial number","Status"',
+                '"Example-Sub-CA","1","Example-WebServer","CORP\std-user","old.corp.example.test","2025-01-10T10:00:00Z","2026-01-10T10:00:00Z","6100000001","Issued"',
+                '"Example-Sub-CA","2","Example-WebServer","CORP\std-user","web01.corp.example.test","2026-04-10T10:00:00Z","2027-04-10T10:00:00Z","6100000002","Issued"',
+                '"Example-Sub-CA","3","Example-WebServer","CORP\std-user","gone.corp.example.test","2026-04-10T10:00:00Z","2027-04-10T10:00:00Z","6100000003","Revoked"'), (New-Object System.Text.UTF8Encoding($true)))
+        $script:Tb = (ConvertFrom-MspkiGuiIssuedCsv -Path $p -AsOf $script:AsOf).Table
+    }
+    It 'gives each table row the status word the grid shows: Expired, Issued, Revoked' {
+        @($script:Tb.Rows | ForEach-Object { [string]$_['Shown'] }) | Should -Be @('Expired', 'Issued', 'Revoked')
+        # The CA's own value stays in Status (the quick filters and the export use it).
+        [string]$script:Tb.Rows[0]['Status'] | Should -Be 'Issued'
+    }
+    It 'shows the word, not the CA''s disposition, in the grid, and a green tick only for an issued certificate' {
+        $xaml = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml'))
+        $i = $xaml.IndexOf('<DataGridTemplateColumn Header="Status" SortMemberPath="Shown"')
+        $i | Should -BeGreaterThan 0
+        $col = $xaml.Substring($i, $xaml.IndexOf('</DataGridTemplateColumn>', $i) - $i)
+        $col | Should -Match 'Binding="\{Binding \[Shown\]\}" Value="Expired"'
+        $col | Should -Match 'Binding="\{Binding \[Shown\]\}" Value="Revoked"'
+        $col | Should -Match 'Text="\{Binding \[Shown\]\}"'
+    }
+    It 'says Expired in the pane''s status for an expired certificate and has no green pill' {
+        $h = @{}; foreach ($c in 'CA', 'RequestText', 'Template', 'Requester', 'CommonName', 'ValidFrom', 'ValidTo', 'Serial', 'Status', 'Unpublished') { $h[$c] = $script:Tb.Rows[0][$c] }
+        $pane = Get-MspkiGuiIssuedRowPane -Row $h -AsOf $script:AsOf
+        $facts = @{}; foreach ($f in $pane.Sections[0].Facts) { $facts[$f.Name] = $f.Value }
+        $facts['Status'] | Should -Be 'Expired'
+        @($pane.Pills | Where-Object { $_.Tone -eq 'Good' }).Count | Should -Be 0
+        @($pane.Pills | ForEach-Object { $_.Text }) | Should -Contain 'Expired'
+    }
+}

@@ -2707,7 +2707,7 @@
                               <DataGridTextColumn x:Name="ColIssFrom" Header="Valid from" Binding="{Binding [ValidFrom], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidFrom" Width="104" MinWidth="96"/>
                               <DataGridTextColumn Header="Valid to" Binding="{Binding [ValidTo], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidTo" Width="104" MinWidth="96"/>
                               <DataGridTextColumn x:Name="ColIssSerial" Header="Serial number" Binding="{Binding [Serial]}" SortMemberPath="Serial" Width="150" MinWidth="110" FontFamily="{StaticResource F.Mono}" FontSize="12"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Serial]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="94" MinWidth="88">
+                              <DataGridTemplateColumn Header="Status" SortMemberPath="Shown" Width="94" MinWidth="88">
                                 <DataGridTemplateColumn.CellTemplate>
                                   <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -2715,11 +2715,14 @@
                                         <TextBlock.Style>
                                           <Style TargetType="TextBlock" BasedOn="{StaticResource PkiToneGlyph}">
                                             <Setter Property="Tag" Value="Good"/>
-                                            <Style.Triggers><DataTrigger Binding="{Binding [Status]}" Value="Revoked"><Setter Property="Text" Value="&#xE711;"/><Setter Property="Tag" Value="Neutral"/></DataTrigger></Style.Triggers>
+                                            <Style.Triggers>
+                                              <DataTrigger Binding="{Binding [Shown]}" Value="Revoked"><Setter Property="Text" Value="&#xE711;"/><Setter Property="Tag" Value="Neutral"/></DataTrigger>
+                                              <DataTrigger Binding="{Binding [Shown]}" Value="Expired"><Setter Property="Text" Value="&#xE711;"/><Setter Property="Tag" Value="Neutral"/></DataTrigger>
+                                            </Style.Triggers>
                                           </Style>
                                         </TextBlock.Style>
                                       </TextBlock>
-                                      <TextBlock Text="{Binding [Status]}" VerticalAlignment="Center"/>
+                                      <TextBlock Text="{Binding [Shown]}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                   </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>

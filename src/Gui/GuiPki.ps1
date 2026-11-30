@@ -875,7 +875,7 @@ function Get-MspkiGuiIssuedRowPane {
     [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Certificate' -Facts @(
                 (& $fact 'Common name' $(if ([string]$Row.CommonName) { [string]$Row.CommonName } else { $dash })), (& $fact 'Requester' $(if ([string]$Row.Requester) { [string]$Row.Requester } else { $dash })),
                 (& $fact 'Valid from' (& $date $Row.ValidFrom)), (& $fact 'Valid to' ('{0}{1}' -f (& $date $Row.ValidTo), $(if ($left) { ' (' + $left + ')' } else { '' }))),
-                (& $fact 'Status' ([string]$Row.Status)), (& $fact 'Serial number' ([string]$Row.Serial)), (& $fact 'Request id' ([string]$Row.RequestText)))))
+                (& $fact 'Status' $(if (-not $revoked -and $Row.ValidTo -is [datetime] -and ($Row.ValidTo.ToUniversalTime() - $AsOf).TotalDays -le 0) { 'Expired' } else { [string]$Row.Status })), (& $fact 'Serial number' ([string]$Row.Serial)), (& $fact 'Request id' ([string]$Row.RequestText)))))
     $links = New-Object System.Collections.ArrayList
     $tn = [string]$Row.Template
     if ($tn -and $TemplateNames.ContainsKey($tn.ToLowerInvariant())) { [void]$links.Add([pscustomobject]@{ Tag = 'tpl:' + [string]$TemplateNames[$tn.ToLowerInvariant()]; Glyph = [string][char]0xE8A5; Name = $tn; Sub = 'The template it was issued from'; Pill = (New-MspkiGuiPill -Text '' -Tone Neutral); Tip = 'Open this template' }) }
@@ -901,11 +901,14 @@ function ConvertFrom-MspkiGuiIssuedCsv {
     { Table; Rows; Ms; Error }. -Unpublished: the template names no CA publishes now (lower case keys).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Path, [hashtable]$Unpublished = @{}, [int]$MaxRows = 1000000)
+    param([Parameter(Mandatory = $true)][string]$Path, [hashtable]$Unpublished = @{}, [int]$MaxRows = 1000000, [DateTime]$AsOf = [DateTime]::UtcNow)
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $t = New-Object System.Data.DataTable 'Issued'
     $t.Locale = [System.Globalization.CultureInfo]::InvariantCulture
-    foreach ($c in 'CA', 'Template', 'Requester', 'CommonName', 'Serial', 'Status', 'RequestText') { [void]$t.Columns.Add($c, [string]) }
+    # Shown (FIX-3 A3, REVIEW-GUI-1 D3): the word the grid shows. "Revoked", else "Expired" when the validity ended before the run (-AsOf),
+    # else the CA's own value. Status keeps the CA's value for the quick filters, the copy and the export.
+    foreach ($c in 'CA', 'Template', 'Requester', 'CommonName', 'Serial', 'Status', 'RequestText', 'Shown') { [void]$t.Columns.Add($c, [string]) }
+    $asOfUtc = $AsOf.ToUniversalTime()
     [void]$t.Columns.Add('RequestId', [long]); [void]$t.Columns.Add('ValidFrom', [datetime]); [void]$t.Columns.Add('ValidTo', [datetime]); [void]$t.Columns.Add('Unpublished', [bool])
     # FIX-3 A2 (REVIEW-GUI-1 D2): a DataTable date column defaults to UnspecifiedLocal, which drops the UTC kind of the parsed value; the
     # pane's ToUniversalTime() then treated it as local time and shifted it by the time zone. The values are UTC and stay UTC.
@@ -936,7 +939,9 @@ function ConvertFrom-MspkiGuiIssuedCsv {
             $id = 0L; if ([long]::TryParse($v[1], [ref]$id)) { $row['RequestId'] = $id }
             $d = [datetime]::MinValue
             if ([datetime]::TryParse($v[5], $inv, $styles, [ref]$d)) { $row['ValidFrom'] = $d }
-            if ([datetime]::TryParse($v[6], $inv, $styles, [ref]$d)) { $row['ValidTo'] = $d }
+            $shown = $v[8]
+            if ([datetime]::TryParse($v[6], $inv, $styles, [ref]$d)) { $row['ValidTo'] = $d; if ($shown -ne 'Revoked' -and $d -le $asOfUtc) { $shown = 'Expired' } }
+            $row['Shown'] = $shown
             $row['Unpublished'] = ($v[2].Length -gt 0 -and $Unpublished.ContainsKey($v[2].ToLowerInvariant()))
             $t.Rows.Add($row)
             if ($t.Rows.Count -ge $MaxRows) { break }
@@ -1036,7 +1041,8 @@ function Invoke-MspkiGuiPkiJob {
         if (-not $key) { return [pscustomobject]@{ Kind = 'Issued'; Gen = $Request.Gen; Error = 'issued-certificates.csv is not beside this results file.'; Rows = 0; View = $null; Ms = 0 } }
         if (-not $Cache.ContainsKey('IssuedKey') -or $Cache.IssuedKey -ne $key) {
             $unpub = @{}; foreach ($n in @($o.Unpublished)) { if ($n) { $unpub[([string]$n).ToLowerInvariant()] = $true } }
-            $r = ConvertFrom-MspkiGuiIssuedCsv -Path $path -Unpublished $unpub
+            $asOf = [DateTime]::UtcNow; if ($o.ContainsKey('AsOf') -and $o.AsOf -is [datetime]) { $asOf = $o.AsOf }
+            $r = ConvertFrom-MspkiGuiIssuedCsv -Path $path -Unpublished $unpub -AsOf $asOf
             if ($r.Error) { return [pscustomobject]@{ Kind = 'Issued'; Gen = $Request.Gen; Error = $r.Error; Rows = 0; View = $null; Ms = [int]$sw.ElapsedMilliseconds } }
             $Cache.IssuedKey = $key; $Cache.IssuedTable = $r.Table
         }

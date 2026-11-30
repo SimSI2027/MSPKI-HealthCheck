@@ -594,7 +594,7 @@ function Request-MspkiGuiPkiIssuedLoad {
     $ic = $g.Data.Inventory.IssuedCertificates
     foreach ($c in @($ic.CAs)) { if ($null -ne $c -and $null -ne $c.PSObject.Properties['Summary'] -and $null -ne $c.Summary -and $null -ne $c.Summary.FromUnpublishedTemplates) { $unpub += @($c.Summary.FromUnpublishedTemplates.Templates) } }
     $st.Seq = 1 + [int]$st.Seq
-    Request-MspkiGuiMapJob -Kind Issued -Options @{ Path = [string]$v.RowsPath; Unpublished = @($unpub | Where-Object { $_ }); Filter = ''; Sort = [string]$st.Sort; Seq = [int]$st.Seq }
+    Request-MspkiGuiMapJob -Kind Issued -Options @{ Path = [string]$v.RowsPath; Unpublished = @($unpub | Where-Object { $_ }); Filter = ''; Sort = [string]$st.Sort; Seq = [int]$st.Seq; AsOf = (Get-MspkiGuiPkiAsOf) }
 }
 
 function Get-MspkiGuiPkiAsOf {
