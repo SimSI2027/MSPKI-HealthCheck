@@ -62,7 +62,9 @@ function Invoke-MspkiOneScenario {
     $err = @($doc.Findings | Where-Object { $_.Status -eq 'Error' -and $okErr -notcontains ('{0}:{1}' -f $_.Category, $_.StatusCode) })
     if ($err.Count -gt 0) { throw ('Scenario {0}: unexpected Error finding(s): {1}' -f $Id, ((@($err) | ForEach-Object { '{0} {1}' -f $_.Category, $_.StatusCode }) -join '; ')) }
     $okDenied = @($world.Expect.permissionDenied | Where-Object { $_ })
-    $denied = @($doc.Findings | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' -and $okDenied -notcontains [string]$_.Category })
+    # FIX-2 B1: the world's account is a normal user, so the CA-side settings ("needs rights", read through WinRM on the CA hosts) are
+    # refused in every scenario, as they are for a real normal user; only those, by their source, are expected everywhere.
+    $denied = @($doc.Findings | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' -and $okDenied -notcontains [string]$_.Category -and @($_.Sources | ForEach-Object { [string]$_ }) -notcontains 'CAHost:WMI:StdRegProv' })
     if ($denied.Count -gt 0) { throw ('Scenario {0}: unexpected permission refusal(s) in {1}' -f $Id, ((@($denied) | ForEach-Object { $_.Category } | Select-Object -Unique) -join ', ')) }
 
     # The recorded stream (the replay): each queue item with its offset from the start of the run on the simulated clock.

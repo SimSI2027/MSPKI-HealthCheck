@@ -98,9 +98,11 @@ RP-05), in addition to the sources above. It is marked as lab-proven in the text
 | Intune Certificate Connector | INTUNE_* | S07, S08, S09, S10, S40 |
 | TLS problems | TLS_* | S34, S06, S41 |
 | NTAuth and AD containers | NTAUTH_*, AD_CA_CERT_NOT_PUBLISHED, CA_GENERATION_UNKNOWN, TEMPLATE_LIST_MISMATCH | S24, S41, S33 |
-| Template security, ESC1 to ESC16 | ESC1 to ESC16, TEMPLATE_*, KRA_*, OID_LINK_BROKEN | S18, S19, S20, S21, S22, S28, S29, S31 |
+| Template security, ESC1 to ESC16 | ESC1 to ESC16, TEMPLATE_*, KRA_*, OID_LINK_BROKEN | S18, S19, S20, S21, S22, S28, S29, S31, S50, S51 |
 | CA certificate renewal and decommissioning | CA_CERT_EXPIRED, CA_CERT_EXPIRING, CA_CERT_WEAK, CHAIN_*, STALE_CA_OBJECT | S26, S33, S12 |
 | Time skew | CLOCK_SKEW | S23, S35 |
+| CA-side settings read on the CA hosts (FIX-2) | CA_AUDIT_OFF, CA_SETTINGS_NEEDS_RIGHTS, CA_SETTINGS_NOT_READ, CA_URLS_NOT_JUDGED (ESC6, ESC7, ESC11, ESC16 above) | S47, S48, S49, S15, S14, S42 |
+| Enrollment services found by their answer (FIX-2) | CES_CEP_SIGNIN_REQUIRED, NDES_UNREACHABLE | S11, S12, S30, S04, S06 |
 
 ## Limits of this knowledge
 

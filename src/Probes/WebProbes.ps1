@@ -273,10 +273,10 @@ function Invoke-MspkiHttpGet {
                     $r.Error = ('Redirect to {0} not followed: no authoritative source or verified object named host {1}.' -f $next.AbsoluteUri, $nextHost)
                     break
                 }
-                # FIX-2 B7 (A5-25): a hop goes only to the port the request used or to the standard web ports (80, 443), so a web server
-                # cannot steer a request to any other port of its host (or of a trusted host).
-                $curPort = (New-Object System.Uri($current)).Port
-                if ($next.Port -ne $curPort -and $next.Port -ne 80 -and $next.Port -ne 443) {
+                # FIX-2 B7 (A5-25): a hop on the SAME host goes only to the port the request used or to the standard web ports (80, 443),
+                # so a web server cannot steer a request to any other port of itself. A hop to another host is bounded by the rule above.
+                $curUri = New-Object System.Uri($current)
+                if ($nextHost -eq (ConvertTo-MspkiHostName $curUri.Host) -and $next.Port -ne $curUri.Port -and $next.Port -ne 80 -and $next.Port -ne 443) {
                     $r.Code = 'HTTP_REDIRECT'
                     $r.HttpStatus = $sc
                     $r.FinalUrl = $current

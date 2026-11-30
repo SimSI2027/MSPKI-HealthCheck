@@ -404,6 +404,14 @@ function Invoke-MspkiTimeLimitedScript {
         Assert-MspkiSimKnown (@($script:MspkiSim.Cas.Keys | Where-Object { $_.StartsWith($h + '\') }).Count -gt 0) ('the service state of the host {0}' -f $h)
         $res.Output = @($(if ($state) { @{ Read = $true; State = $state; Error = '' } } else { @{ Read = $false; State = ''; Error = 'Cannot find any service with service name ''CertSvc''.' } }))
     }
+    elseif ($null -ne $script:MspkiCaConfigReader -and [object]::ReferenceEquals($ScriptBlock, $script:MspkiCaConfigReader)) {
+        # FIX-2 B1: the CA-side settings (WMI registry provider over WinRM on the CA host). The simulated account is a normal user, so
+        # the CA host refuses it, as remote management does for real; the run reports "needs rights".
+        Step-MspkiSimClock (Get-MspkiSimLatency 'Com')
+        $h = ([string]$ArgumentList[0]).ToLowerInvariant()
+        Assert-MspkiSimKnown (@($script:MspkiSim.Cas.Keys | Where-Object { $_.StartsWith($h + '\') }).Count -gt 0) ('the CA-side settings of the host {0}' -f $h)
+        $res.Output = @(@{ Outcome = 'Denied'; Detail = 'Access is denied.'; ErrorClass = 'AccessDenied'; ActiveCa = ''; KeyFound = $false; Values = @{} })
+    }
     elseif ($ScriptBlock.ToString() -match 'Resolve-DnsName') {
         # The engine's own lookup script runs unchanged, here, with Resolve-DnsName answered from the world (below).
         $res.Output = @(& $ScriptBlock @ArgumentList | ForEach-Object { $_ })

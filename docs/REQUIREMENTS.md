@@ -21,7 +21,7 @@ The rules in `CLAUDE.md` apply everywhere and take priority over anything below.
   | Code | Name | When |
   |---|---|---|
   | `4` | Failures | at least one finding is Fail or Critical |
-  | `6` | Incomplete (permissions) | a check was refused to this account (`PERMISSION_DENIED`) |
+  | `6` | Incomplete (permissions) | a check was refused to this account (`PERMISSION_DENIED`). Since FIX-2 a normal user always gets it: the CA-side settings need rights on the CA hosts (§5.5b) |
   | `5` | Incomplete (a check could not be completed) | a check this tool makes could not be completed for another reason: status Error; `UNSUPPORTED` (this computer cannot make the check); `CA_NO_ANSWER` (a CA did not answer, cause not known); `NOT_TESTED` (a service could not be asked at all); or the run was interrupted |
   | `3` | Warnings | at least one Warning |
   | `2` | Informational | an Information finding that is more than a plain inventory fact (its code is not `OK`) |
@@ -350,9 +350,10 @@ The work is tracked as five build phases. Each one groups the detailed steps in 
 - Intune Connector detection is local only.
 - ESC9 can't be fully judged without DC registry settings.
 - CEP URLs only appear if policy on this computer points to them.
-- The template review covers the patterns ESC1, ESC2, ESC3, ESC4, ESC9 and ESC13 only. Patterns that need the CA's own
-  registry settings or permissions (ESC6, ESC7, ESC11) are not covered: reading them needs remote registry or the CA admin
-  COM interface, which this tool does not use. Effective permissions (group nesting, deny ACEs) are not computed.
+- The template review covers the patterns ESC1, ESC2, ESC3, ESC4, ESC9, ESC13 and ESC15 (ESC15 as an Inferred condition: the
+  CA's update level cannot be read). The CA-side patterns ESC6, ESC7, ESC11, ESC16 and CA auditing are read from the CA hosts only
+  when the account may use remote management there (§5.5b); otherwise "needs rights". The Windows audit policy of the CA hosts,
+  ESC5, ESC10, ESC12 and ESC14 are not covered. Effective permissions (group nesting, deny ACEs) are not computed.
 - A constructed CEP/CES candidate (standard Microsoft path on an Enterprise CA host) stays `Inferred` even when something answers.
 - The CA database shows all requests only to CA administrators and certificate managers; for other accounts, "no NDES
   found" is not proof that none exists.

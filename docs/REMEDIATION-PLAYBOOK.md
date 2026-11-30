@@ -181,6 +181,7 @@ says why the fault happens, why the fix works and how to undo it.
 ### RP-01: `Fix-CaServiceStopped.ps1`
 - Where and rights: On the CA host, elevated, local administrator.
 - Proven in lab (NIGHT-1): inject 2026-11-30 (service stopped) · detect 2026-11-30 (`SERVICE_STOPPED`, Fail, Confirmed, both accounts) · fix 2026-11-30 · verify 2026-11-30 (both runs equal the baseline) · rollback = the inject · `sub-ca01`
+- FIX-2 (2026-11-30, re-inject): first cause is now "stopped for maintenance and not started again" (Most common): the run links the root CA's CRL, current, so "stopped itself at start-up" steps down (N1-05 fixed). Fixed by this script.
 
 ```powershell
 <#
@@ -394,6 +395,7 @@ if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction))
 ### RP-06: CA auditing off (`Fix-CaAuditing.ps1`)
 - Where and rights: On the CA host, elevated, local administrator. Restarts Certificate Services.
 - Proven in lab (NIGHT-1, 2026-11-30): found as the real state of both legacy CAs (auditing off) · not detected by the product (N1-10) · fix on `sub-ca01` (event 4880 logged afterwards) · verify · rollback (value removed, `auditpol /restore` of the script backup) to the lab baseline. The first run stopped at its backup step (argument quoting) before any change; fixed
+- FIX-2 (2026-11-30): **now detected** as administrator on both legacy CAs (Warning `NOT_CONFIGURED`, topic CA_AUDIT_OFF, first cause "never turned on", Most likely); after this script the warning was gone for `sub-ca01`; rolled back to the baseline (auditing off). A normal user gets "Needs rights".
 
 ```powershell
 <#
@@ -439,6 +441,7 @@ if ($f2 -ne 127) { throw 'AuditFilter was not set.' }
 ### RP-07: ESC6: SAN from request attributes (`Fix-CaSanAttributeFlag.ps1`)
 - Where and rights: On the CA host, elevated, local and CA administrator. Restarts Certificate Services.
 - Proven in lab (NIGHT-1, 2026-11-30): inject (flag set on `sub-ca01`) · not detected (CA-side ESC6 is listed as not checked by this tool) · fix · verify (flags exactly as before) · rollback = the inject
+- FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Fail `CONFIG_RISK` High, Confirmed, topic ESC6; a normal user gets "Needs rights" (`PERMISSION_DENIED`, exit 6). Fixed by this script.
 
 ```powershell
 <#
@@ -481,6 +484,7 @@ if (($ef2 -band $flag) -ne 0) { throw 'The flag is still set.' }
 ### RP-08: ESC11: encrypted requests not enforced (`Fix-CaRequestEncryption.ps1`)
 - Where and rights: On the CA host, elevated, local and CA administrator. Restarts Certificate Services.
 - Proven in lab (NIGHT-1, 2026-11-30): inject (flag cleared on `sub-ca01`) · not detected (CA-side ESC11, listed as not checked) · fix · verify · rollback = the inject
+- FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` High, Confirmed, topic ESC11; a normal user gets "Needs rights". Fixed by this script.
 
 ```powershell
 <#
@@ -521,6 +525,7 @@ if (($f2 -band $flag) -eq 0) { throw 'The flag is still clear.' }
 ### RP-09: ESC7: an unwanted CA manager (`Fix-CaSecurityEntry.ps1`)
 - Where and rights: On the CA host, elevated, local and CA administrator. `-Sid` of the principal to remove. Restarts Certificate Services.
 - Proven in lab (NIGHT-1, 2026-11-30): inject (empty test group given Manage CA on `sub-ca01`) · not detected (CA-side ESC7, listed as not checked) · fix · verify (security descriptor exactly as before) · rollback (script backup written back: entry back) · restore
+- FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` ReviewRequired naming the test group, topic ESC7, first cause "test or leftover entry" (the name is test-like); a normal user gets "Needs rights". Fixed by this script, descriptor byte-equal to the backup.
 
 ```powershell
 <#
@@ -612,6 +617,7 @@ if ($now -notcontains $cert.Thumbprint) { throw 'The certificate was not added.'
 ### RP-11: A CA certificate missing from its AIA object (`Fix-AiaMissing.ps1`)
 - Where and rights: Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate; `-Kind SubCA` or `RootCA`.
 - Proven in lab (NIGHT-1, 2026-11-30): inject (the AIA object held only the older generation; AD refuses an empty value) · detect (both accounts) · fix · verify · rollback = the inject
+- FIX-2 (2026-11-30, re-inject): the finding now says "The current certificate of ... is in NTAuth but not in the AIA container" and ranks "never published or removed" first, Most likely (N1-12 fixed). The `AD_CA_CERT_NOT_PUBLISHED` companion still ranks "never published (offline root ...)" first: noted.
 
 ```powershell
 <#
@@ -740,6 +746,7 @@ Write-Output ('After: base AD {0}; delta AD {1}' -f (Get-CrlNumber ([byte[]]$o2.
 ### RP-14: Remove a broad group's enroll or write rights from a template (`Fix-TemplateBroadRights.ps1`)
 - Where and rights: Any domain-joined computer, Enterprise Admin (or write rights on the template's security). `-TemplateName` from the finding. Add the right narrow group first if real users depend on the template.
 - Proven in lab (NIGHT-1, 2026-11-30): on six test templates (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13) published on `Example-Sub-CA`: detect (both accounts) · fix · verify (finding gone) · rollback on ESC1 (saved SDDL written back: finding back) · fix again · templates deleted. The first version also removed the Authenticated Users read right (the .NET name GenericAll includes read bits); the bit test was corrected before the runs that count
+- FIX-2 (2026-11-30): ESC15 test template (schema 1, server authentication only, subject from the request, Domain Users enroll) detected by both accounts as review pattern ESC15 (Warning, Inferred: the CA update level is a condition); this script removed the broad Enroll and the finding was gone.
 
 ```powershell
 <#
@@ -795,6 +802,7 @@ if ($left.Count -gt 0) { throw 'Some broad grants are still there.' }
 ### RP-15: NDES application pool or web site stopped (`Fix-NdesAppPool.ps1`)
 - Where and rights: On the NDES server, elevated, local administrator. `-PoolName` (default SCEP), `-SiteName`.
 - Proven in lab (NIGHT-1, 2026-11-30): inject (SCEP pool stopped; in a second scenario the web site stopped) on `ndes01` · detect (pool: both accounts, `SERVICE_FAILING` 503, first cause wrong N1-15; site: only an Information, N1-16) · fix · verify (GetCACaps 200, both runs equal the baseline) · rollback = the inject
+- FIX-2 (2026-11-30, web site stopped re-injected): both accounts now get a Warning that says first "SCEP is not reachable on this NDES server", with the TCP attempts, topic NDES_UNREACHABLE (first cause: web site or IIS stopped, "Most common": nothing in the run separates the causes). Fixed by this script.
 
 ```powershell
 <#
@@ -874,6 +882,7 @@ Write-Output ('After: sslFlags {0}; HTTP /certsrv/ answers {1}; sign-in offered 
 ### RP-17: Publish templates that a service depends on (`Fix-PublishTemplates.ps1`)
 - Where and rights: Any domain-joined computer, Enterprise Admin. `-CaName` and the `-TemplateName` list.
 - Proven in lab (NIGHT-1, 2026-11-30): inject (the four NDES RA templates removed from `Example-Sub-CA`'s list) · detect (both accounts, but only an Information and the NDES server disappears: N1-17) · fix · verify (list equal to the saved one; both runs equal the baseline) · rollback = the inject
+- FIX-2 (2026-11-30, re-inject): detected by both accounts as a Warning that names the NDES server ("expected but missing"); the NDES server and its pass stay in the run (N1-17 fixed). Fixed by this script; restore equal to the baseline.
 
 ```powershell
 <#

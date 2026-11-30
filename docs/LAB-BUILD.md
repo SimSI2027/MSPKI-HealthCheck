@@ -88,3 +88,35 @@ URLs before the first certificate is issued); RFC 2585 (MIME types). Dates of ac
 - Build the new issuing CA (`sub-ca02`), have `Example-Root-CA2` sign its certificate, publish it (plan in the private build notes).
 - Once a subordinate certificate names the HTTP addresses, the product checks them, and the Part D web scenarios (alias removed, file
   missing, wrong MIME type) become testable.
+
+## 6. Online Responder (OCSP) for the legacy issuing CA (session FIX-2, 2026-11-30)
+
+Owner-approved build (FIX-2 C1). It turns the responder that was installed on `root-ca01` but never configured (fault d1, S-04) into a
+working one for `Example-Sub-CA`. Generic names as in `docs/NAMING.md`.
+
+**What was set, and why**
+
+| Where | Setting | Why |
+|---|---|---|
+| AD, Certificate Templates | New template `Example-OCSPResponseSigning`: an exact copy of the standard **OCSP Response Signing** template (schema 3, OCSP Signing EKU, `id-pkix-ocsp-nocheck`, two-week validity, key in the machine store), with Enroll and Autoenroll for the computer account of `root-ca01` | The responder enrolls and renews its own signing certificate. Microsoft's procedure grants these rights on the standard template; the lab rule "never modify a pre-existing template" asks for a copy instead. A schema 3 copy keeps every setting of the standard one |
+| `Example-Sub-CA` | The new template is published on the CA | Only a published template can be issued |
+| `Example-Sub-CA` (`CACertPublicationURLs`) | One more entry `32:http://root-ca01.corp.example.test/ocsp` (flag 32 = put it in the OCSP part of the AIA extension); CA service restarted | Certificates issued from now on name the responder; clients ask it before downloading CRLs |
+| `root-ca01`, Online Responder | Revocation configuration `Example-Sub-CA`: the CA certificate of `Example-Sub-CA`; CA `sub-ca01\Example-Sub-CA`; signing template `Example-OCSPResponseSigning`; signing flags 0x29D (automatic selection, enroll and renew automatically, signer must be issued by the CA, responder ID by name, silent); hash SHA-256; revocation provider = Microsoft CRL provider with the CA's base and delta CRL **LDAP** addresses; CRL refresh 15 minutes | The responder answers from the CA's own CRLs. LDAP because the legacy CAs publish only there (fault b, kept on purpose by D7). The 15-minute refresh bounds how late a revocation shows up in OCSP answers |
+
+**How it was done (in-box only).** Template copy and publication with `[ADSI]`; the CA's URL list with the registry provider over
+PowerShell remoting and a restart of Certificate Services; the revocation configuration with the in-box COM objects
+`CertAdm.OCSPAdmin` and `CertAdm.OCSPPropertyCollection` on `root-ca01` (they come with the Online Responder management tools).
+Backups first: the responder's registry key and an IIS configuration backup on `root-ca01`; the CA configuration key and the AIA URL
+list of `Example-Sub-CA`; the CA's template list.
+
+**Verified.** The responder enrolled its own signing certificate at once (revocation configuration status 0). A new certificate from
+the standard `WebServer` template carries the OCSP address; `certutil -verify -urlfetch` reports "Verified OCSP" for it. The
+certificate was then revoked, the CRLs published, and the result checked again (see `docs/SCENARIOS.md` 3.2 for what the responder
+answered and when); finally the test certificate and its key were deleted.
+
+**How to undo it.** On `root-ca01`: delete the revocation configuration (Online Responder Management, or `OCSPAdmin`
+`DeleteCAConfiguration` + `SetConfiguration`), then delete the OCSP signing certificate from the computer store (or import the saved
+registry key and restart the responder). On `sub-ca01`: remove the `32:http://.../ocsp` entry from `CACertPublicationURLs` (or import
+the saved configuration key) and restart Certificate Services. In AD: unpublish `Example-OCSPResponseSigning` from `Example-Sub-CA`,
+delete the template object, and revoke the signing certificates it issued. Certificates issued while the entry was there keep naming
+the responder; clients fall back to the CRL when it does not answer.

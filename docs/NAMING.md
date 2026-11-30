@@ -52,6 +52,7 @@ table above.
 | A device certificate subject | `device01` |
 | Group policy object | `Example RDP Certificate Binding` |
 | Site | `Default-First-Site-Name` (a Microsoft default) |
+| Lab copy of the OCSP Response Signing template (FIX-2) | `Example-OCSPResponseSigning` |
 
 Microsoft's own names (`SubCA`, `CA`, `WebServer`, `User`, `Machine`, `EnrollmentAgent`, `MSCEP-RA`, container names such as
 `Public Key Services`) are not lab names and stay as they are.
