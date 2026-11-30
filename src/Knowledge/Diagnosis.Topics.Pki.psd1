@@ -20,6 +20,32 @@
                    Signals = @(@{ When = 'newer number|another location'; Weight = 40; Because = 'another location already serves a newer CRL' }) }
             ) }
 
+        'CRL_PUBLICATION_OVERDUE' = @{
+            Title = 'The CA has not published a new CRL on time'
+            Verdict = 'Act now'
+            VerdictWhy = 'A CA that stopped publishing is often down; when this CRL runs out, revocation checks fail for every certificate it issued.'
+            What = 'Every CRL of a Microsoft CA names the time the CA plans to publish the next one (Next CRL Publish). That time has passed and this run saw no newer CRL of this CA, not at any address and not at the CA itself. The CRL is still valid until its Next Update, so nothing fails yet: the time between the two is the safety margin. A CA that is running publishes by itself at the planned time, so a late CRL is usually the first visible sign that the CA is down or cannot publish.'
+            Sources = @('S14', 'S16', 'S13', 'S37', 'S03')
+            Causes = @(
+                @{ Id = 'ca-service-not-running'; Cause = 'Certificate Services on the CA host is not running (stopped, or it failed to start), so nothing publishes CRLs. In the lab this was the cause: the service had stopped itself at a cold start, and one start of the service published the overdue delta CRL within seconds.'
+                   Confirm = @('On the CA host (owner): Get-Service CertSvc  (it must be Running).', 'certutil -config "<CAHost>\<CAName>" -ping  (it fails for every account when the service is down).', 'In this report: the finding about reading this CA (a CA that could not be read in the same run points the same way).')
+                   Fix = @('Start Certificate Services on the CA host after removing the reason it stopped (see the topic "Certificate Services is not running on the CA host"). A running CA publishes an overdue delta CRL by itself; publish a new base CRL from the CA console when the base is the late one.')
+                   Signals = @(@{ When = '(?m)^Evidence: Linked: the CA that issues this CRL, [^\n]* is not running'; Weight = 40; Because = 'the CA that issues this CRL is not running in this run (its service state was read on the CA host)' }
+                               @{ When = '(?m)^Evidence: Linked: the CA that issues this CRL, [^\n]* could not be (read|reached)'; Weight = 20; Because = 'the CA that issues this CRL could not be read in this same run' }) }
+                @{ Id = 'publication-failing'; Cause = 'The CA is running and makes new CRLs, but publishing them fails: the CA computer account lost write access to the CDP object in Active Directory or to the web folder, or the path no longer exists.'
+                   Confirm = @('On the CA host (owner): Application log, source CertificationAuthority, events 74 and 66 (the path and the error are in the text).', 'In this report: does the CA itself hold a newer CRL number than this address serves?')
+                   Fix = @('Fix the permission or the path named in the event, then publish a new CRL from the CA console.')
+                   Signals = @(@{ When = 'CA''s own CRL number|as the CA [^\n]* holds it'; Weight = -15; Because = 'the CA itself holds this same CRL, so it did not make a newer one' }) }
+                @{ Id = 'published-by-hand'; Cause = 'It is the CRL of a CA that is published by hand (an offline or standalone CA, or a copy step to a web server), and the copy was not made after the planned time.'
+                   Confirm = @('Ask the PKI owner how this CRL reaches this address, and when the next ceremony or copy is planned.')
+                   Fix = @('Publish and copy the new CRL now; align the CRL period and overlap with what the manual process can keep.')
+                   Signals = @(@{ When = 'offline root|StandaloneRoot'; Weight = 30; Because = 'the CRL belongs to an offline or standalone CA' }) }
+                @{ Id = 'replication-delay'; Cause = 'The CA published on time to Active Directory, but the domain controller this computer read from has not received the change yet.'
+                   Confirm = @('Read the same CRL object from the domain controller next to the CA (for example certutil -URL <Url> on the CA host) and compare the CRL numbers.')
+                   Fix = @('Wait for, or repair, Active Directory replication between the sites.')
+                   FixOwner = 'Directory team' }
+            ) }
+
         'CRL_EXPIRING' = @{
             Title = 'A CRL is close to its expiry'
             What = 'A CRL will pass its Next Update soon. If nothing publishes a new one before then, revocation checks fail for everyone.'

@@ -101,9 +101,15 @@ function Get-MspkiGuiLifecycleModel {
     than the newest CRL this run saw.
     #>
     [CmdletBinding()]
-    param([AllowNull()]$Index, [hashtable]$FindingStatus = @{}, [Parameter(Mandatory = $true)][datetime]$Now, [AllowNull()]$RunInfo = $null, [AllowNull()]$Coverage = $null)
+    param([AllowNull()]$Index, [hashtable]$FindingStatus = @{}, [Parameter(Mandatory = $true)][datetime]$Now, [AllowNull()]$RunInfo = $null, [AllowNull()]$Coverage = $null,
+        # Finding id -> status code, when the caller has it: a CRL whose finding is PUBLICATION_OVERDUE is shown as overdue.
+        [hashtable]$FindingCode = @{})
     if ($null -eq $Index) { return $null }
     if ($Now.Kind -eq [DateTimeKind]::Local) { $Now = $Now.ToUniversalTime() }
+    $graceMin = 60
+    if ($null -ne $RunInfo -and $null -ne $RunInfo.Parameters -and $null -ne $RunInfo.Parameters.PSObject.Properties['CrlPublicationGraceMinutes']) {
+        $gm = 0; if ([int]::TryParse([string]$RunInfo.Parameters.CrlPublicationGraceMinutes, [ref]$gm) -and $gm -gt 0) { $graceMin = $gm }
+    }
     $ent = $Index.Entities
     $outOf = { param($id, $type) $r = New-Object System.Collections.ArrayList; if ($Index.Out.ContainsKey($id)) { foreach ($x in $Index.Out[$id]) { if ($null -ne $x -and [string]$x.Type -eq $type) { [void]$r.Add($x) } } }; , $r }
     $prop = { param($e, $n) if ($null -ne $e -and $null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties[$n]) { $e.Properties.$n } else { $null } }
@@ -258,11 +264,15 @@ function Get-MspkiGuiLifecycleModel {
         $genText = ''
         if ($sig.Count -gt 0 -and $ent.ContainsKey($sig[0])) { $gv = [string](& $prop $ent[$sig[0]] 'Generation'); if ($gv) { $genText = 'signed by generation ' + $gv } }
         $tone = 'Neutral'; $state = ''; $count = ''; $countTone = 'Neutral'
+        # FIX-1 item 1.3: one rule with the engine (PUBLICATION_OVERDUE): past Next CRL Publish by more than the run's grace period. A
+        # finding of this CRL with that code decides; the date rule also covers a results file written before the engine had the rule.
+        $overdueByFinding = $false
+        foreach ($fid in @(& $findIds $id)) { if ($FindingCode.ContainsKey($fid) -and [string]$FindingCode[$fid] -eq 'PUBLICATION_OVERDUE') { $overdueByFinding = $true } }
         if ($null -eq $nu) { $state = 'Not read'; $count = $(if ($null -eq $tu) { 'No copy was read' } else { 'No next update' }) }
         else {
             $left = ($nu - $Now).TotalDays
             if ($left -lt 0) { $state = 'Expired'; $count = 'Expired {0} ago' -f (Get-MspkiGuiSpanText -Days $left); $tone = 'Bad'; $countTone = 'Bad' }
-            elseif ($null -ne $np -and $np -le $Now) { $state = 'New CRL overdue'; $count = 'Next update in {0}' -f (Get-MspkiGuiSpanText -Days $left); $tone = 'Warn'; $countTone = 'Warn' }
+            elseif ($overdueByFinding -or ($null -ne $np -and $np.AddMinutes($graceMin) -lt $Now)) { $state = 'New CRL overdue'; $count = 'Next update in {0}' -f (Get-MspkiGuiSpanText -Days $left); $tone = 'Warn'; $countTone = 'Warn' }
             else { $state = 'Valid'; $count = 'Next update in {0}' -f (Get-MspkiGuiSpanText -Days $left); $tone = 'Good'; $countTone = 'Good' }
         }
         # The copy at each address (and at the CA): the newest number this run saw is the reference.
@@ -848,7 +858,9 @@ function Invoke-MspkiGuiTimelineJob {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $o = $Request.Options
     if (-not $Cache.ContainsKey('TlGen') -or $Cache.TlGen -ne $Request.Gen) {
-        $Cache.TlModel = Get-MspkiGuiLifecycleModel -Index $Index -FindingStatus $Status -Now ([datetime]$o.Now) -RunInfo $o.RunInfo -Coverage $o.Coverage
+        $fc = @{}
+        if ($o -is [System.Collections.IDictionary] -and $o.Contains('FindingCode') -and $o['FindingCode'] -is [hashtable]) { $fc = $o['FindingCode'] }
+        $Cache.TlModel = Get-MspkiGuiLifecycleModel -Index $Index -FindingStatus $Status -Now ([datetime]$o.Now) -RunInfo $o.RunInfo -Coverage $o.Coverage -FindingCode $fc
         $Cache.TlGen = $Request.Gen
     }
     $modelMs = $sw.ElapsedMilliseconds

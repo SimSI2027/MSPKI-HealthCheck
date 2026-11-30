@@ -30,7 +30,7 @@ $script:MspkiSchema = @{
                     'CHAIN_UNTRUSTED_ROOT', 'CHAIN_PARTIAL', 'CHAIN_INVALID', 'CONFIG_RISK',
                     'INTERNAL_ERROR', 'HTTP_OTHER', 'CLOCK_SKEW', 'CONFIG_MISMATCH', 'STALE_REFERENCE',
                     'DIRECTORY_UNAVAILABLE', 'DIRECTORY_ERROR', 'DC_NOT_FOUND', 'NETWORK_PATH_FAIL', 'SERVICE_FAILING',
-                    'SERVICE_STOPPED', 'CA_NO_ANSWER')
+                    'SERVICE_STOPPED', 'CA_NO_ANSWER', 'PUBLICATION_OVERDUE')
 }
 
 function Resolve-MspkiSchemaValue {

@@ -217,7 +217,9 @@ function New-TestCrl {
         [switch]$NoNextUpdate,
         [int64]$CAVersion = -1,
         $SigningKey = $null,
-        [string]$AuthorityKeyIdHex = ''
+        [string]$AuthorityKeyIdHex = '',
+        # Hours after thisUpdate at which the CA plans the next CRL (the Microsoft "Next CRL Publish" extension); -1 = no such extension.
+        [double]$NextPublishHours = -1
     )
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $now = [DateTime]::UtcNow
@@ -234,6 +236,10 @@ function New-TestCrl {
     }
     if ($CAVersion -ge 0) {
         $exts += , (New-TestDer 0x30 (Join-TestBytes @((New-TestDer 0x06 ([byte[]](0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x15, 0x01))), (New-TestDer 0x04 (ConvertTo-TestDerInteger $CAVersion)))))
+    }
+    if ($NextPublishHours -ge 0) {
+        $npTime = New-TestDer 0x17 ([System.Text.Encoding]::ASCII.GetBytes($thisUpd.AddHours($NextPublishHours).ToString('yyMMddHHmmss', $inv) + 'Z'))
+        $exts += , (New-TestDer 0x30 (Join-TestBytes @((New-TestDer 0x06 ([byte[]](0x2B, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x15, 0x04))), (New-TestDer 0x04 $npTime))))
     }
     if ($AuthorityKeyIdHex) {
         $akiBytes = New-Object byte[] ($AuthorityKeyIdHex.Length / 2)

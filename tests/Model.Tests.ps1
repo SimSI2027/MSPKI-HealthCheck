@@ -59,7 +59,8 @@ Describe 'New-MspkiFinding' {
     It 'keeps the status code list from REQUIREMENTS separate (no merged codes)' {
         InModuleScope MspkiHealthCheck {
             $codes = (Get-MspkiSchema).StatusCode
-            $codes.Count | Should -Be 47
+            $codes.Count | Should -Be 48
+            $codes | Should -Contain 'PUBLICATION_OVERDUE'
             $codes | Should -Contain 'SERVICE_STOPPED'
             $codes | Should -Contain 'CA_NO_ANSWER'
             foreach ($c in @('CONFIG_RISK', 'SIZE_LIMIT', 'RPC_FAIL', 'RETRIEVAL_ORDER', 'CONTENT_MISMATCH', 'ENROLLMENT_FAIL', 'DNS_FAIL', 'TCP_FAIL', 'TIMEOUT', 'HTTP_REDIRECT', 'HTTP_401_403', 'TLS_NAME_MISMATCH',

@@ -535,7 +535,8 @@ function Get-MspkiGuiCaCard {
         switch ($w) {
             'Pass' { $crlPill = New-MspkiGuiPill -Text 'CRL healthy' -Tone Good -Code 0xE73E }
             'Information' { $crlPill = New-MspkiGuiPill -Text 'CRL information only' -Tone Info -Code 0xE946 }
-            'Warning' { $crlPill = New-MspkiGuiPill -Text 'CRL warning' -Tone Warn -Code 0xE7BA }
+            # FIX-1 item 1.3: the card names the engine's finding (a CRL the CA should have replaced), as the Timeline does.
+            'Warning' { $crlPill = New-MspkiGuiPill -Text $(if (@($crlFindings | Where-Object { [string]$_.StatusCode -eq 'PUBLICATION_OVERDUE' }).Count -gt 0) { 'New CRL overdue' } else { 'CRL warning' }) -Tone Warn -Code 0xE7BA }
             'Error' { $crlPill = New-MspkiGuiPill -Text 'CRL check failed' -Tone Admin -Code 0xE783 }
             'Skipped' { $crlPill = New-MspkiGuiPill -Text 'CRL check skipped' -Tone Neutral -Code 0xE893 }
             'CouldNotCheck' { $crlPill = New-MspkiGuiPill -Text 'CRL could not be checked' -Tone Admin -Code 0xE72E }

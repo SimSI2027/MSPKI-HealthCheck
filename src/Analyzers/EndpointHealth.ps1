@@ -547,7 +547,9 @@ function Test-MspkiCrlHealth {
         [Parameter(Mandatory = $true)]$Record,
         [AllowEmptyCollection()][object[]]$Certificates = @(),
         [hashtable]$Thresholds = @{},
-        [DateTime]$Now = (Get-MspkiUtcNow)
+        [DateTime]$Now = (Get-MspkiUtcNow),
+        # The highest CRL number this run saw for the same issuer, type and CA version (signature verified), when the caller knows it.
+        [string]$NewestNumber = ''
     )
     $t = Get-MspkiThreshold -Override $Thresholds
     $crl = $Record.Crl
@@ -574,6 +576,21 @@ function Test-MspkiCrlHealth {
         ('Revoked entries: {0}' -f $crl.RevokedCount)
     )
     if ($crl.CAVersion) { $ev += ('CA version: {0}' -f $crl.CAVersion) }
+    # FIX-1 item 1.3 (A5-02, PD-4): the time the CA planned to publish the next CRL (the Microsoft "Next CRL Publish" extension). Between
+    # that time and the next update the old and the new CRL overlap; a CRL still served after it, with no newer one seen, means the CA
+    # did not publish on time. One rule, here; the Timeline, the CA card and the reports read the finding.
+    $overdue = $false; $lateHours = 0.0
+    if ($null -ne $crl.NextPublish) {
+        $lateMin = ($Now.ToUniversalTime() - $crl.NextPublish).TotalMinutes
+        $lateHours = [math]::Round($lateMin / 60.0, 1)
+        $newerSeen = ($NewestNumber -and (Compare-MspkiHexNumber $crl.CrlNumber $NewestNumber) -lt 0)
+        $overdue = ($lateMin -gt [double]$t.CrlPublicationGraceMinutes -and -not $newerSeen)
+        $ev += ('Next CRL publish: {0}{1}' -f $crl.NextPublish.ToString('yyyy-MM-ddTHH:mm:ssZ'), $(
+                if ($overdue) { ' (overdue by {0} h; grace period {1} min; no newer CRL was seen in this run)' -f $lateHours, $t.CrlPublicationGraceMinutes }
+                elseif ($lateMin -gt 0 -and $newerSeen) { ' (passed; a newer CRL, number {0}, was seen at another location)' -f $NewestNumber }
+                elseif ($lateMin -gt 0) { ' (passed {0} min ago, inside the grace period of {1} min)' -f [int]$lateMin, $t.CrlPublicationGraceMinutes }
+                else { ' (not reached yet)' }))
+    }
     if ($Record.PSObject.Properties['LinksNotFollowed'] -and @($Record.LinksNotFollowed).Count -gt 0) {
         $ev += ('Links in this CRL not followed (its signature was not verified with a discovered CA certificate): {0}' -f (@($Record.LinksNotFollowed) -join ', '))
     }
@@ -585,6 +602,14 @@ function Test-MspkiCrlHealth {
     $msg = '{0} CRL of {1} at {2}: {3}% of its lifetime used, {4} h left.' -f $type, $crl.Issuer, $Record.Url, $fr.PercentUsed, $fr.HoursLeft
     if ($code -eq 'OBJECT_EXPIRED') { $msg = '{0} CRL of {1} at {2} has expired ({3}).' -f $type, $crl.Issuer, $Record.Url, $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') }
     if ($code -eq 'NOT_APPLICABLE') { $msg = '{0} CRL of {1} at {2} has no next update.' -f $type, $crl.Issuer, $Record.Url }
+    $overdueSeverity = ''
+    # Overdue publication: a Warning while the CRL is still valid. An expired CRL, or one inside the critical part of its lifetime, is
+    # the more serious finding and keeps its own code.
+    if ($overdue -and $status -in @('Pass', 'Warning') -and $code -in @('OK', 'OBJECT_EXPIRING')) {
+        $status = 'Warning'; $code = 'PUBLICATION_OVERDUE'; $overdueSeverity = 'Medium'
+        $msg = '{0} CRL of {1} at {2} is past the time the CA planned to publish the next one ({3}, {4} h ago), and this run saw no newer CRL. It stays valid until {5} ({6} h left); after that, revocation checks fail.' -f `
+            $type, $crl.Issuer, $Record.Url, $crl.NextPublish.ToString('yyyy-MM-ddTHH:mm:ssZ'), $lateHours, $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $fr.HoursLeft
+    }
     $expected = @($Record.ExpectedIssuer)
     if ($status -notin @('Fail', 'Critical') -and $expected.Count -gt 0 -and $expected -notcontains $crl.Issuer) {
         $status = 'Warning'; $code = 'CONTENT_MISMATCH'
@@ -608,6 +633,8 @@ function Test-MspkiCrlHealth {
     $sc = Resolve-MspkiScopeStatus -Status $status -Scope $lead.Scope
     if ($sc.Capped) { $status = $sc.Status; $ev += $sc.Evidence }
     $severity = $sc.Severity
+    if ($code -eq 'PUBLICATION_OVERDUE' -and -not $sc.Capped) { $severity = $overdueSeverity }
+    if ($code -eq 'PUBLICATION_OVERDUE') { $notes = (($notes + ' A CA that is running publishes its CRLs by itself at this time. The usual reason for a late CRL is that Certificate Services is not running on the CA host; the others are a publication that failed or a CA that is published by hand.').Trim()) }
     # F-05: an expired CRL whose signature verifies with a discovered CA certificate is an outage now: every client that checks
     # revocation against it fails. Graded like the offline root's expired CRL (HierarchyHealth): Critical, severity High.
     if ($code -eq 'OBJECT_EXPIRED' -and $status -eq 'Fail' -and $sigOk -eq $true -and -not $sc.Capped) {
@@ -782,10 +809,23 @@ function Invoke-MspkiEndpointAnalysis {
 
     Write-MspkiLeadLimitSummary
     $allCerts = @($certMap.Values)
-    foreach ($rec in $records) { [void]$findings.Add((Test-MspkiCrlHealth -Record $rec -Certificates $allCerts -Thresholds $Thresholds)) }
     $live = @{}
     if ($null -ne $Discovery.PSObject.Properties['CAProperties'] -and $Discovery.CAProperties -is [hashtable]) { $live = $Discovery.CAProperties }
     $ownCrls = @(Get-MspkiCaOwnCrl -EnterpriseCAs @($Discovery.Inventory.EnterpriseCAs) -LiveProperties $live)
+    # FIX-1 item 1.3: the newest CRL number this run saw per issuer, type and CA version (signature verified, or the CA's own copy), so
+    # that "past its next-publish time" is said only of the newest CRL; an older copy at one location is the stale-copy finding.
+    $newest = @{}
+    $noteNewest = {
+        param($crl)
+        $k = '{0}|{1}|{2}' -f $crl.IssuerRawHex, $crl.IsDelta, $crl.CAVersion
+        if (-not $newest.ContainsKey($k) -or (Compare-MspkiHexNumber $crl.CrlNumber $newest[$k]) -gt 0) { $newest[$k] = [string]$crl.CrlNumber }
+    }
+    foreach ($rec in $records) { if ($null -ne $rec.Crl -and (Test-MspkiCrlIssuerSignature -Crl $rec.Crl -Certificates $allCerts).Valid -eq $true) { & $noteNewest $rec.Crl } }
+    foreach ($own in $ownCrls) { if ($null -ne $own.Crl) { & $noteNewest $own.Crl } }
+    foreach ($rec in $records) {
+        $nk = '{0}|{1}|{2}' -f $rec.Crl.IssuerRawHex, $rec.Crl.IsDelta, $rec.Crl.CAVersion
+        [void]$findings.Add((Test-MspkiCrlHealth -Record $rec -Certificates $allCerts -Thresholds $Thresholds -NewestNumber $(if ($newest.ContainsKey($nk)) { $newest[$nk] } else { '' })))
+    }
     try { Register-MspkiCaOwnCrl -OwnCrls $ownCrls }
     catch { Write-MspkiLog -Level Warning -Message ('Entity graph: could not record the CAs'' own CRLs: {0}' -f $_.Exception.Message) }
     $judgedUrls = @()

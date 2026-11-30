@@ -132,6 +132,9 @@ function Update-MspkiGuiTimelineData {
     $g.TlNow = $now
     $g.TlRunInfo = $Data.RunInfo
     $g.TlCoverage = Get-MspkiGuiCoverageOf -Data $Data
+    # FIX-1 item 1.3: the status code of every finding, so a CRL row is "overdue" exactly when the engine's finding says so.
+    $codes = @{}; foreach ($f in @($Data.Findings)) { if ($null -ne $f) { $codes[[string]$f.Id] = [string]$f.StatusCode } }
+    $g.TlFindingCode = $codes
     $st = @{}; foreach ($r in $g.Rows) { $st[[string]$r.Id] = [string]$r.Status }
     $g.TlStatus = $st
     $g.TlModel = $null; $g.TlItems = $null; $g.TlFirst = $true; $g.TlHasGraph = ($null -ne $g.Index)
@@ -156,7 +159,7 @@ function Request-MspkiGuiTimelineRow {
     $key = [string]$ui.FltTlSpan.SelectedItem
     if ($key -and $script:MspkiGuiTimelineSpans.Contains($key)) { $span = [double]$script:MspkiGuiTimelineSpans[$key] }
     $g.TlPending = $View
-    Request-MspkiGuiMapJob -Kind Timeline -Options @{ Now = $g.TlNow; RunInfo = $g.TlRunInfo; Coverage = $g.TlCoverage; View = $View; SpanDays = $span; Copies = [bool]$ui.ChkTlCopies.IsChecked }
+    Request-MspkiGuiMapJob -Kind Timeline -Options @{ Now = $g.TlNow; RunInfo = $g.TlRunInfo; Coverage = $g.TlCoverage; FindingCode = $g.TlFindingCode; View = $View; SpanDays = $span; Copies = [bool]$ui.ChkTlCopies.IsChecked }
 }
 
 function Complete-MspkiGuiTimelineJob {
