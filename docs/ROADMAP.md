@@ -81,7 +81,7 @@ Also still owed: a live run and an administrator run by a standard-user session 
 | PW-6 | "This computer" certificates that chain to a discovered CA | TODO |
 | PW-7 | Run options panel for the threshold parameters (session only) | TODO |
 | PW-8 | Learn topic "which right unlocks which check", built from the coverage model | TODO |
-| PW-9 | Opt-in CEP `GetPolicies` read, compared with the matrix | TODO (needs an owner decision: one POST to a CEP URL) |
+| PW-9 | Opt-in CEP `GetPolicies` read, compared with the matrix | TODO (owner decision D13 of 2026-11-30: approved only if the request is anonymous and sends no credentials) |
 
 ## Work packages (plan of record)
 From 2026-11-22 this section is the plan of record. Statuses: DONE, IN PROGRESS, TODO.
@@ -279,8 +279,8 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 | Item | Scope | Status |
 |---|---|---|
 | N1-V | Independent verification of C1 (matrix), C2 (issued certificates) and fixes N1-09, N1-11, N1-13, N1-15, N1-16, N1-18, N1-19 | TODO |
-| N1-07 | CES/CEP found by 401 on their standard paths on a CA host: report as installed, not published | TODO (owner decision) |
-| N1-10 | CA auditing and CA-side ESC6/7/11: list as not covered; optional admin-only read | TODO (owner decision) |
+| N1-07 | CES/CEP found by 401 on their standard paths on a CA host: report as installed, not published | TODO (owner decision D12 of 2026-11-30: approved; report found and answering, never send credentials) |
+| N1-10 | CA auditing and CA-side ESC6/7/11: list as not covered; optional admin-only read | TODO (owner decision D11 of 2026-11-30: approved, read-only, proven CA hosts only, "needs rights" otherwise) |
 | N1-14 | ESC15 (schema 1, enrollee-supplied subject, no client auth) | TODO (A5-12) |
 | N1-17 | NDES server kept when its RA templates are unpublished; Warning for the unpublished RA templates | TODO |
 | LAB-2 | `sub-ca02` under `Example-Root-CA2` (`docs/LAB-BUILD.md` section 5), then the HTTP publication-point scenarios and CA expiry scenarios | TODO (owner prepares the VM) |

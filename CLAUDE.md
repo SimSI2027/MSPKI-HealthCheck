@@ -40,6 +40,16 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D10. Unattended scenario runs** are allowed when the session prompt says the owner approved them, and only with a write-ahead
   ledger (each lab change written down with its exact restore commands before it is made). D2 still applies: the prompt is the plan.
 
+### Owner decisions of 2026-11-30 (standing; authorised by the owner in session FIX-2)
+- **D11. CA-side settings (N1-10).** When the running account has the rights, the scan engine may read CA-side settings (auditing,
+  policy and interface flags, CA security) **read-only**, and only on CA hosts proven by authoritative evidence (AD Enrollment
+  Services). Without the rights it says so with a distinct status ("needs rights"): never a pass, never silence. Rules 1, 4, 5, 6 apply.
+- **D12. Sign-in required (N1-07).** An enrollment endpoint that answers "sign-in required" (HTTP 401) is reported as found and
+  answering, and is not tested further. The product never sends credentials to it.
+- **D13. CEP policy request (PW-9).** Approved only if the request is anonymous and sends no credentials; otherwise it stays open.
+- **D14. Lab state kept.** The HTTPS repair on the legacy root CA host and the WinRM TrustedHosts entry on the dev VM stay.
+  No AD CS management tools on the dev VM.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
