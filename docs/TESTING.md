@@ -268,6 +268,25 @@ every step below, you must be able to say which control has the focus **without 
 jumps to a place you did not expect, or is too faint to see in light and in dark theme (switch with the theme button in the title bar and
 repeat steps 1, 6 and 12) are the findings. When done, record "F-43 done" with the date in `docs/REVIEW-FINAL.md`.
 
+## For GUI review rounds: the full frame set (FIX-3, from REVIEW-GUI-1)
+
+Every GUI round, the builder's and the independent judge's, renders and looks at the **full** frame set, not a chosen subset. One call
+renders it (developer tool, never shipped):
+
+```powershell
+powershell -NoProfile -File tools\dev\Render-MspkiReviewSet.ps1 -UserResults <normal-user results.json> -AdminResults <administrator results.json>
+```
+
+- **A normal-user run** (made by the owner from a standard-account window; `RunInfo.IsAdmin` is false, the tool refuses anything else) and
+  **an administrator run**. Some defects show only in one of them (REVIEW-GUI-1 D4 was visible only in the normal-user run).
+- **The simulator's estate sample** (two hierarchies, an offline root, issued certificates read: the populated state).
+- **Every state of the issued-certificates view**: not requested, component not present, permission denied, populated, capped, partial
+  (for the five that are not the populated sample, only the "CAs and templates" frames are kept).
+- Each in the light and the dark theme, at the window's minimum size and at 1920 x 1080.
+
+The frames go to `out\review-set\<time>\` with an index (`review-set.txt`: each set, its frame count and time). The lab runs hold real
+names: the frames stay under `out\` and are never committed. A round whose report does not say it looked at this set is incomplete.
+
 ## What to report
 
 Start every report with the version text from **Ctrl+K, About** (see "Which version you have"). For each step that did not behave as
