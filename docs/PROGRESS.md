@@ -3,6 +3,23 @@
 Newest entry first. Keep each entry to 3–6 lines: phase, what was done, what is next, open issues.
 Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 
+## 2026-11-29: DESIGN-1, Fix mode design and read-only admin investigation of the lab (documents only; no product code or test changed)
+- Rules: owner decisions D1 to D6 recorded in CLAUDE.md; hard rule 1 reworded (scan engine read-only, Remediation module the only
+  exception); lab rule per D2 (changes only inside an approved scenario batch). REQUIREMENTS section 10 added: 48 testable `FX-..` requirements.
+- Investigation (nothing changed on any lab server): one Domain Admin run (94 findings; admin rights add only the root CA read) and
+  read-only reads on the servers. Root cause found for all nine real faults (`docs/SCENARIOS.md` section 2). Main result: the issuing CA's
+  service has been stopped since the lab was powered on, which explains the "refused" CA read, the overdue delta CRL and the NDES error;
+  the root CA's refusal of normal users is a missing entry in the machine-wide DCOM limits, not the group the product names.
+- Product defects recorded, not fixed: PD-1 to PD-9 (a stopped CA is reported as "this account was refused", wrong first causes for the
+  root CA and NDES, untested services shown as "not discovered"). Work packages D1-WP1 to D1-WP3 in ROADMAP.
+- New documents: `docs/FIX-MODE.md` (architecture, catalog format, mechanisms, UX wireframes, tests, a class for every finding family,
+  first eight fixes, 11 open owner decisions), `docs/SCENARIOS.md` (six batches, 58 scenarios), `docs/REMEDIATION-PLAYBOOK.md` (format;
+  "Proven fixes" is empty). The Batch 1 plan with real names is outside the repository and waits for approval.
+- Next: the owner answers OD-1 to OD-11 and approves Batch 1 (the issuing CA's CRLs set a deadline); then FM1 and D1-WP1.
+- Open: the push fails for this account (no GitHub credentials), so the commits of this session and audit 5 are local. Not checked:
+  a standard-user run (owner only, D5); why one CA host lost its DCOM entry and the other did not; an HTTP 500 the product logged where
+  the web server logged 200.
+
 ## 2026-11-29: audit 5, status check and full independent audit (docs/AUDIT-5.md; review only, no product code or test changed)
 - Status: batch 1 and batch 2 are in the code; 6 of 18 items only partly (Explain after a live run, raw codes, coverage in report.html,
   band honesty in History, headline consistency, "Observed"). Re-tests 3a/3b ran (round 0B). v0.1.0-test1 is published and its SHA-256

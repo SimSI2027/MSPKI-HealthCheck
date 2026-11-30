@@ -4,6 +4,43 @@ Statuses: **DONE**, **BLOCKER**, **DISCOVERY** (top priority), **GUI**, **HOUSEK
 Product rule that never changes: a normal user on a clean machine with Windows PowerShell 5.1 only. Research tools (packet
 capture, RSAT, PSPKI, Sysinternals) are for understanding on the lab machine; the product never depends on them (D5).
 
+## Fix mode and lab batches (plan of record from 2026-11-29, owner decisions D1 to D6)
+
+Design: `docs/FIX-MODE.md`. Requirements: `docs/REQUIREMENTS.md` §10 (`FX-..`). Scenarios: `docs/SCENARIOS.md`. Proven fixes:
+`docs/REMEDIATION-PLAYBOOK.md`. The scan engine stays read-only; Fix mode is a separate module, off by default, Experimental until audited.
+Status of every package: **TODO** unless said. A fix becomes a button only after lab proof (inject, detect, fix, verify, rollback).
+
+| WP | Scope | Depends on | Done when |
+|---|---|---|---|
+| FM0 | Design approved: the owner reads `docs/FIX-MODE.md`, answers the open decisions OD-1 to OD-11 and approves REQUIREMENTS §10 | DESIGN-1 (**DONE** 2026-11-29: documents written) | Every OD has an answer recorded in FIX-MODE §9; changed requirements are edited in §10 |
+| FM1 | Module skeleton, no fix yet: `src\Remediation\` with manifest, catalog loader, eligibility, plan, life cycle, journal with hash chain, mechanism wrappers with fakes; the separation tests (FX-01 to FX-06), the catalog tests, the test guard | FM0 | The separation tests fail on a planted violation and pass on the tree; a fake fix runs precheck to rollback against a fake; the engine suite is unchanged and green |
+| FM2 | The first eight fixes (FIX-MODE §7.7), one session each, red then green with fakes; each stays `Guided` until its lab proof | FM1; lab batches for the proof | Per fix: tests green, simulated-world cycle green, lab proof dated in the catalog and the playbook, then `Mode = 'Button'` |
+| FM3 | GUI: the switch and its sheet, the banner, fix states on findings, review and confirm dialogs, progress, result, undo, the Changes page; new terms and glyphs in GUI-DESIGN §8 and §9 | FM1 (states), FM2 (at least fix 1) | View-model tests and frames for every state in both themes at minimum size and 1920 x 1080; keyboard replay; an **independent** rubric round with every category at 8 or more |
+| FM4 | Independent audit of the Remediation module and of Fix mode in the window; then the Experimental label can go | FM2, FM3 | An audit by a session that wrote none of it: no Blocker or High; AV/EDR, read-only-engine and honesty checks hold; the owner's standard-user verification is recorded |
+| FM5 | Engine evidence that fixes and diagnosis need (read-only): CA service state when the account has the rights (OD-11), overdue CRL publication (A5-WP1), CA flags for ESC6 and ESC11 on the CA host | owner's answer to OD-11 | Each is a finding with its own confidence; a normal-user run is unchanged |
+
+**Product defects found by DESIGN-1** (`docs/SCENARIOS.md` §2.3; each fix in its own session, with a test that fails on today's output):
+
+| WP | Scope | Defects | Done when |
+|---|---|---|---|
+| D1-WP1 | A stopped CA service is no longer called "this account was refused": a "CA not running" cause in the refusal topic, signals from an overdue CRL and a failing dependent service, no "not a CA outage" sentence without proof; method outcome agrees | PD-1, PD-9 (with A5-04), PD-4 (with A5-WP1) | The lab-shaped fixture of a stopped CA gives an honest finding for a normal user and for an administrator |
+| D1-WP2 | Cause lists: machine-wide COM limits before the group cause unless something separates them; NDES "its CA is not running", linked to the CA read; LDAP-only text names the start-up dependency | PD-2, PD-3, PD-5 (with A5-09) | Knowledge tests; the lab accuracy table has no wrong first cause |
+| D1-WP3 | Services on a CA host that could not be tested are said so (not "not discovered"); decide whether the standard SCEP path is tried on a proven CA host; one statement for a missing reverse zone; the OCSP status question | PD-6, PD-7, PD-8 | Coverage and findings agree on the lab-shaped fixture; decisions recorded in REQUIREMENTS |
+
+**Lab batches** (`docs/SCENARIOS.md` §9; each needs the owner's written approval of its private plan before anything is changed):
+
+| WP | Batch | Content | Status |
+|---|---|---|---|
+| LB1 | 1 | Repair the real lab faults, safest first (S-01 to S-09); re-inject the cheap ones once | Plan written (private, real names); **waits for the owner's approval**. Deadline: the issuing CA's CRLs (see the plan) |
+| LB2 | 2 | CA service, CRL and AIA publication, NTAuth and containers (S-20 to S-30): lab proof for fixes 1 to 6 | TODO, after LB1 and D1-WP1 |
+| LB3 | 3 | OCSP, NDES/SCEP, Web Enrollment, CES/CEP (S-40 to S-50) | TODO, after the owner's role decisions |
+| LB4 | 4 | Template and CA security on test templates (S-60 to S-72) | TODO |
+| LB5 | 5 | DNS, network, time, clients (S-80 to S-88) | TODO; needs a test client |
+| LB6 | 6 | Not reversible without a checkpoint (S-90 to S-94) | TODO; full checkpoints, owner present |
+
+Order: FM0 and LB1 first (they do not depend on each other), then D1-WP1 with A5-WP1 (they decide what a stopped CA looks like), FM1,
+LB2 with FM2, FM3, FM4. The AUDIT-5 packages below keep their own order.
+
 ## AUDIT-5 work package (2026-11-29): fixes from `docs/AUDIT-5.md`, each in its own session (no self-grading)
 
 Audit 5 found no Blocker, 3 High, 12 Medium, 16 Low, and the window fails the fixed rubric (A1, A3, A5, A9, A10, B5, C4 below 8).
