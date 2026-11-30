@@ -58,8 +58,15 @@ function Get-MspkiGuiRunSummary {
     $hasCa = $false
     if ($null -ne $Data.Inventory -and $null -ne $Data.Inventory.PSObject.Properties['EnterpriseCAs']) { $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0) }
     $sc = Get-MspkiGuiHealthScore -Findings $findings -Completed $s.Completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage (Get-MspkiGuiCoverageOf -Data $Data)
-    if ($sc.HasScore) { $s.Score = [int]$sc.Overall; $s.Band = [string]$sc.Band; $s.Tone = [string]$sc.Tone }
-    $s.Areas = @(foreach ($a in $sc.Areas) { [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Score = $a.Score } })
+    # FIX-1 item 1.4 (A5-08): History says what the Overview says. A run that did not finish has no score here (it checked only a part,
+    # so a number would bend the trend); an area the Overview calls "partial" is "partial" here, never 100.
+    $dashText = [string][char]0x2014
+    if ($sc.HasScore -and $s.Completed) { $s.Score = [int]$sc.Overall; $s.Band = [string]$sc.Band; $s.Tone = [string]$sc.Tone }
+    elseif ($sc.HasScore) { $s.Band = 'Not scored: the run did not finish' }
+    $s.Areas = @(foreach ($a in $sc.Areas) {
+            $txt = $(if (-not $s.Completed -or $null -eq $a.Score) { $dashText } elseif ($null -ne $a.PSObject.Properties['ScoreText'] -and [string]$a.ScoreText) { [string]$a.ScoreText } else { [string]$a.Score })
+            [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Score = $(if ($s.Completed) { $a.Score } else { $null }); ScoreText = $txt; Partial = ($txt -eq 'partial') }
+        })
     $s.Total = $findings.Count
     foreach ($f in $findings) {
         switch ([string]$f.Status) { 'Critical' { $s.Fail++ } 'Fail' { $s.Fail++ } 'Warning' { $s.Warn++ } 'Error' { $s.NotChecked++ } 'Skipped' { $s.NotChecked++ } }
@@ -157,8 +164,12 @@ function Compare-MspkiGuiRun {
     $areas = @(foreach ($a in $NewSummary.Areas) {
             $o = @($OldSummary.Areas | Where-Object { $_.Key -eq $a.Key })[0]
             $os = $(if ($null -ne $o) { $o.Score } else { $null })
-            $delta = $(if ($null -ne $a.Score -and $null -ne $os) { [int]$a.Score - [int]$os } else { $null })
-            [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Old = $os; New = $a.Score; Delta = $delta }
+            $txtOf = { param($x) if ($null -eq $x) { '' } elseif ($null -ne $x.PSObject.Properties['ScoreText'] -and [string]$x.ScoreText) { [string]$x.ScoreText } elseif ($null -ne $x.Score) { [string]$x.Score } else { '' } }
+            $ot = & $txtOf $o; $nt = & $txtOf $a
+            # Points are compared only between two numbers: an area that was partly checked in one of the runs has no number to compare.
+            $partial = ($ot -eq 'partial' -or $nt -eq 'partial')
+            $delta = $(if (-not $partial -and $null -ne $a.Score -and $null -ne $os) { [int]$a.Score - [int]$os } else { $null })
+            [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Old = $os; New = $a.Score; Delta = $delta; OldText = $ot; NewText = $nt; Partial = $partial }
         })
     # What the comparison cannot know, said plainly (data honesty: a finding missing from a partial run was not checked, not resolved).
     $notes = New-Object System.Collections.ArrayList
@@ -304,12 +315,13 @@ function Get-MspkiGuiCompareView {
     $areas = @(foreach ($a in $c.Areas) {
             $d = $a.Delta
             $t = $(if ($null -eq $d -or $d -eq 0) { 'Neutral' } elseif ($d -gt 0) { 'Good' } else { 'Bad' })
-            $o = $(if ($null -ne $a.Old) { [string]$a.Old } else { [string][char]0x2014 })
-            $n = $(if ($null -ne $a.New) { [string]$a.New } else { [string][char]0x2014 })
-            $dt = $(if ($null -ne $d -and $d -eq 0) { 'same' } else { & $signed $d })
+            $o = $(if ($null -ne $a.PSObject.Properties['OldText'] -and [string]$a.OldText) { [string]$a.OldText } elseif ($null -ne $a.Old) { [string]$a.Old } else { [string][char]0x2014 })
+            $n = $(if ($null -ne $a.PSObject.Properties['NewText'] -and [string]$a.NewText) { [string]$a.NewText } elseif ($null -ne $a.New) { [string]$a.New } else { [string][char]0x2014 })
+            $isPartial = ($null -ne $a.PSObject.Properties['Partial'] -and [bool]$a.Partial)
+            $dt = $(if ($isPartial) { 'partly checked' } elseif ($null -ne $d -and $d -eq 0) { 'same' } else { & $signed $d })
             $gl = $(if ($null -eq $d -or $d -eq 0) { '' } elseif ($d -gt 0) { [string][char]0xE70E } else { [string][char]0xE70D })
-            $word = $(if ($null -eq $d) { 'not scored in one of the runs' } elseif ($d -eq 0) { 'no change' } elseif ($d -gt 0) { 'better' } else { 'worse' })
-            [pscustomobject]@{ Name = $a.Name; ScoresText = $(if ($null -eq $a.Old -and $null -eq $a.New) { 'not scored' } else { '{0} {1} {2}' -f $o, [char]0x2192, $n }); DeltaText = $dt; Tone = $t; Glyph = $gl
+            $word = $(if ($isPartial) { 'partly checked in one of the runs, so the points are not compared' } elseif ($null -eq $d) { 'not scored in one of the runs' } elseif ($d -eq 0) { 'no change' } elseif ($d -gt 0) { 'better' } else { 'worse' })
+            [pscustomobject]@{ Name = $a.Name; ScoresText = $(if ($null -eq $a.Old -and $null -eq $a.New -and -not $isPartial) { 'not scored' } else { '{0} {1} {2}' -f $o, [char]0x2192, $n }); DeltaText = $dt; Tone = $t; Glyph = $gl
                 Tip = ('{0}: {1} then, {2} now ({3})' -f $a.Name, $o, $n, $word) }
         })
     $fItem = {

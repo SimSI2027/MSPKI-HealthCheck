@@ -481,7 +481,19 @@ function Get-MspkiGuiCaCard {
         [AllowNull()]$RunInfo = $null
     )
     $name = [string]$CA.Name
-    $mine = @($Findings | Where-Object { $_.RelatedCA -eq $name -or ($_.Category -eq 'CA' -and $_.Target -eq $name) })
+    $related = @($Findings | Where-Object { $null -ne $_ -and ($_.RelatedCA -eq $name -or (@(([string]$_.RelatedCA) -split '\s*,\s*') -contains $name) -or ($_.Category -eq 'CA' -and $_.Target -eq $name)) })
+    # FIX-1 item 1.4 (A5-05): the card states the health of the CA itself. A service that depends on the CA (NDES, Web Enrollment, the
+    # enrollment web services, the Intune connector) has its own card on the PKI services page; when it fails, this card names it as a
+    # dependent service and does not turn the CA "Failing".
+    $depCats = @('NDES', 'CES', 'CEP', 'WebEnrollment', 'IntuneConnector')
+    $mine = @($related | Where-Object { $depCats -notcontains [string]$_.Category })
+    $deps = @($related | Where-Object { $depCats -contains [string]$_.Category })
+    $depWorst = ''; $depText = ''
+    $depBad = @($deps | Where-Object { [string]$_.Status -in @('Fail', 'Critical') })
+    $depWarn = @($deps | Where-Object { [string]$_.Status -eq 'Warning' })
+    $depNames = { param($list) (@($list | ForEach-Object { '{0} on {1}' -f $(switch ([string]$_.Category) { 'WebEnrollment' { 'Web Enrollment' } 'IntuneConnector' { 'Intune connector' } default { [string]$_.Category } }), [string]$_.Target } | Select-Object -Unique -First 3) -join ', ') }
+    if ($depBad.Count -gt 0) { $depWorst = 'Fail'; $depText = '{0} failing ({1})' -f (Format-MspkiGuiCount -Count $depBad.Count -Singular 'dependent service'), (& $depNames $depBad) }
+    elseif ($depWarn.Count -gt 0) { $depWorst = 'Warning'; $depText = '{0} with a warning ({1})' -f (Format-MspkiGuiCount -Count $depWarn.Count -Singular 'dependent service'), (& $depNames $depWarn) }
     $dash = [string][char]0x2014
     $certs = @()
     if ($null -ne $Inventory) {
@@ -568,11 +580,14 @@ function Get-MspkiGuiCaCard {
         Templates    = $tplCount
         Findings     = $mine.Count
         Ces          = $cesCount
-        Facts        = (@(
+        DependentText  = $depText
+        DependentWorst = $depWorst
+        Facts        = (@(@(
                 (Format-MspkiGuiCount -Count $tplCount -Singular 'published template'),
                 (Format-MspkiGuiCount -Count $certs.Count -Singular 'CA certificate'),
                 (Format-MspkiGuiCount -Count $cesCount -Singular 'enrollment web service'),
-                (Format-MspkiGuiCount -Count $mine.Count -Singular 'finding')) -join $script:MspkiGuiDot)
+                (Format-MspkiGuiCount -Count $mine.Count -Singular 'finding'),
+                $depText) | Where-Object { $_ }) -join $script:MspkiGuiDot)
     }
 }
 
