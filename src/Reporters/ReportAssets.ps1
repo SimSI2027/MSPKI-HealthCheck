@@ -94,7 +94,7 @@ function Get-MspkiReportScript {
 "use strict";
 function $(s,r){return (r||document).querySelector(s);}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
-var items=$$("details.f"),state={q:"",status:{},cat:"",conf:"",scope:"",code:""};
+var items=$$("details.f"),state={q:"",status:{},cat:"",conf:"",scope:"",code:"",notcode:""};
 var count=$("#fcount");
 function activeStatuses(){return Object.keys(state.status).filter(function(k){return state.status[k];});}
 function apply(){
@@ -106,6 +106,7 @@ function apply(){
     if(ok&&state.conf&&d.confidence!==state.conf)ok=false;
     if(ok&&state.scope&&d.scope!==state.scope)ok=false;
     if(ok&&state.code&&d.code!==state.code)ok=false;
+    if(ok&&state.notcode&&d.code===state.notcode)ok=false;
     if(ok&&q&&d.search.indexOf(q)<0)ok=false;
     el.classList.toggle("hide",!ok);
     if(ok)shown++;
@@ -120,7 +121,7 @@ var search=$("#fsearch");if(search)search.addEventListener("input",function(){st
 $$("button.chipbtn[data-status]").forEach(function(b){b.addEventListener("click",function(){
   state.status[this.dataset.status]=!state.status[this.dataset.status];apply();});});
 var reset=$("#freset");if(reset)reset.addEventListener("click",function(){
-  state={q:"",status:{},cat:"",conf:"",scope:"",code:""};
+  state={q:"",status:{},cat:"",conf:"",scope:"",code:"",notcode:""};
   if(search)search.value="";["#fcat","#fconf","#fscope","#fcode"].forEach(function(s){var e=$(s);if(e)e.value="";});apply();});
 var onlyProblems=$("#fproblems");if(onlyProblems)onlyProblems.addEventListener("click",function(){
   setStatuses(["Critical","Fail","Error","Warning"]);});
@@ -128,7 +129,9 @@ function allDetails(open){items.forEach(function(el){el.open=open;});}
 var ex=$("#fexpand");if(ex)ex.addEventListener("click",function(){allDetails(true);});
 var co=$("#fcollapse");if(co)co.addEventListener("click",function(){allDetails(false);});
 $$("button.tile[data-filter]").forEach(function(b){b.addEventListener("click",function(){
-  var f=this.dataset.filter;setStatuses(f?f.split(","):[]);var s=$("#findings");if(s)s.scrollIntoView();});});
+  var f=this.dataset.filter;state.code=this.dataset.code||"";state.notcode=this.dataset.notcode||"";
+  var fc=$("#fcode");if(fc)fc.value=state.code;
+  setStatuses(f?f.split(","):[]);var s=$("#findings");if(s)s.scrollIntoView();});});
 function openFinding(){
   var id=decodeURIComponent((location.hash||"").slice(1));if(!id||id.charAt(0)!=="F")return;
   var el=document.getElementById(id);if(!el)return;

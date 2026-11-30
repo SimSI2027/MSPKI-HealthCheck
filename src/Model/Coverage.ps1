@@ -180,6 +180,10 @@ function Get-MspkiRunCoverage {
         & $addArea 'Security' 'Enrollment security' @($tpl, (Get-MspkiCoverageCaCheck -Id 'security.catemplates' -What 'Which templates each CA really offers (the CA''s own list)' -Cas $cas -Done 'each CA''s own template list read' -Gap 'the CAs'' own template lists not read')) @(
             'CA-side settings (ESC6, ESC7, ESC11, ESC16) :: CA-side settings: request flags, CA permissions (Manage CA, Manage Certificates), RPC encryption and disabled extensions (ESC6, ESC7, ESC11, ESC16). They live in the CA host''s registry and security, which this tool does not read; the PKI owner can check them on the CA.'
             'AD object permissions (ESC5) :: Permissions on the PKI objects in Active Directory (ESC5) and effective permissions through group nesting: not evaluated.'
+            # FIX-1 item 3.4 (A5-12): every reviewed pattern is either evaluated (named in the template check), checked elsewhere (ESC8,
+            # in the Web Enrollment check) or listed here.
+            'Domain controller and CA host settings (ESC10, ESC12) :: Certificate mapping and Schannel settings on domain controllers (ESC10) and access to a CA key through the CA host (ESC12). They live in the registry and on the hosts, which this tool does not read.'
+            'Certificate mappings and request policies (ESC14, ESC15) :: Explicit certificate mappings on accounts (ESC14) and old (version 1) templates that accept application policies from the request (ESC15): not evaluated.'
         )
         # Enrollment services
         $ndesF = @(& $of @('NDES'))
@@ -203,7 +207,7 @@ function Get-MspkiRunCoverage {
         $beyondSvc = @()
         if ($int.State -eq 'Beyond') { $beyondSvc += ('Intune connector on another host :: ' + $int.Detail) }
         & $addArea 'Services' 'Enrollment services' @(
-            (& $byFindings 'services.webenrollment' 'Web Enrollment looked for on each CA host' @(& $of @('WebEnrollment')) 'Web Enrollment looked for' 'Web Enrollment not looked for' $true)
+            (& $byFindings 'services.webenrollment' 'Web Enrollment looked for on each CA host (ESC8: Windows sign-in offered over plain HTTP is reported)' @(& $of @('WebEnrollment')) 'Web Enrollment looked for' 'Web Enrollment not looked for' $true)
             $(  # FIX-1 item 2.3 (PD-6): a host whose HTTPS does not work could not be asked; the check is then partial, not "ran".
                 $cesF = @(& $of @('CES', 'CEP'))
                 $cesNt = @($cesF | Where-Object { [string]$_.StatusCode -eq 'NOT_TESTED' })

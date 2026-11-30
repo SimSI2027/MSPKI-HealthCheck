@@ -56,7 +56,7 @@ Describe 'Exit codes' {
         $fail = & $script:mk 'Fail' 'DNS_FAIL'
         InModuleScope MspkiHealthCheck -Parameters @{ Fail = $fail } {
             param($Fail)
-            $names = @{ 0 = 'Passed'; 2 = 'Informational'; 3 = 'Warnings'; 4 = 'Failures'; 5 = 'Incomplete (unsupported or error)'; 6 = 'Incomplete (permissions)' }
+            $names = @{ 0 = 'Passed'; 2 = 'Informational'; 3 = 'Warnings'; 4 = 'Failures'; 5 = 'Incomplete (a check could not be completed)'; 6 = 'Incomplete (permissions)' }
             foreach ($c in @(0, 2, 3, 4, 5, 6)) {
                 $i = Get-MspkiExitCodeInfo -Code $c -Findings @($Fail)
                 $i.Name | Should -Be $names[$c]

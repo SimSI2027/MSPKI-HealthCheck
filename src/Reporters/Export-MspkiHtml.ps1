@@ -185,6 +185,48 @@ function ConvertTo-MspkiHtmlFinding {
     return $sb.ToString()
 }
 
+function New-MspkiHtmlCoverage {
+    <#
+    .SYNOPSIS
+    The "What this run checked" part of the report summary, from the coverage model (Get-MspkiRunCoverage): how many checks ran, why
+    not all, per area the checks that did not fully run with their state in words (refused, could not be done, not attempted, partly),
+    and what this tool never checks. Refused, skipped and not applicable stay apart.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Coverage)
+    $e = { param($v) ConvertTo-MspkiHtmlText $v }
+    $word = @{ Partial = 'Partly'; Refused = 'Refused'; Failed = 'Could not be done'; NotAttempted = 'Not attempted' }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('<h3 id="coverage">What this run checked</h3><div class="card" style="overflow-x:auto">')
+    [void]$sb.AppendFormat('<p><b>{0}</b>', (& $e ([string]$Coverage.Text)))
+    $reasons = @($Coverage.Reasons | Where-Object { $_ })
+    if ([string]$Coverage.State -ne 'Full' -and $reasons.Count -gt 0) {
+        [void]$sb.Append(' Not everything was checked:</p><ul>')
+        foreach ($r in $reasons) { $t = ([string]$r).TrimEnd('.'); [void]$sb.AppendFormat('<li>{0}.</li>', (& $e ($t.Substring(0, 1).ToUpperInvariant() + $t.Substring(1)))) }
+        [void]$sb.Append('</ul>')
+    }
+    else { [void]$sb.Append('</p>') }
+    [void]$sb.Append('<table><thead><tr><th>Area</th><th class="n">Checks ran</th><th>Not fully checked</th></tr></thead><tbody>')
+    foreach ($a in @($Coverage.Areas | Where-Object { $null -ne $_ })) {
+        $gaps = New-Object System.Text.StringBuilder
+        foreach ($c in @($a.Checks | Where-Object { $null -ne $_ -and $word.ContainsKey([string]$_.State) })) {
+            [void]$gaps.AppendFormat('<div><b>{0}</b>: {1}.{2}</div>', (& $e $word[[string]$c.State]), (& $e ([string]$c.What).TrimEnd('.')), $(if ([string]$c.Detail) { ' ' + (& $e ([string]$c.Detail)) } else { '' }))
+        }
+        $ranText = $(if ([string]$a.State -eq 'NotApplicable') { 'nothing to check' } else { '{0} of {1}' -f [int]$a.Ran, [int]$a.Total })
+        [void]$sb.AppendFormat('<tr><td>{0}</td><td class="n">{1}</td><td>{2}</td></tr>', (& $e ([string]$a.Name)), (& $e $ranText), $(if ($gaps.Length -gt 0) { $gaps.ToString() } elseif ([string]$a.State -eq 'NotApplicable') { '<span class="muted">not applicable</span>' } else { '<span class="muted">every check ran</span>' }))
+    }
+    [void]$sb.Append('</tbody></table>')
+    $beyond = New-Object System.Collections.ArrayList
+    foreach ($a in @($Coverage.Areas | Where-Object { $null -ne $_ })) { foreach ($b in @($a.Beyond | Where-Object { $null -ne $_ })) { $t = '{0}|{1}' -f [string]$b.Short, [string]$b.Text; if (-not $beyond.Contains($t)) { [void]$beyond.Add($t) } } }
+    if ($beyond.Count -gt 0) {
+        [void]$sb.Append('<h4>Not covered by this tool</h4><ul>')
+        foreach ($x in $beyond) { $p = $x -split '\|', 2; [void]$sb.AppendFormat('<li><b>{0}</b>: {1}</li>', (& $e $p[0]), (& $e $p[1])) }
+        [void]$sb.Append('</ul>')
+    }
+    [void]$sb.Append('<div class="small muted">Refused = the account running the tool was turned down. Could not be done = tried and did not work (unreachable, a service not running, cause not known, HTTPS broken). Not attempted = not tried in this run. Partly = for some CAs or hosts only. "Not applicable" (nothing to check) and "not covered by this tool" are not counted as checks.</div></div>')
+    return $sb.ToString()
+}
+
 function New-MspkiHtmlOptions {
     [CmdletBinding()]
     param([string[]]$Values, [string]$AllLabel)
@@ -239,8 +281,9 @@ function Get-MspkiReportHtml {
         [void]$sb.Append('<div class="warnbox"><b>This run did not finish.</b> The results below are partial.</div>')
     }
     $st = $sum.ByStatus
-    $tile = { param($cls, $n, $label, $filter)
-        '<button type="button" class="tile {0}" data-filter="{1}"><b>{2}</b><span>{3}</span></button>' -f $cls, $filter, $n, $label }
+    $tile = { param($cls, $n, $label, $filter, $code = '', $notCode = '')
+        '<button type="button" class="tile {0}" data-filter="{1}"{4}{5}><b>{2}</b><span>{3}</span></button>' -f $cls, $filter, $n, $label,
+            $(if ($code) { ' data-code="{0}"' -f $code } else { '' }), $(if ($notCode) { ' data-notcode="{0}"' -f $notCode } else { '' }) }
     [void]$sb.Append('<div class="tiles">')
     [void]$sb.Append((& $tile '' $sum.Total 'All findings' ''))
     [void]$sb.Append((& $tile 's-crit' ([int]$st.Critical + [int]$st.Fail) 'Critical / Fail' 'Critical,Fail'))
@@ -248,7 +291,12 @@ function Get-MspkiReportHtml {
     [void]$sb.Append((& $tile '' $st.Error 'Error' 'Error'))
     [void]$sb.Append((& $tile 's-info' $st.Information 'Information' 'Information'))
     [void]$sb.Append((& $tile 's-pass' $st.Pass 'Pass' 'Pass'))
-    [void]$sb.Append((& $tile '' ([int]$st.Skipped + [int]$st.NotApplicable) 'Skipped / N/A' 'Skipped,NotApplicable'))
+    # FIX-1 item 3.2 (A5-06): a read that was refused, a check that was skipped or could not be made, and "not applicable" are three
+    # different things and get a tile each (they were one number, "Skipped / N/A").
+    $refusedCount = @($all | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' -and [string]$_.Status -eq 'Skipped' }).Count
+    [void]$sb.Append((& $tile '' $refusedCount 'Refused (no permission)' 'Skipped' 'PERMISSION_DENIED'))
+    [void]$sb.Append((& $tile '' ([int]$st.Skipped - $refusedCount) 'Skipped or could not check' 'Skipped' '' 'PERMISSION_DENIED'))
+    [void]$sb.Append((& $tile '' ([int]$st.NotApplicable) 'Not applicable' 'NotApplicable'))
     [void]$sb.Append('</div>')
 
     [void]$sb.Append('<div class="grid g2" style="margin-top:14px">')
@@ -274,6 +322,12 @@ function Get-MspkiReportHtml {
     }
     [void]$sb.Append('</div><div class="small muted" style="margin-top:6px">Confirmed = authoritative and validated. Referenced = named by a certificate, CRL, AD object or policy. Inferred = strong evidence, not validated.</div></div>')
     [void]$sb.Append('</div>')
+
+    # FIX-1 item 3.2 (A5-06): what this run checked, from the same coverage model as results.json, the window and the summary.
+    $cov = $null
+    try { $cov = Get-MspkiRunCoverage -Findings $all -RunInfo $RunInfo -Inventory $Inventory }
+    catch { Write-MspkiLog -Level Warning -Message ('Coverage section of the report not built: {0}' -f $_.Exception.Message) }
+    if ($null -ne $cov) { [void]$sb.Append((New-MspkiHtmlCoverage -Coverage $cov)) }
 
     # by category
     [void]$sb.Append('<h3>Findings by category</h3><div class="card" style="overflow-x:auto"><table><thead><tr><th>Category</th><th class="n">Total</th><th class="n">Critical/Fail</th><th class="n">Warning</th><th class="n">Error</th><th class="n">Information</th><th class="n">Pass</th></tr></thead><tbody>')
