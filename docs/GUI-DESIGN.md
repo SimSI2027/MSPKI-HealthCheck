@@ -480,3 +480,140 @@ E71F, fit E9A6.
   PNGs, the rubric and REVIEW-GX); this project runs single-agent, so the owner has to start that session. Also open: D-09 (Overview card
   centring), D-34, D-46, D-47; frames for keyboard focus on nav, buttons, chips and pane links (WPF shows focus visuals only after real
   keyboard input, which the off-window snapshot cannot send); a real high-contrast theme and maximised on a physical 1920 x 1080 screen.
+
+## 10. Whole-window review before GUI-1 (2026-11-30)
+
+Read as a demanding enterprise user would, from frames of a real two-hierarchy lab run (kept under `out\` only) at 1920 x 1080 (light)
+and at minimum size (dark). Only the points that matter. "Now" = done in GUI-1; "Later" = listed in `docs/ROADMAP.md`.
+
+| # | What a PKI owner sees | Why it matters | When |
+|---|---|---|---|
+| R1 | No page answers "which CAs do I have, under which root, and what does each one issue". Two hierarchies look like three sibling CAs; the offline root sits under "seen only in AD" | The first question of every PKI review; the old tool had it as a top-level page | Now (section 11) |
+| R2 | The Overview headline is a 55-word paragraph in title type (three lines at 1920, seven at minimum size); it pushes "What to do next" down | The eye should land on one short sentence, then the detail | Now |
+| R3 | Text cut where there is room: the area notes under "By area", Timeline row labels ("Active Directory (LDAP) · ...-Of..."), Findings categories ("ADDepende...") at 1920 | Reads as unfinished; the full-HD frames are the ones shown in meetings | Now |
+| R4 | The Overview map card opens with its top clipped (links enter from above the card, a label is cut in half) | The first picture a user sees looks broken | Now |
+| R5 | The map and the CA cards list CAs with no sign of which root signed which | Same as R1, on the two pages people open first | Now (grouping only) |
+| R6 | Opening an earlier run freezes the window for about a second | Breaks the "never freezes" promise on the most used path after Run | Now |
+| R7 | The earlier-run banner prints the whole file path inside the sentence | Noise in the one line that must be read | Now |
+| R8 | A green tick beside an area that is partial or has a warning | A tick must mean "all good" | Now |
+| R9 | NDES sits under "Addresses the CAs publish" on the map; a dotted link crosses a CA label | A service is not an address | Now (column); link routing Later |
+| R10 | Page-number shortcuts stop at 9 and a tenth page arrives | Shortcuts must follow what the eye sees | Now (section 11.2) |
+| R11 | Internal words on screen ("WebEnrollment", "FreshestCRL", a switch name) | Jargon the user never typed | Now |
+| R12 | No remembered layout (column widths, splitter, last page, last view); no column chooser | Power users set a tool up once | Later |
+| R13 | Windows message boxes for the few errors before the window is ready; no content dialogs | The last default OS surface | Later |
+| R14 | The PKI services page leaves a third of a 1920 screen saying "Nothing selected" | Wide screens should get more data | Later (select the first service by default is done Now) |
+| R15 | Findings at minimum size: five rows under three filter rows | Density on a laptop | Later (a collapsible filter row) |
+| R16 | No "density" setting and no font scaling of its own; no print of a single page other than the summary | Enterprise tools offer both | Later |
+| R17 | Keyboard focus is invisible in frames, so nobody has judged it; real high contrast was never looked at by a person | Accessibility claims need a human check | Human check (TESTING) |
+
+What would make it impressive, in order: the hierarchy and matrix page (R1), a headline that reads like a status line (R2), nothing cut at
+full HD (R3, R4), and a window that never stalls (R6).
+
+## 11. The "CAs and templates" page (GUI-1 design)
+
+**Name.** "CAs and templates" (kept: it is what the owner asked for, what a PKI administrator would type into the palette, and the name of
+the requirement group CT). The page has three views, chosen with the same segment control as the Timeline: **Hierarchy**, **Templates**,
+**Issued certificates**. It closes REQUIREMENTS CT-01, CT-02 and IC-04 for the window, parity rows 2, 6 and 12, and SCENARIOS B2-01.
+
+**Purpose.** Answer, in this order: which CAs exist and who signed whom; what each CA is allowed to issue (templates) and whether AD and
+the CA agree; what each CA has issued (only when the run read it). It is an inventory page: health stays on the Overview and Findings,
+and every status shown here links to the finding behind it.
+
+### 11.1 Place in the navigation
+Third, after Findings: health first (Overview, Findings), then the estate (CAs and templates), then the pictures (Discovery map, Timeline),
+the lists (Objects, PKI services) and the housekeeping pages (History, Run log, Learn). Its icon is the CA glyph (EB95, section 8).
+
+### 11.2 Shortcut scheme (changed)
+`Ctrl+1` to `Ctrl+9` open the first nine pages **in the order of the navigation pane**, on the top row and on the number pad:
+1 Overview, 2 Findings, 3 CAs and templates, 4 Discovery map, 5 Timeline, 6 Objects, 7 PKI services, 8 History, 9 Run log.
+**Learn is `F1`** (the key every Windows user tries for help). Before GUI-1, `Ctrl+3` to `Ctrl+9` were Discovery map to Learn: each moved
+by one. One table in code (`Get-MspkiGuiPageList`) feeds the navigation tooltips, the palette and the key handler, so they cannot drift.
+On the page: `Ctrl+F` search of the view on show, `Esc` clears it, arrow keys in the list or grid, `Enter` opens the selection in the
+details pane and moves the focus there, `F6` / `Shift+F6` between navigation, command bar, view and pane, `Alt+Left` back in the pane,
+`Ctrl+C` copies the selected rows as tab-separated text. The palette (`Ctrl+K`) has the page, its three views, the two exports, every CA
+and every template by name.
+
+### 11.3 Layout
+Page title and one line of purpose (hidden with compact navigation), the view switch on the right of the title. Below, the same
+master/detail as the other pages: the view on the left (5 parts, at least 420 px), a splitter, the details pane on the right (3 parts,
+300 to 640 px). The pane is the window's one pane component, with two new contents: a **template** and a **CA (what it serves)**.
+
+| | Minimum size (1080 x 700, compact navigation) | 1920 x 1080 |
+|---|---|---|
+| Hierarchy | One block per hierarchy with a header ("Hierarchy 1 of 2 · root name · 2 CAs"). Rows are two lines (name; type and host), indented under their issuer with a connector. Columns: Status, Valid until (date and time left), CRL, Templates, Issued. About 9 rows visible | The same columns plus Key and signature and Host as their own columns; more rows; nothing wraps |
+| Templates | Count chips on one row (All, Published, On no CA, AD and CA disagree, With findings), search and two filters (CA, Purpose) on the next, then the grid: Template column frozen (220 px), Findings, then one column per CA (116 px), grouped by hierarchy in header order. Three CAs fit; more scroll sideways under a sticky header | About 9 CA columns visible, 22 rows; wider Template column with the display name and the name on one line |
+| Issued certificates | Summary strip (per-CA status, expiring 30 / 60 / 90 days, from templates no longer published) on one wrapping row; top templates and top requesters collapse into one "Top" row of chips; search and CA filter; the table (Request, Template, Requester, Common name, Valid to, Status) | Summary strip plus two side-by-side lists (by template, top requesters, ten rows each); the table adds CA, Valid from and Serial number |
+
+### 11.4 Hierarchy view
+- One hierarchy per trust anchor. A CA sits under the CA whose key signed its current certificate (AKI = SKI: confirmed; by name only:
+  "issuer not confirmed", dashed connector, section 9). A CA whose issuer was not found heads its own block: "Issuer not found in this run".
+- **Offline root.** A root that has a certificate in AD and no Enterprise CA object is shown as "Offline root CA" with a neutral
+  "Expected to be off" mark and the sentence "A standalone root is normally kept switched off; this run checks its certificate and its
+  CRL where they are published." It never takes a failing or "could not check" colour for being unreachable, and it never counts as a
+  CA that was not read. Its CRL and its certificate are graded like any other, from their findings.
+- Each row: type (Enterprise root CA, Enterprise subordinate CA, Offline root CA, Standalone CA), status (worst finding of the CA
+  itself, the CA card rule), validity (end date and time left as of the run, with the run's own warning and critical thresholds), CRL
+  state (from the CRL findings of that CA key; "Not checked" says why), templates served (the CA's own count when it answered, else the
+  AD count marked "AD"), certificates issued ("Not read" with the reason when the run did not read them; a count with "+" when capped).
+- Selecting a row opens the CA in the pane: the facts of the row in words, its issuer and the CAs it signed, **what it serves** (every
+  template with its cell state, each a link to the template), its findings, and "Open the CA object" for where it exists.
+
+### 11.5 Templates view (the matrix)
+- Rows are templates, columns are CAs. A cell is an icon and a word, never colour alone:
+  check mark "Published" (the CA's own list confirms it) · directory glyph "AD says so" (AD lists it; the CA was not read) · warning
+  "AD only" / "CA only" (AD and the CA disagree) · empty (not published; read out as "not published"). A legend under the grid repeats them.
+- Templates published on no CA stay in the grid, muted, sorted after the published ones, with "On no CA" in the Findings-side column;
+  the chip "On no CA (19)" shows only them and "Published (28)" hides them. A name a CA lists without a template object says "No object in AD".
+- Search matches name, display name, purpose and OID. Filters: CA (also opens that CA in the pane: what it serves), Purpose, and the chips.
+  Sorting on every column (a CA column sorts published first). "Showing 28 of 47 templates" is always visible.
+- Selecting a row opens the template in the pane: purposes, validity and renewal, where the subject comes from, approval and signature
+  requirements, minimum key size, schema version and OID, who may enrol and auto-enrol (broad groups by name, others as a count: the
+  results file holds no account names), where it is published (one line per CA with the cell state, each a link to the CA), and its risk
+  findings, each a link that opens the finding with its walkthrough.
+- Copy (`Ctrl+C`, context menu) and "Export CSV" (the rows and columns on show, to the run folder; same quoting as findings.csv).
+- Scale: rows and columns are virtualised with recycling; filtering replaces the row list in one pass. Budget: 500 templates x 20 CAs
+  never hold the window's thread for more than 50 ms (measured in `tests/GuiPki.Tests.ps1`, numbers in section 7).
+
+### 11.6 Issued certificates view
+- The rows are not in results.json. The window reads `issued-certificates.csv` beside the results file in the background worker into an
+  in-memory table; filtering and sorting are computed in the worker and only the finished view is handed to the grid, so 50,000 rows stay
+  smooth. Nothing is written.
+- Summary tiles are buttons that filter the table: expiring within 30, 60, 90 days; from templates no CA publishes now; a template; a
+  requester. The filter on show is a removable chip above the table.
+- A capped list says so in a warning strip above the table: "Capped: the first 50,000 rows of <CA> (lowest request ids). The CA holds
+  more; counts and this table cover only these." with the way to raise the cap.
+
+### 11.7 States (every one designed: icon, what happened, what to do, the action)
+| State | Hierarchy | Templates | Issued certificates |
+|---|---|---|---|
+| No run yet | "Run a health check, or open an earlier results.json" with the Run button | same | same |
+| Loading | "Building the hierarchy..." (a results file being opened; the page fills when its stage is done) | same | "Reading issued-certificates.csv (n rows)..." with a progress line; with reduced motion the bar does not move |
+| Populated | blocks and rows | grid | tiles and table |
+| Partial | A CA that was not read keeps its row from AD: "Not read: <reason>"; counts say "AD" | Its column says "AD says so"; a strip names the CAs that were not read | Per-CA status list: read, capped, stopped at the time limit, cancelled; the table holds what was read |
+| Empty | "No CA was found in this run" (or why AD was not read, as on the Overview) | "No certificate template was read" with the reason | "The CAs were read and have issued no certificate" |
+| Needs rights | A CA that refused the account: lock icon, "This account may not read the CA" and the walkthrough link | (AD only: every authenticated user can read the lists) | "The CA refused this account: reading what a CA issued needs the Read permission on the CA" + the finding's walkthrough |
+| Component missing | n/a | n/a | "This computer does not have the CA administration component (it comes with the AD CS management tools). Run the check from a computer that has them. This tool installs nothing." |
+| Not requested | n/a | n/a | "Issued certificates were not read in this run", what the option reads, why it is off by default, and the button "Open run options" |
+| Rows file missing | n/a | n/a | Tiles from results.json, and "issued-certificates.csv is not beside this results file" in place of the table |
+| Older results file | "These results were written before the hierarchy view existed" is never needed: the hierarchy is rebuilt from the file's own inventory | "This results file has no template matrix (older version)" | as "Not requested" |
+
+### 11.8 Run option
+Run options gains "Issued certificates: also read what each CA has issued (opt-in)". The line under it: "Reads the request id, template,
+requester, common name, validity, serial number and status of every issued or revoked certificate (never a certificate or a key), up to
+50,000 rows per CA. Off by default: a CA database can be very large, the read can take minutes, and it needs the CA administration
+component on this computer and the right to read the CA." The summary line of the collapsed options says "issued certificates on" when set.
+
+### 11.9 Accessible names and UI Automation
+- Navigation item "CAs and templates"; view switch "View: Hierarchy / Templates / Issued certificates"; lists "CA hierarchy",
+  "Templates and CAs" and "Issued certificates"; search boxes, filters, chips and buttons carry their visible label as their name.
+- A hierarchy row's name is the whole row in words ("Example-Sub-CA2, Enterprise subordinate CA under Example-Root-CA2, valid until
+  30 Nov 2036, CRL healthy, 3 templates, issued certificates not read"). A matrix cell's name is "<template> on <CA>: published, the CA
+  confirms". The grids are real data grids, so UI Automation exposes rows, column headers and cell text; tiles and links are buttons.
+- State panels are text, read in order: title, sentence, action.
+
+### 11.10 High contrast and reduced motion
+- Every brush is a theme key, so Windows high contrast maps to system colours like the rest of the window. No state on this page is
+  told by colour: cells and pills are an icon and a word; the muted "on no CA" rows also carry the words; selection uses the system
+  highlight; the frozen column keeps a 1 px border so it stays apart from the scrolling cells.
+- The page adds no animation. The page change and the pane's slide follow the window rule (skipped with reduced motion); the loading
+  line shows a still bar and the text.
