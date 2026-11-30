@@ -1,6 +1,7 @@
 # Fix mode (remediation): design
 
-Status: **design for owner approval** (session DESIGN-1, 2026-11-29). No product code exists yet. Requirements: `docs/REQUIREMENTS.md` §10
+Status: **design; the owner's decisions OD-1 to OD-11 are answered (2026-11-29, section 9)**. Written by session DESIGN-1; lessons of
+Lab Batch 1A in section 10. No product code exists yet. Requirements: `docs/REQUIREMENTS.md` §10
 (ids `FX-..`). Scenarios and lab proof: `docs/SCENARIOS.md`. Proven fixes: `docs/REMEDIATION-PLAYBOOK.md`. Names are the generic ones of
 `docs/NAMING.md`.
 
@@ -510,9 +511,14 @@ Ranked by value (how often it is the real outage, how much it unblocks) and safe
 - Admin rights made one more CA readable and nothing else. Fix prechecks will read state the scan cannot (service state, group
   members). That state belongs in the fix evidence, not in the scan result.
 
-## 9. Open owner decisions
+## 9. Owner decisions (answered 2026-11-29)
 
-| Id | Decision | Recommendation (one line) |
+**Owner's answer, 2026-11-29: the recommendation of every decision OD-1 to OD-11 below is accepted for version 1.** One addition: the
+fix types that are guided-only in version 1 (IIS, OD-5; DNS, OD-6) may be promoted to buttons later, **one at a time, each only after
+it has been proven in the lab**. A promotion is a new owner decision per fix type and still obeys D4 (in-box only; anything that is not
+in-box is listed as a new open decision, not adopted). Until then the tables in sections 4 and 7 stand as written.
+
+| Id | Decision | Recommendation (one line): **accepted for version 1** |
 |---|---|---|
 | OD-1 | Does the `certutil` ban also hold inside the Remediation module? | Keep the ban in code for version 1 (option C: `certutil` only as text in guided steps); revisit single verbs when a proven fix has no in-box API. |
 | OD-2 | May a fix act on another host (service start through the Service Control Manager, CA admin COM), or only on the computer the window runs on plus AD? | AD plus the local computer, with one remote exception: starting an existing PKI service; everything else "run the window on that host". |
@@ -525,3 +531,26 @@ Ranked by value (how often it is the real outage, how much it unblocks) and safe
 | OD-9 | Where does the change journal live when the window runs from a read-only share or on several admin workstations? | Keep `out\fix\` beside the run output for version 1; a central location is a later option, never a requirement. |
 | OD-10 | Who performs the independent audit that removes the Experimental label, and against which checklist? | A fresh session that did not write the module, using the AUDIT-5 method plus a review of every mechanism wrapper. |
 | OD-11 | The rule "the scan result is never changed by Fix mode" means admin-only evidence (service state, group members) is shown only in the fix. Should the scan engine itself read service state when it has the rights? | Yes, as a separate engine work item (read-only, bounded to CA hosts), because it also repairs the wrong "refused" diagnosis. |
+
+## 10. What Lab Batch 1A taught the fix candidates (2026-11-29)
+
+Five repairs were made **by hand** with ordinary admin tools in an approved batch (`docs/SCENARIOS.md` §3.0; steps and evidence in
+`docs/REMEDIATION-PLAYBOOK.md`, RP-01 to RP-05). No product code ran a fix, and no rollback was run, so no candidate has its lab proof
+yet. What the hand repairs showed:
+
+| Candidate | Exercised how | What was learned |
+|---|---|---|
+| Fix 1: start Certificate Services | `Start-Service` on the CA host | A plain start was enough and changed no setting. The precheck evidence exists and is exact: state Stopped, service exit code `0x80092013`. After the start the CA answered at once, published its overdue delta CRL within 16 seconds, and NDES recovered with no action on its host. So "expected to clear" for this fix is: the CA read (for every account), the dependent NDES failure, the overdue delta CRL. Verify should wait about 20 seconds and then re-run the CA read **and** the NDES probe. The base CRL was not republished (not due): that is fix 7, not a side effect of fix 1. The service's recovery actions do not cover a failed start, so the fix is needed again after every cold start until the cause is removed: the review should say so and point to the hardening (delayed start, HTTP CDP). |
+| Fix 7: publish a new CRL now | `certutil -CRL` on the CA host | Base and delta appeared in AD within seconds; the CRL number moved on by one (the "Undo: partial" of OD-3). The product path (CA admin COM) was **not** exercised. |
+| Fix 8: remove a leftover CA certificate from NTAuth | `System.DirectoryServices`: one value removed, `CommitChanges` (the proposed mechanism itself) | The mechanism works as designed with Enterprise Admins rights, and a fresh bind shows the result at once. The backup that matters is the certificate itself (one file); the undo is "add that value again". Two lessons for the code: (1) select the value by comparing **whole values by thumbprint and counting values explicitly**; a PowerShell pipeline unwraps a single byte array, and a guard that counted "matches" counted bytes and stopped (safely) before the change; the fake must hold several binary values to catch this. (2) The precheck condition "the CA was read in this run and does not list the certificate" was only true **after** fix 1; the eligibility text for this fix must say "first make the CA readable". The engine's own lifecycle label is not usable as the precheck (it said "Unknown" at that moment, PD-10). |
+| Neighbour of fix 6: machine-wide DCOM limits (class Guided) | `certutil -setreg SetupStatus -SETUP_DCOM_SECURITY_UPDATED_FLAG`, then a CA service restart, on the CA host | Microsoft's flag method repaired both limits; the dialog method was not needed. Measured restart impact: the CA service only, no host restart; a normal user could read the CA on the next run a minute later. The cause has two halves that the precheck of any future fix must read together: the group's entry is missing from the limits **and** the setup flag is set. The group was correct the whole time, so fix 6 (add the member) would have been offered for the wrong cause if it relied on the ranked cause: FX-20a holds. It stays Guided in version 1: a Tier 0 host, a service restart, and the documented step is a `certutil` line (OD-1, option C: text only). A later button would be "local on the CA host" (mechanism: CA configuration, b). |
+| DNS (guided, OD-6): reverse zone, PTR records, alias | DNS server cmdlets on the DNS server | Additive, immediate, undone by one command each; one zone cleared five findings, one alias cleared two. Good first candidates for the owner's "promote later, one at a time" addition, but no in-box mechanism without remote management is known yet: that stays an open point of the promotion decision. |
+
+Also learned for the design:
+- **Order matters.** Fix 1 changed what three other findings looked like (one new wrong warning, two new correct ones). After a fix
+  the window must ask for a new run before it offers the next fix (FX-13 already ties fixes to the run on show).
+- **Guided steps need the "confirm" that separates neighbours.** For the refused root CA the separating check was "compare the two
+  limit values with a healthy CA host and read the setup flag", not the events the knowledge base names (PD-12).
+- **The standard-user check has a trap.** On a computer where the standard account is a local administrator, a scheduled task with a
+  stored password ran with the full administrator token (`IsAdmin` true) although "highest privileges" was off; only the account's own
+  interactive, non-elevated session gave `IsAdmin` false. The owner's verification (test strategy, item 7) must read `IsAdmin` from the run.
