@@ -107,17 +107,17 @@ verification**: the author of a fix does not certify it; a separate session veri
 | N1-05 | `CA_SERVICE_STOPPED` ranks "stopped itself at start-up (0x80092013)" first and "Most common" even with no overdue CRL and no boot evidence | Low | Open |
 | N1-06 | The no-reverse-zone finding counts a DNS alias (same address as its host) as one more PKI host needing a PTR | Low | Open |
 | N1-07 | CES and CEP on a CA host answer 401 on their exact standard paths (installed), yet the summary says "0 answered"; they are installed but not published in AD | Medium | Open |
-| N1-09 | For a stopped **root** CA the first cause is "could not check the revocation of its own CA certificate", which never happens for a self-signed root | Medium | Open |
+| N1-09 | For a stopped **root** CA the first cause is "could not check the revocation of its own CA certificate", which never happens for a self-signed root | Medium | Fixed `9d53156`, awaiting independent verification |
 | N1-10 | CA auditing off (no audit filter) is never reported and is not listed as "not covered by this tool" | Medium | Open |
-| N1-11 | A current CA certificate missing from NTAuth only gets the generic "never published to AD" topic instead of the NTAuth topic (sign-in impact) | Low | Open |
+| N1-11 | A current CA certificate missing from NTAuth only gets the generic "never published to AD" topic instead of the NTAuth topic (sign-in impact) | Low | Fixed `524b37b`, awaiting independent verification |
 | N1-12 | When the **current** generation is missing from AIA, the NTAuth/AIA topic's first cause speaks of an old generation removed after a renewal | Low | Open |
-| N1-13 | One template name without an object on a CA's list makes the CA return that name with an empty OID line; the parser drops empty lines and every later name/OID pair shifts: "22 only in AD, 22 only on the CA", "23 names without an object" instead of 1; the template matrix is corrupted too | **High** | see Part E |
+| N1-13 | One template name without an object on a CA's list makes the CA return that name with an empty OID line; the parser drops empty lines and every later name/OID pair shifts: "22 only in AD, 22 only on the CA", "23 names without an object" instead of 1; the template matrix is corrupted too | **High** | Fixed `9d53156`, awaiting independent verification |
 | N1-14 | ESC15 (schema 1 template, enrollee-supplied subject, broad Enroll, no client-auth EKU) gets no finding (A5-12 confirmed live) | Medium | Open |
-| N1-15 | NDES answering HTTP 503 (application pool stopped) gets "RA key access" (a 500 cause) as the first cause | Medium | see Part E |
-| N1-16 | A proven NDES host whose web site is stopped is reported only as Information "did not answer"; nothing warns that SCEP is down | Medium | see Part E |
+| N1-15 | NDES answering HTTP 503 (application pool stopped) gets "RA key access" (a 500 cause) as the first cause | Medium | Fixed `9d53156`, awaiting independent verification |
+| N1-16 | A proven NDES host whose web site is stopped is reported only as Information "did not answer"; nothing warns that SCEP is down | Medium | Fixed `67056c2`, awaiting independent verification |
 | N1-17 | With the NDES RA templates unpublished the working NDES server disappears from the run ("no NDES server found") and the RA-template finding is only Information | Medium | Open |
-| N1-18 | A configured CEP URL whose host does not resolve gets "the web server or pool is stopped" as the first cause | Low | Open |
-| N1-19 | "Reverse DNS for an address names another host" gets the template-list topic | Medium | see Part E |
+| N1-18 | A configured CEP URL whose host does not resolve gets "the web server or pool is stopped" as the first cause | Low | Fixed `524b37b`, awaiting independent verification |
+| N1-19 | "Reverse DNS for an address names another host" gets the template-list topic | Medium | Fixed `9d53156`, awaiting independent verification |
 
 ## 3. Batch 1: repair the real lab faults (safest first)
 

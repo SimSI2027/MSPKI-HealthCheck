@@ -1008,3 +1008,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   wrongly or weakly; duplicate SPN refused by the DC; new HTTP point not referenced yet); D6 four extras. 17 tested fix scripts proven
   (playbook RP-01..RP-17). New defects N1-01..N1-19 in SCENARIOS 2.3 (one High: N1-13). Every scenario restored and checked against the
   baseline; test templates, OID object, groups and the test user removed (one test group kept until wrap-up). Next: Part E.
+- NIGHT-1 Part E: fixed (red then green, awaiting independent verification) N1-13 High (template list parser: one name with an empty
+  OID line shifted every pair), N1-19, N1-15, N1-09, N1-16, N1-11, N1-18 (`9d53156`, `67056c2`, `524b37b`). E2 (AUDIT-5 Lows) skipped
+  for budget. Full suite: 2240 run, 2240 passed, 0 failed, 11 min 51 s.
+- NIGHT-1 Part F: final runs of both accounts equal the post-repair baseline (107 findings, Warning 5, exit 3); against the night's
+  first baseline only the three HTTPS-repair findings are gone. No test object left in AD. Left changed on purpose: offline root
+  `root-ca02` built and running, `/pki` on `web01` with alias `pki`, root published in AD, HTTPS on `root-ca01` repaired.
+- Next: owner steps (offline root key backup, `sub-ca02` VM); independent verification of C1, C2 and the seven fixes; open defects
+  N1-07, N1-10, N1-14, N1-17 and the Lows; PW-2 and PW-5 window pages.

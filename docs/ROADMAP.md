@@ -77,7 +77,7 @@ Also still owed: a live run and an administrator run by a standard-user session 
 | PW-2 | "CAs and templates" window page over `Inventory.TemplateMatrix` (grid, filters, template detail pane) | TODO (engine, model and reports DONE in NIGHT-1 C1, awaiting independent verification) |
 | PW-3 | "What this run will contact" list from the lead registry | TODO |
 | PW-4 | Endpoints: check one again, copy address, `endpoints.csv` | TODO |
-| PW-5 | "Issued certificates" window page (REQUIREMENTS IC-01 to IC-05) | TODO (engine in NIGHT-1 C2) |
+| PW-5 | "Issued certificates" window page (REQUIREMENTS IC-01 to IC-05) | TODO (engine DONE in NIGHT-1 C2, awaiting independent verification) |
 | PW-6 | "This computer" certificates that chain to a discovered CA | TODO |
 | PW-7 | Run options panel for the threshold parameters (session only) | TODO |
 | PW-8 | Learn topic "which right unlocks which check", built from the coverage model | TODO |
@@ -274,3 +274,13 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 - Remaining Low audit items (L1-L4, L6-L11; L5 is fixed).
 - Phase E (`-CertificateFile`, `-IncludeCertUtilVerify`, AD dependencies, CES SPN review).
 - A fresh audit after major changes.
+
+## NIGHT-1 follow-ups (2026-11-30)
+| Item | Scope | Status |
+|---|---|---|
+| N1-V | Independent verification of C1 (matrix), C2 (issued certificates) and fixes N1-09, N1-11, N1-13, N1-15, N1-16, N1-18, N1-19 | TODO |
+| N1-07 | CES/CEP found by 401 on their standard paths on a CA host: report as installed, not published | TODO (owner decision) |
+| N1-10 | CA auditing and CA-side ESC6/7/11: list as not covered; optional admin-only read | TODO (owner decision) |
+| N1-14 | ESC15 (schema 1, enrollee-supplied subject, no client auth) | TODO (A5-12) |
+| N1-17 | NDES server kept when its RA templates are unpublished; Warning for the unpublished RA templates | TODO |
+| LAB-2 | `sub-ca02` under `Example-Root-CA2` (`docs/LAB-BUILD.md` section 5), then the HTTP publication-point scenarios and CA expiry scenarios | TODO (owner prepares the VM) |
