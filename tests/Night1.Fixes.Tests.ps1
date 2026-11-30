@@ -89,3 +89,15 @@ Describe 'N1-16: a proven NDES host that stops answering is a warning' {
         @($r.Findings)[0].Status | Should -Be 'Information'
     }
 }
+Describe 'N1-11 and N1-18: knowledge rules' {
+    It 'N1-11: a current CA certificate missing only from NTAuth gets the NTAuth topic' {
+        $f = & $script:finding @{ Category = 'ADContainer'; Target = 'Example-Sub-CA'; Status = 'Warning'; StatusCode = 'NOT_DISCOVERED'; Confidence = 'Confirmed'; Sources = @('AD:NTAuthCertificates'); Scope = 'Local'; Message = 'The current CA certificate of Example-Sub-CA was not found in NTAuthCertificates.' }
+        (& $script:diag $f).Topic | Should -Be 'NTAUTH_MISSING'
+        $g = & $script:finding @{ Category = 'ADContainer'; Target = 'Example-Sub-CA'; Status = 'Warning'; StatusCode = 'NOT_DISCOVERED'; Confidence = 'Confirmed'; Sources = @('AD:AIA'); Scope = 'Local'; Message = 'The current CA certificate of Example-Sub-CA was not found in the AIA container and NTAuthCertificates.' }
+        (& $script:diag $g).Topic | Should -Be 'AD_CA_CERT_NOT_PUBLISHED'
+    }
+    It 'N1-18: a CEP or CES address whose host does not resolve gets the DNS topic' {
+        $f = & $script:finding @{ Category = 'CEP'; Target = 'cep-gone.corp.example.test'; Status = 'Fail'; StatusCode = 'DNS_FAIL'; Confidence = 'Referenced'; Sources = @('Policy:CEP:HKLM'); Scope = 'Local'; Message = 'Configured CEP endpoint: cep-gone.corp.example.test does not resolve in DNS (Unreachable).' }
+        (& $script:diag $f).Topic | Should -Be 'DNS_NO_ANSWER'
+    }
+}

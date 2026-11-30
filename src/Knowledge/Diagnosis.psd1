@@ -96,6 +96,9 @@
         @{ StatusCode = 'NOT_DISCOVERED'; Match = 'no clear current/historical split|marked Unknown'; Topic = 'CA_GENERATION_UNKNOWN' }
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'in NTAuth but not in the AIA'; Topic = 'NTAUTH_AIA_MISMATCH' }
         @{ Match = 'is not in NTAuthCertificates'; Topic = 'NTAUTH_MISSING' }
+        @{ Category = 'ADContainer'; StatusCode = 'NOT_DISCOVERED'; Match = 'was not found in NTAuthCertificates\.'; Topic = 'NTAUTH_MISSING' }
+        @{ Category = 'CEP'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' }
+        @{ Category = 'CES'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' }
         @{ Category = 'ADContainer'; StatusCode = 'NOT_DISCOVERED'; Match = 'No CA certificate was found|was not found in'; Topic = 'AD_CA_CERT_NOT_PUBLISHED' }
         @{ StatusCode = 'NOT_DISCOVERED'; Match = 'No Enterprise CA is registered'; Topic = 'NO_ENTERPRISE_CA' }
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'templates published in AD for .* differ from the templates the CA reports'; Topic = 'TEMPLATE_LIST_MISMATCH' }
