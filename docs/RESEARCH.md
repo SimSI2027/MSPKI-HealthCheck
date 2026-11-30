@@ -168,3 +168,46 @@ or on the remote host. Confidence: C = confirmed by direct observation, L = like
   LDAP-only CDP/AIA ranks "LDAP only by choice" first; the dead certificate alias ranks "never created" first; the Intune connector is reported as "not checked from here", never as fine.
 - **Limits left.** The ranking cannot see what only the CA host or a domain controller knows (its registry, event logs, firewall); the section says so by listing checks for the PKI owner. PTR
   causes and the template/KRA topics are "Typical" (no observation separates the causes).
+
+## CA-side settings: how they are read and how AV/EDR tools may see it (FIX-2 B1, owner decision D11, 2026-11-30)
+
+**What is needed.** CA auditing (`AuditFilter`), the request flags (`EditFlags` of the active policy module: ESC6;
+`DisableExtensionList`: ESC16), RPC encryption (`InterfaceFlags`: ESC11) and the CA's own permissions (`Security`: ESC7) are registry
+values under `HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\<CA>` on the CA host. Nothing a normal user can read from AD
+or from the CA's request interface carries them.
+
+**Mechanisms considered (lab, observed read-only on `root-ca01` and `sub-ca01`, Windows Server 2028 image):**
+
+| Mechanism | In-box on a client? | Side effect on the CA host | Verdict |
+|---|---|---|---|
+| Remote Registry (`RegistryKey.OpenRemoteBaseKey`, SMB pipe `winreg`) | yes | The Remote Registry service is **Stopped** with a named-pipe trigger on both CA hosts: a client connection **starts the service**. That is a state change on a remote system (hard rule 1) | rejected |
+| `ICertAdmin2::GetConfigEntry` (COM `CertificateAuthority.Admin`, what `certutil -getreg` uses remotely) | **no**: `certadm.dll` comes with the AD CS management tools, which the owner keeps off the dev VM (D14) and normal clients lack | none | rejected (not in-box on clients) |
+| WMI over DCOM (`StdRegProv`) | yes | none | rejected: the default server firewall keeps the WMI DCOM rules disabled (seen on both CA hosts) |
+| **WMI over WS-Management** (`New-CimSession -Protocol Wsman`, `Invoke-CimMethod StdRegProv Get*Value`) | yes (CimCmdlets, PowerShell 5.1) | none: WinRM is already running on Windows Server; nothing is started; no command runs on the host | **chosen** |
+
+**How it works.** One CIM session per CA host over HTTP port 5985 with Kerberos as the running account (no credentials of the tool's
+own, no CredSSP, no fallback to Basic), then only `GetStringValue`, `GetDWORDValue`, `GetBinaryValue` and `GetMultiStringValue` of
+`root\default:StdRegProv` (source S49). The WinRM traffic is encrypted by Kerberos. Each call has an operation timeout, and the whole
+read runs in a separate runspace with a hard time limit (`Invoke-MspkiTimeLimitedScript`). The WinRM **client** service on the
+computer running the tool does not need to be running (measured: it was stopped). The host is the `dNSHostName` of the CA's object in
+the Enrollment Services container (rule 4). A test (`tests/Fix2.CaSettings.Tests.ps1`) refuses any other `StdRegProv` method and any
+`OpenRemoteBaseKey` or `Invoke-Command` in `src\`.
+
+**Rights.** WinRM's default service security admits the host's Administrators (and Remote Management Users); the `root\default`
+namespace admits remote callers that are administrators. A normal user is refused with "Access is denied": the finding then says
+"Needs rights" (`Skipped`, `PERMISSION_DENIED`, topic `CA_SETTINGS_NEEDS_RIGHTS`) and the run exits 6 ("incomplete because of
+permissions"), which is that code's meaning. It is never a pass and never silent. In the lab the read took about 0.2 s per CA as
+Domain Admin.
+
+**How AV/EDR and SOC tools are likely to see it.** On the CA host: a network logon (event 4624, type 3) of the running account, a
+WinRM session (`Microsoft-Windows-WinRM/Operational`), the WMI provider host serving `StdRegProv` registry reads
+(`Microsoft-Windows-WMI-Activity/Operational` may log the provider load and method calls), and nothing else. No process is created on
+the CA host by the tool, no service starts, nothing is written. On the computer running the tool: `powershell.exe` making an
+outbound HTTP connection to port 5985. The same pattern is used by management tools (Configuration Manager, Ansible, Server Manager)
+and by attackers' reconnaissance of AD CS (Certipy and Certify read the same values, mostly over Remote Registry or the CA's admin
+RPC interface). A detection rule that watches for "remote reads of `CertSvc\Configuration`" or for WinRM from a workstation to a CA
+host can therefore fire; this is expected and documented, and the run log names the read (`CAHost:Configuration`). The tool sends
+nothing an attacker tool would need beyond these reads: no request, no enrollment, no write.
+
+**Not covered.** The Windows audit policy subcategory "Certification Services" lives in the host's local security policy, which
+`StdRegProv` cannot read without SYSTEM rights; the finding names the read-only `auditpol` check for the owner (source S48).

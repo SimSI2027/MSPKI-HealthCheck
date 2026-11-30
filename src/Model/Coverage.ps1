@@ -177,14 +177,41 @@ function Get-MspkiRunCoverage {
             elseif ($review.Count -gt 0) { New-MspkiCoverageCheck -Id 'security.templates' -What $tplWhat -State 'Partial' -Detail ('{0} templates could not be reviewed: their permissions were not readable.' -f $unreadSd) -Done ('{0} template patterns checked' -f $pcount) -Gap ('{0} templates'' permissions not readable' -f $unreadSd) }
             elseif (-not $tplRead) { New-MspkiCoverageCheck -Id 'security.templates' -What $tplWhat -State 'Refused' -Detail 'The certificate templates in Active Directory could not be read.' -Gap 'templates not read' }
             else { New-MspkiCoverageCheck -Id 'security.templates' -What $tplWhat -State 'NotAttempted' -Detail ('Templates not reviewed: {0}.' -f $stopped) -Gap ('templates not reviewed ({0})' -f $stopped) })
-        & $addArea 'Security' 'Enrollment security' @($tpl, (Get-MspkiCoverageCaCheck -Id 'security.catemplates' -What 'Which templates each CA really offers (the CA''s own list)' -Cas $cas -Done 'each CA''s own template list read' -Gap 'the CAs'' own template lists not read')) @(
-            'CA-side settings (ESC6, ESC7, ESC11, ESC16) :: CA-side settings: request flags, CA permissions (Manage CA, Manage Certificates), RPC encryption and disabled extensions (ESC6, ESC7, ESC11, ESC16). They live in the CA host''s registry and security, which this tool does not read; the PKI owner can check them on the CA.'
+        # FIX-2 B1 (owner decision D11): the CA-side settings are a check of their own when the run tried them (findings with the
+        # CA-host registry source). A results file written before FIX-2 has none: the line stays under "not covered" as it was then.
+        $caSideF = @($all | Where-Object { [string]$_.Category -eq 'CA' -and @($_.Sources | ForEach-Object { [string]$_ }) -contains 'CAHost:WMI:StdRegProv' })
+        $caSideWhat = 'CA-side settings on each CA host: auditing, request flags, RPC encryption, CA permissions (ESC6, ESC7, ESC11, ESC16)'
+        $caSideBeyond = @()
+        $caSide = $null
+        if ($caSideF.Count -eq 0) {
+            if ($noCa) { $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State 'NotApplicable' -Detail 'No Enterprise CA was found.' }
+            else { $caSideBeyond = @('CA-side settings (ESC6, ESC7, ESC11, ESC16) :: CA-side settings: request flags, CA permissions (Manage CA, Manage Certificates), RPC encryption, disabled extensions and auditing. This run did not read them (results written before the tool could); the PKI owner can check them on the CA.') }
+        }
+        else {
+            $caNames = @($caSideF | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
+            $notRead = @($caSideF | Where-Object { [string]$_.Status -in @('Skipped', 'Error') } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
+            $deniedCa = @($caSideF | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
+            $offCa = @($caSideF | Where-Object { [string]$_.StatusCode -eq 'NOT_APPLICABLE' } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
+            if ($notRead.Count -eq 0) { $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State 'Ran' -Done 'each CA''s CA-side settings read' }
+            else {
+                $why = $(if ($deniedCa.Count -eq $notRead.Count) { 'needs rights on the CA host (this account was refused)' } elseif ($offCa.Count -eq $notRead.Count) { $netOff } else { 'not read (see the CA findings)' })
+                $state = $(if ($notRead.Count -lt $caNames.Count) { 'Partial' } elseif ($deniedCa.Count -eq $notRead.Count) { 'Refused' } elseif ($offCa.Count -eq $notRead.Count) { 'NotAttempted' } else { 'Failed' })
+                $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State $state -Detail ('CA-side settings not read for {0}: {1}.' -f ($notRead -join ', '), $why) `
+                    -Done 'CA-side settings read' -Gap ('CA-side settings not read ({0})' -f $why)
+            }
+        }
+        $secChecks = @($tpl, (Get-MspkiCoverageCaCheck -Id 'security.catemplates' -What 'Which templates each CA really offers (the CA''s own list)' -Cas $cas -Done 'each CA''s own template list read' -Gap 'the CAs'' own template lists not read'))
+        if ($null -ne $caSide) { $secChecks += $caSide }
+        & $addArea 'Security' 'Enrollment security' $secChecks (@($caSideBeyond) + @(
             'AD object permissions (ESC5) :: Permissions on the PKI objects in Active Directory (ESC5) and effective permissions through group nesting: not evaluated.'
             # FIX-1 item 3.4 (A5-12): every reviewed pattern is either evaluated (named in the template check), checked elsewhere (ESC8,
             # in the Web Enrollment check) or listed here.
             'Domain controller and CA host settings (ESC10, ESC12) :: Certificate mapping and Schannel settings on domain controllers (ESC10) and access to a CA key through the CA host (ESC12). They live in the registry and on the hosts, which this tool does not read.'
-            'Certificate mappings and request policies (ESC14, ESC15) :: Explicit certificate mappings on accounts (ESC14) and old (version 1) templates that accept application policies from the request (ESC15): not evaluated.'
-        )
+            # FIX-2 B2: ESC15 is evaluated by the template review since FIX-2 (named in its "Patterns evaluated" line); older results keep the old line.
+            $(if ($patterns -match 'ESC15') { 'Certificate mappings (ESC14) :: Explicit certificate mappings on accounts (ESC14): not evaluated. (ESC15 is evaluated with the templates; whether a CA has the November 2024 updates is not read.)' }
+              else { 'Certificate mappings and request policies (ESC14, ESC15) :: Explicit certificate mappings on accounts (ESC14) and old (version 1) templates that accept application policies from the request (ESC15): not evaluated.' })
+            'Windows audit policy on the CA hosts :: Whether the Windows audit policy "Audit Certification Services" is on for the CA hosts: it lives in the hosts'' local security policy, which this tool does not read. The CA''s own audit filter is read with the CA-side settings.'
+        ))
         # Enrollment services
         $ndesF = @(& $of @('NDES'))
         $ndesDb = @($ndesF | Where-Object { @($_.Sources | ForEach-Object { [string]$_ }) -contains 'CA:CertificateAuthority.View' })

@@ -1,0 +1,181 @@
+# FIX-2 B1 (N1-10, owner decision D11): CA-side settings read-only on the CA host: auditing, ESC6, ESC7, ESC11, ESC16, and a distinct
+# "needs rights" when the account may not read them. Each test failed on the old behaviour (red: nothing was read or reported), then the
+# code was added (green). Fixed, awaiting independent verification.
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    Import-Module $script:ModulePath -Force
+    $script:diag = { param($f) InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) Get-MspkiFindingDiagnosis -Finding $F } }
+    $script:sd = {
+        param([string]$Sddl)
+        $raw = New-Object System.Security.AccessControl.RawSecurityDescriptor -ArgumentList $Sddl
+        $b = New-Object byte[] ($raw.BinaryLength); $raw.GetBinaryForm($b, 0); return , $b
+    }
+    # Default Enterprise CA permissions: Authenticated Users enroll; Administrators, Domain Admins, Enterprise Admins manage.
+    $script:defaultSddl = 'O:BAG:BAD:(A;;0x200;;;AU)(A;;0x3;;;S-1-5-21-1-2-3-512)(A;;0x3;;;S-1-5-21-1-2-3-519)(A;;0x3;;;BA)'
+    $script:ca = [pscustomobject]@{ Name = 'Example-Sub-CA'; DnsHostName = 'sub-ca01.corp.example.test'; Config = 'sub-ca01.corp.example.test\Example-Sub-CA'; Properties = $null }
+    $script:cfg = {
+        param([hashtable]$Over = @{})
+        $o = [ordered]@{ CA = 'Example-Sub-CA'; HostName = 'sub-ca01.corp.example.test'; Outcome = 'Read'; Detail = ''; ActiveCa = 'Example-Sub-CA'
+            AuditFilter = [int64]127; AuditFilterRead = $true; AuditFilterMissing = $false; InterfaceFlags = [int64]0x641; InterfaceFlagsRead = $true
+            PolicyModule = 'CertificateAuthority_MicrosoftDefault.Policy'; EditFlags = [int64]0x11014e; EditFlagsRead = $true
+            DisableExtensionList = @(); DisableExtensionListRead = $true; Security = (& $script:sd $script:defaultSddl); SecurityRead = $true; ElapsedMs = 10 }
+        foreach ($k in $Over.Keys) { $o[$k] = $Over[$k] }
+        return [pscustomobject]$o
+    }
+    $script:judge = { param($c) @(InModuleScope MspkiHealthCheck -Parameters @{ CA = $script:ca; C = $c } { param($CA, $C) Test-MspkiCaConfiguration -CA $CA -Configuration $C }) }
+}
+
+Describe 'FIX-2 B1: CA-side settings are judged when read' {
+    It 'a healthy CA gives one Pass that names every clean check' {
+        $f = @(& $script:judge (& $script:cfg))
+        $f.Count | Should -Be 1
+        $f[0].Status | Should -Be 'Pass'
+        $f[0].Confidence | Should -Be 'Confirmed'
+        $f[0].Message | Should -Match 'CA auditing'
+        $f[0].Message | Should -Match 'ESC6'; $f[0].Message | Should -Match 'ESC7'; $f[0].Message | Should -Match 'ESC11'; $f[0].Message | Should -Match 'ESC16'
+        @($f[0].Sources) | Should -Contain 'CAHost:WMI:StdRegProv'
+    }
+    It 'auditing off (no audit filter) is a Warning with its own topic (N1-10)' {
+        $f = @(& $script:judge (& $script:cfg @{ AuditFilter = $null; AuditFilterRead = $false; AuditFilterMissing = $true }))
+        $a = @($f | Where-Object { $_.StatusCode -eq 'NOT_CONFIGURED' })
+        $a.Count | Should -Be 1
+        $a[0].Status | Should -Be 'Warning'
+        $a[0].Message | Should -Match '^CA auditing is off on Example-Sub-CA'
+        (& $script:diag $a[0]).Topic | Should -Be 'CA_AUDIT_OFF'
+        (& $script:diag $a[0]).Causes[0].Id | Should -Be 'never-enabled'
+    }
+    It 'partial auditing names the categories that are not audited' {
+        $f = @(& $script:judge (& $script:cfg @{ AuditFilter = [int64]0x3B }))
+        $a = @($f | Where-Object { $_.StatusCode -eq 'NOT_CONFIGURED' })[0]
+        $a.Severity | Should -Be 'Low'
+        $a.Message | Should -Match 'certificate requests and issuance'
+        $a.Message | Should -Match 'changes to CA configuration'
+        (& $script:diag $a).Causes[0].Id | Should -Be 'reduced-for-volume'
+    }
+    It 'the ESC6 flag is a Fail with the ESC6 topic' {
+        $f = @(& $script:judge (& $script:cfg @{ EditFlags = [int64](0x11014e -bor 0x40000) }))
+        $e = @($f | Where-Object { $_.Message -match 'ESC6\.' })
+        $e.Count | Should -Be 1
+        $e[0].Status | Should -Be 'Fail'; $e[0].Severity | Should -Be 'High'; $e[0].StatusCode | Should -Be 'CONFIG_RISK'
+        (& $script:diag $e[0]).Topic | Should -Be 'ESC6'
+    }
+    It 'requests over RPC without required encryption is an ESC11 Warning' {
+        $f = @(& $script:judge (& $script:cfg @{ InterfaceFlags = [int64]0x441 }))
+        $e = @($f | Where-Object { $_.Message -match 'ESC11\.' })
+        $e.Count | Should -Be 1
+        $e[0].Status | Should -Be 'Warning'
+        (& $script:diag $e[0]).Topic | Should -Be 'ESC11'
+    }
+    It 'the SID extension in the disabled list is an ESC16 Warning' {
+        $f = @(& $script:judge (& $script:cfg @{ DisableExtensionList = @('1.3.6.1.4.1.311.25.2') }))
+        $e = @($f | Where-Object { $_.Message -match 'ESC16\.' })
+        $e.Count | Should -Be 1
+        (& $script:diag $e[0]).Topic | Should -Be 'ESC16'
+    }
+    It 'a broad group with Manage CA is an ESC7 Fail' {
+        $f = @(& $script:judge (& $script:cfg @{ Security = (& $script:sd ($script:defaultSddl + '(A;;0x1;;;AU)')) }))
+        $e = @($f | Where-Object { $_.Message -match '^Broad groups hold CA management rights' })
+        $e.Count | Should -Be 1
+        $e[0].Status | Should -Be 'Fail'
+        $e[0].Message | Should -Match 'Authenticated Users'
+        (& $script:diag $e[0]).Topic | Should -Be 'ESC7'
+        (& $script:diag $e[0]).Causes[0].Id | Should -Be 'wide-ca-acl'
+    }
+    It 'a non-default group with Manage CA is an ESC7 Warning for review (the NIGHT-1 inject: an empty test group)' {
+        $f = @(& $script:judge (& $script:cfg @{ Security = (& $script:sd ($script:defaultSddl + '(A;;0x1;;;S-1-5-21-1-2-3-4242)')) }))
+        $e = @($f | Where-Object { $_.Message -match 'hold Manage CA' })
+        $e.Count | Should -Be 1
+        $e[0].Status | Should -Be 'Warning'; $e[0].Severity | Should -Be 'ReviewRequired'
+        $e[0].Message | Should -Match 'S-1-5-21-1-2-3-4242|4242'
+        @($f | Where-Object { $_.Status -eq 'Pass' })[0].Message | Should -Not -Match 'ESC7'
+    }
+    It 'a delegated certificate manager only is Information for review, not a warning' {
+        $f = @(& $script:judge (& $script:cfg @{ Security = (& $script:sd ($script:defaultSddl + '(A;;0x2;;;S-1-5-21-1-2-3-1119)')) }))
+        $e = @($f | Where-Object { $_.Message -match 'Delegated certificate managers' })
+        $e.Count | Should -Be 1
+        $e[0].Status | Should -Be 'Information'
+    }
+}
+
+Describe 'FIX-2 B1: without the rights the result is "needs rights", never a pass and never silence' {
+    It 'a refused account gives one Skipped PERMISSION_DENIED "Needs rights" finding with its own topic' {
+        $f = @(& $script:judge (& $script:cfg @{ Outcome = 'Denied'; Detail = 'Access is denied.' }))
+        $f.Count | Should -Be 1
+        $f[0].Status | Should -Be 'Skipped'; $f[0].StatusCode | Should -Be 'PERMISSION_DENIED'
+        $f[0].Message | Should -Match '^Needs rights: the CA-side settings of Example-Sub-CA'
+        @($f | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 0
+        (& $script:diag $f[0]).Topic | Should -Be 'CA_SETTINGS_NEEDS_RIGHTS'
+        InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) Get-MspkiExitCode -Findings $F } | Should -Be 6
+    }
+    It 'no answer from remote management is NOT_TESTED with its own topic' {
+        $f = @(& $script:judge (& $script:cfg @{ Outcome = 'NoAnswer'; Detail = 'no answer within 30 s' }))
+        $f.Count | Should -Be 1
+        $f[0].StatusCode | Should -Be 'NOT_TESTED'
+        (& $script:diag $f[0]).Topic | Should -Be 'CA_SETTINGS_NOT_READ'
+    }
+    It 'a host without that CA configuration is a mismatch with the existing topic' {
+        $f = @(& $script:judge (& $script:cfg @{ Outcome = 'NoCaKey'; ActiveCa = 'Other-CA' }))
+        $f[0].StatusCode | Should -Be 'CONFIG_MISMATCH'
+        (& $script:diag $f[0]).Topic | Should -Be 'CA_NAME_NOT_ON_HOST'
+    }
+    It 'a standard user''s "needs rights" is an expected gap in the window, not "needs review"' {
+        $f = @(& $script:judge (& $script:cfg @{ Outcome = 'Denied'; Detail = 'Access is denied.' }))
+        . (Join-Path $script:RepoRoot 'src\Gui\GuiModel.ps1')
+        Test-MspkiGuiExpectedGap -Finding $f[0] | Should -BeTrue
+    }
+}
+
+Describe 'FIX-2 B1: the reader' {
+    It 'with -SkipNetwork contacts nothing' {
+        InModuleScope MspkiHealthCheck -Parameters @{ CA = $script:ca } {
+            param($CA)
+            Mock Invoke-MspkiTimeLimitedScript { throw 'must not be called' }
+            $r = Get-MspkiCaConfiguration -CA $CA -SkipNetwork
+            $r.Outcome | Should -Be 'Skipped'
+            Should -Invoke Invoke-MspkiTimeLimitedScript -Times 0
+        }
+    }
+    It 'maps the reader''s answer and contacts only the host named by the Enrollment Services object' {
+        InModuleScope MspkiHealthCheck -Parameters @{ CA = $script:ca } {
+            param($CA)
+            Reset-MspkiProbeCache
+            Mock Invoke-MspkiTimeLimitedScript {
+                $script:seenHost = $ArgumentList[0]
+                [pscustomobject]@{ Completed = $true; TimedOut = $false; ElapsedMs = 5; Errors = @()
+                    Output = @(@{ Outcome = 'Read'; Detail = ''; ActiveCa = 'Example-Sub-CA'; KeyFound = $true
+                            Values = @{ AuditFilterRead = $false; AuditFilterMissing = $true; InterfaceFlagsRead = $true; InterfaceFlags = [int64]0x641; PolicyModule = 'P'; EditFlagsRead = $true; EditFlags = [int64]0x40000; DisableExtensionListRead = $true; DisableExtensionList = @(); SecurityRead = $false } }) }
+            }
+            $r = Get-MspkiCaConfiguration -CA $CA
+            $script:seenHost | Should -Be 'sub-ca01.corp.example.test'
+            $r.Outcome | Should -Be 'Read'
+            $r.EditFlags | Should -Be 0x40000
+            $r.AuditFilterMissing | Should -BeTrue
+        }
+    }
+    It 'uses only the read methods of the WMI registry provider, and never the Remote Registry service' {
+        $text = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Discovery\CAConfiguration.ps1'))
+        $methods = @([regex]::Matches($text, "'(Get|Set|Create|Delete|Enum)[A-Za-z]*Value'|'(CreateKey|DeleteKey|SetSecurityDescriptor)'") | ForEach-Object { $_.Value.Trim("'") } | Select-Object -Unique)
+        @($methods | Where-Object { $_ -notmatch '^Get(DWORD|String|Binary|MultiString)Value$' }) | Should -BeNullOrEmpty
+        $all = (Get-ChildItem (Join-Path $script:RepoRoot 'src') -Recurse -Filter *.ps1 | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+        $all | Should -Not -Match 'OpenRemoteBaseKey'
+        $all | Should -Not -Match 'Invoke-Command\s'
+    }
+}
+
+Describe 'FIX-2 B1: coverage lists the CA-side settings as a check' {
+    It 'is Refused for a refused account and Ran when read; an old results file keeps the "not covered" line' {
+        $deny = & $script:judge (& $script:cfg @{ Outcome = 'Denied'; Detail = 'Access is denied.' })
+        $read = & $script:judge (& $script:cfg)
+        $inv = [pscustomobject]@{ EnterpriseCAs = @($script:ca); AdRead = $true }
+        $cov = { param($fs) InModuleScope MspkiHealthCheck -Parameters @{ Fs = $fs; I = $inv } { param($Fs, $I) Get-MspkiRunCoverage -Findings $Fs -Inventory $I } }
+        $c1 = & $cov $deny
+        $s1 = @($c1.Areas | Where-Object { $_.Key -eq 'Security' })[0]
+        @($s1.Checks | Where-Object { $_.Id -eq 'security.caside' })[0].State | Should -Be 'Refused'
+        $c2 = & $cov $read
+        @(@($c2.Areas | Where-Object { $_.Key -eq 'Security' })[0].Checks | Where-Object { $_.Id -eq 'security.caside' })[0].State | Should -Be 'Ran'
+        $c3 = & $cov @()
+        $s3 = @($c3.Areas | Where-Object { $_.Key -eq 'Security' })[0]
+        @($s3.Checks | Where-Object { $_.Id -eq 'security.caside' }).Count | Should -Be 0
+        @($s3.Beyond | Where-Object { $_.Short -match 'CA-side settings' }).Count | Should -Be 1
+    }
+}

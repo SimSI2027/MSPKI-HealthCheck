@@ -115,7 +115,7 @@ Describe 'Every topic is complete' {
 
     It 'names no real host, domain, address or account (examples use placeholders and example.test only)' {
         $hostRx = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|gov|edu|io|test|lab))\b'
-        $allowed = '(?i)^(learn\.microsoft\.com|docs\.microsoft\.com|techcommunity\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|github\.com|posts\.specterops\.io|specterops\.io|(?:[a-z0-9-]+\.)*example\.test)$'
+        $allowed = '(?i)^(learn\.microsoft\.com|docs\.microsoft\.com|techcommunity\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|msrc\.microsoft\.com|trustedsec\.com|github\.com|posts\.specterops\.io|specterops\.io|(?:[a-z0-9-]+\.)*example\.test)$'
         $hits = New-Object System.Collections.ArrayList
         foreach ($f in @(Get-ChildItem -LiteralPath $script:KnowledgeDir -Filter 'Diagnosis*.psd1')) {
             $text = [System.IO.File]::ReadAllText($f.FullName)

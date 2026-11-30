@@ -167,6 +167,20 @@ function Start-MspkiHealthCheck {
                     -Target 'Templates' -Sources 'Run' -Action 'reviewing certificate templates' -Stage 'Run'))
             }
             Add-MspkiStageTiming -Stage 'Analysis:Templates' -Stopwatch $sw
+            # FIX-2 B1 (owner decision D11): CA-side settings, read-only on the CA hosts named by AD; "needs rights" without the rights.
+            $sw = Start-MspkiStageTimer -Stage 'Discovery:CASettings'
+            try {
+                $caCfg = Invoke-MspkiCaConfigurationAnalysis -Discovery $d -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+                foreach ($f in $caCfg.Findings) { [void]$findings.Add($f) }
+                $inventory | Add-Member -NotePropertyName 'CaSettings' -NotePropertyValue @($caCfg.Summary) -Force
+            }
+            catch [System.OperationCanceledException] { throw }
+            catch {
+                Write-MspkiLog -Level Error -Message ('CA-side settings read stopped: {0}' -f $_.Exception.Message)
+                [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'CA' -Role 'Run' `
+                    -Target 'CA-side settings' -Sources 'CAHost:WMI:StdRegProv' -Action 'reading the CA-side settings on the CA hosts' -Scope 'Local'))
+            }
+            Add-MspkiStageTiming -Stage 'Discovery:CASettings' -Stopwatch $sw
             $sw = Start-MspkiStageTimer -Stage 'Probe:Endpoints'
             try {
                 foreach ($f in (Invoke-MspkiEndpointAnalysis -Discovery $d -Thresholds $thresholds -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork)) {

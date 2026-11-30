@@ -19,6 +19,7 @@ $script:MspkiGuiStages = @(
     @('Analysis:ADContainers', 'Reviewing the AD PKI containers'),
     @('Analysis:ADContainerObjects', 'Reviewing template, KRA and OID containers'),
     @('Analysis:Templates', 'Reviewing certificate templates'),
+    @('Discovery:CASettings', 'Reading the CA-side settings on the CA hosts'),
     @('Probe:Endpoints', 'Checking AIA, CDP and OCSP endpoints'),
     @('Discovery:LocalPolicy', 'Reading local enrollment policy'),
     @('Probe:EnrollmentServices', 'Checking CEP and CES endpoints'),
@@ -599,6 +600,8 @@ function Test-MspkiGuiExpectedGap {
     if ($code -eq 'NOT_APPLICABLE' -and [string]$Finding.Category -eq 'IntuneConnector') { return $true }
     if ($code -eq 'PERMISSION_DENIED') {
         $src = @($Finding.Sources | ForEach-Object { [string]$_ })
+        # FIX-2 B1: the CA-side settings need rights on the CA host that a standard user does not have (expected, like the database view).
+        if ($src -contains 'CAHost:WMI:StdRegProv') { return $true }
         return ($src -contains 'CA:CertificateAuthority.View' -and $src -notcontains 'CA:GetCAProperty')
     }
     return $false

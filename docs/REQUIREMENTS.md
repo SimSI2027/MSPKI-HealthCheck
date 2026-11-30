@@ -221,7 +221,30 @@ Rules:
   - **ESC9**: `CT_FLAG_NO_SECURITY_EXTENSION` + client-auth EKU + broad enroll. Severity `ReviewRequired`, because DC
     certificate-binding enforcement can't be confirmed from here.
   - **ESC13**: an issuance policy linked to a group by `msDS-OIDToGroupLink` + a template carrying that policy + broad enroll.
+  - **ESC15** (FIX-2 B2, CVE-2024-49019): schema version 1 + enrollee supplies the subject + broad enroll + no approval + no
+    signatures. A **condition**, not a proven exposure: it matters only on a CA without the November 2024 updates, which the tool cannot
+    read. Severity Medium, confidence `Inferred`, never `Confirmed`; the evidence says what was not read.
 - Unpublished templates are reported at one severity step lower and marked `Unpublished`.
+
+### 5.5b CA-side settings (FIX-2 B1, owner decision D11)
+- Read **read-only** from the CA host named by the CA's Enrollment Services object, and only there: `AuditFilter`, `InterfaceFlags`,
+  `EditFlags` and `DisableExtensionList` of the active policy module, and the CA's `Security` descriptor, through WMI `StdRegProv`
+  `Get*Value` over WS-Management (Kerberos, port 5985), time-limited. Never Remote Registry (it would start a service on the host),
+  never a command on the host, never `certutil`, no compiled code (`docs/RESEARCH.md`, "CA-side settings").
+- Findings (category `CA`, source `CAHost:WMI:StdRegProv`, all `Confirmed` because each value is read directly):
+  - CA auditing off (no filter or 0): Warning, `NOT_CONFIGURED`, Medium; partial: Warning, Low, naming the missing categories. The
+    Windows audit policy on the host is not readable and is listed under "not covered".
+  - **ESC6** `EDITF_ATTRIBUTESUBJECTALTNAME2` set: Fail, `CONFIG_RISK`, High.
+  - **ESC11** `IF_ENFORCEENCRYPTICERTREQUEST` not set: Warning, `CONFIG_RISK`, High.
+  - **ESC16** the SID extension `1.3.6.1.4.1.311.25.2` in `DisableExtensionList`: Warning, `CONFIG_RISK`, High.
+  - **ESC7** Manage CA or Issue and Manage Certificates for a broad group: Fail, High; Manage CA for any other principal than
+    Administrators, Domain Admins, Enterprise Admins or SYSTEM: Warning, `ReviewRequired`; Issue and Manage Certificates only:
+    Information, `ReviewRequired` (a normal delegated role). Group members are not expanded.
+  - What is clean: one Pass per CA that names each clean check.
+- Not read: refused account = **"Needs rights"** (`Skipped`, `PERMISSION_DENIED`, exit code 6), never a pass and never silence; no
+  answer = `NOT_TESTED` (exit code 5); `-SkipNetwork` = `NOT_APPLICABLE`; the host has no such CA = `CONFIG_MISMATCH` Warning.
+- Coverage: check `security.caside` (Ran, Partial, Refused, NotAttempted, Failed). A results file written before FIX-2 keeps the line
+  under "not covered".
 
 ### 5.6 CEP / CES
 - CES: from `msPKI-Enrollment-Servers` (format: priority, auth type, renewal-only, URL) → `Referenced`.

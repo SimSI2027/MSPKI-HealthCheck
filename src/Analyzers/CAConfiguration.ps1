@@ -1,0 +1,220 @@
+# CA-side settings (FIX-2 B1, owner decision D11): judges what Get-MspkiCaConfiguration read from each Enterprise CA host.
+# CA auditing (AuditFilter), ESC6 (EDITF_ATTRIBUTESUBJECTALTNAME2), ESC11 (IF_ENFORCEENCRYPTICERTREQUEST), ESC16 (the SID security
+# extension in DisableExtensionList) and ESC7 (Manage CA / Issue and Manage Certificates in the CA's own permissions).
+# Pure apart from SID-to-name lookups (cached, budgeted). Every value is a direct read: Confirmed. Whether a delegated right is
+# intended cannot be read: such findings are ReviewRequired.
+
+# Bit and category of the CA audit filter, in order (an array: an ordered dictionary indexed by an integer reads by position).
+$script:MspkiCaAuditBits = @(
+    @(1, 'start and stop of Certificate Services'),
+    @(2, 'back up and restore of the CA database'),
+    @(4, 'certificate requests and issuance'),
+    @(8, 'revocation and CRL publication'),
+    @(16, 'changes to CA security'),
+    @(32, 'key archival and recovery'),
+    @(64, 'changes to CA configuration')
+)
+$script:MspkiEditfSan2 = 0x00040000           # EDITF_ATTRIBUTESUBJECTALTNAME2
+$script:MspkiIfEnforceEncrypt = 0x00000200    # IF_ENFORCEENCRYPTICERTREQUEST
+$script:MspkiSidExtensionOid = '1.3.6.1.4.1.311.25.2'
+$script:MspkiCaRightManage = 0x1              # CA_ACCESS_ADMIN (Manage CA)
+$script:MspkiCaRightOfficer = 0x2             # CA_ACCESS_OFFICER (Issue and Manage Certificates)
+
+function Test-MspkiCaDefaultManager {
+    # The principals that hold CA management rights on a default Enterprise CA: Administrators, Domain Admins, Enterprise Admins, SYSTEM.
+    param([string]$Sid)
+    if ($Sid -in @('S-1-5-32-544', 'S-1-5-18')) { return $true }
+    return ($Sid -match '^S-1-5-21-\d+-\d+-\d+-(512|519)$')
+}
+
+function Get-MspkiCaPermissionEntry {
+    <#
+    .SYNOPSIS
+    The Allow and Deny entries of a CA's own security descriptor (registry value Security) that carry Manage CA or Issue and Manage
+    Certificates: { Sid; Name; Type (Allow/Deny); Rights (text); Mask; Broad; Default }. Empty for unreadable data.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][byte[]]$Bytes)
+    $out = New-Object System.Collections.ArrayList
+    if ($null -eq $Bytes -or $Bytes.Length -lt 20) { return @() }
+    try { $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor -ArgumentList @($Bytes, 0) } catch { return @() }
+    if ($null -eq $sd.DiscretionaryAcl) { return @() }
+    foreach ($ace in $sd.DiscretionaryAcl) {
+        if ($null -eq $ace.SecurityIdentifier) { continue }
+        $mask = [int64]$ace.AccessMask
+        $r = @()
+        if ($mask -band $script:MspkiCaRightManage) { $r += 'Manage CA' }
+        if ($mask -band $script:MspkiCaRightOfficer) { $r += 'Issue and Manage Certificates' }
+        if ($r.Count -eq 0) { continue }
+        $sid = [string]$ace.SecurityIdentifier.Value
+        $type = $(if ([string]$ace.AceType -like 'AccessDenied*') { 'Deny' } else { 'Allow' })
+        [void]$out.Add([pscustomobject][ordered]@{ Sid = $sid; Name = (Resolve-MspkiSid -Sid $sid); Type = $type; Rights = ($r -join ', '); Mask = $mask
+                Broad = [bool](Get-MspkiBroadPrincipal -Sid $sid); Default = (Test-MspkiCaDefaultManager -Sid $sid) })
+    }
+    return @($out)
+}
+
+function Test-MspkiCaConfiguration {
+    <#
+    .SYNOPSIS
+    Findings for one CA from its CA-side settings read (Get-MspkiCaConfiguration). Read: one finding per problem, one Pass for what is
+    clean; not read: one finding that says why ("needs rights", no answer, -SkipNetwork, no such CA on the host).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$CA, [Parameter(Mandatory = $true)]$Configuration)
+    $c = $Configuration
+    $name = [string]$CA.Name
+    $hostName = [string]$c.HostName
+    $role = 'Unknown'
+    if ($null -ne $CA.PSObject.Properties['Properties'] -and $null -ne $CA.Properties -and $null -ne $CA.Properties.PSObject.Properties['CATypeName']) {
+        $role = Get-MspkiCARoleFromType -CATypeName ([string]$CA.Properties.CATypeName)
+    }
+    $common = @{ Category = 'CA'; Role = $role; Target = $name; Endpoint = $hostName; RelatedCA = $name; Scope = 'Local'; Stage = 'Discovery'
+        Sources = @('AD:EnrollmentServices', $script:MspkiCaConfigSource) }
+    $what = 'auditing; ESC6, ESC7, ESC11, ESC16'
+    $findings = New-Object System.Collections.ArrayList
+    $keyPath = 'HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $name
+    switch ([string]$c.Outcome) {
+        'Skipped' {
+            $why = $(if ([string]$c.Detail -eq '-SkipNetwork') { ' because -SkipNetwork was used' } else { ': ' + [string]$c.Detail })
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_APPLICABLE' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
+                -Message ('The CA-side settings of {0} ({1}) were not read{2}.' -f $name, $what, $why)))
+            return @($findings)
+        }
+        'Denied' {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'PermissionDenied' } `
+                -Message ('Needs rights: the CA-side settings of {0} ({1}) were not read: the CA host {2} refused this account remote management (WinRM) access.' -f $name, $what, $hostName) `
+                -Evidence @(('Read tried: WMI registry provider (StdRegProv) over WinRM on {0}, read-only; answer: {1}' -f $hostName, ([string]$c.Detail).TrimEnd('.'))) `
+                -Notes 'Reading these settings needs remote management rights on the CA host: by default only its local administrators (Domain Admins are). Nothing else in the run depends on it. These settings were not judged: this is neither a pass nor a fault.'))
+            return @($findings)
+        }
+        'NoAnswer' {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Timeout' } `
+                -Message ('The CA-side settings of {0} ({1}) could not be read: remote management (WinRM) on the CA host {2} did not answer.' -f $name, $what, $hostName) `
+                -Evidence @(('Read tried: WMI registry provider (StdRegProv) over WinRM on {0}; answer: {1}' -f $hostName, ([string]$c.Detail).TrimEnd('.'))) `
+                -Notes 'These settings were not judged. WinRM (TCP 5985) is on by default on Windows Server; a firewall or a policy may close it.'))
+            return @($findings)
+        }
+        'NoCaKey' {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Confidence 'Confirmed' -Severity 'Medium' -Layers @{ DiscoveryStatus = 'Warning' } `
+                -Message ('The CA host {0} has no Certification Authority named {1} in its configuration, although the Enrollment Services object in AD names this host for it.' -f $hostName, $name) `
+                -Evidence @(('Registry key not found: {0} on {1}' -f $keyPath, $hostName), ('Active CA on that host: {0}' -f $(if ($c.ActiveCa) { $c.ActiveCa } else { 'none' })))))
+            return @($findings)
+        }
+        'Read' { }
+        default {
+            [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (New-MspkiErrorInfo -Class 'Error' -Message ([string]$c.Detail)) -Category 'CA' -Target $name -Endpoint $hostName `
+                -RelatedCA $name -Sources @('AD:EnrollmentServices', $script:MspkiCaConfigSource) -Scope 'Local' -Action 'reading the CA-side settings on the CA host'))
+            return @($findings)
+        }
+    }
+    $readEv = 'Read from {0} in this run (WMI StdRegProv over WinRM, read-only): {1}' -f $hostName, $keyPath
+    $clean = New-Object System.Collections.ArrayList
+    # Auditing.
+    $af = $null; if ($c.AuditFilterRead) { $af = [int64]$c.AuditFilter }
+    $afText = $(if ($c.AuditFilterMissing -or $null -eq $af) { 'not set' } else { '{0} (0x{0:X})' -f $af })
+    $missing = @($script:MspkiCaAuditBits | Where-Object { $null -eq $af -or -not ($af -band [int64]$_[0]) } | ForEach-Object { [string]$_[1] })
+    $auditNote = 'The CA writes its audit events only when the Windows audit policy "Audit Certification Services" (Object Access) is also on for Success and Failure on the CA host. That policy cannot be read from here; check it on the CA host with: auditpol /get /subcategory:"Certification Services".'
+    if ($null -eq $af -or $af -eq 0) {
+        [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'Medium' -Layers @{ DiscoveryStatus = 'Pass' } `
+            -Message ('CA auditing is off on {0}: its audit filter is {1}, so the CA records no audit events for certificate requests, issuance, revocation, or changes to its security and configuration.' -f $name, $afText) `
+            -Evidence @($readEv, ('AuditFilter: {0}' -f $afText)) -Notes $auditNote))
+    }
+    elseif ($missing.Count -gt 0) {
+        [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'Low' -Layers @{ DiscoveryStatus = 'Pass' } `
+            -Message ('CA auditing on {0} covers only part of the CA events (audit filter {1}); not audited: {2}.' -f $name, $afText, ($missing -join '; ')) `
+            -Evidence @($readEv, ('AuditFilter: {0}' -f $afText)) -Notes $auditNote))
+    }
+    else { [void]$clean.Add(('CA auditing: every CA event category is selected (audit filter {0})' -f $afText)) }
+    # ESC6.
+    if ($c.EditFlagsRead) {
+        $ef = [int64]$c.EditFlags
+        if ($ef -band $script:MspkiEditfSan2) {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Fail' -StatusCode 'CONFIG_RISK' -Confidence 'Confirmed' -Severity 'High' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('{0} accepts subject alternative names from request attributes (policy flag EDITF_ATTRIBUTESUBJECTALTNAME2 is set): review pattern ESC6.' -f $name) `
+                -Evidence @($readEv, ('Policy module: {0}; EditFlags: 0x{1:X} (EDITF_ATTRIBUTESUBJECTALTNAME2 = 0x40000 set)' -f $c.PolicyModule, $ef)) `
+                -Notes 'With this flag any requester can name any identity in a request for any template that allows enrollment and client authentication. Since the May 2022 updates (KB5014754) strong certificate mapping limits sign-in abuse on domain controllers in Full Enforcement mode, but the flag still lets certificates carry names the template does not allow.'))
+        }
+        else { [void]$clean.Add(('ESC6: EDITF_ATTRIBUTESUBJECTALTNAME2 is not set (EditFlags 0x{0:X})' -f $ef)) }
+    }
+    # ESC11.
+    if ($c.InterfaceFlagsRead) {
+        $ifl = [int64]$c.InterfaceFlags
+        if (-not ($ifl -band $script:MspkiIfEnforceEncrypt)) {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'CONFIG_RISK' -Confidence 'Confirmed' -Severity 'High' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('{0} does not require encrypted certificate requests over RPC (interface flag IF_ENFORCEENCRYPTICERTREQUEST is not set): review pattern ESC11.' -f $name) `
+                -Evidence @($readEv, ('InterfaceFlags: 0x{0:X} (IF_ENFORCEENCRYPTICERTREQUEST = 0x200 not set)' -f $ifl)) `
+                -Notes 'Without this flag an NTLM sign-in relayed from another computer can be used to request certificates over RPC (as ESC8 does over HTTP).'))
+        }
+        else { [void]$clean.Add(('ESC11: encrypted RPC requests are required (InterfaceFlags 0x{0:X})' -f $ifl)) }
+    }
+    # ESC16.
+    if ($c.DisableExtensionListRead) {
+        if (@($c.DisableExtensionList | Where-Object { ([string]$_).Trim() -eq $script:MspkiSidExtensionOid }).Count -gt 0) {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'CONFIG_RISK' -Confidence 'Confirmed' -Severity 'High' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('{0} leaves the security identifier (SID) extension out of every certificate it issues (DisableExtensionList names {1}): review pattern ESC16.' -f $name, $script:MspkiSidExtensionOid) `
+                -Evidence @($readEv, ('Policy module: {0}; DisableExtensionList: {1}' -f $c.PolicyModule, (@($c.DisableExtensionList) -join ', '))) `
+                -Notes 'Domain controllers in Full Enforcement mode refuse certificates without the SID extension for sign-in unless an explicit strong mapping exists; in Compatibility mode this acts like ESC9 for every template.'))
+        }
+        else { [void]$clean.Add('ESC16: the SID security extension is not disabled') }
+    }
+    # ESC7.
+    if ($c.SecurityRead -and $null -ne $c.Security) {
+        $entries = @(Get-MspkiCaPermissionEntry -Bytes ([byte[]]$c.Security))
+        $allow = @($entries | Where-Object { $_.Type -eq 'Allow' })
+        $broad = @($allow | Where-Object { $_.Broad })
+        $other = @($allow | Where-Object { -not $_.Broad -and -not $_.Default })
+        $fmt = { param($e) '{0} ({1}): {2}' -f $e.Name, $e.Sid, $e.Rights }
+        $deny = @($entries | Where-Object { $_.Type -eq 'Deny' } | ForEach-Object { 'Deny: ' + (& $fmt $_) })
+        $ev = @($readEv, 'CA permissions holding Manage CA or Issue and Manage Certificates:') + @($allow | ForEach-Object { '  ' + (& $fmt $_) }) + $deny
+        if ($broad.Count -gt 0) {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Fail' -StatusCode 'CONFIG_RISK' -Confidence 'Confirmed' -Severity 'High' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('Broad groups hold CA management rights on {0}: {1}: review pattern ESC7.' -f $name, (($broad | ForEach-Object { '{0} ({1})' -f $_.Name, $_.Rights }) -join '; ')) `
+                -Evidence $ev -Notes 'Manage CA lets the holder change any CA setting (for example turn on the ESC6 flag or add certificate managers); Issue and Manage Certificates lets the holder approve pending requests.'))
+        }
+        $manage = @($other | Where-Object { $_.Mask -band $script:MspkiCaRightManage })
+        $officer = @($other | Where-Object { -not ($_.Mask -band $script:MspkiCaRightManage) })
+        if ($manage.Count -gt 0) {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'CONFIG_RISK' -Confidence 'Confirmed' -Severity 'ReviewRequired' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('Principals other than the built-in administrator groups hold Manage CA on {0}: {1}: review pattern ESC7.' -f $name, (($manage | ForEach-Object { '{0} ({1})' -f $_.Name, $_.Rights }) -join '; ')) `
+                -Evidence $ev -Notes 'Whether this delegation is intended cannot be read. Group members are not expanded: review who is in each group named.'))
+        }
+        if ($officer.Count -gt 0) {
+            [void]$findings.Add((New-MspkiFinding @common -Status 'Information' -StatusCode 'CONFIG_RISK' -Confidence 'Confirmed' -Severity 'ReviewRequired' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('Delegated certificate managers on {0}: {1} hold Issue and Manage Certificates: review pattern ESC7 (delegated certificate manager).' -f $name, (($officer | ForEach-Object { $_.Name }) -join '; ')) `
+                -Evidence $ev -Notes 'Certificate managers are a normal delegated role; they can approve pending requests and revoke certificates. Keep the list short and named.'))
+        }
+        if ($broad.Count -eq 0 -and $other.Count -eq 0) { [void]$clean.Add('ESC7: only the built-in administrator groups hold Manage CA or Issue and Manage Certificates') }
+    }
+    $unread = @()
+    if (-not $c.EditFlagsRead) { $unread += 'policy flags (ESC6)' }
+    if (-not $c.InterfaceFlagsRead) { $unread += 'interface flags (ESC11)' }
+    if (-not $c.DisableExtensionListRead) { $unread += 'disabled extensions (ESC16)' }
+    if (-not $c.SecurityRead) { $unread += 'CA permissions (ESC7)' }
+    if ($clean.Count -gt 0) {
+        $msg = 'CA-side settings of {0} read on its host: {1}.' -f $name, (@($clean) -join '; ')
+        [void]$findings.Add((New-MspkiFinding @common -Status 'Pass' -StatusCode 'OK' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Pass' } -Message $msg `
+            -Evidence @($readEv) -Notes $(if ($unread.Count) { 'Not found on the host (so not judged): ' + ($unread -join ', ') + '.' } else { '' })))
+    }
+    return @($findings)
+}
+
+function Invoke-MspkiCaConfigurationAnalysis {
+    <#
+    .SYNOPSIS
+    Reads and judges the CA-side settings of every Enterprise CA: { Findings; Summary (per CA: outcome and the values read) }.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Discovery, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    $findings = New-Object System.Collections.ArrayList
+    $sum = New-Object System.Collections.ArrayList
+    foreach ($ca in @($Discovery.Inventory.EnterpriseCAs | Where-Object { $_ -and $_.Name })) {
+        Assert-MspkiNotCancelled
+        $cfg = Get-MspkiCaConfiguration -CA $ca -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+        foreach ($f in @(Test-MspkiCaConfiguration -CA $ca -Configuration $cfg)) { [void]$findings.Add($f) }
+        [void]$sum.Add([pscustomobject][ordered]@{ CA = [string]$ca.Name; Host = [string]$cfg.HostName; Outcome = [string]$cfg.Outcome
+                AuditFilter = $cfg.AuditFilter; EditFlags = $cfg.EditFlags; InterfaceFlags = $cfg.InterfaceFlags; PolicyModule = [string]$cfg.PolicyModule
+                DisableExtensionList = @($cfg.DisableExtensionList); ElapsedMs = $cfg.ElapsedMs })
+    }
+    return [pscustomobject][ordered]@{ Findings = @($findings); Summary = @($sum) }
+}

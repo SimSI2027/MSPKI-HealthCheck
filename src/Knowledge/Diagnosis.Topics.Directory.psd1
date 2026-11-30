@@ -237,6 +237,52 @@
                    Confirm = @('The finding names the last request id read.')
                    Fix = @('Run again with a higher -IssuedCertificateMaxRows if the full list is needed; the time limits still apply.') }
             ) }
+        'CA_AUDIT_OFF' = @{
+            Title = 'CA auditing is off or covers only part of the CA events'
+            What = 'A CA records who requested, issued, revoked and changed what only when its audit filter selects those event categories AND the Windows audit policy "Audit Certification Services" is on for the CA host. Without it, a certificate issued through a misused template or a changed CA setting leaves no trace in the Security log. Microsoft''s hardening guidance turns every category on (audit filter 127). The tool reads the audit filter from the CA host when the account may; it cannot read the Windows audit policy from here.'
+            Sources = @('S47', 'S48')
+            Causes = @(
+                @{ Id = 'never-enabled'; Cause = 'Auditing was never turned on: a new CA has an empty audit filter until someone selects the categories (CA properties > Auditing).'
+                   Confirm = @('On the CA host (owner): certutil -getreg CA\AuditFilter  (read only; "not found" or 0 means off).', 'CA console > CA properties > Auditing tab (view only).')
+                   Fix = @('Select every category (certutil -setreg CA\AuditFilter 127, or tick all boxes on the Auditing tab), turn on Audit Certification Services for Success and Failure in the CA host''s audit policy (Group Policy: Advanced Audit Policy > Object Access), restart Certificate Services, and check that event 4880 appears.')
+                   Signals = @(@{ When = 'audit filter is not set|audit filter is 0'; Weight = 25; Because = 'the audit filter was read and is empty' }) }
+                @{ Id = 'reduced-for-volume'; Cause = 'Some categories were turned off to reduce log volume (often "Issue and manage certificate requests" on a busy CA).'
+                   Confirm = @('The finding lists the categories that are not audited; compare with the documented monitoring design and the Security log size on the CA host.')
+                   Fix = @('Turn the categories back on and size the Security log (or forward it) instead of dropping events.')
+                   Signals = @(@{ When = 'covers only part'; Weight = 20; Because = 'some categories are selected' }) }
+                @{ Id = 'rebuilt-ca'; Cause = 'The CA was rebuilt or restored from a backup without its registry settings, which reset the audit filter.'
+                   Confirm = @('Compare the CA''s installation date (CA certificate validity start, setup log) with the date auditing was last confirmed.')
+                   Fix = @('Restore the audit filter and the audit policy as above; keep the CA registry export with the CA backup.') }
+            ) }
+
+        'CA_SETTINGS_NEEDS_RIGHTS' = @{
+            Title = 'The CA-side settings need rights on the CA host'
+            What = 'CA auditing, the request flags (ESC6, ESC16), RPC encryption (ESC11) and the CA''s own permissions (ESC7) live in the registry of the CA host. The tool reads them read-only through remote management (WinRM and the in-box WMI registry provider) only when the account may use it there, which by default only the host''s administrators may. The CA host turned this account down, so these settings were not judged: this is neither a pass nor a fault of the PKI.'
+            Sources = @('S49', 'S18')
+            Causes = @(
+                @{ Id = 'normal-user'; Cause = 'The run was made by a normal user (the expected case): remote management on a CA host is for its administrators.'
+                   Confirm = @('whoami /groups (the account that ran the tool): it is not in Domain Admins or the CA host''s local Administrators group.')
+                   Fix = @('Nothing to fix. Run the tool once as an account that administers the CA hosts to have these settings checked, or ask the PKI owner to run the read-only checks in the evidence on the CA host.')
+                   Signals = @(@{ When = 'refused this account'; Weight = 20; Because = 'the CA host refused this account' }) }
+                @{ Id = 'admin-without-remote-rights'; Cause = 'The account is an administrator, but WinRM on the CA host is restricted further (a custom WinRM security setting or a policy that limits remote management).'
+                   Confirm = @('On the CA host (owner): winrm get winrm/config/service (read only) and look at RootSDDL; Get-PSSessionConfiguration (view only).')
+                   Fix = @('Use an account that the CA host''s remote management allows, or run the tool on the CA host itself.') }
+            ) }
+
+        'CA_SETTINGS_NOT_READ' = @{
+            Title = 'The CA-side settings could not be read: remote management did not answer'
+            What = 'The tool reads CA auditing, the request flags and the CA permissions through WinRM (TCP 5985) on the CA host. It did not answer in time or could not be reached, so these settings were not judged.'
+            Sources = @('S49', 'S42')
+            Causes = @(
+                @{ Id = 'winrm-closed'; Cause = 'WinRM is turned off on the CA host, or a firewall between this computer and the CA host blocks TCP 5985.'
+                   Confirm = @('From this computer: Test-NetConnection <CA host> -Port 5985 (read only).', 'On the CA host (owner): Get-Service WinRM and the inbound rule "Windows Remote Management (HTTP-In)" (view only).')
+                   Fix = @('Allow TCP 5985 from administration computers to the CA host if your design permits remote management, or run the tool on the CA host itself.')
+                   Signals = @(@{ When = 'did not answer|cannot connect|cannot complete'; Weight = 15; Because = 'remote management did not answer' }) }
+                @{ Id = 'name-or-kerberos'; Cause = 'The host name in AD does not resolve to the CA host, or Kerberos cannot get a ticket for it (missing HTTP/WSMAN service name).'
+                   Confirm = @('Resolve-DnsName <CA host> (read only); setspn -L <CA computer account> (read only).')
+                   Fix = @('Correct the DNS record or the service names of the CA host.') }
+            ) }
+
         'CA_DB_NOT_READ' = @{
             Title = 'The CA database was not read'
             What = 'The tool can use the CA''s issued-certificates database as one more source (for NDES evidence). It was skipped, so that source is missing. This is not a fault of the PKI.'

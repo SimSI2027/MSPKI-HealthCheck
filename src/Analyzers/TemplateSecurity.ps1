@@ -319,6 +319,20 @@ function Get-MspkiTemplatePatternMatch {
                 Notes = 'A certificate with this issuance policy can add the linked group to a Kerberos ticket. Review the group''s members and rights.'; Extra = 'AD:OID:msDS-OIDToGroupLink' })
         }
     }
+    # Pattern ESC15 (FIX-2 B2, N1-14; CVE-2024-49019, "EKUwu"): a schema version 1 template on which the requester supplies the subject,
+    # a broad group can enroll, no approval and no signatures. On a CA without the November 2024 security updates the requester can
+    # add application policies to the request (client authentication, certificate request agent) and the CA copies them into the
+    # certificate, whatever EKU the template has. Whether a CA has those updates cannot be read from here, so this is a condition:
+    # Medium, Inferred, never Confirmed.
+    if ($f.SchemaVersion -eq 1 -and ($f.Supplies | Where-Object { $_ -like 'subject (*' }) -and $f.BroadEnroll.Count -gt 0 -and -not $f.ManagerApproval -and $f.RaSignatures -eq 0) {
+        [void]$found.Add([pscustomobject]@{ Rule = 'ESC15'; Principals = $f.BroadEnroll; Severity = 'Medium'; Confidence = 'Inferred'
+            Title = 'a schema version 1 template lets the requester supply the subject and a broad group can enroll, so on a CA without the November 2024 updates (CVE-2024-49019) a requester can add application policies such as client authentication'
+            Conditions = @('Schema version 1 (msPKI-Template-Schema-Version = 1): the CA takes no issuance policy from the template to limit what a request adds',
+                'The enrollee supplies the subject (CT_FLAG_ENROLLEE_SUPPLIES_SUBJECT)', (& $enrollText), $noApprovalText, $noSigText,
+                ('EKU of the template (a request can add application policies beyond it on an unpatched CA): {0}' -f $f.EkuText),
+                'Not read (a condition, not a fact): whether each CA that publishes it has the November 2024 or later security updates')
+            Notes = 'The risk exists only on a CA that misses the November 2024 security updates (CVE-2024-49019); this tool cannot see a CA''s update level, so the result is Inferred. Replacing the version 1 template with a version 2 or later copy removes the condition whatever the update level.' })
+    }
     return , $found.ToArray()
 }
 
@@ -411,6 +425,8 @@ function Test-MspkiTemplateEnrollmentRisk {
             $effectiveAccessComputed = $false
             $conf = 'Referenced'
             if ($effectiveAccessComputed -and $isPub -and $viaCa) { $conf = 'Confirmed' }
+            # A pattern that rests on a condition the tool cannot read (ESC15: the CA's update level) carries its own, lower confidence.
+            if ($null -ne $h.PSObject.Properties['Confidence'] -and $h.Confidence) { $conf = [string]$h.Confidence }
             $ev += 'Confidence Referenced, not Confirmed: the conditions were read from AD, but effective permissions are not computed (group nesting, Deny ACEs on groups that contain the principal, the order of the ACEs, the CA''s own Request Certificates permission and its enrollment agent restrictions are not evaluated).'
             # A Deny ACE for the same principal, or for a well-known group that contains it, may cancel the grant that matched: such
             # a match is a review item that is only inferred.
@@ -433,8 +449,8 @@ function Test-MspkiTemplateEnrollmentRisk {
     $sum = New-MspkiFinding @common -Target 'Certificate Templates' -Status $st -StatusCode 'OK' -Confidence 'Referenced' `
         -Sources @('AD:CertificateTemplates', 'AD:EnrollmentServices:certificateTemplates') -Layers @{ DiscoveryStatus = 'Pass' } `
         -Message ('Reviewed {0} template(s) ({1} published): {2} review finding(s).' -f $templates.Count, $pubCount, $matched) `
-        -Evidence (@(@($lines) | Select-Object -First 300) + @('Patterns evaluated: ESC1, ESC2, ESC3, ESC4, ESC9, ESC13. Each needs every one of its conditions.')) `
-        -Notes 'CA-side settings (for example the CA''s own flags and permissions) are not read by this review.'
+        -Evidence (@(@($lines) | Select-Object -First 300) + @('Patterns evaluated: ESC1, ESC2, ESC3, ESC4, ESC9, ESC13, ESC15. Each needs every one of its conditions.')) `
+        -Notes 'CA-side settings (the CA''s own flags and permissions) are judged separately, from the CA hosts, when the account may read them.'
     [void]$findings.Add($sum)
     return , $findings.ToArray()
 }

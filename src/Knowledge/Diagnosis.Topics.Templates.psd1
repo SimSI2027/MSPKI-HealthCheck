@@ -157,22 +157,35 @@
 
         'ESC6' = @{
             Title = 'ESC6: the CA lets requesters name the identity in any request'
-            What = 'When the flag EDITF_ATTRIBUTESUBJECTALTNAME2 is set on a CA, requesters can add any Subject Alternative Name to a request, whatever the template says. Together with a template that allows sign-in, this lets anyone impersonate anyone. This tool does not read the CA registry (it needs rights on the CA host); this entry is for the owner''s review.'
-            Sources = @('S31', 'S21')
+            What = 'When the flag EDITF_ATTRIBUTESUBJECTALTNAME2 is set on a CA, requesters can add any Subject Alternative Name to a request, whatever the template says. Together with a template that allows sign-in, this lets anyone impersonate anyone. The tool reads the flag from the CA host''s registry when the account may use remote management there (read-only); otherwise it says that the setting needs rights.'
+            Sources = @('S31', 'S21', 'S19')
             Causes = @(
-                @{ Id = 'flag-set-for-an-old-app'; Cause = 'The flag was set years ago to make an old application work.'
-                   Confirm = @('On the CA (owner): certutil -getreg policy\EditFlags  (read only; look for EDITF_ATTRIBUTESUBJECTALTNAME2).')
-                   Fix = @('Clear the flag (certutil -setreg policy\EditFlags -EDITF_ATTRIBUTESUBJECTALTNAME2), restart Certificate Services, and use the SAN field of a template instead.') }
+                @{ Id = 'flag-set-for-an-old-app'; Cause = 'The flag was set (often years ago, or from an old how-to) to let an application or a web request add names to certificates.'
+                   Confirm = @('On the CA (owner): certutil -getreg policy\EditFlags  (read only; look for EDITF_ATTRIBUTESUBJECTALTNAME2).', 'Ask who needs subject alternative names from request attributes; a template that takes the subject from the request is the supported way.')
+                   Fix = @('Clear the flag (certutil -setreg policy\EditFlags -EDITF_ATTRIBUTESUBJECTALTNAME2), restart Certificate Services, and use the SAN field of a template instead.')
+                   Signals = @(@{ When = 'EDITF_ATTRIBUTESUBJECTALTNAME2 is set'; Weight = 30; Because = 'the flag was read on the CA host in this run' }) }
+                @{ Id = 'set-by-someone-with-manage-ca'; Cause = 'Someone who holds Manage CA on this CA set it recently (an ESC7 holder can turn ESC6 on).'
+                   Confirm = @('Security event log on the CA host (owner): event 4885 (audit filter changed) or 4892 (a CA property changed), if CA auditing is on.', 'The ESC7 finding of the same CA lists who holds Manage CA.')
+                   Fix = @('Clear the flag as above, then review who holds Manage CA.') }
             ) }
 
         'ESC7' = @{
-            Title = 'ESC7: broad groups hold Manage CA or Manage Certificates on a CA'
-            What = 'Whoever holds Manage Certificates can approve pending requests; whoever holds Manage CA can change CA settings, including the flag that causes ESC6. Both rights belong only to the PKI administrators.'
+            Title = 'ESC7: Manage CA or Issue and Manage Certificates held by more principals than the PKI administrators'
+            What = 'Whoever holds Issue and Manage Certificates can approve pending requests and revoke certificates; whoever holds Manage CA can change any CA setting, including the flag that causes ESC6, and can make themselves a certificate manager. Both rights belong only to the PKI administrators. The tool reads the CA''s own permissions from its host when the account may; it cannot tell whether a delegation is intended, and it does not expand group members.'
             Sources = @('S18', 'S21')
             Causes = @(
-                @{ Id = 'wide-ca-acl'; Cause = 'The CA security tab grants these rights to a broad or unprivileged group.'
-                   Confirm = @('On the CA (owner): CA properties > Security tab.')
-                   Fix = @('Remove Manage CA and Manage Certificates from every unprivileged group.') }
+                @{ Id = 'delegated-group'; Cause = 'A group was given the right on purpose (a delegated CA administrator or certificate manager role), and its membership or the right is wider than needed.'
+                   Confirm = @('On the CA (owner): CA properties > Security tab (view only); compare each named group with the documented PKI roles.', 'Get-ADGroupMember or the group''s Members tab (view only) for each group the finding names.')
+                   Fix = @('Keep Manage CA for the PKI administrators only; give Issue and Manage Certificates to a named certificate-manager group, and remove every other entry.')
+                   Signals = @(@{ When = 'Principals other than the built-in administrator groups|Delegated certificate managers'; Weight = 20; Because = 'a non-default principal holds the right' }) }
+                @{ Id = 'wide-ca-acl'; Cause = 'The CA security tab grants these rights to a broad or unprivileged group (Everyone, Authenticated Users, Domain Users, Domain Computers, Users).'
+                   Confirm = @('On the CA (owner): CA properties > Security tab (view only).')
+                   Fix = @('Remove Manage CA and Issue and Manage Certificates from every broad group.')
+                   Signals = @(@{ When = 'Broad groups hold CA management rights'; Weight = 40; Because = 'a broad group holds the right (read in this run)' }) }
+                @{ Id = 'test-or-leftover'; Cause = 'A test or migration entry was added and never removed (for example during a CA move or a troubleshooting session).'
+                   Confirm = @('Look at the names in the evidence: test groups, old service accounts or SIDs that no longer resolve.')
+                   Fix = @('Remove the entry after confirming nobody depends on it.')
+                   Signals = @(@{ When = '(?i)test|S-1-5-21-\d+-\d+-\d+-\d+\):'; Weight = 5; Because = 'a test-like name or an unresolved SID is listed' }) }
             ) }
 
         'ESC8' = @{
@@ -213,10 +226,10 @@
 
         'ESC11' = @{
             Title = 'ESC11: the CA''s RPC enrollment interface does not require encryption'
-            What = 'If the CA does not insist on encrypted RPC requests (the flag IF_ENFORCEENCRYPTICERTREQUEST is off), NTLM relay works against the RPC enrollment interface like it does against the web pages (ESC8). Microsoft''s own assessment lists it. This tool cannot read the CA registry; this entry is for the owner''s review.'
+            What = 'If the CA does not insist on encrypted RPC requests (the flag IF_ENFORCEENCRYPTICERTREQUEST is off), NTLM relay works against the RPC enrollment interface like it does against the web pages (ESC8). Microsoft''s own assessment lists it. The tool reads the flag from the CA host''s registry when the account may (read-only); otherwise it says that the setting needs rights.'
             Sources = @('S18', 'S21')
             Causes = @(
-                @{ Id = 'flag-off-for-old-clients'; Cause = 'The flag was turned off to support old clients (Windows XP).'
+                @{ Id = 'flag-off-for-old-clients'; Cause = 'The flag was turned off to support old clients (Windows XP or old appliances) that cannot encrypt their RPC requests.'
                    Confirm = @('On the CA (owner): certutil -getreg CA\InterfaceFlags  (read only).')
                    Fix = @('Turn the flag on (certutil -setreg CA\InterfaceFlags +IF_ENFORCEENCRYPTICERTREQUEST), restart Certificate Services; test with a non-production CA first.') }
             ) }
@@ -253,17 +266,21 @@
 
         'ESC15' = @{
             Title = 'ESC15: version 1 templates accept injected application policies (CVE-2024-49019)'
-            What = 'On an unpatched CA, a requester could add extra application policies to a request for a schema version 1 template that lets the requester name the subject, and obtain a certificate with more uses than the template allows. Microsoft fixed this in November 2024.'
-            Sources = @('S21')
+            What = 'A schema version 1 template has no issuance requirements of its own. When it also lets the requester supply the subject and a broad group can enroll, a requester can add an Application Policies extension to the request (for example client authentication or certificate request agent). A CA without the November 2024 security updates (CVE-2024-49019) copies it into the certificate, and Windows gives application policies precedence over the template''s EKU, so the certificate can be used for sign-in as anyone the requester named. The template facts are read from AD; whether each CA has the updates cannot be read by this tool, so the finding is a condition (Inferred), not a proven exposure.'
+            Sources = @('S50', 'S51', 'S21')
             Causes = @(
-                @{ Id = 'unpatched-ca-and-v1-template'; Cause = 'The CA misses the November 2024 security updates, and a schema version 1 template with "supply in the request" is published.'
-                   Confirm = @('On the CA (owner): Get-HotFix or Settings > Windows Update history for the November 2024 and later cumulative updates.', 'certutil -v -template <TemplateName>: the schema version is the first line of properties.')
-                   Fix = @('Install the CA security updates, and replace version 1 templates with version 2 or later copies.') }
+                @{ Id = 'v1-template-open-to-broad-group'; Cause = 'A schema version 1 template (often a default such as Web Server, or an old copy) was opened to a broad group and lets the requester supply the subject, so the condition exists on any CA that publishes it.'
+                   Confirm = @('certutil -v -template <TemplateName> (read only): msPKI-Template-Schema-Version is 1 and CT_FLAG_ENROLLEE_SUPPLIES_SUBJECT is set; the template''s Security tab (view only) for the broad group with Enroll.')
+                   Fix = @('Remove Enroll for broad groups, or replace the template with a version 2 or later duplicate (Duplicate Template in the Certificate Templates console) and publish that instead; a version 2 template does not take application policies from the request.')
+                   Signals = @(@{ When = 'schema version 1'; Weight = 20; Because = 'the template is schema version 1 (read from AD)' }) }
+                @{ Id = 'unpatched-ca'; Cause = 'A CA that publishes the template misses the November 2024 (or later) security updates, which is what turns the condition into an exposure.'
+                   Confirm = @('On each CA host that publishes it (owner): Get-HotFix, or Settings > Windows Update > Update history, for a cumulative update from November 2024 or later (read only).')
+                   Fix = @('Install the current cumulative update on every CA host, then restart Certificate Services if the update asks for it.') }
             ) }
 
         'ESC16' = @{
             Title = 'ESC16: the CA switches off the security identifier extension for every certificate'
-            What = 'A CA setting can disable the security identifier (SID) extension on all certificates it issues, which has the same effect as ESC9 for every template. This tool does not read the CA registry.'
+            What = 'A CA setting can disable the security identifier (SID) extension on all certificates it issues, which has the same effect as ESC9 for every template. The tool reads the setting from the CA host''s registry when the account may (read-only); otherwise it says that the setting needs rights.'
             Sources = @('S21', 'S19')
             Causes = @(
                 @{ Id = 'ca-wide-disable'; Cause = 'The CA''s policy module lists the SID extension OID as disabled (a compatibility setting).'

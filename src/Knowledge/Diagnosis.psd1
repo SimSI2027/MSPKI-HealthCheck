@@ -65,6 +65,11 @@
         'S44' = @{ Title = 'Troubleshoot domain controller location issues in Windows'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/troubleshoot-domain-controller-location-issues' }
         'S46' = @{ Title = 'Prepare the CAPolicy.inf file (LoadDefaultTemplates and the other setup settings)'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/prepare-the-capolicy-inf-file' }
         'S45' = @{ Title = 'The RPC server is unavailable 0x800706ba (community thread: updating the DCOM security settings of a CA by resetting its setup flag)'; Publisher = 'Microsoft Q&A'; Url = 'https://learn.microsoft.com/en-us/answers/questions/743186/the-rpc-server-is-unavailable-0x800706ba-win32-172' }
+        'S47' = @{ Title = 'Securing PKI: Appendix B: Certification Authority Audit Filter'; Publisher = 'Microsoft Learn (previous versions)'; Url = 'https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/dn786422(v=ws.11)' }
+        'S48' = @{ Title = 'Audit Certification Services (Windows audit policy subcategory)'; Publisher = 'Microsoft Learn (previous versions)'; Url = 'https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/audit-certification-services' }
+        'S49' = @{ Title = 'GetDWORDValue method of the StdRegProv class (WMI registry provider)'; Publisher = 'Microsoft Learn (previous versions)'; Url = 'https://learn.microsoft.com/en-us/previous-versions/windows/desktop/regprov/getdwordvalue-method-in-class-stdregprov' }
+        'S50' = @{ Title = 'CVE-2024-49019: Active Directory Certificate Services elevation of privilege vulnerability'; Publisher = 'Microsoft Security Response Center'; Url = 'https://msrc.microsoft.com/update-guide/vulnerability/CVE-2024-49019' }
+        'S51' = @{ Title = 'EKUwu: not just another AD CS ESC (ESC15)'; Publisher = 'TrustedSec'; Url = 'https://trustedsec.com/blog/ekuwu-not-just-another-ad-cs-esc' }
     }
 
     Codes = @{
@@ -84,6 +89,13 @@
     }
 
     Rules = @(
+        @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }
+        @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA-side settings of .* could not be read'; Topic = 'CA_SETTINGS_NOT_READ' }
+        @{ Category = 'CA'; StatusCode = 'NOT_CONFIGURED'; Match = '^CA auditing'; Topic = 'CA_AUDIT_OFF' }
+        @{ Category = 'CA'; Match = 'review pattern ESC6\.'; Topic = 'ESC6' }
+        @{ Category = 'CA'; Match = 'review pattern ESC7'; Topic = 'ESC7' }
+        @{ Category = 'CA'; Match = 'review pattern ESC11\.'; Topic = 'ESC11' }
+        @{ Category = 'CA'; Match = 'review pattern ESC16\.'; Topic = 'ESC16' }
         @{ Category = 'CA'; StatusCode = 'UNSUPPORTED'; Match = 'certificates issued by .* were not read'; Topic = 'ISSUED_VIEW_MISSING' }
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = 'refused to let this account read its database'; Topic = 'ISSUED_READ_DENIED' }
         @{ Category = 'CA'; StatusCode = 'SIZE_LIMIT'; Match = 'up to the cap of'; Topic = 'ISSUED_TRUNCATED' }
@@ -116,6 +128,7 @@
         @{ Category = 'Template'; Match = 'review pattern ESC4:'; Topic = 'ESC4' }
         @{ Category = 'Template'; Match = 'review pattern ESC9:'; Topic = 'ESC9' }
         @{ Category = 'Template'; Match = 'review pattern ESC13:'; Topic = 'ESC13' }
+        @{ Category = 'Template'; Match = 'review pattern ESC15:'; Topic = 'ESC15' }
         @{ Category = 'Template'; Match = 'could not be read|were not returned by the directory|review was not done'; Topic = 'TEMPLATE_ACL_UNREADABLE' }
         @{ Category = 'NDES'; StatusCode = 'SERVICE_FAILING'; Topic = 'NDES_SERVER_ERROR' }
         @{ Category = 'NDES'; StatusCode = 'OBJECT_EXPIRED'; Topic = 'NDES_RA_EXPIRED' }
