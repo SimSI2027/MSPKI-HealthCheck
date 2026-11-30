@@ -30,7 +30,7 @@ BeforeAll {
         param([string]$Trust = 'Authoritative', [bool]$WithIssuer = $true)
         InModuleScope MspkiHealthCheck -Parameters @{ U = ($script:server.Base + '/ocsp'); T = $Trust; K = $(if ($WithIssuer) { @{ ($script:sub.Public.Thumbprint) = $script:sub.Public } } else { @{} }) } {
             param($U, $T, $K)
-            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption
+            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption; $script:MspkiOcspTestSerial = '01'
             $lead = Add-MspkiLead -Url $U -Kind OCSP -Source 'CA:Example-Sub-CA2:CertAiaOcspUrls' -Origin 'test' -RelatedCA 'Example-Sub-CA2' -Trust $T
             @((Test-MspkiLeadEndpoint -Lead $lead -Url $lead.Url -KnownCertificate $K).Findings)[0]
         }
@@ -86,7 +86,7 @@ Describe 'F2-01: the responder check' {
     It 'says when the answer came from the responder''s response cache (produced long before it was received), with its own topic' {
         $script:routes[$script:path] = @{ Status = 200; Body = $script:goodResponse; Headers = @{ 'Content-Type' = 'application/ocsp-response' } }
         $all = InModuleScope MspkiHealthCheck -Parameters @{ U = ($script:server.Base + '/ocsp'); K = @{ ($script:sub.Public.Thumbprint) = $script:sub.Public } } { param($U, $K)
-            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption
+            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption; $script:MspkiOcspTestSerial = '01'
             $lead = Add-MspkiLead -Url $U -Kind OCSP -Source 'CA:Example-Sub-CA2:CertAiaOcspUrls' -Origin 'test' -RelatedCA 'Example-Sub-CA2' -Trust 'Authoritative'
             @((Test-MspkiLeadEndpoint -Lead $lead -Url $lead.Url -KnownCertificate $K).Findings) }
         $c = @($all | Where-Object { $_.StatusCode -eq 'STALE_DATA' })
@@ -99,11 +99,23 @@ Describe 'F2-01: the responder check' {
         $fresh = & $script:mkResp ((Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss') + 'Z')
         $script:routes[$script:path] = @{ Status = 200; Body = $fresh; Headers = @{ 'Content-Type' = 'application/ocsp-response' } }
         $all = InModuleScope MspkiHealthCheck -Parameters @{ U = ($script:server.Base + '/ocsp'); K = @{ ($script:sub.Public.Thumbprint) = $script:sub.Public } } { param($U, $K)
-            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption
+            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption; $script:MspkiOcspTestSerial = '01'
             $lead = Add-MspkiLead -Url $U -Kind OCSP -Source 'CA:Example-Sub-CA2:CertAiaOcspUrls' -Origin 'test' -RelatedCA 'Example-Sub-CA2' -Trust 'Authoritative'
             @((Test-MspkiLeadEndpoint -Lead $lead -Url $lead.Url -KnownCertificate $K).Findings) }
         @($all | Where-Object { $_.StatusCode -eq 'STALE_DATA' }).Count | Should -Be 0
         @($all | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 1
+    }
+    It 'asks about a serial number unique to the run, so a cached answer for the fixed test number cannot hide a stopped responder' {
+        # Only the fixed number 01 has an answer (as a response cache would); the run's own request must not get it.
+        $script:routes[$script:path] = @{ Status = 200; Body = $script:goodResponse; Headers = @{ 'Content-Type' = 'application/ocsp-response' } }
+        $before = $script:server.Log.Count
+        $f = InModuleScope MspkiHealthCheck -Parameters @{ U = ($script:server.Base + '/ocsp'); K = @{ ($script:sub.Public.Thumbprint) = $script:sub.Public } } { param($U, $K)
+            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption; $script:MspkiOcspTestSerial = ''
+            $lead = Add-MspkiLead -Url $U -Kind OCSP -Source 'CA:Example-Sub-CA2:CertAiaOcspUrls' -Origin 'test' -RelatedCA 'Example-Sub-CA2' -Trust 'Authoritative'
+            @((Test-MspkiLeadEndpoint -Lead $lead -Url $lead.Url -KnownCertificate $K).Findings)[0] }
+        $f.Status | Should -Be 'Fail'
+        ($f.Evidence -join "`n") | Should -Match 'test serial number 7E\d{14} \(unique to this run'
+        @($script:server.Log | Select-Object -Skip $before | Where-Object { $_.Path -eq $script:path }).Count | Should -Be 0
     }
     It 'reports an "unauthorized" answer as Fail with "no revocation configuration for this CA" first' {
         $script:routes[$script:path] = @{ Status = 200; Body = [byte[]](0x30, 0x03, 0x0A, 0x01, 0x06); Headers = @{ 'Content-Type' = 'application/ocsp-response' } }

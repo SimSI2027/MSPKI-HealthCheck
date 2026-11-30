@@ -5,6 +5,7 @@
 $script:MspkiOcspStatusName = @{ 0 = 'successful'; 1 = 'malformedRequest'; 2 = 'internalError'; 3 = 'tryLater'; 5 = 'sigRequired'; 6 = 'unauthorized' }
 $script:MspkiOcspBasicOid = '1.3.6.1.5.5.7.48.1.1'
 $script:MspkiOcspMaxBytes = 65536
+$script:MspkiOcspTestSerial = ''   # tests only: a fixed serial number for the health request
 
 function New-MspkiDerTlv {
     <#

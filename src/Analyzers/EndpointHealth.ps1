@@ -611,12 +611,15 @@ function Test-MspkiOcspResponderAnswer {
     $issuer = Get-MspkiOcspIssuerCertificate -Lead $Lead -KnownCertificate $KnownCertificate
     if ($null -eq $issuer) { return $null }
     $ca = $issuer.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-    $q = New-MspkiOcspRequest -IssuerCertificate $issuer -SerialHex '01'
+    # A serial number unique to this run: no responder can have a cached answer for it, so the answer shows the live service (a fixed
+    # number can be answered from the responder's response cache even while its service is stopped: seen in the lab, BUILD-2).
+    $serial = $(if ($script:MspkiOcspTestSerial) { $script:MspkiOcspTestSerial } else { '7E' + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss') })
+    $q = New-MspkiOcspRequest -IssuerCertificate $issuer -SerialHex $serial
     $get = Get-MspkiOcspGetUrl -ResponderUrl $Url -RequestBytes $q.Bytes
     $http = Invoke-MspkiHttpGet -Url $get -TimeoutMs $TimeoutMs -MaxBytes $script:MspkiOcspMaxBytes -MaxRedirects 0
     $ev = New-Object System.Collections.ArrayList
     foreach ($e in $Evidence) { [void]$ev.Add($e) }
-    [void]$ev.Add(('OCSP request (RFC 6960, GET form, anonymous, no nonce): issuer {0} [{1}], SHA-1 name hash {2}, key hash {3}, test serial number {4}' -f $issuer.Subject, $issuer.Thumbprint, $q.NameHashHex, $q.KeyHashHex, $q.SerialHex))
+    [void]$ev.Add(('OCSP request (RFC 6960, GET form, anonymous, no nonce): issuer {0} [{1}], SHA-1 name hash {2}, key hash {3}, test serial number {4} (unique to this run, so it cannot be answered from a cache)' -f $issuer.Subject, $issuer.Thumbprint, $q.NameHashHex, $q.KeyHashHex, $q.SerialHex))
     [void]$ev.Add(('Answer: HTTP {0} ({1}), Content-Type {2}, {3} bytes, after {4} ms' -f $http.HttpStatus, $http.Code, $http.ContentType, @($http.Bytes).Count, $http.ElapsedMs))
     $l = @{}; foreach ($k in $Layers.Keys) { $l[$k] = $Layers[$k] }
     $fallback = 'Clients that get no usable OCSP answer fall back to the CRLs (when the certificate names them) or fail the revocation check; every client waits for the OCSP request first.'
@@ -662,8 +665,16 @@ function Test-MspkiOcspResponderAnswer {
     # BUILD-2 D1: a Windows Online Responder keeps each signed answer in its response cache (in the IIS worker of /ocsp) until the
     # answer's next update, also after the CA revokes the certificate and the responder loads the new CRL. An answer produced well before
     # it was received shows that cache at work; say so, with what it means for revocations.
+    # Second, optional request: the fixed test number 01, which earlier runs asked about. An old answer shows the response cache.
+    $q2 = New-MspkiOcspRequest -IssuerCertificate $issuer -SerialHex '01'
+    $h2 = Invoke-MspkiHttpGet -Url (Get-MspkiOcspGetUrl -ResponderUrl $Url -RequestBytes $q2.Bytes) -TimeoutMs $TimeoutMs -MaxBytes $script:MspkiOcspMaxBytes -MaxRedirects 0
+    $r2 = $null
+    if ($h2.Code -eq 'OK') { try { $r2 = ConvertFrom-MspkiOcspResponse -Bytes $h2.Bytes } catch { $r2 = $null } }
+    $s2 = $null; if ($null -ne $r2 -and $r2.ResponseStatus -eq 0) { $s2 = @($r2.Responses | Where-Object { $_.SerialHex -eq '01' })[0] }
     $received = (Get-Date).ToUniversalTime()
-    if ($null -ne $r.ProducedAt -and ($received - $r.ProducedAt).TotalMinutes -gt 10) {
+    if ($null -ne $s2 -and $null -ne $r2.ProducedAt -and ($received - $r2.ProducedAt).TotalMinutes -gt 10) {
+        $r = $r2; $s = $s2
+        [void]$ev.Add(('Second request, fixed test serial number 01: answer produced at {0}, status {1}, next update {2}' -f $r2.ProducedAt.ToString('yyyy-MM-ddTHH:mm:ssZ'), $s2.CertStatus, $(if ($s2.NextUpdate) { $s2.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(none)' })))
         $age = [int]($received - $r.ProducedAt).TotalMinutes
         $cached = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Information' -Code 'STALE_DATA' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
             -Message ('The OCSP responder at {0} answered from its response cache: the answer was produced at {1} ({2} minutes before it was received) and is reused until {3}, also after the CA revokes the certificate it is about.' -f $Url, $r.ProducedAt.ToString('yyyy-MM-ddTHH:mm:ssZ'), $age, $(if ($s.NextUpdate) { $s.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { 'its next update' })) `
