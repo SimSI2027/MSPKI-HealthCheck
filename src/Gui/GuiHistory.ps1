@@ -67,6 +67,12 @@ function Get-MspkiGuiRunSummary {
             $txt = $(if (-not $s.Completed -or $null -eq $a.Score) { $dashText } elseif ($null -ne $a.PSObject.Properties['ScoreText'] -and [string]$a.ScoreText) { [string]$a.ScoreText } else { [string]$a.Score })
             [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Score = $(if ($s.Completed) { $a.Score } else { $null }); ScoreText = $txt; Partial = ($txt -eq 'partial') }
         })
+    # FIX-1 item 3.1 (A5-07): how much was checked comes from the coverage model (checks), not from a count of skipped findings.
+    $s['ChecksRan'] = $null; $s['ChecksTotal'] = $null
+    if ($null -ne $sc.PSObject.Properties['CoverageState'] -and [string]$sc.CoverageState) {
+        $cv = Get-MspkiGuiCoverageOf -Data $Data
+        if ($null -ne $cv) { $s['ChecksRan'] = [int]$cv.ChecksRan; $s['ChecksTotal'] = [int]$cv.ChecksTotal }
+    }
     $s.Total = $findings.Count
     foreach ($f in $findings) {
         switch ([string]$f.Status) { 'Critical' { $s.Fail++ } 'Fail' { $s.Fail++ } 'Warning' { $s.Warn++ } 'Error' { $s.NotChecked++ } 'Skipped' { $s.NotChecked++ } }
@@ -274,7 +280,9 @@ function Get-MspkiGuiHistoryRow {
             $parts = @()
             if ($r.Fail -gt 0) { $parts += (Format-MspkiGuiCount -Count $r.Fail -Singular 'failure') }
             if ($r.Warn -gt 0) { $parts += (Format-MspkiGuiCount -Count $r.Warn -Singular 'warning') }
-            if ($r.NotChecked -gt 0) { $parts += ('{0} not checked' -f $r.NotChecked) }
+            $hasCov = ($null -ne $r.PSObject.Properties['ChecksTotal'] -and $null -ne $r.ChecksTotal -and [int]$r.ChecksTotal -gt 0)
+            if ($hasCov) { if ([int]$r.ChecksRan -lt [int]$r.ChecksTotal) { $parts += ('{0} of {1} checks ran' -f [int]$r.ChecksRan, [int]$r.ChecksTotal) } }
+            elseif ($r.NotChecked -gt 0) { $parts += ('{0} not checked' -f $r.NotChecked) }
             if ($parts.Count -eq 0) { $parts += 'No problem found' }
             $scoreText = $(if ($null -ne $r.Score) { [string]$r.Score } else { [string][char]0x2014 })
             $tone = $(if ($null -ne $r.Score) { [string]$r.Tone } else { 'Neutral' })

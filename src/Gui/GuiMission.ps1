@@ -183,7 +183,13 @@ function Get-MspkiGuiHealthScore {
                                 else { 'Partial: {0} could not run, so the score covers only what was checked.' -f (Format-MspkiGuiCount -Count $nc -Singular 'check') })
     }
     # F-03: healthy with nothing to do, every area checked except gaps a standard user is expected to have.
-    if ($null -ne $Coverage) { $result.Partial = ([string]$Coverage.State -ne 'Full'); if (-not $result.Partial) { $result.PartialText = '' } }
+    if ($null -ne $Coverage) {
+        $result.Partial = ([string]$Coverage.State -ne 'Full')
+        # FIX-1 item 3.1 (A5-07): with the coverage model, the note gives its numbers (checks, not findings), so one box never
+        # says "13 of 19 checks ran" and "4 checks could not run".
+        if (-not $result.Partial) { $result.PartialText = '' }
+        elseif ($result.HasScore -and $Completed) { $result.PartialText = 'Partial: {0} of {1} checks ran, so the score covers only what was checked.' -f [int]$Coverage.ChecksRan, [int]$Coverage.ChecksTotal }
+    }
     if ($result.Partial -and $result.HasScore -and -not $result.PartialText -and $null -ne $Coverage) { $result.PartialText = 'Partial: {0}' -f ([string]$Coverage.Text).Substring(0, 1).ToLowerInvariant() + ([string]$Coverage.Text).Substring(1) }
     $result.Quiet = ($result.HasScore -and $result.Band -eq 'Healthy' -and [int]$result.Overall -ge 90 -and $Completed -and ($null -eq $Coverage -or [string]$Coverage.State -eq 'Full') -and
         @($areas | Where-Object { $_.Fail -gt 0 -or $_.Warn -gt 0 }).Count -eq 0 -and ($nc -eq 0 -or $result.OnlyExpectedGaps))
