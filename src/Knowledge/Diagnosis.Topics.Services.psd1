@@ -115,10 +115,10 @@
             What = 'The tool sent the responder one anonymous, valid OCSP request for a certificate of the CA that names it, and got an error instead of a signed answer. Every client that asks this responder gets the same: it waits, then falls back to the CRLs (when the certificate names them) or fails the revocation check.'
             Sources = @('S54', 'S25', 'S36')
             Causes = @(
-                @{ Id = 'service-stopped'; Cause = 'The Online Responder service (OCSPSvc) is stopped. IIS and the /ocsp application still run, so the address answers, but every request fails with HTTP 500.'
+                @{ Id = 'service-stopped'; Cause = 'The Online Responder service (OCSPSvc) is stopped. IIS and the /ocsp application still run, so the address answers, but every request fails: HTTP 500 or an empty HTTP 200 answer (both seen in the lab).'
                    Confirm = @('On the responder host: Get-Service OCSPSvc (read-only).', 'Look for Online Responder service stop events in the System log.')
                    Fix = @('Start the Online Responder service and set it to start automatically (a tested script is in the remediation playbook, RP-18).')
-                   Signals = @(@{ When = 'HTTP 500'; Weight = 40; Because = 'the responder answered HTTP 500 to a valid request' }) }
+                   Signals = @(@{ When = 'HTTP 500'; Weight = 40; Because = 'the responder answered HTTP 500 to a valid request' }, @{ When = 'returns an empty answer'; Weight = 40; Because = 'the responder answered with an empty body (seen in the lab with the Online Responder service stopped)' }) }
                 @{ Id = 'no-revocation-config'; Cause = 'The responder has no revocation configuration for this CA (answer "unauthorized"): it was never added, was deleted, or names another CA certificate (for example after the CA was renewed with a new key).'
                    Confirm = @('Online Responder Management on the responder host: Revocation Configuration lists this CA and its current certificate.')
                    Fix = @('Add (or update) the revocation configuration for this CA certificate in Online Responder Management.')

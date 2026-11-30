@@ -636,6 +636,11 @@ function Test-MspkiOcspResponderAnswer {
         return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $(if ($http.HttpStatus -eq 503) { 'SERVICE_FAILING' } else { [string]$http.Code }) -Confidence 'Confirmed' `
             -Layers $l -Evidence @($ev) -Message $msg.Trim() -Notes $fallback)
     }
+    if (@($http.Bytes).Count -eq 0) {
+        $l['HttpStatus'] = 'Pass'; $l['ContentStatus'] = 'Fail'
+        return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'SERVICE_FAILING' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+            -Message ('The OCSP responder at {0} returns an empty answer (HTTP 200, 0 bytes) to a valid OCSP request for {1}.' -f $Url, $ca) -Notes $fallback)
+    }
     $l['HttpStatus'] = 'Pass'
     $r = $null
     try { $r = ConvertFrom-MspkiOcspResponse -Bytes $http.Bytes } catch { [void]$ev.Add(('Not an OCSP response: {0}' -f (Get-MspkiErrorInfo $_).Message)) }

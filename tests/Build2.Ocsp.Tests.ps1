@@ -117,6 +117,15 @@ Describe 'F2-01: the responder check' {
         ($f.Evidence -join "`n") | Should -Match 'test serial number 7E\d{14} \(unique to this run'
         @($script:server.Log | Select-Object -Skip $before | Where-Object { $_.Path -eq $script:path }).Count | Should -Be 0
     }
+    It 'reports an empty HTTP 200 answer (seen live with the responder service stopped) as Fail with "service stopped" first' {
+        $script:routes[$script:path] = @{ Status = 200; Body = [byte[]]@(); Headers = @{ 'Content-Type' = 'application/ocsp-response' } }
+        $f = & $script:check
+        $f.Status | Should -Be 'Fail'
+        $f.Message | Should -Match 'empty answer'
+        $d = & $script:diag $f
+        $d.Topic | Should -Be 'OCSP_ERROR_STATUS'
+        @($d.Causes)[0].Id | Should -Be 'service-stopped'
+    }
     It 'reports an "unauthorized" answer as Fail with "no revocation configuration for this CA" first' {
         $script:routes[$script:path] = @{ Status = 200; Body = [byte[]](0x30, 0x03, 0x0A, 0x01, 0x06); Headers = @{ 'Content-Type' = 'application/ocsp-response' } }
         $f = & $script:check
