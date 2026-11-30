@@ -117,3 +117,23 @@ Describe 'A4 and A5 (D7, D8): "component not present" says this view has no data
         }
     }
 }
+
+Describe 'A6 (D23): "normal for the built-in templates" only for a built-in template' {
+    BeforeAll {
+        $script:OnNoCa = { param([string]$Name, $Version)
+            $t = [pscustomobject]@{ Name = $Name; ObjectFound = $true; DisplayName = $Name; SchemaVersion = $Version; Oid = '1.3.6.1.4.1.311.21.8.1.2.3'; Purposes = 'Server Authentication'; Validity = '1 year'; Renewal = '6 weeks'
+                SubjectFrom = 'built from Active Directory'; ManagerApproval = $false; RaSignatures = 0; MinimalKeySize = 2048; Enroll = 'Domain Computers'; AutoEnroll = ''; AclRead = $true; PublishedOn = 0; Cells = @(); Risks = @() }
+            $p = Get-MspkiGuiPkiTemplatePane -Template $t -Columns @()
+            [string](@($p.Sections | Where-Object { $_.Title -eq 'Published on (0)' })[0]).Text }
+    }
+    It 'says it for a schema version 1 template (only Windows itself ships those)' {
+        & $script:OnNoCa 'WebServer' 1 | Should -BeLike '*normal for the built-in templates*'
+    }
+    It 'does not say it for a template that may be custom (schema version 2 or later, or unknown)' {
+        foreach ($v in 2, 4, $null) {
+            $text = & $script:OnNoCa 'Example-CustomWebServer' $v
+            $text | Should -BeLike 'No CA publishes this template*' -Because "schema version $v"
+            $text | Should -Not -BeLike '*built-in*' -Because "schema version $v"
+        }
+    }
+}

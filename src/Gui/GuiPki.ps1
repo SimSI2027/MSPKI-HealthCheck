@@ -566,7 +566,12 @@ function Get-MspkiGuiPkiTemplatePane {
                     -More $(if ($aclNote) { $aclNote } else { 'Broad groups are named; every other account or group is counted, not named (the results file holds no account names). Administrator groups with full control are part of the count.' })))
     }
     if ($links.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title ('Published on ({0})' -f $links.Count) -Links $links.ToArray())) }
-    else { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Published on (0)' -Text 'No CA publishes this template, so nobody can request a certificate from it. That is normal for the built-in templates an organisation does not use.')) }
+    else {
+        # FIX-3 A6 (REVIEW-GUI-1 D23): "normal for the built-in templates" only for a template known to be built in. Schema version 1
+        # templates come only with Windows; for a later version this run cannot tell built-in from custom, so the sentence is left out.
+        $builtIn = ($null -ne $t.PSObject.Properties['SchemaVersion'] -and $null -ne $t.SchemaVersion -and '' -ne [string]$t.SchemaVersion -and [int]$t.SchemaVersion -eq 1)
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Published on (0)' -Text $(if ($builtIn) { 'No CA publishes this template, so nobody can request a certificate from it. That is normal for the built-in templates an organisation does not use.' } else { 'No CA publishes this template, so nobody can request a certificate from it.' })))
+    }
     if ($risks.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title ('Risk findings ({0})' -f $risks.Count) -Findings $risks)) }
     else { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Risk findings (0)' -Text $(if ($links.Count -eq 0) { 'No risk finding. A template published on no CA is reviewed at a lower severity.' } else { 'No risk finding: the template review found nothing that needs attention.' }))) }
     if (-not $noObj) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Identity' -Facts @((& $fact 'Name' ([string]$t.Name)), (& $fact 'Schema version' (& $v $t.SchemaVersion)), (& $fact 'Template OID' (& $v $t.Oid))))) }
