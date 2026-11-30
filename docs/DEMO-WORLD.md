@@ -86,7 +86,7 @@ Each scenario changes one thing in the simulated environment and lets the real a
 | `healthy` | Healthy PKI | HTTP CDP/AIA added on `pki.alcyone-orbital.example`, old generation removed from NTAuth, the responder configured, HTTPS fixed |
 | `baseline` | As found (the default) | exactly the world described above |
 | `expired-crl` | Expired CRL | the issuing CA's base CRL is 3 days past Next Update in AD and at the CA |
-| `rpc-denied` | CA read refused | DCOM access denied to the standard user on the root CA host (0x800706BA within 25 ms; RPC fault 5) |
+| `rpc-denied` | CA read refused | DCOM access denied to the account on the root CA host (0x800706BA within 25 ms; RPC fault 5). The world lets the account read the service state there (`serviceState`: Running), which is what allows the tool to say "refused" (FIX-1); without it the same error is "cause not known", as the unread CA of `mixed-sample` shows |
 | `off-network` | Laptop away from the office | the tool runs on `GROUND-LAPTOP`, a domain laptop at home with no VPN: no domain controller answers (the directory is `offline`), so the CAs, templates and publication cannot be checked. Its own evidence still teaches: the Workstation certificate expires in 11 days and its chain verifies from the local stores, autoenrollment fails with 0x8007054B, the CRL is published over LDAP only, and the run says to connect and run again |
 | `esc8` | Web enrollment over HTTP | `/certsrv/` on root-ca answers 200 over plain HTTP with NTLM offered |
 | `forged-aia` | A forged certificate at an AIA URL | the AIA URL serves a certificate with the right name but a different key; the signature check fails |

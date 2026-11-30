@@ -26,6 +26,7 @@
         'Get-MspkiErrorInfo'             = 'Names directory exception types to classify an error; makes no call.'
         'Get-MspkiUnreachableStatusCode' = 'Names directory exception types to classify an error; makes no call.'
         'Get-MspkiDnsIdentityScript'     = 'Returns the DNS lookup script; it runs only through Invoke-MspkiTimeLimitedScript (replaced).'
+        'Get-MspkiReverseZoneScript'     = 'Returns the reverse-zone lookup script (SOA queries); it runs only through Invoke-MspkiTimeLimitedScript (replaced).'
         'Invoke-MspkiTimeLimitedScript'  = 'Replaced.'
         'Invoke-MspkiHttpGet'            = 'Asks Windows for the system proxy object only with -UseSystemProxy (never set by the generator); every request goes through Invoke-MspkiHttpRequest (replaced).'
         'Invoke-MspkiReaderCall'         = 'Defined inside the CA property reader script, which runs only through Invoke-MspkiTimeLimitedScript (replaced).'

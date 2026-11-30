@@ -114,6 +114,8 @@ function Read-MspkiSimWorld {
             Values = (ConvertTo-MspkiSimTable -Object $c.values -Pki $pki); Errors = $errs
             Fatal = $(if ($null -ne $c.fatal) { @{ HResult = [string]$c.fatal.hresult; Message = [string]$c.fatal.message } } else { $null })
             FatalMs = $(if ($null -ne $c.fatalMs) { [double]$c.fatalMs } else { 30.0 })
+            # The state of Certificate Services as the simulated account can read it on the CA host ('' = it may not read it).
+            ServiceState = $(if ($null -ne $c.PSObject.Properties['serviceState'] -and $null -ne $c.serviceState) { [string]$c.serviceState } else { '' })
             DatabaseFatal = $(if ($null -ne $c.databaseFatal) { @{ HResult = [string]$c.databaseFatal.hresult; Message = [string]$c.databaseFatal.message } } else { $null })
             Database = @($c.database | Where-Object { $_ } | ForEach-Object { $r = @{}; foreach ($q in $_.PSObject.Properties) { $r[$q.Name] = [string]$q.Value }; $r })
         }

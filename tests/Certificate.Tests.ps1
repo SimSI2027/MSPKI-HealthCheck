@@ -152,14 +152,16 @@ Describe 'Merge-MspkiCACertificate' {
         }
     }
 
-    It 'flags an AD certificate that the CA does not list as Unknown lifecycle' {
+    It 'flags an AD certificate that the CA does not list as a leftover (Historical, confirmed by the CA''s own list; FIX-1, PD-10), not as Unknown' {
         $stray = New-TestCertificate -Subject 'CN=Example Issuing CA, DC=corp, DC=example, DC=test' -DaysValid 100
         InModuleScope MspkiHealthCheck -Parameters @{ CA = $script:ca; P = $script:props; Stray = $stray.Public } {
             param($CA, $P, $Stray)
             $ad = @([pscustomobject]@{ Source = 'AD:AIA'; ObjectName = 'Example Issuing CA'; Certificate = $Stray })
             $m = @(Merge-MspkiCACertificate -EnterpriseCAs @($CA) -CAProperties @{ $CA.Name = $P } -AdEntries $ad)
             $s = $m | Where-Object { $_.Thumbprint -eq $Stray.Thumbprint }
-            $s.Lifecycle | Should -Be 'Unknown'
+            $s.Lifecycle | Should -Be 'Historical'
+            $s.LifecycleConfidence | Should -Be 'Confirmed'
+            $s.Leftover | Should -BeTrue
             $s.LifecycleBasis | Should -Match 'not among'
         }
     }

@@ -394,6 +394,16 @@ function Invoke-MspkiTimeLimitedScript {
     $start = $script:MspkiSim.Clock
     if ([object]::ReferenceEquals($ScriptBlock, $script:MspkiCAPropertyReader)) { $res.Output = @(Get-MspkiSimCaReading -Config ([string]$ArgumentList[0]) -Plain $ArgumentList[2] -Indexed $ArgumentList[3] -MaxIndex ([int]$ArgumentList[4])) }
     elseif ([object]::ReferenceEquals($ScriptBlock, $script:MspkiNdesDbReader)) { $res.Output = @(Get-MspkiSimCaDatabase -Config ([string]$ArgumentList[0]) -TemplateKeys $ArgumentList[1] -MaxRows ([int]$ArgumentList[2])) }
+    elseif ([object]::ReferenceEquals($ScriptBlock, $script:MspkiCaServiceStateReader)) {
+        # The state of Certificate Services on a CA host (asked only after the CA read failed). The simulated account is a normal user:
+        # the state is readable only where the world says so (a CA's "serviceState"); otherwise the query fails as it does for real.
+        Step-MspkiSimClock (Get-MspkiSimLatency 'Com')
+        $h = ([string]$ArgumentList[0]).ToLowerInvariant()
+        $state = ''
+        foreach ($k in $script:MspkiSim.Cas.Keys) { if ($k.StartsWith($h + '\') -and [string]$script:MspkiSim.Cas[$k].ServiceState) { $state = [string]$script:MspkiSim.Cas[$k].ServiceState } }
+        Assert-MspkiSimKnown (@($script:MspkiSim.Cas.Keys | Where-Object { $_.StartsWith($h + '\') }).Count -gt 0) ('the service state of the host {0}' -f $h)
+        $res.Output = @($(if ($state) { @{ Read = $true; State = $state; Error = '' } } else { @{ Read = $false; State = ''; Error = 'Cannot find any service with service name ''CertSvc''.' } }))
+    }
     elseif ($ScriptBlock.ToString() -match 'Resolve-DnsName') {
         # The engine's own lookup script runs unchanged, here, with Resolve-DnsName answered from the world (below).
         $res.Output = @(& $ScriptBlock @ArgumentList | ForEach-Object { $_ })
@@ -412,6 +422,19 @@ function Resolve-DnsName {
         $dm = $n -replace '^_ldap\._tcp\.dc\._msdcs\.', ''
         Assert-MspkiSimKnown ($script:MspkiSim.Srv.ContainsKey($dm)) ('the SRV records of {0}' -f $dm)
         return @($script:MspkiSim.Srv[$dm] | ForEach-Object { [pscustomobject]@{ Name = $n; Type = 'SRV'; Section = 'Answer'; NameTarget = $_ } })
+    }
+    if ($Type -eq 'SOA') {
+        # A reverse lookup zone (asked for subnets with a host that has no PTR record). In the world a /24 reverse zone exists when it
+        # holds at least one PTR record; larger reverse zones (/16, /8) do not exist.
+        $m = [regex]::Match($n, '^(\d+)\.(\d+)\.(\d+)\.in-addr\.arpa$')
+        $has = $false
+        if ($m.Success) {
+            $prefix = '{0}.{1}.{2}.' -f $m.Groups[3].Value, $m.Groups[2].Value, $m.Groups[1].Value
+            $has = (@($script:MspkiSim.Ptr.Keys | Where-Object { $_.StartsWith($prefix) -and @($script:MspkiSim.Ptr[$_]).Count -gt 0 }).Count -gt 0)
+        }
+        else { Assert-MspkiSimKnown ($n -match '^(\d+\.){1,2}in-addr\.arpa$') ('the SOA record of {0}' -f $n) }
+        if (-not $has) { throw (New-Object System.ComponentModel.Win32Exception(9003, ('{0} : DNS name does not exist' -f $n))) }
+        return @([pscustomobject]@{ Name = $n; Type = 'SOA'; Section = 'Answer' })
     }
     if ($Type -eq 'PTR') {
         Assert-MspkiSimKnown ($script:MspkiSim.Ptr.ContainsKey($n)) ('the PTR record of {0}' -f $n)

@@ -36,7 +36,8 @@ Describe 'Discovery coverage in words (F-09)' {
         # Test round 0: the reason is in words; the codes are in the Technical tooltip.
         $dc[0].Reason | Should -Be 'Could not reach a domain controller (the directory server did not answer; the domain could not be contacted).'
         $dc[0].Technical | Should -Match '0x8007203A: the directory server did not answer.*0x8007054B'
-        @($c.Attention | Where-Object { $_.Method -eq 'CA:GetCAProperty' })[0].Reason | Should -Be 'Could not read the CA Example CA (the RPC server is unavailable).'
+        # FIX-1 (A5-04, PD-9): the row has the class of its finding (refused), never "the RPC server is unavailable" beside a refusal.
+        @($c.Attention | Where-Object { $_.Method -eq 'CA:GetCAProperty' })[0].Reason | Should -Be 'Refused for Example CA: the account running the check is not allowed to read it.'
         @($c.Attention | Where-Object { $_.Method -eq 'AD:Sites:Servers' })[0].Reason | Should -Be 'Not tried: no domain controller answered.'
     }
 }

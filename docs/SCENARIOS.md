@@ -61,6 +61,26 @@ entries of older CES applications remain in the web configuration. The product r
 
 ### 2.3 Product defects recorded for later sessions (not fixed here)
 
+**Status after session FIX-1 (2026-11-29).** No lab server was changed. "Fixed" below always means **fixed, awaiting independent
+verification**: the author of a fix does not certify it; a separate session verifies each item against live faults (re-inject recipes in
+§3.0). Every fix has a test that failed on the old behaviour (`tests/Fix1.*.Tests.ps1`).
+
+| Id | Status | Commit | What the product does now |
+|---|---|---|---|
+| PD-1 | Fixed, awaiting independent verification | `6fff2eb` | A quick 0x800706BA no longer means "this account was turned down". The state of Certificate Services is read on that CA host (read-only, only after the CA read failed): `SERVICE_STOPPED` (Fail, Confirmed), `PERMISSION_DENIED` only when the service is known to run, otherwise `CA_NO_ANSWER` (Warning, cause not known, ranked causes). The sentence "not a network or CA outage" is gone. With `1a95f32` an overdue CRL of the same CA makes "service not running" the first cause, "Most likely" |
+| PD-2 | Fixed, awaiting independent verification | `89b6879` | Cause proven in the lab (machine-wide DCOM limits lack the group's entry while the group is intact) is first; nothing is "Most likely / Observed" on the timing or on "another CA answered"; the confirm steps no longer promise DCOM events |
+| PD-3 | Fixed, awaiting independent verification | `73bdd9a` | NDES cause "its CA is not available": first and "Most likely" only when that CA was stopped or unread in the same run; both findings carry a "Linked:" evidence line naming the other |
+| PD-4 | Fixed, awaiting independent verification | `1a95f32` | `PUBLICATION_OVERDUE` (Warning, Medium) for a base or delta CRL past its next-publish time (grace period) with no newer CRL seen; first cause "the CA service is not running"; Timeline, CA card, report and summary read the finding |
+| PD-5 | Fixed, awaiting independent verification | `89b6879` | The LDAP-only text says that a subordinate CA whose own certificate names only LDAP CRL addresses needs a reachable directory to start |
+| PD-6 | Fixed in part, awaiting independent verification | `4398c94` | CES and CEP on a CA host whose HTTPS is broken are "could not be tested" (`NOT_TESTED`, one finding per host, coverage Partial), apart from "did not answer". **Open:** trying the standard SCEP path on a proven CA host is an owner decision (D1-WP3); NDES on a CA host that no evidence names is still not looked for |
+| PD-7 | Fixed, awaiting independent verification | `53df595` | The DNS server is asked for the reverse zone of the subnet (SOA, DNS only). No zone at /24, /16 and /8: one finding per subnet that says so and names the hosts. Zone exists or no answer: one finding per host as before, nothing claimed about the zone |
+| PD-8 | Investigated: not a product fault; wording fixed, awaiting independent verification | `7d1b012` | An independent client gets `HTTP/1.1 500` for the same request; the web server's log records 200 because its status is set before the responder's handler fails (`docs/RESEARCH.md`). The finding says "installed but returns a server error" and that the status is the one received |
+| PD-9 | Fixed, awaiting independent verification | `6fff2eb` | The method outcome has the class of the finding (`PermissionDenied`, `ServiceStopped`, `NoAnswer`); the coverage list never shows "Unreachable ... RPC server is unavailable" beside "refused", also for results written before the fix |
+| PD-10 | Fixed, awaiting independent verification | `19a90d2` | A certificate in AD that the CA (read in the run) does not list is Historical, confirmed by the CA's list, marked as a leftover of an earlier installation: one NTAuth finding that says so, no second warning, and the CA line counts the CA's own certificates |
+| PD-11 | Fixed, awaiting independent verification | `604e64e` | Exit code 5 means "a check could not be completed" (Error, `UNSUPPORTED`, `CA_NO_ANSWER`, `NOT_TESTED`, interrupted). The Intune connector question about another host is skipped by design (`NOT_APPLICABLE`) and no longer makes a run incomplete. Table in REQUIREMENTS §2 |
+| PD-12 | Fixed, awaiting independent verification | `89b6879` | The refused-CA advice names the setup flag, the comparison with a working CA host and the repair that worked in the lab (flag reset, service restart), as an action for the owner of the CA host with backup and risk |
+| PD-13 | (evidence, no defect) | | The kept baseline runs were the model for the test fixtures; every fixture was rebuilt with generic names |
+
 | Id | Defect | Severity (proposed) |
 |---|---|---|
 | PD-1 | A stopped CA service is reported as "the CA host turned down this account" (`PERMISSION_DENIED`), even for a Domain Admin, with the sentence "not a network or CA outage". The timing rule (quick `0x800706BA` after TCP 135 answered) cannot tell a stopped service from an access refusal; the refusal topic has no "service not running" cause. Signals a normal user does have: the same CA's CRL is overdue, a service that depends on that CA fails, and the account is an administrator. | High (wrong diagnosis of an outage) |

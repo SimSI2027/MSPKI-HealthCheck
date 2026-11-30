@@ -4,6 +4,36 @@ Find and document only. No product code and no test was changed in this session.
 `origin/main`; 190 commits). Names in this file are the generic ones of `docs/NAMING.md`; the real-name accuracy table is kept outside
 the repository.
 
+## Fix log: session FIX-1 (2026-11-29)
+
+"Fixed" always means **fixed, awaiting independent verification** (the author of a fix does not certify it). No lab server was changed.
+Every fix has a test that failed on the old behaviour (`tests/Fix1.*.Tests.ps1`). The audit text below is unchanged.
+
+| Finding | Status | Commit | Note |
+|---|---|---|---|
+| A5-02 (High) | Fixed, awaiting independent verification | `1a95f32` | Engine finding `PUBLICATION_OVERDUE`; Timeline, CA card, report and summary agree (one test per surface) |
+| A5-04 | Fixed, awaiting independent verification | `6fff2eb` | Method outcome has the class of the finding; old results are shown by their finding |
+| A5-05 | Fixed, awaiting independent verification | `a1133b6` | CA card state from the CA's own findings; a failing dependent service is named in the card's facts line. The line is text in an existing field: no layout change |
+| A5-06 | Fixed, awaiting independent verification | `9298e0c` | report.html: "What this run checked" from the coverage model; three tiles instead of "Skipped / N/A" |
+| A5-07 | Fixed, awaiting independent verification | `a84a343` | "n of m checks ran" from the coverage model in the score note and the History row |
+| A5-08 | Fixed, awaiting independent verification | `a1133b6` | History shows "partial" where the Overview does; an unfinished run has no score and is not in the trend |
+| A5-09 | Fixed, awaiting independent verification | `89b6879`, `19a90d2` | No cause of a refusal is "Most likely / Observed" on timing; the NTAuth cause no longer claims the CA's list when the CA was not read; the note no longer argues for a renewal |
+| A5-12 | Fixed, awaiting independent verification | `9298e0c` | ESC10, 12, 14, 15 listed as not covered; ESC8 named in the Web Enrollment check |
+| A5-20 (Low, an unsupported statement) | Fixed, awaiting independent verification | `7d1b012` | "installed but returns a server error" |
+| F-09 (regressed in A3) | Fixed, awaiting independent verification | `6fff2eb` | Same change as A5-04 |
+| A5-01 (High) | Open | | A new pre-release is a release task (out of scope of FIX-1); the published build predates these fixes |
+| A5-03 (High) | Open, for the GUI session | | Rubric round; A5-04 and A5-05 of its list are fixed here, A5-13, A5-14, A5-31 are not |
+| A5-10 | Open | | Owner decision (A5-WP5): may certificates in the local stores feed the publication check |
+| A5-11 | Open | | Demo site media (public face, A5-WP7) |
+| A5-13, A5-14 | Open, for the GUI session | | Window responsiveness and cut text: layout and threading |
+| A5-15 | Open | | CI workflow for the suite (A5-WP6); not a product file |
+| A5-18, A5-19 (Low, listed among the unsupported statements) | Open: they stand for now | | A5-18: the evidence line prints the CRL number as the hexadecimal digits the Windows tools show, without "0x"; correct in value, ambiguous in form. A5-19: two rows for one AD object read through two address forms; both rows are true readings. Both are Low and need a change of several messages and their tests (A5-WP3) |
+| A5-16, A5-17, A5-21 to A5-31 (Low) | Open | | Out of scope of FIX-1 (Low) |
+
+Statements the audit listed as not supported by evidence (B4): A5-02, -04, -05, -07, -08, -09, -20 corrected; A5-18 and A5-19 stand as
+recorded above. New in FIX-1 and not in the audit: `SERVICE_STOPPED`, `CA_NO_ANSWER`, `NOT_TESTED` (status codes), the exit-code rules
+(REQUIREMENTS §2) and the reverse-zone evidence.
+
 ## Verdict in one line
 
 **Safe, honest in its findings, not yet consistent in what it shows.** No Blocker. Safety, credentials, bounded discovery and privacy

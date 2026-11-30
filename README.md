@@ -117,7 +117,11 @@ The window only shows and filters what the engine found; it checks nothing itsel
 - The Intune Certificate Connector is only checked on the computer that runs the tool; its state in Intune (Microsoft Graph) is not read.
 - Without the CA database reader (`CertificateAuthority.View`, not in-box on clients) NDES is found from template permissions and
   service accounts instead of from the issued certificates.
-- A CA that refuses this account over DCOM is reported as "permission denied" (Inferred); its properties and CRLs are then not read.
+- A CA that does not answer over DCOM is not read. The tool then asks that CA host, read-only, whether Certificate Services is running
+  (this needs rights on the CA host that a normal user does not have): "service not running" (Confirmed), "this account was refused"
+  (Inferred, only when the service is known to run), or "cause not known" with ranked causes. It never guesses a refusal from timing.
+- A service that could not be asked at all (for example CES and CEP on a CA host whose HTTPS is broken) is "could not be tested",
+  kept apart from "not found".
 - Web Enrollment, CES or OCSP on a server that nothing in AD or the certificates names cannot be found: the tool never scans.
 - Results written before the object graph (results.json format 1) open without the Objects page and service instances.
 
@@ -126,6 +130,9 @@ The window only shows and filters what the engine found; it checks nothing itsel
 - Read-only. It never enrolls, requests, revokes, publishes, restarts or changes anything. It writes only
   to its output folder.
 - It probes only hosts and URLs it found in authoritative sources. No network or port scans.
+- When the read of a CA fails, one read-only query of the state of the one service `CertSvc` is made on that CA host (a host named
+  by Active Directory), with the in-box `Get-Service`. Nothing is started, stopped or changed. For hosts without a reverse DNS record
+  the DNS server is asked whether the reverse zone exists (DNS queries only).
 - No `Invoke-Expression`, no `Add-Type` that compiles code (it only loads assemblies that come with Windows: the WPF assemblies for
   the window and `System.Web.Extensions` to read large results files), no encoded commands, no downloaded code.
 - It never reads or exports private keys, passwords or challenge passwords.
