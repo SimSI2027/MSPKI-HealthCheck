@@ -921,7 +921,101 @@ $now = @(([ADSI]$es.Path).Properties['certificateTemplates'] | ForEach-Object { 
 Write-Output ('After: {0} lists {1} template(s); all named present: {2}' -f $CaName, $now.Count, (@($TemplateName | Where-Object { $now -notcontains $_ }).Count -eq 0))
 ```
 
+### RP-18: Online Responder service stopped (`Fix-OcspService.ps1`)
+
+- Proven in lab (FIX-2, 2026-11-30): inject (OCSPSvc stopped on `root-ca01` after the OCSP build) · not detected by the product (F2-01: a plain request answers 500 either way) · fix · verify (service Running, revocation configuration error code 0) · rollback = the inject · run twice (the second run proved the amended verification step).
+- Why it happens and why the fix works: in the script header. Rights: local administrator on the OCSP host.
+
+```powershell
+<#
+.SYNOPSIS
+Starts the Online Responder service (OCSPSvc) on this OCSP host and checks that the responder answers again.
+
+.DESCRIPTION
+Why the fault happens: the Online Responder runs as the Windows service OCSPSvc behind the IIS application /ocsp. When the service is
+stopped (maintenance, a failed update, a manual stop), IIS still accepts the connection but the /ocsp application cannot get an answer
+from the service, so every OCSP request fails and clients fall back to CRLs (slower, or failing where CRLs are not reachable).
+Why the fix works: starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its
+revocation configurations at start.
+Rights: local administrator on the OCSP host. Run it ON the OCSP host (or with Invoke-Command -FilePath).
+Verify: the service is Running, its start type is Automatic, and every revocation configuration reports error code 0.
+Undo: Stop-Service OCSPSvc (only if the responder must be off on purpose).
+#>
+[CmdletBinding()]
+param([string]$BackupFolder = (Join-Path $env:TEMP ('OcspSvcFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+# 1. Precheck (read-only).
+$s = Get-Service OCSPSvc
+$start = (Get-CimInstance Win32_Service -Filter "Name='OCSPSvc'").StartMode
+Write-Output ('Before: OCSPSvc {0}, start mode {1}' -f $s.Status, $start)
+if ($s.Status -eq 'Running' -and $start -eq 'Auto') { Write-Output 'The service already runs: nothing to do.'; return }
+# 2. Backup (the state, for the record).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+('Status={0}; StartMode={1}' -f $s.Status, $start) | Out-File (Join-Path $BackupFolder 'ocspsvc-before.txt')
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change.
+if ($start -ne 'Auto') { Set-Service OCSPSvc -StartupType Automatic }
+Start-Service OCSPSvc
+Start-Sleep -Seconds 5
+# 4. Verify.
+# A bare GET of /ocsp/ answers 500 even when the responder works (it is not an OCSP request), so the check is the responder's own state:
+# each revocation configuration must report error code 0.
+$a = New-Object -ComObject CertAdm.OCSPAdmin
+$a.GetConfiguration($env:COMPUTERNAME, $true)
+$states = @(foreach ($c in $a.OCSPCAConfigurationCollection) { '{0}: error code 0x{1:x}' -f $c.Identifier, [int64]$c.ErrorCode })
+Write-Output ('After: OCSPSvc {0}; revocation configurations: {1}' -f (Get-Service OCSPSvc).Status, ($states -join '; '))
+if ((Get-Service OCSPSvc).Status -ne 'Running') { throw 'OCSPSvc did not start.' }
+```
+
+### RP-19: Online Responder application pool stopped (`Fix-OcspAppPool.ps1`)
+
+- Proven in lab (FIX-2, 2026-11-30): inject (OCSPISAPIAppPool stopped on `root-ca01`; the address answers 503) · detected after the F2-02 fix (both accounts, Warning `SERVICE_FAILING`, topic OCSP_UNAVAILABLE) · fix · verify (pool and site Started) · rollback = the inject · proven three times (the pool can take more than a minute to stop; the script waits for a settled state).
+- Why it happens and why the fix works: in the script header. Rights: local administrator on the OCSP host.
+
+```powershell
+<#
+.SYNOPSIS
+Starts the IIS application pool of the Online Responder (and its web site) on this OCSP host.
+
+.DESCRIPTION
+Why the fault happens: the responder's address (http://<host>/ocsp) is served by IIS from the application pool OCSPISAPIAppPool. When
+that pool is stopped (by hand, or by rapid-fail protection after repeated crashes) or the web site is stopped, the address answers
+HTTP 503 or does not answer at all, so no client gets an OCSP answer although the Online Responder service itself runs.
+Why the fix works: starting the pool (and the site) makes IIS route /ocsp requests to the responder again.
+Rights: local administrator on the OCSP host. Run it ON the OCSP host (or with Invoke-Command -FilePath).
+Verify: the pool and the site are Started and an anonymous GET of http://localhost/ocsp/ no longer returns 503.
+Undo: Stop-WebAppPool OCSPISAPIAppPool (only if the responder must be off on purpose).
+#>
+[CmdletBinding()]
+param([string]$PoolName = 'OCSPISAPIAppPool', [string]$SiteName = 'Default Web Site',
+    [string]$BackupFolder = (Join-Path $env:TEMP ('OcspPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+Import-Module WebAdministration
+# 1. Precheck (read-only). A pool that is still stopping or starting is waited for (up to 120 s; the responder pool can take more than a minute to stop): starting it then would fail.
+$deadline = (Get-Date).AddSeconds(120)
+while ((Get-WebAppPoolState -Name $PoolName).Value -in @('Stopping', 'Starting') -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+$pool = (Get-WebAppPoolState -Name $PoolName).Value
+$site = (Get-Website -Name $SiteName).State
+Write-Output ('Before: pool {0} {1}; site {2} {3}' -f $PoolName, $pool, $SiteName, $site)
+if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Pool and site already run: nothing to do.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+('Pool={0}; Site={1}' -f $pool, $site) | Out-File (Join-Path $BackupFolder 'state-before.txt')
+& "$env:windir\system32\inetsrv\appcmd.exe" add backup ('OcspPoolFix-{0:yyyyMMddHHmmss}' -f (Get-Date)) | Out-Null
+Write-Output ('Backup written to {0} (and an IIS configuration backup)' -f $BackupFolder)
+# 3. Change.
+if ($site -ne 'Started') { Start-Website -Name $SiteName }
+if ($pool -ne 'Started') { Start-WebAppPool -Name $PoolName }
+Start-Sleep -Seconds 3
+# 4. Verify.
+$code = 0
+try { $r = Invoke-WebRequest -Uri 'http://localhost/ocsp/' -UseBasicParsing -TimeoutSec 15; $code = [int]$r.StatusCode } catch { if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode } }
+Write-Output ('After: pool {0}; site {1}; GET /ocsp/ -> HTTP {2}' -f (Get-WebAppPoolState -Name $PoolName).Value, (Get-Website -Name $SiteName).State, $code)
+```
+
 ## Candidates (not proven; do not present as proven)
+
+- `Fix-OcspSigningCert.ps1` (FIX-2): makes the Online Responder enroll a new signing certificate for one revocation configuration (restart of the service with automatic enrollment allowed). Not proven: the fault could not be injected in FIX-2 (the signing certificate is not in a computer store).
 
 Root causes below were established by read-only investigation on 2026-11-29 (`docs/SCENARIOS.md` §2). The fixes are **planned**, not run.
 

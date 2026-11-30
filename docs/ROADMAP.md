@@ -279,8 +279,20 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 | Item | Scope | Status |
 |---|---|---|
 | N1-V | Independent verification of C1 (matrix), C2 (issued certificates) and fixes N1-09, N1-11, N1-13, N1-15, N1-16, N1-18, N1-19 | TODO |
-| N1-07 | CES/CEP found by 401 on their standard paths on a CA host: report as installed, not published | TODO (owner decision D12 of 2026-11-30: approved; report found and answering, never send credentials) |
-| N1-10 | CA auditing and CA-side ESC6/7/11: list as not covered; optional admin-only read | TODO (owner decision D11 of 2026-11-30: approved, read-only, proven CA hosts only, "needs rights" otherwise) |
-| N1-14 | ESC15 (schema 1, enrollee-supplied subject, no client auth) | TODO (A5-12) |
-| N1-17 | NDES server kept when its RA templates are unpublished; Warning for the unpublished RA templates | TODO |
+| N1-07 | CES/CEP found by 401 on their standard paths on a CA host: report as installed, not published | DONE in FIX-2 (`a003a62`), awaiting independent verification |
+| N1-10 | CA auditing and CA-side ESC6/7/11 | DONE in FIX-2 (`c05d007`): read-only on the CA hosts, "needs rights" otherwise; awaiting independent verification |
+| N1-14 | ESC15 (schema 1, enrollee-supplied subject, no client auth) | DONE in FIX-2 (`c05d007`), awaiting independent verification |
+| N1-17 | NDES server kept when its RA templates are unpublished; Warning for the unpublished RA templates | DONE in FIX-2 (`606fecf`), awaiting independent verification |
 | LAB-2 | `sub-ca02` under `Example-Root-CA2` (`docs/LAB-BUILD.md` section 5), then the HTTP publication-point scenarios and CA expiry scenarios | TODO (owner prepares the VM) |
+
+## FIX-2 follow-ups (2026-11-30)
+| Item | Scope | Status |
+|---|---|---|
+| F2-V | Independent verification of FIX-2 B1-B7 and the C3 fixes (F2-01 part, F2-02) | TODO |
+| F2-01 | Real OCSP health: one anonymous OCSP GET request (RFC 6960 GET form) per responder that certificates name, for a serial of a certificate the CA issued; tells a stopped responder service from a working one | TODO (design: needs a DER OCSP request writer; anonymous GET only) |
+| F2-03 | `AD_CA_CERT_NOT_PUBLISHED` first cause for a subordinate whose current certificate was removed from AIA | TODO |
+| F2-LAB1 | Find why the configured responder kept answering "good" for a revoked certificate (CRL cache) | TODO (attended) |
+| F2-LAB2 | Inject "OCSP signing certificate missing" (the responder's signing certificate is not in a computer store) | TODO |
+| C4 | The SCENARIOS.md scenarios still not run that fit the NIGHT-1 rules (S-20 to S-30 remainder, S-47, S-48, S-50) | TODO |
+| GUI | AUDIT-5 A5-17 (labels "WebEnrollment", "FreshestCRL", the switch name on screen), A5-21, A5-22, A5-23, A5-28, A5-30, A5-31 | TODO (GUI session) |
+| A5-19, A5-24, A5-26 | Merge one AD CRL object read through two URL forms; probing members of an RA-template group; routing by wording | TODO (design) |

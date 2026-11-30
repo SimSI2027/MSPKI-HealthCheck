@@ -1030,3 +1030,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (D12). B4 NDES kept when its RA templates are unpublished (Warning naming it); "SCEP is not reachable" for a stopped site. B5 causes
   ranked on evidence (N1-05, N1-12 live). B6 PW-9 stays open (CEP has no anonymous mode). B7 N1-01/02/04/06 and AUDIT-5 A5-16/17/18/
   25/27/29. B8 full suite 2299 run, 2291 passed, 8 failed (two causes, fixed; files rerun green), 10 min 18 s. Next: Part C (OCSP).
+- FIX-2 Part C (lab, owner-approved): the Online Responder on `root-ca01` was configured for `Example-Sub-CA` (a copy of the standard
+  OCSP signing template with the responder's computer account, the OCSP address in the CA's AIA list, a revocation configuration on the
+  CA's LDAP CRLs; `docs/LAB-BUILD.md` section 6). A new WebServer certificate gets "good" from it; revoked, it was still "good" ten
+  minutes later (open). C3: service stopped missed (F2-01, partly fixed: no false Pass); application pool stopped missed, then fixed
+  (F2-02, live both accounts); signing certificate missing blocked. RP-18 and RP-19 proven. C4 skipped (budget).
+- FIX-2 Part D: final runs equal the last NIGHT-1 runs plus the intended changes (OCSP configured; the new detections; "needs rights"
+  for the normal user, exit 6). Nothing injected, no test object left. Next: independent verification of FIX-2; F2-01 real OCSP request.

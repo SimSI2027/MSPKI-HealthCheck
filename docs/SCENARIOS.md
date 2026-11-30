@@ -119,6 +119,14 @@ verification**: the author of a fix does not certify it; a separate session veri
 | N1-18 | A configured CEP URL whose host does not resolve gets "the web server or pool is stopped" as the first cause | Low | Fixed `524b37b`, awaiting independent verification |
 | N1-19 | "Reverse DNS for an address names another host" gets the template-list topic | Medium | Fixed `9d53156`, awaiting independent verification |
 
+
+**Found in FIX-2 (2026-11-30).**
+
+| Id | Defect | Severity | Status |
+|---|---|---|---|
+| F2-01 | A referenced OCSP responder is graded Pass from a plain GET of `/ocsp/`, which answers 500 whether the responder works or its service is stopped | Medium | Partly fixed `01faa88`: no longer called healthy (Information, "not tested"); detecting a stopped service needs a real (anonymous GET) OCSP request, not built yet |
+| F2-02 | A referenced OCSP responder whose address answers 503 (application pool or site stopped) is graded Pass | Medium | Fixed `01faa88`, awaiting independent verification (live: both accounts) |
+| F2-03 | `AD_CA_CERT_NOT_PUBLISHED` ranks "never published (offline root ...)" first also for a subordinate CA whose current certificate was removed from AIA | Low | Open |
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
@@ -279,6 +287,18 @@ findings (Warning 7, exit 3), standard user 109 (two "needs rights", exit 6); wi
 Not changed, because the run has no evidence that separates the causes: the stale delta CRL written back (replication ranks first,
 "plausible") and the deleted alias (the text says "never added"). The duplicate SPN (refused by the DC) and the NDES service-account
 rights (no effect) stay not testable.
+
+**Part C (FIX-2): OCSP on the legacy issuing CA.** The responder on `root-ca01` was configured for `Example-Sub-CA` (`docs/LAB-BUILD.md`
+section 6); it answers OCSP for new certificates. Scenarios (procedure as above; base = the run after the build):
+
+| Scenario | Detected (std / admin) | First cause | Fix script | Rollback | Restore |
+|---|---|---|---|---|---|
+| S-40 Online Responder service stopped | **missed / missed**: a plain request to `/ocsp/` answers 500 whether the responder works or not, and the referenced responder was graded Pass (F2-01; since the fix it is no longer called healthy, but a stopped service is still not detectable without a real OCSP request) | - | `Fix-OcspService.ps1` (RP-18) | = inject | equal |
+| Responder address not reachable: application pool stopped (HTTP 503) | **missed / missed**, then fixed (F2-02): Warning `SERVICE_FAILING` High, topic `OCSP_UNAVAILABLE`, both accounts | pool stopped (Most common) | `Fix-OcspAppPool.ps1` (RP-19) | = inject | equal |
+| Signing certificate missing or unusable | **blocked**: the responder's auto-enrolled signing certificate is not in any computer certificate store and its service store could not be opened with in-box means in the time box; nothing was changed | - | candidate only | - | - |
+
+Open lab observation: after the test certificate was revoked (both CRLs in AD list it), the responder kept answering "good" for at
+least ten minutes, through two service restarts and a chain-cache resync. Not yet explained.
 
 ### S-01 Issuing CA service stopped (faults a2, c, f)
 - **Inject (re-inject recipe):** on `sub-ca01`: `Stop-Service CertSvc`. For the overdue-CRL part, wait until the delta CRL's
