@@ -53,6 +53,9 @@ table above.
 | Group policy object | `Example RDP Certificate Binding` |
 | Site | `Default-First-Site-Name` (a Microsoft default) |
 | Lab copy of the OCSP Response Signing template (FIX-2) | `Example-OCSPResponseSigning` |
+| Templates of the sub CA under the offline root (BUILD-2) | `Example-TLSWebServer`, `Example-ComputerAuth`, `Example-UserAuth` |
+| The sub CA under the offline root (BUILD-2; host `sub-ca02`) | `Example-Sub-CA2` |
+| Publishing share on the PKI web server (BUILD-2) | `PKI$` (a generic name, not mapped) |
 
 Microsoft's own names (`SubCA`, `CA`, `WebServer`, `User`, `Machine`, `EnrollmentAgent`, `MSCEP-RA`, container names such as
 `Public Key Services`) are not lab names and stay as they are.

@@ -127,6 +127,22 @@ verification**: the author of a fix does not certify it; a separate session veri
 | F2-01 | A referenced OCSP responder is graded Pass from a plain GET of `/ocsp/`, which answers 500 whether the responder works or its service is stopped | Medium | Partly fixed `01faa88`: no longer called healthy (Information, "not tested"); detecting a stopped service needs a real (anonymous GET) OCSP request, not built yet |
 | F2-02 | A referenced OCSP responder whose address answers 503 (application pool or site stopped) is graded Pass | Medium | Fixed `01faa88`, awaiting independent verification (live: both accounts) |
 | F2-03 | `AD_CA_CERT_NOT_PUBLISHED` ranks "never published (offline root ...)" first also for a subordinate CA whose current certificate was removed from AIA | Low | Open |
+
+**Found in BUILD-2 (2026-11-30)**, from the runs on the finished two-hierarchy lab (B8: `Example-Root-CA` -> `Example-Sub-CA` and
+`Example-Root-CA2` (offline) -> `Example-Sub-CA2`). What the product shows: the summary says "3 Enterprise CA(s) (3 answered), 4 CA
+certificate(s)"; the Discovery Map lists the three Enterprise CAs as siblings under the forest and the offline root under "CA certificates
+seen only in AD, no CA data"; the CA and template matrix has one column per Enterprise CA and the three new templates are "Published (the
+CA confirms)" on `Example-Sub-CA2` only; the template review reports 0 findings for them; the new HTTP publication is checked end to end
+(AIA and CDP "HTTP first" Pass, base and delta CRL on the web "serve the same CRL number as the CA", LDAP Pass); both accounts read the
+new CA.
+
+| Id | Defect | Severity | Status |
+|---|---|---|---|
+| B2-01 | Two hierarchies are never shown as such: no view groups each Enterprise CA under its root, nothing counts the trust anchors ("2 hierarchies"), and the offline root sits in a "seen only in AD" group instead of at the top of its own tree. A reader cannot see that `Example-Sub-CA2` belongs to `Example-Root-CA2` without opening chain findings. (New requirement: a hierarchy tree per root, in results.json, the report and the window) | Medium | Open |
+| B2-02 | A healthy CA's map node shows **Skipped** as its headline status, only because the optional NDES-database check was not attempted (the database reader is not installed); a reader sees "Skipped" on the one CA that has no problem | Low | Open |
+| B2-03 | A CA certificate added to NTAuth minutes earlier gives Warning `PUBLICATION_FAIL` "not in this computer's NTAuth store" with first cause "Group Policy has not applied (a recent join ...)"; the run could tell from the NTAuth object's change time that it is simply not yet copied (it arrives with the next policy refresh) | Low | Open |
+| B2-04 | Matrix column "May auto-enroll" says "3 other account(s) or group(s)" for a template where only the administrator groups (full control) can auto-enroll, which reads as if auto-enrolment were open; the names are hidden | Low | Open |
+| B2-05 | The same CA is named two ways in one run: "Example-Sub-CA2" (CA findings) and its full subject "CN=Example-Sub-CA2, DC=corp, DC=example, DC=test" (CRL targets) | Low | Open |
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.

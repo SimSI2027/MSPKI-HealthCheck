@@ -83,11 +83,9 @@ URLs before the first certificate is issued); RFC 2585 (MIME types). Dates of ac
 
 ## 5. Not done here (later sessions)
 
-- **Back up the root's key and database** and take the VM offline (switched off) between ceremonies. A key export is a secret and is the
-  owner's step, not an unattended one.
-- Build the new issuing CA (`sub-ca02`), have `Example-Root-CA2` sign its certificate, publish it (plan in the private build notes).
-- Once a subordinate certificate names the HTTP addresses, the product checks them, and the Part D web scenarios (alias removed, file
-  missing, wrong MIME type) become testable.
+- ~~Back up the root's key and database~~: done in session FIX-2 (kept privately, outside the repository; owner decision D17).
+- ~~Build the new sub CA~~: done in session BUILD-2, section 7.
+- Taking the root offline: section 7.9.
 
 ## 6. Online Responder (OCSP) for the legacy issuing CA (session FIX-2, 2026-11-30)
 
@@ -122,3 +120,168 @@ registry key and restart the responder). On `sub-ca01`: remove the `32:http://..
 the saved configuration key) and restart Certificate Services. In AD: unpublish `Example-OCSPResponseSigning` from `Example-Sub-CA`,
 delete the template object, and revoke the signing certificates it issued. Certificates issued while the entry was there keep naming
 the responder; clients fall back to the CRL when it does not answer.
+
+## 7. The sub CA under the offline root (session BUILD-2, 2026-11-30)
+
+Owner-approved build (BUILD-2 Part B). It completes the second hierarchy: `Example-Root-CA2` (offline, on `root-ca02`) signs one
+**Enterprise Subordinate CA**, `Example-Sub-CA2` on `sub-ca02` (Windows Server 2025, domain-joined, no other role). The owner chose
+learner-friendly names (decision D18): an "offline root CA" and a "sub CA" under it. Every step below was run and verified in the lab;
+the commands use the generic names.
+
+Sources (paraphrased, not copied; read 2026-11-30): Microsoft Learn, "Test Lab Guide: Deploying an AD CS Two-Tier PKI Hierarchy"
+(CAPolicy.inf for the subordinate, `LoadDefaultTemplates=0`, the request carried to the offline root, AIA/CDP configured after
+installation); Microsoft Learn, "Securing PKI: Planning a CA Hierarchy" and "Server Certificate Deployment Planning" (a path length
+constraint of 0 on an issuing CA that only signs end-entity certificates; the constraint is fixed when the certificate is issued);
+Microsoft Learn, "Revoke certificates and publish CRLs in AD CS" (`CRLPublicationURLs` flags, delta CRL names with `+`, publication to a
+file share the CA can write to, base and delta CRL roles); Microsoft Learn, "Certification Authority Guidance" (IIS double escaping for
+delta CRLs); NIST SP 800-57 Part 1 and SP 800-131A (RSA 2048 acceptable only up to 2030).
+
+### 7.1 What was built
+
+| Piece | State |
+|---|---|
+| `sub-ca02` | Enterprise Subordinate CA `Example-Sub-CA2`, RSA 4096 in the Microsoft Software Key Storage Provider, SHA-256. Certificate from `Example-Root-CA2`: 10 years (2026-11-30 to 2036-11-30), **Path Length Constraint = 0** (critical Basic Constraints), CDP and AIA naming HTTP on the alias first, then LDAP |
+| Its publication lists | CRL: local file (base + delta), the file share on `web01` (base + delta), `http://pki.corp.example.test/pki/<CA name><+>.crl` (in certificates and as "freshest CRL"), LDAP (published by the CA, in certificates). CA certificate: local file, the share, HTTP on the alias, LDAP |
+| CRL timing | Base CRL every week, valid 48 hours longer (overlap); delta CRL every day, valid 12 hours longer |
+| Issued certificates | at most 2 years (`ValidityPeriodUnits`); the templates below ask for 1 year |
+| Auditing | CA audit filter 127 (all seven groups) and the Windows "Certification Services" audit subcategory (success and failure) |
+| Normal-user access | The host's "Certificate Service DCOM Access" group holds Authenticated Users and both machine-wide DCOM limits carry that group (what setup writes); the CA's own security gives Authenticated Users "Request certificates" only |
+| Publishing share on `web01` | Hidden share `PKI$` on `C:\PKI` (the folder IIS serves as `/pki`). Share right **Change only for the computer account of `sub-ca02`** (administrators: Read); NTFS Modify for the same account; one inbound firewall rule on `web01` allows SMB (TCP 445) from `sub-ca02`'s address only |
+| Templates (copies, published on `Example-Sub-CA2` only) | `Example-TLSWebServer`, `Example-ComputerAuth`, `Example-UserAuth` (7.5) |
+| AD | `Example-Sub-CA2` in Enrollment Services, AIA, KRA and NTAuth; its CDP container with base and delta CRL |
+
+### 7.2 Every setting and why (and what goes wrong without it)
+
+| Setting | Why | Without it |
+|---|---|---|
+| `CAPolicy.inf` in `%windir%` **before** setup | Setup reads it only while installing or renewing | The settings below are silently not used |
+| `[BasicConstraintsExtension] PathLength=0`, `Critical=Yes` | This CA signs only users, computers and web servers, never another CA. The constraint travels in its certificate, so every client enforces it | A stolen sub CA key could create a hidden "sub-sub CA" that clients trust. Check: the issued certificate must show `Path Length Constraint=0` (the offline root honoured the request's extension; Microsoft also allows setting `CAPathLength` on the parent instead) |
+| `LoadDefaultTemplates=0` | An Enterprise CA otherwise publishes about ten default templates at install, some enrollable by every user | Templates nobody chose are live from minute one. Side effect to expect: until the first template is published the CA logs event 44 ("policy module ... no valid certificate templates") at each start |
+| RSA 4096, SHA-256, Software KSP | The certificate lives to 2036; RSA 2048 counts as adequate only to 2030. 4096 matches the root and every client supports it; SHA-256 is universally supported. A KSP (not a legacy CSP) allows modern algorithms | A 2048-bit key would need an early re-key before 2030 |
+| `AlternateSignatureAlgorithm=0` | PKCS#1 v1.5 signatures, the widest client support | Some devices fail to validate RSASSA-PSS |
+| `RenewalKeyLength=4096` | A renewal keeps the strength | Renewal falls back to a default key size |
+| CRL period 1 week + 48 h overlap; delta 1 day + 12 h | Revocations reach clients within a day (delta) while the base stays small to download weekly; the overlap gives two days to repair a failed weekly publication before clients see an expired CRL | Too short: every hiccup breaks revocation checking. Too long: a revoked certificate keeps working for weeks |
+| CDP list order: file, share, HTTP, LDAP | Only HTTP and LDAP are written into certificates (flag 2), HTTP first: every client can reach it, domain-joined or not, and an unreachable HTTP address fails fast | LDAP only (the legacy CAs' permanent fault): non-domain clients and devices cannot check revocation |
+| Flag 4 on the HTTP CRL address | Puts the delta CRL's address into the base CRL ("freshest CRL") | Clients never find the delta CRL; revocations show up a week late |
+| Flag 65 on the share | The CA itself writes base (1) and delta (64) CRLs to the web folder at every publication | Someone has to copy files by hand or by a task; the web copy goes stale (scenario C5) |
+| The share writable only by the CA's computer account | The CA service runs as Local System, which reaches the network as the computer account. Nobody else needs write access | Anyone with write access could replace a CRL file with an older, still validly signed CRL and hide a revocation until it expires |
+| `ValidityPeriodUnits=2` years | A ceiling for anything this CA issues; templates set the actual lifetime | A template with a long lifetime would get it |
+| `AuditFilter=127` + audit subcategory | The CA decides what to audit, Windows decides whether the Security log keeps it | No record of who issued, revoked or changed the CA |
+| DCOM access group + limits | Normal users reach the CA over DCOM (enrolment, and this tool's CA read) only through that group | Users get "access denied" or RPC errors on enrolment (the legacy root's fault S-02) |
+
+### 7.3 How it was done (repeatable)
+
+1. On `sub-ca02` (domain admin): write `%windir%\CAPolicy.inf`:
+   ```
+   [Version]
+   Signature="$Windows NT$"
+   [BasicConstraintsExtension]
+   PathLength=0
+   Critical=Yes
+   [Certsrv_Server]
+   RenewalKeyLength=4096
+   LoadDefaultTemplates=0
+   AlternateSignatureAlgorithm=0
+   CRLPeriod=Weeks
+   CRLPeriodUnits=1
+   CRLDeltaPeriod=Days
+   CRLDeltaPeriodUnits=1
+   ```
+2. `Install-WindowsFeature ADCS-Cert-Authority -IncludeManagementTools`, then
+   `Install-AdcsCertificationAuthority -CAType EnterpriseSubordinateCA -CACommonName <name> -KeyLength 4096 -HashAlgorithmName SHA256 -CryptoProviderName 'RSA#Microsoft Software Key Storage Provider' -OutputCertRequestFile C:\LabCA\<name>.req`
+   (an Enterprise Admin; over PowerShell remoting pass `-Credential`, because setup writes to AD from the CA host and a remoting
+   session cannot pass your sign-in on: the "second hop"). The CA stays stopped: "installation is incomplete" is expected.
+3. **The ceremony.** Carry the `.req` file to the offline root. In the lab it went over PowerShell remoting (`Copy-Item -ToSession`);
+   **a real company uses removable media** (a dedicated USB stick, kept with the root), because an offline root has no network at all.
+   On `root-ca02`: `certreq -submit -config "<root host>\<root CA name>" <name>.req` (a standalone root holds every request as pending),
+   check the request, `certutil -resubmit <RequestId>` (issue), `certreq -retrieve <RequestId> <name>.crt`. Check the certificate:
+   10 years, `Path Length Constraint=0`, CDP and AIA naming the HTTP alias first.
+4. Carry the `.crt` back and install it. `certutil -installcert <name>.crt` also writes to AD, so it fails over remoting
+   (`0x800704dc`, second hop); in a temporary task it hung on an invisible prompt and, once stopped, could not be repeated
+   (`0x8007000d`: the key had already left the request store). What worked, and is the cleaner way: remove the half-finished
+   configuration (`Uninstall-AdcsCertificationAuthority -Force`; the key and certificate stay in the computer store) and run setup
+   again re-using the issued certificate:
+   `Install-AdcsCertificationAuthority -CAType EnterpriseSubordinateCA -CertificateID <thumbprint> -Credential <Enterprise Admin>`.
+   The CA then starts, writes itself to Enrollment Services, AIA and NTAuth, and publishes its first CRLs.
+5. On `web01`: `icacls C:\PKI /grant "<DOMAIN>\<sub CA host>$:(OI)(CI)M"`;
+   `New-SmbShare -Name 'PKI$' -Path C:\PKI -ChangeAccess '<DOMAIN>\<sub CA host>$' -ReadAccess 'BUILTIN\Administrators'`;
+   `New-NetFirewallRule -DisplayName '<name>' -Direction Inbound -Protocol TCP -LocalPort 445 -RemoteAddress <sub CA address> -Profile Domain -Action Allow`.
+6. On `sub-ca02`: set the two URL lists **as multi-string values** (one entry per line). Careful: `certutil -setreg` with a PowerShell
+   string that contains line breaks stores ONE entry, and the CA then logs events 65/66 "could not publish ... the directory name is
+   invalid" with the whole list as one location. Use `Set-ItemProperty <CA config key> -Name CRLPublicationURLs -Type MultiString -Value @(...)`
+   (or `Add-CACrlDistributionPoint` / `Add-CAAuthorityInformationAccess`):
+   - `CRLPublicationURLs`: `65:C:\Windows\system32\CertSrv\CertEnroll\%3%8%9.crl`, `65:\\web01.corp.example.test\PKI$\%3%8%9.crl`,
+     `6:http://pki.corp.example.test/pki/%3%8%9.crl`, `79:ldap:///CN=%7%8,CN=%2,CN=CDP,CN=Public Key Services,CN=Services,%6%10`
+   - `CACertPublicationURLs`: `1:C:\Windows\system32\CertSrv\CertEnroll\%1_%3%4.crt`, `1:\\web01.corp.example.test\PKI$\%3%4.crt`,
+     `2:http://pki.corp.example.test/pki/%3%4.crt`, `3:ldap:///CN=%7,CN=AIA,CN=Public Key Services,CN=Services,%6%11`
+   - `certutil -setreg CA\CRLOverlapPeriod Hours` / `CA\CRLOverlapUnits 48`; `CA\CRLDeltaOverlapPeriod Hours` / `CA\CRLDeltaOverlapUnits 12`;
+     `CA\ValidityPeriod Years` / `CA\ValidityPeriodUnits 2`; `CA\AuditFilter 127`;
+     `auditpol /set /subcategory:"Certification Services" /success:enable /failure:enable`.
+   - `Restart-Service CertSvc`; `certutil -crl`.
+   The CA writes its **CA certificate** file to file locations only at installation and renewal, so copy it to `C:\PKI\<name>.crt` once
+   by hand (and again after every renewal).
+7. Templates and publication (7.5), then a CA service restart.
+
+### 7.4 How to verify it (measured 2026-11-30)
+
+| Check | Expected |
+|---|---|
+| `certutil -dump <sub CA cert>` | issuer `Example-Root-CA2`, 10 years, RSA 4096, sha256RSA, `Path Length Constraint=0`, CDP/AIA HTTP then LDAP |
+| `certutil -ping` on the CA; Application log | the CA answers; event 26 "started", no revocation error, no event 65/66 |
+| Files on the share | `<name>.crl` and `<name>+.crl` appear with every `certutil -crl` |
+| Anonymous GET (no proxy) of `<name>.crl`, `<name>+.crl` (also as `%2B`) and `<name>.crt` | 200, `application/pkix-crl` / `application/pkix-cert`, bytes equal to the CA's files |
+| `certutil -verify -urlfetch <an issued certificate>` | every element fetched from `http://pki.corp.example.test/pki/...`: sub CA certificate, base CRL, delta CRL, root certificate, root CRL; "Leaf certificate revocation check passed" |
+| AD | Enrollment Services, AIA, KRA objects for the CA; its CDP object with base and delta CRL; NTAuth one value more |
+| The product, administrator and standard user | the new CA read by both accounts (DCOM access works); its AIA/CDP HTTP-first Pass; the web copy "serves the same base (and delta) CRL number as the CA"; chain Pass; CA-side settings (administrator) Pass with audit filter 127; template review 0 findings for the three new templates |
+
+### 7.5 The templates (copies; nothing pre-existing was changed)
+
+Each one is a schema 2 copy of a Microsoft template, with its own OID object (as the console's "Duplicate Template" writes), minimum key
+size 2048, private key **not exportable**, 1 year with renewal in the last 6 weeks, no issuance policy, no authorised signatures, no
+"no security extension" flag. Published on `Example-Sub-CA2` only; the legacy CAs' lists were not touched; no GPO was changed.
+
+| Template | Copy of | Purpose (EKU) | Subject | Who may enrol | Why it is safe (no ESC pattern) |
+|---|---|---|---|---|---|
+| `Example-TLSWebServer` ("TLS Web Server") | Web Server | Server Authentication only | from the request (web site names are not in AD) | Domain Computers: Enroll | **CA manager approval** for every request (the manager checks the names); no client authentication, so a supplied name cannot be used to sign in (not ESC1/ESC2); no agent EKU (not ESC3); only administrators may change it (not ESC4); schema 2 (not ESC15) |
+| `Example-ComputerAuth` ("Computer Authentication") | Workstation Authentication | Client Authentication | built from AD: the computer's DNS name (CN and SAN) | Domain Computers: Enroll, Autoenroll | the requester cannot choose the name |
+| `Example-UserAuth` ("User Authentication") | User | Client Authentication | built from AD: directory path, UPN in the SAN | Domain Users: Enroll, Autoenroll | the requester cannot choose the name |
+
+How: `[ADSI]` copy of the source's `pKI*`/`msPKI*` values, then the settings above; a new OID under the forest's template OID arc and
+its `msPKI-Enterprise-Oid` object in `CN=OID`; Enroll/Autoenroll extended rights for the one group; the name added to the CA's
+Enrollment Services `certificateTemplates`; CA service restarted (event 44 disappears).
+
+### 7.6 Certificates issued (kept: the issued-certificate inventory needs real data)
+
+| Template | To | How |
+|---|---|---|
+| `Example-ComputerAuth` | `web01` (computer store) | `Get-Certificate -Template <name> -CertStoreLocation Cert:\LocalMachine\My` |
+| `Example-UserAuth` | `CORP\pki-admin` (user store) | the same in `Cert:\CurrentUser\My` |
+| `Example-TLSWebServer` | `web01` (computer store; names `web01.corp.example.test`, `pki.corp.example.test`) | request pending, approved by the CA manager (`certutil -resubmit <id>` on the CA), retrieved with `Get-Certificate -Request`. **Not bound** to any web site |
+
+### 7.7 What would go wrong, and how the lab proves it
+
+The faults of BUILD-2 Part C were injected on exactly this build (the alias removed, a CRL file missing, a wrong content type, double
+escaping off, the share no longer writable, the web site stopped, the CA service stopped, the CA certificate missing from AIA and from
+NTAuth). Results and the proven fix scripts: `docs/SCENARIOS.md` section 3.3 and `docs/REMEDIATION-PLAYBOOK.md`.
+
+### 7.8 How to undo it
+
+1. Unpublish and delete the three templates and their OID objects; revoke the certificates they issued.
+2. On `sub-ca02`: `Uninstall-AdcsCertificationAuthority -Force` (with `-Credential` of an Enterprise Admin over remoting), then
+   `Uninstall-WindowsFeature ADCS-Cert-Authority -IncludeManagementTools`; remove `%windir%\CAPolicy.inf`.
+3. In AD: delete the CA's objects in Enrollment Services, AIA, KRA and CDP, and its NTAuth value.
+4. On `root-ca02`: revoke the sub CA certificate (`certutil -revoke <serial> 5` = cessation of operation), publish a new root CRL,
+   copy it to `C:\PKI` and to AD (`certutil -dspublish -f`).
+5. On `web01`: remove the share `PKI$`, the NTFS entry for the CA's computer account and the firewall rule; delete the sub CA's files
+   in `C:\PKI`.
+
+### 7.9 The offline root goes offline
+
+Once the sub CA runs, `root-ca02` is shut down from inside Windows, as a real offline root is (BUILD-2 E2). Its CRL (CRL number 2) is
+valid until **2027-05-31** (next update; the CA planned its next publication for 2027-05-30). Start it again:
+
+- **before 2027-05-30**, to publish a new CRL (`certutil -crl`), then copy it to `C:\PKI` on `web01` and to AD
+  (`certutil -dspublish -f <root>.crl <root host>`), and shut it down again. Put the date in a calendar with a reminder two weeks ahead:
+  if the root CRL expires, every chain under `Example-Root-CA2` fails revocation checking;
+- to sign another CA certificate (a new sub CA, or the renewal of `Example-Sub-CA2`, due at about half its life, around 2031);
+- to revoke the sub CA certificate if its key is ever compromised.
