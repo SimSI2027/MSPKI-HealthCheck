@@ -1023,3 +1023,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   the repository, verified by hash and by opening the key file; deleted from the root VM, which keeps running. A private list of the lab
   machines the project still wants was written for the owner. Owner decisions D11 to D14 recorded (CLAUDE.md, ROADMAP, PARITY).
 - Next: Part B (CA-side settings, ESC15, sign-in-required endpoints, NDES kept without RA templates, cause ranking, Lows).
+- FIX-2 Part B (all "Fixed, awaiting independent verification"; each red then green, then proven live with the NIGHT-1 scripts):
+  B1 CA-side settings (auditing, ESC6, ESC7, ESC11, ESC16) read-only on the CA hosts through WMI `StdRegProv` over WinRM
+  (owner decision D11); a normal user gets a distinct "needs rights" (exit 6). Live: auditing off found on both legacy CAs; ESC6, ESC7,
+  ESC11 injects detected as admin. B2 ESC15 as an Inferred condition (live, both accounts). B3 CES/CEP answering 401 reported as found
+  (D12). B4 NDES kept when its RA templates are unpublished (Warning naming it); "SCEP is not reachable" for a stopped site. B5 causes
+  ranked on evidence (N1-05, N1-12 live). B6 PW-9 stays open (CEP has no anonymous mode). B7 N1-01/02/04/06 and AUDIT-5 A5-16/17/18/
+  25/27/29. B8 full suite 2299 run, 2291 passed, 8 failed (two causes, fixed; files rerun green), 10 min 18 s. Next: Part C (OCSP).
