@@ -143,6 +143,13 @@ new CA.
 | B2-03 | A CA certificate added to NTAuth minutes earlier gives Warning `PUBLICATION_FAIL` "not in this computer's NTAuth store" with first cause "Group Policy has not applied (a recent join ...)"; the run could tell from the NTAuth object's change time that it is simply not yet copied (it arrives with the next policy refresh) | Low | Open |
 | B2-04 | Matrix column "May auto-enroll" says "3 other account(s) or group(s)" for a template where only the administrator groups (full control) can auto-enroll, which reads as if auto-enrolment were open; the names are hidden | Low | Open |
 | B2-05 | The same CA is named two ways in one run: "Example-Sub-CA2" (CA findings) and its full subject "CN=Example-Sub-CA2, DC=corp, DC=example, DC=test" (CRL targets) | Low | Open |
+| B2-06 | `RETRIEVAL_ORDER` ("Windows clients try 1 failing URL before the one that works") ranks "an old or unreachable URL is still listed before the working HTTP URL" first, also when the failing URL is the HTTP one that just broke and LDAP is the one working; it should point at the failing address's own finding | Medium | Open |
+| B2-07 | One missing DNS record of the publication alias gives 14 findings, five of them identical Fails ("does not resolve") for AIA and CDP | Low | Open |
+| B2-08 | A CRL or CA certificate served with a wrong Content-Type (`text/plain`) is never reported: the type is read into the evidence and not judged (RFC 5280 4.2.1.13 and 4.2.2.1, RFC 2585) | Medium | Open |
+| B2-09 | Delta CRL blocked by IIS double escaping answers 404 (substatus 11), and the HTTP 404 topic has no double-escaping cause (it exists only under HTTP 400), so "never copied" ranks first although the URL ends in `+.crl` and the base CRL in the same folder downloads | Medium | Open |
+| B2-10 | For one stopped web site the stale-reference findings rank "the host is switched off" first while the endpoint findings of the same run say "the host answers and refuses" | Low | Open |
+| B2-11 | An HTTP AIA file that is Base64 text instead of DER is accepted silently (RFC 5280 4.2.2.1 asks for DER) | Low | Open |
+| B2-12 | `NTAUTH_MISSING` ranks "the CA issues nothing used to sign in, so it needs no NTAuth entry" first although the run knows the CA publishes client-authentication templates | Medium | Open |
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
@@ -408,6 +415,38 @@ least ten minutes, through two service restarts and a chain-cache resync. Not ye
 - **Rights:** local administrator, Enterprise Admins for role changes. **Risk:** Medium to High. **Restart:** possible.
   **Checkpoint:** `root-ca01` (not undone otherwise).
 
+### 3.3 BUILD-2 (2026-11-30, unattended, owner-approved): the new sub CA and its HTTP publication point
+
+Same procedure as NIGHT-1 (write-ahead ledger, one fault at a time, backup, inject, direct check, runs as `CORP\std-user` and
+`CORP\pki-admin`, fix by a tested script, verify, rollback proof where it differs from the inject, restore check). Faults on `sub-ca02`
+(`Example-Sub-CA2`), its share and the `/pki` folder on `web01`; the offline root was not changed. Baseline: the run after the build
+(administrator 161 findings, Warning 7, exit 3; standard user 157, Warning 5, exit 6). Every restore run equalled it.
+
+| Scenario | Detected (std / admin) | Code, confidence | First cause right? | Fix script | Rollback | Restore |
+|---|---|---|---|---|---|---|
+| C1 `pki` alias removed from DNS | yes / yes | `DNS_FAIL` Fail, Referenced (5 identical findings, 14 in all) | Yes; the "retrieval order" warnings blame an old URL before the working HTTP one, but here HTTP broke and LDAP works (B2-06); noise (B2-07) | RP-03 (re-proven) | = inject | equal |
+| C2 base CRL file missing (404) | yes / yes | `HTTP_404` Fail, Referenced | Yes ("never copied, or the CA writes elsewhere") | RP-20 (new) | nothing to undo | equal |
+| C3 `.crl` served as `text/plain` | **missed / missed** | none (B2-08) | - | RP-21 (new) | proven | equal |
+| C4 double escaping off (delta CRL 404) | yes / yes | `HTTP_404` Fail, Referenced | **No**: "never copied"; the double-escaping cause exists only for HTTP 400 (B2-09) | RP-22 (new) | proven | equal |
+| C5 CA cannot write to its share (web copy stale) | yes / yes | `STALE_DATA` Warning, Confirmed ("serves 04, the CA holds 05") | Yes ("one publication location failed") | RP-23 (new) | = inject | equal |
+| C6 web site stopped | yes / yes | `TCP_FAIL` Fail, Referenced | Yes (listener stopped); the stale-reference companions say "host switched off" (B2-10) | RP-24 (new) | = inject | equal |
+| C7 sub CA service stopped | yes / yes | `SERVICE_STOPPED` Fail, Confirmed | Yes (stopped for maintenance) | RP-01 (re-proven) | = inject | equal |
+| C8a CA certificate's AIA object deleted (AD keeps no empty object) | yes / yes | `NOT_DISCOVERED` Warning + LDAP AIA Fail + NTAuth/AIA mismatch, Confirmed | Partly: the AIA topic ranks "never published (offline root)" first (F2-03, now seen on a second CA) | RP-11 (re-proven; permissions restored from the export) | = inject | equal |
+| C8b CA certificate removed from NTAuth | yes / yes | `NOT_DISCOVERED` Warning, Confirmed | **No**: "the CA issues nothing used for sign-in", although it publishes two client-authentication templates (B2-12) | RP-10 (re-proven) | = inject | equal |
+
+Also found: the `.crt` file of the new CA on the web folder was Base64 text (`certreq -retrieve` output), not DER, for about an hour;
+Windows and the product accepted it (B2-11). Corrected in the lab (`docs/LAB-BUILD.md` 7.3).
+
+**Scoreboard**
+
+| | NIGHT-1 (29) | after FIX-2 (29) | BUILD-2 Part C (9) |
+|---|---|---|---|
+| Detected by both accounts | 22 | 25 | 8 |
+| Admin detects, normal user told "needs rights" | 0 | 4 | 0 |
+| Weak or partial | 2 | 0 | 0 |
+| Missed | 5 | 0 | 1 (wrong content type) |
+| First cause right (live) | 14 | 23 | 5 (+1 partly, 2 wrong) |
+| Fix scripts proven (playbook) | 17 | 19 | 24 (5 new: RP-20 to RP-24; 4 re-proven) |
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 
 All AD injects: export the object first (`ldifde` or a saved copy of the attribute). "Std" = also a standard-user run by the owner.

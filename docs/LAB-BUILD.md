@@ -219,7 +219,10 @@ delta CRLs); NIST SP 800-57 Part 1 and SP 800-131A (RSA 2048 acceptable only up 
      `auditpol /set /subcategory:"Certification Services" /success:enable /failure:enable`.
    - `Restart-Service CertSvc`; `certutil -crl`.
    The CA writes its **CA certificate** file to file locations only at installation and renewal, so copy it to `C:\PKI\<name>.crt` once
-   by hand (and again after every renewal).
+   by hand (and again after every renewal). Copy the **DER** file the CA wrote to its `CertEnroll` folder, not the `.crt` that
+   `certreq -retrieve` produced: that one is Base64 text (in the lab: 2796 bytes instead of 1992). Windows accepted the Base64 file, but
+   RFC 5280 (4.2.2.1) asks for DER at an HTTP AIA address and other clients may refuse it. The lab served it for an hour before this was
+   noticed and corrected; the product did not notice it (B2-11).
 7. Templates and publication (7.5), then a CA service restart.
 
 ### 7.4 How to verify it (measured 2026-11-30)

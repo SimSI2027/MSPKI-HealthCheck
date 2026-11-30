@@ -1050,3 +1050,9 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   Every step, setting, reason, check and undo: `docs/LAB-BUILD.md` section 7. Product: the new hierarchy is green for both accounts; five
   new defects (B2-01 Medium: two hierarchies are never shown as such; B2-02..05 Low) in SCENARIOS 2.3. OCSP for the new CA deferred.
 - Next: Part C (eight fault scenarios on the new CA and the web folder), Part D (OCSP investigation, fixes, F2-01).
+- BUILD-2 Part C (lab, owner-approved): nine faults on the new sub CA and its HTTP publication point, one at a time, both accounts,
+  each restored and checked against the baseline (`docs/SCENARIOS.md` 3.3). Detected by both accounts: 8 of 9 (missed: a wrong
+  Content-Type for CRL files). First cause right in 5, partly in 1, wrong in 2 (double escaping, NTAuth). Five new proven fix scripts
+  RP-20 to RP-24 (CRL file missing, Content-Type, double escaping, share not writable, web site stopped); RP-01, RP-03, RP-10 and RP-11
+  proven again on the new CA. New defects B2-06 to B2-12 (four Medium). A build error was found and corrected: the web copy of the sub
+  CA certificate was Base64 text, not DER (the product did not notice: B2-11). Next: Part D.

@@ -1013,6 +1013,291 @@ try { $r = Invoke-WebRequest -Uri 'http://localhost/ocsp/' -UseBasicParsing -Tim
 Write-Output ('After: pool {0}; site {1}; GET /ocsp/ -> HTTP {2}' -f (Get-WebAppPoolState -Name $PoolName).Value, (Get-Website -Name $SiteName).State, $code)
 ```
 
+## BUILD-2 (2026-11-30): the HTTP publication point of the second hierarchy
+
+Owner-approved unattended session BUILD-2, Part C: faults injected one at a time on `sub-ca02` (`Example-Sub-CA2`), its publication share and
+the `/pki` folder on `web01`, with the NIGHT-1 procedure (`docs/SCENARIOS.md` section 3.3). Already proven fixes were proven again on the new
+CA: **RP-03** (the `pki` alias removed from DNS), **RP-01** (Certificate Services stopped on `sub-ca02`), **RP-11** (the CA's AIA object
+deleted: AD will not keep the object without a certificate) and **RP-10** (its NTAuth value removed). RP-11 note: `certutil -dspublish` recreates
+the AIA object with Full Control for **Cert Publishers**, while setup had given it to the CA's own computer account; both let the CA renew
+(the CA computer is in Cert Publishers), and the lab restored the exported permissions to match the original exactly.
+
+### RP-20: A CRL file missing from the web publication folder (HTTP 404) (`Fix-WebCrlMissing.ps1`)
+
+- Where and rights: On the CA host, CA administrator. `-CrlUrl` is the 404 address from the finding.
+- Proven in lab (BUILD-2): inject 2026-11-30 (base CRL file moved out of the web folder on `web01`) · detect (both accounts: Fail `HTTP_404`, first cause "never copied, or the CA writes to another folder": leads to the fix) · fix (404 -> 200, the CA rewrote base and delta) · verify (run equal to the baseline) · rollback: nothing to undo (a published CRL is a normal event) · `sub-ca02`, `web01`
+- Why it happens and why the fix works: in the script header.
+
+```powershell
+<#
+Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404.
+Run on the CA host in an elevated Windows PowerShell 5.1 window, as a CA administrator ("Manage CA").
+Example: -CrlUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
+
+Why the fault happens: the file was deleted or never copied, or the CA writes its CRLs to a different folder than the one the web
+server serves. A CA only rewrites a publication file when it publishes a CRL (weekly for a base CRL), so a deleted file stays missing.
+Clients that cannot use LDAP (not domain-joined, devices, other forests) then fail revocation checking.
+Why the fix works: when the CA's publication list contains a file or share location that the web server serves (flag 1, and 64 for
+delta CRLs), publishing a CRL now makes the CA write fresh base and delta files there. Nothing else changes: a new CRL with the next
+number is what the CA would publish anyway at its next period.
+Undo: nothing to undo (a published CRL is a normal event). If the CA has no publication location that reaches the web folder, the script
+stops without a change and says so: then copy the CA's current CRL from %windir%\System32\CertSrv\CertEnroll by hand and fix the list.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$CrlUrl,          # the HTTP CDP address that answers 404, from the finding
+    [int]$TimeoutSeconds = 15
+)
+$ErrorActionPreference = 'Stop'
+function Get-UrlStatus([string]$Url) {
+    $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
+    try { $resp = $r.GetResponse(); $code = [int]$resp.StatusCode; $resp.Close(); return $code }
+    catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
+}
+# 1. Precheck (read-only): the address answers 404, and the CA has a publication location other than its own CertEnroll folder.
+$before = Get-UrlStatus $CrlUrl
+if ($before -ne 404) { Write-Output ('{0} answers {1}, not 404: nothing to do.' -f $CrlUrl, $before); return }
+$active = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+$cfgKey = "HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\$active"
+$list = @((Get-ItemProperty $cfgKey).CRLPublicationURLs)
+$targets = @($list | Where-Object { $_ -match '^(\d+):(\\\\|file:|[A-Za-z]:\\)' -and ([int]$Matches[1] -band 1) -and $_ -notmatch 'CertSrv\\CertEnroll' })
+if ($targets.Count -eq 0) { throw 'The CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand and add the location (see the playbook).' }
+if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Certificate Services is not running: start it first (RP-01).' }
+# 2. Backup: nothing is overwritten that matters; record the state.
+Write-Output ('Before: {0} -> {1}; CA publishes to: {2}' -f $CrlUrl, $before, ($targets -join ' ; '))
+# 3. Change: publish a new base and delta CRL; the CA writes them to every location in its list.
+& certutil.exe -crl | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "certutil -crl failed with exit code $LASTEXITCODE (see the Application log, events 65/66)." }
+Start-Sleep -Seconds 3
+# 4. Verify: the address answers 200 again.
+$after = Get-UrlStatus $CrlUrl
+Write-Output ('After: {0} -> {1}' -f $CrlUrl, $after)
+if ($after -ne 200) { throw 'Still not 200: the CA writes to a folder the web server does not serve, or it cannot write there (Application log events 65/66).' }
+```
+
+### RP-21: CRL or CA certificate files served with a wrong Content-Type (`Fix-WebCrlMimeType.ps1`)
+
+- Where and rights: On the IIS web server, local administrator. `-SitePath "Default Web Site/pki"`, `-TestUrl` one .crl address.
+- Proven in lab (BUILD-2): inject 2026-11-30 (`.crl` mapped to `text/plain` at `/pki`) · **not detected** by the product (B2-08: the Content-Type is read into evidence and never judged) · fix (`text/plain` -> `application/pkix-crl`) · verify · rollback proven (the script's IIS backup restored: `text/plain` again), fixed again · `web01`
+- Why it happens and why the fix works: in the script header.
+
+```powershell
+<#
+Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type.
+Run on the web server in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
+Example: -SitePath "Default Web Site/pki" -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
+
+Why the fault happens: someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server
+whose MIME map was customised. RFC 5280 (4.2.1.13) says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl,
+and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices
+(appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.
+Why the fix works: a mimeMap at the publication folder's own location overrides any inherited mapping; IIS then sends the RFC types.
+Undo: "%windir%\System32\inetsrv\appcmd.exe restore backup <name the script printed>".
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$SitePath,      # IIS path of the publication folder, e.g. "Default Web Site/pki"
+    [Parameter(Mandatory = $true)][string]$TestUrl,       # one .crl address in that folder, from the finding
+    [int]$TimeoutSeconds = 15
+)
+$ErrorActionPreference = 'Stop'
+$appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
+if (-not (Test-Path $appcmd)) { throw 'appcmd.exe not found: run this on the IIS server that serves the publication folder.' }
+function Get-ContentType([string]$Url) {
+    $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000
+    $resp = $r.GetResponse(); try { return [string]$resp.ContentType } finally { $resp.Close() }
+}
+$wanted = [ordered]@{ '.crl' = 'application/pkix-crl'; '.crt' = 'application/pkix-cert' }
+# 1. Precheck (read-only).
+$before = Get-ContentType $TestUrl
+if ($before -eq $wanted['.crl']) { Write-Output ('{0} is already served as {1}: nothing to do.' -f $TestUrl, $before); return }
+$current = & $appcmd list config $SitePath -section:system.webServer/staticContent
+Write-Output ('Before: {0} -> Content-Type {1}' -f $TestUrl, $before)
+# 2. Backup of the whole IIS configuration.
+$backup = 'pki-mime-' + (Get-Date).ToString('yyyyMMdd-HHmmss')
+& $appcmd add backup $backup | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'IIS configuration backup failed: no change made.' }
+Write-Output ('IIS configuration backup: {0}' -f $backup)
+# 3. Change: at the folder's location, replace the map of each extension with the RFC type.
+foreach ($ext in $wanted.Keys) {
+    if (($current -join "`n") -match [regex]::Escape("fileExtension=""$ext""")) {
+        & $appcmd set config $SitePath -section:system.webServer/staticContent "/-[fileExtension='$ext']" /commit:apphost | Out-Null
+    }
+    & $appcmd set config $SitePath -section:system.webServer/staticContent "/+[fileExtension='$ext',mimeType='$($wanted[$ext])']" /commit:apphost | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Setting the map for $ext failed; restore with: appcmd restore backup $backup" }
+}
+Start-Sleep -Seconds 2
+# 4. Verify.
+$after = Get-ContentType $TestUrl
+Write-Output ('After: {0} -> Content-Type {1}' -f $TestUrl, $after)
+if ($after -ne $wanted['.crl']) { throw "Still $after (a web.config in the folder may override it); restore with: appcmd restore backup $backup" }
+```
+
+### RP-22: Delta CRL blocked by IIS request filtering (double escaping off) (`Fix-WebDoubleEscaping.ps1`)
+
+- Where and rights: On the IIS web server, local administrator. `-SitePath "Default Web Site/pki"`, `-DeltaUrl` the `+.crl` address.
+- Proven in lab (BUILD-2): inject 2026-11-30 (`allowDoubleEscaping=false` at `/pki`: the delta answers 404, the base 200) · detect (both accounts: Fail `HTTP_404` "the delta CRL could not be downloaded"; **first cause wrong**, B2-09: the double-escaping cause sits only under HTTP 400) · fix (404 -> 200) · verify · rollback proven (IIS backup restored: 404 again), fixed again · `web01`
+- Why it happens and why the fix works: in the script header.
+
+```powershell
+<#
+Fix: the delta CRL (a file name with a plus sign, such as Example-Sub-CA2+.crl) cannot be downloaded from IIS: HTTP 404
+(IIS substatus 404.11, "double escape sequence"), while the base CRL in the same folder downloads.
+Run on the web server in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
+Example: -SitePath "Default Web Site/pki" -DeltaUrl http://pki.corp.example.test/pki/Example-Sub-CA2+.crl
+
+Why the fault happens: AD CS names delta CRLs <CA name>+.crl. IIS request filtering treats "+" as a risky character (it may be decoded
+as a space) and, unless double escaping is allowed, rejects the request with 404.11. Clients that use HTTP then never get the delta
+CRL, and revocations published since the last base CRL stay unknown to them (with a weekly base: up to a week).
+Why the fix works: allowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only
+static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.
+Undo: "%windir%\System32\inetsrv\appcmd.exe restore backup <name the script printed>".
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$SitePath,      # IIS path of the publication folder, e.g. "Default Web Site/pki"
+    [Parameter(Mandatory = $true)][string]$DeltaUrl,      # the delta CRL address that answers 404, from the finding
+    [int]$TimeoutSeconds = 15
+)
+$ErrorActionPreference = 'Stop'
+$appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
+if (-not (Test-Path $appcmd)) { throw 'appcmd.exe not found: run this on the IIS server that serves the publication folder.' }
+function Get-UrlStatus([string]$Url) {
+    $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000
+    try { $resp = $r.GetResponse(); $c = [int]$resp.StatusCode; $resp.Close(); return $c }
+    catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
+}
+# 1. Precheck (read-only): the delta URL has a plus sign and answers 404; double escaping is off for the folder.
+if ($DeltaUrl -notmatch '\+|%2B') { throw 'The URL has no plus sign: this fix does not apply (see the 404 entry of the playbook).' }
+$before = Get-UrlStatus $DeltaUrl
+if ($before -eq 200) { Write-Output ('{0} answers 200: nothing to do.' -f $DeltaUrl); return }
+$cfg = (& $appcmd list config $SitePath -section:system.webServer/security/requestFiltering) -join "`n"
+if ($cfg -match 'allowDoubleEscaping="true"') { throw 'Double escaping is already allowed for this folder: the 404 has another cause (file missing: RP-20).' }
+Write-Output ('Before: {0} -> {1}; allowDoubleEscaping is off' -f $DeltaUrl, $before)
+# 2. Backup of the whole IIS configuration.
+$backup = 'pki-escaping-' + (Get-Date).ToString('yyyyMMdd-HHmmss')
+& $appcmd add backup $backup | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'IIS configuration backup failed: no change made.' }
+Write-Output ('IIS configuration backup: {0}' -f $backup)
+# 3. Change: allow double escaping for the publication folder only.
+& $appcmd set config $SitePath -section:system.webServer/security/requestFiltering /allowDoubleEscaping:true /commit:apphost | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "The change failed; restore with: appcmd restore backup $backup" }
+Start-Sleep -Seconds 2
+# 4. Verify.
+$after = Get-UrlStatus $DeltaUrl
+Write-Output ('After: {0} -> {1}' -f $DeltaUrl, $after)
+if ($after -ne 200) { throw "Still ${after}: the file may be missing too; restore with: appcmd restore backup $backup if this change is unwanted" }
+```
+
+### RP-23: The CA can no longer write to its publication share (web copy stale, AD fresh) (`Fix-CrlShareWrite.ps1`)
+
+- Where and rights: On the web server that holds the share, local administrator; `-CaHost` also needs CA administrator rights on the CA. `-ShareName 'PKI$' -CaComputerAccount 'CORP\sub-ca02$'`.
+- Proven in lab (BUILD-2): inject 2026-11-30 (share right of the CA computer account removed, then a CRL published: CA events 66, web serves CRL 04 while the CA and AD hold 05) · detect (both accounts: Warning `STALE_DATA` Confirmed, first cause "one publication location failed": right) · fix (right restored, CRL published, both files rewritten) · verify (run equal to the baseline) · rollback = the inject · `web01`, `sub-ca02`
+- Why it happens and why the fix works: in the script header.
+
+```powershell
+<#
+Fix: the web copy of a CA's CRLs is stale (the web serves an older CRL number than the CA and AD) because the CA can no longer write
+to the file share it publishes to.
+Run on the web server that holds the share, in an elevated Windows PowerShell 5.1 window, as a local administrator.
+Example: -ShareName 'PKI$' -CaComputerAccount 'CORP\sub-ca02$' -CaHost sub-ca02.corp.example.test
+
+Why the fault happens: the CA service runs as Local System and writes to a remote share as its computer account. When that account
+loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish")
+while AD and the CA's local folder still get the new CRL. HTTP clients keep downloading the old CRL until it expires, so recent
+revocations are invisible to them, and when it expires their revocation checks fail.
+Why the fix works: the share right "Change" and NTFS "Modify" for the CA's computer account (and nobody else) let the CA write again;
+publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.
+Undo: Revoke-SmbShareAccess -Name <share> -AccountName <account> -Force; icacls <folder> /restore of the saved ACL file (path printed).
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)][string]$ShareName,            # e.g. PKI$
+    [Parameter(Mandatory = $true)][string]$CaComputerAccount,    # DOMAIN\HOST$ of the CA, from the finding / the CA's host name
+    [string]$CaHost = ''                                         # optional: publish a CRL on the CA at once (needs CA admin rights)
+)
+$ErrorActionPreference = 'Stop'
+# 1. Precheck (read-only).
+$share = Get-SmbShare -Name $ShareName
+$sid = (New-Object Security.Principal.NTAccount($CaComputerAccount)).Translate([Security.Principal.SecurityIdentifier]).Value
+$shareOk = @(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccountName -eq $CaComputerAccount -and $_.AccessControlType -eq 'Allow' -and $_.AccessRight -in 'Change', 'Full' }).Count -gt 0
+$acl = Get-Acl $share.Path
+$ntfsOk = @($acl.Access | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify -and
+    $(try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid } catch { $false }) }).Count -gt 0
+Write-Output ('Before: share {0} ({1}): Change for {2} = {3}; NTFS Modify = {4}' -f $ShareName, $share.Path, $CaComputerAccount, $shareOk, $ntfsOk)
+if ($shareOk -and $ntfsOk) { Write-Output 'The CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).'; return }
+# 2. Backup: the share rights and the folder ACL.
+$bdir = Join-Path $env:ProgramData ('PkiShareFix-' + (Get-Date).ToString('yyyyMMdd-HHmmss')); New-Item -ItemType Directory $bdir | Out-Null
+Get-SmbShareAccess -Name $ShareName | Export-Clixml (Join-Path $bdir 'share-access.xml')
+& icacls.exe $share.Path /save (Join-Path $bdir 'folder-acl.txt') | Out-Null
+Write-Output ('Backup: {0}' -f $bdir)
+# 3. Change: only the missing right(s), only for the CA's computer account.
+if (-not $shareOk) { Grant-SmbShareAccess -Name $ShareName -AccountName $CaComputerAccount -AccessRight Change -Force | Out-Null }
+if (-not $ntfsOk) { & icacls.exe $share.Path /grant ('*{0}:(OI)(CI)M' -f $sid) | Out-Null }
+# 4. Verify: rights present; optionally publish and see the files refreshed.
+$shareNow = @(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccountName -eq $CaComputerAccount -and $_.AccessRight -in 'Change', 'Full' }).Count -gt 0
+Write-Output ('After: share Change = {0}' -f $shareNow)
+if ($CaHost) {
+    $t0 = Get-Date
+    Invoke-Command -ComputerName $CaHost -ScriptBlock { & certutil.exe -crl | Out-Null; $LASTEXITCODE } | ForEach-Object { Write-Output ('certutil -crl on {0}: exit {1}' -f $CaHost, $_) }
+    Start-Sleep -Seconds 3
+    $fresh = @(Get-ChildItem $share.Path -Filter *.crl | Where-Object { $_.LastWriteTime -ge $t0.AddSeconds(-5) })
+    Write-Output ('CRL files rewritten by the CA: {0}' -f (($fresh | ForEach-Object Name) -join ', '))
+    if ($fresh.Count -eq 0) { throw 'The CA did not write to the share: check its Application log (events 65/66) and the firewall (TCP 445).' }
+} else { Write-Output 'Next: on the CA, run "certutil -crl" (or wait for its next publication) to refresh the web copy.' }
+```
+
+### RP-24: The web site that serves the PKI publication folder is stopped (`Fix-PkiWebSite.ps1`)
+
+- Where and rights: On the IIS web server, local administrator. `-SiteName`, `-TestUrl` one CRL address.
+- Proven in lab (BUILD-2): inject 2026-11-30 (`Default Web Site` stopped on `web01`) · detect (both accounts: Fail `TCP_FAIL` "does not accept connections on TCP 80", first cause "the listening service is stopped": right) · fix · verify (run equal to the baseline) · rollback = the inject · `web01`
+- Why it happens and why the fix works: in the script header.
+
+```powershell
+<#
+Fix: the web site that serves a PKI publication folder (CRLs and CA certificates over HTTP) is stopped: the host answers, but nothing
+accepts connections on TCP 80, so every HTTP CDP and AIA address on it fails.
+Run on the web server in an elevated Windows PowerShell 5.1 window, as a local administrator.
+Example: -SiteName 'Default Web Site' -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
+
+Why the fault happens: the site (or its application pool, or the whole web service) was stopped by hand, during maintenance, or by a
+port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all
+clients first wait for the HTTP address to time out.
+Why the fix works: starting the web service, the site and its pool lets IIS listen on port 80 again; the files never went away.
+Undo: Stop-Website -Name <site> (only for a test).
+#>
+[CmdletBinding()]
+param(
+    [string]$SiteName = 'Default Web Site',
+    [Parameter(Mandatory = $true)][string]$TestUrl,     # one CRL address on that site, from the finding
+    [int]$TimeoutSeconds = 15
+)
+$ErrorActionPreference = 'Stop'
+Import-Module WebAdministration
+function Get-UrlStatus([string]$Url) {
+    $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000
+    try { $resp = $r.GetResponse(); $c = [int]$resp.StatusCode; $resp.Close(); return $c }
+    catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
+}
+# 1. Precheck (read-only).
+$svc = (Get-Service W3SVC).Status
+$pool = (Get-Item "IIS:\Sites\$SiteName").applicationPool
+$siteState = (Get-WebsiteState -Name $SiteName).Value
+$poolState = (Get-WebAppPoolState -Name $pool).Value
+Write-Output ('Before: W3SVC {0}; site {1} {2}; pool {3} {4}; {5} -> {6}' -f $svc, $SiteName, $siteState, $pool, $poolState, $TestUrl, (Get-UrlStatus $TestUrl))
+if ($svc -eq 'Running' -and $siteState -eq 'Started' -and $poolState -eq 'Started') { Write-Output 'Web service, site and pool are running: the cause is elsewhere (firewall, binding, DNS).'; return }
+# 2. Backup: nothing in the configuration changes; the state is written above.
+# 3. Change: start what is stopped.
+if ($svc -ne 'Running') { Start-Service W3SVC }
+if ((Get-WebAppPoolState -Name $pool).Value -ne 'Started') { Start-WebAppPool -Name $pool }
+if ((Get-WebsiteState -Name $SiteName).Value -ne 'Started') { Start-Website -Name $SiteName }
+Start-Sleep -Seconds 2
+# 4. Verify.
+$after = Get-UrlStatus $TestUrl
+Write-Output ('After: site {0}; pool {1}; {2} -> {3}' -f (Get-WebsiteState -Name $SiteName).Value, (Get-WebAppPoolState -Name $pool).Value, $TestUrl, $after)
+if ($after -ne 200) { throw 'The site runs but the address does not answer 200: check the binding (port 80, host name) and the firewall; the System log (source WAS/HTTP) tells why a site cannot start.' }
+```
+
 ## Candidates (not proven; do not present as proven)
 
 - `Fix-OcspSigningCert.ps1` (FIX-2): makes the Online Responder enroll a new signing certificate for one revocation configuration (restart of the service with automatic enrollment allowed). Not proven: the fault could not be injected in FIX-2 (the signing certificate is not in a computer store).
