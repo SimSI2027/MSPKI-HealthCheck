@@ -1,0 +1,185 @@
+# FIX-3 Part D (REQUIREMENTS section 11.1, FS-01 to FS-05): the "Copy fix script" catalog (src/Knowledge/FixScripts.*.psd1), its loader
+# and the ids it attaches to the findings in results.json (src/Model/FixScripts.ps1). The catalog is data: the product never runs a script
+# text. Scenario runs use the demo world (fictional names) and are written to TestDrive only.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    Import-Module $script:ModulePath -Force
+    $script:KnowledgeDir = Join-Path $script:RepoRoot 'src\Knowledge'
+    $script:Files = @(Get-ChildItem -LiteralPath $script:KnowledgeDir -Filter 'FixScripts.*.psd1' -File)
+    $script:Catalog = @(& (Get-Module MspkiHealthCheck) { Get-MspkiFixScriptCatalog -Reload })
+    $script:Playbook = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\REMEDIATION-PLAYBOOK.md'), [System.Text.Encoding]::UTF8)
+    $script:Fields = @('Id', 'Title', 'ScriptName', 'AppliesTo', 'WhyItHappens', 'WhyTheFixWorks', 'RightsNeeded', 'WhereToRun', 'Parameters', 'HowToVerify', 'HowToUndo', 'RiskLevel', 'RestartImpact', 'ProvenOn', 'Script')
+    # The playbook's script of an entry: the code block under its "### RP-nn" heading in the tested-scripts sections.
+    $script:PlaybookScript = {
+        param([string]$Id)
+        $start = $script:Playbook.IndexOf('## Tested fix scripts')
+        $h = [regex]::Match($script:Playbook.Substring($start), '(?m)^### ' + [regex]::Escape($Id) + '[: ]')
+        if (-not $h.Success) { return $null }
+        $from = $start + $h.Index
+        $m = [regex]::Match($script:Playbook.Substring($from), '(?s)```powershell\r?\n(.*?)\r?\n```')
+        return $m.Groups[1].Value
+    }
+    # Demo-world scenarios through the real engine (about 20 s): the findings and the ids results.json gives them.
+    # (The simulator writes only under out\; the folder is removed after the tests.)
+    $script:Scen = Join-Path $script:RepoRoot ('out\test-fix3-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    & powershell -NoProfile -File (Join-Path $script:RepoRoot 'tools\dev\demo-site\Invoke-MspkiScenario.ps1') -Scenario 'esc8,rpc-denied' -Output $script:Scen -Commit 'test' | Out-Null
+    $script:Run = @{}
+    foreach ($f in @(Get-ChildItem -LiteralPath $script:Scen -Recurse -Filter 'results.json')) {
+        $id = $(if ($f.FullName -match '\\(esc8|rpc-denied)\\') { $Matches[1] } else { $f.Directory.Name })
+        $script:Run[$id] = ConvertFrom-MspkiJson -Text ([System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8))
+    }
+}
+
+AfterAll {
+    if ($script:Scen -and (Test-Path -LiteralPath $script:Scen)) { Remove-Item -LiteralPath $script:Scen -Recurse -Force }
+}
+
+Describe 'D1, D3: the catalog loads and every entry is complete' {
+    It 'loads every entry from data files under src\Knowledge' {
+        $script:Files.Count | Should -BeGreaterThan 0
+        $script:Catalog.Count | Should -Be 23
+        @($script:Catalog | ForEach-Object { $_.Id } | Select-Object -Unique).Count | Should -Be $script:Catalog.Count
+    }
+    It 'has every field in every entry, and the texts a person needs are not empty' {
+        foreach ($e in $script:Catalog) {
+            foreach ($k in $script:Fields) { $e.ContainsKey($k) | Should -BeTrue -Because ('{0} has {1}' -f $e.Id, $k) }
+            foreach ($k in 'Id', 'Title', 'ScriptName', 'WhyItHappens', 'WhyTheFixWorks', 'RightsNeeded', 'WhereToRun', 'HowToUndo', 'ProvenOn', 'Script') {
+                [string]$e[$k] | Should -Not -BeNullOrEmpty -Because ('{0}.{1}' -f $e.Id, $k)
+            }
+            $e.Id | Should -Match '^RP-\d\d$'
+            $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2)\)$'
+        }
+    }
+    It 'holds only fixes the playbook records as proven end to end (inject, fix, verify, rollback)' {
+        foreach ($e in $script:Catalog) {
+            $line = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:\s*\n)?(?:- [^\n]*\n)*?- Proven in lab[^\n]*')
+            $line.Success | Should -BeTrue -Because $e.Id
+            $line.Value | Should -Match 'inject|found as the real state|on six test templates' -Because $e.Id
+            $line.Value | Should -Match '\bfix\b' -Because $e.Id
+            $line.Value | Should -Match '\bverify\b' -Because $e.Id
+            $line.Value | Should -Match 'rollback' -Because $e.Id
+            $line.Value | Should -Not -Match 'rollback: (nothing to undo|not run)' -Because $e.Id
+        }
+        @($script:Catalog | ForEach-Object { $_.Id }) | Should -Not -Contain 'RP-20'   # rollback never run
+        @($script:Catalog | ForEach-Object { $_.Id }) | Should -Not -Contain 'RP-25'   # no tested script
+    }
+    It 'copies each script from the playbook without rewriting it' {
+        foreach ($e in $script:Catalog) {
+            $pb = & $script:PlaybookScript $e.Id
+            $pb | Should -Not -BeNullOrEmpty -Because $e.Id
+            ($e.Script -replace "`r`n", "`n").TrimEnd() | Should -BeExactly (($pb -replace "`r`n", "`n").TrimEnd()) -Because $e.Id
+        }
+    }
+    It 'parses every script as Windows PowerShell, and lists every parameter the script takes' {
+        foreach ($e in $script:Catalog) {
+            $errs = $null; $ast = [System.Management.Automation.Language.Parser]::ParseInput([string]$e.Script, [ref]$null, [ref]$errs)
+            @($errs).Count | Should -Be 0 -Because ('{0}: {1}' -f $e.Id, (@($errs | ForEach-Object { $_.Message }) -join '; '))
+            $names = @(); if ($null -ne $ast.ParamBlock) { $names = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) }
+            @($e.Parameters | ForEach-Object { $_.Name }) | Should -Be $names -Because $e.Id
+        }
+    }
+    It 'keeps the AV/EDR rules in every script text (FS-04): no Invoke-Expression, encoded or Base64 code, downloads of code, Add-Type, credentials' {
+        $bad = '(?i)Invoke-Expression|\biex\b|-EncodedCommand|FromBase64|Add-Type|DownloadString|DownloadFile|Net\.WebClient|Start-BitsTransfer|ExecutionPolicy|WindowStyle\s+Hidden|Get-Credential|ConvertTo-SecureString|PrivateKey|ExportPkcs12|\[scriptblock\]::Create|NewScriptBlock'
+        foreach ($e in $script:Catalog) { [string]$e.Script | Should -Not -Match $bad -Because $e.Id }
+    }
+    It 'reads as data only (Import-PowerShellDataFile accepts nothing but literals)' {
+        foreach ($f in $script:Files) { { Import-PowerShellDataFile -LiteralPath $f.FullName } | Should -Not -Throw -Because $f.Name }
+    }
+}
+
+Describe 'D3: no real lab name and no lab password in the catalog' {
+    It 'holds none of the real names of the private name map' {
+        $map = 'C:\ClaudeCode\private\NAME-MAP.txt'
+        if (-not (Test-Path -LiteralPath $map)) { Set-ItResult -Skipped -Because 'the private name map is not on this computer'; return }
+        $names = @([System.IO.File]::ReadAllLines($map) | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith('#') } | ForEach-Object { ($_ -split '=>')[0].Trim().ToLowerInvariant() } | Where-Object { $_ })
+        $names.Count | Should -BeGreaterThan 0
+        foreach ($f in $script:Files) {
+            $t = [System.IO.File]::ReadAllText($f.FullName).ToLowerInvariant()
+            $hits = @($names | Where-Object { $t.Contains($_) })
+            $hits.Count | Should -Be 0 -Because ('{0} holds {1} real name(s) (not printed)' -f $f.Name, $hits.Count)
+        }
+    }
+    It 'holds no value of the private lab secrets file' {
+        $sec = 'C:\ClaudeCode\private\LAB-SECRETS.md'
+        if (-not (Test-Path -LiteralPath $sec)) { Set-ItResult -Skipped -Because 'the private secrets file is not on this computer'; return }
+        # Every token of 8 or more characters with a letter and a digit or symbol in it, from every line of that file, never printed (a
+        # password has that shape; dates, paths and addresses are left out).
+        $tokens = @([System.IO.File]::ReadAllLines($sec) | ForEach-Object { $_ -split '[\s`"''|]+' } | ForEach-Object { $_.Trim('(', ')', ',', '.', ';', ':', '[', ']', '*') } |
+                Where-Object { $_.Length -ge 8 -and $_ -match '[A-Za-z]' -and $_ -match '[0-9]|[^\w\-\\/.]' -and $_ -notmatch '^\d{4}-\d{2}-\d{2}' -and $_ -notmatch '^(https?://|[A-Za-z]:\\|\\\\)' } | Select-Object -Unique)
+        $tokens.Count | Should -BeGreaterThan 0
+        foreach ($f in $script:Files) {
+            $t = [System.IO.File]::ReadAllText($f.FullName)
+            @($tokens | Where-Object { $t.Contains($_) }).Count | Should -Be 0 -Because ('{0} must hold no lab secret' -f $f.Name)
+        }
+    }
+}
+
+Describe 'D2: matching entries for a finding, in results.json' {
+    It 'gives the ESC8 finding of the esc8 scenario the Web Enrollment "Require SSL" fix (RP-16)' {
+        $f = @($script:Run['esc8'].Findings | Where-Object { [string]$_.StatusCode -eq 'CONFIG_RISK' -and $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'ESC8' })
+        $f.Count | Should -BeGreaterThan 0
+        @($f[0].FixScripts) | Should -Be @('RP-16')
+    }
+    It 'gives the refused CA read of the rpc-denied scenario the DCOM limits fix (RP-05) and its NTAuth leftover the NTAuth fix (RP-04)' {
+        $f = @($script:Run['rpc-denied'].Findings | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' -and $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'RPC_ACCESS_DENIED' })
+        $f.Count | Should -BeGreaterThan 0
+        @($f[0].FixScripts) | Should -Be @('RP-05')
+        $l = @($script:Run['rpc-denied'].Findings | Where-Object { [string]$_.StatusCode -eq 'CONFIG_MISMATCH' -and [string]$_.Message -like '*a leftover of an earlier installation*' })
+        $l.Count | Should -BeGreaterThan 0
+        @($l[0].FixScripts) | Should -Be @('RP-04')
+    }
+    It 'gives a certificate name without DNS the alias fix (RP-03), and nothing to findings the playbook does not map' {
+        $s = @($script:Run['rpc-denied'].Findings | Where-Object { $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'SAN_NO_DNS' })
+        @($s[0].FixScripts) | Should -Be @('RP-03')
+        foreach ($t in 'PTR_MISSING', 'CDP_LDAP_ONLY', 'OCSP_UNUSED', 'TEMPLATE_UNPUBLISHED', 'CA_SETTINGS_NEEDS_RIGHTS', 'DNS_NO_ANSWER') {
+            foreach ($x in @($script:Run['rpc-denied'].Findings | Where-Object { $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq $t })) {
+                $null -eq $x.PSObject.Properties['FixScripts'] | Should -BeTrue -Because $t
+            }
+        }
+        foreach ($x in @($script:Run['rpc-denied'].Findings | Where-Object { [string]$_.Status -in @('Pass', 'NotApplicable') })) { $null -eq $x.PSObject.Properties['FixScripts'] | Should -BeTrue }
+    }
+    It 'matches by status code, topic, category and message, every named field at once (pure rules)' {
+        & (Get-Module MspkiHealthCheck) {
+            $f = [pscustomobject]@{ Status = 'Fail'; Category = 'CDP'; StatusCode = 'HTTP_404'; Message = 'http://pki.example.test/pki/x+.crl: the delta CRL could not be downloaded (HTTP 404).'; Diagnosis = [pscustomobject]@{ Topic = 'HTTP_NOT_FOUND' } }
+            @(Get-MspkiFixScriptMatch -Finding $f | ForEach-Object { $_.Id }) | Should -Be @('RP-22')
+            $f.Message = 'http://pki.example.test/pki/x.crl: the base CRL could not be downloaded (HTTP 404).'
+            @(Get-MspkiFixScriptMatch -Finding $f).Count | Should -Be 0
+            Test-MspkiFixScriptRule -Finding $f -Rule @{} | Should -BeFalse
+            $f.Status = 'Pass'; $f.Message = 'the delta CRL could not be downloaded'
+            @(Get-MspkiFixScriptMatch -Finding $f).Count | Should -Be 0
+        }
+    }
+}
+
+Describe 'D3: the product never runs a catalog script (it is shown and copied only)' {
+    It 'matching and writing results.json never execute a script text, even one that would leave a mark' {
+        $mark = Join-Path $TestDrive 'ran.txt'
+        $dir = Join-Path $TestDrive 'poison'
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        $payload = "[System.IO.File]::WriteAllText('{0}', 'ran')" -f $mark
+        foreach ($f in $script:Files) {
+            $t = [System.IO.File]::ReadAllText($f.FullName)
+            # Each script text becomes the payload; the entries stay otherwise the same.
+            $t = [regex]::Replace($t, "(?s)(Script\s*=\s*@')\r?\n.*?\r?\n('@)", { param($m) $m.Groups[1].Value + "`r`n" + $payload + "`r`n" + $m.Groups[2].Value })
+            [System.IO.File]::WriteAllText((Join-Path $dir $f.Name), $t)
+        }
+        $findings = @($script:Run['rpc-denied'].Findings | ForEach-Object { $c = $_.PSObject.Copy(); if ($null -ne $c.PSObject.Properties['FixScripts']) { $c.PSObject.Properties.Remove('FixScripts') }; $c })
+        $n = & (Get-Module MspkiHealthCheck) {
+            param($d, $fs)
+            $script:MspkiFixScriptCatalog = @(Get-MspkiFixScriptCatalog -Path $d)
+            try { $k = Add-MspkiFindingFixScript -Findings $fs; $null = ($fs | ConvertTo-Json -Depth 8); $k } finally { $script:MspkiFixScriptCatalog = $null }
+        } $dir $findings
+        $n | Should -BeGreaterThan 0
+        Test-Path -LiteralPath $mark | Should -BeFalse
+    }
+    It 'no product file executes, dot-sources or compiles text it read (static)' {
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'src') -Recurse -File | Where-Object { $_.Extension -in @('.ps1', '.psm1') }) + @(Get-Item (Join-Path $script:RepoRoot 'Start-MspkiHealthCheckGui.ps1'), (Join-Path $script:RepoRoot 'Invoke-MspkiHealthCheck.ps1'))
+        foreach ($f in $files) {
+            $t = [System.IO.File]::ReadAllText($f.FullName)
+            $t | Should -Not -Match '(?i)\[scriptblock\]\s*::\s*Create|NewScriptBlock|Invoke-Expression|\biex\b|Invoke-Command|Start-Job|\.Script\b\s*\)?\s*\|\s*(Out-File|Set-Content)' -Because $f.Name
+        }
+        # The loader reads ids and rules; it never touches a script text.
+        [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Model\FixScripts.ps1')) | Should -Not -Match '\.Script\b'
+    }
+}

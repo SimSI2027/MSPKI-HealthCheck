@@ -30,7 +30,8 @@ BeforeAll {
 
     # The patterns of the repository scans (files, and the whole history in the Audit 2 M14 tests below). One exception, exact: the GX11
     # notes (already in history) quoted a fixture host cut off with an ellipsis (pki28 + .corp + .exa...); that one string is not a host.
-        $script:hostCi = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b(?!(?<=(?<![\w$.\\-])pki28\.corp)\.exa\.\.\.)'
+    # A second, exact: REVIEW-GUI-1 D14 (already in history) quotes a generic host broken over three lines (sub-ca0 / 1.pki + .example.te / st).
+        $script:hostCi = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b(?!(?<=(?<![\w$.\\-])pki28\.corp)\.exa\.\.\.)(?!(?<=(?<![\w$.\\-])1\.pki\.example)\.te / st)'
         $script:hostLc = '(?-i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:domain|ad|ca|co|us|int|home|site|priv|private))\b'
         # The demo world (docs/DEMO-WORLD.md) uses three names under the reserved .example TLD; any other .example name fails.
         $script:hostAllowed = '(?i)^((?:[a-z0-9-]+\.)*example\.test|(?:[a-z0-9-]+\.)*(?:alcyone-orbital|flightops|launchpartner)\.example|system\.(?:[a-z]+\.)*(?:io|net)|asp\.net|simsi2027\.github\.io|learn\.microsoft\.com|docs\.microsoft\.com|github\.com|www\.powershellgallery\.com|claude\.com|anthropic\.com|www\.w3\.org|schemas\.xmlsoap\.org|schemas\.microsoft\.com|techcommunity\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|msrc\.microsoft\.com|trustedsec\.com|(?:[a-z0-9-]+\.)?specterops\.io|www\.rfc-editor\.org)$'
@@ -91,6 +92,12 @@ Describe 'Code file <Name>' -ForEach $script:codeFiles {
             # The diagnosis knowledge files are DATA (read with Import-PowerShellDataFile, never run): their advice text may name certutil
             # (read-only checks for the PKI owner). tests/Diagnosis.Tests.ps1 checks that every check in them is read-only.
             if ($k -eq 'certutil' -and $Name -like 'Diagnosis*.psd1') { continue }
+            # FIX-3 D: the "Copy fix script" catalog (src/Knowledge/FixScripts.*.psd1) is DATA: proven repair scripts that the window shows
+            # and copies and that the product never runs (tests/Fix3.FixScripts.Tests.ps1 proves it). A repair changes things, so the
+            # change patterns are allowed there and only there; every AV/EDR pattern (Invoke-Expression, Add-Type, encoded commands,
+            # Base64, execution policy, hidden windows, process start, downloads of code, private keys, reflection) stays banned.
+            if ($Name -like 'FixScripts.*.psd1' -and $k -in @('certutil', 'registry writes', 'service changes', 'AD writes', 'certificate loading')) { continue }
+            if ($Name -like 'FixScripts.*.psd1' -and $k -eq 'download') { ($text -replace '(?i)Invoke-WebRequest', '') | Should -Not -Match $script:forbidden[$k]; continue }
             if ($k -eq 'certificate loading' -and $Name -eq 'Certificate.ps1') { continue }
             if ($k -eq 'certificate loading' -and $Name -eq 'WebProbes.ps1') {
                 # Only the copy of the X509Certificate that the TLS callback receives (never bytes).
@@ -106,7 +113,8 @@ Describe 'Code file <Name>' -ForEach $script:codeFiles {
     }
 
     It 'writes files only through the output-folder guard' {
-        if ($script:writeAllowed -notcontains $Name) {
+        # The fix-script catalog's scripts write their own backups when the user runs them; the product only reads the file (FIX-3 D).
+        if ($script:writeAllowed -notcontains $Name -and $Name -notlike 'FixScripts.*.psd1') {
             Get-CodeText -Path $Path | Should -Not -Match $script:writePattern
         }
     }

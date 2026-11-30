@@ -271,11 +271,8 @@ repeat steps 1, 6 and 12) are the findings. When done, record "F-43 done" with t
 ## For GUI review rounds: the full frame set (FIX-3, from REVIEW-GUI-1)
 
 Every GUI round, the builder's and the independent judge's, renders and looks at the **full** frame set, not a chosen subset. One call
-renders it (developer tool, never shipped):
-
-```powershell
-powershell -NoProfile -File tools\dev\Render-MspkiReviewSet.ps1 -UserResults <normal-user results.json> -AdminResults <administrator results.json>
-```
+of the developer tool `Render-MspkiReviewSet.ps1` renders it (it lives in the repository's developer tools folder and is never shipped):
+`-UserResults <normal-user results.json> -AdminResults <administrator results.json>`.
 
 - **A normal-user run** (made by the owner from a standard-account window; `RunInfo.IsAdmin` is false, the tool refuses anything else) and
   **an administrator run**. Some defects show only in one of them (REVIEW-GUI-1 D4 was visible only in the normal-user run).

@@ -324,6 +324,9 @@ function Start-MspkiHealthCheck {
         # "Probable causes and next steps" for every non-passing finding (docs/KNOWLEDGE-SOURCES.md). A failure here never stops the run.
         $nDiag = Add-MspkiFindingDiagnosis -Findings @($findings)
         Write-MspkiLog -Message ('Probable causes and next steps added to {0} finding(s).' -f $nDiag)
+        # FIX-3 D2: the ids of the proven fix scripts that apply to each finding (REQUIREMENTS FS-01). Data only: nothing is run.
+        $nFix = Add-MspkiFindingFixScript -Findings @($findings)
+        Write-MspkiLog -Message ('Fix scripts linked to {0} finding(s).' -f $nFix)
         # A deterministic Key per finding (category, code, rule, target), so the window can compare two runs. Never stops the run.
         try { [void](Set-MspkiFindingKey -Findings @($findings)) } catch { Write-MspkiLog -Level Warning -Message ('Finding keys not set: {0}' -f $_.Exception.Message) }
         # Which CA publishes which template (REQUIREMENTS CT-01 to CT-04), built after the keys so that it links findings by Id and Key.

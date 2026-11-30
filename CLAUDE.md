@@ -113,6 +113,10 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
    with `Import-PowerShellDataFile`, never run, and its advice text may name `certutil` and other commands as read-only checks or as
    actions for the PKI owner (the hygiene test exempts those files from the `certutil` pattern only). `tests/Diagnosis.Tests.ps1`
    checks that the file holds only literals and that no "how to confirm" step is a change.
+   *Clarification (FIX-3, REQUIREMENTS FS-01 to FS-05):* `src/Knowledge/FixScripts.*.psd1` is DATA: the proven repair scripts of
+   `docs/REMEDIATION-PLAYBOOK.md`, copied unchanged, shown and copied by the product and never run, loaded or dot-sourced by it (rule 1
+   holds). Only there may text name changes (services, registry, AD, certutil, backups); every AV/EDR pattern of this rule stays banned.
+   `tests/Fix3.FixScripts.Tests.ps1` proves that no product code runs a script text; `tests/Hygiene.Tests.ps1` holds the narrow exemption.
 7. **No secrets.** Never read, log or export private keys, passwords, tokens, challenge passwords or
    protected configuration values.
 8. **Honest results.** Every finding carries its sources, evidence and confidence. Never present an Inferred
