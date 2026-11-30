@@ -33,7 +33,7 @@ Describe 'A CA''s headline status ignores optional database reads that were not 
     It 'the CA card of a healthy CA says Pass, and still counts every finding' {
         $c = Get-MspkiGuiCaCard -CA $script:ca -Findings $script:healthy
         $c.Status | Should -Be 'Pass'
-        $c.StatusPill.Text | Should -Be 'Pass'
+        $c.StatusPill.Text | Should -BeLike 'Healthy*'   # FIX-3 A7: the healthy status, with its notes
     }
 
     It 'the CA card keeps "could not check" when the CA itself refused the read' {

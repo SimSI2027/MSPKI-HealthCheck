@@ -172,7 +172,7 @@ function Get-MspkiGuiPkiHierarchyView {
                 $tp = 'cacert:' + ([string]$n.Thumbprint).ToLowerInvariant()
                 $own = @($Findings | Where-Object { $null -ne $_ -and ([string]$_.Target -eq [string]$n.Name -or [string]$_.Target -eq [string]$n.Subject -or ([string]$n.Thumbprint -and @($_.EntityIds) -contains $tp)) -and [string]$_.Category -ne 'CRL' })
                 $worst = Get-MspkiGuiWorstStatus -Findings $own
-                $statusPill = $(if ($worst) { Get-MspkiGuiStatusPill -Value $worst } else { New-MspkiGuiPill -Text 'No findings' -Tone Neutral -Code 0xE738 })
+                $statusPill = Get-MspkiGuiCaStatusPill -Findings $own
                 $crlPill = Get-MspkiGuiPkiCrlPill -Name ([string]$n.Name) -Subject ([string]$n.Subject) -Findings $Findings
             }
             if ($n.ExpectedOff) { $offPill = New-MspkiGuiPill -Text 'Expected to be off' -Tone Neutral -Code 0xE946 }

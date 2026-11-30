@@ -530,6 +530,25 @@ function Test-MspkiGuiFindingOwnCa {
     return (-not $OtherCas.ContainsKey($s))
 }
 
+function Get-MspkiGuiCaStatusPill {
+    <#
+    .SYNOPSIS
+    The status pill of a CA from its own findings. FIX-3 A7 (owner decision): when every finding is Pass or Information the CA shows the
+    healthy status ("Healthy", the map's word for the Good tone) with the number of notes beside it, never "Information"; otherwise the
+    worst status; "No findings" when there are none. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    $worst = Get-MspkiGuiWorstStatus -Findings $Findings
+    if (-not $worst) { return (New-MspkiGuiPill -Text 'No findings' -Tone Neutral -Code 0xE738) }
+    if ($worst -in @('Pass', 'Information')) {
+        $notes = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Status -eq 'Information' }).Count
+        $text = $(if ($notes -gt 0) { 'Healthy' + $script:MspkiGuiDot + (Format-MspkiGuiCount -Count $notes -Singular 'note') } else { 'Healthy' })
+        return (New-MspkiGuiPill -Text $text -Tone Good -Code 0xE73E)
+    }
+    return (Get-MspkiGuiStatusPill -Value $worst)
+}
+
 function Get-MspkiGuiCaCard {
     <#
     .SYNOPSIS
@@ -628,9 +647,9 @@ function Get-MspkiGuiCaCard {
         if ($st.Count -gt 0) { $crlPill = New-MspkiGuiPill -Text ('CRL state: {0}' -f $st[0].CrlState) -Tone Info -Code 0xE946 }
     }
     # SCENARIOS B2-02: an optional read of the CA's database that was not made is not a check of the CA: a healthy CA stays "Pass".
-    $worst = Get-MspkiGuiWorstStatus -Findings @($mine | Where-Object { -not (Test-MspkiGuiOptionalRead -Finding $_) })
-    $statusPill = Get-MspkiGuiStatusPill -Value $worst
-    if (-not $worst) { $statusPill = New-MspkiGuiPill -Text 'No findings' -Tone Neutral -Code 0xE738 }
+    $counted = @($mine | Where-Object { -not (Test-MspkiGuiOptionalRead -Finding $_) })
+    $worst = Get-MspkiGuiWorstStatus -Findings $counted
+    $statusPill = Get-MspkiGuiCaStatusPill -Findings $counted
     $tplCount = @($CA.Templates | Where-Object { $_ }).Count
     $cesCount = @($CA.EnrollmentServers | Where-Object { $_ }).Count
     $hostName = [string]$CA.DnsHostName

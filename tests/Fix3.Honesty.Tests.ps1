@@ -137,3 +137,27 @@ Describe 'A6 (D23): "normal for the built-in templates" only for a built-in temp
         }
     }
 }
+
+Describe 'A7 (owner decision): a CA whose findings are all Pass or Information shows the healthy status with its number of notes' {
+    It 'shows "Healthy" and the count of notes, never "Information", on the CA card' {
+        $f = @((& $script:Mk 'P1' 'CA' 'Pass' 'OK' 'Example Root CA' 'Example Root CA'),
+            (& $script:Mk 'I1' 'CA' 'Information' 'OK' 'Example Root CA' 'Example Root CA'),
+            (& $script:Mk 'I2' 'StaleRef' 'Information' 'OK' 'Example Root CA' 'Example Root CA'))
+        $card = Get-MspkiGuiCaCard -CA $script:Root -Findings $f -Inventory $script:Inv
+        $card.StatusPill.Text | Should -Be ('Healthy' + $script:MspkiGuiDot + '2 notes')
+        $card.StatusPill.Tone | Should -Be 'Good'
+        $one = Get-MspkiGuiCaCard -CA $script:Root -Findings @($f[0], $f[1]) -Inventory $script:Inv
+        $one.StatusPill.Text | Should -Be ('Healthy' + $script:MspkiGuiDot + '1 note')
+        (Get-MspkiGuiCaCard -CA $script:Root -Findings @($f[0]) -Inventory $script:Inv).StatusPill.Text | Should -Be 'Healthy'
+    }
+    It 'keeps a real problem as it is' {
+        $f = @((& $script:Mk 'I1' 'CA' 'Information' 'OK' 'Example Root CA' 'Example Root CA'), (& $script:Mk 'W1' 'CA' 'Warning' 'X' 'Example Root CA' 'Example Root CA'))
+        (Get-MspkiGuiCaCard -CA $script:Root -Findings $f -Inventory $script:Inv).StatusPill.Text | Should -Be 'Warning'
+    }
+    It 'shows the same for a CA known only by its certificate (an offline root) in the hierarchy' {
+        $f = @((& $script:Mk 'I1' 'Hierarchy' 'Information' 'OK' 'Example Offline Root' ''), (& $script:Mk 'P1' 'Hierarchy' 'Pass' 'OK' 'Example Offline Root' ''))
+        $pill = Get-MspkiGuiCaStatusPill -Findings $f
+        $pill.Text | Should -Be ('Healthy' + $script:MspkiGuiDot + '1 note')
+        $pill.Tone | Should -Be 'Good'
+    }
+}
