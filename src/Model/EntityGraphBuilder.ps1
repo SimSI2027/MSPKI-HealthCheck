@@ -243,6 +243,19 @@ function Add-MspkiInventoryToEntityGraph {
             Add-MspkiObservation -EntityId $tid -Kind 'Referenced' -Source 'AD' -Location ([string]$ca.DistinguishedName) -Detail ('certificateTemplates of {0}' -f $ca.Name)
             Add-MspkiRelation -From $tid -Type 'enrollsVia' -To $caId -Source 'AD:EnrollmentServices:certificateTemplates' -Confidence 'Confirmed'
         }
+        # The CA's own list (REQUIREMENTS CT-04): the same relation gains the source 'CA:GetCAProperty' when the CA confirms it; a template
+        # the CA offers but AD does not list gets the relation from that source alone.
+        if ($null -ne $ca.Properties -and $null -ne $ca.Properties.PSObject.Properties['Templates']) {
+            foreach ($ct in @($ca.Properties.Templates | Where-Object { $_ -and $_.Name })) {
+                $tid = Get-MspkiEntityId -Type 'Template' -Key ([string]$ct.Name)
+                if (-not (Test-MspkiEntity -Id $tid)) {
+                    [void](Add-MspkiEntity -Type 'Template' -Id $tid -Name ([string]$ct.Name) -Properties @{ CommonName = [string]$ct.Name })
+                    Add-MspkiObservation -EntityId $tid -Kind 'ExpectedMissing' -Source 'AD' -Location ('CN={0},CN=Certificate Templates,{1}' -f $ct.Name, $pks) -Confidence 'Confirmed' -Detail ('Offered by {0} but no template object was read.' -f $ca.Name)
+                }
+                Add-MspkiObservation -EntityId $tid -Kind 'Referenced' -Source 'CA' -Location ([string]$ca.Config) -Confidence 'Confirmed' -Detail ('template list of {0} (GetCAProperty)' -f $ca.Name)
+                Add-MspkiRelation -From $tid -Type 'enrollsVia' -To $caId -Source 'CA:GetCAProperty' -Confidence 'Confirmed'
+            }
+        }
     }
 
     # Leads (every AIA/CDP/OCSP/service URL): the endpoint, who references it, and the service behind an OCSP URL.

@@ -272,7 +272,7 @@ function Get-MspkiReportHtml {
         $(if ($forest) { 'Forest ' + (& $e $forest) } else { 'Forest not discovered' }), $(if ($domain) { ' &middot; domain ' + (& $e $domain) } else { '' }), '',
         (& $e $RunInfo.StartedUtc), (& $e $RunInfo.Tool), (& $e $RunInfo.ToolVersion))
     [void]$sb.Append('</div><div><button class="btn" id="theme" type="button" title="Switch light or dark">Light / dark</button></div></div>')
-    [void]$sb.Append('<nav class="tabs" aria-label="Report sections"><a href="#summary">Summary</a><a href="#map">Discovery Map</a><a href="#findings">Findings and evidence</a><a href="#run">Run details</a></nav></header>')
+    [void]$sb.Append('<nav class="tabs" aria-label="Report sections"><a href="#summary">Summary</a><a href="#map">Discovery Map</a><a href="#template-matrix">CAs and templates</a><a href="#findings">Findings and evidence</a><a href="#run">Run details</a></nav></header>')
     [void]$sb.Append('<main>')
 
     # --- summary
@@ -360,6 +360,10 @@ function Get-MspkiReportHtml {
     [void]$sb.Append('<div class="toolbar"><label><input type="checkbox" id="tproblems"> Only branches with warnings or worse</label><button class="btn" type="button" id="texpand">Expand all</button><button class="btn" type="button" id="tcollapse">Collapse</button></div>')
     [void]$sb.Append('<div class="card"><ul class="tree" id="tree">').Append((ConvertTo-MspkiHtmlNode -Node $tree)).Append('</ul></div></section>')
 
+    # --- CAs and templates (REQUIREMENTS CT-01 to CT-04)
+    try { [void]$sb.Append((New-MspkiHtmlTemplateMatrix -Inventory $Inventory)) }
+    catch { Write-MspkiLog -Level Warning -Message ('Template matrix section of the report not built: {0}' -f $_.Exception.Message) }
+
     # --- findings
     [void]$sb.Append('<section id="findings"><h2>Findings and evidence</h2>')
     [void]$sb.Append('<div class="toolbar"><input type="search" id="fsearch" placeholder="Search id, target, URL, message, source, evidence" aria-label="Search findings">')
@@ -440,4 +444,56 @@ function Export-MspkiHtml {
     $html = Get-MspkiReportHtml -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode
     Write-MspkiOutputFile -Path $Path -Content $html
     return $Path
+}
+
+function New-MspkiHtmlTemplateMatrix {
+    <#
+    .SYNOPSIS
+    The "CAs and templates" section of report.html (REQUIREMENTS CT-04): one row per template, one column per Enterprise CA, with the facts
+    of each template. Built from Inventory.TemplateMatrix; says so when there is none (an older results.json or a run that stopped early).
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Inventory)
+    $e = { param($v) ConvertTo-MspkiHtmlText $v }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('<section id="template-matrix"><h2>CAs and templates</h2>')
+    $m = $null
+    if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['TemplateMatrix']) { $m = $Inventory.TemplateMatrix }
+    if ($null -eq $m -or @($m.Templates).Count -eq 0) {
+        [void]$sb.Append('<div class="card muted">No template matrix in this result: the certificate templates and the CA lists were not read, or the result was written by an older version.</div></section>')
+        return $sb.ToString()
+    }
+    $cas = @($m.CAs)
+    [void]$sb.Append('<p class="muted">Which Enterprise CA publishes which template. <b>Published (the CA confirms)</b>: in the CA''s list in AD and in the list the CA itself reports. <b>Published (AD says so)</b>: in the AD list; the CA itself was not read by this account. A disagreement between the two lists is named in the cell. The same facts are in template-matrix.csv.</p>')
+    [void]$sb.Append('<div class="card" style="overflow-x:auto"><table><thead><tr><th>Enterprise CA</th><th>Lists read</th><th class="n">In AD</th><th class="n">On the CA</th><th class="n">Disagreements</th></tr></thead><tbody>')
+    foreach ($c in $cas) {
+        [void]$sb.AppendFormat('<tr><td>{0}</td><td>{1}</td><td class="n">{2}</td><td class="n">{3}</td><td class="n">{4}</td></tr>', (& $e $c.Name), (& $e $c.ListSource), (& $e $c.AdCount), (& $e $(if ($null -eq $c.CaCount) { 'not read' } else { $c.CaCount })), (& $e $c.Disagreements))
+    }
+    [void]$sb.Append('</tbody></table></div>')
+    [void]$sb.Append('<div class="card" style="overflow-x:auto"><table><thead><tr><th>Template</th><th>Purposes</th><th>Validity</th><th>Subject from</th><th>Issuance requirements</th><th class="n">Min. key</th><th>May enroll</th><th>May auto-enroll</th>')
+    foreach ($c in $cas) { [void]$sb.AppendFormat('<th>{0}</th>', (& $e $c.Name)) }
+    [void]$sb.Append('<th>Findings</th></tr></thead><tbody>')
+    foreach ($r in @($m.Templates)) {
+        $name = [string]$r.Name
+        if ($r.DisplayName -and $r.DisplayName -ne $r.Name) { $name = '{0} ({1})' -f $r.DisplayName, $r.Name }
+        $sub = @(); if ($null -ne $r.SchemaVersion) { $sub += ('schema v{0}' -f $r.SchemaVersion) }; if ($r.ObjectFound -eq $false) { $sub += 'no template object in AD' }
+        $req = @(); if ($r.ManagerApproval) { $req += 'CA manager approval' }; if ([int]$r.RaSignatures -gt 0) { $req += ('{0} authorised signature(s)' -f $r.RaSignatures) }
+        if ($req.Count -eq 0 -and $null -ne $r.ManagerApproval) { $req += 'none' }
+        $val = [string]$r.Validity; if ($r.Renewal) { $val += (' (renew {0} before)' -f $r.Renewal) }
+        [void]$sb.AppendFormat('<tr><td><b>{0}</b><div class="small muted">{1}</div></td><td>{2}</td><td>{3}</td><td>{4}</td><td>{5}</td><td class="n">{6}</td><td>{7}</td><td>{8}</td>',
+            (& $e $name), (& $e ($sub -join ', ')), (& $e $r.Purposes), (& $e $val), (& $e $r.SubjectFrom), (& $e ($req -join ', ')), (& $e $(if ($r.MinimalKeySize) { $r.MinimalKeySize } else { '' })), (& $e $r.Enroll), (& $e $r.AutoEnroll))
+        foreach ($c in $cas) {
+            $cell = @($r.Cells | Where-Object { $_.CA -eq $c.Name }) | Select-Object -First 1
+            $txt = ''; $cls = ''
+            if ($null -ne $cell) { $txt = [string]$cell.Text; $cls = $(switch ([string]$cell.State) { 'Confirmed' { 's-pass' } 'Referenced' { 's-info' } 'AdOnly' { 's-warn' } 'CaOnly' { 's-warn' } default { '' } }) }
+            [void]$sb.AppendFormat('<td class="{0}">{1}</td>', $cls, (& $e $txt))
+        }
+        $links = @($r.Risks | ForEach-Object { '<a href="#{0}">{0}</a> {1}' -f (& $e $_.Id), (& $e $_.StatusCode) })
+        [void]$sb.AppendFormat('<td>{0}</td></tr>', ($links -join '<br>'))
+    }
+    [void]$sb.Append('</tbody></table></div>')
+    [void]$sb.AppendFormat('<div class="small muted">{0} template(s); {1} published on no CA; {2} CA(s) publish nothing; {3} disagreement(s) between AD and a CA; {4} published name(s) without a template object. Who may enroll: broad groups by name, other accounts and groups as a count; effective access is not computed.</div>',
+        (& $e $m.Counts.Templates), (& $e $m.Counts.PublishedNowhere), (& $e $m.Counts.CAsPublishingNothing), (& $e $m.Counts.Disagreements), (& $e $m.Counts.MissingObjects))
+    [void]$sb.Append('</section>')
+    return $sb.ToString()
 }

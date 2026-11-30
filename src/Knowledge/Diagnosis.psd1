@@ -63,6 +63,7 @@
         'S42' = @{ Title = 'Service overview and network port requirements for Windows'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements' }
         'S43' = @{ Title = 'Configure certificate auto-enrollment for Network Policy Server (the Group Policy setting Certificate Services Client - Auto-Enrollment)'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/configure-server-certificate-autoenrollment' }
         'S44' = @{ Title = 'Troubleshoot domain controller location issues in Windows'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/troubleshoot-domain-controller-location-issues' }
+        'S46' = @{ Title = 'Prepare the CAPolicy.inf file (LoadDefaultTemplates and the other setup settings)'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/prepare-the-capolicy-inf-file' }
         'S45' = @{ Title = 'The RPC server is unavailable 0x800706ba (community thread: updating the DCOM security settings of a CA by resetting its setup flag)'; Publisher = 'Microsoft Q&A'; Url = 'https://learn.microsoft.com/en-us/answers/questions/743186/the-rpc-server-is-unavailable-0x800706ba-win32-172' }
     }
 
@@ -97,6 +98,7 @@
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'differ from the templates the CA reports|differ'; Topic = 'TEMPLATE_LIST_MISMATCH' }
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'does not carry'; Topic = 'ENROLLMENT_OBJECT_CERT_MISMATCH' }
         @{ StatusCode = 'NOT_DISCOVERED'; Match = 'no template object exists'; Topic = 'TEMPLATE_OBJECT_MISSING' }
+        @{ Category = 'Template'; StatusCode = 'NOT_CONFIGURED'; Match = 'publishes no certificate template'; Topic = 'CA_NO_TEMPLATES' }
         @{ StatusCode = 'NOT_CONFIGURED'; Match = 'published by no Enterprise CA'; Topic = 'TEMPLATE_UNPUBLISHED' }
         @{ StatusCode = 'NOT_CONFIGURED'; Match = 'holds no key recovery agent'; Topic = 'KRA_EMPTY' }
         @{ StatusCode = 'OBJECT_EXPIRED'; Match = 'KRA object'; Topic = 'KRA_EXPIRED' }

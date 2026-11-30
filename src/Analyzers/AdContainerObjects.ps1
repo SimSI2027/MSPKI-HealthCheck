@@ -86,6 +86,25 @@ function Test-MspkiAdContainerObject {
         }
     }
 
+    # (2b) An Enterprise CA that publishes no template (REQUIREMENTS CT-03). The AD list comes from the Enrollment Services object, which
+    # every authenticated user may read, so it does not depend on the template objects. A CA that offers templates AD does not list is the
+    # disagreement finding (AdContainerConsistency), not this one.
+    foreach ($ca in @($Inventory.EnterpriseCAs | Where-Object { $_ -and $_.Name })) {
+        $adList = @($ca.Templates | Where-Object { $_ })
+        if ($adList.Count -gt 0) { continue }
+        $caRead = ($null -ne $ca.Properties -and $null -ne $ca.Properties.PSObject.Properties['Templates'])
+        $own = @(); if ($caRead) { $own = @($ca.Properties.Templates | Where-Object { $_ -and $_.Name }) }
+        if ($own.Count -gt 0) { continue }
+        $ev = @(('certificateTemplates on the Enrollment Services object of {0}: empty' -f $ca.Name))
+        if ($caRead) { $ev += 'Templates the CA itself reports it can issue (GetCAProperty): none' } else { $ev += 'The CA''s own template list was not read in this run (the CA did not answer this account), so only the AD list is known.' }
+        [void]$findings.Add((New-MspkiFinding @common -Category 'Template' -Role 'Template' -Target $ca.Name -RelatedCA $ca.Name -Endpoint ([string]$ca.DistinguishedName) -Status 'Warning' `
+            -StatusCode 'NOT_CONFIGURED' -Confidence $(if ($caRead) { 'Confirmed' } else { 'Referenced' }) `
+            -Sources $(if ($caRead) { @('AD:EnrollmentServices:certificateTemplates', 'CA:GetCAProperty') } else { @('AD:EnrollmentServices:certificateTemplates') }) `
+            -Layers @{ DiscoveryStatus = 'Warning' } -Evidence $ev `
+            -Message ('The Enterprise CA {0} publishes no certificate template, so no client can enroll from it.' -f $ca.Name) `
+            -Notes 'Review only. Expected right after the CA was installed with no default templates, or for a CA that is being retired; otherwise templates were removed from its list by mistake. A CA with no template can still renew its own certificate and publish CRLs.'))
+    }
+
     # (3) KRA
     if ($Inventory.KraRead -eq $true) {
         $validKra = 0

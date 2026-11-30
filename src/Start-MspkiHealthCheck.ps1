@@ -288,6 +288,15 @@ function Start-MspkiHealthCheck {
         Write-MspkiLog -Message ('Probable causes and next steps added to {0} finding(s).' -f $nDiag)
         # A deterministic Key per finding (category, code, rule, target), so the window can compare two runs. Never stops the run.
         try { [void](Set-MspkiFindingKey -Findings @($findings)) } catch { Write-MspkiLog -Level Warning -Message ('Finding keys not set: {0}' -f $_.Exception.Message) }
+        # Which CA publishes which template (REQUIREMENTS CT-01 to CT-04), built after the keys so that it links findings by Id and Key.
+        if ($null -ne $inventory) {
+            try {
+                $matrix = Get-MspkiTemplateMatrix -Inventory $inventory -Findings @($findings)
+                $inventory | Add-Member -NotePropertyName 'TemplateMatrix' -NotePropertyValue $matrix -Force
+                Write-MspkiLog -Message ('Template matrix: {0} template(s) x {1} CA(s); {2} published on no CA, {3} CA(s) publish nothing, {4} AD/CA disagreement(s).' -f $matrix.Counts.Templates, $matrix.Counts.CAs, $matrix.Counts.PublishedNowhere, $matrix.Counts.CAsPublishingNothing, $matrix.Counts.Disagreements)
+            }
+            catch { Write-MspkiLog -Level Warning -Message ('Template matrix not built: {0}' -f $_.Exception.Message) }
+        }
         $graph = $null
         try {
             if ($null -ne $inventory) { Add-MspkiInventoryToEntityGraph -Inventory $inventory }

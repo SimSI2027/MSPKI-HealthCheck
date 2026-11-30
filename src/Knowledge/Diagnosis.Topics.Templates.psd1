@@ -15,6 +15,21 @@
                    Fix = @('Wait for replication or fix it.') }
             ) }
 
+        'CA_NO_TEMPLATES' = @{
+            Title = 'An Enterprise CA publishes no certificate template'
+            What = 'The list of templates on the CA''s Enrollment Services object in AD is empty (and, when the CA was read, the CA itself reports none). Clients find the templates of a CA only through that list, so nobody can enroll from this CA. It still renews its own certificate and publishes CRLs.'
+            Sources = @('S27', 'S46')
+            Causes = @(
+                @{ Id = 'installed-without-defaults'; Cause = 'The CA was installed with LoadDefaultTemplates=0 in CAPolicy.inf (a common hardening choice) and no template was added afterwards.'
+                   Confirm = @('certutil -catemplates -config "<CA host>\<CA name>" (read-only) lists the templates the CA issues.', 'CA console > Certificate Templates folder: is it empty?')
+                   Fix = @('CA administrator: in the CA console, Certificate Templates > New > Certificate Template to Issue, and add the templates this CA should issue.') }
+                @{ Id = 'removed-by-mistake'; Cause = 'Templates were removed from the CA''s list by mistake, or a script cleared the certificateTemplates attribute.'
+                   Confirm = @('Replication metadata of the Enrollment Services object (repadmin /showobjmeta <DC> "<object DN>", read-only) shows when certificateTemplates last changed.')
+                   Fix = @('Add the templates back on the CA (CA console or Add-CATemplate on the CA host).') }
+                @{ Id = 'being-retired'; Cause = 'The CA is being retired: its templates were moved to another CA on purpose.'
+                   Confirm = @('Ask the PKI owner; check whether another CA now publishes the same templates (the CAs and templates matrix of this report).')
+                   Fix = @('Nothing to do while it still has to publish CRLs for the certificates it issued; decommission it when they have expired.') }
+            ) }
         'TEMPLATE_UNPUBLISHED' = @{
             Title = 'Template objects exist that no Enterprise CA publishes'
             What = 'Template objects in AD that no CA issues are unused. They are harmless unless someone publishes them, but each one is a permission surface that nobody reviews.'

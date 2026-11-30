@@ -33,6 +33,7 @@ h3{font-size:14px;margin:18px 0 8px}h4{font-size:12px;margin:14px 0 4px;text-tra
 .tile:hover,.tile:focus-visible{border-color:var(--accent);outline:none}
 .tile b{display:block;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}.tile span{color:var(--muted);font-size:12px}
 .tile.s-crit b,.tile.s-fail b{color:var(--crit)}.tile.s-warn b{color:var(--warn)}.tile.s-info b{color:var(--info)}.tile.s-pass b{color:var(--pass)}
+td.s-pass{color:var(--pass)}td.s-info{color:var(--info)}td.s-warn{color:var(--warn);font-weight:600}
 .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:650;line-height:18px;white-space:nowrap;border:1px solid transparent}
 .st-Critical,.st-Fail{color:var(--crit);background:var(--crit-bg)}.st-Error{color:var(--err);background:var(--err-bg)}
 .st-Warning{color:var(--warn);background:var(--warn-bg)}.st-Information{color:var(--info);background:var(--info-bg)}

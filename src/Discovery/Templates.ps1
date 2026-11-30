@@ -5,7 +5,34 @@
 $script:MspkiTemplateProperties = @('cn', 'displayName', 'distinguishedName', 'whenChanged', 'msPKI-Cert-Template-OID',
     'msPKI-Template-Schema-Version', 'msPKI-Certificate-Name-Flag', 'msPKI-Enrollment-Flag', 'msPKI-RA-Signature',
     'pKIExtendedKeyUsage', 'msPKI-Certificate-Application-Policy', 'msPKI-RA-Application-Policies', 'msPKI-RA-Policies',
-    'msPKI-Certificate-Policy', 'nTSecurityDescriptor')
+    'msPKI-Certificate-Policy', 'nTSecurityDescriptor', 'pKIExpirationPeriod', 'pKIOverlapPeriod', 'msPKI-Minimal-Key-Size')
+
+function ConvertFrom-MspkiPkiPeriod {
+    <#
+    .SYNOPSIS
+    Decodes pKIExpirationPeriod or pKIOverlapPeriod (8 bytes, little-endian, a negative interval in 100-nanosecond units) into
+    { Days; Hours; Text } in the units the template console shows (years, weeks, days or hours). Pure; never throws: a missing or
+    malformed value gives Days 0 and an empty Text.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Bytes)
+    $r = [pscustomobject][ordered]@{ Days = 0; Hours = 0; Text = '' }
+    if ($null -eq $Bytes) { return $r }
+    $b = [byte[]]@($Bytes)
+    if ($b.Count -ne 8) { return $r }
+    $ticks = [BitConverter]::ToInt64($b, 0)
+    if ($ticks -ge 0) { return $r }
+    $hours = [int64]([math]::Round((-1.0 * $ticks) / 36000000000.0))
+    if ($hours -le 0) { return $r }
+    $r.Hours = $hours
+    $r.Days = [int64][math]::Floor($hours / 24)
+    $plural = { param([int64]$n, [string]$unit) if ($n -eq 1) { '1 {0}' -f $unit } else { '{0} {1}s' -f $n, $unit } }
+    if ($hours % 24 -ne 0) { $r.Text = & $plural $hours 'hour' }
+    elseif ($r.Days % 365 -eq 0) { $r.Text = & $plural ($r.Days / 365) 'year' }
+    elseif ($r.Days % 7 -eq 0) { $r.Text = & $plural ($r.Days / 7) 'week' }
+    else { $r.Text = & $plural $r.Days 'day' }
+    return $r
+}
 
 function ConvertTo-MspkiStringList {
     [CmdletBinding()]
@@ -51,6 +78,11 @@ function ConvertFrom-MspkiTemplateRecord {
     }
     else { $aclError = 'The security descriptor was not returned (the account may lack the right to read it).'; $aclErrorClass = 'NotReturned' }
     $name = $cn
+    $validity = ConvertFrom-MspkiPkiPeriod -Bytes (& $g 'pKIExpirationPeriod')
+    $renewal = ConvertFrom-MspkiPkiPeriod -Bytes (& $g 'pKIOverlapPeriod')
+    $minKey = 0
+    $mk = & $g 'msPKI-Minimal-Key-Size'
+    if ($null -ne $mk) { $minKey = [int](ConvertTo-MspkiUInt32 $mk) }
     return [pscustomobject][ordered]@{
         Name                  = $name
         DisplayName           = $display
@@ -71,6 +103,10 @@ function ConvertFrom-MspkiTemplateRecord {
         AclError              = $aclError
         AclErrorClass         = $aclErrorClass
         WhenChanged           = ConvertTo-MspkiIsoTime (& $g 'whenChanged')
+        ValidityText          = $validity.Text
+        ValidityDays          = $validity.Days
+        RenewalText           = $renewal.Text
+        MinimalKeySize        = $minKey
     }
 }
 

@@ -14,7 +14,7 @@ function Write-MspkiRunReport {
         [AllowEmptyCollection()][object[]]$Findings = @(),
         [int]$ExitCode = 0
     )
-    $result = [pscustomobject]@{ CsvPath = ''; HtmlPath = ''; Errors = (New-Object System.Collections.ArrayList) }
+    $result = [pscustomobject]@{ CsvPath = ''; HtmlPath = ''; MatrixCsvPath = ''; Errors = (New-Object System.Collections.ArrayList) }
     $csv = Join-Path $Folder 'findings.csv'
     $html = Join-Path $Folder 'report.html'
     try {
@@ -25,6 +25,20 @@ function Write-MspkiRunReport {
         Write-MspkiLog -Level Error -Message ('Could not write findings.csv: {0}' -f $_.Exception.Message)
         [void]$result.Errors.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' -Target 'findings.csv' `
             -Sources 'Run' -Action 'writing findings.csv' -Stage 'Report'))
+    }
+    # template-matrix.csv (REQUIREMENTS CT-04): only when the run built the matrix.
+    if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['TemplateMatrix'] -and $null -ne $Inventory.TemplateMatrix) {
+        $mcsv = Join-Path $Folder 'template-matrix.csv'
+        try {
+            Write-MspkiOutputFile -Path $mcsv -Content (ConvertTo-MspkiTemplateMatrixCsv -Matrix $Inventory.TemplateMatrix) -Bom
+            $result.MatrixCsvPath = $mcsv
+            Write-MspkiLog -Message ('Wrote {0}' -f $mcsv)
+        }
+        catch {
+            Write-MspkiLog -Level Error -Message ('Could not write template-matrix.csv: {0}' -f $_.Exception.Message)
+            [void]$result.Errors.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' -Target 'template-matrix.csv' `
+                -Sources 'Run' -Action 'writing template-matrix.csv' -Stage 'Report'))
+        }
     }
     try {
         $result.HtmlPath = Export-MspkiHtml -Path $html -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode

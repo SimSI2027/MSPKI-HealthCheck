@@ -60,6 +60,7 @@ and a date, and that every source is used by at least one topic.
 | S43 | Configure certificate auto-enrollment for Network Policy Server (Group Policy: Certificate Services Client - Auto-Enrollment) | Microsoft Learn | `https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/configure-server-certificate-autoenrollment` | Read (the page was fetched and the relevant parts read) | 1 | 2026-11-28 |
 | S44 | Troubleshoot domain controller location issues in Windows | Microsoft Learn | `https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/troubleshoot-domain-controller-location-issues` | Read (the page was fetched and the relevant parts read) | 2 | 2026-11-28 |
 | S45 | The RPC server is unavailable 0x800706ba (community thread: updating the DCOM security settings of a CA by resetting its setup flag) | Microsoft Q&A | `https://learn.microsoft.com/en-us/answers/questions/743186/the-rpc-server-is-unavailable-0x800706ba-win32-172` | Search summary only (the page itself was not read) | 1 | 2026-11-29 |
+| S46 | Prepare the CAPolicy.inf file (LoadDefaultTemplates and the other setup settings) | Microsoft Learn | `https://learn.microsoft.com/en-us/windows-server/networking/core-network-guide/cncg/server-certs/prepare-the-capolicy-inf-file` | Search summary (session NIGHT-1): LoadDefaultTemplates applies only when an Enterprise CA is installed; with it off the CA issues nothing until templates are added | 1 | 2026-11-30 |
 
 ### Lab evidence behind the FIX-1 changes (2026-11-29)
 
