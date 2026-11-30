@@ -12,13 +12,16 @@ function New-MspkiGuiPaletteEntry {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$Kind, [Parameter(Mandatory = $true)][string]$Title, [string]$Detail = '', [string]$Glyph = '',
-        [Parameter(Mandatory = $true)][string]$Action, [string]$Shortcut = '', [string]$Extra = '', $Pill = $null, [int]$Seq = 0)
+        [Parameter(Mandatory = $true)][string]$Action, [string]$Shortcut = '', [string]$Extra = '', $Pill = $null, [int]$Seq = 0, [string]$MatchTitle = '', [string[]]$MatchAlso = @(), [int]$Boost = 1)
+    # MatchTitle (FIX-3 B4): the words the title is ranked by, when the title wraps a name ("Template <name>", "<CA>: what it serves");
+    # MatchAlso: other names it is ranked by as well (a template's own name beside its display name).
+    # Boost 0 ranks an entry before entries of the same kind and score with Boost 1 (the page's own CA or template before generic objects).
     $kindText = @{ Command = 'Command'; Page = 'Page'; Finding = 'Finding'; Object = 'Object' }[$Kind]
     return [pscustomobject][ordered]@{
         Kind = $Kind; KindText = $kindText; Title = $Title; Detail = $Detail; Glyph = $Glyph; Action = $Action; Shortcut = $Shortcut
         HasShortcut = [bool]$Shortcut; Pill = $Pill; HasPill = ($null -ne $Pill)
-        TitleLower = $Title.ToLowerInvariant(); Search = (@($Title, $Detail, $Extra) -join ' ').ToLowerInvariant()
-        KindOrder = [int]$script:MspkiGuiPaletteKindOrder[$Kind]; Seq = $Seq
+        TitleLower = $(if ($MatchTitle) { $MatchTitle.ToLowerInvariant() } else { $Title.ToLowerInvariant() }); Search = (@($Title, $Detail, $Extra) -join ' ').ToLowerInvariant()
+        KindOrder = [int]$script:MspkiGuiPaletteKindOrder[$Kind]; Seq = $Seq; Boost = $Boost; MatchAlso = @($MatchAlso | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
         AutomationName = ('{0}: {1}' -f $kindText, $Title)
     }
 }
@@ -175,13 +178,20 @@ function Find-MspkiGuiPaletteItem {
             if (-not $ok) { continue }
             $t = [string]$it.TitleLower
             $score = 3
-            if ($t.StartsWith($q, [System.StringComparison]::Ordinal) -or $t.StartsWith('go to ' + $q, [System.StringComparison]::Ordinal)) { $score = 0 }
-            # A page whose name holds the query as a whole word comes first ("map" means the map page, before the map commands).
-            elseif ([string]$it.Kind -eq 'Page' -and (' ' + $t + ' ').Contains(' ' + $q + ' ')) { $score = 0 }
-            elseif ($t.IndexOf(' ' + $words[0], [System.StringComparison]::Ordinal) -ge 0) { $score = 1 }
-            elseif ($t.IndexOf($words[0], [System.StringComparison]::Ordinal) -ge 0) { $score = 2 }
-            $hits.Add([pscustomobject]@{ Score = $score; KindOrder = [int]$it.KindOrder; Seq = [int]$it.Seq; Len = $t.Length; Item = $it })
+            # FIX-3 B4: an entry may be ranked by more than one name (a template by its display name and its own name): the best counts.
+            $alts = @($t); if ($null -ne $it.PSObject.Properties['MatchAlso']) { $alts += @($it.MatchAlso) }
+            foreach ($a in $alts) {
+                $a = [string]$a; $sc = 3
+                if ($a.StartsWith($q, [System.StringComparison]::Ordinal) -or $a.StartsWith('go to ' + $q, [System.StringComparison]::Ordinal)) { $sc = 0 }
+                # A page whose name holds the query as a whole word comes first ("map" means the map page, before the map commands).
+                elseif ([string]$it.Kind -eq 'Page' -and (' ' + $a + ' ').Contains(' ' + $q + ' ')) { $sc = 0 }
+                elseif ($a.IndexOf(' ' + $words[0], [System.StringComparison]::Ordinal) -ge 0) { $sc = 1 }
+                elseif ($a.IndexOf($words[0], [System.StringComparison]::Ordinal) -ge 0) { $sc = 2 }
+                if ($sc -lt $score) { $score = $sc }
+            }
+            $boost = 1; if ($null -ne $it.PSObject.Properties['Boost']) { $boost = [int]$it.Boost }
+            $hits.Add([pscustomobject]@{ Score = $score; KindOrder = [int]$it.KindOrder; Boost = $boost; Seq = [int]$it.Seq; Len = $t.Length; Item = $it })
         }
     }
-    return @($hits | Sort-Object Score, KindOrder, Seq, Len | Select-Object -First $Max | ForEach-Object { $_.Item })
+    return @($hits | Sort-Object Score, KindOrder, Boost, Seq, Len | Select-Object -First $Max | ForEach-Object { $_.Item })
 }

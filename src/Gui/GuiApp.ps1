@@ -1964,6 +1964,12 @@ function Invoke-MspkiGuiPaletteAction {    <#
     if ($Action -match '^ent:(.+)$') { Close-MspkiGuiPalette -NoReturn; Show-MspkiGuiObject -Id $Matches[1]; Set-MspkiGuiFocusLater -Element $ui.ObjList; return }
     # GUI-1: a CA or a template of the "CAs and templates" page.
     if ($Action -match '^pki:(ca|tpl):(.+)$') { Close-MspkiGuiPalette -NoReturn; Open-MspkiGuiPkiItem -What ('{0}:{1}' -f $Matches[1], $Matches[2]); return }
+    # FIX-3 B4: an issued-certificate summary tile: the issued view with that tile's filter, as selecting the tile does.
+    if ($Action -match '^pki:q:([a-z0-9]+)$') {
+        $tag = 'q:' + $Matches[1]
+        Close-MspkiGuiPalette -NoReturn; Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Issued
+        Set-MspkiGuiPkiIssuedQuick -Tag $tag; Set-MspkiGuiFocusLater -Element $ui.PkiIssuedGrid; return
+    }
 }
 
 function Move-MspkiGuiRegionFocus {

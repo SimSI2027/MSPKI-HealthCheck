@@ -116,6 +116,16 @@ BeforeAll {
             & $settle
             $r.ChipNoneSpace = [string]$ui.TxtPkiTplShowing.Text
 
+            # --- B4: an issued-certificate tile from the palette ------------------------------------------------------------------------
+            & $key 'D1' $true
+            $hit = @(Find-MspkiGuiPaletteItem -Query 'expiring 30' -Items $g.PaletteItems)
+            $r.PaletteTile = $(if ($hit.Count -gt 0) { [string]$hit[0].Action } else { '' })
+            $r.PaletteTpl = [string]@(Find-MspkiGuiPaletteItem -Query 'Example-TLSWebServer' -Items $g.PaletteItems)[0].Action
+            Invoke-MspkiGuiPaletteAction -Action 'pki:q:exp30'; & $settle
+            $r.PaletteTileTab = [string]$ui.Tabs.SelectedItem.Name
+            $r.PaletteTileQuick = [string]$g.PkiIssued.Quick
+            $r.PaletteTileChip = [string]$ui.TxtPkiQuick.Text
+
             $r.Bad = @($bad)
             $win.Close()
             [pscustomobject]$r
@@ -187,5 +197,15 @@ Describe 'B3 (D6): the template chips answer UI Automation''s Toggle pattern as 
     }
     It 'gives the same result with Space' {
         $script:W.ChipNoneSpace | Should -Be $script:W.ChipNoneUia
+    }
+}
+
+Describe 'B4 (D16) in the window: the palette' {
+    It 'ranks the template''s own entry first and opens a summary tile''s filter' {
+        $script:W.PaletteTpl | Should -Be 'pki:tpl:Example-TLSWebServer'
+        $script:W.PaletteTile | Should -Be 'pki:q:exp30'
+        $script:W.PaletteTileTab | Should -Be 'TabPki'
+        $script:W.PaletteTileQuick | Should -Be 'q:exp30'
+        $script:W.PaletteTileChip | Should -Be 'Expire within 30 days of the run'
     }
 }

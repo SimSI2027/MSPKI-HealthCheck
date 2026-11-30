@@ -1010,18 +1010,29 @@ function Get-MspkiGuiIssuedQuickLabel {
 
 function Get-MspkiGuiPkiPaletteItem {
     # The CAs and templates of the page as palette items ("pki:ca:<key>", "pki:tpl:<name>").
-    param($View, $Matrix)
+    # FIX-3 B4 (REVIEW-GUI-1 D16): ranked by the CA's or template's own name and before the generic object entries of the same name
+    # (MatchTitle, Boost 0); one entry per issued-certificate summary tile ("pki:q:<tag>") when the run read issued certificates.
+    param($View, $Matrix, $Issued = $null)
     $list = New-Object System.Collections.ArrayList
     $i = 0
     foreach ($r in @($View.Rows)) {
-        if ($r.Kind -eq 'UnknownIssuer') { continue }
+        if ($null -eq $r -or $r.Kind -eq 'UnknownIssuer') { continue }
         $i++
-        [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Object -Title ('{0}: what it serves' -f $r.Name) -Detail ('{0} on the CAs and templates page' -f $r.KindText) -Glyph ([string]$r.Glyph) -Action ('pki:ca:' + [string]$r.Key) -Extra ('ca hierarchy serves templates ' + ([string]$r.Name).ToLowerInvariant()) -Seq (100000 + $i)))
+        [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Object -Title ('{0}: what it serves' -f $r.Name) -Detail ('{0} on the CAs and templates page' -f $r.KindText) -Glyph ([string]$r.Glyph) -Action ('pki:ca:' + [string]$r.Key) -Extra ('ca hierarchy serves templates ' + ([string]$r.Name).ToLowerInvariant()) -Seq (100000 + $i) -MatchTitle ([string]$r.Name) -Boost 0))
     }
     if ($null -ne $Matrix -and $null -ne $Matrix.Table) {
         foreach ($row in $Matrix.Table.Rows) {
             $i++
-            [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Object -Title ('Template {0}' -f [string]$row['Title']) -Detail ('Certificate template{0}{1}' -f $script:MspkiGuiPkiSep, $(if ([int]$row['PublishedOn'] -gt 0) { 'published on {0}' -f (Format-MspkiGuiCount -Count ([int]$row['PublishedOn']) -Singular 'CA') } else { 'on no CA' })) -Glyph ([string][char]0xE8A5) -Action ('pki:tpl:' + [string]$row['Name']) -Extra ('template ' + ([string]$row['Name']).ToLowerInvariant() + ' ' + ([string]$row['Purposes']).ToLowerInvariant()) -Seq (200000 + $i)))
+            [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Object -Title ('Template {0}' -f [string]$row['Title']) -Detail ('Certificate template{0}{1}' -f $script:MspkiGuiPkiSep, $(if ([int]$row['PublishedOn'] -gt 0) { 'published on {0}' -f (Format-MspkiGuiCount -Count ([int]$row['PublishedOn']) -Singular 'CA') } else { 'on no CA' })) -Glyph ([string][char]0xE8A5) -Action ('pki:tpl:' + [string]$row['Name']) -Extra ('template ' + ([string]$row['Name']).ToLowerInvariant() + ' ' + ([string]$row['Purposes']).ToLowerInvariant()) -Seq (200000 + $i) -MatchTitle ([string]$row['Title']) -MatchAlso @([string]$row['Name']) -Boost 0))
+        }
+    }
+    if ($null -ne $Issued -and [bool]$Issued.HasRows) {
+        $words = @{ 'q:all' = 'all every'; 'q:exp30' = 'expiring expires within soon'; 'q:exp60' = 'expiring expires within'; 'q:exp90' = 'expiring expires within'; 'q:unpub' = 'unpublished template no ca renew'; 'q:revoked' = 'revoked'; 'q:expired' = 'expired ended' }
+        foreach ($t in @($Issued.Tiles)) {
+            if ($null -eq $t -or -not [string]$t.Tag) { continue }
+            $i++
+            $label = [string]$t.Label
+            [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Command -Title ('Issued certificates: {0}{1}' -f $label.Substring(0, 1).ToLowerInvariant(), $label.Substring(1)) -Detail ('{0} {1}Show them in the issued certificates table' -f $t.Value, $script:MspkiGuiPkiSep) -Glyph ([string][char]0xEB95) -Action ('pki:' + [string]$t.Tag) -Extra ('issued certificates tile filter ' + [string]$words[[string]$t.Tag]) -Seq (300000 + $i)))
         }
     }
     return $list.ToArray()
@@ -1048,7 +1059,7 @@ function Invoke-MspkiGuiPkiJob {
         $issued = Get-MspkiGuiIssuedView -Inventory $inv -OutputFolder ([string]$o.OutputFolder)
         # Made here, off the window's thread: the matrix rows as a sorted view (published first, then by name) and the palette items.
         $mv = New-Object System.Data.DataView($table.Table, '', 'Order ASC, Title ASC', [System.Data.DataViewRowState]::CurrentRows)
-        $pal = @(); if (Get-Command -Name New-MspkiGuiPaletteEntry -ErrorAction SilentlyContinue) { $pal = @(Get-MspkiGuiPkiPaletteItem -View $view -Matrix $table) }
+        $pal = @(); if (Get-Command -Name New-MspkiGuiPaletteEntry -ErrorAction SilentlyContinue) { $pal = @(Get-MspkiGuiPkiPaletteItem -View $view -Matrix $table -Issued $issued) }
         return [pscustomobject]@{ Kind = 'Pki'; Gen = $Request.Gen; View = $view; Matrix = $table; MatrixView = $mv; Palette = $pal; HasMatrix = ($null -ne $matrix); Issued = $issued; Ms = [int]$sw.ElapsedMilliseconds }
     }
     $path = [string]$o.Path
