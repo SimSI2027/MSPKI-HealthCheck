@@ -300,8 +300,8 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 ## GUI-1 follow-ups (2026-11-30)
 What GUI-1 built is in `docs/PROGRESS.md`; its scores are in `docs/GUI-DESIGN.md` section 7 ("awaiting independent discriminator").
 Left for later, in the order a demanding PKI owner would ask for them (R numbers: GUI-DESIGN section 10):
-- [ ] **Independent rubric round on GUI-1** (a session that did not write the code): every page, both themes, minimum size and
-  1920 x 1080, the real lab run and the estate sample; then a human pass for focus visibility and real Windows high contrast (R17).
+- [x] **Independent rubric round on GUI-1** (JUDGE-1, 2026-11-30): **not a pass**; see `docs/REVIEW-GUI-1.md` and the work package
+  GUI-2 below. Still open from it: a human pass for focus visibility and real Windows high contrast (R17).
 - [ ] **A faithful second hierarchy in the demo-world simulator.** Today the two-hierarchy sample is DERIVED: a real simulated run plus a
   second hierarchy, matrix rows and issued rows added by the developer tool and summarised with the product's own functions. The
   simulator should serve the second hierarchy itself so that the engine discovers it; then the public demo site can show the page.
@@ -323,3 +323,25 @@ Left for later, in the order a demanding PKI owner would ask for them (R numbers
   issued-certificates table; the Findings message at the minimum size; a long detail under the Overview headline. Wrapping rows, a
   column chooser or a wider default window are the options.
 - [ ] **PKI services at 1920** (R14): the page now opens on a service; a two-column card layout would use the width better.
+## GUI-2 work package (from JUDGE-1, 2026-11-30): what the independent round found on GUI-1
+Source: `docs/REVIEW-GUI-1.md` (scores, defects D1-D27 and O1-O8, job walk-throughs, honesty check). Verdict: not a pass (A5 6, A10 6,
+A3 7, A9 7, C1 7, C3 7, C4 7). One session, in this order; every item gets a test that fails first, and the round is judged again by a
+session that did not write the code, with a normal-user run and every issued-certificate state among the frames.
+- [ ] **1. Honesty (release-blocking).** D1: a CA's CRL state comes only from CRL findings of that CA's own key (the CA-card rule
+  counts the root's CRL findings for an unread sub CA: a green "CRL Healthy" for a CRL never checked). D2: issued rows' UTC times are
+  parsed as UTC (the certificate pane is 4 h off and says UTC). D3: an expired certificate says "Expired", never a green "Issued" tick.
+  D7/D8: the component-missing state drops "Nothing is wrong with the CAs" and the needs-rights lock. D23: "normal for built-in
+  templates" only for built-in templates.
+- [ ] **2. Screen readers.** D5: automation names for the matrix's CA column headers (today PowerShell hashtable text), empty cells
+  ("not published"; today "Item: System.Data.DataRowView ...") and issued rows (today "System.Data.DataRowView"); D27: status in each
+  hierarchy row's sentence; D6: chips must filter when toggled through UI Automation. The window test asserts that no automation name
+  on the page contains `System.` or `@{`.
+- [ ] **3. Nothing cut or overlapping.** D4 (Status pill "Could not chec" at 1920, normal-user run), D10 (empty-state icon over the
+  grid header), D12 (template names at the minimum size on real names; short names at 1920), D13 (issued table: drop the CA prefix,
+  add "Valid from"), D14 (wrap host names and DNs only at dots and commas), D17 (no nested scroll bars), D18 ("(s)"), O1 (Overview map
+  top nodes cut), O2 (run-on headline detail, "were" for "was"), O3 ("WebEnrollment", "Usable: Yes" on a 403/401 address).
+- [ ] **4. Density at the minimum size.** D9: 8 or more template rows (one-line legend and notice); the issued "no rows" states use the
+  pane; Learn's detail column at 1920.
+- [ ] **5. Findability.** D16: the palette ranks the page's own entry first for a CA or template name; the issued tiles in the
+  palette; D11: the pane clears when its item leaves the list; D19-D26 as listed.
+- [ ] **6. Engagement.** A hierarchy row opens that CA on the map (or a small tree diagram on the page); the renewal calendar above.

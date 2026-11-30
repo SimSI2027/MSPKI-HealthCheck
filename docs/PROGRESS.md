@@ -3,6 +3,17 @@
 Oldest entry first: the newest is at the end. Keep each entry to 3–6 lines: phase, what was done, what is next, open issues.
 Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 
+## 2026-11-30: JUDGE-1, independent discriminator round on GUI-1 (placed at the top on request; the log below stays oldest first)
+- Judge and report only: no product code, test or rubric changed; nothing changed on a lab server. Report: `docs/REVIEW-GUI-1.md`.
+- One timed full suite: 2455 tests, 2454 passed, 0 failed, 1 skipped, 633 s (the tree is green). Three results files: a fresh admin
+  run and a fresh normal-user run (scheduled task, `IsAdmin: false`), both with the issued-certificate option; the two-hierarchy estate
+  sample. 988 snapshot PNGs rendered (kept under `out\judge-1\`), 141 judged, every one of the 96 frames of "CAs and templates".
+- Verdict: **not a pass** (A5 6, A10 6, A3 7, A9 7, C1 7, C3 7, C4 7; builder's self-assessment was higher on A5, A8, A9, A10, B1,
+  C1, C3). Dishonest on screen: an unread CA shown with a green "CRL Healthy" (its root's CRL findings counted as its own) and expired
+  certificates with a green "Issued"; the certificate pane shows times 4 h off as UTC. Screen readers hear "@{Index=0; ...}" and
+  "System.Data.DataRowView" on the matrix and issued table. Persona ease 3.3. Matrix: 10 of 10 cells match results.json.
+- Next: ROADMAP work package GUI-2 (honesty, screen readers, clipping, density, findability, engagement), then another independent round.
+
 ## 2026-11-29: FIX-1, product fixes for accuracy, diagnosis and honesty (no lab change; every item "Fixed, awaiting independent verification")
 - Part 1 (High). 1.1 `6fff2eb` (PD-1, PD-9, A5-04): an unread CA is kept apart as refused / CA service not running / host unreachable /
   cause not known. The state of Certificate Services is read on that CA host only (in-box `Get-Service`, read-only, only after the CA
