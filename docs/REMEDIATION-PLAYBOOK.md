@@ -871,6 +871,47 @@ try { $r = Invoke-WebRequest -Uri ('http://{0}/certsrv/' -f $env:COMPUTERNAME) -
 Write-Output ('After: sslFlags {0}; HTTP /certsrv/ answers {1}; sign-in offered over HTTP: {2}' -f (& $ac list config $loc /section:access /text:sslFlags), $code, $(if ($auth) { $auth } else { 'none' }))
 ```
 
+### RP-17: Publish templates that a service depends on (`Fix-PublishTemplates.ps1`)
+- Where and rights: Any domain-joined computer, Enterprise Admin. `-CaName` and the `-TemplateName` list.
+- Proven in lab (NIGHT-1, 2026-11-30): inject (the four NDES RA templates removed from `Example-Sub-CA`'s list) · detect (both accounts, but only an Information and the NDES server disappears: N1-17) · fix · verify (list equal to the saved one; both runs equal the baseline) · rollback = the inject
+
+```powershell
+<#
+Fix: templates that a service depends on (for example the NDES registration-authority templates: Exchange Enrollment Agent (Offline
+request) and CEP Encryption, or their copies) are not published on the CA that serves it, so the service cannot renew its certificates.
+Run on a domain-joined computer as an Enterprise Admin (or with write rights on the CA's Enrollment Services object), in Windows PowerShell 5.1.
+
+Why the fault happens: a template cleanup removed them from the CA's list ("nobody enrolls for these") while the NDES server still holds
+RA certificates from them; it keeps working until those certificates expire, then stops.
+Why the fix works: adding the names back to the CA's list (certificateTemplates on its Enrollment Services object; the same as "Certificate
+Template to Issue" in the CA console) lets the CA issue them again; the CA reloads its list within minutes.
+Undo: remove the names again (only for a test).
+#>
+[CmdletBinding()]
+param([Parameter(Mandatory = $true)][string]$CaName, [Parameter(Mandatory = $true)][string[]]$TemplateName,
+    [string]$BackupFolder = (Join-Path $env:TEMP ('PublishTpl-{0:yyyyMMdd-HHmmss}' -f (Get-Date))))
+$ErrorActionPreference = 'Stop'
+$TemplateName = @($TemplateName | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$es = [ADSI]('LDAP://CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg)
+$list = @($es.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
+# 1. Precheck (read-only): each template object exists; which names are missing from the list.
+foreach ($t in $TemplateName) { if (-not [ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $t, $cfg))) { throw ('No template object {0}: stopping.' -f $t) } }
+$missing = @($TemplateName | Where-Object { $list -notcontains $_ })
+Write-Output ('Before: {0} lists {1} template(s); to publish: {2}' -f $CaName, $list.Count, $(if ($missing.Count) { $missing -join ', ' } else { 'none' }))
+if ($missing.Count -eq 0) { Write-Output 'Every named template is already published: nothing to do.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$list | Out-File (Join-Path $BackupFolder 'certificateTemplates-before.txt')
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change.
+foreach ($t in $missing) { [void]$es.Properties['certificateTemplates'].Add($t) }
+$es.CommitChanges()
+# 4. Verify.
+$now = @(([ADSI]$es.Path).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
+Write-Output ('After: {0} lists {1} template(s); all named present: {2}' -f $CaName, $now.Count, (@($TemplateName | Where-Object { $now -notcontains $_ }).Count -eq 0))
+```
+
 ## Candidates (not proven; do not present as proven)
 
 Root causes below were established by read-only investigation on 2026-11-29 (`docs/SCENARIOS.md` §2). The fixes are **planned**, not run.

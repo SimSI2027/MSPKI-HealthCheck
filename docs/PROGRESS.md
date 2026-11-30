@@ -1001,3 +1001,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   cancellable, time-limited; UNSUPPORTED / PERMISSION_DENIED with their own topics); live on this client: component not present for both
   accounts; the same reader on the issuing CA host matched an independent count (15 rows). Full suite 2229 run, 2228 passed, 1 failed
   (GUI stage label, fixed, file 42/42), 11 min 36 s. Next: Part D.
+- NIGHT-1 Part D (lab, owner-approved, write-ahead ledger): baseline both accounts identical. D1 five re-injects of the Batch 1A repairs:
+  all detected by both accounts, FIX-1 changes PD-1, PD-2/PD-12, PD-7, PD-10 hold on live faults; RP-01..05 now proven (rollback run).
+  D2 HTTPS on the root CA host repaired (kept). D3 nine CA configuration scenarios (4 missed: auditing off, CA-side ESC6/7/11 as listed);
+  D4 seven template patterns on test templates (ESC15 missed); D5 NDES and Web Enrollment (ESC8 detected; pool/site stop diagnosed
+  wrongly or weakly; duplicate SPN refused by the DC; new HTTP point not referenced yet); D6 four extras. 17 tested fix scripts proven
+  (playbook RP-01..RP-17). New defects N1-01..N1-19 in SCENARIOS 2.3 (one High: N1-13). Every scenario restored and checked against the
+  baseline; test templates, OID object, groups and the test user removed (one test group kept until wrap-up). Next: Part E.

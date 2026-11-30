@@ -97,6 +97,28 @@ verification**: the author of a fix does not certify it; a separate session veri
 | PD-12 | Found in Batch 1A (adds to PD-2). The advice for a CA that refuses normal users names neither the confirmed cause (the group's entry is missing from the machine-wide limits **while** the CA's setup flag says its DCOM security was applied, so the CA never repairs it) nor the repair that worked (clear that flag, restart the CA service). It points to events that are not written and to the Component Services dialog only. | Medium |
 | PD-13 | Found in Batch 1A (confirms PD-1, PD-3, PD-4 by repair). Starting the one service removed the "refused" finding for **both** accounts and the NDES failure, and the CA published its overdue delta CRL within seconds. None of the three baseline findings pointed at the service. The baseline run folders of both accounts are kept (outside the repository) as the faulty-state evidence for the tests of D1-WP1 and D1-WP2. | (evidence, no new defect) |
 
+**Found in NIGHT-1 (2026-11-30).** Status "Open" unless Part E of that session fixed it (then "Fixed, awaiting independent verification").
+
+| Id | Defect | Severity | Status |
+|---|---|---|---|
+| N1-01 | An offline standalone root that is in AD but has issued no CA certificate in the forest and has no Enrollment Services object is never described as such ("trusted root, nothing issued here yet, meant to be offline") | Low (new requirement) | Open |
+| N1-02 | One directly read certificate fact carries mixed confidence: validity "Inferred", chain "Referenced", generation "Confirmed" | Low | Open |
+| N1-04 | While an issuing CA cannot be read, its "AIA/CDP over LDAP only" warnings disappear (they need its URL lists), so the run shows fewer warnings while the PKI is worse | Low | Open |
+| N1-05 | `CA_SERVICE_STOPPED` ranks "stopped itself at start-up (0x80092013)" first and "Most common" even with no overdue CRL and no boot evidence | Low | Open |
+| N1-06 | The no-reverse-zone finding counts a DNS alias (same address as its host) as one more PKI host needing a PTR | Low | Open |
+| N1-07 | CES and CEP on a CA host answer 401 on their exact standard paths (installed), yet the summary says "0 answered"; they are installed but not published in AD | Medium | Open |
+| N1-09 | For a stopped **root** CA the first cause is "could not check the revocation of its own CA certificate", which never happens for a self-signed root | Medium | Open |
+| N1-10 | CA auditing off (no audit filter) is never reported and is not listed as "not covered by this tool" | Medium | Open |
+| N1-11 | A current CA certificate missing from NTAuth only gets the generic "never published to AD" topic instead of the NTAuth topic (sign-in impact) | Low | Open |
+| N1-12 | When the **current** generation is missing from AIA, the NTAuth/AIA topic's first cause speaks of an old generation removed after a renewal | Low | Open |
+| N1-13 | One template name without an object on a CA's list makes the CA return that name with an empty OID line; the parser drops empty lines and every later name/OID pair shifts: "22 only in AD, 22 only on the CA", "23 names without an object" instead of 1; the template matrix is corrupted too | **High** | see Part E |
+| N1-14 | ESC15 (schema 1 template, enrollee-supplied subject, broad Enroll, no client-auth EKU) gets no finding (A5-12 confirmed live) | Medium | Open |
+| N1-15 | NDES answering HTTP 503 (application pool stopped) gets "RA key access" (a 500 cause) as the first cause | Medium | see Part E |
+| N1-16 | A proven NDES host whose web site is stopped is reported only as Information "did not answer"; nothing warns that SCEP is down | Medium | see Part E |
+| N1-17 | With the NDES RA templates unpublished the working NDES server disappears from the run ("no NDES server found") and the RA-template finding is only Information | Medium | Open |
+| N1-18 | A configured CEP URL whose host does not resolve gets "the web server or pool is stopped" as the first cause | Low | Open |
+| N1-19 | "Reverse DNS for an address names another host" gets the template-list topic | Medium | see Part E |
+
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
@@ -211,6 +233,19 @@ certificate's names. **New defect N1-07:** CES and CEP now answer 401 on their e
 | ESC8: "Require SSL" cleared on /certsrv (Windows sign-in over HTTP) | yes / yes | `CONFIG_RISK` Warning, Inferred | Yes | RP-16 | equal |
 | Duplicate SPN on a test account | **blocked**: the domain controller refuses duplicate SPNs (its uniqueness check); not bypassed | - | - | test account deleted | - |
 | New HTTP publishing point (alias removed, 404, wrong MIME type) | **skipped**: nothing the tool may read names those addresses yet (only the offline root's own configuration), so bounded discovery never probes them; testable once the new issuing CA certificate exists | - | - | - | - |
+**D6: other scenarios, safest first**
+
+| Scenario | Detected (std / admin) | Code | First cause right? | Fix | Restore check |
+|---|---|---|---|---|---|
+| S-71 risky (ESC1) test template, not published | yes / yes | `CONFIG_RISK` Warning, "[Unpublished]", one step lower | Yes | template deleted | equal |
+| S-44 NDES RA templates removed from `Example-Sub-CA`'s list | **partly**: an Information only, and the working NDES server disappears from the run (N1-17) | `NOT_CONFIGURED` Information | - | RP-17 | equal |
+| S-49 enrollment policy (CEP) entry on `web01` for a host with no DNS record | yes / yes | `DNS_FAIL` Fail + stale reference Warning | Partly: CEP topic says "pool stopped" (N1-18) | entry removed | equal |
+| S-81 PTR of a PKI host names another host | yes / yes | `CONFIG_MISMATCH` Warning, Confirmed | **No**: template-list topic (N1-19) | record restored | equal |
+
+**Not run tonight (reasons):** S-03 and HTTP AIA/CDP on the legacy CAs, S-04, S-09 (excluded by the owner or attended decisions);
+S-20 to S-22, S-24 to S-30 beyond those above (time-boxed; S-21/22 need waiting); S-40/41 (no configured responder); S-43 (RA key ACLs,
+High; the service-account variant above had no effect); S-45 (an open admin page creates a challenge password); S-47, S-48, S-50;
+batch 5 client scenarios and S-83 clock (excluded); batch 6 (needs the owner present).
 ### S-01 Issuing CA service stopped (faults a2, c, f)
 - **Inject (re-inject recipe):** on `sub-ca01`: `Stop-Service CertSvc`. For the overdue-CRL part, wait until the delta CRL's
   next-publish time has passed (or first shorten the delta period, restart, publish, then stop). Variant to prove later: block the
