@@ -74,10 +74,10 @@ Also still owed: a live run and an administrator run by a standard-user session 
 | WP | Scope | Status |
 |---|---|---|
 | PW-1 | Show a CA certificate from a CA card or an object (in-box certificate dialog; save only into `out\`) | TODO |
-| PW-2 | "CAs and templates" window page over `Inventory.TemplateMatrix` (grid, filters, template detail pane) | TODO (engine, model and reports DONE in NIGHT-1 C1, awaiting independent verification) |
+| PW-2 | "CAs and templates" window page over `Inventory.TemplateMatrix` (grid, filters, template detail pane) | BUILT in GUI-1 (2026-11-30): page "CAs and templates", views Hierarchy and Templates; awaiting independent verification (engine, model and reports: NIGHT-1 C1) |
 | PW-3 | "What this run will contact" list from the lead registry | TODO |
 | PW-4 | Endpoints: check one again, copy address, `endpoints.csv` | TODO |
-| PW-5 | "Issued certificates" window page (REQUIREMENTS IC-01 to IC-05) | TODO (engine DONE in NIGHT-1 C2, awaiting independent verification) |
+| PW-5 | "Issued certificates" window page (REQUIREMENTS IC-01 to IC-05) | BUILT in GUI-1 (2026-11-30): view "Issued certificates" of the same page, with the run option; awaiting independent verification (engine: NIGHT-1 C2) |
 | PW-6 | "This computer" certificates that chain to a discovered CA | TODO |
 | PW-7 | Run options panel for the threshold parameters (session only) | TODO |
 | PW-8 | Learn topic "which right unlocks which check", built from the coverage model | TODO |
@@ -317,4 +317,9 @@ Left for later, in the order a demanding PKI owner would ask for them (R numbers
 - [ ] **Density and print** (R16): a compact density setting; print or export of any single page, not only the executive summary.
 - [ ] **A5-28 rest:** an absolute freeze budget measured through the Windows message queue from outside the process (the tester
   harness does it for a live run; the unit suite measures the window thread from inside).
+- [ ] **Owner decision: what a CA with only informational findings is called.** Today its status pill says "Information" (Hierarchy,
+  CA card, map). "Healthy" may be what a reader expects; the change touches every place a CA status is shown.
+- [ ] **Text that still ends in an ellipsis** (GUI-DESIGN section 7, GUI-1 round 3): requester, common name and serial number in the
+  issued-certificates table; the Findings message at the minimum size; a long detail under the Overview headline. Wrapping rows, a
+  column chooser or a wider default window are the options.
 - [ ] **PKI services at 1920** (R14): the page now opens on a service; a two-column card layout would use the width better.

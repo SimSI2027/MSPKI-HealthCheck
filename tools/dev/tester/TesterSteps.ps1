@@ -109,9 +109,9 @@ function Start-TesterRunAndWatch {
         }
         if ($SwitchPages -and -not $did.pages -and $el -ge 7) {
             $did.pages = $true
-            $ok3 = Show-TesterPage -Number 3
+            $ok3 = Show-TesterPage -Number 4
             $facts.Shots += (Get-TesterScreenText -Label "$Label-during-map")
-            $ok8 = Show-TesterPage -Number 8
+            $ok8 = Show-TesterPage -Number 9
             Start-Sleep -Milliseconds 800
             $log = Get-TesterScreenText -Label "$Label-during-runlog"
             $facts.Shots += $log
@@ -167,7 +167,7 @@ function Invoke-TesterStep1 {
     Add-TesterCheck -Id '1.2-status' -Expect 'Status bar names the current step and address' -Result $(if ($f.Statuses.Count -ge 3 -and $named -gt 0) { 'Pass' } else { 'Fail' }) -Seen ("{0} different status texts, {1} with an address; first: {2}" -f $f.Statuses.Count, $named, (($f.Statuses | Select-Object -First 6) -join ' // '))
     Add-TesterCheck -Id '1.2-responsive' -Expect 'Window can be moved and pages switched while it runs; it never freezes' -Result $(if ($f.Moved -and $f.MidPagesOk -and $f.MaxPingMs -lt 1000) { 'Pass' } else { 'Fail' }) -Seen ("moved by UIA: {0}; page switch to Run log during the run: {1}; slowest window ping {5} ms at {6}; slowest UIA search {2} ms over {3} samples, at {4}" -f $f.Moved, $f.MidPagesOk, $f.MaxUiaMs, $f.UiaSamples, $f.MaxUiaAt, $f.MaxPingMs, $f.MaxPingAt)
     $log = @($f.Shots | Where-Object { $_.Shot -match 'during-runlog' } | Select-Object -First 1)
-    Add-TesterCheck -Id '1.3-runlog' -Expect 'Ctrl+8 during the run: the Run log fills with lines' -Result $(if ($f.LogLines -ge 3) { 'Pass' } else { 'Fail' }) -Seen ("{0} log lines read by OCR" -f $f.LogLines) -Shot $(if ($log) { $log[0].Shot } else { '' })
+    Add-TesterCheck -Id '1.3-runlog' -Expect 'Ctrl+9 during the run: the Run log fills with lines' -Result $(if ($f.LogLines -ge 3) { 'Pass' } else { 'Fail' }) -Seen ("{0} log lines read by OCR" -f $f.LogLines) -Shot $(if ($log) { $log[0].Shot } else { '' })
     Add-TesterCheck -Id '1.run-finished' -Expect 'The run finished' -Result $(if ($f.Finished -and $f.Folder) { 'Pass' } else { 'Fail' }) -Seen ("{0:N1} s; folder {1}; peak private memory {2} MB" -f ($f.DurationMs / 1000), (Split-Path -Leaf $f.Folder), $f.PeakMB)
     $script:TesterState | Add-Member -NotePropertyName FirstToast -NotePropertyValue (Get-TesterToasts) -Force
     Start-Sleep -Seconds 1
@@ -231,15 +231,15 @@ function Invoke-TesterStep2 {
     $p = Invoke-TesterPalette -Query 'tour'
     Start-Sleep -Milliseconds 800
     $stops = @()
-    for ($i = 1; $i -le 4; $i++) {
+    for ($i = 1; $i -le 5; $i++) {
         $title = Find-TesterById -Id 'TxtTourTitle'; $stepT = Find-TesterById -Id 'TxtTourStep'; $text = Find-TesterById -Id 'TxtTourText'
         $t = '{0} | {1} | {2}' -f $(if ($stepT) { $stepT.Current.Name }), $(if ($title) { $title.Current.Name }), $(if ($text) { $text.Current.Name })
         $shot = Save-TesterShot -Label "tour-stop$i"
         $stops += [pscustomobject]@{ N = $i; Text = $t; Shot = $shot }
-        if ($i -lt 4) { $ok = Invoke-TesterByName -Name 'Next stop' -Type Button; Start-Sleep -Milliseconds 600 }
+        if ($i -lt 5) { $ok = Invoke-TesterByName -Name 'Next stop' -Type Button; Start-Sleep -Milliseconds 600 }
     }
     $distinct = @($stops | ForEach-Object { $_.Text } | Sort-Object -Unique).Count
-    Add-TesterCheck -Id '2.2-stops' -Expect 'Four stops, each pointing at one part of the Overview (score, What to do next, the map, Ctrl+K and Explain)' -Result $(if ($distinct -eq 4) { 'Pass' } else { 'Fail' }) -Seen (($stops | ForEach-Object { "[$($_.N)] $($_.Text)" }) -join ' // ') -Shot $stops[1].Shot
+    Add-TesterCheck -Id '2.2-stops' -Expect 'Five stops, each pointing at one part of the window (score, What to do next, the map, CAs and templates, Ctrl+K and Explain)' -Result $(if ($distinct -eq 5) { 'Pass' } else { 'Fail' }) -Seen (($stops | ForEach-Object { "[$($_.N)] $($_.Text)" }) -join ' // ') -Shot $stops[1].Shot
     [void](Invoke-TesterByName -Name 'Previous stop' -Type Button); Start-Sleep -Milliseconds 500
     $back = (Find-TesterById -Id 'TxtTourStep').Current.Name
     Send-TesterKeys '{ENTER}' -KeepFocus -AfterMs 500
@@ -247,5 +247,5 @@ function Invoke-TesterStep2 {
     Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 600
     $skip = Find-TesterById -Id 'BtnTourSkip'
     $closed = $(if ($skip) { $skip.Current.IsOffscreen } else { $true })
-    Add-TesterCheck -Id '2.2-keys' -Expect 'Next, Back and Close the tour work with the mouse and with Enter / Esc' -Result $(if ($back -ne $stops[3].Text -and $closed) { 'Pass' } else { 'Fail' }) -Seen ("after Back: '{0}'; after Enter: '{1}'; closed by Esc: {2}" -f $back, $afterEnter, $closed) -Shot 'auto'
+    Add-TesterCheck -Id '2.2-keys' -Expect 'Next, Back and Close the tour work with the mouse and with Enter / Esc' -Result $(if ($back -ne $stops[4].Text -and $closed) { 'Pass' } else { 'Fail' }) -Seen ("after Back: '{0}'; after Enter: '{1}'; closed by Esc: {2}" -f $back, $afterEnter, $closed) -Shot 'auto'
 }

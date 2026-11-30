@@ -246,6 +246,7 @@ Describe 'Template and CA panes' {
         $place = @($p.Sections | Where-Object { $_.Title -eq 'Place in the hierarchy' })[0]
         $place.Links[0].Name | Should -Be 'Root-CA2'
         $place.Links[0].Sub | Should -Be 'Signed this CA'
+        $place.Links[0].Pill.Text | Should -Be 'Expected off' -Because 'the offline root reads here as it does in the Hierarchy list, not as "Pass" (GUI-1 round 2)'
         $p.HasEntity | Should -BeTrue; $p.EntityTag | Should -Be 'ent:ca:x'
     }
 
@@ -355,6 +356,9 @@ Describe 'Issued certificates (B3)' {
         $v.State | Should -Be 'Read'; $v.HasRows | Should -BeTrue
         $v.RowsFileFound | Should -BeTrue
         @($v.Tiles | ForEach-Object { $_.Tag }) | Should -Be @('q:all', 'q:exp30', 'q:exp60', 'q:exp90', 'q:unpub', 'q:revoked', 'q:expired')
+        # GUI-1 round 2: every tile has a short label for the minimum size (about 80 px a tile); the full label stays for wider windows.
+        (@($v.Tiles | ForEach-Object { $_.Short }) -join ',') | Should -Be 'All,In 30 days,In 60 days,In 90 days,No CA now,Revoked,Expired'
+        @($v.Tiles | Where-Object { ([string]$_.Short).Length -gt 10 }).Count | Should -Be 0
         $t = @{}; foreach ($x in $v.Tiles) { $t[$x.Tag] = $x.Count }
         $t['q:all'] | Should -Be $v.Total
         $t['q:exp30'] | Should -BeLessOrEqual $t['q:exp60']

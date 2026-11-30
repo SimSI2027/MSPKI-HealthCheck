@@ -83,7 +83,7 @@ in WPF on Windows PowerShell 5.1 (details in §8).
 | **Run history and compare two runs** | Should | J4; shows progress to managers | reads earlier `out\*\results.json` (read-only); entity ids are deterministic, findings matched by category, code, rule and target |
 | **Executive summary export** (printable HTML) | Should | J6 | a new reporter beside report.html; one page, print CSS; written under `out\` only |
 | **"Explain it to me" mode** (concept cards, glossary on hover) | Should | J5; the tool helps people understand PKI | glossary data in `src/Knowledge/Glossary.psd1` (data only); tooltips with rich content |
-| **First-run guided tour** | Should | J1 | 4 stops with a spotlight overlay (§8); offered once, remembered in `out\gui-settings.json` |
+| **First-run guided tour** | Should | J1 | 5 stops with a spotlight overlay (the fourth, since GUI-1, points at "CAs and templates") (§8); offered once, remembered in `out\gui-settings.json` |
 | **Tasteful celebration when everything is healthy** | Should | delight; makes a clean run feel earned | the score ring completes with a soft glow and a check mark that draws itself, once per run, 900 ms; never with reduced motion |
 | **Full-page Map canvas** (zoom, pan, focus, minimap) | Should | explore large estates | ScaleTransform/TranslateTransform on the canvas; mouse wheel and keyboard; tree view stays as the accessible alternative |
 | **Saved views and remembered layout** (columns, splitter, last page) | Could | power users | `out\gui-settings.json` |

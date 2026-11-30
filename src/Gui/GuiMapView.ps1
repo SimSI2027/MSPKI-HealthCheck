@@ -170,7 +170,7 @@ function Update-MspkiGuiScoreView {
         if ([string]$a.CoverageShort) {
             foreach ($h in @('Auto', 'Auto')) { $rd = New-Object System.Windows.Controls.RowDefinition; $rd.Height = [System.Windows.GridLength]::Auto; $grid.RowDefinitions.Add($rd) }
             $cv = New-Object System.Windows.Controls.TextBlock
-            $cv.Text = [string]$a.CoverageShort; $cv.FontSize = 11; $cv.TextWrapping = 'Wrap'; $cv.MaxHeight = 30; $cv.LineHeight = 14; $cv.LineStackingStrategy = 'BlockLineHeight'; $cv.TextTrimming = 'CharacterEllipsis'; $cv.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
+            $cv.Text = (Get-MspkiGuiAreaNote -Text ([string]$a.CoverageShort)); $cv.FontSize = 11; $cv.TextWrapping = 'Wrap'; $cv.MaxHeight = 30; $cv.LineHeight = 14; $cv.LineStackingStrategy = 'BlockLineHeight'; $cv.TextTrimming = 'CharacterEllipsis'; $cv.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
             $cv.SetResourceReference([System.Windows.Controls.TextBlock]::ForegroundProperty, 'B.Muted')
             [System.Windows.Controls.Grid]::SetRow($cv, 1); [System.Windows.Controls.Grid]::SetColumn($cv, 1); [System.Windows.Controls.Grid]::SetColumnSpan($cv, 3)
             [void]$grid.Children.Add($cv)
@@ -616,6 +616,7 @@ function Set-MspkiGuiHeadlineText {
     $script:MspkiGui.HeadlineText = $Text
     $ui.BannerTitle.Text = [string]$p.Title
     $ui.BannerTitle.ToolTip = $(if ($p.Detail) { $Text } else { $null })
+    $ui.BannerDetail.ToolTip = $(if ($p.Detail) { [string]$p.Detail } else { $null })
     $ui.BannerDetail.Text = [string]$p.Detail; $ui.BannerDetail.Visibility = $(if ($p.Detail) { 'Visible' } else { 'Collapsed' })
     $ui.BannerAsOf.Text = [string]$p.AsOf; $ui.BannerAsOf.Visibility = $(if ($p.AsOf) { 'Visible' } else { 'Collapsed' })
 }

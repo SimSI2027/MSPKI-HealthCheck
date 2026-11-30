@@ -620,8 +620,8 @@ function Get-MspkiGuiPkiCaPane {
     $hl = New-Object System.Collections.ArrayList
     if ($null -ne $View) {
         $parent = @($View.Rows | Where-Object { $_.Key -eq [string]$n.ParentKey })[0]
-        if ($null -ne $parent) { [void]$hl.Add([pscustomobject]@{ Tag = $parent.Tag; Glyph = $parent.Glyph; Name = $parent.Label; Sub = $(if ($n.IssuerConfirmed) { 'Signed this CA' } else { 'Signed this CA (issuer not confirmed: matched by name)' }); Pill = $parent.StatusPill; Tip = 'Open this CA' }) }
-        foreach ($c in @($View.Rows | Where-Object { $_.Node.ParentKey -eq [string]$n.Key })) { [void]$hl.Add([pscustomobject]@{ Tag = $c.Tag; Glyph = $c.Glyph; Name = $c.Label; Sub = 'Signed by this CA' + $script:MspkiGuiPkiSep + $c.KindText; Pill = $c.StatusPill; Tip = 'Open this CA' }) }
+        if ($null -ne $parent) { [void]$hl.Add([pscustomobject]@{ Tag = $parent.Tag; Glyph = $parent.Glyph; Name = $parent.Label; Sub = $(if ($n.IssuerConfirmed) { 'Signed this CA' } else { 'Signed this CA (issuer not confirmed: matched by name)' }); Pill = $(if ($null -ne $parent.PSObject.Properties['ShownPill'] -and $null -ne $parent.ShownPill) { $parent.ShownPill } else { $parent.StatusPill }); Tip = 'Open this CA' }) }
+        foreach ($c in @($View.Rows | Where-Object { $_.Node.ParentKey -eq [string]$n.Key })) { [void]$hl.Add([pscustomobject]@{ Tag = $c.Tag; Glyph = $c.Glyph; Name = $c.Label; Sub = 'Signed by this CA' + $script:MspkiGuiPkiSep + $c.KindText; Pill = $(if ($null -ne $c.PSObject.Properties['ShownPill'] -and $null -ne $c.ShownPill) { $c.ShownPill } else { $c.StatusPill }); Tip = 'Open this CA' }) }
     }
     if ($hl.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Place in the hierarchy' -Links $hl.ToArray())) }
     elseif ([int]$n.Depth -eq 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Place in the hierarchy' -Text 'A root: it signed its own certificate. No CA found in this run was signed by it.')) }
@@ -729,7 +729,7 @@ function Get-MspkiGuiIssuedView {
                 [void]$notices.Add(('Capped: the first {0} rows of {1} (lowest request ids). The CA holds more; the counts and this table cover only these. The window reads at most this many rows per CA; the command line can read more.' -f (& $fmt $n), $c.CA))
             }
             'Cancelled' { $pill = New-MspkiGuiPill -Text 'Stopped' -Tone Neutral -Code 0xE893; $text = 'The run was cancelled after {0}; the CA may hold more' -f (Format-MspkiGuiCount -Count $n -Singular 'row'); [void]$notices.Add(('Stopped early: the run was cancelled while {0} was read. The counts and this table cover the {1} rows read until then.' -f $c.CA, (& $fmt $n))) }
-            'Unsupported' { $pill = New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E; $text = 'This computer does not have the CA administration component' }
+            'Unsupported' { $pill = New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E; $text = 'Not read: the component is not on this computer' }
             'PermissionDenied' { $pill = New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E; $text = 'The CA refused this account the read of its database' }
             'Timeout' { $pill = New-MspkiGuiPill -Text 'Timed out' -Tone Warn -Code 0xE916; $text = 'The CA did not answer within the time limit' }
             'NotRead' { $pill = New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE738; $text = 'Not read (network checks were off, or the CA has no usable address)' }
@@ -784,7 +784,7 @@ function Get-MspkiGuiIssuedView {
         return [pscustomobject]$out
     }
     $out.State = 'Read'; $out.HasRows = $true
-    $tile = { param([string]$label, [int]$value, [string]$tag, [string]$tone, [string]$tip) [pscustomobject]@{ Label = $label; Value = (& $fmt $value); Count = $value; Tag = $tag; Tone = $tone; Tip = $tip; Say = ('{0}: {1}' -f $label, (& $fmt $value)) } }
+    $tile = { param([string]$label, [int]$value, [string]$tag, [string]$tone, [string]$tip) [pscustomobject]@{ Label = $label; Short = $(switch ($tag) { 'q:all' { 'All' } 'q:exp30' { 'In 30 days' } 'q:unpub' { 'No CA now' } default { $label } }); Value = (& $fmt $value); Count = $value; Tag = $tag; Tone = $tone; Tip = $tip; Say = ('{0}: {1}' -f $label, (& $fmt $value)) } }
     $out.Tiles = @(
         (& $tile 'Certificates' $tot.Total 'q:all' 'Info' 'Every issued or revoked certificate the run read. Select to show them all.'),
         (& $tile 'Expire in 30 days' $tot.E30 'q:exp30' $(if ($tot.E30 -gt 0) { 'Warn' } else { 'Neutral' }) 'Issued, not revoked, and ending within 30 days of the run. Select to show them.'),
@@ -819,7 +819,7 @@ function Get-MspkiGuiIssuedSummaryPane {
     $sections = New-Object System.Collections.ArrayList
     $count = { param([int]$n) New-MspkiGuiPill -Text ($n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture)) -Tone Neutral }
     $cas = @(foreach ($c in @($v.CaRows)) {
-            [pscustomobject]@{ Tag = $(if ([int]$c.Rows -gt 0) { 'qc:' + [string]$c.Name } else { '' }); Glyph = [string][char]0xEB95; Name = $(if ($Labels.ContainsKey([string]$c.Name)) { [string]$Labels[[string]$c.Name] } else { [string]$c.Name }); Sub = [string]$c.Text; Pill = $c.StatusPill
+            [pscustomobject]@{ Tag = $(if ([int]$c.Rows -gt 0) { 'qc:' + [string]$c.Name } else { '' }); Glyph = [string][char]0xEB95; Name = $(if ($Labels.ContainsKey([string]$c.Name)) { [string]$Labels[[string]$c.Name] } else { [string]$c.Name }); Sub = [string]$c.Text; Pill = $(if ($null -ne $c.StatusPill -and [string]$c.StatusPill.Text -eq 'Could not check') { New-MspkiGuiPill -Text 'Not read' -Tone Admin -Code 0xE72E } else { $c.StatusPill })
                 Tip = $(if ([int]$c.Rows -gt 0) { 'Show the certificates of this CA in the table' } else { [string]$c.Text }) }
         })
     if ($cas.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title ('By CA ({0})' -f $cas.Count) -Links $cas)) }

@@ -281,7 +281,13 @@ function Request-MspkiGuiExplainUpdate {
     # until they are done), so terms that arrive later are explained too.
     if ($g.ExplainPending) { return }
     $g.ExplainPending = $true
-    [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [System.Action]{ $script:MspkiGui.ExplainPending = $false; try { [void](Update-MspkiGuiExplain) } catch { $null = $_ } })
+    [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [System.Action]{
+            $script:MspkiGui.ExplainPending = $false
+            # A term that holds the keyboard focus is not rebuilt under the reader (the focus and its open explanation would be lost);
+            # the next page change or result refreshes the page.
+            if ([System.Windows.Input.Keyboard]::FocusedElement -is [System.Windows.Documents.Hyperlink]) { return }
+            try { [void](Update-MspkiGuiExplain) } catch { $null = $_ }
+        })
 }
 
 function Start-MspkiGuiTour {

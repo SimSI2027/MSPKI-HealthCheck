@@ -513,7 +513,8 @@ function Get-MspkiGuiCaCard {
     $depWorst = ''; $depText = ''
     $depBad = @($deps | Where-Object { [string]$_.Status -in @('Fail', 'Critical') })
     $depWarn = @($deps | Where-Object { [string]$_.Status -eq 'Warning' })
-    $depNames = { param($list) (@($list | ForEach-Object { '{0} on {1}' -f $(switch ([string]$_.Category) { 'WebEnrollment' { 'Web Enrollment' } 'IntuneConnector' { 'Intune connector' } default { [string]$_.Category } }), [string]$_.Target } | Select-Object -Unique -First 3) -join ', ') }
+    # (Inside a switch, $_ is the value switched on: the finding is kept in $d, or every other category came out empty.)
+    $depNames = { param($list) (@($list | ForEach-Object { $d = $_; '{0} on {1}' -f $(switch ([string]$d.Category) { 'WebEnrollment' { 'Web Enrollment' } 'IntuneConnector' { 'Intune connector' } default { [string]$d.Category } }), [string]$d.Target } | Select-Object -Unique -First 3) -join ', ') }
     if ($depBad.Count -gt 0) { $depWorst = 'Fail'; $depText = '{0} failing ({1})' -f (Format-MspkiGuiCount -Count $depBad.Count -Singular 'dependent service'), (& $depNames $depBad) }
     elseif ($depWarn.Count -gt 0) { $depWorst = 'Warning'; $depText = '{0} with a warning ({1})' -f (Format-MspkiGuiCount -Count $depWarn.Count -Singular 'dependent service'), (& $depNames $depWarn) }
     $dash = [string][char]0x2014
@@ -668,8 +669,11 @@ function Get-MspkiGuiCoverage {
         if ($code -and $codeWords.ContainsKey($code)) { $cause = $codeWords[$code] }
         else {
             $t = $detail
-            $pm = [regex]::Match($t, '\(([^()]+)\)')
+            # A plural marker ("row(s)") is not a reason in brackets; a row count is not a cause at all (GUI-1 round 1).
+            $pm = [regex]::Match($t, '\(([^()]{3,})\)')
             if ($pm.Success) { $t = $pm.Groups[1].Value }
+            elseif ($t -match '\brow\(s\)') { $t = '' }
+            $t = $t -replace 'CertificateAuthority\.View is not registered on this computer', 'the CA database reader (part of the AD CS management tools) is not installed on this computer'
             $t = $t -replace '^[^\s]+\\[^:>]+?\s*(->|:)\s*', '' -replace '(?:[A-Za-z_]\w*\.)+\w*Exception:?\s*', '' -replace '\b0x[0-9A-Fa-f]{8}\b:?\s*', '' -replace '\bFailed\b\s*(in \d+ ms)?\s*', ''
             $t = $t.Trim().TrimEnd('.').Trim()
             if ($t) { $cause = $t.Substring(0, 1).ToLowerInvariant() + $t.Substring(1) }

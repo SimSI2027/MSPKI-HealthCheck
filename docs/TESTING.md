@@ -100,7 +100,7 @@ Tick each step off. If something is not as described, write down the step number
 
 ### 2. The tour (1 minute)
 1. After the first run the window offers a short tour in a notice at the bottom right. If you missed it: Ctrl+K, type `tour`, Enter.
-2. **You should see:** four stops, each pointing at one part of the Overview (the score, What to do next, the map, Ctrl+K and
+2. **You should see:** five stops, each pointing at one part of the window (the score, What to do next, the map, CAs and templates, Ctrl+K and
    Explain). **Next**, **Back** and **Close the tour** work with the mouse and with Enter / Esc.
 
 ### 3. What to do about a problem (5 minutes)

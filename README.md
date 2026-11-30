@@ -98,7 +98,7 @@ The window has ten pages, each one key away (Ctrl+1 to Ctrl+9 follow the navigat
 - **Executive summary.** One printable page for a manager: the headline, the score, the areas, the first three actions and what was not
   checked. It is written as `executive-summary.html` in the run folder and opens in the browser.
 - **Explain mode and the tour.** The **Explain** button underlines the PKI terms on the page and says what each one means when you point
-  at it. After the first run a four-stop tour of the Overview is offered once (Ctrl+K, "tour", to take it again).
+  at it. After the first run a five-stop tour of the window is offered once (Ctrl+K, "tour", to take it again).
 - **Command palette and keyboard.** **Ctrl+K** finds any page, command, object or finding by name (Up and Down move, Enter opens, Esc
   closes and puts you back where you were). F6 and Shift+F6 move between the navigation, the command bar, the page and its details;
   Alt+Left goes back in the details; Ctrl+F searches the page. Notices appear briefly at the bottom right instead of message boxes.

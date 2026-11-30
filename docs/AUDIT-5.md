@@ -51,6 +51,24 @@ A5-16 in `tests/Ndes.Tests.ps1`).
 | A5-29 | Fixed | README states the CRL link rule and the redirect port rule; PROGRESS says "oldest entry first" |
 | A5-19, A5-24, A5-26 | Open (design) | A5-19 needs a merge by AD object across messages; A5-24 (probing members of a group that may enroll on an RA template) and A5-26 (routing by wording) need a design decision |
 | A5-21, A5-22, A5-23, A5-28, A5-30, A5-31 | Open, for the GUI session | Accessibility names in XAML, keyboard (Esc on Learn, number pad), live-path Explain test, GUI test strength, the green tick on a partial area, the map layout: GUI work, excluded from FIX-2 |
+## Fix log: session GUI-1 (2026-11-30)
+
+"Fixed" means **fixed, awaiting independent verification**. The rubric is NOT declared passed by the session that did the work: the
+scores are in `docs/GUI-DESIGN.md` section 7, marked "awaiting independent discriminator". Tests: `tests/Gui1.Rubric.Tests.ps1`,
+`tests/Gui1.PkiWindow.Tests.ps1`, `tests/Gui1.Headline.Tests.ps1`.
+
+| Finding | Status | Note |
+|---|---|---|
+| A5-03 (rubric) | Worked on, awaiting independent discriminator | Every named defect was addressed (see A5-14); scores before and after are in GUI-DESIGN section 7. Not declared a pass |
+| A5-13 | Fixed, awaiting independent verification | Open results, Ctrl+O and the History page read and parse the file in the background worker and build the pages one by one; asking takes under 50 ms of the window's thread (measured in the window test). The clipboard retry uses a timer, no sleep |
+| A5-14 | Fixed, awaiting independent verification | The headline is one short line in title type; "As of" and the detail have their own lines; the area notes wrap; Findings status and category columns and the Timeline label column fit their words at 1920 x 1080; the Overview map card fades at the top instead of cutting labels; the earlier-run notice carries no file path |
+| A5-17 (window labels) | Fixed, awaiting independent verification | Categories and kinds are shown in words ("Web enrollment", "Delta CRL over LDAP", "Web Enrollment on <host>"); the services text names the run option, not the switch |
+| A5-21 | Fixed, awaiting independent verification | The read-only value boxes carry accessible names |
+| A5-22 | Fixed, awaiting independent verification | Esc clears the Learn search and the new page's search boxes; the number pad digits work with Ctrl |
+| A5-23 | Fixed, awaiting independent verification | Reproduced in a window test through the deferred path (54 of 90 texts explained), then fixed: Explain mode is refreshed after page-by-page builds, worker results and map draws |
+| A5-28 | Partly | Real key events are raised on the focused element in the window test, and the tester harness drives the real window from outside for the new page; an absolute freeze budget through the message queue is still open (ROADMAP) |
+| A5-30 | Fixed, awaiting independent verification | A tick only when every check of the area ran and none warned or failed; otherwise the warning mark |
+| A5-31 | Partly | A column that holds services is captioned "Addresses the CAs publish, and services"; link routing and fit at 1920 are open (ROADMAP) |
 ## Verdict in one line
 
 **Safe, honest in its findings, not yet consistent in what it shows.** No Blocker. Safety, credentials, bounded discovery and privacy

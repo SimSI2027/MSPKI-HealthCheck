@@ -243,7 +243,7 @@ function Invoke-TesterStep4 {
 # ======================================================================== step 5: discovery map
 function Invoke-TesterStep5 {
     Set-TesterStep '5-map'
-    Send-TesterKeys '^3' -AfterMs 1500
+    Send-TesterKeys '^4' -AfterMs 1500
     $m0 = Get-TesterScreenText -Label 'map'
     Add-TesterCheck -Id '5.1-map' -Expect 'The map of the PKI: each CA, the addresses it publishes and the servers behind them' -Result $(if ($m0.Text -match '(?i)CA' -and $m0.Text -match '(?i)ldap|http|CDP|AIA') { 'Pass' } else { 'Fail' }) -Seen (($m0.Text -split "`n" | Select-Object -First 40) -join ' | ') -Shot $m0.Shot
     $h0 = (Get-FileHash -LiteralPath (Join-Path $script:TesterState.Evidence "shots\$($m0.Shot)")).Hash

@@ -134,8 +134,11 @@ function Update-MspkiGuiPkiIssuedColumns {
     $ui = $script:MspkiGui.Ui
     $w = [double]$ui.PkiIssuedGrid.ActualWidth
     if ($w -le 0) { return }
+    # Seven summary tiles need about 110 px each for their full labels; below that they carry the short ones.
+    $ui.PkiTileList.Tag = $(if ($w -lt 790) { 'Narrow' } else { '' })
     $ui.ColIssCa.Visibility = $(if ($w -ge 800) { 'Visible' } else { 'Collapsed' })
-    $ui.ColIssFrom.Visibility = $(if ($w -ge 960) { 'Visible' } else { 'Collapsed' })
+    # (Valid from needs a wide table: below that its room goes to the CA and template names, which were cut. It is in the details pane.)
+    $ui.ColIssFrom.Visibility = $(if ($w -ge 1180) { 'Visible' } else { 'Collapsed' })
     $ui.ColIssSerial.Visibility = $(if ($w -ge 960) { 'Visible' } else { 'Collapsed' })
 }
 
@@ -210,7 +213,8 @@ function Complete-MspkiGuiPkiJob {
         foreach ($n in 'ChipPkiPub', 'ChipPkiNone', 'ChipPkiDis', 'ChipPkiRisk') { $ui[$n].IsChecked = $false }
         $ui.ChipPkiAll.IsChecked = $true
         $ui.FltPki.Text = ''
-        $ui.FltPkiCa.ItemsSource = @('All') + @($table.Columns | ForEach-Object { [string]$_.Name }); $ui.FltPkiCa.SelectedIndex = 0
+        # The box shows the short CA names of the column headers (GUI-1 round 2: a full name was cut inside the box); it selects by position.
+        $ui.FltPkiCa.ItemsSource = @('All') + @($table.Columns | ForEach-Object { $(if ([string]$_.Label) { [string]$_.Label } else { [string]$_.Name }) }); $ui.FltPkiCa.SelectedIndex = 0
         $ui.FltPkiPurpose.ItemsSource = @('All') + @($table.Purposes); $ui.FltPkiPurpose.SelectedIndex = 0
         if (@($table.NotRead).Count -gt 0) {
             $ui.TxtPkiTplNote.Text = '{0} not read in this run: {1}. {2} from Active Directory only ("AD says so"); the CA''s own list could not confirm {3}.' -f $(if (@($table.NotRead).Count -eq 1) { 'One CA was' } else { '{0} CAs were' -f @($table.NotRead).Count }), (@($table.NotRead) -join ', '), $(if (@($table.NotRead).Count -eq 1) { 'Its column is' } else { 'Their columns are' }), $(if (@($table.NotRead).Count -eq 1) { 'it' } else { 'them' })
@@ -263,7 +267,13 @@ function Update-MspkiGuiPkiWideMode {
             $g.PkiGridSized = $true
             $ui.PkiGrid.Tag = $mode
             $nameW = 212; $riskW = 118; $caW = 118
-            if ($mode -eq 'Wide') { $nameW = 400; $caW = 150 } elseif ($mode -eq 'Narrow') { $nameW = 184; $riskW = 104; $caW = 104 }
+            if ($mode -eq 'Wide') { $nameW = 400; $caW = 150 }
+            elseif ($mode -eq 'Narrow') {
+                # GUI-1 round 1: at the minimum size the template name takes what three CA columns leave (names were cut at 184 px).
+                $riskW = 84; $caW = 98
+                $shownCas = [math]::Min(3, [math]::Max(1, $ui.PkiGrid.Columns.Count - 2))
+                $nameW = [math]::Max(184, [math]::Min(320, [math]::Floor($gw - 44 - $riskW - ($shownCas * $caW))))
+            }
             $ui.ColPkiName.Width = New-Object System.Windows.Controls.DataGridLength($nameW)
             $ui.ColPkiRisk.Width = New-Object System.Windows.Controls.DataGridLength($riskW)
             for ($i = 2; $i -lt $ui.PkiGrid.Columns.Count; $i++) { $ui.PkiGrid.Columns[$i].Width = New-Object System.Windows.Controls.DataGridLength($caW) }

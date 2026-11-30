@@ -495,3 +495,23 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
   The `PERMISSION_DENIED` path for a normal user is covered by tests only (it needs a client with the management tools). Window page: PW-5.
 - FS-01 to FS-05: not built (the catalog of proven scripts comes first: `docs/REMEDIATION-PLAYBOOK.md`).
 - Outputs (§6) gain `template-matrix.csv` (always, when templates or CA lists were read) and `issued-certificates.csv` (opt-in).
+
+### 11.5 Status of the window pages (GUI-1, 2026-11-30): built, awaiting independent verification
+- CT (11.2) in the window: page "CAs and templates" (third in the navigation pane, Ctrl+3), view **Templates**: one row per template, one
+  column per Enterprise CA in hierarchy order, each cell in words and with a mark ("Published" = the CA confirms, "AD says so" = only the
+  directory lists it, "AD only" / "CA only" = they disagree), search, filters (CA, purpose, risks, published on no CA, disagreements),
+  sorting, a frozen first column and header, a details pane with the template's risk findings, "what this CA serves" from a CA, copy
+  and CSV export of what is on show. Design: `docs/GUI-DESIGN.md` section 11.5.
+- View **Hierarchy** (new requirement from B2-01, `docs/SCENARIOS.md` 2.3): every CA under the CA that signed it, one block per root;
+  an offline root is shown as "expected to be off" and is never a fault; type, validity with time left, CRL state, templates served and
+  certificates issued. The model is `Inventory.Hierarchy` in results.json (`src/Model/Hierarchy.ps1`); placement by key identifier is
+  marked confirmed, placement by issuer name is marked "issuer not confirmed", an issuer not found in the run is named as such.
+- IC (11.3) in the window: view **Issued certificates** with the run option "Also read the issued certificates" (off by default, with a
+  plain explanation): counts, expiring in 30 / 60 / 90 days, top requesters, certificates of templates no CA publishes now, and a
+  searchable, sortable table read in the background. A capped read says so. No rows is never silence: "not requested", "component not
+  present on this computer" and "permission denied" are distinct states, per CA.
+- Measured on the development machine (median of three, time on the window's thread): with 500 templates x 20 CAs and with 50,000
+  issued rows no action takes more than 50 ms; building the matrix (about 1.2 s) and reading the rows (about 4 s) run in the background
+  worker. Tests: `tests/Gui1.Hierarchy.Tests.ps1`, `tests/Gui1.Pki.Tests.ps1`, `tests/Gui1.PkiWindow.Tests.ps1`.
+- Not verified by a person: a screen reader speaking the page, real Windows high contrast, DPI above 100 percent, and a normal-user run
+  with the AD CS management tools present (the "permission denied" state is covered by tests and by the sample only).

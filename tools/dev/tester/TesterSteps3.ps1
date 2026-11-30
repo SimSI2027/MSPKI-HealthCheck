@@ -27,7 +27,7 @@ function Close-TesterEdgeTab {
 # ======================================================================== step 6: timeline
 function Invoke-TesterStep6 {
     Set-TesterStep '6-timeline'
-    Send-TesterKeys '^4' -AfterMs 1500
+    Send-TesterKeys '^5' -AfterMs 1500
     $t0 = Get-TesterDetailsText -Label 'timeline'
     Add-TesterCheck -Id '6.1-first' -Expect 'Timeline opens on what runs out first, selected and open on the right' -Result $(if ($t0.Right.Length -gt 60 -and $t0.Right -notmatch 'Nothing selected') { 'Pass' } else { 'Fail' }) -Seen ('right pane: ' + (($t0.Right -split "`n" | Select-Object -First 10) -join ' | ')) -Shot $t0.Shot
     [void](Invoke-TesterPalette -Query 'Show when the CA certificates expire'); Start-Sleep -Milliseconds 1200
@@ -60,7 +60,7 @@ function Invoke-TesterStep6 {
 # ======================================================================== step 7: objects and PKI services
 function Invoke-TesterStep7 {
     Set-TesterStep '7-objects-services'
-    Send-TesterKeys '^5' -AfterMs 1200
+    Send-TesterKeys '^6' -AfterMs 1200
     $o0 = Get-TesterScreenText -Label 'objects'
     $cnt = { param($t) [regex]::Match(($t -replace '\s+', ' '), '(?i)\b\d+\s+(of\s+\d+\s+)?objects?\b|\b\d+\s+objects?\s+of\s+\d+').Value }
     $c0 = & $cnt $o0.Text
@@ -82,7 +82,7 @@ function Invoke-TesterStep7 {
         Add-TesterCheck -Id '7.2-host' -Expect 'Select a host: what it is, its addresses, DNS names, TLS names and web server, where it was seen; an amber block for anything expected but missing' -Result $(if ($parts.Count -ge 4) { 'Pass' } else { 'Fail' }) -Seen ("{0}/6 parts; details: {1}" -f $parts.Count, (($hostSeen.Right -split "`n" | Select-Object -First 25) -join ' | ')) -Shot $hostSeen.Shot
     } else { Add-TesterCheck -Id '7.2-host' -Expect 'Select a host and see its details' -Result 'Fail' -Seen 'no host details reached with Down/Enter in the first 24 rows' -Shot 'auto' }
     Add-TesterCheck -Id '7.2-path-back' -Expect 'Select a related object, then another: a path appears at the top; Back returns' -Result 'Human' -Seen 'The related-object links are inside the page and not reachable by name (A-1).'
-    Send-TesterKeys '^6' -AfterMs 1500
+    Send-TesterKeys '^7' -AfterMs 1500
     $s = Get-TesterScreenText -Label 'services'
     [void](Move-TesterFocusRegion -Hops 2)
     $more = ''
@@ -102,7 +102,7 @@ function Invoke-TesterStep8 {
     $f = Start-TesterRunAndWatch -Label 'run2'
     Add-TesterCheck -Id '8.1-second-run' -Expect 'A second run finishes' -Result $(if ($f.Finished -and $f.Folder) { 'Pass' } else { 'Fail' }) -Seen ("{0:N1} s, peak {1} MB" -f ($f.DurationMs / 1000), $f.PeakMB)
     $snap0 = Get-TesterRunSnapshot -Exclude @($f.Folder)
-    Show-TesterPage -Number 7 | Out-Null; Start-Sleep -Milliseconds 1500
+    Show-TesterPage -Number 8 | Out-Null; Start-Sleep -Milliseconds 1500
     $h = Get-TesterDetailsText -Label 'history'
     $forestName = [string]@((Read-TesterResults (Get-TesterLatestRun).Results)['Findings'] | ForEach-Object { $_['Forest'] } | Where-Object { $_ } | Select-Object -First 1)
     if (-not $forestName) { $forestName = 'forest' }
@@ -199,7 +199,7 @@ function Invoke-TesterStep10 {
     [void](Invoke-TesterByName -Name 'Explain mode' -Type Button); Start-Sleep -Milliseconds 700
     $b2 = Save-TesterShot -Label 'explain-off-again'
     Add-TesterCheck -Id '10.1-explain' -Expect 'Explain turns on (PKI words get a dotted underline) and off again' -Result $(if ($ok -and $diff) { 'Info' } else { 'Fail' }) -Seen ("button pressed by name: {0}; the page changed: {1}; the dotted underline is judged from the screenshots by the reviewer; pointing at a word needs a mouse (Human)" -f $ok, $diff) -Shot $b1
-    Send-TesterKeys '^9' -AfterMs 1000
+    Send-TesterKeys '{F1}' -AfterMs 1000
     foreach ($w in @('CRL', 'AIA', 'NTAuth')) {
         Send-TesterKeys '^f' -AfterMs 300; [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait($w); Start-Sleep -Milliseconds 900
         # Open the best match: F6 to the list, first row, Enter (a person would click it).

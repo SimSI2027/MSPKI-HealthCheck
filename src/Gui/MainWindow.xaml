@@ -535,17 +535,19 @@
            "tpl:<name>" a template, "pkica:<key>" a CA, a finding id, "ent:<id>" the CA object. ===== -->
       <DataTemplate x:Key="PkiLink">
         <Button Style="{StaticResource RowButton}" Tag="{Binding Tag}" Padding="4,8" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
-          <DockPanel>
-            <TextBlock DockPanel.Dock="Right" Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-            <ContentPresenter DockPanel.Dock="Right" Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="8,0,-6,0"/>
-            <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="4" Background="{DynamicResource B.AccentSoft}" Margin="0,0,10,0" VerticalAlignment="Center">
+          <!-- GUI-1 round 2: the second line has the whole width of the row (under the pill too), so a narrow pane does not break it into
+               five short lines; the name shares its line with the pill only. -->
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Border Grid.RowSpan="2" Width="24" Height="24" CornerRadius="4" Background="{DynamicResource B.AccentSoft}" Margin="0,0,10,0" VerticalAlignment="Center">
               <TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="12" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center"/>
             </Border>
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-              <TextBlock Text="{Binding Sub}" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Sub}"/>
-            </StackPanel>
-          </DockPanel>
+            <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Name}"/>
+            <ContentPresenter Grid.Column="2" Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="8,0,-6,0"/>
+            <TextBlock Grid.Column="3" Grid.RowSpan="2" Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Sub}" Style="{StaticResource Small}" TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis" ToolTip="{Binding Sub}"/>
+          </Grid>
         </Button>
       </DataTemplate>
       <DataTemplate x:Key="PkiPane">
@@ -564,7 +566,8 @@
                   <TextBlock Text="{Binding TypeText}" Style="{StaticResource Label}" VerticalAlignment="Center"/>
                 </StackPanel>
               </DockPanel>
-              <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0"/>
+              <!-- The id lets UI Automation clients (and the tester harness) find the title of what the pane shows. -->
+              <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.AutomationId="PkiPaneTitle"/>
               <TextBox Text="{Binding SubTitle, Mode=OneWay}" Style="{StaticResource ValueText}" FontFamily="{StaticResource F.Mono}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="0,2,0,0" Visibility="{Binding HasSubTitle, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Full name"/>
               <ItemsControl ItemsSource="{Binding Pills}" ItemTemplate="{StaticResource PillTemplate}" Focusable="False" Margin="0,8,0,0">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -708,10 +711,10 @@
             <StackPanel Grid.Column="1">
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
               <!-- Batch 2 item 6: the verdict (Act now, Plan a fix, Accept and document, Ask the PKI owner) and its one-line reason. -->
-              <DockPanel Margin="0,3,0,0" ToolTip="{Binding VerdictWhy}">
-                <ContentPresenter DockPanel.Dock="Left" Content="{Binding VerdictPill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBlock Text="{Binding VerdictWhy}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-              </DockPanel>
+              <!-- GUI-1 round 1: the reason flows after the verdict and wraps under it (it was cut to "Fine when every c..." at the minimum size). -->
+              <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,3,0,0" ToolTip="{Binding VerdictWhy}">
+                <InlineUIContainer BaselineAlignment="Center"><ContentPresenter Content="{Binding VerdictPill}" ContentTemplate="{StaticResource PillTemplate}" Margin="0,0,6,0"/></InlineUIContainer><Run Text="{Binding VerdictWhy, Mode=OneWay}"/>
+              </TextBlock>
 
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -1193,7 +1196,8 @@
                           <TextBlock x:Name="BannerGlyph" Style="{StaticResource ToneGlyph}" FontSize="16" Margin="0,3,8,0" VerticalAlignment="Top" DockPanel.Dock="Left" Visibility="Collapsed"/>
                           <TextBlock x:Name="BannerTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </DockPanel>
-                        <TextBlock x:Name="BannerDetail" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                        <!-- At most four lines (GUI-1 round 2: seven lines at the minimum size pushed "What to do next" off the screen); the whole text is the tooltip, and Discovery coverage below lists every part of it. -->
+                        <TextBlock x:Name="BannerDetail" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" LineHeight="18" LineStackingStrategy="BlockLineHeight" MaxHeight="72" TextTrimming="CharacterEllipsis"/>
                         <TextBlock x:Name="BannerText" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource B.Muted}"/>
                         <TextBlock x:Name="BannerMetaLine" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,6,0,0">
                           <Run x:Name="BannerMeta2"/><Run Text=" &#x00B7; "/><Run x:Name="BannerMeta3"/><Run x:Name="BannerMeta1" Text=""/>
@@ -2399,7 +2403,7 @@
               <DataTemplate x:Key="PkiHierRow">
                 <Grid Height="52" Background="Transparent">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="144"/><ColumnDefinition Width="88"/><ColumnDefinition Width="112"/><ColumnDefinition Width="66"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="130"/><ColumnDefinition Width="88"/><ColumnDefinition Width="112"/><ColumnDefinition Width="66"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
                   <DockPanel Margin="{Binding Indent}">
                     <Path DockPanel.Dock="Left" Data="M 0.5,0 V 26 H 14" Width="16" Height="52" Stroke="{DynamicResource B.BorderStrong}" StrokeThickness="1" SnapsToDevicePixels="True" Margin="2,0,4,0" Visibility="{Binding HasParent, Converter={StaticResource BoolToVis}}">
@@ -2418,7 +2422,12 @@
                   <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0" DataContext="{Binding Valid}">
                     <TextBlock Text="{Binding Date}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                     <StackPanel Orientation="Horizontal">
-                      <TextBlock Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="11" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding Glyph}" FontSize="11" Margin="0,0,4,0" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                          <!-- No mark, no indent: "19 years left" starts under the date (GUI-1 round 1). -->
+                          <Style TargetType="TextBlock" BasedOn="{StaticResource ToneGlyph}"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style>
+                        </TextBlock.Style>
+                      </TextBlock>
                       <TextBlock Text="{Binding Left}" Style="{StaticResource Small}" TextWrapping="NoWrap"/>
                     </StackPanel>
                   </StackPanel>
@@ -2443,18 +2452,30 @@
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Border Style="{StaticResource ToneStripe}"/>
-                    <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource B.Muted}" TextWrapping="Wrap" MaxHeight="30" LineHeight="14" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Grid.Column="1" Margin="8,0,4,0" VerticalAlignment="Center">
+                      <!-- GUI-1 round 2: seven tiles at the minimum size are about 80 px each; they then carry their short label (the tooltip and
+                           the accessible name keep the full one). The page code sets the list's Tag to "Narrow". -->
+                      <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource B.Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="{Binding Label}"/>
+                            <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="Narrow"><Setter Property="Text" Value="{Binding Short}"/></DataTrigger></Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
                       <TextBlock Text="{Binding Value}" FontSize="18" FontWeight="SemiBold"/>
                     </StackPanel>
                   </Grid>
                 </Button>
               </DataTemplate>
               <DataTemplate x:Key="PkiCaStatusRow">
-                <DockPanel MinHeight="28" Margin="0,2">
-                  <ContentPresenter DockPanel.Dock="Left" Content="{Binding StatusPill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Top" Width="138"/>
-                  <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding Text, Mode=OneWay}" Foreground="{DynamicResource B.Muted}"/></TextBlock>
-                </DockPanel>
+                <!-- Three columns that line up across the rows: status, CA (as wide as the longest name), reason. -->
+                <Grid MinHeight="28" Margin="0,2">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="138"/><ColumnDefinition Width="Auto" SharedSizeGroup="PkiCaStatusName"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <ContentPresenter Content="{Binding StatusPill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Top" HorizontalAlignment="Left"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,3,12,0" MaxWidth="200" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                  <TextBlock Grid.Column="2" Text="{Binding Text}" VerticalAlignment="Top" Margin="0,3,0,0" TextWrapping="Wrap" Foreground="{DynamicResource B.Muted}"/>
+                </Grid>
               </DataTemplate>
             </TabItem.Resources>
             <DockPanel Margin="24,20,24,24">
@@ -2495,7 +2516,7 @@
                       <Border DockPanel.Dock="Top" Background="{DynamicResource B.GridHead}" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,0,0,1" Height="36" Padding="16,0,16,0">
                         <Grid TextElement.FontWeight="SemiBold" TextElement.FontSize="12">
                           <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="144"/><ColumnDefinition Width="88"/><ColumnDefinition Width="112"/><ColumnDefinition Width="66"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="130"/><ColumnDefinition Width="88"/><ColumnDefinition Width="112"/><ColumnDefinition Width="66"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                           </Grid.ColumnDefinitions>
                           <TextBlock Text="CA" VerticalAlignment="Center"/>
                           <TextBlock Grid.Column="1" Text="Status" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="The worst finding about the CA itself"/>
@@ -2652,7 +2673,7 @@
                         <Border DockPanel.Dock="Top" Padding="16,10,16,2" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                           <WrapPanel>
                             <TextBox x:Name="FltPkiIssued" Style="{StaticResource SearchBox}" Width="216" Margin="0,0,12,8" Tag="Search certificates (Ctrl+F)" ToolTip="Type words; a certificate must contain every word in its template, requester, common name, serial number or request id." AutomationProperties.Name="Search issued certificates"/>
-                            <ComboBox x:Name="FltPkiIssuedCa" Style="{StaticResource FilterCombo}" Tag="CA" Width="184" Margin="0,0,12,8" AutomationProperties.Name="CA filter for issued certificates"/>
+                            <ComboBox x:Name="FltPkiIssuedCa" Style="{StaticResource FilterCombo}" Tag="CA" Width="264" Margin="0,0,12,8" AutomationProperties.Name="CA filter for issued certificates"/>
                             <Border x:Name="PkiQuickChip" Visibility="Collapsed" Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="16" Height="32" Padding="12,0,4,0" Margin="0,0,12,8">
                               <StackPanel Orientation="Horizontal">
                                 <TextBlock x:Name="TxtPkiQuick" VerticalAlignment="Center" FontWeight="SemiBold" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
@@ -2678,13 +2699,13 @@
                               <ContextMenu><MenuItem x:Name="MenuPkiIssuedCopy" Header="Copy the selected rows"/></ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
-                              <DataGridTextColumn x:Name="ColIssCa" Header="CA" Binding="{Binding [CA]}" SortMemberPath="CA" Width="160" MinWidth="90"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [CA]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn Header="Request" Binding="{Binding [RequestId]}" SortMemberPath="RequestId" Width="70" MinWidth="64"/>
-                              <DataGridTextColumn Header="Template" Binding="{Binding [Template]}" SortMemberPath="Template" Width="150" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Template]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn Header="Requester" Binding="{Binding [Requester]}" SortMemberPath="Requester" Width="150" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Requester]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssCa" Header="CA" Binding="{Binding [CA]}" SortMemberPath="CA" Width="196" MinWidth="90"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [CA]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn Header="Request" Binding="{Binding [RequestId]}" SortMemberPath="RequestId" Width="88" MinWidth="80"/>
+                              <DataGridTextColumn Header="Template" Binding="{Binding [Template]}" SortMemberPath="Template" Width="184" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Template]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn Header="Requester" Binding="{Binding [Requester]}" SortMemberPath="Requester" Width="168" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Requester]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                               <DataGridTextColumn Header="Common name" Binding="{Binding [CommonName]}" SortMemberPath="CommonName" Width="*" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [CommonName]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn x:Name="ColIssFrom" Header="Valid from" Binding="{Binding [ValidFrom], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidFrom" Width="98" MinWidth="92"/>
-                              <DataGridTextColumn Header="Valid to" Binding="{Binding [ValidTo], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidTo" Width="98" MinWidth="92"/>
+                              <DataGridTextColumn x:Name="ColIssFrom" Header="Valid from" Binding="{Binding [ValidFrom], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidFrom" Width="104" MinWidth="96"/>
+                              <DataGridTextColumn Header="Valid to" Binding="{Binding [ValidTo], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidTo" Width="104" MinWidth="96"/>
                               <DataGridTextColumn x:Name="ColIssSerial" Header="Serial number" Binding="{Binding [Serial]}" SortMemberPath="Serial" Width="150" MinWidth="110" FontFamily="{StaticResource F.Mono}" FontSize="12"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Serial]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                               <DataGridTemplateColumn Header="Status" SortMemberPath="Status" Width="94" MinWidth="88">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -2726,7 +2747,7 @@
                           <Border x:Name="PkiIssuedStateCas" Visibility="Collapsed" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Margin="0,20,0,0" Padding="0,12,0,0">
                             <StackPanel>
                               <TextBlock Text="By CA" Style="{StaticResource Label}" Margin="0,0,0,4"/>
-                              <ItemsControl x:Name="PkiIssuedStateCaList" ItemTemplate="{StaticResource PkiCaStatusRow}" Focusable="False" AutomationProperties.Name="Result for each CA"/>
+                              <ItemsControl x:Name="PkiIssuedStateCaList" ItemTemplate="{StaticResource PkiCaStatusRow}" Focusable="False" Grid.IsSharedSizeScope="True" AutomationProperties.Name="Result for each CA"/>
                             </StackPanel>
                           </Border>
                         </StackPanel>

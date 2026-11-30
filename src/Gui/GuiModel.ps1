@@ -234,8 +234,9 @@ function Get-MspkiGuiGridColumnPlan {
         return [pscustomobject]@{ Status = 156; Target = $t; Category = $c; Severity = 84; Confidence = 124; ConfidenceIcon = 0 }
     }
     if ($avail -ge 680) { return [pscustomobject]@{ Status = 152; Target = 160; Category = 104; Severity = 80; Confidence = 0; ConfidenceIcon = 56 } }
-    if ($avail -ge 540) { return [pscustomobject]@{ Status = 152; Target = 150; Category = 0; Severity = 76; Confidence = 0; ConfidenceIcon = 56 } }
-    return [pscustomobject]@{ Status = 152; Target = 128; Category = 0; Severity = 0; Confidence = 0; ConfidenceIcon = 56 }
+    # GUI-1 round 1: at the minimum size the message keeps at least 150 px.
+    if ($avail -ge 540) { return [pscustomobject]@{ Status = 148; Target = 132; Category = 0; Severity = 76; Confidence = 0; ConfidenceIcon = 48 } }
+    return [pscustomobject]@{ Status = 148; Target = 128; Category = 0; Severity = 0; Confidence = 0; ConfidenceIcon = 48 }
 }
 
 function New-MspkiGuiPill {

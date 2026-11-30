@@ -441,6 +441,21 @@ function Get-MspkiGuiHeadline {
     return 'Nothing this run could check needs attention.'
 }
 
+function Get-MspkiGuiAreaNote {
+    <#
+    .SYNOPSIS
+    The note under an area bar (GUI-1 round 1): what fits in its two lines. A long note keeps what was and was not checked and leaves
+    the reason in brackets to the tooltip, which always has the whole text. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][AllowNull()][string]$Text, [int]$Max = 100)
+    $t = ([string]$Text).Trim()
+    if ($t.Length -le $Max) { return $t }
+    $i = $t.IndexOf(' (')
+    if ($i -gt 12) { return $t.Substring(0, $i).TrimEnd(' ', ';', ',') }
+    return $t
+}
+
 function Split-MspkiGuiHeadline {
     <#
     .SYNOPSIS

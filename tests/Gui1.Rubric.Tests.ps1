@@ -133,3 +133,44 @@ Describe 'The Overview groups its CA cards by hierarchy (B1)' {
         @(Get-MspkiGuiCaCardPlace -Hierarchy $null -Names @('Example-Sub-CA')).Count | Should -Be 1
     }
 }
+
+Describe 'Discovery coverage reads as a sentence (A5-03 polish)' {
+    It 'does not turn a plural marker into a reason, and names the missing component in words' {
+        $ri = [pscustomobject]@{ Methods = @(
+                [pscustomobject]@{ Method = 'CA:CertificateAuthority.View'; Outcome = 'Unsupported'; Detail = 'CertificateAuthority.View is not registered on this computer'; ElapsedMs = 3 },
+                [pscustomobject]@{ Method = 'CA:CertificateAuthority.View:Issued'; Outcome = 'Unsupported'; Detail = 'ca01.corp.example.test\Example-Sub-CA: 0 row(s), 0 page(s), status Unsupported'; ElapsedMs = 2 }) }
+        $text = (@((Get-MspkiGuiCoverage -RunInfo $ri -Findings @()).Items) | ForEach-Object { [string]$_.Reason }) -join ' | '
+        $text | Should -Not -BeNullOrEmpty
+        $text | Should -Not -Match '; s\)' -Because 'that was "row(s)" read as a reason'
+        $text | Should -Not -Match '\(s\)'
+        $text | Should -Not -Match 'certificateAuthority' -Because 'a class name is not lower-cased into a sentence'
+        $text | Should -Match 'the CA database reader \(part of the AD CS management tools\) is not installed on this computer'
+    }
+    It 'keeps a real reason in brackets' {
+        $ri = [pscustomobject]@{ Methods = @([pscustomobject]@{ Method = 'CA:GetCAProperty'; Outcome = 'Error'; Detail = 'ca01.corp.example.test\Example-Sub-CA: Failed (the handle is invalid)'; ElapsedMs = 3 }) }
+        (@((Get-MspkiGuiCoverage -RunInfo $ri -Findings @()).Items)[0].Reason) | Should -Match 'the handle is invalid'
+    }
+}
+
+Describe 'Rubric round 1 of GUI-1: what the frames showed' {
+    It 'keeps an area note to what fits: the reason in brackets stays in the tooltip when the note is long' {
+        $long = '2 of 3 checks ran; CA settings not read (the CA did not answer and the cause is not known (its service may be stopped, or its host refuses this account))'
+        Get-MspkiGuiAreaNote -Text $long | Should -Be '2 of 3 checks ran; CA settings not read'
+        Get-MspkiGuiAreaNote -Text 'All 3 checks ran' | Should -Be 'All 3 checks ran'
+        $fits = '4 of 5 checks ran; CA databases not read for NDES (this account may not read the CA database)'
+        Get-MspkiGuiAreaNote -Text $fits | Should -Be $fits -Because 'two lines hold it'
+        Get-MspkiGuiAreaNote -Text '' | Should -Be ''
+    }
+    It 'names the dependent service on a CA card, never an empty name before "on"' {
+        $ca = [pscustomobject]@{ Name = 'Example-Sub-CA'; DnsHostName = 'ca01.corp.example.test'; Templates = @() }
+        $dep = [pscustomobject]@{ Id = 'D1'; Category = 'CES'; Status = 'Warning'; StatusCode = 'TLS_CERT_EXPIRING'; Severity = 'Medium'; Target = 'enroll.corp.example.test'; RelatedCA = 'Example-Sub-CA'; Endpoint = ''; Sources = @('AD'); Confidence = 'Confirmed'; Message = 'm' }
+        $card = Get-MspkiGuiCaCard -CA $ca -Findings @($dep)
+        $card.Facts | Should -Match 'CES on enroll\.corp\.example\.test'
+        $card.Facts | Should -Not -Match '\(\s+on '
+    }
+    It 'leaves the message room in the Findings grid at the minimum size' {
+        $p = Get-MspkiGuiGridColumnPlan -Width 585
+        $fixed = [int]$p.Status + [int]$p.Target + [int]$p.Category + [int]$p.Severity + [int]$p.Confidence + [int]$p.ConfidenceIcon
+        ((585 - 22 - $fixed) -ge 150) | Should -BeTrue -Because ('the message column gets what is left: {0} px' -f (585 - 22 - $fixed))
+    }
+}

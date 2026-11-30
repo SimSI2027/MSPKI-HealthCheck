@@ -397,6 +397,71 @@ its palette commands and shortcuts; J4 is Ctrl+7 or one click on History, and a 
 Known, accepted: at most 60 runs are listed (the newest); a run without a score is listed but is not a point of the trend; findings of the older run cannot be opened
 (that run is not on show: Open shows it); the demo history's runs are hand-made samples; generator and discriminator are the same model.
 
+### GUI-1 (2026-11-30): the "CAs and templates" page and the rubric failures of AUDIT-5 (A5-03). NOT declared a pass: awaiting independent discriminator
+The session that wrote the code also judged the frames, so the scores below are a self-assessment made as strictly as it could and are
+**not** a verdict. Frames: every page, light and dark, at the minimum size and at 1920 x 1080, for a real lab run (real names: under
+out\ only) and for the two-hierarchy estate sample (generic names, `tools/dev/demo-site/New-MspkiEstateSample.ps1`). Every frame of
+the new page was looked at in every set that was rendered; of the other pages at least one frame per page and theme.
+Before (AUDIT-5, the independent audit of the window before this session): A1 7, A2 8, A3 6, A4 8, A5 7, A6 8, A7 8, A8 9, A9 7, A10 6;
+B1 9, B2 8, B3 8, B4 8, B5 7; C1 8, C2 8, C3 8, C4 7.
+
+#### GUI-1 round 1 (after Part C; lab run: light and dark at both sizes; estate sample: light at 1920 x 1080)
+Scores: A1 8, A2 7, A3 7, A4 8, A5 7, A6 8, A7 8, A8 9, A9 8, A10 7; B1 9, B2 8, B3 8, B4 8, B5 8; C1 8, C2 8, C3 8, C4 7. **Not a pass.**
+Defects, by page: **Overview** (1) estate sample: the notes under "By area" still ended in an ellipsis after two lines (A3); (2) a CA
+card said "1 dependent service with a warning ( on <host>)": the service name was empty (A10); (3) Discovery coverage read "Could not
+read the CA (certificateAuthority.View is not registered on this computer; s)": a plural marker taken for a reason and a class name
+lower-cased (A3, A10); (4) minimum size: the advice of an action was cut ("Fine when every c..."). **Findings** (5) minimum size: the
+message column had 129 px. **CAs and templates, Hierarchy** (6) "19 years left" was indented under its date by an empty mark (A2);
+(7) at 1920 x 1080 four CAs leave most of the card empty (A5; inherent with a small estate, kept). **Templates** (8) minimum size:
+template names cut at 184 px (a name of 27 characters lost its last third). **Issued certificates** (9) the per-CA reasons of the
+"component not present" state wrapped under the CA name; (10) "Reque" as a column header, CA and template names cut at 1920 x 1080.
+**History** (11) in a developer snapshot the page lists the runs under the output root, not the run on show (a property of the snapshot
+mode, not of the window). Kept as it is: a CA whose worst finding is informational shows "Information" as its status, as on the CA card.
+Generator: the note keeps what was and was not checked and leaves the bracketed reason to the tooltip; the finding is kept in a variable
+of its own inside the `switch`; a bracket of fewer than three characters is not a reason, a row count is not a cause, the component is
+named in words; the advice flows after its verdict and wraps under it; narrower fixed columns at the minimum size; no indent without a
+mark; the template name takes what three CA columns leave; a three-column row for the per-CA reasons; wider Request, CA and template
+columns ("Valid from" only on a very wide table). Each with a test that failed first (`tests/Gui1.Rubric.Tests.ps1`).
+
+#### GUI-1 round 2 (after those fixes; estate sample: light and dark at both sizes; lab run: light at 1920 x 1080 and dark at the minimum size)
+Scores: A1 8, A2 8, A3 7, A4 8, A5 7, A6 8, A7 8, A8 9, A9 8, A10 7; B1 9, B2 8, B3 8, B4 8, B5 8; C1 8, C2 8, C3 8, C4 7. **Not a pass.**
+Defects: **Overview** (1) minimum size, estate sample: the detail under the headline ran to seven lines and pushed "What to do next"
+below the fold (A1). **Templates** (2) the CA filter box cut the selected name without an ellipsis ("CA: Alcyone Aurora Issu"); (3)
+minimum size: the wider name column made the grid 20 px wider than its card: a horizontal scroll bar, the third CA column cut (A10).
+**CA pane** (4) an offline root listed under "Place in the hierarchy" carried "Pass" where the Hierarchy list says "Expected off"
+(A6, one word for one thing). **Issued certificates** (5) minimum size: seven tiles of 80 px broke their labels ("Unpublish ed
+templ..."); (6) minimum size: in the pane's "By CA" list the reason of an unread CA stood in five short lines beside a long pill and the
+CA name was cut; (7) the per-CA reasons of the state panel did not line up (names of different widths). A regression caught by the
+suite, not by a frame: an Explain refresh rebuilt a term that held the keyboard focus (the focus and its open explanation were lost).
+Generator: the detail is at most four lines (the whole text is its tooltip, and Discovery coverage lists every part); the CA filter
+shows the short names of the column headers; the scroll bar's width is counted; the pane uses the pill the Hierarchy list shows; tiles
+carry a short label below 790 px ("All", "In 30 days", "No CA now"; tooltip and accessible name keep the full one); the second line of
+a pane link has the whole row width and an unread CA says "Not read"; a shared name column; a term that has the focus is not rebuilt.
+#### GUI-1 round 3, the last (after the round-2 fixes; estate sample: dark at the minimum size, light and dark at 1920 x 1080; lab run: light at the minimum size)
+Confirmed in the frames: the detail under the headline is four lines at most and "What to do next" is on screen at the minimum size;
+the matrix has no horizontal scroll bar and whole template names at the minimum size; the CA filter shows "CA: Aurora Issuing CA"
+whole; the offline root reads "Expected off" in the pane; the pane's "By CA" list reads "Not read" with its reason on two lines; the
+per-CA reasons stand in one column. Found in this round and fixed after it, each checked on one re-rendered frame (no fourth round
+of scores): the tile "Unpublished" still ended in an ellipsis at 80 px (its short label is now "No CA now"); the per-CA reasons had not
+lined up (the edit had not been applied); "Enterprise subordinate CA" was cut under an indented CA at the minimum size (the Status
+column gave 14 px to the name).
+**Scores after round 3 (self-assessed; not a verdict):** A1 8, A2 8, A3 7, A4 8, A5 7, A6 8, A7 8, A8 9, A9 8, A10 8; B1 9, B2 8,
+B3 8, B4 8, B5 8; C1 8, C2 8, C3 8, C4 7. **Not a pass (A3, A5 and C4 are below 8). Awaiting independent discriminator.**
+Still visible, by page and theme (both themes unless said):
+- **Issued certificates:** requester, common name and serial number end in an ellipsis in some rows at every size (the details pane
+  and the tooltip have the whole value); at the minimum size template and requester are cut for most rows (A3).
+- **Findings, minimum size:** the message column is about 160 px, so most messages end in an ellipsis (the pane has the text) (A3).
+- **Overview:** a long detail under the headline ends in an ellipsis after four lines at the minimum size (tooltip and Discovery
+  coverage have it) (A3); the "Limits of this run" paragraph is a wall of small text (A9).
+- **CAs and templates, Hierarchy, 1920 x 1080:** an estate of four or five CAs fills a quarter of the card (A5). **PKI services,
+  1920 x 1080:** one column of cards, the pane now opens on a service (A5).
+- **CA status:** a CA whose worst finding is informational shows the pill "Information" (on the Hierarchy list, the CA card and the
+  map alike); a reader may expect "Healthy" (A9; a wording decision for the owner, ROADMAP).
+- **Discovery map:** a dotted "issuer not confirmed" link can cross a CA label; fit-to-window at 1920 x 1080 leaves the map at 84 %
+  (A5-31 rest).
+- **History, in developer snapshots only:** the page lists the runs under the output root, so it does not show the run of the frame.
+- Not judged from frames at all: focus visibility, real Windows high contrast, DPI above 100 percent, a screen reader (need a person).
+What was measured instead of looked at is in section 11.11 (the 50 ms rule; the real window driven from outside by keyboard).
 ## 8. Icon meanings (one table for the whole window; GX6 audit)
 One glyph means one thing everywhere: status pills, badges on map nodes and links, banners, toasts, the status bar and the palette. Icons
 are Segoe Fluent Icons with Segoe MDL2 Assets as the fallback; colour is never the only signal (the word or the tooltip is always there).
@@ -637,3 +702,42 @@ component on this computer and the right to read the CA." The summary line of th
   highlight; the frozen column keeps a 1 px border so it stays apart from the scrolling cells.
 - The page adds no animation. The page change and the pane's slide follow the window rule (skipped with reduced motion); the loading
   line shows a still bar and the text.
+
+### 11.11 As built (GUI-1, 2026-11-30): what differs from the design above, and why
+- **Issued certificates: the summary lives in the details pane.** The tiles stay above the table; "by CA", "templates with the most
+  certificates" and "top requesters" are lists in the pane (each line filters the table), so the table keeps the height. Selecting a
+  certificate replaces the summary with that certificate; Back returns.
+- **Matrix headers show a short CA name and "Hierarchy n".** When every CA name starts with the same word, that word is dropped in the
+  header (the tooltip and the accessible name keep the full name). At the minimum size the template name takes what three CA columns
+  leave (at least 184 px).
+- **An offline root's status reads "Expected off"** in the Status column (a neutral pill), unless a finding about it warns or fails.
+- **The Overview follows the hierarchy too:** the CA cards are ordered root first, hierarchy by hierarchy, each says where its CA sits
+  ("Hierarchy 2 of 2 - issued by <root> (offline root CA, expected to be off)"), and "Open the hierarchy" beside the heading opens this
+  page. The discovery tree groups the CAs per root when a run has more than one trust anchor.
+- **Pane title for UI Automation:** the title of what the pane shows has the automation id `PkiPaneTitle` (the pane's host is a content
+  control and has no automation peer of its own); the tester harness reads it.
+- **Fit into the product:** five glossary terms (hierarchy, offline root CA, published template, issued certificates, requester), a
+  tour stop on the navigation item, palette commands and objects ("pki:ca:", "pki:tpl:"), a "What exists" line in the executive summary.
+- **Measured (development machine, median of three, time on the window's thread, layout included).** 500 templates x 20 CAs: a new
+  run on screen 15 to 22 ms, search 23 to 25, clear 24 to 40, filter chip 22, sort 20, page down 6, page right 21 to 29, select 0.4,
+  template pane 26, CA filter 23 to 27, CA pane with 98 links 28, view switch 28 to 31; the build of the table (1.2 to 1.45 s) runs in
+  the worker. 50,000 issued rows: ask 7 to 12 ms, apply a view 18 to 20, page down 4 to 6, jump 6 to 7, select 0.3, certificate pane
+  10, typing 0.2; reading the file (about 4 s) and each filter or sort (15 to 33 ms) run in the worker. Opening an earlier run: under
+  50 ms to ask; read and parse in the worker. These are asserted in `tests/Gui1.PkiWindow.Tests.ps1` with the suite's budget helper.
+- **Driven from outside the process** (`tools/dev/tester/TesterSteps5.ps1`, steps `PKI` and `KEYS`): keyboard only, read through UI
+  Automation, on the estate sample and on a real lab run: Ctrl+3 opens the page; the hierarchy rows and the offline root's "expected to
+  be off" are read; F6, arrows and Enter move through the list, the matrix and the table and the pane follows; Ctrl+F, a search with no
+  match and Esc; Ctrl+1 to Ctrl+9 and F1 follow the navigation pane. 13 of 13 checks passed on both.
+- **Needs a human:** Narrator or another screen reader speaking the page; real Windows high contrast (the resources are system
+  colours by construction, nobody has looked at it); focus visibility; DPI 125 to 200 percent; a normal-user run on a computer that
+  has the AD CS management tools (the "permission denied" state).
+
+Frames of the page (the two-hierarchy estate sample, demo-world names only; rendered with `-Snapshot`):
+
+| Hierarchy (light, 1920 x 1080) | Templates (light, 1920 x 1080) |
+|---|---|
+| ![Hierarchy view: two hierarchies, each under its offline root](img/gui-1/cas-hierarchy.png) | ![Templates view: the template and CA matrix](img/gui-1/cas-templates.png) |
+
+| Issued certificates (light, 1920 x 1080) | Templates (dark, minimum size) |
+|---|---|
+| ![Issued certificates view: tiles, table and summary pane](img/gui-1/cas-issued-certificates.png) | ![Templates view at the minimum window size, dark theme](img/gui-1/cas-templates-dark-minimum-size.png) |
