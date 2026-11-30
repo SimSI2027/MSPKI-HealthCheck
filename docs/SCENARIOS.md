@@ -1,0 +1,265 @@
+# Break/fix scenarios for the lab
+
+Status: catalog for owner approval (session DESIGN-1, 2026-11-29). Nothing here has been run. Names are the generic ones of
+`docs/NAMING.md`: `dc01`, `root-ca01` (Example-Root-CA), `sub-ca01` (Example-Sub-CA), `ndes01`, `web01` (the computer the tool runs on),
+`CORP\pki-admin`, `CORP\std-user`. The plan with the real names of a batch lives outside the repository.
+
+## 1. Rules
+
+1. **A lab server is changed only inside a batch whose written plan the owner approved** (CLAUDE.md, D2). A scenario listed here is not
+   an approval. Outside an approved batch the lab is observed only.
+2. Every scenario is run as: checkpoint and backups, **inject**, run the product (expected findings), **diagnose** (the product's causes
+   against the truth), **fix**, **verify** (run again), **restore** (when the fix was only for the test), **restore check**.
+3. A normal-user run is part of "run the product" wherever rights matter. The owner makes it from a non-elevated standard-account
+   window; it is never simulated from an admin account (D5).
+4. Injects are made by the owner or by an approved session with ordinary admin tools. The product's own code never injects.
+5. Risk: **Low** (one host or one AD value, undone by one command, no restart beyond one service), **Medium** (a service restart, a
+   forest-wide AD object, or a web server setting), **High** (machine-wide security settings, trust for sign-in, or anything that is not
+   put back without a checkpoint).
+6. "Checkpoint" names the servers whose virtual-machine checkpoint must exist before the step. AD-only changes are backed up by an
+   export of the object instead; `dc01` gets a checkpoint only where said.
+7. Every real fault that is repaired keeps a **re-inject recipe**, so detection can be re-tested after the lab is healthy.
+8. A fix counts as proven only when all five steps ran and were written into `docs/REMEDIATION-PLAYBOOK.md` with the date.
+
+## 2. The real lab faults: what the read-only investigation found (2026-11-29)
+
+One product run as a Domain Admin plus read-only reads on the lab servers (service state, event logs, registry, IIS configuration, AD,
+group membership). Nothing was changed. Evidence with real names is kept outside the repository.
+
+### 2.1 What admin rights added to the run
+
+Compared with the newest standard-user run of the same day (89 findings, exit 4), the Domain Admin run (94 findings, exit 4):
+
+- **Added (7 findings, all for Example-Root-CA):** CA properties read; template list in AD equals the CA's; the Enrollment Services object
+  carries every CA certificate; the CA's own base and delta CRL; the AD copy equals the CA's copy for both.
+- **Changed:** six findings about Example-Root-CA go from `Referenced` to `Confirmed`. The "refused" finding for the root CA is gone.
+- **Not changed:** Example-Sub-CA is still unread (same instant `0x800706BA`); the CA database view is still unavailable (the component is
+  not on this client); the CA flags behind ESC6, ESC7 and ESC11 are still not read; the same 1 Fail and 7 Warnings.
+- **Looks wrong:** the run tells a Domain Admin that the issuing CA "turned down this account ... not a network or CA outage". It is a CA
+  outage (2.2, fault c).
+
+### 2.2 Root cause of each fault
+
+| # | Fault | Root cause | Evidence (read-only) | Confidence | Does the product's diagnosis match? |
+|---|---|---|---|---|---|
+| a1 | Root CA refuses reads by normal users | The machine-wide DCOM limits on `root-ca01` (access, and launch and activation) have **no entry for the group "Certificate Service DCOM Access"**; Everyone has only local launch and activation. The group itself is correct (it contains Authenticated Users). | The two limit values on `root-ca01` compared with `sub-ca01`, which has both entries; group members; the CA's own COM and CA security are default; admin reads work. Both CA hosts were upgraded in place on 2026-11-21. | High for the mechanism; Medium for how the entry was lost | **No.** Cause ranked first and marked "Observed" (the group lacks Authenticated Users) is false. The true cause is ranked second. Its confirm step names events that do not exist on the host. |
+| a2 | Issuing CA refuses reads | **Not a permission.** The CA service on `sub-ca01` is stopped (fault c). A Domain Admin gets the same error. | Service state; `certutil -ping` as admin fails in the same way. | High | **No.** The product says "this account was refused, not a CA outage" (`PERMISSION_DENIED`, Inferred). |
+| b | AIA/CDP over LDAP only, both CAs | Root CA: the setup defaults were never changed (LDAP ticked; the HTTP entries exist, unticked). Issuing CA: the CRL list was edited to local file plus one LDAP entry (written without the attribute part). No web publication point was ever set up. | The two URL lists in each CA's configuration. | High | Yes for the root CA ("inherited choice"). The issuing CA is not judged (A5-10). The knowledge text misses the consequence seen in fault c. |
+| c | Issuing CA delta CRL overdue | **The CA service on `sub-ca01` has been stopped since the lab was powered on (2026-11-27 23:26 UTC).** At start it could not reach AD (the domain controller had been up for 80 seconds), could not check the revocation of its own CA certificate, because that CRL is published over LDAP only (fault b), and stopped with `0x80092013`. Recovery actions only cover crashes, so it stayed stopped. | Service exit code; CA events 91, 94, 48, 100; Kerberos "service unavailable" events at the same second; boot times of the four servers; next-publish time of the delta CRL (passed), of the base CRL (2026-12-03). | High | **Not detected as a finding** (A5-02). Timeline only. |
+| d1 | OCSP responder nothing names | The Online Responder role is installed and running on `root-ca01` but has **no revocation configuration at all**, and no CA lists an OCSP address. Installed, never configured. | Responder configuration key (empty); CA URL lists; role list. | High | Yes ("role installed, URL never added"). Wording "answers" is too kind (A5-20). |
+| d2 | Port 443 on the root CA host resets TLS | The HTTPS binding names a certificate (by thumbprint) that **is no longer in the computer store**. | TLS binding of the host against the list of certificates in the store. | High | Yes: cause 1, "the selected certificate was deleted". |
+| e | Older issuing CA generation in NTAuth, not in AIA | The issuing CA was installed on 2026-07-09, removed, and installed again with a new key on 2026-07-20. AIA was cleaned a day later; NTAuth was not. | Creation and change dates of the AIA, Enrollment Services and CDP objects; attribute metadata of NTAuth and AIA; the CA's own certificate list holds one certificate. | High (leftover of a reinstall); Medium (who cleaned AIA) | Yes: cause 1. Two sentences overstate (A5-09). |
+| f | NDES answers HTTP 500 | **Downstream of c.** NDES is configured for Example-Sub-CA, whose service is stopped. Application pool, service account, both RA certificates and the TLS certificate are fine. | NDES events 8 ("cannot retrieve information about the certification authority") and 2, one pair per request, first on the day after the CA stopped; NDES configuration; IIS log. | High | **No.** All four ranked causes (RA key access, RA expired, service account, IIS rights) are wrong. "Its CA is not running" is not in the list, although the same run failed to read that CA. |
+| g | Web Enrollment 403, broken HTTPS; is sign-in over HTTP offered? | `/certsrv` requires SSL, allows Windows sign-in only, with Extended Protection required. Over HTTP the server answers 403.4 (SSL required) **before** any sign-in, so **no sign-in is offered over HTTP**. HTTPS fails because of d2. | IIS access settings; IIS log `403 4`. | High | Yes: cause 1 ("SSL required but no usable HTTPS certificate"), as "most common". |
+| h | No PTR records | The DNS server has **no reverse lookup zone for the server subnet** (one exists for another subnet). | Zone list in AD. | High | Partly: five separate Information findings; none says that the zone itself is missing. |
+| i | SAN alias with no DNS record | No record of that name exists in the zone (also no tombstone). The certificate was requested by hand with the alias in its SAN. | Zone content in AD; local enrollment event. | High (no record); Medium (never existed) | Yes ("planned alias never added"). |
+
+Also found, outside the nine: the root CA host carries **every** AD CS role service (CA, Web Enrollment, CES, CEP, NDES, Online Responder).
+CES, CEP and NDES there require SSL, so they are unusable while HTTPS is broken; the CES address is not published in AD; two leftover
+entries of older CES applications remain in the web configuration. The product reports none of them (2.3, PD-6).
+
+### 2.3 Product defects recorded for later sessions (not fixed here)
+
+| Id | Defect | Severity (proposed) |
+|---|---|---|
+| PD-1 | A stopped CA service is reported as "the CA host turned down this account" (`PERMISSION_DENIED`), even for a Domain Admin, with the sentence "not a network or CA outage". The timing rule (quick `0x800706BA` after TCP 135 answered) cannot tell a stopped service from an access refusal; the refusal topic has no "service not running" cause. Signals a normal user does have: the same CA's CRL is overdue, a service that depends on that CA fails, and the account is an administrator. | High (wrong diagnosis of an outage) |
+| PD-2 | For the root CA the cause ranked first and marked "Most likely / Observed" is false; the true cause is second. Its confirm step promises events that are not written. Confirms A5-09. | Medium |
+| PD-3 | NDES server error: the cause list has no "the CA that NDES uses is not running or not reachable from the NDES host", and the run does not connect the failing NDES with the CA it could not read. | Medium |
+| PD-4 | Overdue CRL publication is not a finding (A5-02). When it is built, its first cause must be "the CA service is not running", tied to PD-1. | High (known) |
+| PD-5 | The knowledge text for LDAP-only CDP does not say that a subordinate CA then needs a reachable directory to **start** (its own certificate's revocation check), which turns a slow domain controller at boot into a CA outage. | Low |
+| PD-6 | CES, CEP and NDES on a CA host are reported as "not discovered / did not answer" when the real state is "could not be tested: HTTPS on this host is broken"; the standard SCEP path is not tried on a proven CA host. Coverage is therefore overstated. | Medium |
+| PD-7 | No-PTR findings: one finding per host; the common cause (no reverse zone) is never stated. | Low |
+| PD-8 | The product logged HTTP 500 for the OCSP path while the web server's log recorded 200 for the same request. Not explained; needs a look at how the answer is read. | Low (to investigate) |
+| PD-9 | An administrator run still shows the CA read method as "Unreachable" beside a "refused" finding (A5-04). | Medium (known) |
+
+## 3. Batch 1: repair the real lab faults (safest first)
+
+Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
+
+### S-01 Issuing CA service stopped (faults a2, c, f)
+- **Inject (re-inject recipe):** on `sub-ca01`: `Stop-Service CertSvc`. For the overdue-CRL part, wait until the delta CRL's
+  next-publish time has passed (or first shorten the delta period, restart, publish, then stop). Variant to prove later: block the
+  directory from `sub-ca01` at boot so the service fails by itself with `0x80092013`.
+- **Expected findings:** CA read fails (today: "refused", wrong, PD-1); delta CRL overdue (today: Timeline only, PD-4); NDES
+  `SERVICE_FAILING`; after the base CRL's next update: `OBJECT_EXPIRED`.
+- **Diagnose:** service state on the CA host; CA events 100, 48, 91; NDES events 8 and 2.
+- **Fix:** start the service. Then decide the boot-order hardening (delayed automatic start, or HTTP CDP from S-03).
+- **Verify:** `certutil -ping` works; a new delta CRL (higher number) is in AD within minutes; NDES answers GetCACaps with 200; run the
+  product as admin and as a standard user.
+- **Restore / restore check:** not needed (it is a repair). For a test cycle: stop the service again; the three findings come back.
+- **Rights:** local administrator on `sub-ca01`. **Risk:** Low. **Restart:** none (service start). **Checkpoint:** `sub-ca01`.
+
+### S-02 Root CA host refuses non-admin DCOM (fault a1)
+- **Inject (re-inject recipe):** write back the two machine-wide limit values saved before the repair (they are the faulty state).
+- **Expected findings:** standard user: CA read refused (`PERMISSION_DENIED`, Inferred); admin: CA read works.
+- **Diagnose:** compare the two limit values with a healthy CA host; group members.
+- **Fix:** give "Certificate Service DCOM Access" Local and Remote Access, and Local and Remote Launch and Activation, in the machine
+  limits (Component Services, "Edit Limits"), or the documented `SetupStatus` flag reset followed by a CA service restart.
+- **Verify:** the owner's standard-user run reads the root CA; `certutil -ping` as the standard user.
+- **Restore / restore check:** import the saved values; the standard user is refused again.
+- **Rights:** local administrator on `root-ca01`. **Risk:** High (machine-wide COM security on a CA). **Restart:** CA service restart
+  for the flag method; possibly none for the dialog method (to be measured). **Checkpoint:** `root-ca01`.
+
+### S-03 AIA and CDP over LDAP only (fault b)
+- **Inject (re-inject recipe):** restore the saved URL lists (LDAP only) on the CA, restart the CA service, publish a CRL.
+- **Expected findings:** `CONFIG_RISK` Warning for AIA and for CDP, per CA (issuing CA only once it can be read).
+- **Diagnose:** the CA's two URL lists.
+- **Fix:** create a web publication point (alias `pki`, a web folder, the files copied there), add HTTP entries to both lists on both
+  CAs, restart each CA service, publish CRLs. Certificates already issued keep the old addresses; the issuing CA's own certificate
+  keeps its LDAP-only CDP until it is renewed (S-90, not in this batch).
+- **Verify:** the product downloads CRL and CA certificate over HTTP; a newly issued test certificate carries both addresses.
+- **Restore / restore check:** as the re-inject; the warnings return.
+- **Rights:** CA administrator and local administrator on both CA hosts; DNS and web server rights. **Risk:** Medium to High (CA
+  extensions, two restarts). **Restart:** both CA services. **Checkpoint:** `root-ca01`, `sub-ca01`, the web host.
+
+### S-04 OCSP responder installed, never configured (fault d1)
+- **Inject (re-inject recipe):** install the Online Responder role service and configure nothing.
+- **Expected findings:** `CONFIG_MISMATCH` Warning (responder that nothing names).
+- **Diagnose:** responder has no revocation configuration; no CA lists an OCSP address.
+- **Fix (a decision):** remove the role service (simplest), or configure it fully (signing template, revocation configuration, OCSP
+  address in the CA's AIA list, CA restart).
+- **Verify:** the finding is gone; with the second option, the product reaches a responder that a certificate names.
+- **Restore / restore check:** reinstall the role without configuring it; the warning returns.
+- **Rights:** local administrator on `root-ca01` (and CA administrator for the second option). **Risk:** Medium.
+  **Restart:** role removal may ask for a restart of the host. **Checkpoint:** `root-ca01` (role removal is not undone otherwise).
+
+### S-05 HTTPS binding names a missing certificate; Web Enrollment unusable (faults d2, g)
+- **Inject (re-inject recipe):** bind port 443 to a temporary certificate, then delete that certificate from the store; the binding
+  stays and every handshake is reset.
+- **Expected findings:** `TLS_HANDSHAKE_FAIL` Warning on port 443; Web Enrollment `HTTP_401_403` "installed but not usable".
+- **Diagnose:** TLS binding against the certificates in the computer store; IIS log sub-status 403.4.
+- **Fix (a decision):** remove the web roles a root CA should not carry (S-09) and the binding; or enroll a web server certificate and
+  bind it. Keep "require SSL" and Extended Protection.
+- **Verify:** port 443 either closed or serving a trusted certificate with the right name; the two findings are gone or pass.
+- **Restore / restore check:** restore the saved web configuration; the reset returns.
+- **Rights:** local administrator on `root-ca01`; enrollment rights for a certificate. **Risk:** Medium. **Restart:** none (a site
+  restart at most). **Checkpoint:** `root-ca01`.
+
+### S-06 Leftover CA certificate in NTAuth (fault e)
+- **Inject (re-inject recipe):** publish the saved old certificate to NTAuth again.
+- **Expected findings:** `CONFIG_MISMATCH` Warning (generation in NTAuth, not in AIA); cause "earlier installation".
+- **Diagnose:** the CA's own certificate list does not hold it; object dates.
+- **Fix:** remove that one certificate from NTAuth (keep a copy of it first).
+- **Verify:** the finding is gone; NTAuth holds the two current CA certificates; sign-in with certificates still works.
+- **Restore / restore check:** as the re-inject; the warning returns.
+- **Rights:** Enterprise Admins. **Risk:** Medium (forest-wide trust object; here a certificate no CA uses). **Restart:** none
+  (computers pick it up at their next policy refresh). **Checkpoint:** none; export of the object.
+
+### S-07 No reverse lookup zone (fault h)
+- **Inject (re-inject recipe):** delete the reverse zone (or only the PTR records).
+- **Expected findings:** `NOT_CONFIGURED` Information per host.
+- **Fix:** create the reverse zone for the server subnet and the PTR records of the PKI hosts.
+- **Verify:** the five findings are gone; `Resolve-DnsName <address> -Type PTR` answers.
+- **Rights:** DNS administrator. **Risk:** Low (additive). **Restart:** none. **Checkpoint:** none; the zone can be removed.
+
+### S-08 SAN alias with no DNS record (fault i)
+- **Inject (re-inject recipe):** delete the alias record.
+- **Expected findings:** `DNS_FAIL` Warning on the alias; identity note.
+- **Fix (a decision):** add the alias (CNAME to `web01`), or reissue the certificate without it.
+- **Verify:** the finding is gone; the alias resolves.
+- **Rights:** DNS administrator. **Risk:** Low. **Restart:** none. **Checkpoint:** none.
+
+### S-09 Enrollment roles on the root CA host (found in the investigation)
+- **Inject:** not applicable (existing state). Re-inject after removal: install CES, CEP and NDES role services on the CA host again.
+- **Expected findings:** today none (PD-6). After PD-6: "installed, could not be tested" or a failing service.
+- **Fix (a decision):** remove CES, CEP, NDES and Web Enrollment from the root CA host, and the leftover web entries; or repair HTTPS
+  (S-05) and publish the CES address.
+- **Verify:** role list; the product's services page.
+- **Rights:** local administrator, Enterprise Admins for role changes. **Risk:** Medium to High. **Restart:** possible.
+  **Checkpoint:** `root-ca01` (not undone otherwise).
+
+## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
+
+All AD injects: export the object first (`ldifde` or a saved copy of the attribute). "Std" = also a standard-user run by the owner.
+
+| Id | Inject | Expected findings | Diagnose | Fix | Verify | Restore and restore check | Rights | Risk | Checkpoint |
+|---|---|---|---|---|---|---|---|---|---|
+| S-20 | After the CA published a new delta CRL, write the previous delta CRL (saved bytes) back into its AD location | `STALE_DATA` or `PUBLICATION_FAIL` on the LDAP location (needs the CA read) | CRL numbers: AD copy against the CA's own | Write the CA's current CRL into AD (candidate fix 3), or publish again | Same CRL number in both; Pass | Publish again; Pass returns | CA administrator or write on the CDP object | Low | none |
+| S-21 | Set the base CRL period to 1 hour without overlap, restart the CA service, publish, stop the service, wait until it ran out | `OBJECT_EXPIRED` Fail on the CRL; CA read fails | Next update in the past; service stopped | Start the service; publish | New CRL; Pass | Put the saved periods back, restart, publish; lifetimes as before | Local administrator on `sub-ca01` | Medium (enrollment and revocation checks fail meanwhile) | `sub-ca01` |
+| S-22 | As S-21 but run the product at 80 % and at 96 % of the lifetime | Warning (75 to 95 %), then Critical | Lifetime used | Publish | Pass | As S-21 | as S-21 | Medium | `sub-ca01` |
+| S-23 | Add the name `Example-Ghost` to the template list of Example-Sub-CA in AD (no such template object) | `TEMPLATE_OBJECT_MISSING` | Template list against template objects | Remove the name (candidate fix 2) | Finding gone | Not needed; re-add to repeat | Write on the Enrollment Services object | Low | none |
+| S-24 | Remove the current certificate of Example-Sub-CA from its AIA object (value saved) | `AD_CA_CERT_NOT_PUBLISHED`; "expected, missing" place | AIA object against the CA's certificate | Add the value (candidate fix 4) | Finding gone | Not needed | Enterprise Admins | Low to Medium (chain building over LDAP fails meanwhile) | none |
+| S-25 | Remove the current certificate of Example-Sub-CA from NTAuth (value saved) | `NTAUTH_MISSING` | NTAuth content | Add the value (candidate fix 5) | Finding gone | Not needed | Enterprise Admins | Medium (certificate sign-in fails meanwhile) | none |
+| S-26 | Replace the certificate on the Enrollment Services object of Example-Sub-CA with the saved older generation | `CONFIG_MISMATCH` (Enrollment Services certificate) | Object against the CA's certificate | Write the current certificate back | Finding gone | Not needed | Enterprise Admins | Medium (enrollment clients may refuse the CA) | none |
+| S-27 | Remove Authenticated Users from "Certificate Service DCOM Access" on `sub-ca01` | Std: CA read refused; admin: works | Group members | Add the member (candidate fix 6); restart the CA service if needed | Std run reads the CA | Not needed | Local administrator on `sub-ca01` | Medium | `sub-ca01` |
+| S-28 | Disable the inbound firewall rules of the CA role for dynamic RPC on `sub-ca01` (leave remote management open) | `RPC_FAIL`, slow, "ports blocked" | Slow failure after TCP 135 | Enable the rules | CA read works | Not needed | Local administrator on `sub-ca01` | Medium | `sub-ca01` |
+| S-29 | Add an HTTP CDP entry for a host that does not exist as the first address, restart, publish | `RETRIEVAL_ORDER`; `DNS_FAIL` on the address | The CA's URL list and order | Remove the entry, restart, publish | Finding gone | As the fix | CA administrator, local administrator | Medium (CA restart; test certificates issued meanwhile carry the dead address) | `sub-ca01` |
+| S-30 | Turn delta CRLs off (delta period 0), restart, publish | No error: a configuration fact (`NOT_APPLICABLE` for delta) | CA settings | Put the period back, restart, publish | Delta CRL back | As the fix | as S-29 | Medium | `sub-ca01` |
+
+## 5. Batch 3: OCSP, NDES/SCEP, Web Enrollment, CES/CEP (Medium)
+
+Before each: a backup of the web configuration of the host. S-40 and S-41 need the "configure" option of S-04 first.
+
+| Id | Inject | Expected findings | Diagnose | Fix | Verify | Restore and restore check | Rights | Risk | Checkpoint |
+|---|---|---|---|---|---|---|---|---|---|
+| S-40 | Stop the Online Responder service (responder configured and named in AIA) | `OCSP_ENDPOINT_FAIL` / HTTP 5xx on the OCSP address | Service state | Start the service | Responder answers | Not needed | Local administrator | Low | none |
+| S-41 | Delete the responder's revocation configuration (exported first) | OCSP address answers an error | Responder console: no configuration | Import the configuration | Responder answers | Not needed | Local administrator | Medium | OCSP host |
+| S-42 | Stop the SCEP application pool on `ndes01` | NDES `SERVICE_FAILING` or HTTP 503 | Pool state; HTTP error log | Start the pool | GetCACaps 200 | Not needed | Local administrator on `ndes01` | Low | none |
+| S-43 | Remove the NDES service account's read access to the RA certificates' keys (access list saved) | NDES `SERVICE_FAILING` (500); cause "RA key access" | NDES events | Put the access back; recycle the pool | GetCACaps and GetCACert 200 | Not needed | Local administrator on `ndes01` | High (key access lists) | `ndes01` |
+| S-44 | Remove the NDES RA templates from the template list of Example-Sub-CA | `NDES_RA_TEMPLATE_UNPUBLISHED` | Template list | Add them back | Finding gone | Not needed | CA administrator | Low | none |
+| S-45 | Allow anonymous access to the NDES admin page; run the product with the admin-page switch | `NDES_ADMIN_OPEN` | IIS authentication | Turn anonymous off | Finding gone | Not needed | Local administrator on `ndes01` | Medium (each probe makes the page create a challenge password) | `ndes01` |
+| S-46 | Clear "require SSL" on `/certsrv` (HTTPS repaired first) | Web Enrollment: Windows sign-in offered over HTTP (ESC8 note) | `WWW-Authenticate` header over HTTP | Require SSL again | No sign-in over HTTP | Not needed | Local administrator on the CA host | Medium (relay exposure while open) | CA host |
+| S-47 | Bind HTTPS to a self-signed certificate with another name | `TLS_UNTRUSTED_ROOT`, `TLS_NAME_MISMATCH` | Served certificate | Bind the right certificate | TLS passes | Not needed | Local administrator | Low | none |
+| S-48 | Publish the CES address in AD, then stop its application pool | `CES_CEP_ENDPOINT_FAIL` (HTTP 503) | Pool state | Start the pool | CES answers (HTTP 400 or a service page) | Remove the published address if it was only for the test | Local administrator; Enterprise Admins | Medium | CES host |
+| S-49 | Add an enrollment policy address for a host that does not exist to the local policy of `web01` | CEP finding with `DNS_FAIL` | Policy key | Remove the entry | Finding gone | Not needed | Local administrator on `web01` | Low | none |
+| S-50 | Leave a published CES address in AD after removing the CES application | `HTTP_404` on a published address; stale-reference review | AD value against the web server | Remove the value (owner) | Finding gone | Not needed | Enterprise Admins | Low | none |
+
+## 6. Batch 4: template and CA security (Medium to High)
+
+Only on **copies** of templates made for the test, named `Example-Scn-<pattern>`, published on Example-Sub-CA and removed afterwards.
+Never change a template that is in use. No certificate is requested from them. "Broad group" = Domain Users.
+
+| Id | Inject | Expected findings | Diagnose | Fix (guided) | Verify | Restore and restore check | Rights | Risk | Checkpoint |
+|---|---|---|---|---|---|---|---|---|---|
+| S-60 | ESC1: enrollee supplies the subject, Client Authentication, broad Enroll, no approval | `CONFIG_RISK` High, every condition in the evidence, `Referenced` | Template flags and permissions | Remove the flag, or require approval, or narrow Enroll | Finding gone | Delete the copy, unpublish; no finding | Enterprise Admins | Medium (a real escalation path while published) | none; keep the time short |
+| S-61 | ESC2: Any Purpose or no EKU, broad Enroll | `CONFIG_RISK` | as S-60 | Give it a real EKU, narrow Enroll | gone | as S-60 | as S-60 | Medium | none |
+| S-62 | ESC3: an enrollment agent template with broad Enroll, plus a template that accepts agent signatures | `CONFIG_RISK` naming both templates | Both templates | Narrow the agent template; restrict agents on the CA | gone | as S-60 | as S-60 | Medium | none |
+| S-63 | ESC4: broad group gets Write on the template | `CONFIG_RISK` (template permissions) | Template permissions | Remove the entry | gone | as S-60 | as S-60 | Medium | none |
+| S-64 | ESC9: "no security extension" flag, client authentication, broad Enroll | `CONFIG_RISK`, `ReviewRequired` | Flag | Remove the flag | gone | as S-60 | as S-60 | Medium | none |
+| S-65 | ESC13: issuance policy linked to a group, template carries the policy, broad Enroll | `CONFIG_RISK` | OID object link | Remove the link or narrow Enroll | gone | Remove link and copy | as S-60 | Medium | none |
+| S-66 | ESC15: schema version 1 template copy with enrollee-supplied subject | Today: not checked and not listed (A5-12); the scenario records the gap | Template version and flags | Use a version 2 template; patch level of the CA | n/a | as S-60 | as S-60 | Medium | none |
+| S-67 | ESC6: set the "SAN from request attributes" flag on Example-Sub-CA, restart | Today: "not covered by this tool"; later a finding | CA policy flags | Clear the flag, restart | Flag clear | As the fix | CA administrator, local administrator | High (every template that allows it becomes a path) | `sub-ca01` |
+| S-68 | ESC7: give a test account "Manage CA" on Example-Sub-CA | Today: not covered | CA security | Remove the entry | Entry gone | As the fix | CA administrator | High | `sub-ca01` |
+| S-69 | ESC11: clear "enforce encryption for requests" on Example-Sub-CA, restart | Today: not covered | CA interface flags | Set the flag, restart | Flag set | As the fix | CA administrator, local administrator | High | `sub-ca01` |
+| S-70 | ESC8: see S-46 | | | | | | | | |
+| S-71 | A risky copy (as S-60) that is **not** published | Same pattern one severity step lower, marked Unpublished | Template list | Delete the copy | gone | Delete the copy | as S-60 | Low | none |
+| S-72 | As S-60 plus a Deny entry for a group that contains the broad group's members | `Inferred`, `ReviewRequired` | Deny entry in the evidence | as S-60 | gone | as S-60 | as S-60 | Medium | none |
+
+## 7. Batch 5: DNS, network, time, clients (Low to Medium)
+
+Test names and test clients only. Never change the DNS record or the clock of a domain controller or a CA.
+
+| Id | Inject | Expected findings | Diagnose | Fix | Verify | Restore and restore check | Rights | Risk | Checkpoint |
+|---|---|---|---|---|---|---|---|---|---|
+| S-80 | Create an alias that points at a name with no record, and name it in a test certificate's SAN or a test CDP entry | `CNAME_DANGLING` / `DNS_FAIL` | Alias chain | Point the alias at a real host | Resolves | Delete the alias | DNS administrator | Low | none |
+| S-81 | Create a PTR record for a PKI host's address that names another host | `PTR_OTHER_HOST` | PTR against A | Correct the PTR | Finding gone | As the fix | DNS administrator | Low | none |
+| S-82 | Block inbound TCP 80 on the CRL web host (after S-03) | `TCP_FAIL` or `TIMEOUT` on HTTP addresses; LDAP still passes | Layer results | Remove the rule | HTTP passes | As the fix | Local administrator on the web host | Low | none |
+| S-83 | Set a test client's clock 10 minutes ahead and run the product there | `CLOCK_SKEW` (a CRL dated in the future) or sign-in errors | Time offset to the DC | Resync the clock | Finding gone | As the fix | Local administrator on the test client | Medium for that client | test client |
+| S-84 | Remove the root CA certificate from the test client's computer root store (policy puts it back) | `CHAIN_UNTRUSTED_ROOT`, `LOCAL_STORE_MISSING` | Local store | Policy refresh | Finding gone | As the fix | Local administrator on the test client | Low | none |
+| S-85 | Remove the test client's Enroll right on an autoenrollment template, trigger autoenrollment | `ENROLLMENT_FAIL` (event) | Event text | Put the right back | No new error event | As the fix | Enterprise Admins | Low | none |
+| S-86 | Template copy with a 2-day validity; enroll one test certificate on the test client | `LOCAL_CERT_EXPIRING` | Not After | Renew or remove | Finding gone | Delete the certificate and the copy | Enterprise Admins; local user | Low | none |
+| S-87 | Run with `-SkipNetwork`, and once off the network | Honest coverage: nothing claimed that was not tested | Coverage section | n/a | n/a | n/a | none | Low | none |
+| S-88 | Block outbound LDAP on the test client | `DIRECTORY_UNAVAILABLE` / `DC_NOT_FOUND`; local evidence still shown | Layer results | Remove the rule | Directory read works | As the fix | Local administrator on the test client | Low | none |
+
+## 8. Batch 6: not reversible without a checkpoint (High)
+
+Checkpoints of **all** PKI servers and `dc01`, taken together with the servers shut down, and an agreed point to roll back to.
+
+| Id | Inject | Expected findings | Diagnose | Fix | Verify | Restore and restore check | Rights | Risk | Checkpoint |
+|---|---|---|---|---|---|---|---|---|---|
+| S-90 | Renew the issuing CA certificate with a new key | Two generations, clear current and replaced; AIA and NTAuth hold both; CRLs per key | Generations on the Timeline | n/a (a healthy renewal) | No false finding | Roll back to the checkpoints; one generation again | Enterprise Admins | High | all |
+| S-91 | Remove the issuing CA role and install it again with the same name and a new key | Leftover generation (as S-06), stale CRL objects | Object dates, CA certificate list | Clean NTAuth, AIA, CDP by hand | Findings gone | Roll back | Enterprise Admins | High | all |
+| S-92 | Let the root CA's CRL run out (root CA service stopped), then restart the issuing CA service | Issuing CA does not start (`0x80092013`); root CRL `OBJECT_EXPIRED` | CA events 100, 48 | Publish the root CRL, start the issuing CA | Both CAs answer | Roll back or repair | Local administrator on both | High | all |
+| S-93 | Remove a test CA role without cleaning AD | `STALE_CA_OBJECT`, stale references (review items, never "delete") | AD objects against a host that has no CA | Owner cleans AD by hand | Review items gone | Roll back | Enterprise Admins | High | all |
+| S-94 | Root CA switched off for the whole test (offline-root behaviour) | `EXPECTED_OFFLINE` while its CRL is valid; offline-root CRL warnings by lifetime | CRL lifetime | Start it, publish | Pass | Start the root CA | Hypervisor | Medium | `root-ca01` |
+
+## 9. Batches and their gate
+
+| Batch | Content | Risk | Gate before it starts |
+|---|---|---|---|
+| 1 | The real lab faults (S-01 to S-09) | Low to High, safest first | The owner approves the private plan; checkpoints of the three PKI servers |
+| 2 | CA service, CRL and AIA publication, NTAuth and containers (S-20 to S-30) | Low to Medium | Batch 1 done and the lab healthy; PD-1 and PD-4 fixed, or their wrong output accepted as "expected today" |
+| 3 | OCSP, NDES/SCEP, Web Enrollment, CES/CEP (S-40 to S-50) | Medium | Decisions of S-04, S-05 and S-09 made |
+| 4 | Template and CA security (S-60 to S-72) | Medium to High | Test templates only; time-boxed |
+| 5 | DNS, network, time, clients (S-80 to S-88) | Low to Medium | A test client exists |
+| 6 | Not reversible without a checkpoint (S-90 to S-94) | High | Full checkpoints; the owner present |
