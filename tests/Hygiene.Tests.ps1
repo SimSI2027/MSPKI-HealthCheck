@@ -72,6 +72,15 @@ BeforeAll {
     $script:writePattern = '(?i)WriteAllText|AppendAllText|WriteAllBytes|WriteAllLines|Set-Content|Add-Content|Out-File|New-Item|CreateDirectory|Export-Csv|Export-Clixml|StreamWriter|FileStream|Copy-Item|Move-Item|Rename-Item|Remove-Item|Clear-Content|File\s*\]\s*::\s*(Create|CreateText|OpenWrite|AppendText|Replace|Move|Copy|Delete|SetAttributes)|OpenWrite|\.Save\(|SaveAs\(|Tee-Object'
     # GuiSnapshot.ps1 writes the developer snapshots (PNG) and only after Test-MspkiGuiSnapshotFolder accepted a folder inside out\ (tests\Gui.Tests.ps1).
     $script:writeAllowed = @('OutputFolder.ps1', 'GuiSnapshot.ps1', 'GuiState.ps1')
+    # FIX-4 A2: the "Copy fix script" catalog exemptions below apply to the catalog files only, chosen by full path
+    # (src\Knowledge\FixScripts.<Area>.psd1), never to a file of the same name anywhere else.
+    $script:catalogDir = [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot 'src\Knowledge'))
+    function Test-HygieneCatalogFile {
+        param([string]$Path)
+        $full = [System.IO.Path]::GetFullPath($Path)
+        $dir = [System.IO.Path]::GetDirectoryName($full)
+        return ($dir -eq $script:catalogDir -and [System.IO.Path]::GetFileName($full) -match '^FixScripts\.[A-Za-z]+\.psd1$')
+    }
 }
 
 Describe 'Code file <Name>' -ForEach $script:codeFiles {
@@ -96,8 +105,12 @@ Describe 'Code file <Name>' -ForEach $script:codeFiles {
             # and copies and that the product never runs (tests/Fix3.FixScripts.Tests.ps1 proves it). A repair changes things, so the
             # change patterns are allowed there and only there; every AV/EDR pattern (Invoke-Expression, Add-Type, encoded commands,
             # Base64, execution policy, hidden windows, process start, downloads of code, private keys, reflection) stays banned.
-            if ($Name -like 'FixScripts.*.psd1' -and $k -in @('certutil', 'registry writes', 'service changes', 'AD writes', 'certificate loading')) { continue }
-            if ($Name -like 'FixScripts.*.psd1' -and $k -eq 'download') { ($text -replace '(?i)Invoke-WebRequest', '') | Should -Not -Match $script:forbidden[$k]; continue }
+            # FIX-4 A2: chosen by full path, not by name; certificate loading only as the X509Certificate2 constructor (a CA certificate
+            # file or an AD value the script reads): .Import( and the static members stay banned there too.
+            $isCatalog = Test-HygieneCatalogFile -Path $Path
+            if ($isCatalog -and $k -in @('certutil', 'registry writes', 'service changes', 'AD writes')) { continue }
+            if ($isCatalog -and $k -eq 'certificate loading') { ($text -replace '(?i)X509Certificates\.X509Certificate2\s*\(', '') | Should -Not -Match $script:forbidden[$k]; continue }
+            if ($isCatalog -and $k -eq 'download') { ($text -replace '(?i)Invoke-WebRequest', '') | Should -Not -Match $script:forbidden[$k]; continue }
             if ($k -eq 'certificate loading' -and $Name -eq 'Certificate.ps1') { continue }
             if ($k -eq 'certificate loading' -and $Name -eq 'WebProbes.ps1') {
                 # Only the copy of the X509Certificate that the TLS callback receives (never bytes).
@@ -114,7 +127,7 @@ Describe 'Code file <Name>' -ForEach $script:codeFiles {
 
     It 'writes files only through the output-folder guard' {
         # The fix-script catalog's scripts write their own backups when the user runs them; the product only reads the file (FIX-3 D).
-        if ($script:writeAllowed -notcontains $Name -and $Name -notlike 'FixScripts.*.psd1') {
+        if ($script:writeAllowed -notcontains $Name -and -not (Test-HygieneCatalogFile -Path $Path)) {
             Get-CodeText -Path $Path | Should -Not -Match $script:writePattern
         }
     }
@@ -240,6 +253,22 @@ Describe 'Public repository hygiene' {
         $sample = 'see pki01.sample' + '.local and 10.20.' + '30.40 and admin@sample' + '.org but not ca.corp.example.test'
         @([regex]::Matches($sample, $script:hostCi) | Where-Object { $_.Groups[1].Value -notmatch $script:hostAllowed }).Count | Should -Be 2
         @([regex]::Matches($sample, $script:ipv4) | Where-Object { $_.Value -notmatch $script:ipAllowed }).Count | Should -Be 1
+    }
+
+    It 'FIX-4 A2: exempts only the exact REVIEW-GUI-1 D14 quote; the same host in any other form is still caught' {
+        $hits = { param($s) @([regex]::Matches($s, $script:hostCi) | Where-Object { $_.Groups[1].Value -notmatch $script:hostAllowed } | ForEach-Object { $_.Groups[1].Value }) }
+        $e = '.exam' + 'ple'
+        @(& $hits ('"sub-ca0 / 1.pki' + $e + '.te / st"')).Count | Should -Be 0
+        foreach ($s in ('1.pki' + $e + '.te'), ('1.pki' + $e + ' and more'), ('x1.pki' + $e + '.te / st'), ('2.pki' + $e + '.te / st'), ('1.pki' + $e + '.te / sx'), ('a.1.pki' + $e + '.te / st')) {
+            @(& $hits $s).Count | Should -BeGreaterThan 0 -Because $s
+        }
+    }
+
+    It 'FIX-4 A2: the fix-script catalog exemptions apply to src\Knowledge\FixScripts.*.psd1 only, by full path' {
+        Test-HygieneCatalogFile -Path (Join-Path $script:RepoRoot 'src\Knowledge\FixScripts.CA.psd1') | Should -BeTrue
+        foreach ($p in 'src\Gui\FixScripts.CA.psd1', 'src\Model\FixScripts.Evil.psd1', 'src\Knowledge\Sub\FixScripts.CA.psd1', 'src\Knowledge\FixScripts.CA.ps1', 'src\Knowledge\NotFixScripts.CA.psd1', 'FixScripts.CA.psd1') {
+            Test-HygieneCatalogFile -Path (Join-Path $script:RepoRoot $p) | Should -BeFalse -Because $p
+        }
     }
 
     It 'exempts only the exact cut-off string already in history; a real host followed by ".exa..." is still caught' {
