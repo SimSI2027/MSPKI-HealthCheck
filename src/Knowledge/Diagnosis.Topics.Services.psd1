@@ -186,6 +186,24 @@
                    Fix = @('Nothing to do if not needed; deploy CES and CEP only for clients that cannot reach the CA over RPC.') }
             ) }
 
+        'CES_CEP_SIGNIN_REQUIRED' = @{
+            Title = 'Enrollment web services answer on a CA host but nothing publishes them'
+            What = 'The standard CES or CEP address on the host of an Enterprise CA asks for sign-in (HTTP 401): the services are very likely installed and answering there. The tool does not sign in to them, so it does not test them further. No Active Directory object (msPKI-Enrollment-Servers) and no enrollment policy on this computer names these addresses, so clients do not use them. Installed but unused enrollment services add attack surface (they accept Windows sign-in) and are easy to forget when the PKI changes.'
+            Sources = @('S11', 'S12', 'S30')
+            Causes = @(
+                @{ Id = 'installed-not-published'; Cause = 'The CES and CEP role services were installed on the CA host (often during setup, a pilot or a lab) and never published or used.'
+                   Confirm = @('On the CA host (owner): Get-WindowsFeature ADCS-Enroll-Web-Svc, ADCS-Enroll-Web-Pol (view only); IIS Manager shows the <CA>_CES_<auth> and ADPolicyProvider_CEP_<auth> applications.', 'The CA''s Enrollment Services object in AD (view only): msPKI-Enrollment-Servers is empty or names other addresses.')
+                   Fix = @('Decide: remove the role services if nobody needs them (Server Manager, an action for the PKI owner), or publish them for the clients that need them (Set the CES URL on the CA, and a CEP policy for the clients) with HTTPS and Extended Protection.')
+                   Signals = @(@{ When = 'specific to the paths above'; Weight = 15; Because = 'other standard paths on the host answered differently, so the services themselves ask for sign-in' }) }
+                @{ Id = 'site-wide-signin'; Cause = 'The web site on that host asks for sign-in for every path (a site-wide Windows authentication rule), so the 401 does not prove that CES or CEP is there.'
+                   Confirm = @('From this computer: request any other path on the same host (view only, anonymous); if it also answers 401, the rule is site-wide.')
+                   Fix = @('Nothing to fix for the PKI; the finding is then about the web site, not the enrollment services.')
+                   Signals = @(@{ When = 'cannot be told apart'; Weight = 5; Because = 'no other path on the host answered differently' }) }
+                @{ Id = 'published-elsewhere'; Cause = 'The services are used, but clients reach them through an address that is not on this host or is configured only in their own policy (for example a load-balanced name).'
+                   Confirm = @('On a client that uses them: certutil -v -enrollmentServerURL (read only), or the Group Policy "Certificate Services Client - Certificate Enrollment Policy".')
+                   Fix = @('Publish the address that clients use in the CA''s Enrollment Services object so tools and clients can find it.') }
+            ) }
+
         'CES_CEP_CANDIDATES_SILENT' = @{
             Title = 'Standard enrollment web service addresses on CA hosts did not answer'
             What = 'The tool tried the standard Microsoft CES and CEP paths on the hosts of the Enterprise CAs and none answered as a service. Nothing in AD names such a service, so this is the expected result when CES/CEP is not used.'

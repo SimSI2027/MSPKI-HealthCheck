@@ -143,6 +143,7 @@
         @{ Category = 'IntuneConnector'; StatusCode = @('NOT_DISCOVERED', 'NOT_CONFIGURED'); Topic = 'INTUNE_NOT_FOUND' }
         @{ Category = 'CEP'; Match = 'No enrollment policy web service'; Topic = 'CEP_NOT_CONFIGURED' }
         @{ Category = 'CES'; Match = 'No Enrollment Web Service'; Topic = 'CES_NOT_PUBLISHED' }
+        @{ Category = @('CES', 'CEP'); StatusCode = 'HTTP_401_403'; Match = 'found answering on the CA host .* ask for sign-in'; Topic = 'CES_CEP_SIGNIN_REQUIRED' }
         @{ Category = @('CES', 'CEP'); Match = 'constructed CEP/CES candidate'; Topic = 'CES_CEP_CANDIDATES_SILENT' }
         @{ Category = @('CES', 'CEP'); Match = 'served over HTTP, not HTTPS'; Topic = 'ESC8' }
         @{ Category = @('CES', 'CEP'); Match = 'not a valid service response'; Topic = 'CES_CEP_NOT_A_SERVICE' }

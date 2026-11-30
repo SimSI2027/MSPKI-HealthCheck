@@ -364,6 +364,11 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
     $leads = @(Get-MspkiLead | Where-Object { $_.Kind -eq 'CES' -or $_.Kind -eq 'CEP' })
     $silent = New-Object System.Collections.ArrayList
     $untested = [ordered]@{}   # host -> { Lines; Codes; CAs }: standard addresses that could not be asked at all (TLS to the host fails)
+    # FIX-2 B3 (N1-07, owner decision D12): standard addresses that answer 401 (sign-in required) are found and answering; they are not
+    # tested further and the tool never signs in. host -> { Lines; Kinds; CAs }. Other answers on the same host are kept to show
+    # whether the 401 is specific to these paths (a site-wide sign-in rule would answer 401 everywhere).
+    $authReq = [ordered]@{}
+    $hostOther = @{}
     $responding = 0
     foreach ($lead in $leads) {
         foreach ($url in @($lead.Variants)) {
@@ -380,7 +385,20 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
                     $tc = ([string]$r.Summary).Substring(4).Trim(); if ($untested[$h].Codes -notcontains $tc) { [void]$untested[$h].Codes.Add($tc) }
                     foreach ($rc in @($lead.RelatedCAs)) { if ($rc -and $untested[$h].CAs -notcontains $rc) { [void]$untested[$h].CAs.Add($rc) } }
                 }
-                elseif ($r.State -ne 'NotTested') { [void]$silent.Add(('{0}: {1} ({2})' -f $url, $r.State, $r.Summary)) }
+                elseif ($r.State -eq 'AuthRequired' -and [string]$r.Summary -eq 'HTTP 401') {
+                    $h = (ConvertTo-MspkiNormalizedUrl -Url $url).Host
+                    if (-not $authReq.Contains($h)) { $authReq[$h] = @{ Lines = (New-Object System.Collections.ArrayList); Kinds = (New-Object System.Collections.ArrayList); CAs = (New-Object System.Collections.ArrayList) } }
+                    [void]$authReq[$h].Lines.Add(('{0}: HTTP 401, sign-in required (not tested further; no credentials sent)' -f $url))
+                    $kn = '{0} ({1})' -f $lead.Kind, $(if ($url -match '_(Kerberos|UsrPwd|Certificate)/') { $Matches[1] } else { 'standard path' })
+                    if ($authReq[$h].Kinds -notcontains $kn) { [void]$authReq[$h].Kinds.Add($kn) }
+                    foreach ($rc in @($lead.RelatedCAs)) { if ($rc -and $authReq[$h].CAs -notcontains $rc) { [void]$authReq[$h].CAs.Add($rc) } }
+                }
+                elseif ($r.State -ne 'NotTested') {
+                    [void]$silent.Add(('{0}: {1} ({2})' -f $url, $r.State, $r.Summary))
+                    $h = (ConvertTo-MspkiNormalizedUrl -Url $url).Host
+                    if (-not $hostOther.ContainsKey($h)) { $hostOther[$h] = New-Object System.Collections.ArrayList }
+                    [void]$hostOther[$h].Add([string]$r.Summary)
+                }
             }
         }
     }
@@ -392,10 +410,29 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
             -Evidence (@('Classification: ConstructedCandidate', ('{0} standard Microsoft address(es) on this Enterprise CA host could not be asked: the port accepts connections, the TLS handshake fails, so no request was sent.' -f $u.Lines.Count)) + @($u.Lines)) `
             -Notes '"Could not test" is not "not found": a role service may well be installed on this host. Repair HTTPS on the host (see the TLS finding for it), or ask the owner of the host which AD CS role services it carries. An enrollment service that nothing publishes (no address in Active Directory or in policy) is not used by clients.'))
     }
+    $signIn = 0
+    foreach ($h in $authReq.Keys) {
+        $u = $authReq[$h]
+        $signIn += $u.Lines.Count
+        $other = @($hostOther[$h] | Where-Object { $_ })
+        $ev = @('Classification: ConstructedCandidate (a standard Microsoft path on the host of an Enterprise CA found in AD)') + @($u.Lines)
+        if ($other.Count -gt 0) { $ev += ('Other standard paths on this host answered {0}: the sign-in request is specific to the paths above, not a site-wide rule.' -f ((@($other) | Select-Object -Unique) -join ', ')) }
+        else { $ev += 'No other standard path on this host gave a different answer, so a site-wide sign-in rule cannot be told apart from the services themselves.' }
+        $ev += 'Published in Active Directory (msPKI-Enrollment-Servers) or in enrollment policy on this computer: no (a published address is tested as such, not as a constructed candidate).'
+        $cesKinds = @($u.Kinds | Where-Object { $_ -like 'CES*' }); $cepKinds = @($u.Kinds | Where-Object { $_ -like 'CEP*' })
+        $cat = $(if ($cesKinds.Count -gt 0) { 'CES' } else { 'CEP' })
+        [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category $cat -Role $(if ($cat -eq 'CES') { 'CESEndpoint' } else { 'CEPEndpoint' }) -Target $h -RelatedCA (@($u.CAs) -join ', ') `
+            -Status 'Information' -StatusCode 'HTTP_401_403' -Confidence 'Inferred' -Sources 'Constructed:CAHost' -Scope 'Local' `
+            -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; TlsStatus = 'Pass'; HttpStatus = 'Pass' } `
+            -Message ('Enrollment web services found answering on the CA host {0}: {1} ask for sign-in (HTTP 401) at their standard addresses; not tested further. Nothing in Active Directory or in policy on this computer publishes them, so clients do not use them.' -f $h, (@($u.Kinds) -join ', ')) `
+            -Evidence $ev `
+            -Notes 'Owner decision D12: an enrollment endpoint that asks for sign-in is reported as found and answering, and is not tested further; the tool never sends credentials to it. An installed but unpublished CES or CEP on a CA host is often a leftover or a pilot: decide whether to publish it or remove the role service.'))
+    }
     if ($silent.Count -gt 0) {
+        $answered = $(if ($signIn -gt 0) { '{0} answered, {1} of them asking for sign-in (reported separately)' -f ($responding + $signIn), $signIn } else { '{0} answered' -f $responding })
         [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category 'CES' -Role 'CESEndpoint' -Target 'Constructed candidates' -Status 'NotApplicable' -StatusCode 'NOT_DISCOVERED' `
             -Confidence 'Inferred' -Sources 'Constructed:CAHost' -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass' } `
-            -Message ('{0} constructed CEP/CES candidate URL(s) on Enterprise CA hosts did not answer as a working service; {1} answered.' -f $silent.Count, $responding) `
+            -Message ('{0} constructed CEP/CES candidate URL(s) on Enterprise CA hosts did not answer as a working service; {1}.' -f $silent.Count, $answered) `
             -Evidence (@('Classification: ConstructedCandidate', 'Standard Microsoft paths were tried only on hosts of Enterprise CAs found in AD (anonymous GET).') + @($silent)) `
             -Notes 'A CES or CEP on another host, or with another name, cannot be found this way. CES URLs normally come from Active Directory and CEP URLs from policy on this computer.'))
     }
