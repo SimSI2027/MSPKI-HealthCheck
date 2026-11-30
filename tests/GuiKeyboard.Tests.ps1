@@ -88,6 +88,11 @@ BeforeAll {
         [void](& $key 'K' $true); & $type ([string]$obj.Name)
         $r.ObjTop = [string]$ui.PaletteList.SelectedItem.Action
         $r.ObjWant = 'ent:' + [string]$obj.Id
+        # FIX-3 B4: the CA's own entry on "CAs and templates" ranks first; the Objects entry is further down (Down until it is selected).
+        $acts = @($ui.PaletteList.Items | ForEach-Object { [string]$_.Action })
+        $r.ObjListed = ($acts -contains $r.ObjWant)
+        foreach ($i in 1..([math]::Max(0, [array]::IndexOf($acts, $r.ObjWant)))) { [void](& $key 'Down') }
+        $r.ObjPicked = [string]$ui.PaletteList.SelectedItem.Action
         [void](& $key 'Return')
         $r.ObjTab = ($ui.Tabs.SelectedItem -eq $ui.TabObjects)
         $rel = @($ui.ObjHost.Content.Related | Where-Object { $_.Known }) | Select-Object -First 1
@@ -148,7 +153,9 @@ Describe 'Command palette (Ctrl+K)' {
         $r = $script:Replay[0]
         $r.PageTop | Should -Be 'page:5'
         $r.PageTab | Should -BeTrue
-        $r.ObjTop | Should -Be $r.ObjWant
+        $r.ObjTop | Should -BeLike 'pki:ca:*'   # FIX-3 B4 (REVIEW-GUI-1 D16): the page's own CA entry first
+        $r.ObjListed | Should -BeTrue
+        $r.ObjPicked | Should -Be $r.ObjWant
         $r.ObjTab | Should -BeTrue
         $r.EmptyNote | Should -Be 'Visible'
     }

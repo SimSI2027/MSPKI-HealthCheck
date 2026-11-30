@@ -121,7 +121,10 @@ function Test-MspkiReleaseZip {
                     if ($k -eq 'credentials to mscep_admin' -and $leaf -eq 'NdesProbe.ps1') { continue }
                     if ($k -eq 'certutil' -and $leaf -like 'Diagnosis*.psd1') { continue }
                     if ($k -eq 'certificate loading' -and $leaf -eq 'Certificate.ps1') { continue }
+                    # FIX-3: the fix-script catalog is data (shown and copied, never run); only its change patterns are allowed.
+                    if ($leaf -like 'FixScripts.*.psd1' -and $k -in @('certutil', 'registry writes', 'service changes', 'AD writes', 'certificate loading')) { continue }
                     $t = $code
+                    if ($k -eq 'download' -and $leaf -like 'FixScripts.*.psd1') { $t = $t -replace '(?i)Invoke-WebRequest', '' }
                     if ($k -eq 'certificate loading' -and $leaf -eq 'WebProbes.ps1') { $t = $t -replace '(?i)X509Certificate2\s*\(\s*\$cert\s*\)', '' }
                     if ($k -eq 'Add-Type' -and $leaf -eq 'JsonReader.ps1') { $t = $t -replace '(?i)Add-Type\s+-AssemblyName\s+System\.Web\.Extensions\b', '' }
                     if ($t -match $rule.Forbidden[$k]) { $problems.Add(('forbidden pattern "{0}" in {1}' -f $k, $p)) }
