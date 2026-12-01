@@ -382,6 +382,7 @@ function Get-CrlNumber([byte[]]$b) {
     $line = [string](certutil -dump $f | Select-String '^\s*CRL Number=' | Select-Object -First 1).Line; Remove-Item $f
     if ($line -match '=\s*([0-9a-fA-F]+)') { return [Convert]::ToInt64($Matches[1], 16) } else { return -1 }
 }
+function Format-No([int64]$x) { if ($x -lt 0) { 'none' } else { '{0:X2}' -f $x } }   # hexadecimal, as the CRL and the health check show it
 function Test-SameBytes([byte[]]$a, [byte[]]$b) { if ($null -eq $a -or $null -eq $b -or $a.Count -ne $b.Count) { return $false }; for ($i = 0; $i -lt $a.Count; $i++) { if ($a[$i] -ne $b[$i]) { return $false } }; return $true }
 # 1. Precheck (read-only): compare the CA's files with AD.
 if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - no CDP object {0}: check -CaHost and -CaName. Nothing was changed.' -f $dn) }
@@ -391,7 +392,7 @@ $o = [ADSI]('LDAP://' + $dn)
 $adBase = [byte[]]$o.Properties['certificateRevocationList'].Value; $adDelta = [byte[]]$o.Properties['deltaRevocationList'].Value
 $caBase = [IO.File]::ReadAllBytes($fBase); $caDelta = $null; if (Test-Path -LiteralPath $fDelta) { $caDelta = [IO.File]::ReadAllBytes($fDelta) }
 $n = @{ AdBase = (Get-CrlNumber $adBase); CaBase = (Get-CrlNumber $caBase); AdDelta = (Get-CrlNumber $adDelta); CaDelta = (Get-CrlNumber $caDelta) }
-Write-Output ('Before: base CRL number in AD {0} / on the CA {1}; delta in AD {2} / on the CA {3}' -f $n.AdBase, $n.CaBase, $n.AdDelta, $n.CaDelta)
+Write-Output ('Before: base CRL number in AD {0} / on the CA {1}; delta in AD {2} / on the CA {3}' -f (Format-No $n.AdBase), (Format-No $n.CaBase), (Format-No $n.AdDelta), (Format-No $n.CaDelta))
 $doBase = -not (Test-SameBytes $adBase $caBase) -and $n.CaBase -gt $n.AdBase
 $doDelta = ($null -ne $caDelta) -and -not (Test-SameBytes $adDelta $caDelta) -and $n.CaDelta -gt $n.AdDelta
 if (-not $doBase -and -not $doDelta) { Write-Output 'Result: nothing to do - AD does not hold an older CRL than the CA''s own files.'; return }
@@ -399,7 +400,7 @@ if (-not $doBase -and -not $doDelta) { Write-Output 'Result: nothing to do - AD 
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 if ($adBase) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-base-before.crl'), $adBase) }
 if ($adDelta) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-delta-before.crl'), $adDelta) }
-('AD base {0}, delta {1}; CA base {2}, delta {3}' -f $n.AdBase, $n.AdDelta, $n.CaBase, $n.CaDelta) | Out-File (Join-Path $BackupFolder 'crl-numbers-before.txt')
+('AD base {0}, delta {1}; CA base {2}, delta {3}' -f (Format-No $n.AdBase), (Format-No $n.AdDelta), (Format-No $n.CaBase), (Format-No $n.CaDelta)) | Out-File (Join-Path $BackupFolder 'crl-numbers-before.txt')
 if (-not (Test-Path (Join-Path $BackupFolder 'crl-numbers-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
 # 3. Change: write the CA's current files into its CDP object.
@@ -408,7 +409,7 @@ if ($doDelta) { certutil -dspublish -f $fDelta $short | Out-Null }
 # 4. Verify.
 $o2 = [ADSI]('LDAP://' + $dn)
 $b2 = [byte[]]$o2.Properties['certificateRevocationList'].Value; $d2 = [byte[]]$o2.Properties['deltaRevocationList'].Value
-Write-Output ('After: base CRL number in AD {0}; delta in AD {1}' -f (Get-CrlNumber $b2), (Get-CrlNumber $d2))
+Write-Output ('After: base CRL number in AD {0}; delta in AD {1}' -f (Format-No (Get-CrlNumber $b2)), (Format-No (Get-CrlNumber $d2)))
 if ($doBase -and -not (Test-SameBytes $b2 $caBase)) { throw 'Result: not fixed - AD still does not hold the CA''s base CRL.' }
 if ($doDelta -and -not (Test-SameBytes $d2 $caDelta)) { throw 'Result: not fixed - AD still does not hold the CA''s delta CRL.' }
 Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
