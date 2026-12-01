@@ -81,6 +81,7 @@ function Get-MspkiGuiPaletteCommand {
     param([hashtable]$Available = @{})
     $all = @(
         @('run', 'Run health check', 'Start a new read-only run with the current options', [char]0xE768, 'F5', 'start scan check'),
+        @('fixfindings', 'Show findings with a proven fix script', 'The Findings page with only the findings that have a script you can read, copy and run yourself', [char]0xE90F, '', 'fix script repair remediation remedy copy proven'),
         @('cancel', 'Cancel the run', 'Stop the run that is going on; what was found so far is kept', [char]0xE711, 'Esc', 'stop abort'),
         @('open', 'Open results...', 'Show an earlier run from its results.json', [char]0xE8E5, 'Ctrl+O', 'load file earlier'),
         @('report', 'Open the HTML report', 'The report of the run on show, in the browser', [char]0xE774, '', 'html browser'),

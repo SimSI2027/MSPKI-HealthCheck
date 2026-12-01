@@ -139,6 +139,62 @@ function New-MspkiHtmlDiagnosis {
     return $sb.ToString()
 }
 
+function Get-MspkiHtmlFixView {
+    <#
+    .SYNOPSIS
+    The proven fix scripts that fit a finding, for the report (GUI-2 B6): Get-MspkiFixScriptView on the finding with its diagnosis topic
+    (the stored one, else the one the report itself works out for "Probable causes"). Empty for a pass and when nothing fits.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Finding, [AllowNull()]$Diagnosis = $null)
+    $f = $Finding
+    if ([string]$f.Status -in @('Pass', 'NotApplicable')) { return @() }
+    $probe = $f
+    $has = ($null -ne $f.PSObject.Properties['Diagnosis'] -and $null -ne $f.Diagnosis -and $null -ne $f.Diagnosis.PSObject.Properties['Topic'] -and [string]$f.Diagnosis.Topic)
+    if (-not $has) {
+        $topic = ''; if ($null -ne $Diagnosis -and $null -ne $Diagnosis.PSObject.Properties['Topic']) { $topic = [string]$Diagnosis.Topic }
+        $probe = [pscustomobject]@{ Id = [string]$f.Id; Status = [string]$f.Status; StatusCode = [string]$f.StatusCode; Category = [string]$f.Category; Target = [string]$f.Target
+            Endpoint = [string]$f.Endpoint; RelatedCA = [string]$f.RelatedCA; Message = [string]$f.Message; Diagnosis = $(if ($topic) { [pscustomobject]@{ Topic = $topic } } else { $null }) }
+    }
+    try { return @(Get-MspkiFixScriptView -Finding $probe) } catch { return @() }
+}
+
+function New-MspkiHtmlFixScript {
+    <#
+    .SYNOPSIS
+    The "Proven fix script" block of one finding in report.html (GUI-2 B6; docs/GUI-DESIGN.md section 12.6), in the order of the window's
+    fix-script screen: why it happens, why the fix works, what the script refuses to do, risk and restart impact, rights and place, the
+    values and the command line, the script, how to verify, how to undo, the lab proof and the honest line. Everything is encoded text:
+    the report holds no button, link or code that could act on the script.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$View)
+    $v = $View
+    # (Every value goes through ConvertTo-MspkiHtmlText by name: this function holds no dynamic call, which a test checks.)
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendFormat('<div class="fx"><h4>Proven fix script: {0} <span class="fxid">{1}</span></h4>', (ConvertTo-MspkiHtmlText $v.Title), (ConvertTo-MspkiHtmlText $v.Id))
+    [void]$sb.Append('<p class="dgb">This report shows the script as text. Nothing runs it: read it, then run it yourself where it belongs.</p>')
+    [void]$sb.AppendFormat('<span class="dgk">Why it happens</span><p>{0}</p>', (ConvertTo-MspkiHtmlText $v.WhyItHappens))
+    [void]$sb.AppendFormat('<span class="dgk">Why the fix works</span><p>{0}</p>', (ConvertTo-MspkiHtmlText $v.WhyTheFixWorks))
+    if ([string]$v.Safety) { [void]$sb.AppendFormat('<span class="dgk">What the script refuses to do</span><p>{0}</p>', (ConvertTo-MspkiHtmlText $v.Safety)) }
+    [void]$sb.AppendFormat('<span class="dgk">Risk and impact</span><p><span class="fxp fxp-{0}">{1}</span> {2}</p><p><span class="fxp fxp-{3}">{4}</span> {5}</p>',
+        (ConvertTo-MspkiHtmlText $v.RiskLevel), (ConvertTo-MspkiHtmlText $v.RiskPill), (ConvertTo-MspkiHtmlText $v.RiskWhy), (ConvertTo-MspkiHtmlText $v.RestartKind), (ConvertTo-MspkiHtmlText $v.RestartPill), (ConvertTo-MspkiHtmlText $v.RestartWhy))
+    [void]$sb.AppendFormat('<span class="dgk">Rights needed</span><p>{0}</p>', (ConvertTo-MspkiHtmlText $v.RightsNeeded))
+    [void]$sb.AppendFormat('<span class="dgk">Where to run it</span><p>{0}{1}</p>', (ConvertTo-MspkiHtmlText $v.WhereToRun), $(if ([string]$v.HostInFinding) { ' <b>In this finding: {0}</b>' -f (ConvertTo-MspkiHtmlText $v.HostInFinding) } else { '' }))
+    [void]$sb.AppendFormat('<span class="dgk">Values</span><p>{0}</p>', (ConvertTo-MspkiHtmlText $v.LeftText))
+    if (@($v.Parameters).Count -gt 0) {
+        [void]$sb.Append('<table class="fxv"><tr><th>Value</th><th>As shown</th><th>Where it comes from</th><th>What it is</th></tr>')
+        foreach ($p in @($v.Parameters)) { [void]$sb.AppendFormat('<tr><td><code>{0}</code></td><td><code>{1}</code></td><td class="fxk-{2}">{3}</td><td>{4}</td></tr>', (ConvertTo-MspkiHtmlText $p.Name), (ConvertTo-MspkiHtmlText $p.Shown), (ConvertTo-MspkiHtmlText $p.Kind), (ConvertTo-MspkiHtmlText $p.KindText), (ConvertTo-MspkiHtmlText $p.Description)) }
+        [void]$sb.Append('</table>')
+    }
+    [void]$sb.AppendFormat('<span class="dgk">Run it like this</span><pre class="fxr">{0}</pre><p class="dgb">A value written &lt;REPLACE-ME:Name&gt; is yours to fill: PowerShell refuses the line until every one is replaced.</p>', (ConvertTo-MspkiHtmlText $v.Command))
+    [void]$sb.AppendFormat('<span class="dgk">The script ({0}, {1} lines)</span><pre class="fxs">{2}</pre>', (ConvertTo-MspkiHtmlText $v.ScriptName), [int]$v.ScriptLines, (ConvertTo-MspkiHtmlText $v.Script))
+    [void]$sb.AppendFormat('<span class="dgk">How to verify</span><p>{0}</p>', (ConvertTo-MspkiHtmlText $v.HowToVerify))
+    [void]$sb.AppendFormat('<span class="dgk">How to undo</span><p>{0}</p>', (ConvertTo-MspkiHtmlText $v.HowToUndo))
+    [void]$sb.AppendFormat('<p class="fxl"><b>{0}.</b> {1}</p><p class="fxh">{2}</p></div>', (ConvertTo-MspkiHtmlText $v.ProvenText), (ConvertTo-MspkiHtmlText $v.ProofLine), (ConvertTo-MspkiHtmlText $v.Honest))
+    return $sb.ToString()
+}
+
 function ConvertTo-MspkiHtmlFinding {
     <#
     .SYNOPSIS
@@ -151,11 +207,16 @@ function ConvertTo-MspkiHtmlFinding {
     $search = ((@($f.Id, $f.Status, $f.StatusCode, $f.Category, $f.Role, $f.Target, $f.Endpoint, $f.RelatedCA, $f.Message, ($f.Sources -join ' '), ($f.Evidence -join ' ')) |
         ForEach-Object { [string]$_ }) -join ' ').ToLowerInvariant()
     if ($search.Length -gt 4000) { $search = $search.Substring(0, 4000) }
+    # GUI-2 B6: the proven fix scripts that fit this finding (the diagnosis is needed for their rules, so it is worked out first).
+    $dg = Get-MspkiFindingDiagnosis -Finding $f
+    $fx = @(Get-MspkiHtmlFixView -Finding $f -Diagnosis $dg)
+    if ($fx.Count -gt 0) { $search = 'proven fix script ' + $search; if ($search.Length -gt 4000) { $search = $search.Substring(0, 4000) } }
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.AppendFormat('<details class="f" id="{0}" data-status="{1}" data-category="{2}" data-confidence="{3}" data-scope="{4}" data-code="{5}" data-search="{6}">',
-        (& $e $f.Id), (& $e $f.Status), (& $e $f.Category), (& $e $f.Confidence), (& $e $f.Scope), (& $e $f.StatusCode), (& $e $search))
-    [void]$sb.AppendFormat('<summary><span class="id">{0}</span>{1}<span class="code">{2}</span>{3}<span class="muted">{4}</span><span class="msg">{5}</span></summary>',
-        (& $e $f.Id), (New-MspkiHtmlStatusBadge $f.Status), (& $e $f.StatusCode), (New-MspkiHtmlConfidenceBadge $f.Confidence), (& $e $f.Category), (& $e $f.Message))
+    [void]$sb.AppendFormat('<details class="f" id="{0}" data-status="{1}" data-category="{2}" data-confidence="{3}" data-scope="{4}" data-code="{5}" data-fix="{7}" data-search="{6}">',
+        (& $e $f.Id), (& $e $f.Status), (& $e $f.Category), (& $e $f.Confidence), (& $e $f.Scope), (& $e $f.StatusCode), (& $e $search), $(if ($fx.Count -gt 0) { '1' } else { '0' }))
+    [void]$sb.AppendFormat('<summary><span class="id">{0}</span>{1}<span class="code">{2}</span>{3}<span class="muted">{4}</span><span class="msg">{6}{5}</span></summary>',
+        (& $e $f.Id), (New-MspkiHtmlStatusBadge $f.Status), (& $e $f.StatusCode), (New-MspkiHtmlConfidenceBadge $f.Confidence), (& $e $f.Category), (& $e $f.Message),
+        $(if ($fx.Count -gt 0) { '<span class="chip fxc">Proven fix script</span> ' } else { '' }))
     [void]$sb.Append('<div class="fd"><dl>')
     foreach ($row in @(@('Target', $f.Target), @('Endpoint', $f.Endpoint), @('Related CA', $f.RelatedCA), @('Role', $f.Role), @('Scope', $f.Scope),
                        @('Stage', $f.Stage), @('Severity', $f.Severity), @('Time (UTC)', $f.Timestamp))) {
@@ -177,7 +238,8 @@ function ConvertTo-MspkiHtmlFinding {
         foreach ($x in @($f.Evidence)) { [void]$sb.AppendFormat('<li>{0}</li>', (& $e $x)) }
         [void]$sb.Append('</ul>')
     }
-    $dg = Get-MspkiFindingDiagnosis -Finding $f
+    # The proven fix script first (what can be done at once), then the probable causes and the guided steps.
+    foreach ($v in $fx) { [void]$sb.Append((New-MspkiHtmlFixScript -View $v)) }
     if ($null -ne $dg) { [void]$sb.Append((New-MspkiHtmlDiagnosis -Diagnosis $dg)) }
     if ($f.Remediation) { [void]$sb.AppendFormat('<h4>Remediation</h4><div>{0}</div>', (& $e $f.Remediation)) }
     if ($f.Notes) { [void]$sb.AppendFormat('<h4>Notes</h4><div>{0}</div>', (& $e $f.Notes)) }
@@ -298,6 +360,12 @@ function Get-MspkiReportHtml {
     [void]$sb.Append((& $tile '' ([int]$st.Skipped - $refusedCount) 'Skipped or could not check' 'Skipped' '' 'PERMISSION_DENIED'))
     [void]$sb.Append((& $tile '' ([int]$st.NotApplicable) 'Not applicable' 'NotApplicable'))
     [void]$sb.Append('</div>')
+    # GUI-2 B6: how many findings have a proven fix script (each shows it under "Findings and evidence"; searching "proven fix script" lists them).
+    $fixCount = 0
+    foreach ($x in $all) { try { if (@(Get-MspkiHtmlFixView -Finding $x -Diagnosis $(if ([string]$x.Status -in @('Pass', 'NotApplicable')) { $null } else { Get-MspkiFindingDiagnosis -Finding $x })).Count -gt 0) { $fixCount++ } } catch { $null = $_ } }
+    [void]$sb.AppendFormat('<p class="fxsum">{0}</p>', $(if ($fixCount -eq 0) { 'No finding of this run has a proven fix script.' }
+            elseif ($fixCount -eq 1) { '1 finding has a proven fix script: a script proven in a lab that you can read here and run yourself. Search the findings for "proven fix script".' }
+            else { '{0} findings have a proven fix script: a script proven in a lab that you can read here and run yourself. Search the findings for "proven fix script".' -f $fixCount }))
 
     [void]$sb.Append('<div class="grid g2" style="margin-top:14px">')
     # exit code

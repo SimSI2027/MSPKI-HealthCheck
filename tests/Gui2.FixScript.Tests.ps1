@@ -88,7 +88,9 @@ Describe 'B3: what the screen shows, risk and restart before the script' {
         $v.RiskLevel | Should -Be 'High'
         $v.RiskPill | Should -Be 'High risk'
         $v.RiskTone | Should -Be 'Bad'
-        $v.RiskWhy | Should -BeLike 'it changes machine-wide COM security*'
+        # The reason is a sentence of its own beside the pill: it begins with a capital letter (the catalog writes "Medium: it changes ...").
+        $v.RiskWhy | Should -MatchExactly '^It changes machine-wide COM security'
+        $v.RestartWhy | Should -MatchExactly '^[A-Z0-9"]'
         $v.RestartKind | Should -Be 'Restart'
         $v.RestartPill | Should -Be 'Restarts Certificate Services'
         $v.RestartTone | Should -Be 'Warn'
@@ -225,5 +227,89 @@ Describe 'The coverage reasons are the ones of docs/FIX-MODE.md section 11' {
                 [string]$d.Why | Should -Not -Match 'RP-\d|FX-\d|FIX-\d'
             }
         }
+    }
+}
+
+Describe 'B2: the card of a finding, the mark and the filter (window side, pure)' {
+    BeforeAll {
+        foreach ($f in 'GuiModel.ps1', 'GuiView.ps1', 'GuiFix.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $f)) }
+        $script:Row = { param($Finding, [bool]$HasFix) $r = ConvertTo-MspkiGuiRow -Finding $Finding; Set-MspkiGuiRowFix -Row $r -Count $(if ($HasFix) { 1 } else { 0 }); $r }
+    }
+    It 'shows one proven script with its two pills, the lab date, the values to fill and one Open button' {
+        $c = Get-MspkiGuiFixCard -Finding (& $script:AsFinding (& $script:Of 'RP-12'))
+        $c.HasCard | Should -BeTrue; $c.IsScript | Should -BeTrue; $c.IsQuiet | Should -BeFalse
+        $c.Heading | Should -Be 'Proven fix script'
+        @($c.Rows).Count | Should -Be 1
+        $row = $c.Rows[0]
+        $row.Title | Should -Be 'Remove a published template name that has no template object'
+        $row.RiskPill.Text | Should -Match '^(Low|Medium|High) risk$'
+        $row.RestartPill.Text | Should -Not -BeNullOrEmpty
+        $row.Proven | Should -Match '^Proven in a lab on \d{1,2} [A-Z][a-z]{2} \d{4}$'
+        $row.Left | Should -Be '1 value to fill'
+        $row.OpenTag | Should -Be 'fix:RP-12'
+        $row.OpenText | Should -Be 'Open fix script'
+        $row.OpenName | Should -Be 'Open the fix script: Remove a published template name that has no template object'
+    }
+    It 'shows a quiet line for guided steps only and for nothing to repair, and no card for a passing finding' {
+        $g = Get-MspkiGuiFixCard -Finding ([pscustomobject]@{ Id = 'F-7'; Status = 'Fail'; StatusCode = 'EXPIRED'; Category = 'CA'; Target = 'x'; Message = 'm'; Diagnosis = [pscustomobject]@{ Topic = 'CA_CERT_EXPIRED' } })
+        $g.HasCard | Should -BeTrue; $g.IsQuiet | Should -BeTrue; $g.IsScript | Should -BeFalse
+        $g.Say | Should -Be 'No proven fix script for this finding. CA renewal is a key ceremony: never a script. Follow the guided steps below.'
+        @($g.Rows).Count | Should -Be 0
+        $n = Get-MspkiGuiFixCard -Finding ([pscustomobject]@{ Id = 'F-9'; Status = 'Information'; StatusCode = 'X'; Category = 'CA'; Target = 'x'; Message = 'm'; Diagnosis = [pscustomobject]@{ Topic = 'EXPECTED_OFFLINE' } })
+        $n.Heading | Should -Be 'Nothing to repair.'
+        (Get-MspkiGuiFixCard -Finding ([pscustomobject]@{ Id = 'F-1'; Status = 'Pass'; StatusCode = 'OK'; Category = 'CA'; Target = 'x'; Message = 'ok'; Diagnosis = [pscustomobject]@{ Topic = 'OK' } })).HasCard | Should -BeFalse
+    }
+    It 'knows which findings of a run have a proven script: the ids the run attached are checked against the catalog as it is now' {
+        $with = & $script:AsFinding (& $script:Of 'RP-01') @{ Id = 'F-1'; FixScripts = @('RP-01') }
+        $gone = [pscustomobject]@{ Id = 'F-2'; Status = 'Information'; StatusCode = 'CONFIG_RISK'; Category = 'CA'; Target = 'x'; Endpoint = ''; RelatedCA = ''; Message = 'Delegated certificate managers on x'; Diagnosis = [pscustomobject]@{ Topic = 'ESC7' }; FixScripts = @('RP-09') }
+        $plain = & $script:AsFinding (& $script:Of 'RP-06') @{ Id = 'F-3' }
+        $map = Get-MspkiGuiFixMap -Findings @($with, $gone, $plain)
+        $map['F-1'] | Should -Be 1
+        # The run attached an entry whose rule no longer fits this finding: it is not offered.
+        $map.ContainsKey('F-2') | Should -BeFalse
+        # A finding without stored ids is not looked at when other findings of the run carry them...
+        $map.ContainsKey('F-3') | Should -BeFalse
+        # ...and is looked at when the results file has no ids at all (written before they existed).
+        (Get-MspkiGuiFixMap -Findings @($plain))['F-3'] | Should -Be 1
+    }
+    It 'filters the Findings page to the rows with a proven script' {
+        $a = & $script:Row (& $script:AsFinding (& $script:Of 'RP-01')) $true
+        $b = & $script:Row (& $script:AsFinding (& $script:Of 'RP-06')) $false
+        Test-MspkiGuiRowFilter -Row $a -FixOnly $true | Should -BeTrue
+        Test-MspkiGuiRowFilter -Row $b -FixOnly $true | Should -BeFalse
+        Test-MspkiGuiRowFilter -Row $b -FixOnly $false | Should -BeTrue
+        @(Get-MspkiGuiFilteredRow -Rows @($a, $b) -FixOnly $true).Count | Should -Be 1
+        $a.FixSay | Should -Be 'A proven fix script fits this finding'
+        $b.FixSay | Should -Be 'No fix script'
+    }
+    It 'builds the sheet of one entry with the finding line, the pills and the names for screen readers' {
+        $s = Get-MspkiGuiFixSheet -Finding (& $script:AsFinding (& $script:Of 'RP-12')) -EntryId 'RP-12' -FindingTitle 'Template list of Example-Sub-CA'
+        $s.Kind | Should -Be 'FixSheet'
+        $s.Head | Should -BeLike 'Fix script*RP-12'
+        $s.ForFinding | Should -Be 'For finding F-0042: Template list of Example-Sub-CA'
+        $s.LeftPill.Text | Should -Be '1 value left to fill'
+        $s.LeftPill.Tone | Should -Be 'Warn'
+        $s.ScriptLabel | Should -BeLike 'The script (Fix-TemplateNameWithoutObject.ps1, * lines)'
+        $s.HasSafety | Should -BeTrue
+        (Get-MspkiGuiFixSheet -Finding (& $script:AsFinding (& $script:Of 'RP-04')) -EntryId 'RP-04').LeftPill.Text | Should -Be 'Nothing to fill'
+        # An entry that does not fit the finding is not offered.
+        Get-MspkiGuiFixSheet -Finding (& $script:AsFinding (& $script:Of 'RP-12')) -EntryId 'RP-01' | Should -BeNullOrEmpty
+    }
+    It 'saves only under the output root, in the run folder''s fix-scripts folder' {
+        Get-MspkiGuiFixSavePath -OutputRoot 'C:\x\out' -RunFolder 'C:\x\out\20261130-101010' -FileName 'Fix-A-F-1.ps1' | Should -Be 'C:\x\out\20261130-101010\fix-scripts\Fix-A-F-1.ps1'
+        # A results file opened from outside the output root: the script goes to the output root, never beside that file.
+        Get-MspkiGuiFixSavePath -OutputRoot 'C:\x\out' -RunFolder 'D:\elsewhere\run' -FileName 'Fix-A-F-1.ps1' | Should -Be 'C:\x\out\fix-scripts\Fix-A-F-1.ps1'
+        Get-MspkiGuiFixSavePath -OutputRoot 'C:\x\out' -RunFolder 'C:\x\out\..\..\Windows' -FileName 'Fix-A-F-1.ps1' | Should -Be 'C:\x\out\fix-scripts\Fix-A-F-1.ps1'
+        Get-MspkiGuiFixSavePath -OutputRoot 'C:\x\out' -RunFolder '' -FileName '..\evil.ps1' | Should -Be ''
+        Get-MspkiGuiFixSavePath -OutputRoot 'C:\x\out' -RunFolder '' -FileName 'a.cmd' | Should -Be ''
+        Get-MspkiGuiFixSavePath -OutputRoot '' -RunFolder '' -FileName 'a.ps1' | Should -Be ''
+    }
+    It 'answers each action with one sentence in the window' {
+        $v = (& $script:View (& $script:AsFinding (& $script:Of 'RP-12')))[0]
+        Get-MspkiGuiFixDoneText -What Script -View $v | Should -BeLike 'Copied the script (* lines). 1 value is still to fill.'
+        Get-MspkiGuiFixDoneText -What Verify -View $v | Should -Be 'Copied the verify steps.'
+        Get-MspkiGuiFixDoneText -What Undo -View $v | Should -Be 'Copied the undo steps.'
+        Get-MspkiGuiFixDoneText -What Saved -View $v -Path 'C:\x\out\r\fix-scripts\a.ps1' | Should -Be 'Saved to C:\x\out\r\fix-scripts\a.ps1. It was not opened and not run. 1 value is still to fill.'
+        Get-MspkiGuiFixDoneText -What NotSaved -Reason 'the folder is read-only' | Should -Be 'Not saved: the folder is read-only'
     }
 }

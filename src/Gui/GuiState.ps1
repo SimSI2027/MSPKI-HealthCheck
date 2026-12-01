@@ -192,3 +192,25 @@ function Save-MspkiGuiExecutiveSummary {
     }
     catch { return $false }
 }
+
+# GUI-2 Part B: "Save as file" of the fix-script screen. Text is written; nothing is opened or run.
+function Save-MspkiGuiFixScript {
+    <#
+    .SYNOPSIS
+    Writes the text of "Copy script" as a .ps1 file into <run folder>\fix-scripts (only under the output root; Get-MspkiGuiFixSavePath)
+    and returns { Path; Error }. The file is written and nothing else: it is not opened, not unblocked and not run.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$View, [AllowEmptyString()][string]$OutputRoot, [AllowEmptyString()][string]$RunFolder)
+    $path = Get-MspkiGuiFixSavePath -OutputRoot $OutputRoot -RunFolder $RunFolder -FileName ([string]$View.FileName)
+    if (-not $path) { return [pscustomobject]@{ Path = ''; Error = 'there is no output folder to save into' } }
+    # Checked once more where it is written: a .ps1 file strictly inside the output root (as the window's other files are).
+    if ([System.IO.Path]::GetExtension($path) -ne '.ps1' -or -not (Test-MspkiGuiPathInside -Path $path -Root $OutputRoot)) { return [pscustomobject]@{ Path = ''; Error = 'the path is not inside the output folder' } }
+    try {
+        [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path))
+        # UTF-8 with a byte order mark, so that Windows PowerShell 5.1 reads every character of the comment header as it was written.
+        [System.IO.File]::WriteAllText($path, [string]$View.CopyScript, (New-Object System.Text.UTF8Encoding($true)))
+        return [pscustomobject]@{ Path = $path; Error = '' }
+    }
+    catch { return [pscustomobject]@{ Path = ''; Error = [string]$_.Exception.Message } }
+}

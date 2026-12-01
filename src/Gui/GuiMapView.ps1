@@ -192,6 +192,11 @@ function Update-MspkiGuiActionView {
     $ui = $script:MspkiGui.Ui
     $items = @($Actions.Items | Select-Object -First $(if ($Expanded) { [int]$Actions.Total } else { $Show }))
     $ui.ActionList.ItemsSource = $items
+    # GUI-2 B2: how many findings of the run have a proven fix script, as a link to them (hidden when there is none).
+    $fixN = 0; if ($null -ne $script:MspkiGui.FixMap) { $fixN = [int]$script:MspkiGui.FixMap.Count }
+    $ui.BtnFixFindings.Visibility = $(if ($fixN -gt 0) { 'Visible' } else { 'Collapsed' })
+    $ui.TxtFixFindings.Text = Get-MspkiGuiFixSummaryText -Count $fixN
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnFixFindings, ('{0} Show them' -f (Get-MspkiGuiFixSummaryText -Count $fixN)))
     $ui.PanelNoAction.Visibility = $(if ($Actions.Total -eq 0) { 'Visible' } else { 'Collapsed' })
     $ui.BtnAllActions.Visibility = $(if ($Actions.Total -gt $Show) { 'Visible' } else { 'Collapsed' })
     $ui.BtnAllActions.Content = $(if ($Expanded) { 'Show fewer' } else { 'All {0}' -f (Format-MspkiGuiCount -Count $Actions.Total -Singular 'action') })
@@ -637,7 +642,10 @@ function Update-MspkiGuiMission {
     $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
     $g.Coverage = Get-MspkiGuiCoverageOf -Data $Data
     $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage $g.Coverage
-    $g.Actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $Data)
+    # GUI-2 B2: which findings have a proven fix script is worked out by the background worker (Complete-MspkiGuiFixJob then marks the
+    # actions, the Findings rows and the palette); until it answers nothing is marked.
+    $g.FixMap = @{}; $g.FixStates = $null
+    $g.Actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $Data) -FixIds $g.FixMap
     $g.ActionsExpanded = $false
     Update-MspkiGuiScoreView -Score $g.Score
     Update-MspkiGuiActionView -Actions $g.Actions

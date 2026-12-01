@@ -534,3 +534,19 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
 - FS-03 to FS-06 are enforced by tests (`tests/Fix4.Offerable.Tests.ps1`, `tests/Fix4.Coverage.Tests.ps1`): 26 catalog entries, 24 offerable
   (every field, every parameter, five lab dates equal to the playbook's, a recorded lab finding per mapping). FS-01 and FS-02 (the action
   in the window and report.html) are still to build; the matcher already attaches only offerable entries to findings in results.json.
+
+### 11.8 Status (GUI-2, 2026-11-30): built, awaiting the release audit
+- FS-01 and FS-02 are built in the window and in report.html (design: `docs/GUI-DESIGN.md` section 12). A finding with a proven script
+  shows a "Proven fix script" card in its details on every page; "Open fix script" opens one screen in a fixed order: what is wrong, why it
+  happens, why the fix works, risk and restart, rights and where to run, the values, the script, how to verify, how to undo, the lab proof
+  and one honest line. Actions: copy the script (with a comment header naming the finding and the catalog entry), copy the verify steps,
+  copy the undo steps, copy the command line, save as a `.ps1` file under the run's folder in `out\`. Each is confirmed in the screen.
+- FS-04: a value is filled from the finding only when the catalog names the field it comes from and the finding states it exactly;
+  everything else is written `<REPLACE-ME:Name>` and counted ("n values left to fill"). The proven script text is never rewritten.
+- FS-06: entries that are not offerable are never shown. The window matches findings against the current catalog and does not trust
+  ids stored in an older results.json.
+- The product never runs a script: `tests/Fix3.FixScripts.Tests.ps1` proves it for the model, the screen, the saved file and the report
+  with a catalog whose every script would leave a mark, and with a static check that the new code holds no dynamic call.
+- Tests: `tests/Gui2.FixScript.Tests.ps1`, `tests/Gui2.FixWindow.Tests.ps1` (keyboard only, clipboard, saved file, names, 50 ms),
+  `tests/Gui2.Report.Tests.ps1`.
+- Open: placeholders cannot be edited in the window (the user replaces them in their own editor); see `docs/ROADMAP.md`.

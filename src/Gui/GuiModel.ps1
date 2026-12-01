@@ -442,8 +442,22 @@ function ConvertTo-MspkiGuiRow {
         Source         = $source
         Message        = $msg
         SearchText     = $search
+        # GUI-2 B2: whether a proven fix script fits this finding (the page sets it from Get-MspkiGuiFixMap), its mark and its words.
+        HasFix         = $false
+        FixGlyph       = ''
+        FixSay         = 'No fix script'
+        MessageSay     = $msg
         Finding        = $f
     }
+}
+
+function Set-MspkiGuiRowFix {
+    # GUI-2 B2: marks a Findings row as one a proven fix script fits (-Count scripts), with the wrench and the words a screen reader hears.
+    param([Parameter(Mandatory = $true)]$Row, [int]$Count = 0)
+    $Row.HasFix = ($Count -gt 0)
+    $Row.FixGlyph = $(if ($Count -gt 0) { [string][char]0xE90F } else { '' })
+    $Row.FixSay = $(if ($Count -gt 1) { '{0} proven fix scripts fit this finding' -f $Count } elseif ($Count -eq 1) { 'A proven fix script fits this finding' } else { 'No fix script' })
+    $Row.MessageSay = $(if ($Count -gt 0) { '{0} ({1})' -f [string]$Row.Message, $Row.FixSay } else { [string]$Row.Message })
 }
 
 function ConvertTo-MspkiGuiRowList {
@@ -472,9 +486,12 @@ function Test-MspkiGuiRowFilter {
         [AllowNull()][string[]]$Status = @(),
         [AllowEmptyString()][string]$Category = '',
         [AllowEmptyString()][string]$Confidence = '',
-        [AllowEmptyString()][string]$Severity = ''
+        [AllowEmptyString()][string]$Severity = '',
+        # GUI-2 B2: only the rows a proven fix script fits.
+        [bool]$FixOnly = $false
     )
     $all = $script:MspkiGuiAllChoice
+    if ($FixOnly -and -not ($null -ne $Row.PSObject.Properties['HasFix'] -and [bool]$Row.HasFix)) { return $false }
     $wanted = @($Status | Where-Object { $_ -and $_ -ne $all })
     $rs = [string]$Row.Status; if ($null -ne $Row.PSObject.Properties['StatusKey']) { $rs = [string]$Row.StatusKey }
     if ($wanted.Count -gt 0 -and $wanted -notcontains $rs) { return $false }
@@ -497,9 +514,9 @@ function Get-MspkiGuiFilteredRow {
     [CmdletBinding()]
     param(
         [AllowEmptyCollection()][object[]]$Rows = @(),
-        [string]$Text = '', [AllowNull()][string[]]$Status = @(), [string]$Category = '', [string]$Confidence = '', [string]$Severity = ''
+        [string]$Text = '', [AllowNull()][string[]]$Status = @(), [string]$Category = '', [string]$Confidence = '', [string]$Severity = '', [bool]$FixOnly = $false
     )
-    return @($Rows | Where-Object { Test-MspkiGuiRowFilter -Row $_ -Text $Text -Status $Status -Category $Category -Confidence $Confidence -Severity $Severity })
+    return @($Rows | Where-Object { Test-MspkiGuiRowFilter -Row $_ -Text $Text -Status $Status -Category $Category -Confidence $Confidence -Severity $Severity -FixOnly $FixOnly })
 }
 
 function Get-MspkiGuiFilterChoice {

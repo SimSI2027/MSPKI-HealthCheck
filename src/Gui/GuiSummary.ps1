@@ -68,7 +68,9 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [AllowEmptyCollection()][object[]]$Findings = @(),
         $RunCoverage = $null,
         # GUI-1 (B4): what exists, in one line (hierarchies, CAs, offline roots), as the "CAs and templates" page says it.
-        [string]$Estate = ''
+        [string]$Estate = '',
+        # GUI-2 (B6): how many findings have a proven fix script; -1 = not known (the line is then left out, never guessed).
+        [int]$FixScripts = -1
     )
     $e = { param($t) ConvertTo-MspkiGuiHtmlText $t }
     $sb = New-Object System.Text.StringBuilder
@@ -122,6 +124,11 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     [void]$sb.Append('</table>')
     # Top three actions
     [void]$sb.Append('<h2>What to do first</h2>')
+    if ($FixScripts -ge 0) {
+        [void]$sb.AppendFormat('<p class="fixline">{0}</p>', (& $e $(if ($FixScripts -eq 0) { 'No finding of this run has a proven fix script.' }
+                    elseif ($FixScripts -eq 1) { '1 finding has a proven fix script: a repair proven in a lab, shown in the tool for the PKI owner to read and run. The tool never runs it.' }
+                    else { '{0} findings have a proven fix script: repairs proven in a lab, shown in the tool for the PKI owner to read and run. The tool never runs them.' -f $FixScripts })))
+    }
     $items = @(); if ($null -ne $Actions) { $items = @($Actions.Items | Select-Object -First 3) }
     if ($items.Count -eq 0) { [void]$sb.Append('<p>Nothing this run could check needs attention.</p>') }
     else {
@@ -223,7 +230,7 @@ function Invoke-MspkiGuiExecutiveSummary {
     if (-not $asOf -and $null -ne $g.Data.RunInfo) { $d = ConvertTo-MspkiGuiDateTime -Value $g.Data.RunInfo.StartedUtc; if ($null -ne $d) { $asOf = Format-MspkiGuiTime -Value $d } }
     $forest = ''; if ($null -ne $g.Summary -and $null -ne $g.Summary.PSObject.Properties['Forest']) { $forest = [string]$g.Summary.Forest }
     $html = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $g.Score -Actions $g.Actions -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Coverage $cov `
-        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow)) -Headline ([string]$g.HeadlineText) -Estate $(if ($null -ne $g.Pki -and $null -ne $g.Pki.View) { [string]$g.Pki.View.Summary } else { '' }) -Findings @($g.Data.Findings) -RunCoverage (Get-MspkiGuiCoverageOf -Data $g.Data)
+        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow)) -Headline ([string]$g.HeadlineText) -FixScripts $(if ($null -ne $g.FixStates) { [int]$g.FixMap.Count } else { -1 }) -Estate $(if ($null -ne $g.Pki -and $null -ne $g.Pki.View) { [string]$g.Pki.View.Summary } else { '' }) -Findings @($g.Data.Findings) -RunCoverage (Get-MspkiGuiCoverageOf -Data $g.Data)
     $folder = [string]$g.Data.OutputFolder
     if (-not $folder -or -not (Test-MspkiGuiPathInside -Path (Join-Path $folder 'x') -Root ([string]$g.OutputRoot))) { $folder = [string]$g.OutputRoot }
     $path = Join-Path $folder 'executive-summary.html'

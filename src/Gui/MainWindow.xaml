@@ -15,7 +15,7 @@
       <!-- FIX-3 B2: each Findings cell is named "<column>: <value>" for screen readers (a cell had no name of its own). -->
       <Style x:Key="FindCellStatus" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding StatusPill.Text, StringFormat='Status: {0}'}"/></Style>
       <Style x:Key="FindCellTarget" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding TargetText, StringFormat='Target: {0}'}"/></Style>
-      <Style x:Key="FindCellMessage" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding Message, StringFormat='Message: {0}'}"/></Style>
+      <Style x:Key="FindCellMessage" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding MessageSay, StringFormat='Message: {0}'}"/></Style>
       <Style x:Key="FindCellCategory" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding CategoryText, StringFormat='Category: {0}'}"/></Style>
       <Style x:Key="FindCellSeverity" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding SeverityText, StringFormat='Severity: {0}'}"/></Style>
       <Style x:Key="FindCellConfidence" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding ConfidencePill.Text, StringFormat='Confidence: {0}'}"/></Style>
@@ -302,8 +302,42 @@
                 </CheckBox.Template>
               </CheckBox>
 
-
-
+              <!-- GUI-2 Part B (docs/GUI-DESIGN.md section 12.1): the fix card. One or several proven fix scripts, each opened in the
+                   fix-script screen; or a quiet line (guided steps only, nothing to repair). Nothing here runs anything. -->
+              <Border DataContext="{Binding Fix}" Visibility="{Binding IsScript, Converter={StaticResource BoolToVis}}" Margin="0,16,0,0" Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" Foreground="{DynamicResource B.AccentDark}" Margin="0,1,8,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <TextBlock Text="{Binding Text}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                  <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,8,0,0">
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                          <WrapPanel Margin="0,6,0,0">
+                            <ContentPresenter Content="{Binding RiskPill}" ContentTemplate="{StaticResource PillTemplate}"/>
+                            <ContentPresenter Content="{Binding RestartPill}" ContentTemplate="{StaticResource PillTemplate}"/>
+                          </WrapPanel>
+                          <TextBlock Text="{Binding Proven}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                          <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding HasLeft, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="11" Foreground="{DynamicResource B.WarnFore}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Left}" Style="{StaticResource Small}" Foreground="{DynamicResource B.WarnFore}" FontWeight="SemiBold"/>
+                          </StackPanel>
+                          <Button Tag="{Binding OpenTag}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="12,0" AutomationProperties.Name="{Binding OpenName}" ToolTip="Read the script, what it changes, how to verify it and how to undo it. Nothing is run.">
+                            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE90F;" FontSize="14"/><TextBlock Text="{Binding OpenText}"/></StackPanel>
+                          </Button>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+              <DockPanel DataContext="{Binding Fix}" Visibility="{Binding IsQuiet, Converter={StaticResource BoolToVis}}" Margin="0,14,0,0">
+                <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="13" Foreground="{DynamicResource B.Muted}" Margin="0,2,8,0" VerticalAlignment="Top"/>
+                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource B.Muted}" AutomationProperties.Name="{Binding Say}"><Run Text="{Binding Heading, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" "/><Run Text="{Binding Why, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Text, Mode=OneWay}"/></TextBlock>
+              </DockPanel>
               <!-- Guided walkthrough (docs/GUI-EXPERIENCE.md, journey J3): what it means, causes ranked (with what this run observed), read-only checks to copy and mark as checked,
                    the fix and who owns it, sources. Nothing here runs anything: the buttons only copy text. -->
               <StackPanel Visibility="{Binding HasDiagnosis, Converter={StaticResource BoolToVis}}" Margin="0,20,0,0">
@@ -722,6 +756,11 @@
               <Border Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center"
                       Visibility="{Binding Observed, Converter={StaticResource BoolToVis}}" ToolTip="Something this run observed backs the most probable cause">
                 <TextBlock Text="Observed" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}"/>
+              </Border>
+              <!-- GUI-2 B2: one of this action's findings has a proven fix script. -->
+              <Border Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center"
+                      Visibility="{Binding HasFix, Converter={StaticResource BoolToVis}}" ToolTip="A proven fix script fits a finding of this action: open the finding to read it">
+                <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="11" Foreground="{DynamicResource B.AccentDark}" Margin="0,0,5,0" VerticalAlignment="Center"/><TextBlock Text="Fix script" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}"/></StackPanel>
               </Border>
               <TextBlock Text="{Binding CountText}" Style="{StaticResource Small}" VerticalAlignment="Center"/>
               <TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="10,0,0,0"/>
@@ -1235,6 +1274,10 @@
                           </DockPanel>
                           <Border Style="{StaticResource Divider}"/>
                           <ItemsControl x:Name="ActionList" ItemTemplate="{StaticResource NextAction}" Margin="-8,0" IsTabStop="False" Focusable="False"/>
+                        <!-- GUI-2 B2: how many findings of the run have a proven fix script; opens the Findings page with only them. -->
+                        <Button x:Name="BtnFixFindings" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" ToolTip="Show these findings. Each has a script you can read, copy and run yourself; this tool never runs it.">
+                          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtFixFindings"/><TextBlock Text=" Show them" /></StackPanel>
+                        </Button>
                           <StackPanel x:Name="PanelNoAction" Orientation="Horizontal" Margin="0,12,0,4" Visibility="Collapsed">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="14" Foreground="{DynamicResource B.GoodFore}" Margin="0,0,8,0"/>
                             <TextBlock Text="Nothing needs action: every finding is passing or informational."/>
@@ -1394,6 +1437,8 @@
                           <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="HorizontalAlignment" Value="Left"/></Style></ItemsControl.ItemContainerStyle>
                         </ItemsControl>
                         <WrapPanel>
+                          <!-- GUI-2 B2: only the findings a proven fix script fits (shown when the run has at least one). -->
+                          <ToggleButton x:Name="ChipFix" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Margin="0,0,8,8" ToolTip="Show only the findings that have a proven fix script" AutomationProperties.Name="Show only findings with a proven fix script"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock><Run Text="Fix script"/><Run Text="  "/><Run x:Name="RunChipFix" FontWeight="SemiBold"/></TextBlock></StackPanel></ToggleButton>
                           <ComboBox x:Name="FltSeverity" Style="{StaticResource FilterCombo}" Tag="Severity" Width="160" Margin="0,0,8,8" AutomationProperties.Name="Severity filter"/>
                           <ComboBox x:Name="FltCategory" Style="{StaticResource FilterCombo}" Tag="Category" Width="176" Margin="0,0,8,8" AutomationProperties.Name="Category filter"/>
                           <ComboBox x:Name="FltConfidence" Style="{StaticResource FilterCombo}" Tag="Confidence" Width="184" Margin="0,0,8,8" AutomationProperties.Name="Confidence filter"/>
@@ -1453,9 +1498,17 @@
                           <DataGridTextColumn x:Name="ColTarget" Header="Target" Binding="{Binding TargetText}" SortMemberPath="TargetText" Width="180" MinWidth="110" CellStyle="{StaticResource FindCellTarget}">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding TargetTipFull}"/></Style></DataGridTextColumn.ElementStyle>
                           </DataGridTextColumn>
-                          <DataGridTextColumn x:Name="ColMessage" Header="Message" Binding="{Binding Message}" Width="*" MinWidth="160" CellStyle="{StaticResource FindCellMessage}">
-                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Message}"/></Style></DataGridTextColumn.ElementStyle>
-                          </DataGridTextColumn>
+                          <DataGridTemplateColumn x:Name="ColMessage" Header="Message" SortMemberPath="Message" Width="*" MinWidth="160" CellStyle="{StaticResource FindCellMessage}">
+                            <DataGridTemplateColumn.CellTemplate>
+                              <DataTemplate>
+                                <!-- GUI-2 B2: the wrench marks a finding a proven fix script fits (its words are in the cell's accessible name). -->
+                                <DockPanel>
+                                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding FixGlyph}" FontSize="12" Foreground="{DynamicResource B.Accent}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{Binding FixSay}" Visibility="{Binding HasFix, Converter={StaticResource BoolToVis}}"/>
+                                  <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Message}"/>
+                                </DockPanel>
+                              </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                          </DataGridTemplateColumn>
                           <DataGridTextColumn x:Name="ColCategory" Header="Category" Binding="{Binding CategoryText}" SortMemberPath="CategoryText" Width="90" MinWidth="80" CellStyle="{StaticResource FindCellCategory}">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding CategoryText}"/></Style></DataGridTextColumn.ElementStyle>
                           </DataGridTextColumn>
@@ -2450,13 +2503,9 @@
                   <Trigger Property="Tag" Value="Admin"><Setter Property="Foreground" Value="{DynamicResource B.AdminFore}"/></Trigger>
                 </Style.Triggers>
               </Style>
-              <!-- The two parts of a matrix cell (the page code builds the cell templates from these: a glyph in its tone, then the word). -->
+              <!-- The glyph of a matrix cell (the page code builds the cell templates: this glyph in its tone, then the word). -->
               <Style x:Key="PkiCellGlyph" TargetType="TextBlock" BasedOn="{StaticResource PkiToneGlyph}">
                 <Setter Property="VerticalAlignment" Value="Center"/>
-              </Style>
-              <Style x:Key="PkiCellWord" TargetType="TextBlock">
-                <Setter Property="VerticalAlignment" Value="Center"/>
-                <Setter Property="HorizontalAlignment" Value="Left"/>
               </Style>
               <!-- One CA of the hierarchy: indented under its issuer, with what a PKI owner asks first. The whole row is read as one sentence. -->
               <DataTemplate x:Key="PkiHierRow">
@@ -2726,7 +2775,9 @@
                     </DockPanel>
 
                     <!-- ===== Issued certificates ===== -->
-                    <DockPanel x:Name="PkiIssuedPanel" Visibility="Collapsed">
+                    <!-- GUI-2: a Grid, so that the table part fills the panel. (As a DockPanel its first child was docked left and took the width
+                         of the table's columns: the table's width then followed its own columns, and sizing the columns to the width never ended.) -->
+                    <Grid x:Name="PkiIssuedPanel" Visibility="Collapsed">
                       <!-- The rows are there: tiles (filters), the breakdown, notices, the table. -->
                       <DockPanel x:Name="PkiIssuedData" Visibility="Collapsed">
                         <Border DockPanel.Dock="Top" Padding="16,12,8,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
@@ -2855,7 +2906,7 @@
                           </Border>
                         </StackPanel>
                       </ScrollViewer>
-                    </DockPanel>
+                    </Grid>
 
                     <!-- No run yet, a run in progress, or no CA: one sentence and what to do. -->
                     <Border x:Name="PkiEmptyPanel" Background="{DynamicResource B.Card}">
@@ -2938,6 +2989,138 @@
                   AutomationProperties.Name="Notifications"/>
 
       <!-- ===== Command palette (Ctrl+K, GX4): pages, commands, objects by name, findings by text. Esc closes and returns focus. ===== -->
+      <!-- ===== The fix-script screen (GUI-2 Part B; docs/GUI-DESIGN.md section 12.3): a sheet over the window that SHOWS one proven
+           script and lets the user copy or save it. There is no way to run it from here: the buttons copy text or write one file under
+           the run folder. The keyboard stays inside; Esc closes it. ===== -->
+      <Grid x:Name="FixLayer" Grid.RowSpan="3" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="98">
+        <Border x:Name="FixScrim" Background="#59101828" AutomationProperties.Name="Close the fix script"/>
+        <Border x:Name="FixCard" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained" HorizontalAlignment="Center" VerticalAlignment="Stretch" Margin="24,48,24,32" MaxWidth="980"
+                Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.BorderStrong}" BorderThickness="1" CornerRadius="10" SnapsToDevicePixels="True" AutomationProperties.Name="Fix script">
+          <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.28"/></Border.Effect>
+          <DockPanel>
+            <!-- Head -->
+            <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1" Padding="24,16,16,14">
+              <DockPanel>
+                <Button x:Name="BtnFixClose" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Width="32" Padding="0" VerticalAlignment="Top" ToolTip="Close (Esc)" AutomationProperties.Name="Close the fix script"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE711;" FontSize="12" Margin="0" HorizontalAlignment="Center"/></Button>
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal">
+                    <Border Width="28" Height="28" CornerRadius="4" Background="{DynamicResource B.AccentSoft}" Margin="0,0,10,0">
+                      <TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="14" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="{Binding Head}" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <TextBlock x:Name="TxtFixTitle" Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.AutomationId="FixSheetTitle"/>
+                  <TextBlock Text="{Binding ForFinding}" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" ToolTip="{Binding ForFinding}"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <!-- Foot: the actions and their confirmation, always on screen -->
+            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="24,12,24,12" Background="{DynamicResource B.Card}" CornerRadius="0,0,10,10">
+              <StackPanel>
+                <WrapPanel>
+                  <Button x:Name="BtnFixCopy" Style="{StaticResource PrimaryButton}" Tag="fixcopy:script" Padding="14,0" Margin="0,0,8,6" ToolTip="Copy the script with a short comment header (the finding, the catalog entry, the command line with the values as shown). Nothing is run." AutomationProperties.Name="Copy the fix script"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Copy script"/></StackPanel></Button>
+                  <Button x:Name="BtnFixCopyVerify" Tag="fixcopy:verify" Padding="12,0" Margin="0,0,8,6" ToolTip="Copy how to verify the fix" AutomationProperties.Name="Copy the verify steps"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy verify steps"/></StackPanel></Button>
+                  <Button x:Name="BtnFixCopyUndo" Tag="fixcopy:undo" Padding="12,0" Margin="0,0,8,6" ToolTip="Copy how to undo the fix" AutomationProperties.Name="Copy the undo steps"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy undo steps"/></StackPanel></Button>
+                  <Button x:Name="BtnFixSave" Tag="fixcopy:save" Padding="12,0" Margin="0,0,8,6" ToolTip="Write the same text as a .ps1 file into this run's folder (fix-scripts). The file is not opened and not run." AutomationProperties.Name="Save the fix script as a file in the run folder"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE74E;" FontSize="14"/><TextBlock Text="Save as file"/></StackPanel></Button>
+                </WrapPanel>
+                <DockPanel x:Name="FixStatus" MinHeight="20" Margin="0,2,0,0">
+                  <TextBlock x:Name="FixStatusGlyph" DockPanel.Dock="Left" Style="{StaticResource Glyph}" FontSize="13" Margin="0,1,8,0" VerticalAlignment="Top" Visibility="Collapsed"/>
+                  <TextBlock x:Name="TxtFixStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}" Text="This tool never runs a script: read it, copy it or save it, and run it yourself where it belongs." Foreground="{DynamicResource B.Muted}"/>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+            <!-- Body: one scroll bar for the whole sheet; the script box scrolls sideways only -->
+            <ScrollViewer x:Name="FixScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+              <StackPanel Margin="24,16,24,20">
+                <TextBlock Text="What is wrong" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                <TextBlock Text="{Binding WhatIsWrong}" TextWrapping="Wrap" MaxHeight="54" TextTrimming="CharacterEllipsis" ToolTip="{Binding WhatIsWrong}" ToolTipService.ShowDuration="30000"/>
+
+                <TextBlock Text="Why it happens" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                <TextBox Text="{Binding WhyItHappens, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="Why it happens"/>
+                <TextBlock Text="Why the fix works" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                <TextBox Text="{Binding WhyTheFixWorks, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="Why the fix works"/>
+                <StackPanel Visibility="{Binding HasSafety, Converter={StaticResource BoolToVis}}">
+                  <TextBlock Text="What the script refuses to do" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                  <TextBox Text="{Binding Safety, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="What the script refuses to do"/>
+                </StackPanel>
+
+                <!-- Risk and restart: before the script -->
+                <Border Margin="0,18,0,0" Background="{DynamicResource B.Hover}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                  <StackPanel>
+                    <TextBlock Text="Risk and impact" Style="{StaticResource Label}" Margin="0,0,0,8"/>
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="FixRiskPill"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                      <ContentPresenter Content="{Binding RiskPillObj}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,0,8,8"/>
+                      <TextBox Grid.Column="1" Text="{Binding RiskWhy, Mode=OneWay}" Style="{StaticResource ValueText}" Margin="0,2,0,8" AutomationProperties.Name="{Binding RiskPill, StringFormat='{}{0}, why'}"/>
+                      <ContentPresenter Grid.Row="1" Content="{Binding RestartPillObj}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,0,8,0"/>
+                      <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding RestartWhy, Mode=OneWay}" Style="{StaticResource ValueText}" Margin="0,2,0,0" AutomationProperties.Name="{Binding RestartPill, StringFormat='{}{0}, what it means'}"/>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <TextBlock Text="Rights needed" Style="{StaticResource Label}" Margin="0,18,0,4"/>
+                <TextBox Text="{Binding RightsNeeded, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="Rights needed"/>
+                <TextBlock Text="Where to run it" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                <TextBox Text="{Binding WhereToRun, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="Where to run it"/>
+                <TextBox Text="{Binding HostLine, Mode=OneWay}" Style="{StaticResource ValueText}" FontWeight="SemiBold" Margin="0,4,0,0" Visibility="{Binding HasHost, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Host named by this finding"/>
+
+                <!-- Values -->
+                <DockPanel Margin="0,18,0,6">
+                  <ContentPresenter DockPanel.Dock="Right" Content="{Binding LeftPill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center"/>
+                  <TextBlock Text="Values" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBlock Text="{Binding LeftText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <ItemsControl ItemsSource="{Binding Parameters}" Focusable="False" Grid.IsSharedSizeScope="True" Visibility="{Binding HasParameters, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Values of the script">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="0,8">
+                        <Grid>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="FixParamName"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                          <StackPanel Margin="0,0,16,0" MinWidth="120">
+                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource F.Mono}" FontSize="12" FontWeight="SemiBold"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                              <TextBlock Style="{StaticResource ToneGlyph}" Text="{Binding KindGlyph}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                              <TextBlock Text="{Binding KindText}" FontSize="12" FontWeight="SemiBold"/>
+                            </StackPanel>
+                          </StackPanel>
+                          <StackPanel Grid.Column="1">
+                            <TextBox Text="{Binding Shown, Mode=OneWay}" Style="{StaticResource ValueText}" FontFamily="{StaticResource F.Mono}" FontSize="12" AutomationProperties.Name="{Binding Say}"/>
+                            <TextBlock Text="{Binding Description}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <DockPanel Margin="0,16,0,4">
+                  <Button x:Name="BtnFixCopyCommand" DockPanel.Dock="Right" Tag="fixcopy:command" Style="{StaticResource SubtleButton}" Padding="8,0" ToolTip="Copy this command line" AutomationProperties.Name="Copy the command line"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" Margin="0,0,6,0"/><TextBlock Text="Copy" FontSize="12"/></StackPanel></Button>
+                  <TextBlock Text="Run it like this" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TextBox x:Name="TxtFixCommand" Text="{Binding Command, Mode=OneWay}" Style="{StaticResource ReadBox}" VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Command line to run the script"/>
+                <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0" Text="A value written &lt;REPLACE-ME:Name&gt; is yours to fill: PowerShell refuses the line until every one is replaced."/>
+
+                <TextBlock Text="{Binding ScriptLabel}" Style="{StaticResource Label}" Margin="0,18,0,4"/>
+                <TextBox x:Name="TxtFixScript" Text="{Binding Script, Mode=OneWay}" Style="{StaticResource ReadBox}" TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto" AcceptsReturn="True" AutomationProperties.Name="Fix script text"/>
+
+                <TextBlock Text="How to verify" Style="{StaticResource Label}" Margin="0,18,0,4"/>
+                <TextBox Text="{Binding HowToVerify, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="How to verify"/>
+                <TextBlock Text="How to undo" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                <TextBox Text="{Binding HowToUndo, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="How to undo"/>
+
+                <Border Margin="0,18,0,0" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                  <StackPanel>
+                    <ContentPresenter Content="{Binding ProofPill}" ContentTemplate="{StaticResource PillTemplate}" HorizontalAlignment="Left"/>
+                    <TextBox Text="{Binding ProofLine, Mode=OneWay}" Style="{StaticResource ValueText}" FontSize="12" Margin="0,6,0,0" AutomationProperties.Name="Lab proof"/>
+                    <TextBox Text="{Binding Honest, Mode=OneWay}" Style="{StaticResource ValueText}" FontWeight="SemiBold" Margin="0,6,0,0" AutomationProperties.Name="A lab proof is not a guarantee"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
       <Grid x:Name="PaletteLayer" Grid.RowSpan="3" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="100">
         <Border x:Name="PaletteScrim" Background="#59101828" AutomationProperties.Name="Close the command palette"/>
         <Border x:Name="PaletteCard" KeyboardNavigation.TabNavigation="Cycle" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,96,0,0" Width="640" MaxHeight="520"

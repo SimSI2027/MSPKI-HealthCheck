@@ -30,7 +30,7 @@ function Start-MspkiGuiMapWorker {
         $rs.Open()
         $ps = [powershell]::Create()
         $ps.Runspace = $rs
-        [void]$ps.AddScript('param($Folder, $ModulePath) foreach ($f in @(''GuiModel.ps1'', ''GuiView.ps1'', ''GuiMap.ps1'', ''GuiLifecycle.ps1'', ''GuiMission.ps1'', ''GuiHistory.ps1'', ''GuiPalette.ps1'', ''GuiPki.ps1'')) { . (Join-Path $Folder $f) }; $global:MspkiMapCache = @{}; $global:MspkiModulePath = $ModulePath').AddArgument($script:MspkiGuiFolder).AddArgument([string]$g.ModulePath)
+        [void]$ps.AddScript('param($Folder, $ModulePath) foreach ($f in @(''GuiModel.ps1'', ''GuiView.ps1'', ''GuiMap.ps1'', ''GuiLifecycle.ps1'', ''GuiMission.ps1'', ''GuiHistory.ps1'', ''GuiPalette.ps1'', ''GuiPki.ps1'', ''GuiFix.ps1'')) { . (Join-Path $Folder $f) }; $global:MspkiMapCache = @{}; $global:MspkiModulePath = $ModulePath').AddArgument($script:MspkiGuiFolder).AddArgument([string]$g.ModulePath)
         $g.MapWorker = $rs
         $g.MapJob = @{ PS = $ps; Async = $ps.BeginInvoke(); Request = @{ Kind = 'Init'; Gen = -1 }; Started = [DateTime]::Now }
         $g.MapTimer.Start()
@@ -55,7 +55,7 @@ function Request-MspkiGuiMapJob {
     request of each kind wins; the result is drawn when it arrives (results of an older generation are dropped).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][ValidateSet('Overview', 'Page', 'Timeline', 'History', 'HistoryCompare', 'Pki', 'Issued', 'IssuedView', 'Open')][string]$Kind, [double]$Width = 0, [hashtable]$Options = @{})
+    param([Parameter(Mandatory = $true)][ValidateSet('Overview', 'Page', 'Timeline', 'History', 'HistoryCompare', 'Pki', 'Issued', 'IssuedView', 'Open', 'Fix')][string]$Kind, [double]$Width = 0, [hashtable]$Options = @{})
     $g = $script:MspkiGui
     $req = @{ Kind = $Kind; Gen = [int]$g.MapGen; Width = $Width; Options = $Options; Asked = [DateTime]::Now }
     $g.MapQueue[$Kind] = $req
@@ -76,7 +76,7 @@ function Start-MspkiGuiMapNextJob {
     $g = $script:MspkiGui
     if ($null -ne $g.MapJob) { return }
     $req = $null
-    foreach ($k in @('Open', 'Overview', 'Page', 'Pki', 'Timeline', 'HistoryCompare', 'History', 'Issued', 'IssuedView')) { if ($g.MapQueue.ContainsKey($k)) { $req = $g.MapQueue[$k]; $g.MapQueue.Remove($k); break } }
+    foreach ($k in @('Open', 'Overview', 'Page', 'Pki', 'Fix', 'Timeline', 'HistoryCompare', 'History', 'Issued', 'IssuedView')) { if ($g.MapQueue.ContainsKey($k)) { $req = $g.MapQueue[$k]; $g.MapQueue.Remove($k); break } }
     if ($null -eq $req) { return }
     $ps = [powershell]::Create()
     $ps.Runspace = $g.MapWorker
@@ -131,6 +131,7 @@ function Complete-MspkiGuiMapJob {
     if ($Request.Kind -eq 'Timeline') { Complete-MspkiGuiTimelineJob -Result $Result; return }
     if ($Request.Kind -in @('History', 'HistoryCompare')) { Complete-MspkiGuiHistoryJob -Result $Result; return }
     if ($Request.Kind -in @('Pki', 'Issued', 'IssuedView')) { Complete-MspkiGuiPkiJob -Result $Result; return }
+    if ($Request.Kind -eq 'Fix') { Complete-MspkiGuiFixJob -Result $Result; return }
     $g.MapPerf.LastLayoutMs = [int]$Result.LayoutMs; $g.MapPerf.LastModelMs = [int]$Result.ModelMs
     if ($Request.Kind -eq 'Overview') {
         $g.MapBase = $Result.Base

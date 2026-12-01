@@ -554,6 +554,37 @@ function Invoke-MspkiGuiSnapshot {
                     [void](Switch-MspkiGuiCheckedKey -State $g.CheckState -FindingId ([string]$act.Tag) -Key ([string]@($c1.Checks)[0].Key) -AllowedRoot $g.OutputRoot)
                 }
             }
+            # GUI-2 Part B, "Copy fix script" (docs/GUI-DESIGN.md section 12): the filter, a finding with a proven script (its card), the
+            # fix-script screen (its top with risk and restart, the values, the script, the foot after "Copy script"), and a finding with
+            # guided steps only. A frame never touches the clipboard or the disk: the answer in the foot is set as the action would set it.
+            if ($null -ne $g.FixMap -and $g.FixMap.Count -gt 0 -and $null -ne $g.FixStates) {
+                Set-MspkiGuiFixFilter -On $true; Wait-MspkiGuiIdle -Rounds 3
+                & $shot '25a-fix-filter'
+                Clear-MspkiGuiFilter
+                # The finding with the most values to fill shows every kind of value.
+                $fixId = [string](@($g.FixMap.Keys | Sort-Object @{ Expression = { [int]$g.FixStates[$_].Views[0].LeftToFill }; Descending = $true }, @{ Expression = { [string]$_ } }) | Select-Object -First 1)
+                Show-MspkiGuiFinding -Id $fixId; Wait-MspkiGuiIdle -Rounds 3
+                & $shot '25b-fix-card'
+                if (Open-MspkiGuiFixFinding -FindingId $fixId) {
+                    Wait-MspkiGuiIdle -Rounds 3
+                    & $shot '25c-fix-sheet'
+                    $fsv = $ui.FixScroll
+                    $lbl = Find-MspkiGuiSnapshotVisual -Root $ui.FixCard -Test { param($v) $v -is [System.Windows.Controls.TextBlock] -and $v.Text -eq 'Rights needed' }
+                    if ($null -ne $lbl -and $null -ne $fsv.Content) { & $scrollTo $fsv $lbl $fsv.Content 8 }
+                    & $shot '25d-fix-sheet-values'
+                    $lbl = Find-MspkiGuiSnapshotVisual -Root $ui.FixCard -Test { param($v) $v -is [System.Windows.Controls.TextBlock] -and $v.Text -eq 'Run it like this' }
+                    if ($null -ne $lbl -and $null -ne $fsv.Content) { & $scrollTo $fsv $lbl $fsv.Content 8 }
+                    & $shot '25e-fix-sheet-script'
+                    $fsv.ScrollToEnd(); Wait-MspkiGuiIdle -Rounds 2
+                    Set-MspkiGuiFixStatus -Text (Get-MspkiGuiFixDoneText -What Script -View $g.FixSheet) -Tone Good; Wait-MspkiGuiIdle -Rounds 2
+                    & $shot '25f-fix-sheet-copied'
+                    [void](Close-MspkiGuiFixSheet); Wait-MspkiGuiIdle -Rounds 2
+                }
+            }
+            if ($null -ne $g.FixStates) {
+                $guidedId = [string](@($g.FixStates.Keys | Where-Object { [string]$g.FixStates[$_].State -eq 'Guided' -and $g.RowById.ContainsKey([string]$_) } | Sort-Object) | Select-Object -First 1)
+                if ($guidedId) { Show-MspkiGuiFinding -Id $guidedId; Wait-MspkiGuiIdle -Rounds 3; & $shot '25g-fix-guided' }
+            }
             if ($g.Rows.Count -gt 0) { $ui.FindingsGrid.SelectedIndex = 0 }
             # Command palette (GX4): as it opens (commands and pages), then a search that finds objects and findings; and two toasts.
             & $page $ui.TabSummary

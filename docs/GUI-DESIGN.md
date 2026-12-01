@@ -481,6 +481,7 @@ are Segoe Fluent Icons with Segoe MDL2 Assets as the fallback; colour is never t
 | question | E897 | Inferred or unknown confidence | Warn / Neutral | confidence pills |
 | dash (minus) | E738 | Not applicable, not tested, not scored; on History, an object only the older run found (paired with plus E710, an object only the newer run found) | Neutral | pills, History |
 | skip (next track) | E893 | Skipped on purpose (for example a cancelled run or a check that does not apply). Never the power button E7E8 | Neutral | pills, coverage |
+| wrench | E90F | A proven fix script fits this finding (GUI-2, section 12): the script is shown, copied or saved, never run | Accent (not a status) | the Findings message cell, the "Fix script" chip, the fix card, the fix-script screen, the "Fix script" pill of an action, the palette |
 Object glyphs (no status): CA EB95, address E774, web host E968, directory E8D4, address group E8B7 (the group shows its count instead), map E81E,
 tree E8A4, timeline page E787 (calendar), Certificates view EB95 (the CA glyph), CRLs view and every CRL EA41 (a list; E8C9 is an exclamation mark and read as a warning), History page E81C (history), Chain view E71B
 (link), certificate on this computer E977 (a computer; never the key E8D7: the tool never reads keys), AD container E8D4 (the directory glyph); History: better E70E (chevron up), worse E70D (chevron down), changed E8AB (switch), object added
@@ -523,6 +524,11 @@ cell "AD says so" E8D4 (the directory glyph: only the directory was read), "Publ
 | issued certificates | CA database, inventory dump | what a CA has issued, read only when the run option is on |
 | capped | truncated, cut off | the list was read up to the row limit and the CA holds more |
 | requester | enrollee, caller | the account that asked for a certificate |
+| fix script; proven fix script | remediation, auto-fix, repair button | a script that repairs one fault, shown for the user to read, copy or save and run themselves; the tool never runs it |
+| proven in a lab | tested, certified, guaranteed | injected, detected, fixed, verified and undone in a test PKI, with dates; never a promise for another environment |
+| value to fill; "You must fill this" | required parameter, missing argument | a value of a fix script the run cannot know for certain, written `<REPLACE-ME:Name>` |
+| guided steps | manual fix, workaround | the probable causes with their read-only checks and the fix for its owner; what a finding offers when no script is proven |
+| copy / save (a fix script) | run, apply, execute, deploy | the only two things the window does with a script |
 
 ### GX9 round 1 (2026-11-28; Explain mode, Learn page, tour, celebration; Alcyone `expired-crl`; light at 1360 x 860; frames 15 explain, 16-tour-1..4, 37 Learn, 37a search, 37b no match)
 - Defects: Explain mode underlined everyday words ("3 findings", "1 finding", action titles through "finding") so the page looked like a page of links

@@ -202,4 +202,108 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
         # The loader reads ids and rules; it never touches a script text.
         [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Model\FixScripts.ps1')) | Should -Not -Match '\.Script\b'
     }
+    It 'GUI-2: the fix-script screen, its copy texts, the saved file and report.html never execute a script text, even one that would leave a mark' {
+        # Every script text of the catalog becomes a payload that would write a marker file if anything ran it. Then everything the
+        # "Copy fix script" screen and the report do with a script is done: the state of each finding, the views with their copy texts,
+        # the card and the sheet of the window, the HTML block, and "Save as file". The marker must not exist afterwards.
+        $mark = Join-Path $TestDrive 'ran-gui2.txt'
+        $dir = Join-Path $TestDrive 'poison2'
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        $payload = "[System.IO.File]::WriteAllText('{0}', 'ran')" -f $mark
+        foreach ($f in $script:Files) {
+            $t = [System.IO.File]::ReadAllText($f.FullName)
+            $t = [regex]::Replace($t, "(?s)(Script\s*=\s*@')\r?\n.*?\r?\n('@)", { param($m) $m.Groups[1].Value + "`r`n" + $payload + "`r`n" + $m.Groups[2].Value })
+            [System.IO.File]::WriteAllText((Join-Path $dir $f.Name), $t)
+        }
+        foreach ($g in 'GuiModel.ps1', 'GuiView.ps1', 'GuiState.ps1', 'GuiFix.ps1', 'GuiFixPage.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $g)) }
+        $outRoot = Join-Path $TestDrive 'out-gui2'; $runFolder = Join-Path $outRoot 'run1'
+        [void][System.IO.Directory]::CreateDirectory($runFolder)
+        $findings = @($script:Run['rpc-denied'].Findings | Where-Object { $null -ne $_ })
+        $res = & (Get-Module MspkiHealthCheck) {
+            param($d, $fs)
+            $cat = @(Get-MspkiFixScriptCatalog -Path $d | ForEach-Object {
+                    $x = $_.Clone(); $x.Offerable = $true; $x.NotOfferableWhy = ''; $x.RiskLevel = 'Low: test.'; $x.RestartImpact = 'None: test.'; $x.HowToVerify = 'test'
+                    $x.Parameters = @(@($x.Parameters) | Where-Object { $null -ne $_ } | ForEach-Object { $p = $_.Clone(); $p.Description = 'test'; $p })
+                    $x.Proof = @{ Session = 'TEST'; Injected = '2026-01-01'; Detected = '2026-01-01'; Fixed = '2026-01-01'; Verified = '2026-01-01'; Undone = '2026-01-01' }
+                    if (@($x.AppliesTo | Where-Object { $_ -is [hashtable] -and $_.Count -gt 0 }).Count -eq 0) { $x.AppliesTo = @(@{ StatusCode = 'NO_SUCH_CODE' }) }
+                    $x.Script = "# 1. Precheck`r`n# 2. Backup`r`n# 3. Change`r`n# 4. Verify`r`n" + $x.Script
+                    $x })
+            $states = New-Object System.Collections.ArrayList; $html = New-Object System.Text.StringBuilder
+            foreach ($f in $fs) {
+                $s = Get-MspkiFixScriptState -Finding $f -Catalog $cat
+                if ([int]$s.Count -eq 0) { continue }
+                [void]$states.Add([pscustomobject]@{ Finding = $f; State = $s })
+                foreach ($v in @($s.Views)) { [void]$html.Append((New-MspkiHtmlFixScript -View $v)); $null = ([string]$v.CopyScript + [string]$v.CopyVerify + [string]$v.CopyUndo + [string]$v.Command) }
+            }
+            [pscustomobject]@{ States = $states.ToArray(); Html = $html.ToString() }
+        } $dir $findings
+        @($res.States).Count | Should -BeGreaterThan 0
+        $res.Html | Should -Match 'WriteAllText'   # the payload is in the report as text
+        $saved = 0
+        foreach ($st in @($res.States)) {
+            $card = Get-MspkiGuiFixCard -Finding $st.Finding -State $st.State
+            $card.IsScript | Should -BeTrue
+            foreach ($v in @($st.State.Views)) {
+                $sheet = Get-MspkiGuiFixSheet -Finding $st.Finding -EntryId ([string]$v.Id) -Views @($st.State.Views)
+                $sheet.Script | Should -Match 'WriteAllText'
+                $null = Get-MspkiGuiFixDoneText -What Script -View $sheet
+                $r = Save-MspkiGuiFixScript -View $sheet -OutputRoot $outRoot -RunFolder $runFolder
+                $r.Error | Should -BeNullOrEmpty
+                Test-Path -LiteralPath $r.Path -PathType Leaf | Should -BeTrue
+                [System.IO.File]::ReadAllText($r.Path) | Should -Match 'WriteAllText'
+                $saved++
+            }
+        }
+        $saved | Should -BeGreaterThan 0
+        Test-Path -LiteralPath $mark | Should -BeFalse
+        # Saving refuses anything outside the output root.
+        $any = @($res.States)[0]
+        $sheet = Get-MspkiGuiFixSheet -Finding $any.Finding -Views @($any.State.Views)
+        (Save-MspkiGuiFixScript -View $sheet -OutputRoot '' -RunFolder $runFolder).Path | Should -BeNullOrEmpty
+    }
+    It 'GUI-2: the code of the fix-script screen and of the report block calls only named commands, and none that could run text or a file (static)' {
+        # Every command in these files is found by its name in the syntax tree: a dynamic call (& $x), a dot-sourced path or one of the
+        # commands that start something fails the test. A script text is only ever a string here.
+        $forbidden = @('Start-Process', 'Invoke-Item', 'Invoke-Expression', 'iex', 'Invoke-Command', 'Start-Job', 'Import-Module', 'New-Module', 'Add-Type', 'Unblock-File', 'Set-ExecutionPolicy',
+            'powershell', 'powershell.exe', 'pwsh', 'cmd', 'cmd.exe', 'wscript', 'cscript', 'rundll32', 'schtasks', 'Register-ScheduledTask', 'Start-ThreadJob', 'Invoke-WmiMethod', 'Invoke-CimMethod', 'ii', 'saps', 'start')
+        $check = {
+            param($ast, [string]$what)
+            foreach ($c in @($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] }, $true))) {
+                $name = $c.GetCommandName()
+                $name | Should -Not -BeNullOrEmpty -Because ('{0}: a dynamic command could run text ({1})' -f $what, $c.Extent.Text.Substring(0, [math]::Min(60, $c.Extent.Text.Length)))
+                [string]$c.InvocationOperator | Should -Not -Be 'Dot' -Because ('{0}: nothing is dot-sourced' -f $what)
+                $forbidden | Should -Not -Contain $name -Because $what
+            }
+        }
+        foreach ($rel in 'src\Gui\GuiFix.ps1', 'src\Gui\GuiFixPage.ps1', 'src\Model\FixScriptView.ps1') {
+            $p = Join-Path $script:RepoRoot $rel
+            $errs = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$null, [ref]$errs)
+            @($errs).Count | Should -Be 0
+            & $check $ast $rel
+            $t = [System.IO.File]::ReadAllText($p)
+            $t | Should -Not -Match '(?i)\[scriptblock\]|\.Invoke\(|Process\]::Start|ProcessStartInfo|ShellExecute|\.InvokeScript|ExecutionContext' -Because $rel
+        }
+        # The one function that writes a fix script to disk (in the window's guarded-writer file).
+        $sast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RepoRoot 'src\Gui\GuiState.ps1'), [ref]$null, [ref]$null)
+        $save = $sast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'Save-MspkiGuiFixScript' }, $true)
+        $save | Should -Not -BeNullOrEmpty
+        & $check $save 'Save-MspkiGuiFixScript'
+        $save.Extent.Text | Should -Match 'Test-MspkiGuiPathInside'
+        $save.Extent.Text | Should -Not -Match '(?i)\[scriptblock\]|\.Invoke\(|Process\]::Start|ShellExecute'
+        # The report: the two functions that put a script into report.html.
+        $rp = Join-Path $script:RepoRoot 'src\Reporters\Export-MspkiHtml.ps1'
+        $rast = [System.Management.Automation.Language.Parser]::ParseFile($rp, [ref]$null, [ref]$null)
+        foreach ($fn in 'New-MspkiHtmlFixScript', 'Get-MspkiHtmlFixView') {
+            $def = $rast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $fn }, $true)
+            $def | Should -Not -BeNullOrEmpty -Because $fn
+            & $check $def $fn
+        }
+        # The sheet in the window has no control that could run anything: its buttons carry "fixcopy:" tags only, and none is called Run.
+        $xaml = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml'))
+        $layer = [regex]::Match($xaml, '(?s)<Grid x:Name="FixLayer".*?<Grid x:Name="PaletteLayer"').Value
+        $layer | Should -Not -BeNullOrEmpty
+        @([regex]::Matches($layer, 'Tag="([^"{]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch '^fixcopy:(script|verify|undo|command|save)$' }) | Should -BeNullOrEmpty
+        $layer | Should -Not -Match '(?i)>\s*Run\s*<|Text="Run( script| now| it)?"|Execute'
+    }
 }

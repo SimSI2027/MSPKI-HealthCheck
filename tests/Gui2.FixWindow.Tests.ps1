@@ -1,0 +1,301 @@
+# GUI-2 Part B in the real window (docs/GUI-DESIGN.md section 12): the fix card in a finding's details, the fix-script screen opened and
+# used by keyboard alone, what lands on the clipboard and in the saved file, the confirmation in the window, the mark and the filter on
+# the Findings page, the Overview and the palette, plain-language names on every new control, and the 50 ms rule for opening the screen.
+# The window never runs a script: it copies text and writes one file under the output folder (tests/Fix3.FixScripts.Tests.ps1).
+# Runs are written to TestDrive only, from the example.test fixture (example names only).
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    Import-Module $script:ModulePath -Force
+    $script:GuiFolder = Join-Path $script:RepoRoot 'src\Gui'
+    . (Join-Path $script:RepoRoot 'tools\dev\demo-site\EstateSample.ps1')
+    $folder = Join-Path $TestDrive 'out\estate'
+    [void][System.IO.Directory]::CreateDirectory($folder)
+    $doc = ConvertFrom-MspkiJson -Text ([System.IO.File]::ReadAllText((Join-Path $script:FixturePath 'demo-results-v2.json'), [System.Text.Encoding]::UTF8))
+    $doc = Add-MspkiEstateSample -Document $doc -World Example -Folder $folder -IssuedRows 100
+    $script:Run = Join-Path $folder 'results.json'
+    [System.IO.File]::WriteAllText($script:Run, ($doc | ConvertTo-Json -Depth 40 -Compress), (New-Object System.Text.UTF8Encoding($false)))
+    $script:OutRoot = Join-Path $TestDrive 'out'
+
+    $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+    $rs.ApartmentState = [System.Threading.ApartmentState]::STA
+    $rs.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+    $rs.Open()
+    $ps = [System.Management.Automation.PowerShell]::Create(); $ps.Runspace = $rs
+    [void]$ps.AddScript({
+            param($folder, $module, $outRoot, $run)
+            Import-Module $module -Force
+            . (Join-Path $folder 'GuiModel.ps1'); . (Join-Path $folder 'GuiView.ps1'); . (Join-Path $folder 'GuiEntity.ps1'); . (Join-Path $folder 'GuiApp.ps1'); . (Join-Path $folder 'GuiSnapshot.ps1')
+            Import-MspkiGuiAssembly
+            function Show-MspkiGuiMessage { param($Text, $Title, $Icon) Write-Output ('MESSAGEBOX: ' + $Text) }
+            $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot -OpenResults $run
+            $g = $script:MspkiGui; $ui = $g.Ui
+            $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = 1360; $win.Height = 860; $win.Show(); [void]$win.Activate()
+            $settle = { Wait-MspkiGuiIdle -Rounds 3; Wait-MspkiGuiMapIdle -TimeoutMs 60000; Wait-MspkiGuiIdle -Rounds 3 }
+            & $settle
+            $r = [ordered]@{}
+            $peerOf = { param($el) [System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($el) }
+            $src = [System.Windows.PresentationSource]::FromVisual($win)
+            # A real key, down and up, on the element that has the keyboard (as the window's own key handling sees it).
+            $press = {
+                param([System.Windows.Input.Key]$k)
+                $t = [System.Windows.Input.Keyboard]::FocusedElement
+                if ($null -eq $t) { $t = $win }
+                foreach ($ev in @([System.Windows.Input.Keyboard]::PreviewKeyDownEvent, [System.Windows.Input.Keyboard]::KeyDownEvent, [System.Windows.Input.Keyboard]::PreviewKeyUpEvent, [System.Windows.Input.Keyboard]::KeyUpEvent)) {
+                    $e = New-Object System.Windows.Input.KeyEventArgs([System.Windows.Input.Keyboard]::PrimaryDevice, $src, 0, $k)
+                    $e.RoutedEvent = $ev; $t.RaiseEvent($e)
+                }
+                Wait-MspkiGuiIdle -Rounds 3
+            }
+            $find = { param($root, [scriptblock]$test) Find-MspkiGuiSnapshotVisual -Root $root -Test $test }
+
+            # --- the run: which findings have a proven script -----------------------------------------------------------------------------
+            $r.FixMap = (@($g.FixMap.Keys | Sort-Object) -join ',')
+            $r.FixJobMs = [int]$g.FixJobMs; $r.FixApplyMs = [double]$g.FixApplyMs
+            $r.StatesCount = [int]$g.FixStates.Count
+            $r.ChipVisible = [bool]($ui.ChipFix.Visibility -eq 'Visible'); $r.ChipCount = [string]$ui.RunChipFix.Text
+            # --- Overview: the pill on an action and the line under the list ---------------------------------------------------------------
+            [void](Invoke-MspkiGuiShortcut -Key 'D1' -Ctrl $true -Alt $false -Shift $false); & $settle
+            $r.ActionsWithFix = @($g.Actions.Items | Where-Object { $_.HasFix }).Count
+            $r.FixLineVisible = [bool]$ui.BtnFixFindings.IsVisible; $r.FixLine = [string]$ui.TxtFixFindings.Text
+            $r.FixLineName = [string](& $peerOf $ui.BtnFixFindings).GetName()
+            # --- Findings: the chip filters (through UI Automation's Toggle pattern, as a screen reader would) ----------------------------
+            [void](Invoke-MspkiGuiShortcut -Key 'D2' -Ctrl $true -Alt $false -Shift $false); & $settle
+            $r.RowsAll = @($ui.FindingsGrid.Items).Count
+            (& $peerOf $ui.ChipFix).GetPattern([System.Windows.Automation.Peers.PatternInterface]::Toggle).Toggle(); & $settle
+            $r.RowsFix = @($ui.FindingsGrid.Items).Count
+            $r.RowsFixIds = (@($ui.FindingsGrid.Items | ForEach-Object { [string]$_.Id } | Sort-Object) -join ',')
+            $r.ShowingFix = [string]$ui.TxtShowing.Text
+            $r.RowSay = [string]@($ui.FindingsGrid.Items)[0].MessageSay
+            $r.ChipName = [string](& $peerOf $ui.ChipFix).GetName()
+            Clear-MspkiGuiFilter; & $settle
+            $r.RowsAfterClear = @($ui.FindingsGrid.Items).Count
+            # --- the card of a finding with one proven script; the button is reached and pressed by keyboard ----------------------------
+            $fid = [string](@($g.FixMap.Keys | Sort-Object) | Select-Object -First 1)
+            $r.Fid = $fid
+            Show-MspkiGuiFinding -Id $fid; & $settle
+            $card = $ui.FindingHost.Content.Fix
+            $r.CardState = [string]$card.State; $r.CardHeading = [string]$card.Heading; $r.CardRows = @($card.Rows).Count
+            $open = & $find $ui.FindingHost { param($v) $v -is [System.Windows.Controls.Button] -and ([string]$v.Tag).StartsWith('fix:') }
+            $r.OpenButtonName = $(if ($null -ne $open) { [string](& $peerOf $open).GetName() } else { '' })
+            $r.OpenButtonFocusable = $(if ($null -ne $open) { [bool]$open.Focusable } else { $false })
+            [void]$open.Focus(); Wait-MspkiGuiIdle -Rounds 2
+            $r.OpenButtonFocused = [bool]$open.IsKeyboardFocused
+            & $press ([System.Windows.Input.Key]::Return)
+            & $settle
+            $r.SheetOpen = [bool]($ui.FixLayer.Visibility -eq 'Visible')
+            $r.SheetTitle = [string]$ui.TxtFixTitle.Text
+            $r.SheetFocusOnCopy = [bool]$ui.BtnFixCopy.IsKeyboardFocused
+            $r.OpenMsFirst = [double]$g.FixOpenMs
+            $vm = $g.FixSheet
+            $r.VmLeft = [int]$vm.LeftToFill; $r.VmLines = [int]$vm.ScriptLines; $r.VmId = [string]$vm.Id
+            # --- every control of the sheet has a plain-language name; nothing reads as an engine type ------------------------------------
+            $names = New-Object System.Collections.ArrayList; $bad = New-Object System.Collections.ArrayList
+            $walk = New-Object System.Collections.Stack; $walk.Push($ui.FixLayer)
+            while ($walk.Count -gt 0) {
+                $el = $walk.Pop()
+                if ($el -is [System.Windows.UIElement] -and -not $el.IsVisible) { continue }
+                if ($el -is [System.Windows.UIElement]) {
+                    $p = & $peerOf $el
+                    if ($null -ne $p) {
+                        $nm = [string]$p.GetName()
+                        if ($nm -match 'System\.|@\{|DataRowView') { [void]$bad.Add('TYPE NAME: ' + $nm) }
+                        elseif (-not $nm.Trim() -and $el.Focusable -and $el.IsEnabled -and $p.IsKeyboardFocusable()) { [void]$bad.Add(('NO NAME: {0} {1}' -f $p.GetClassName(), $(if ($el -is [System.Windows.FrameworkElement]) { $el.Name } else { '' }))) }
+                        elseif ($el.Focusable -and $p.IsKeyboardFocusable() -and $nm.Trim()) { [void]$names.Add(('{0}: {1}' -f $p.GetAutomationControlType(), $(if ($nm.Length -gt 70) { $nm.Substring(0, 70) } else { $nm }))) }
+                    }
+                }
+                if ($el -is [System.Windows.Media.Visual]) { for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el); $i++) { $walk.Push([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) } }
+            }
+            $r.SheetNames = @($names); $r.SheetBad = @($bad)
+            $r.StatusLive = [string][System.Windows.Automation.AutomationProperties]::GetLiveSetting($ui.TxtFixStatus)
+            $r.StatusBefore = [string]$ui.TxtFixStatus.Text
+            # --- keyboard only: Enter on the focused primary button copies the script -----------------------------------------------------
+            [System.Windows.Clipboard]::SetText('before')
+            & $press ([System.Windows.Input.Key]::Return)
+            $r.ClipAfterEnter = [string][System.Windows.Clipboard]::GetText()
+            $r.ClipEqualsScript = ($r.ClipAfterEnter -ceq [string]$vm.CopyScript)
+            $r.StatusAfterCopy = [string]$ui.TxtFixStatus.Text
+            $r.StatusGlyphShown = [bool]$ui.FixStatusGlyph.IsVisible
+            $r.StillOpenAfterCopy = [bool]($ui.FixLayer.Visibility -eq 'Visible')
+            # Tab stays inside the sheet: twelve steps on, the keyboard is still in it.
+            $inside = $true
+            foreach ($i in 1..12) {
+                $fe = [System.Windows.Input.Keyboard]::FocusedElement
+                if ($null -ne $fe) { [void]$fe.MoveFocus((New-Object System.Windows.Input.TraversalRequest([System.Windows.Input.FocusNavigationDirection]::Next))) }
+                Wait-MspkiGuiIdle -Rounds 1
+                if (-not $ui.FixCard.IsKeyboardFocusWithin) { $inside = $false }
+            }
+            $r.TabStaysInside = $inside
+            # A page shortcut does not reach the page behind the sheet.
+            $r.CtrlDigitUsed = [bool](Invoke-MspkiGuiShortcut -Key 'D5' -Ctrl $true -Alt $false -Shift $false)
+            $r.TabBehind = [string]$ui.Tabs.SelectedItem.Name
+            # --- the other actions, through UI Automation's Invoke pattern -----------------------------------------------------------------
+            $invoke = { param($b) (& $peerOf $b).GetPattern([System.Windows.Automation.Peers.PatternInterface]::Invoke).Invoke(); Wait-MspkiGuiIdle -Rounds 3 }
+            & $invoke $ui.BtnFixCopyVerify; $r.ClipVerify = ([string][System.Windows.Clipboard]::GetText() -ceq [string]$vm.CopyVerify); $r.StatusVerify = [string]$ui.TxtFixStatus.Text
+            & $invoke $ui.BtnFixCopyUndo; $r.ClipUndo = ([string][System.Windows.Clipboard]::GetText() -ceq [string]$vm.CopyUndo); $r.StatusUndo = [string]$ui.TxtFixStatus.Text
+            & $invoke $ui.BtnFixCopyCommand; $r.ClipCommand = ([string][System.Windows.Clipboard]::GetText() -ceq [string]$vm.Command); $r.StatusCommand = [string]$ui.TxtFixStatus.Text
+            & $invoke $ui.BtnFixSave
+            $r.SavedPath = [string]$g.LastFixSave; $r.StatusSave = [string]$ui.TxtFixStatus.Text
+            $r.SavedExists = [bool]($r.SavedPath -and (Test-Path -LiteralPath $r.SavedPath -PathType Leaf))
+            if ($r.SavedExists) {
+                $bytes = [System.IO.File]::ReadAllBytes($r.SavedPath)
+                $r.SavedBom = ($bytes.Length -gt 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+                $r.SavedEqualsScript = ([System.IO.File]::ReadAllText($r.SavedPath, [System.Text.Encoding]::UTF8) -ceq [string]$vm.CopyScript)
+            }
+            # --- Esc closes the sheet and the keyboard is back on the button that opened it -----------------------------------------------
+            $r.EscUsed = [bool](Invoke-MspkiGuiShortcut -Key 'Escape' -Ctrl $false -Alt $false -Shift $false); Wait-MspkiGuiIdle -Rounds 3
+            $r.ClosedByEsc = [bool]($ui.FixLayer.Visibility -ne 'Visible')
+            $r.FocusBackOnOpen = [bool]$open.IsKeyboardFocused
+            # --- opening it is one short step of the window's thread (median of five) ------------------------------------------------------
+            $times = @(foreach ($i in 1..5) { [void](Open-MspkiGuiFixFinding -FindingId $fid); $ui.FixCard.UpdateLayout(); $t = [double]$g.FixOpenMs; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $ui.FixCard.UpdateLayout(); Wait-MspkiGuiIdle -Rounds 2; [void](Close-MspkiGuiFixSheet); $t })
+            $r.OpenMs = [math]::Round(@($times | Sort-Object)[2], 1)
+            $whole = @(foreach ($i in 1..5) { $sw = [System.Diagnostics.Stopwatch]::StartNew(); [void](Open-MspkiGuiFixFinding -FindingId $fid); $ui.FixLayer.UpdateLayout(); $ms = $sw.Elapsed.TotalMilliseconds; Wait-MspkiGuiIdle -Rounds 2; [void](Close-MspkiGuiFixSheet); $ms })
+            $r.OpenWithLayoutMs = [math]::Round(@($whole | Sort-Object)[2], 1)
+            # --- the palette: the command and the finding's own entry ---------------------------------------------------------------------
+            $hits = @(Find-MspkiGuiPaletteItem -Query 'fix script' -Items (@($g.PaletteFixed) + @($g.PaletteItems)))
+            if (@($g.PaletteFixed).Count -eq 0) { Open-MspkiGuiPalette; Wait-MspkiGuiIdle -Rounds 2; $hits = @(Find-MspkiGuiPaletteItem -Query 'fix script' -Items (@($g.PaletteFixed) + @($g.PaletteItems))); Close-MspkiGuiPalette; Wait-MspkiGuiIdle -Rounds 2 }
+            $r.PaletteActions = (@($hits | ForEach-Object { [string]$_.Action }) -join ',')
+            $r.PaletteTitles = (@($hits | Select-Object -First 4 | ForEach-Object { [string]$_.Title }) -join ' | ')
+            Invoke-MspkiGuiPaletteAction -Action ('fix:' + $fid); & $settle
+            $r.PaletteOpensSheet = [bool]($ui.FixLayer.Visibility -eq 'Visible'); $r.PaletteSheetId = [string]$g.FixSheet.FindingId
+            [void](Close-MspkiGuiFixSheet)
+            Invoke-MspkiGuiCommand -Name 'fixfindings'; & $settle
+            $r.CommandFilters = ([bool]$ui.ChipFix.IsChecked -and @($ui.FindingsGrid.Items).Count -eq $g.FixMap.Count -and [string]$ui.Tabs.SelectedItem.Name -eq 'TabFindings')
+            Clear-MspkiGuiFilter; & $settle
+            # --- the same card wherever a finding is opened: here in the pane of the Objects page -----------------------------------------
+            [void](Invoke-MspkiGuiShortcut -Key 'D6' -Ctrl $true -Alt $false -Shift $false); & $settle
+            if ($null -eq $ui.ObjHost.Content -or [string]$ui.ObjHost.Content.Kind -eq 'None') { if (@($ui.ObjList.Items).Count -gt 0) { $ui.ObjList.SelectedIndex = 0; & $settle } }
+            Invoke-MspkiGuiPaneCommand -HostName 'ObjHost' -Tag $fid; & $settle
+            $oc = $ui.ObjHost.Content
+            $r.ObjPaneKind = [string]$oc.Kind; $r.ObjPaneCard = $(if ($null -ne $oc.PSObject.Properties['Fix']) { [string]$oc.Fix.State } else { '' })
+            Invoke-MspkiGuiPaneCommand -HostName 'ObjHost' -Tag ('fix:' + [string]$vm.Id); & $settle
+            $r.ObjPaneOpensSheet = [bool]($ui.FixLayer.Visibility -eq 'Visible')
+            [void](Close-MspkiGuiFixSheet)
+            # --- guided steps only, nothing to repair, and a passing finding ---------------------------------------------------------------
+            foreach ($st in 'Guided', 'NothingToRepair') {
+                $id = [string](@($g.FixStates.Keys | Where-Object { [string]$g.FixStates[$_].State -eq $st } | Sort-Object) | Select-Object -First 1)
+                if (-not $id) { continue }
+                [void](Invoke-MspkiGuiShortcut -Key 'D2' -Ctrl $true -Alt $false -Shift $false); Show-MspkiGuiFinding -Id $id; & $settle
+                $c = $ui.FindingHost.Content.Fix
+                $r[('Quiet_' + $st)] = '{0}|{1}|{2}' -f [bool]$c.IsQuiet, [bool]$c.IsScript, [string]$c.Say
+                $r[('QuietButtons_' + $st)] = @(& { $n = 0; $s2 = New-Object System.Collections.Stack; $s2.Push($ui.FindingHost); while ($s2.Count -gt 0) { $e = $s2.Pop(); if ($e -is [System.Windows.UIElement] -and -not $e.IsVisible) { continue }; if ($e -is [System.Windows.Controls.Button] -and ([string]$e.Tag).StartsWith('fix:')) { $n++ }; if ($e -is [System.Windows.Media.Visual]) { for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($e); $i++) { $s2.Push([System.Windows.Media.VisualTreeHelper]::GetChild($e, $i)) } } }; $n })[0]
+            }
+            $pass = @($g.Rows | Where-Object { [string]$_.Status -eq 'Pass' })[0]
+            if ($null -ne $pass) { Show-MspkiGuiFinding -Id ([string]$pass.Id); & $settle; $r.PassCard = [bool]$ui.FindingHost.Content.Fix.HasCard }
+            $win.Close()
+            [pscustomobject]$r
+        }).AddArgument($script:GuiFolder).AddArgument($script:ModulePath).AddArgument($script:OutRoot).AddArgument($script:Run)
+    try {
+        $out = @($ps.Invoke())
+        if ($ps.Streams.Error.Count -gt 0) { throw (($ps.Streams.Error | ForEach-Object { '{0} [line {1}]' -f $_.ToString(), $_.InvocationInfo.ScriptLineNumber }) -join '; ') }
+    }
+    finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
+    $script:W = @($out | Where-Object { $_ -isnot [string] })[-1]
+    $script:Msg = @($out | Where-Object { $_ -is [string] })
+    $script:W | Format-List | Out-String -Width 400 | Write-Host
+}
+
+Describe 'B2: where a proven fix script is marked' {
+    It 'opened without a Windows message box' { $script:Msg.Count | Should -Be 0 }
+    It 'works out in the background which findings have a proven script, and applies the answer in one short step' {
+        @($script:W.FixMap -split ',').Count | Should -BeGreaterOrEqual 2
+        $script:W.StatesCount | Should -BeGreaterThan 2
+        [double]$script:W.FixApplyMs | Should -BeLessThan (Get-TestPerfBudget 50)
+    }
+    It 'shows the chip with the count on the Findings page; toggled through UI Automation it shows only those findings' {
+        $script:W.ChipVisible | Should -BeTrue
+        [int]$script:W.ChipCount | Should -Be @($script:W.FixMap -split ',').Count
+        $script:W.RowsFix | Should -Be @($script:W.FixMap -split ',').Count
+        $script:W.RowsFixIds | Should -Be $script:W.FixMap
+        $script:W.ShowingFix | Should -BeLike 'Showing * of * findings*with a proven fix script'
+        $script:W.RowSay | Should -BeLike '* (A proven fix script fits this finding)'
+        $script:W.ChipName | Should -Be 'Show only findings with a proven fix script'
+        $script:W.RowsAfterClear | Should -Be $script:W.RowsAll
+    }
+    It 'marks the action on the Overview and says how many findings have a proven script' {
+        $script:W.ActionsWithFix | Should -BeGreaterThan 0
+        $script:W.FixLineVisible | Should -BeTrue
+        $script:W.FixLine | Should -Match '^\d+ findings have a proven fix script\.$'
+        $script:W.FixLineName | Should -BeLike '* findings have a proven fix script. Show them'
+    }
+    It 'has the command and the finding''s own entry in the palette, and the entry opens the screen on that finding' {
+        $script:W.PaletteActions | Should -Match 'cmd:fixfindings'
+        $script:W.PaletteActions | Should -Match ('fix:' + [regex]::Escape($script:W.Fid))
+        $script:W.PaletteTitles | Should -Match 'Fix script: '
+        $script:W.PaletteOpensSheet | Should -BeTrue
+        $script:W.PaletteSheetId | Should -Be $script:W.Fid
+        $script:W.CommandFilters | Should -BeTrue
+    }
+}
+
+Describe 'B1: the card in a finding''s details, wherever a finding is opened' {
+    It 'shows one proven script with an Open button that has a plain-language name and takes the keyboard' {
+        $script:W.CardState | Should -Be 'One'
+        $script:W.CardHeading | Should -Be 'Proven fix script'
+        $script:W.CardRows | Should -Be 1
+        $script:W.OpenButtonName | Should -BeLike 'Open the fix script: *'
+        $script:W.OpenButtonFocused | Should -BeTrue
+    }
+    It 'shows the same card in the pane of another page, and opens the screen from there' {
+        $script:W.ObjPaneKind | Should -Be 'Finding'
+        $script:W.ObjPaneCard | Should -Be 'One'
+        $script:W.ObjPaneOpensSheet | Should -BeTrue
+    }
+    It 'shows a quiet line and no button for guided steps only and for nothing to repair, and no card for a passing finding' {
+        $script:W.Quiet_Guided | Should -BeLike 'True|False|No proven fix script for this finding.*Follow the guided steps below.'
+        $script:W.QuietButtons_Guided | Should -Be 0
+        $script:W.Quiet_NothingToRepair | Should -BeLike 'True|False|Nothing to repair.*'
+        $script:W.QuietButtons_NothingToRepair | Should -Be 0
+        $script:W.PassCard | Should -BeFalse
+    }
+}
+
+Describe 'B3, B5: the fix-script screen, by keyboard alone' {
+    It 'opens with Enter on the card''s button, with the keyboard on Copy script' {
+        $script:W.SheetOpen | Should -BeTrue
+        $script:W.SheetTitle | Should -Not -BeNullOrEmpty
+        $script:W.SheetFocusOnCopy | Should -BeTrue
+    }
+    It 'names every control in plain language' {
+        @($script:W.SheetBad) -join "`n" | Should -BeNullOrEmpty
+        $n = @($script:W.SheetNames) -join "`n"
+        foreach ($want in 'Copy the fix script', 'Copy the verify steps', 'Copy the undo steps', 'Save the fix script as a file in the run folder', 'Close the fix script', 'Copy the command line', 'Fix script text', 'Command line to run the script', 'Why it happens', 'How to verify', 'How to undo') { $n | Should -Match ([regex]::Escape($want)) -Because $want }
+        $script:W.StatusLive | Should -Be 'Polite'
+        $script:W.StatusBefore | Should -BeLike 'This tool never runs a script*'
+    }
+    It 'copies the script with Enter, exactly as the model builds it, and answers in the sheet' {
+        $script:W.ClipEqualsScript | Should -BeTrue
+        $script:W.ClipAfterEnter | Should -BeLike '# MSPKI Health Check: fix script*never run by the tool*# Finding: *# Catalog entry: RP-*# 1. Precheck*'
+        $script:W.StatusAfterCopy | Should -BeLike ('Copied the script ({0} lines).*' -f $script:W.VmLines)
+        if ($script:W.VmLeft -gt 0) { $script:W.StatusAfterCopy | Should -BeLike '*still to fill.' }
+        $script:W.StatusGlyphShown | Should -BeTrue
+        $script:W.StillOpenAfterCopy | Should -BeTrue
+    }
+    It 'keeps Tab inside the sheet and page shortcuts away from the page behind it' {
+        $script:W.TabStaysInside | Should -BeTrue
+        $script:W.CtrlDigitUsed | Should -BeFalse
+        $script:W.TabBehind | Should -Be 'TabFindings'
+    }
+    It 'copies the verify steps, the undo steps and the command line, each with its own answer' {
+        $script:W.ClipVerify | Should -BeTrue; $script:W.StatusVerify | Should -Be 'Copied the verify steps.'
+        $script:W.ClipUndo | Should -BeTrue; $script:W.StatusUndo | Should -Be 'Copied the undo steps.'
+        $script:W.ClipCommand | Should -BeTrue; $script:W.StatusCommand | Should -BeLike 'Copied the command line.*'
+    }
+    It 'saves the same text as a .ps1 file under the run folder, says where, and does nothing else with it' {
+        $script:W.SavedExists | Should -BeTrue
+        $script:W.SavedPath | Should -BeLike ((Join-Path $script:OutRoot 'estate\fix-scripts\Fix-') + '*.ps1')
+        $script:W.SavedBom | Should -BeTrue
+        $script:W.SavedEqualsScript | Should -BeTrue
+        $script:W.StatusSave | Should -BeLike ('Saved to {0}. It was not opened and not run.*' -f $script:W.SavedPath)
+    }
+    It 'closes with Esc and puts the keyboard back on the button that opened it' {
+        $script:W.EscUsed | Should -BeTrue
+        $script:W.ClosedByEsc | Should -BeTrue
+        $script:W.FocusBackOnOpen | Should -BeTrue
+    }
+    It 'opens in one short step of the window''s thread (the 50 ms rule; median of five, layout included)' {
+        ('Fix-script screen: open {0} ms (model and binding), {1} ms with layout; background job {2} ms; applying its answer {3:N1} ms' -f $script:W.OpenMs, $script:W.OpenWithLayoutMs, $script:W.FixJobMs, $script:W.FixApplyMs) | Write-Host
+        [double]$script:W.OpenMs | Should -BeLessThan (Get-TestPerfBudget 50)
+        [double]$script:W.OpenWithLayoutMs | Should -BeLessThan (Get-TestPerfBudget 50)
+    }
+}

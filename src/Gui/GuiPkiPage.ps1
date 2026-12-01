@@ -144,6 +144,13 @@ function Update-MspkiGuiPkiIssuedColumns {
     $plan = Get-MspkiGuiIssuedColumnPlan -Width $w -Chars $st.Chars -CaCount ([int]$st.CaCount) -Choice $g.PkiIssuedChoice
     $sig = (@($plan.Columns | ForEach-Object { '{0}:{1}:{2}' -f $_.Name, [int]$_.Visible, [int]$_.Width }) -join '|')
     if ([string]$g.PkiIssuedPlanSig -eq $sig) { return }
+    # A guard (GUI-2): a table whose own width followed its columns once made this run for ever (the container was sized to its content;
+    # fixed in the markup). Should a width ever follow the columns again, the plan on show stays after six changes within two seconds.
+    $now = [DateTime]::UtcNow
+    $recent = New-Object 'System.Collections.Generic.List[datetime]'
+    foreach ($t in @($g.PkiIssuedPlanTimes)) { if ($null -ne $t -and ($now - $t).TotalSeconds -lt 2) { $recent.Add($t) } }
+    if ($recent.Count -ge 6) { return }
+    $recent.Add($now); $g.PkiIssuedPlanTimes = $recent
     $g.PkiIssuedPlanSig = $sig
     $map = @{ CA = 'ColIssCa'; Request = 'ColIssRequest'; Template = 'ColIssTemplate'; Requester = 'ColIssRequester'; CommonName = 'ColIssCommonName'; ValidFrom = 'ColIssFrom'; ValidTo = 'ColIssTo'; Serial = 'ColIssSerial'; Status = 'ColIssStatus' }
     foreach ($c in $plan.Columns) {
@@ -166,7 +173,7 @@ function Set-MspkiGuiPkiIssuedColumn {
     $g = $script:MspkiGui
     if ($null -eq $g.PkiIssuedChoice -or $Reset) { $g.PkiIssuedChoice = @{} }
     if (-not $Reset -and $Name) { $g.PkiIssuedChoice[$Name] = $Show }
-    $g.PkiIssuedPlanSig = ''
+    $g.PkiIssuedPlanSig = ''; $g.PkiIssuedPlanTimes = $null
     Update-MspkiGuiPkiIssuedColumns
 }
 
@@ -178,7 +185,7 @@ function New-MspkiGuiPkiCaColumn {
     $i = [int]$Column.Index
     # GUI-2: the template of column i is the same for every run. It is built once, from element factories (no markup is parsed: parsing
     # twenty templates took most of the time a new run needs to appear), and kept. A glyph in its tone, then the word of the cell, side
-    # by side in a dock panel; both take their look (and their vertical centring) from styles of the page: PkiCellGlyph, PkiCellWord.
+    # by side in a dock panel; the glyph takes its look and its vertical centring from a style of the page (PkiCellGlyph).
     if ($null -eq $script:MspkiGuiPkiCellTemplates) { $script:MspkiGuiPkiCellTemplates = @{} }
     if (-not $script:MspkiGuiPkiCellTemplates.ContainsKey($i)) {
         $tbType = [System.Windows.Controls.TextBlock]
@@ -187,8 +194,8 @@ function New-MspkiGuiPkiCaColumn {
         $glyph.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiCellGlyph')
         $glyph.SetBinding([System.Windows.FrameworkElement]::TagProperty, (New-Object System.Windows.Data.Binding(('[T{0}]' -f $i))))
         $glyph.SetBinding($tbType::TextProperty, (New-Object System.Windows.Data.Binding(('[G{0}]' -f $i))))
+        # (The word needs no style of its own: the cell centres its content, and the glyph centres itself beside the word.)
         $word = New-Object System.Windows.FrameworkElementFactory($tbType)
-        $word.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiCellWord')
         $word.SetBinding($tbType::TextProperty, (New-Object System.Windows.Data.Binding(('[W{0}]' -f $i))))
         $panel.AppendChild($glyph); $panel.AppendChild($word)
         $dt = New-Object System.Windows.DataTemplate

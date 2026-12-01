@@ -304,7 +304,9 @@ function Get-MspkiGuiNextAction {
     Returns Total (all actions) and Items (the first -Max).
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$Findings = @(), [int]$Max = 5, [bool]$AdRead = $true)
+    param([AllowEmptyCollection()][object[]]$Findings = @(), [int]$Max = 5, [bool]$AdRead = $true,
+        # GUI-2 B2: the ids of the findings a proven fix script fits (Get-MspkiGuiFixMap); an action with one of them says "Fix script".
+        [hashtable]$FixIds = @{})
     $weight = @{ Critical = 100; Fail = 80; Error = 50; Warning = 30 }
     # F-37: when no domain controller answered, "no DC could be found" and "a DC did not answer" are one cause, and the run observed it.
     $noDc = @('DIRECTORY_UNAVAILABLE', 'DC_NOT_FOUND')
@@ -353,6 +355,8 @@ function Get-MspkiGuiNextAction {
             Count = $n; CountText = (Format-MspkiGuiCount -Count $n -Singular 'finding')
             AreaName = $(if ($null -ne $area) { $area.Name } else { Get-MspkiGuiCategoryName -Category ([string]$worst.Category) })
             Tone = $pill.Tone; Glyph = $pill.Glyph; StatusText = $pill.Text; Tag = [string]$worst.Id
+            HasFix = (@($gr.Findings | Where-Object { $FixIds.ContainsKey([string]$_.Id) }).Count -gt 0)
+            FindingIds = [string[]]@($gr.Findings | ForEach-Object { [string]$_.Id })
         }
     }
     $sorted = @($actions | Where-Object { $_ } | Sort-Object -Property @{ Expression = 'Priority'; Descending = $true }, @{ Expression = 'Title' })

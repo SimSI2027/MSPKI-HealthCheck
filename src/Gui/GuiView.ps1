@@ -369,6 +369,22 @@ function Get-MspkiGuiFindingDetail {
     try { $dg = Get-MspkiFindingDiagnosis -Finding $f } catch { $dg = $null }
     $dcName = ''; if ($null -ne $script:MspkiGui -and $script:MspkiGui.ContainsKey('Summary') -and $null -ne $script:MspkiGui.Summary -and $null -ne $script:MspkiGui.Summary.PSObject.Properties['DomainController']) { $dcName = [string]$script:MspkiGui.Summary.DomainController }
     $diag = ConvertTo-MspkiGuiDiagnosisView -Diagnosis $dg -CheckedKeys $CheckedKeys -Finding $f -DomainController $dcName
+    # GUI-2 Part B: the fix card (a proven fix script, several, guided steps only, or nothing to repair). Always there, so the pane's
+    # bindings have something to read; HasCard says whether anything is shown.
+    $fix = $null
+    if (Get-Command -Name 'Get-MspkiGuiFixCard' -ErrorAction SilentlyContinue) {
+        try {
+            # In the window the states come from the background job (no catalog work on the window's thread); a finding it has no state
+            # for shows no card. Without a window (tests, tools) the state is worked out here.
+            if ($null -ne $script:MspkiGui -and $script:MspkiGui.ContainsKey('Ui')) {
+                $fs = $script:MspkiGui.FixStates
+                if ($null -ne $fs -and $fs.ContainsKey([string]$f.Id)) { $fix = Get-MspkiGuiFixCard -Finding $f -State $fs[[string]$f.Id] }
+            }
+            else { $fix = Get-MspkiGuiFixCard -Finding $f }
+        }
+        catch { $fix = $null }
+    }
+    if ($null -eq $fix) { $fix = [pscustomobject]@{ HasCard = $false; State = 'None'; IsScript = $false; IsQuiet = $false; Heading = ''; Text = ''; HasText = $false; Why = ''; HasWhy = $false; Rows = @(); Say = '' } }
     $copy = New-Object 'System.Collections.Generic.List[string]'
     $copy.Add(('{0} [{1}] {2}' -f $f.Id, $f.Status, $title))
     $copy.Add([string]$f.Message)
@@ -380,6 +396,7 @@ function Get-MspkiGuiFindingDetail {
     if ($f.Notes) { $copy.Add(('Notes: {0}' -f $f.Notes)) }
     return [pscustomobject][ordered]@{
         Kind           = 'Finding'
+        Fix            = $fix
         HasDiagnosis   = $diag.HasDiagnosis
         DiagTitle      = $diag.Title
         DiagSummary    = $diag.Summary

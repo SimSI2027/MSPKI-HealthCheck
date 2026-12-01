@@ -124,10 +124,13 @@ function Get-MspkiFixScriptView {
         $risk = [regex]::Match([string]$e['RiskLevel'], '^(Low|Medium|High):\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
         $riskLevel = $(if ($risk.Success) { $risk.Groups[1].Value } else { 'High' })
         $riskWhy = $(if ($risk.Success) { $risk.Groups[2].Value.Trim() } else { [string]$e['RiskLevel'] })
+        # (Shown as a sentence of its own beside the pill, so it begins with a capital letter; the words are the catalog's.)
+        if ($riskWhy.Length -gt 0) { $riskWhy = $riskWhy.Substring(0, 1).ToUpperInvariant() + $riskWhy.Substring(1) }
         $restart = [string]$e['RestartImpact']
         $rm = [regex]::Match($restart, '^((?:Restarts|Recycles) [^:]+):\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
         $restartKind = $(if ($rm.Success) { 'Restart' } else { 'None' })
         $restartWhy = $(if ($rm.Success) { $rm.Groups[2].Value.Trim() } else { ($restart -replace '^None:\s*', '').Trim() })
+        if ($restartWhy.Length -gt 0) { $restartWhy = $restartWhy.Substring(0, 1).ToUpperInvariant() + $restartWhy.Substring(1) }
         # --- lab proof ---
         $proof = $e['Proof']
         $provenDate = [string]([regex]::Match([string]$e['ProvenOn'], '^\d{4}-\d{2}-\d{2}').Value)

@@ -21,6 +21,8 @@ $script:MspkiGui = $null
 . (Join-Path $PSScriptRoot 'GuiSummary.ps1')
 . (Join-Path $PSScriptRoot 'GuiPki.ps1')
 . (Join-Path $PSScriptRoot 'GuiPkiPage.ps1')
+. (Join-Path $PSScriptRoot 'GuiFix.ps1')
+. (Join-Path $PSScriptRoot 'GuiFixPage.ps1')
 
 function Import-MspkiGuiAssembly {
     <#
@@ -437,9 +439,11 @@ function Update-MspkiGuiFilter {
     $g.Filter.Category = [string]$ui.FltCategory.SelectedItem
     $g.Filter.Confidence = [string]$ui.FltConfidence.SelectedItem
     $g.Filter.Severity = [string]$ui.FltSeverity.SelectedItem
+    $g.Filter.FixOnly = [bool]$ui.ChipFix.IsChecked
     $g.View.Refresh()
     $shown = @($ui.FindingsGrid.Items).Count
     $ui.TxtShowing.Text = 'Showing {0} of {1}' -f $shown, (Format-MspkiGuiCount -Count $g.Rows.Count -Singular 'finding')
+    if ($g.Filter.FixOnly) { $ui.TxtShowing.Text += ('{0}with a proven fix script' -f $script:MspkiGuiDot) }
     if ($null -ne $g.Filter.Area) { $ui.TxtShowing.Text += ('{0}{1}' -f $script:MspkiGuiDot, (Get-MspkiGuiAreaFilterText -AreaKey ([string]$g.Filter.Area.Key) -Score $g.Score)) }
     $ui.TxtGridEmpty.Visibility = 'Collapsed'
     $ui.BtnGridClear.Visibility = 'Collapsed'
@@ -466,6 +470,7 @@ function Clear-MspkiGuiFilter {
     $ui.FltText.Text = ''
     $g.Filter.Area = $null
     foreach ($c in $g.Chips) { $c.IsChecked = $false }
+    if ($null -ne $ui.ChipFix) { $ui.ChipFix.IsChecked = $false }
     foreach ($n in @('FltSeverity', 'FltCategory', 'FltConfidence')) { if ($null -ne $ui[$n].Items -and $ui[$n].Items.Count -gt 0) { $ui[$n].SelectedIndex = 0 } }
     Update-MspkiGuiFilter
 }
@@ -689,6 +694,12 @@ function Invoke-MspkiGuiPaneCommand {
     if (-not $g.Nav.ContainsKey($HostName)) { Reset-MspkiGuiPaneNav -HostName $HostName }
     $nav = $g.Nav[$HostName]
     if ($Tag -eq 'Copy') { if ($c.CopyText -and (Set-MspkiGuiClipboard -Text $c.CopyText)) { Show-MspkiGuiCopiedMark }; return }
+    # GUI-2 Part B: "Open fix script" in a finding's fix card. The screen SHOWS the proven script of that catalog entry; nothing is run.
+    if ($Tag.StartsWith('fix:')) {
+        $fid = [string]$c.Id
+        if ($fid -and $g.RowById.ContainsKey($fid)) { [void](Open-MspkiGuiFixSheet -Finding $g.RowById[$fid].Finding -EntryId $Tag.Substring(4)) }
+        return
+    }
     # The guided walkthrough (GX3). A check is only ever COPIED, so that the user can run it themselves where they choose; nothing in the
     # window executes it. (tests\GuiWalkthrough.Tests.ps1 checks this function's code.)
     if ($Tag -match '^(copycheck|copychecks|copyfix|copysource|toggle):') {
@@ -880,7 +891,10 @@ function Clear-MspkiGuiResult {
     $ui.FltText.Text = ''
     foreach ($n in @('FltSeverity', 'FltCategory', 'FltConfidence')) { $ui[$n].ItemsSource = @('All'); $ui[$n].SelectedIndex = 0 }
     $ui.ChkGroup.IsChecked = $false
-    $g.Filter.Text = ''; $g.Filter.Status = @(); $g.Filter.Category = ''; $g.Filter.Confidence = ''; $g.Filter.Severity = ''; $g.Filter.Area = $null
+    $g.Filter.Text = ''; $g.Filter.Status = @(); $g.Filter.Category = ''; $g.Filter.Confidence = ''; $g.Filter.Severity = ''; $g.Filter.Area = $null; $g.Filter.FixOnly = $false
+    $g.FixMap = @{}; $g.FixStates = $null
+    if ($null -ne $ui.ChipFix) { $ui.ChipFix.IsChecked = $false; $ui.ChipFix.Visibility = 'Collapsed' }
+    if ($null -ne $ui.FixLayer) { [void](Close-MspkiGuiFixSheet) }
     $ui.BtnOpenReport.IsEnabled = $false
     $ui.BtnOpenReport.ToolTip = 'Open the HTML report of the run on show'
     if ($null -ne $g.MapQueue) { Reset-MspkiGuiMapPage }
@@ -1030,13 +1044,19 @@ function Invoke-MspkiGuiResultStage {
             $g.Rows = (ConvertTo-MspkiGuiRowList -Findings $findings)
             $g.RowById = @{}
             foreach ($r in $g.Rows) { $g.RowById[$r.Id] = $r }
+            # GUI-2 B2: the rows a proven fix script fits get the wrench; the chip "Fix script n" shows only them.
+            if ($null -eq $g.FixMap) { $g.FixMap = @{} }
+            foreach ($fid in @($g.FixMap.Keys)) { if ($g.RowById.ContainsKey($fid)) { Set-MspkiGuiRowFix -Row $g.RowById[$fid] -Count ([int]$g.FixMap[$fid]) } }
+            $ui.RunChipFix.Text = [string]$g.FixMap.Count
+            $ui.ChipFix.IsChecked = $false
+            $ui.ChipFix.Visibility = $(if ($g.FixMap.Count -gt 0) { 'Visible' } else { 'Collapsed' })
             $ui.FindingsGrid.ItemsSource = $g.Rows
             $g.View = [System.Windows.Data.CollectionViewSource]::GetDefaultView($g.Rows)
             $g.View.Filter = [System.Predicate[object]]{
                 param($row)
                 $f = $script:MspkiGui.Filter
                 if ($null -ne $f.Area -and $f.Area.Categories -notcontains [string]$row.Category) { return $false }
-                return (Test-MspkiGuiRowFilter -Row $row -Text $f.Text -Status $f.Status -Category $f.Category -Confidence $f.Confidence -Severity $f.Severity)
+                return (Test-MspkiGuiRowFilter -Row $row -Text $f.Text -Status $f.Status -Category $f.Category -Confidence $f.Confidence -Severity $f.Severity -FixOnly ([bool]$f.FixOnly))
             }
             [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('StatusRank', [System.ComponentModel.ListSortDirection]::Descending)))
             [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('Id', [System.ComponentModel.ListSortDirection]::Ascending)))
@@ -1073,6 +1093,7 @@ function Invoke-MspkiGuiResultStage {
             # Objects (the entity graph; results written before format 2 have none)
             $g.ObjRows = @(Get-MspkiGuiObjectList -Index $g.Index -RowById $g.RowById)
             $g.PaletteItems = Get-MspkiGuiPaletteIndex -Rows ($g.Rows.ToArray()) -ObjRows $g.ObjRows
+            try { Add-MspkiGuiFixPalette } catch { $null = $_ }
             Add-MspkiGuiPkiPalette
             $ui.ObjList.ItemsSource = $g.ObjRows
             $g.ObjView = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.ObjList.ItemsSource)
@@ -1120,6 +1141,8 @@ function Invoke-MspkiGuiResultStage {
         'Pki' {
             # CAs and templates (GUI-1): the hierarchy, the matrix table and the issued-certificate summary, computed by the worker.
             Update-MspkiGuiPkiData -Data $Data
+            # GUI-2 Part B: what each finding offers for its repair, worked out in the background worker (the catalog is read there).
+            try { Request-MspkiGuiMapJob -Kind Fix -Options @{ Findings = $findings } } catch { $null = $_ }
         }
     }
     $g.StageMs[$Stage] = [double]$stageSw.Elapsed.TotalMilliseconds
@@ -1562,7 +1585,7 @@ function Show-MspkiGuiFinding {
     if (-not $g.RowById.ContainsKey($Id)) { return }
     $row = $g.RowById[$Id]
     $ui.Tabs.SelectedItem = $ui.TabFindings
-    $visible = Test-MspkiGuiRowFilter -Row $row -Text $g.Filter.Text -Status $g.Filter.Status -Category $g.Filter.Category -Confidence $g.Filter.Confidence -Severity $g.Filter.Severity
+    $visible = Test-MspkiGuiRowFilter -Row $row -Text $g.Filter.Text -Status $g.Filter.Status -Category $g.Filter.Category -Confidence $g.Filter.Confidence -Severity $g.Filter.Severity -FixOnly ([bool]$g.Filter.FixOnly)
     if (-not $visible) { Clear-MspkiGuiFilter }
     $ui.FindingsGrid.SelectedItem = $row
     $ui.FindingsGrid.ScrollIntoView($row)
@@ -1792,6 +1815,7 @@ function Get-MspkiGuiCommandAvailability {
         run = [bool]$ui.BtnRun.IsEnabled; cancel = [bool]$ui.BtnCancel.IsEnabled; open = [bool]$ui.BtnOpenResults.IsEnabled
         report = [bool]$ui.BtnOpenReport.IsEnabled; folder = [bool]$ui.BtnOpenFolder.IsEnabled; export = ($g.Rows.Count -gt 0); mapfit = ($null -ne $g.MapPageDrawn); mapreplay = ($null -ne $g.MapPageDrawn); mapexport = ($null -ne $g.MapPageDrawn); mapproblems = ($null -ne $g.MapPageDrawn)
         actions = ($null -ne $g.Actions -and @($g.Actions).Count -gt 0); score = ($null -ne $g.Score -and [bool]$g.Score.HasScore)
+        fixfindings = ($null -ne $g.FixMap -and $g.FixMap.Count -gt 0)
         options = [bool]$ui.ExpOptions.IsEnabled; copylog = (@($ui.LogList.Items).Count -gt 0)
         tlcerts = ($null -ne $g.TlModel -and [int]$g.TlModel.CertCount -gt 0); tlcrls = ($null -ne $g.TlModel -and [int]$g.TlModel.CrlCount -gt 0); tlchain = (@($g.TlChainIds).Count -gt 0)
         histprev = (Test-MspkiGuiHistoryCanComparePrevious); histrefresh = $true; tour = ($ui.PanelResults.Visibility -eq 'Visible'); execsummary = ($null -ne $g.Score)
@@ -1888,6 +1912,7 @@ function Invoke-MspkiGuiCommand {
         'folder' { & $click $ui.BtnOpenFolder }
         'export' { Select-MspkiGuiTab -Index 1; Export-MspkiGuiFilteredView }
         'actions' { Select-MspkiGuiTab -Index 0; Show-MspkiGuiAllActions }
+        'fixfindings' { Set-MspkiGuiFixFilter -On $true }
         'score' { Select-MspkiGuiTab -Index 0; & $click $ui.BtnScoreHow }
         'options' { $ui.ExpOptions.IsExpanded = $true; [void]$ui.ExpOptions.Focus() }
         'themeauto' { Set-MspkiGuiTheme -Mode Auto }
@@ -1989,6 +2014,8 @@ function Invoke-MspkiGuiPaletteAction {    <#
     if ($Action -match '^page:(\d)$') { Close-MspkiGuiPalette -NoReturn; Select-MspkiGuiTab -Index ([int]$Matches[1]); Set-MspkiGuiFocusLater -Element $ui.NavList; return }
     if ($Action -match '^cmd:([a-z]+)$') { Close-MspkiGuiPalette; Invoke-MspkiGuiCommand -Name $Matches[1]; return }
     if ($Action -match '^finding:(.+)$') { Close-MspkiGuiPalette -NoReturn; Show-MspkiGuiFinding -Id $Matches[1]; Set-MspkiGuiFocusLater -Element $ui.FindingsGrid; return }
+    # GUI-2 B2: the fix-script screen of a finding (the finding is selected on the Findings page first, so closing the screen lands there).
+    if ($Action -match '^fix:(.+)$') { Close-MspkiGuiPalette -NoReturn; Show-MspkiGuiFinding -Id $Matches[1]; [void](Open-MspkiGuiFixFinding -FindingId $Matches[1]); return }
     if ($Action -match '^ent:(.+)$') { Close-MspkiGuiPalette -NoReturn; Show-MspkiGuiObject -Id $Matches[1]; Set-MspkiGuiFocusLater -Element $ui.ObjList; return }
     # GUI-1: a CA or a template of the "CAs and templates" page.
     if ($Action -match '^pki:(ca|tpl):(.+)$') { Close-MspkiGuiPalette -NoReturn; Open-MspkiGuiPkiItem -What ('{0}:{1}' -f $Matches[1], $Matches[2]); return }
@@ -2076,6 +2103,12 @@ function Invoke-MspkiGuiShortcut {
         }
         return $false
     }
+    # GUI-2 Part B: the fix-script screen is open. Esc closes it (a popup first); every other shortcut belongs to the page behind it
+    # and is not used (Ctrl+C in a text box, Tab and Enter stay with the sheet's own controls).
+    if ($null -ne $u.FixLayer -and $u.FixLayer.Visibility -eq 'Visible') {
+        if ($Key -eq 'Escape') { [void](Close-MspkiGuiFixSheet); return $true }
+        return $false
+    }
     if ($Key -eq 'F5' -and $u.BtnRun.IsEnabled) { Start-MspkiGuiRun; return $true }
     if ($Key -eq 'F6') { Move-MspkiGuiRegionFocus -Back:$Shift; return $true }
     if ($Key -eq 'Escape') {
@@ -2145,7 +2178,7 @@ function Initialize-MspkiGuiApplication {
         Run = $null; Timer = $null; Data = $null; Summary = $null; Rows = (New-Object 'System.Collections.Generic.List[object]'); View = $null; RowById = @{}
         Chips = @(); MapPane = $null; LastExport = ''
         Index = $null; PaletteItems = @(); PaletteFixed = @(); PaletteReturn = $null; PaletteTimer = $null; PaletteSilent = $false; PaletteOpenMs = 0; LastToast = ''; ThemeMode = $Theme; ThemeEffective = ''; ThemeTimer = $null; ForceReducedMotion = $false; ObjRows = @(); ObjView = $null; ObjFilter = @{ Text = ''; Type = ''; Attention = $false }; Nav = @{}
-        Filter = @{ Text = ''; Status = @(); Category = ''; Confidence = ''; Severity = ''; Area = $null }
+        Filter = @{ Text = ''; Status = @(); Category = ''; Confidence = ''; Severity = ''; Area = $null; FixOnly = $false }
         Score = $null; Actions = $null; MapModel = $null; MapDrawn = $null; MapDrawnWidth = 0; MapAnimatePending = $false; MapTotalMs = 0
         Storyboard = $null; AreaFills = $null; ForceMotion = $false
         LogFilter = @{ Text = ''; Level = '' }
@@ -2323,6 +2356,7 @@ function Initialize-MspkiGuiApplication {
     Initialize-MspkiGuiTimelinePage
     Initialize-MspkiGuiHistoryPage
     Initialize-MspkiGuiPkiPage
+    Initialize-MspkiGuiFixPage
 
     # Navigation (GUI-1): an item names its page (Tag), so the order of the pane is free of the fixed page indexes. Tooltips carry the
     # shortcut of the item's place, from the one page table.
