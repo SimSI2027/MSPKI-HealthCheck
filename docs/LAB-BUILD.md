@@ -406,3 +406,136 @@ accounts are not changed), and `cepces01` managed like the CA. Microsoft's alter
 The three CES addresses are published on `Example-Sub-CA2`'s Enrollment Services object (`msPKI-Enrollment-Servers`), where
 Windows clients that use a CEP find them; the CEP addresses go into the clients' enrolment policy (Group Policy, or the local
 policy of a single computer). Exact paths are confirmed after installation (9.4).
+
+### 9.4 How it was built (repeatable; every step was run and verified in the lab)
+
+Before anything: pre-checks on `cepces01` (BUILD-3 B1): PowerShell remoting with Kerberos works; the clock is within a millisecond of the
+domain controller (the domain hierarchy is its time source); forward and reverse DNS records exist; the offline root is in the computer's
+trusted roots and `Example-Sub-CA2` in its intermediate store (both arrive by Group Policy from AD); both CRLs and both CA certificates
+download anonymously over HTTP from `pki.corp.example.test` with the right content types; `certutil -verify -urlfetch` of the sub CA
+certificate builds and checks the chain. Nothing needed fixing. (Inside a remoting session the LDAP AIA fetch fails with "user name or
+password is incorrect": a remoting session cannot pass your sign-in on to LDAP, the "second hop". It is not a fault of the server.)
+
+1. **Service account** (a domain admin, on any management computer). An organisational unit for it (the lab puts it next to the NDES
+   service account), then the account and its one SPN:
+   ```
+   New-ADUser -Name 'CEP CES Service' -SamAccountName svc-cepces -Path <OU> -AccountPassword <long random password> -Enabled $true `
+       -PasswordNeverExpires $true -CannotChangePassword $true -Description 'Application pool identity of CEP and CES on cepces01'
+   Set-ADUser svc-cepces -ServicePrincipalNames @{ Add = 'HTTP/enroll.corp.example.test' }
+   setspn -Q HTTP/enroll.corp.example.test        # exactly one owner
+   ```
+   *Why not a group managed service account?* It would be better (Windows changes its password). The CES setup cmdlet takes a user name and
+   password, and the lab keeps the style of its other service accounts; a production build should test a gMSA. *Never* add the SPN to the
+   computer account as well: two owners of one SPN break Kerberos for both.
+2. **DNS** (on the DNS server): an **A record** `enroll` → the address of `cepces01` (not a CNAME: some HTTP clients build the Kerberos
+   service name from the canonical name of a CNAME, and the ticket would then be asked for `HTTP/cepces01`, which has no owner).
+3. **TLS certificate** on `cepces01`, in the computer's store. The request is made **as the computer** (a temporary scheduled task as
+   SYSTEM), because over remoting your own sign-in cannot reach the CA (second hop), and because the template grants Enroll to Domain
+   Computers. INF file: `Subject = "CN=enroll.corp.example.test"`, `MachineKeySet = TRUE`, `Exportable = FALSE`, `KeyLength = 2048`,
+   `ProviderName = "Microsoft RSA SChannel Cryptographic Provider"`, `ProviderType = 12`, a SAN extension with both names
+   (`dns=enroll.corp.example.test&dns=cepces01.corp.example.test`) and `CertificateTemplate = Example-TLSWebServer`; then
+   `certreq -new`, `certreq -submit -config "<CA host>\Example-Sub-CA2"`. The request waits (CA manager approval); a CA manager checks the
+   two names (`certutil -view -restrict "RequestId=<n>"`) and issues it (`certutil -resubmit <n>`); `certreq -retrieve` and
+   `certreq -accept -machine` install it. *What surprised us:* the template's provider list (copied from the legacy Web Server template) refused
+   a key storage provider with `NTE_PROV_TYPE_NOT_DEF`; the SChannel provider is the one the template allows.
+4. **Roles** on `cepces01`: `Install-WindowsFeature ADCS-Enroll-Web-Pol, ADCS-Enroll-Web-Svc -IncludeManagementTools` (adds IIS; no restart).
+   Back up IIS first and after each stage: `appcmd add backup <name>`.
+5. **The policy service, three times** (an Enterprise Admin's credential, because setup reads the forest's configuration):
+   `Install-AdcsEnrollmentPolicyWebService -AuthenticationType Kerberos -SSLCertThumbprint <TLS thumbprint> -Credential <EA>`, the same with
+   `-AuthenticationType UserName`, and with `-AuthenticationType Certificate -KeyBasedRenewal`. The three applications are
+   `ADPolicyProvider_CEP_Kerberos`, `ADPolicyProvider_CEP_UsernamePassword` and `KeyBasedRenewal_ADPolicyProvider_CEP_Certificate`, all in
+   the application pool `WSEnrollmentPolicyServer`.
+6. **The enrolment service, three times.** First add `svc-cepces` to the local group **IIS_IUSRS** on `cepces01` (setup refuses otherwise:
+   "the account is not a member of the local machine's IIS_IUSRS group"). Then
+   `Install-AdcsEnrollmentWebService -CAConfig "sub-ca02.corp.example.test\Example-Sub-CA2" -AuthenticationType Kerberos -SSLCertThumbprint <t> -ServiceAccountName CORP\svc-cepces -ServiceAccountPassword <p> -Credential <EA>`.
+   The next two (`-AuthenticationType UserName`, and `-AuthenticationType Certificate -RenewalOnly -AllowKeyBasedRenewal`) must be run
+   **without** the service-account parameters: they join the existing pool `WSEnrollmentServer` (with them setup fails: "the application pool
+   already exists"). Setup also **publishes** each CES address on the CA's Enrollment Services object (`msPKI-Enrollment-Servers`).
+7. **One identity for both pools.** Setup leaves the policy pool on the built-in identity; set `WSEnrollmentPolicyServer` to
+   `CORP\svc-cepces` too (IIS Manager > Application Pools > Advanced Settings > Identity, or `Set-ItemProperty IIS:\AppPools\WSEnrollmentPolicyServer -Name processModel -Value @{ userName = ...; password = ...; identityType = 3 }`).
+8. **Addresses on the alias.** Setup writes the server's own name into every address. Change the `URI` value in the six `web.config`
+   files under `%windir%\SystemData\CEP\` and `\CES\` (keep a copy of each), and rewrite the three `msPKI-Enrollment-Servers` values of the
+   CA's Enrollment Services object with the alias (each value is: priority, authentication type 2 = Kerberos / 4 = user name / 8 = client
+   certificate, renewal only 0/1, URL, key-based renewal 0/1, one per line).
+9. **Delegation** (a domain admin): on `svc-cepces`, Delegation tab > "Trust this user for delegation to specified services only" > "Use any
+   authentication protocol" > add the CA's computer `sub-ca02` > services **HOST** and **rpcss** (PowerShell: `msDS-AllowedToDelegateTo` with
+   `HOST/sub-ca02`, `HOST/sub-ca02.corp.example.test`, `rpcss/sub-ca02`, `rpcss/sub-ca02.corp.example.test`, and
+   `Set-ADAccountControl svc-cepces -TrustedToAuthForDelegation $true`). Nothing else: no unconstrained delegation, no other service.
+10. **Hardening** (9.5).
+11. **The cross-forest template and its account** (9.6), then the **key-based renewal** settings on the CA:
+    `certutil -setreg policy\EditFlags +EDITF_ENABLERENEWONBEHALFOF` and a restart of Certificate Services (back up the policy module key first),
+    and **Read + Request certificates** for `svc-cepces` in the CA's security (CA console > Properties > Security). Then **recycle**
+    `WSEnrollmentServer`: the renewal-only service reads the CA's configuration **as itself** and remembers the failure until it restarts
+    (event 8 in `Microsoft-Windows-EnrollmentWebService/Admin`: "cannot read the version or the configuration flags ... grant Read permission").
+
+### 9.5 Hardening: every setting and why
+
+| Setting | Value | Why | Without it |
+|---|---|---|---|
+| Site bindings | HTTPS 443 only, with the TLS certificate; the port 80 binding removed | Nothing here may be reached without TLS: the user-name endpoint receives passwords | A plain HTTP binding exposes passwords and Windows sign-in to relay |
+| Require SSL on every application | set by setup (`sslFlags` Ssl, Ssl128; the two certificate applications also `SslNegotiateCert, SslRequireCert`) | Without it Extended Protection has no effect (KB5005413) | The relay protection is switched off without anyone noticing |
+| Extended Protection on the two Kerberos applications | `extendedProtection tokenChecking="Require"` in IIS **and** `extendedProtectionPolicy policyEnforcement="Always"` in their `web.config` binding | Binds the Windows sign-in to this TLS connection, so a sign-in captured elsewhere cannot be replayed here (ESC8-style relay) | A relayed sign-in can enrol a certificate as its victim |
+| Windows authentication providers on the Kerberos applications | `Negotiate:Kerberos` only (setup writes `Negotiate`, which falls back to NTLM) | NTLM is the relay protocol; computers and users of this forest can always use Kerberos | NTLM fallback hides a broken SPN and reopens relay |
+| Kernel-mode authentication | off on the Kerberos applications (setup's default on Windows Server 2025) | The ticket is then decrypted by the pool identity (`svc-cepces`), which owns the SPN | With kernel mode on, the computer account decrypts and the alias's tickets (made for `svc-cepces`) fail |
+| Windows Firewall | "World Wide Web Services (HTTPS Traffic-In)" on; "(HTTP Traffic-In)" and "(QUIC Traffic-In)" off; remote management unchanged | Only TCP 443 is a service | An HTTP rule left on invites a plain binding later |
+| TLS versions | TLS 1.2 and 1.3 only (Windows Server 2025's default; TLS 1.0 and 1.1 are refused) | Measured with a handshake per version; nothing had to be changed | |
+| Logs | IIS W3C logs in `C:\CEP_CES\Logs\IIS` with host, sub-status, Win32 status, time taken and protocol version; failed-request logs in `C:\CEP_CES\Logs\FailedReq`; the CAPI2 operational log on (20 MB); the two service logs `Microsoft-Windows-EnrollmentWebService/Admin` and `...EnrollmentPolicyWebService/Admin` (on by default) | `cs-username` shows who enrolled, `sc-win32-status` why a request failed; CAPI2 explains chain and revocation failures | A failed enrolment leaves no trace an engineer can follow |
+| Auditing | "Logon" and "Special Logon" success and failure, "Account Lockout" failure (`auditpol`, backup in `C:\CEP_CES\Backup\auditpol-before.csv`) | Every sign-in at the user-name endpoint is a logon on this host; a guessing attack shows as failures and lockouts | Password guessing against the enrolment account goes unseen |
+| Directory browsing | off (explicit) | | |
+
+### 9.6 The cross-forest template and its account
+
+`Example-CrossForestAuth` ("Cross-Forest Authentication"): a **new** schema 2 template (the settings of the Workstation Authentication
+template copied into a new object with its own OID; nothing pre-existing was changed), published on `Example-Sub-CA2` only.
+
+| Setting | Value | Why |
+|---|---|---|
+| Purpose | Client Authentication and Server Authentication; key usage digital signature + key encipherment | An outside computer proves itself to services here and can serve TLS |
+| Subject | **supplied in the request** (`msPKI-Certificate-Name-Flag` 0x1), and a renewal re-uses the subject of the existing certificate (0x8) | The outside computer's names are not in this directory, so they cannot be built from AD |
+| Issuance | **CA certificate manager approval** (`msPKI-Enrollment-Flag` 0x2); re-enrolment approved by a **valid existing certificate** (0x40); **key-based renewal allowed** (0x10000) | A person checks every first request's names. Microsoft requires the approval for key-based renewal; a renewal can only keep the approved subject |
+| Who may enrol | **Read + Enroll for `Example-CrossForest-Enrollers` only**, a group with one member, `enroll-xforest` | The supplied subject plus client authentication would be ESC1 with a broad group; here it is guarded twice (approval and a one-member group) |
+| `enroll-xforest` | a user account, password never expires, **may sign in only on `cepces01`** (`userWorkstations`) | Its password is shared with outside clients; it is worthless anywhere but at the enrolment endpoint |
+| Key | not exportable, at least 2048 bits; 1 year, renewal in the last 6 weeks | |
+
+The product's template review reports nothing for this template (no ESC pattern), see Part C of `docs/SCENARIOS.md` §3.6.
+
+### 9.7 How it was proven (2026-12-01)
+
+| Proof | How | Result |
+|---|---|---|
+| Kerberos, user | `Get-Certificate -Template Example-UserAuth -Url <CEP Kerberos> -CertStoreLocation Cert:\CurrentUser\My` on `web01` | Issued in 6 s. IIS log: CEP POST 200 and CES POST 200 as `CORP\pki-admin`; the CA's requester is `CORP\pki-admin` (the delegation works: CES acted as the user) |
+| Kerberos, computer | the same with `Example-ComputerAuth` into `Cert:\LocalMachine\My` | Issued; requester `CORP\web01$` |
+| User name and password | `Get-Certificate -Template Example-CrossForestAuth -Url <CEP user name> -Credential CORP\enroll-xforest -SubjectName CN=<outside name> -DnsName <outside name>` | **Pending**; the CA manager checked and issued it; `Get-Certificate -Request <request> -Credential ...` collected it. Requester `CORP\enroll-xforest` |
+| Key-based renewal | a renewal request signed with the old key (`certreq -new` with `RenewalCert = <thumbprint>`), sent straight to the CES certificate address with the old certificate as the TLS client certificate (`CertificateAuthority.Request` `SetCredential` with X.509 authentication, then `Submit` to the CES URL) | **Issued without approval**; requester `CORP\svc-cepces` (the service renews on behalf of the key holder); the new certificate replaced the old one in the store |
+| Event logs | Application, System and both service logs on `cepces01`; Application on `sub-ca02` | No error after the build steps (expected noise: when CES tries to map an outside certificate to an account, Kerberos logs `KDC_ERR_WRONG_REALM` for the outside realm) |
+| Publication | the three CES addresses on the CA's Enrollment Services object | Present, on the alias. The CEP addresses **cannot** be put into the enrolment policy of a computer **inside** this forest: its policy ID is the forest's own AD policy ID, and Windows refuses the duplicate ("the CEPId conflicts with group policy"). Computers of this forest use the AD policy; the CEP addresses belong in the policy of outside computers |
+
+*What surprised us.* (1) On a computer of this forest, `certreq -enroll -PolicyServer <key-based renewal CEP>` did not use CES at all: the
+client went straight to the CA over RPC, authenticated as its computer account, and the CA refused it (the computer may not enrol on the
+template). A domain-joined client always prefers its own forest's direct path; the CES certificate address is for computers that have none.
+(2) The renewal-only CES needs Read on the CA for its own account and a pool recycle after the right is granted (step 11).
+
+### 9.8 How to verify it later
+
+| Check | Expected |
+|---|---|
+| Anonymous `GET` of each address | CEP/CES Kerberos: 401 with `WWW-Authenticate: Negotiate`; user name: 400 (the service's own answer to a bare GET); certificate: 403 (no client certificate) |
+| `http://enroll.corp.example.test/` | no connection (no binding, firewall closed) |
+| TLS handshake per version | 1.0 and 1.1 refused, 1.2 and 1.3 accepted; the certificate names the alias and the host |
+| `setspn -Q HTTP/enroll.corp.example.test` | exactly one owner, `svc-cepces` |
+| `Get-ADUser svc-cepces -Properties msDS-AllowedToDelegateTo,TrustedToAuthForDelegation,TrustedForDelegation` | HOST and rpcss of `sub-ca02` only; `TrustedToAuthForDelegation` true; `TrustedForDelegation` **false** |
+| A Kerberos enrolment from a domain computer (proof table) | Issued; CA requester = the user |
+| `Microsoft-Windows-EnrollmentWebService/Admin` | event 11 "enabled for key based renewal" at start, no event 8 |
+
+### 9.9 How to undo it
+
+1. On `cepces01`: `Uninstall-AdcsEnrollmentWebService -CAConfig "<CA host>\Example-Sub-CA2" -AuthenticationType Kerberos -Force` (and
+   `UserName`, `Certificate`), `Uninstall-AdcsEnrollmentPolicyWebService -AuthenticationType Kerberos -Force` (and `UserName`, `Certificate
+   -KeyBasedRenewal`), `Uninstall-WindowsFeature ADCS-Enroll-Web-Pol, ADCS-Enroll-Web-Svc, Web-Server -IncludeManagementTools`; remove
+   `svc-cepces` from IIS_IUSRS; `auditpol /restore /file:C:\CEP_CES\Backup\auditpol-before.csv`; delete the TLS certificate and revoke it.
+2. In AD: clear the three `msPKI-Enrollment-Servers` values of `Example-Sub-CA2` (uninstall does not always remove them: a value left behind
+   is exactly the stale reference of scenario D8); delete `svc-cepces` (its SPN and delegation go with it), `enroll-xforest` and the group;
+   unpublish and delete `Example-CrossForestAuth` and its OID object.
+3. On `sub-ca02`: `certutil -setreg policy\EditFlags -EDITF_ENABLERENEWONBEHALFOF`, remove `svc-cepces` from the CA's security, restart
+   Certificate Services.
+4. DNS: remove the `enroll` A record.
