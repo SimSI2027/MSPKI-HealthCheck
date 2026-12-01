@@ -1141,5 +1141,6 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   33 nothing to repair; new RP-26 (ESC16) proven and offered; RP-03 also proven for a missing publication alias; RP-27 disproven.
 - Part D: report.html shows every CA under its root (`dd38482`); F2-03, B2-03, B2-10 fixed red then green; approved lab build: the second
   hierarchy's sub CA on the Online Responder (LAB-BUILD section 8), verified good then revoked. New defects F4-01 to F4-05 (SCENARIOS 2.3).
-- Final runs equal the baseline apart from the intended OCSP build; nothing left injected. All of it awaits independent verification.
+- Final runs equal the baseline apart from the intended OCSP build; nothing left injected. One timed full suite at the end: 2550 run,
+  2550 passed, 0 failed, 17 min 36 s. All of it awaits independent verification.
   Next: ROADMAP "FIX-4 follow-ups" (F4-V first), then the "Copy fix script" screen.
