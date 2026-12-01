@@ -164,6 +164,19 @@ new CA.
 Confirmed live in FIX-4 (fixes of earlier sessions, still awaiting independent verification): B2-08 (a wrong content type is reported, both
 accounts), B2-09 (a delta CRL refused by IIS double escaping ranks "double escaping" first), F2-01 (a stopped responder service is a Fail
 with "service stopped" first, both accounts), N1-07/N1-17/N1-10 behaviour as recorded in section 3.4.
+
+**Found in BUILD-3 (2026-12-01)**, from the runs on the new enrolment web services (`docs/LAB-BUILD.md` §9; what the product showed is in
+section 3.6). Status "Open" unless noted.
+
+| Id | Defect | Severity | Status |
+|---|---|---|---|
+| C3-01 | The two healthy published CES addresses that ask for sign-in (Kerberos: 401 `Negotiate`; client certificate: 403) get the failure topic `CES_CEP_ENDPOINT_FAIL`, whose first cause is "the CES service account is not trusted for constrained delegation ... or its SPN is missing" on an Information finding that is the expected anonymous answer for their published authentication type | Medium (a working service is described with failure causes) | Open |
+| C3-02 | An alias with its own A record (same address as its host, PTR naming the host, TLS certificate naming both) gets Warning `CONFIG_MISMATCH` "Reverse DNS names another host", first cause "the address belonged to another server earlier" (like N1-06, for the identity check) | Medium (false Warning on a correct, Microsoft-recommended setup) | Open |
+| C3-03 | The policy service (CEP) on the host of a published CES is never found: CEP addresses are looked for only in this computer's policy (which Windows refuses for the forest's own CEP: same policy ID as the AD policy) and as standard paths on CA hosts. The key-based-renewal CEP path (`KeyBasedRenewal_ADPolicyProvider_CEP_Certificate`) is not among the standard paths at all | Medium (half of the service is invisible) | Open |
+| C3-04 | The three CES findings for one host read the same ("Discovered CES endpoint `<host>` ..."): the message names neither the authentication type (only the evidence does) nor the CA it fronts | Low | Open |
+| C3-05 | Nothing reports what makes CES work or fail behind the anonymous answer, although a normal user can read it in AD: which account owns `HTTP/<host>` (none, one, or a duplicate), whether that account is enabled, and whether it may act for clients at the CA it fronts (constrained delegation to `HOST`/`rpcss` of the CA host, with or without protocol transition, or unconstrained). The faults D5 to D7 of Part D would all be invisible | Medium (new requirement) | Open |
+| C3-06 | With `-IncludeIssuedCertificates` on a computer without the CA database reader, both accounts get exit code 5 (`UNSUPPORTED` from the CA database read), although REQUIREMENTS §2 says the missing reader does not make a run incomplete and D19 says CA database reads never decide 5 or 6 | Low (automation reads the exit code) | Open |
+| C3-07 | The template matrix does not say that a template allows key-based renewal or re-enrolment approved by a valid existing certificate, and the CA-side settings do not show the renew-on-behalf-of flag that key-based renewal needs | Low (requirement) | Open (recorded) |
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
@@ -515,6 +528,26 @@ runs as `CORP\std-user` (scheduled task, `IsAdmin` false) and as `CORP\pki-admin
 | Fix | RP-25 (catalog text) on `root-ca01`: 5.9 s, the same question answered "revoked"; the script again: "nothing to do"; both accounts back to exit 3, with the evidence line "Revocation check: ... Answer: revoked" on the responder's Pass |
 | Undo | The cache cannot be put back; proven like RP-01: the fault created again with a second test certificate, detected again (administrator, Fail), RP-25 again (5.7 s, "revoked") |
 | Clean up | Both test certificates deleted with their keys from the dev VM; the copied files removed from `root-ca01`; the two revoked serial numbers stay in the CA database and its CRL (normal) |
+
+### 3.6 BUILD-3 (2026-12-01, unattended, owner-approved): the enrolment web services as the product sees them (Part C1)
+
+Runs as `CORP\std-user` (scheduled task, `IsAdmin` false) and `CORP\pki-admin`, both with `-IncludeIssuedCertificates`, after the build of
+`docs/LAB-BUILD.md` §9. Both accounts see the services identically. Baseline (Part A): administrator 162 findings, exit 3; normal user 158,
+exit 3. After the build: administrator 180 (Warning 9), normal user 175 (Warning 7), exit 5 for both (C3-06).
+
+| Aspect | What the product shows | Judgement |
+|---|---|---|
+| Discovery | The three CES addresses from the CA's Enrollment Services object (`msPKI-Enrollment-Servers`), each a "Discovered" lead with its authentication type, priority and renewal-only flag in the evidence. The CEP is not found (C3-03) | CES right; CEP missing |
+| Which CA they front | Only in the evidence ("Found in: Enrollment Services object of `Example-Sub-CA2`"); not in the message (C3-04) | Partly |
+| Authentication types | Kerberos: Information `HTTP_401_403` "reachable, authentication required (HTTP 401)"; user name: **Pass** "responds (HTTP 400)" (Confirmed); certificate: Information "authentication required (HTTP 403)". The two sign-in answers carry a failure diagnosis (C3-01) | Honest about what an anonymous probe can prove; wrong diagnosis |
+| TLS | Trusted, name matches, issuer `Example-Sub-CA2`, until 2027-12-01, TLS 1.3, per address; the alias certificate's DNS names all resolve (Pass) | Right |
+| Extended Protection, plain HTTP | Not shown. An anonymous request cannot see Extended Protection; the http variant of a published address is not tried | Gap (scenario D9) |
+| Delegation, service account, SPN | Not shown (C3-05) | Gap |
+| Legacy services next to the new | The legacy root CA host's CES and CEP stay one Information "found answering ... nothing publishes them"; the new ones are three separate findings | Right, but the two pictures are not side by side |
+| Hierarchy | Unchanged: the enrolment services are not part of the hierarchy view (they are endpoints) | As designed |
+| Template and CA matrix | `Example-CrossForestAuth`: schema 2, client and server authentication, 1 year / 6 weeks, "subject from the request", manager approval yes, 2048, Enroll "administrator groups, 1 other account or group", published on `Example-Sub-CA2` only (the CA confirms); template review: 0 findings (correct: approval guards the supplied subject). Key-based renewal not shown (C3-07) | Right |
+| Identity | Alias: false Warning "reverse DNS names another host" (C3-02) | Wrong |
+| Side effects of the build seen on this computer | Warning `ENROLLMENT_FAIL` for the two refused renewal attempts of B8 (correct: the CA refused them); Warning `SAN_NO_DNS` for the test certificate of an outside name (correct: that name has no DNS record here) | Right |
 
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 
