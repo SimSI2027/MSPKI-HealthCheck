@@ -1205,3 +1205,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Baseline runs: administrator 162 findings, exit 3; normal user 158, exit 3 (equal to the FIX-5 final runs). Enrolment web services
   today: CES and CEP answer "sign-in required" on the legacy root CA host (Information, not published); no CES address in AD; no CEP
   policy on this computer. Next: Part B (build CEP and CES in front of `Example-Sub-CA2`).
+## BUILD-3 Part B (2026-12-01): enrolment web services built in front of the sub CA (owner-approved lab build)
+- `cepces01` carries CEP and CES for `Example-Sub-CA2` behind the alias `enroll.corp.example.test`: Kerberos, user name and password, and
+  client certificate with key-based renewal; both pools run as `svc-cepces` (one SPN `HTTP/enroll...`), constrained delegation to the CA's
+  HOST and rpcss only; HTTPS only, Extended Protection Required, Kerberos-only providers, logs and auditing under `C:\CEP_CES\`.
+- New template `Example-CrossForestAuth` (subject from the request, CA manager approval, one-member enrolment group, key-based renewal).
+- Proven: Kerberos user and computer enrolment (CA requester = the client), user-name enrolment with approval, key-based renewal (requester =
+  the service on behalf of the key holder); logs clean. Design, steps, hardening, proofs, verify and undo: `docs/LAB-BUILD.md` §9. The
+  second forest's side is written as owner steps (private). Next: Part C (what the product makes of it).
