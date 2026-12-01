@@ -564,9 +564,9 @@ steps" in the knowledge base (every topic has them), with why a script would be 
 but not built and proven. **Nothing to repair**: not a fault, a limit of the computer or of the tool, or a right of the running account.
 `tests/Fix4.Coverage.Tests.ps1` keeps this table equal to the knowledge base and the catalog.
 
-Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition.
+Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16).
 
-Counts: 143 topics; offerable fix script 29; guided steps only 70; nothing yet 11; nothing to repair 33.
+Counts: 143 topics; offerable fix script 30; guided steps only 70; nothing yet 10; nothing to repair 33.
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
@@ -578,6 +578,7 @@ Counts: 143 topics; offerable fix script 29; guided steps only 70; nothing yet 1
 | `ESC11` | Offerable fix script | RP-08 |
 | `ESC13` | Offerable fix script | RP-14 |
 | `ESC15` | Offerable fix script | RP-14 |
+| `ESC16` | Offerable fix script | RP-26 |
 | `ESC2` | Offerable fix script | RP-14 |
 | `ESC3` | Offerable fix script | RP-14 |
 | `ESC4` | Offerable fix script | RP-14 |
@@ -606,7 +607,6 @@ Counts: 143 topics; offerable fix script 29; guided steps only 70; nothing yet 1
 | `CRL_PUBLICATION_OVERDUE` | Nothing yet | Usually the CA service is stopped (RP-01 starts it and the CA publishes); not proven for this finding yet (it needs the CA to stay down past a publication time). |
 | `DNS_NO_ANSWER` | Nothing yet | The alias script (RP-03) is the likely repair for a missing publication alias, but it is proven only for a certificate's SAN. |
 | `ENROLLMENT_OBJECT_CERT_MISMATCH` | Nothing yet | The same mechanism as RP-11 on the Enrollment Services object; not built yet. |
-| `ESC16` | Nothing yet | A CA flag like ESC6 (the disabled-extension list): deterministic, reversible, one CA restart; not built yet. |
 | `LOCAL_STORE_MISSING` | Nothing yet | A policy refresh on this computer (certutil -pulse) is safe and usually enough; not built yet. |
 | `PTR_MISSING` | Nothing yet | Adding a PTR record in an existing zone is safe and additive; not built yet (RP-02 creates a missing zone only). |
 | `PTR_OTHER_HOST` | Nothing yet | Correcting a PTR record from the host's own A record is deterministic; not built yet. |

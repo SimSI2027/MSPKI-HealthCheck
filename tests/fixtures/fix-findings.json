@@ -802,5 +802,17 @@
         "Topic":  "TCP_UNREACHABLE",
         "Target":  "pki.corp.example.test",
         "Message":  "pki.corp.example.test does not accept connections on TCP 80."
+    },
+    {
+        "Entry":  "RP-26",
+        "Session":  "FIX-4",
+        "Run":  "rp26-inject",
+        "Account":  "administrator",
+        "Status":  "Warning",
+        "StatusCode":  "CONFIG_RISK",
+        "Category":  "CA",
+        "Topic":  "ESC16",
+        "Target":  "Example-Sub-CA",
+        "Message":  "Example-Sub-CA leaves the security identifier (SID) extension out of every certificate it issues (DisableExtensionList names 1.3.6.1.4.1.311.25.2): review pattern ESC16."
     }
 ]

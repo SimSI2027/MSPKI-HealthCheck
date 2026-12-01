@@ -464,6 +464,78 @@ if (@($sd2.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Si
 if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: restore the backup and see the Application log.' }
 Write-Output ('Result: fixed - {0} no longer manages the CA.' -f (Get-Name $Sid))
 '@
+        },
+        @{
+            Id             = 'RP-26'
+            Title          = 'Let the CA write the SID security extension again (ESC16)'
+            ScriptName     = 'Fix-CaSidExtension.ps1'
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC16' }
+            )
+            WhyItHappens   = 'The OID was added to the list by hand, usually to work around clients or devices that failed on the new extension after the May 2022 update, and never removed. Without the extension, domain controllers in full enforcement mode reject the certificates for sign-in, and in compatibility mode they fall back to weak name mapping, which is what ESC16 abuses.'
+            WhyTheFixWorks = 'Removing exactly that OID from DisableExtensionList makes the CA write the SID extension again into certificates it issues from now on; the other entries of the list stay as they are. Certificates issued before keep lacking it until they are renewed.'
+            Safety         = 'The script changes nothing when the OID is not in the list, and it removes only that one entry.'
+            RightsNeeded   = 'Local administrator on the CA host.'
+            WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            Parameters     = @(
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc16Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
+            )
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes (the OID is gone from DisableExtensionList, the other entries are unchanged and CertSvc runs); a second run says "Result: nothing to do". Then run the health check as an administrator: the finding "leaves the security identifier (SID) extension out of every certificate it issues" is gone.'
+            HowToUndo      = 'reg import <backup folder>\policy-before.reg, then Restart-Service CertSvc (only for a test).'
+            RiskLevel      = 'Medium: the CA restarts, and a client or device that failed on the SID extension (the reason it was disabled) may fail again with new certificates; test such devices first.'
+            RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after a restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'reg import of the script backup and a CertSvc restart: the OID is back in the list; the script again' }
+            Script         = @'
+<#
+Fix: the CA leaves the security identifier (SID) extension (1.3.6.1.4.1.311.25.2) out of every certificate it issues, because the OID is
+in the policy module's DisableExtensionList (the "ESC16" pattern) (playbook RP-26).
+Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
+Services (about a second).
+Example: .\Fix-CaSidExtension.ps1
+
+Why the fault happens: the OID was added to the list by hand, usually to work around clients or devices that failed on the new extension
+after the May 2022 update, and never removed. Without the extension, domain controllers in full enforcement mode reject the certificates
+for sign-in, and in compatibility mode they fall back to weak name mapping, which is what ESC16 abuses.
+Why the fix works: removing exactly that OID from DisableExtensionList makes the CA write the SID extension again into certificates it
+issues from now on; the other entries of the list stay as they are. Certificates issued before keep lacking it until they are renewed.
+Safety: the script changes nothing when the OID is not in the list, and it removes only that one entry.
+Undo: reg import <backup folder>\policy-before.reg, then Restart-Service CertSvc (only for a test).
+#>
+[CmdletBinding()]
+param(
+    # Folder for the backup of the CA's policy-module registry key (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc16Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
+$ErrorActionPreference = 'Stop'
+$oid = '1.3.6.1.4.1.311.25.2'
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
+$ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+$pk = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}\PolicyModules\CertificateAuthority_MicrosoftDefault.Policy' -f $ca
+# 1. Precheck (read-only).
+$list = @((Get-ItemProperty $pk).DisableExtensionList | Where-Object { $_ })
+Write-Output ('Before: DisableExtensionList = [{0}]' -f ($list -join ', '))
+if (@($list | Where-Object { ([string]$_).Trim() -eq $oid }).Count -eq 0) { Write-Output 'Result: nothing to do - the SID extension is not disabled.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$pkReg = $pk -replace '^HKLM:\\', 'HKLM\'
+reg.exe export $pkReg (Join-Path $BackupFolder 'policy-before.reg') /y | Out-Null
+if (-not (Test-Path (Join-Path $BackupFolder 'policy-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupFolder)
+# 3. Change: remove that one OID (certutil writes the list the CA reads), then restart the CA so it reads its policy again.
+certutil -setreg policy\DisableExtensionList -$oid | Out-Null
+Restart-Service -Name CertSvc
+Start-Sleep -Seconds 5
+# 4. Verify.
+$now = @((Get-ItemProperty $pk).DisableExtensionList | Where-Object { $_ })
+Write-Output ('After: DisableExtensionList = [{0}]; CertSvc {1}' -f ($now -join ', '), (Get-Service CertSvc).Status)
+if (@($now | Where-Object { ([string]$_).Trim() -eq $oid }).Count -gt 0) { throw 'Result: not fixed - the OID is still in the list.' }
+if (@($list | Where-Object { ([string]$_).Trim() -ne $oid -and $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - another entry of the list is missing now: restore the backup and check by hand.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
+Write-Output 'Result: fixed - the CA writes the SID extension into the certificates it issues from now on.'
+'@
         }
     )
 }
