@@ -2011,41 +2011,177 @@ if ($after -ne 200) { throw 'Result: not fixed - the site runs but the address d
 Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
 ```
 
-### RP-25 An OCSP responder keeps answering "good" for a revoked certificate (BUILD-2 D1)
-- Status:            Cause proven in the lab on 2026-11-30 (session BUILD-2, D1); the repair step (recycle the responder's IIS application
-                     pool) proven once; not offered as a "Copy fix script" (it is an operational step after a revocation, not a fault).
-- Symptom:           After a certificate is revoked and the CRLs are published, OCSP clients still get "good" for it; restarting the Online
-                     Responder service changes nothing. The product reports "answered from its response cache" (Information,
-                     `OCSP_CACHED_ANSWER`) when an answer was produced well before it was received.
-- Cause:             The Windows Online Responder signs an answer once and keeps it in a response cache inside the IIS worker process
-                     of its `/ocsp` application (pool `OCSPISAPIAppPool`), per identical request, until the answer's next update, which is
-                     the next update of the CA's **base** CRL (two weeks for `Example-Sub-CA`). It does not drop cached answers when it
-                     loads a newer CRL, and the cache is not in the Online Responder service, so a service restart does not clear it.
-                     Clients (CryptoAPI URL cache) also keep OCSP answers until their next update.
-- How to confirm:    (check) ask the responder about the revoked certificate and read the answer's producedAt time (`certutil -url
-                     <certificate>`, OCSP, or a direct request as the product makes): a "good" answer produced before the revocation is a
-                     cached one. (check) ask about a certificate nobody asked about before: its answer is produced now and its this-update
-                     is the newest CRL, which shows the responder itself has the new revocation data.
-- Exact fix steps:   1. (change) on the CA: publish the CRLs (`certutil -crl`). 2. (check) wait for the responder's CRL refresh (the
-                     revocation configuration's refresh setting; 15 minutes in the lab) or check as above that a new number gets fresh
-                     data. 3. (change) on each responder of the array: `Restart-WebAppPool -Name OCSPISAPIAppPool` (in-box
-                     WebAdministration module). 4. (change, optional) on clients that already asked: `certutil -urlcache * delete` in the
-                     user's context, or wait for the cached answer to expire.
-- Rights needed:     CA administrator (step 1); local administrator on each responder (step 3).
-- Risk and impact:   Low. The recycle drops the response cache and in-flight requests for a second; the responder answers again at once.
-- Verify:            the revoked certificate's answer is now "revoked" with a producedAt after the recycle.
-- Rollback:          none needed (no configuration changes).
-- Proven in lab:     2026-11-30 · test certificate from `Example-Sub-CA`, revoked 15:34:12Z, CRLs published · 15:47 a fresh question about
-                     FIX-2's revoked certificate answered "revoked" (data from the new CRL) while the test certificate still got the "good"
-                     answer produced at 15:34:00 · `Restart-WebAppPool OCSPISAPIAppPool` on `root-ca01` · all answers fresh, the test
-                     certificate "revoked" · the test certificate deleted from the client. FIX-2's observation ("good" for ten minutes
-                     through two service restarts) is explained: its pool-stop scenario later cleared the cache, which is why that
-                     certificate is answered "revoked" today. Ruled out: the client cache as the main cause (a direct request bypassing
-                     every client cache got the same stale answer); the 15-minute CRL refresh (the responder had the new CRL by 15:47).
-- Sources:           S54 (RFC 6960: producedAt, thisUpdate, nextUpdate), S25, S36; lab evidence above.
-- Notes:             Also found with the product's new OCSP request (D3): with the service **stopped**, the responder still answered a
-                     repeated request from that cache ("successful"), so the product's health request now asks about a serial number
-                     unique to each run. Uncached requests then get HTTP 500 or an empty HTTP 200.
+### RP-25: Empty the Online Responder's response cache when it still answers "good" for a revoked certificate (`Fix-OcspStaleAnswer.ps1`)
+- Offered by the product: no: No finding to attach it to: the product asks the responder only about a serial number unique to each run, so it cannot see a stale "good" for a revoked certificate (FIX-4 defect F4-05). The script is proven and in the playbook; a person can use it from there.
+- Applies to:        no finding of the product (see above).
+- Where to run:      On the OCSP host that answers, in an elevated Windows PowerShell 5.1 window, with the revoked certificate (public part) saved to a file.
+- Rights needed:     Local administrator on the OCSP host.
+- Why it happens:    The Windows Online Responder signs an answer once and keeps it in a response cache inside the IIS worker process of its /ocsp application (pool OCSPISAPIAppPool), per identical request, until the answer's next update (the next update of the CRL it was built from: days or weeks). It does not drop cached answers when it loads a newer CRL, and the cache is not in the Online Responder service, so restarting the service does not clear it. Clients that ask the same question keep getting "good" for a revoked certificate.
+- Why the fix works: Recycling the responder's application pool empties that cache; the next request is answered from the revocation data the responder already holds (the newest CRL), so the revoked certificate is answered "revoked".
+- Safety:            The script recycles the pool only when the responder answers "good" for the certificate AND the CA's current CRL (downloaded from the certificate's own HTTP CRL addresses) lists it as revoked; otherwise it stops without a change. A recycle changes no setting.
+- Parameters:        `-CertificateFile` (required): Path of the revoked certificate (.cer, public part only) that the responder still answers "good" for. · `-IssuerFile` (optional; default `''`): Path of the issuing CA's certificate; when empty, it is looked up in this computer's certificate stores. · `-ResponderUrl` (optional; default `''`): The responder address; when empty, the OCSP address in the certificate is used. · `-PoolName` (optional; default `'OCSPISAPIAppPool'`): The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it). · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('OcspStaleFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the answers and CRL check before the change (created when needed). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each request.
+- How to verify:     The script ends with "Result: fixed" only after the same OCSP question is answered "revoked"; a second run says "Result: nothing to do". Then check a client: certutil -verify -urlfetch <certificate> must no longer report "Verified OCSP" for it.
+- How to undo:       None is needed and none is possible: the recycle only emptied a cache, which fills again with each new answer.
+- Risk:              Low: it recycles one IIS application pool, which changes no setting; it acts only when the responder answers "good" for a certificate that the CA's current CRL lists as revoked.
+- Restart impact:    Recycles the Online Responder application pool: about 5 seconds in the lab; OCSP requests in that moment fail and clients retry or fall back to the CRL
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (not by the product (F4-05); a Windows client accepted the revoked certificate (certutil -verify -urlfetch: Verified OCSP) and the script's precheck saw the stale answer) · fix 2026-12-01 · verify 2026-12-01 · undo  (none possible: the fix empties a cache)
+- Earlier sessions:
+  - BUILD-2 (2026-11-30, D1): cause proven and the repair step (recycle the responder's IIS application pool) run once by hand; the full BUILD-2 record:
+    - Status:            Cause proven in the lab on 2026-11-30 (session BUILD-2, D1); the repair step (recycle the responder's IIS application
+    pool) proven once; not offered as a "Copy fix script" (it is an operational step after a revocation, not a fault).
+    - Symptom:           After a certificate is revoked and the CRLs are published, OCSP clients still get "good" for it; restarting the Online
+    Responder service changes nothing. The product reports "answered from its response cache" (Information,
+    `OCSP_CACHED_ANSWER`) when an answer was produced well before it was received.
+    - Cause:             The Windows Online Responder signs an answer once and keeps it in a response cache inside the IIS worker process
+    of its `/ocsp` application (pool `OCSPISAPIAppPool`), per identical request, until the answer's next update, which is
+    the next update of the CA's **base** CRL (two weeks for `Example-Sub-CA`). It does not drop cached answers when it
+    loads a newer CRL, and the cache is not in the Online Responder service, so a service restart does not clear it.
+    Clients (CryptoAPI URL cache) also keep OCSP answers until their next update.
+    - How to confirm:    (check) ask the responder about the revoked certificate and read the answer's producedAt time (`certutil -url
+    <certificate>`, OCSP, or a direct request as the product makes): a "good" answer produced before the revocation is a
+    cached one. (check) ask about a certificate nobody asked about before: its answer is produced now and its this-update
+    is the newest CRL, which shows the responder itself has the new revocation data.
+    - Exact fix steps:   1. (change) on the CA: publish the CRLs (`certutil -crl`). 2. (check) wait for the responder's CRL refresh (the
+    revocation configuration's refresh setting; 15 minutes in the lab) or check as above that a new number gets fresh
+    data. 3. (change) on each responder of the array: `Restart-WebAppPool -Name OCSPISAPIAppPool` (in-box
+    WebAdministration module). 4. (change, optional) on clients that already asked: `certutil -urlcache * delete` in the
+    user's context, or wait for the cached answer to expire.
+    - Rights needed:     CA administrator (step 1); local administrator on each responder (step 3).
+    - Risk and impact:   Low. The recycle drops the response cache and in-flight requests for a second; the responder answers again at once.
+    - Verify:            the revoked certificate's answer is now "revoked" with a producedAt after the recycle.
+    - Rollback:          none needed (no configuration changes).
+    - Proven in lab:     2026-11-30 · test certificate from `Example-Sub-CA`, revoked 15:34:12Z, CRLs published · 15:47 a fresh question about
+    FIX-2's revoked certificate answered "revoked" (data from the new CRL) while the test certificate still got the "good"
+    answer produced at 15:34:00 · `Restart-WebAppPool OCSPISAPIAppPool` on `root-ca01` · all answers fresh, the test
+    certificate "revoked" · the test certificate deleted from the client. FIX-2's observation ("good" for ten minutes
+    through two service restarts) is explained: its pool-stop scenario later cleared the cache, which is why that
+    certificate is answered "revoked" today. Ruled out: the client cache as the main cause (a direct request bypassing
+    every client cache got the same stale answer); the 15-minute CRL refresh (the responder had the new CRL by 15:47).
+    - Sources:           S54 (RFC 6960: producedAt, thisUpdate, nextUpdate), S25, S36; lab evidence above.
+    - Notes:             Also found with the product's new OCSP request (D3): with the service **stopped**, the responder still answered a
+    repeated request from that cache ("successful"), so the product's health request now asks about a serial number
+    unique to each run. Uncached requests then get HTTP 500 or an empty HTTP 200.
+
+```powershell
+<#
+Fix: an Online Responder keeps answering "good" for a certificate that its CA has revoked, because the IIS web proxy of the responder
+serves a response it signed and cached before the revocation (playbook RP-25).
+Run ON THE OCSP HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
+Example: .\Fix-OcspStaleAnswer.ps1 -CertificateFile C:\Temp\revoked.cer
+
+Why the fault happens: the Windows Online Responder signs an answer once and keeps it in a response cache inside the IIS worker process
+of its /ocsp application (pool OCSPISAPIAppPool), per identical request, until the answer's next update (the next update of the CRL it was
+built from: days or weeks). It does not drop cached answers when it loads a newer CRL, and the cache is not in the Online Responder
+service, so restarting the service does not clear it. Clients that ask the same question keep getting "good" for a revoked certificate.
+Why the fix works: recycling the responder's application pool empties that cache; the next request is answered from the revocation data
+the responder already holds (the newest CRL), so the revoked certificate is answered "revoked".
+Safety: the script recycles the pool only when the responder answers "good" for the certificate AND the CA's current CRL (downloaded from
+the certificate's own HTTP CRL addresses) lists it as revoked; otherwise it stops without a change. A recycle changes no setting.
+Undo: none is needed and none is possible: the recycle only emptied a cache, which fills again with each new answer. (Clients that cached
+the old answer themselves keep it until it expires; certutil -urlcache * delete empties a Windows client's cache.)
+#>
+[CmdletBinding()]
+param(
+    # Path of the revoked certificate (.cer, public part only) that the responder still answers "good" for.
+    [Parameter(Mandatory = $true)][string]$CertificateFile,
+    # Path of the issuing CA's certificate; when empty, it is looked up in this computer's certificate stores.
+    [string]$IssuerFile = '',
+    # The responder address; when empty, the OCSP address in the certificate is used.
+    [string]$ResponderUrl = '',
+    # The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).
+    [string]$PoolName = 'OCSPISAPIAppPool',
+    # Folder for the record of the answers and CRL check before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('OcspStaleFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for each request.
+    [int]$TimeoutSeconds = 15
+)
+$ErrorActionPreference = 'Stop'
+Import-Module WebAdministration
+# --- small helpers: DER encoding and reading, and plain HTTP (no proxy, no credentials) ---
+function New-Der([byte]$Tag, [byte[]]$Content) {
+    $n = $Content.Length
+    $len = $(if ($n -lt 0x80) { [byte[]]@($n) } elseif ($n -lt 0x100) { [byte[]]@(0x81, $n) } else { [byte[]]@(0x82, [byte]($n -shr 8), [byte]($n -band 0xFF)) })
+    return [byte[]](@($Tag) + $len + $Content)
+}
+function Read-Tlv([byte[]]$B, [int]$At) {
+    $l = [int]$B[$At + 1]; $h = 2
+    if ($l -ge 0x80) { $k = $l - 0x80; $l = 0; for ($i = 0; $i -lt $k; $i++) { $l = ($l * 256) + $B[$At + 2 + $i] }; $h = 2 + $k }
+    return @{ Tag = $B[$At]; Start = $At + $h; End = $At + $h + $l }
+}
+function Get-Children([byte[]]$B, $T) { $out = @(); $p = $T.Start; while ($p -lt $T.End) { $c = Read-Tlv $B $p; $out += , $c; $p = $c.End }; return , $out }
+function Invoke-Get([string]$Url) {
+    $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
+    $resp = $r.GetResponse(); try { $ms = New-Object IO.MemoryStream; $resp.GetResponseStream().CopyTo($ms); return , $ms.ToArray() } finally { $resp.Close() }
+}
+# Asks the responder (RFC 6960 GET form, the same request a Windows client sends) and returns the answer for this certificate.
+function Get-OcspAnswer($Cert, $Issuer, [string]$Url) {
+    $sha1 = [Security.Cryptography.SHA1]::Create()
+    $serial = $Cert.GetSerialNumber(); [array]::Reverse($serial); if ($serial[0] -ge 0x80) { $serial = [byte[]](@(0) + $serial) }
+    $alg = New-Der 0x30 ([byte[]](0x06, 0x05, 0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00))
+    $certId = New-Der 0x30 ([byte[]]($alg + (New-Der 0x04 $sha1.ComputeHash($Cert.IssuerName.RawData)) + (New-Der 0x04 $sha1.ComputeHash($Issuer.PublicKey.EncodedKeyValue.RawData)) + (New-Der 0x02 $serial)))
+    $req = New-Der 0x30 (New-Der 0x30 (New-Der 0x30 (New-Der 0x30 $certId)))
+    $b = Invoke-Get ('{0}/{1}' -f $Url.TrimEnd('/'), [Uri]::EscapeDataString([Convert]::ToBase64String($req)))
+    $top = Get-Children $b (Read-Tlv $b 0)
+    $status = [int]$b[$top[0].Start]
+    if ($status -ne 0) { return @{ Status = ('OCSP error status {0}' -f $status); ProducedAt = '' } }
+    $basic = Read-Tlv $b (Get-Children $b (Read-Tlv $b $top[1].Start))[1].Start
+    $data = (Get-Children $b $basic)[0]
+    $kids = Get-Children $b $data
+    $produced = @($kids | Where-Object { $_.Tag -eq 0x18 })[0]
+    $responses = @($kids | Where-Object { $_.Tag -eq 0x30 })[-1]
+    $single = (Get-Children $b $responses)[0]
+    $tag = (Get-Children $b $single)[1].Tag
+    $word = $(switch ($tag) { 0x80 { 'good' } 0xA1 { 'revoked' } 0x82 { 'unknown' } default { 'unreadable' } })
+    return @{ Status = $word; ProducedAt = [Text.Encoding]::ASCII.GetString($b, $produced.Start, $produced.End - $produced.Start) }
+}
+# 1. Precheck (read-only).
+if ($null -eq (Get-Service -Name OCSPSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Online Responder: run the script on the OCSP host that answers.' }
+if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0} on this server.' -f $PoolName) }
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $CertificateFile).Path)
+$issuer = $null
+if ($IssuerFile) { $issuer = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $IssuerFile).Path) }
+else { $issuer = @(Get-ChildItem Cert:\LocalMachine\CA, Cert:\LocalMachine\Root | Where-Object { $_.Subject -eq $cert.Issuer })[0] }
+if ($null -eq $issuer) { throw 'Result: not fixed - the issuing CA certificate was not found on this computer: give -IssuerFile. Nothing was changed.' }
+$aia = ($cert.Extensions | Where-Object { $_.Oid.Value -eq '1.3.6.1.5.5.7.1.1' })
+if (-not $ResponderUrl -and $aia) { $ResponderUrl = @([regex]::Matches($aia.Format($true), 'URL=(http://[^\s]+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch '\.crt$' })[0] }
+if (-not $ResponderUrl) { throw 'Result: not fixed - the certificate names no OCSP address: give -ResponderUrl. Nothing was changed.' }
+$before = Get-OcspAnswer $cert $issuer $ResponderUrl
+Write-Output ('Before: {0} answers "{1}" for serial {2} (answer produced {3})' -f $ResponderUrl, $before.Status, $cert.SerialNumber, $before.ProducedAt)
+if ($before.Status -ne 'good') { Write-Output ('Result: nothing to do - the responder does not answer "good" for this certificate (it answers "{0}").' -f $before.Status); return }
+$cdp = ($cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.31' })
+$crlUrls = @(); if ($cdp) { $crlUrls = @([regex]::Matches($cdp.Format($true), 'URL=(http://[^\s]+)') | ForEach-Object { $_.Groups[1].Value }) }
+if ($crlUrls.Count -eq 0) { throw 'Result: not fixed - the certificate names no HTTP CRL address, so the script cannot confirm the revocation. Nothing was changed.' }
+$revokedIn = @()
+foreach ($u in $crlUrls) {
+    $f = Join-Path $env:TEMP ('crl-{0}.crl' -f [guid]::NewGuid().ToString('N'))
+    [IO.File]::WriteAllBytes($f, (Invoke-Get $u))
+    $dump = certutil -dump $f
+    $fresh = @($dump | Select-String -Pattern 'URL=(http://\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $_ -match '\+\.crl$|%2B\.crl$' })
+    if ($dump -match ('(?i)Serial Number:\s*' + [regex]::Escape($cert.SerialNumber))) { $revokedIn += $u }
+    Remove-Item $f -Force
+    foreach ($d in $fresh) {
+        $g = Join-Path $env:TEMP ('crl-{0}.crl' -f [guid]::NewGuid().ToString('N'))
+        [IO.File]::WriteAllBytes($g, (Invoke-Get $d))
+        if ((certutil -dump $g) -match ('(?i)Serial Number:\s*' + [regex]::Escape($cert.SerialNumber))) { $revokedIn += $d }
+        Remove-Item $g -Force
+    }
+}
+Write-Output ('The CA''s current CRL lists the certificate as revoked: {0}' -f $(if ($revokedIn) { $revokedIn -join ', ' } else { 'no' }))
+if ($revokedIn.Count -eq 0) { Write-Output 'Result: nothing to do - the CA''s current CRLs do not list this certificate as revoked, so "good" is the right answer (publish the CRL first if the revocation is new).'; return }
+# 2. Backup (a record of the state; a recycle changes no setting).
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+('{0}: responder {1} answered "{2}" (produced {3}); revoked in: {4}' -f (Get-Date).ToUniversalTime().ToString('o'), $ResponderUrl, $before.Status, $before.ProducedAt, ($revokedIn -join ', ')) | Out-File (Join-Path $BackupFolder 'answer-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'answer-before.txt'))) { throw 'Result: not fixed - the record could not be written; nothing was changed.' }
+Write-Output ('Record written to {0}' -f $BackupFolder)
+# 3. Change: recycle the responder's application pool (empties its response cache).
+Restart-WebAppPool -Name $PoolName
+Start-Sleep -Seconds 5
+# 4. Verify: the same question now gets "revoked".
+$after = Get-OcspAnswer $cert $issuer $ResponderUrl
+Write-Output ('After: {0} answers "{1}" (answer produced {2})' -f $ResponderUrl, $after.Status, $after.ProducedAt)
+if ($after.Status -ne 'revoked') { throw 'Result: not fixed - the responder still does not answer "revoked": it may not have loaded the newest CRL yet (wait for its CRL refresh interval, then run the script again), or another responder of the array answered.' }
+Write-Output 'Result: fixed - the responder answers "revoked" for the certificate.'
+```
 ## Candidates (not proven; do not present as proven)
 
 - `Fix-OcspSigningCert.ps1` (FIX-2): makes the Online Responder enroll a new signing certificate for one revocation configuration (restart of the service with automatic enrollment allowed). Not proven: the fault could not be injected in FIX-2 (the signing certificate is not in a computer store).
