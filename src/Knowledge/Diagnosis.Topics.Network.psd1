@@ -37,7 +37,7 @@
                 @{ Id = 'host-down'; Cause = 'The host is switched off, was retired, or the address in DNS is stale.'
                    Confirm = @('Test-Connection <Host> -Count 2', 'Check the address in DNS against the real server address.')
                    Fix = @('Restore or replace the host, or remove the references to it.')
-                   Signals = @(@{ When = 'unreachable|No route'; Weight = 35; Because = 'the network reported the host or network as unreachable' }) }
+                   Signals = @(@{ When = 'unreachable (host|network)|No route'; Weight = 35; Because = 'the network reported the host or network as unreachable' }) }
             ) }
 
         'NETWORK_TIMEOUT' = @{

@@ -110,7 +110,11 @@ function Get-MspkiLeadProbeOutcome {
     $out = [pscustomobject][ordered]@{ State = 'NotTested'; Layer = ''; Code = ''; Lines = @(); Findings = $mine.Count }
     if ($mine.Count -eq 0) { $out.Lines = @('Probe: no probe result (not probed, for example because of -SkipNetwork, or the URL type is not probed)'); return $out }
     $lines = New-Object System.Collections.ArrayList
-    foreach ($f in $mine) { [void]$lines.Add(('Probe result {0}: {1}/{2} (DNS {3}, TCP {4}, TLS {5}, HTTP {6}, content {7}) - {8}' -f $f.Id, $f.Status, $f.StatusCode, $f.DnsStatus, $f.TcpStatus, $f.TlsStatus, $f.HttpStatus, $f.ContentStatus, $f.Message)) }
+    foreach ($f in $mine) {
+        [void]$lines.Add(('Probe result {0}: {1}/{2} (DNS {3}, TCP {4}, TLS {5}, HTTP {6}, content {7}) - {8}' -f $f.Id, $f.Status, $f.StatusCode, $f.DnsStatus, $f.TcpStatus, $f.TlsStatus, $f.HttpStatus, $f.ContentStatus, $f.Message))
+        # FIX-4 D2 (B2-10): the probe's own TCP answer (refused or no answer), so this finding ranks the same first cause as the address's finding.
+        foreach ($x in @($f.Evidence | Where-Object { [string]$_ -like 'TCP: *' } | Select-Object -First 1)) { [void]$lines.Add(('Probe {0}' -f [string]$x)) }
+    }
     $out.Lines = @($lines)
     $real = @($mine | Where-Object { $_.Status -ne 'Skipped' -and $_.Status -ne 'NotApplicable' })
     if ($real.Count -eq 0) { return $out }
