@@ -154,10 +154,14 @@ function Test-MspkiHostIdentity {
         [string[]]$EntityIds = @(),
         # FIX-1 item 2.4: address -> reverse-zone result (Resolve-MspkiReverseZone). An address whose subnet has no reverse zone at all
         # is reported once per subnet by the caller, not here; for a zone that exists the evidence says so.
-        [hashtable]$ReverseZone = @{}
+        [hashtable]$ReverseZone = @{},
+        # BUILD-3 C3-02: host name -> identity of the other hosts of the run. A PTR name that resolves to the same address is the same
+        # server (this name is its second A record, an alias), not "another host".
+        [hashtable]$KnownHosts = @{}
     )
     $out = New-Object System.Collections.ArrayList
     $h = ConvertTo-MspkiHostName $HostName
+    $secondNameOf = New-Object System.Collections.ArrayList
     $id = $Identity
     $conf = $(if ($id.Method -eq 'DnsClient') { 'Confirmed' } else { 'Inferred' })
     $how = $(if ($id.Method -eq 'DnsClient') { 'DNS only (Resolve-DnsName -DnsOnly: no NetBIOS, LLMNR or hosts file)' } else { '.NET name resolution (may include NetBIOS / LLMNR / hosts file: Inferred)' })
@@ -197,6 +201,14 @@ function Test-MspkiHostIdentity {
         foreach ($pr in @($id.Ptr | Where-Object { $_.Lookup -eq 'Found' })) {
             $names = @($pr.Names)
             if (@($names | Where-Object { $accept -contains $_ }).Count -gt 0) { continue }
+            $same = @($names | Where-Object { $k = $KnownHosts[(ConvertTo-MspkiHostName $_)]; $null -ne $k -and (@(@($k.A) + @($k.AAAA)) -contains [string]$pr.Address) })
+            if ($same.Count -gt 0) {
+                foreach ($sn in $same) {
+                    if ($secondNameOf -notcontains $sn) { [void]$secondNameOf.Add($sn) }
+                    [void]$ev.Add(('{0} resolves to the same address {1}: {2} is a second name (its own A record) of that server, not another host.' -f $sn, $pr.Address, $h))
+                }
+                continue
+            }
             if (@($names | Where-Object { $_ -notlike '*.*' -and $first -contains $_ }).Count -gt 0) { [void]$short.Add($pr) } else { [void]$other.Add($pr) }
         }
         $zoneEv = @()
@@ -260,6 +272,7 @@ function Test-MspkiHostIdentity {
     # Summary of the identity (always), so the report shows what each host is.
     $parts = @()
     if ($chain.Count -gt 1) { $parts += ('alias of {0}' -f $chain[-1]) }
+    if ($secondNameOf.Count -gt 0) { $parts += ('second name of {0} (same address)' -f (@($secondNameOf) -join ', ')) }
     $parts += $(if ($addrs.Count) { ('addresses {0}' -f ($addrs -join ', ')) } elseif ($id.Lookup -eq 'NoRecord') { 'no DNS record' } else { ('DNS not answered ({0})' -f $id.Lookup) })
     $ptrNames = @(@($id.Ptr) | ForEach-Object { @($_.Names) } | Where-Object { $_ } | Select-Object -Unique)
     if ($addrs.Count) { $parts += $(if ($ptrNames.Count) { ('reverse DNS {0}' -f ($ptrNames -join ', ')) } else { 'no reverse DNS' }) }
@@ -430,7 +443,7 @@ function Invoke-MspkiEndpointIdentityAnalysis {
         }
         if ($null -ne $id) {
             $servers = @($http | Where-Object { $_.Server } | ForEach-Object { $_.Server } | Select-Object -Unique)
-            foreach ($f in (Test-MspkiHostIdentity -HostName $h -Identity $id -Tls $tls -HttpServers $servers -HttpsNames $httpsNames -EntityIds @($e.Id) -ReverseZone $rzone)) { [void]$out.Add($f) }
+            foreach ($f in (Test-MspkiHostIdentity -HostName $h -Identity $id -Tls $tls -HttpServers $servers -HttpsNames $httpsNames -EntityIds @($e.Id) -ReverseZone $rzone -KnownHosts $ids)) { [void]$out.Add($f) }
             foreach ($pr in @($id.Ptr | Where-Object { $null -ne $_ -and $_.Lookup -eq 'NoRecord' })) {
                 $rz = $rzone[[string]$pr.Address]
                 if ($null -eq $rz -or $rz.State -ne 'NoZone') { continue }
