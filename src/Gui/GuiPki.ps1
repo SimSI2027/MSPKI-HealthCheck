@@ -360,7 +360,10 @@ function New-MspkiGuiPkiMatrixTable {
     # SayRisk and A<i> (FIX-3 B1): what a screen reader hears for the Findings cell and for each CA's cell, in plain words.
     foreach ($c in 'Name', 'Display', 'Title', 'NameShown', 'Purposes', 'PurposeKeys', 'PurposeShort', 'Oid', 'RiskText', 'RiskTone', 'RiskGlyph', 'Say', 'SayRisk') { [void]$t.Columns.Add($c, [string]) }
     foreach ($c in 'PublishedOn', 'Risks', 'Disagree', 'NoObject', 'Order') { [void]$t.Columns.Add($c, [int]) }
-    $out = [pscustomobject][ordered]@{ Table = $t; Columns = @(); Counts = [pscustomobject][ordered]@{ Templates = 0; Published = 0; Nowhere = 0; Disagree = 0; WithRisks = 0; CAs = 0; CAsNotRead = 0 }; Purposes = @(); ByName = @{}; NotRead = @() }
+    # NameWidth (GUI-2 A1, D12): about how many pixels the longest template name needs in the wide layout (display name in bold and, in
+    # grey, the template's own name), from the letter counts; the page sizes the name column with it.
+    $out = [pscustomobject][ordered]@{ Table = $t; Columns = @(); Counts = [pscustomobject][ordered]@{ Templates = 0; Published = 0; Nowhere = 0; Disagree = 0; WithRisks = 0; CAs = 0; CAsNotRead = 0 }; Purposes = @(); ByName = @{}; NotRead = @(); NameWidth = 0 }
+    $nameWidth = 0.0
     if ($null -eq $Matrix) { return $out }
     $names = @($Matrix.CAs | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.Name })
     $order = @(Get-MspkiGuiPkiCaOrder -Hierarchy $Hierarchy -Names $names)
@@ -391,6 +394,8 @@ function New-MspkiGuiPkiMatrixTable {
         $row = $t.NewRow()
         $name = [string]$r.Name; $display = [string]$r.DisplayName
         $row['Name'] = $name; $row['Display'] = $display; $row['Title'] = $(if ($display) { $display } else { $name }); $row['NameShown'] = $(if ($display -and $display -ne $name) { $name } else { '' })
+        $nw = (([string]$row['Title']).Length * 7.7) + $(if ([string]$row['NameShown']) { 12 + (([string]$row['NameShown']).Length * 6.6) } else { 0 }) + 30
+        if ($nw -gt $nameWidth) { $nameWidth = $nw }
         $purposeText = Get-MspkiGuiPkiPurposeText -Purposes ([string]$r.Purposes)
         $row['Purposes'] = $purposeText; $row['Oid'] = [string]$r.Oid
         $keys = @(Get-MspkiGuiPkiPurposeList -Purposes $purposeText)
@@ -433,7 +438,26 @@ function New-MspkiGuiPkiMatrixTable {
     $out.Counts.Templates = $n; $out.Counts.CAs = $cols.Count; $out.Counts.CAsNotRead = @($cols | Where-Object { -not $_.Read }).Count
     $out.NotRead = @($cols | Where-Object { -not $_.Read } | ForEach-Object { $_.Name })
     $out.Purposes = @($purposes.Keys | Sort-Object)
+    $out.NameWidth = [int][math]::Ceiling($nameWidth)
     return $out
+}
+
+function Get-MspkiGuiPkiNotReadNote {
+    <#
+    .SYNOPSIS
+    The notice above the matrix when a CA was not read: Short for the one line on screen (the short CA names of the column headers),
+    Full for its tooltip and its accessible name (the whole sentence, full names). Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][string[]]$Names = @(), [hashtable]$Labels = @{})
+    $n = @($Names | Where-Object { $_ })
+    if ($n.Count -eq 0) { return [pscustomobject]@{ Short = ''; Full = '' } }
+    $one = ($n.Count -eq 1)
+    $shown = @($n | ForEach-Object { if ($Labels.ContainsKey($_) -and [string]$Labels[$_]) { [string]$Labels[$_] } else { $_ } })
+    return [pscustomobject]@{
+        Short = 'Not read in this run: {0}. {1} what Active Directory lists.' -f ($shown -join ', '), $(if ($one) { 'Its column shows' } else { 'Their columns show' })
+        Full  = '{0} not read in this run: {1}. {2} from Active Directory only ("AD says so"); the CA''s own list could not confirm {3}.' -f $(if ($one) { 'One CA was' } else { '{0} CAs were' -f $n.Count }), ($n -join ', '), $(if ($one) { 'Its column is' } else { 'Their columns are' }), $(if ($one) { 'it' } else { 'them' })
+    }
 }
 
 function ConvertTo-MspkiGuiFilterLiteral {
@@ -922,10 +946,17 @@ function ConvertFrom-MspkiGuiIssuedCsv {
     { Table; Rows; Ms; Error }. -Unpublished: the template names no CA publishes now (lower case keys).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Path, [hashtable]$Unpublished = @{}, [int]$MaxRows = 1000000, [DateTime]$AsOf = [DateTime]::UtcNow)
+    param([Parameter(Mandatory = $true)][string]$Path, [hashtable]$Unpublished = @{}, [int]$MaxRows = 1000000, [DateTime]$AsOf = [DateTime]::UtcNow,
+        # GUI-2 A1 (REVIEW-GUI-1 D13): the short CA names of the page (the word every CA name shares is dropped); CaShown is what the table shows.
+        [hashtable]$Labels = @{})
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $t = New-Object System.Data.DataTable 'Issued'
     $t.Locale = [System.Globalization.CultureInfo]::InvariantCulture
+    [void]$t.Columns.Add('CaShown', [string])
+    # The longest value of each text column, in letters: the table sizes its columns with them so that names are shown whole where they fit.
+    # RequesterDomain: the domain every requester shares ("CORP" of "CORP\name"), or empty; the table then shows the account names alone.
+    $chars = @{ CA = 0; Template = 0; Requester = 0; CommonName = 0; Serial = 0; RequesterDomain = '' }
+    $dom = $null
     # Shown (FIX-3 A3, REVIEW-GUI-1 D3): the word the grid shows. "Revoked", else "Expired" when the validity ended before the run (-AsOf),
     # else the CA's own value. Status keeps the CA's value for the quick filters, the copy and the export.
     # Say (FIX-3 B1, REVIEW-GUI-1 D5): the row as a screen reader hears it: common name, template and expiry date.
@@ -935,7 +966,7 @@ function ConvertFrom-MspkiGuiIssuedCsv {
     # FIX-3 A2 (REVIEW-GUI-1 D2): a DataTable date column defaults to UnspecifiedLocal, which drops the UTC kind of the parsed value; the
     # pane's ToUniversalTime() then treated it as local time and shifted it by the time zone. The values are UTC and stay UTC.
     foreach ($c in 'ValidFrom', 'ValidTo') { $t.Columns[$c].DateTimeMode = [System.Data.DataSetDateTime]::Utc }
-    $out = [pscustomobject]@{ Table = $t; Rows = 0; Ms = 0; Error = '' }
+    $out = [pscustomobject]@{ Table = $t; Rows = 0; Ms = 0; Error = ''; Chars = $chars }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { $out.Error = 'issued-certificates.csv is not beside this results file.'; return $out }
     $rx = $script:MspkiGuiPkiQuotedField
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
@@ -958,6 +989,14 @@ function ConvertFrom-MspkiGuiIssuedCsv {
             }
             $row = $t.NewRow()
             $row['CA'] = $v[0]; $row['RequestText'] = $v[1]; $row['Template'] = $v[2]; $row['Requester'] = $v[3]; $row['CommonName'] = $v[4]; $row['Serial'] = $v[7]; $row['Status'] = $v[8]
+            $caShown = $v[0]; if ($Labels.ContainsKey($v[0]) -and [string]$Labels[$v[0]]) { $caShown = [string]$Labels[$v[0]] }
+            $row['CaShown'] = $caShown
+            if ($caShown.Length -gt $chars.CA) { $chars.CA = $caShown.Length }
+            if ($v[2].Length -gt $chars.Template) { $chars.Template = $v[2].Length }
+            if ($v[3].Length -gt $chars.Requester) { $chars.Requester = $v[3].Length }
+            if ($v[3].Length -gt 0 -and $dom -ne '') { $bs = $v[3].IndexOf('\'); $d = $(if ($bs -gt 0 -and $bs -lt $v[3].Length - 1) { $v[3].Substring(0, $bs) } else { '' }); if ($null -eq $dom) { $dom = $d } elseif ($dom -ne $d) { $dom = '' } }
+            if ($v[4].Length -gt $chars.CommonName) { $chars.CommonName = $v[4].Length }
+            if ($v[7].Length -gt $chars.Serial) { $chars.Serial = $v[7].Length }
             $id = 0L; if ([long]::TryParse($v[1], [ref]$id)) { $row['RequestId'] = $id }
             $d = [datetime]::MinValue
             if ([datetime]::TryParse($v[5], $inv, $styles, [ref]$d)) { $row['ValidFrom'] = $d }
@@ -973,11 +1012,149 @@ function ConvertFrom-MspkiGuiIssuedCsv {
         }
         $t.EndLoadData()
         $t.AcceptChanges()
+        # RequesterShown: a computed column (nothing is copied): the account without the domain every requester shares, else the whole value.
+        if ($dom) { $chars.RequesterDomain = $dom; $chars.Requester = [math]::Max(1, $chars.Requester - $dom.Length - 1) }
+        $rs = New-Object System.Data.DataColumn('RequesterShown', [string])
+        $rs.Expression = $(if ($dom) { 'SUBSTRING(Requester, {0}, 4000)' -f ($dom.Length + 2) } else { 'Requester' })
+        [void]$t.Columns.Add($rs)
     }
     catch { $out.Error = 'issued-certificates.csv could not be read: {0}' -f $_.Exception.Message }
     finally { $reader.Dispose() }
     $out.Rows = $t.Rows.Count; $out.Ms = [int]$sw.ElapsedMilliseconds
     return $out
+}
+
+function Get-MspkiGuiIssuedDefaultSort {
+    # GUI-2 (REVIEW-GUI-1 D20): with several CAs the rows are ordered by CA first, so request ids read 1, 2, 3 and then 1, 2, 3 again
+    # for the next CA, instead of 1, 1, 2, 2 as if every row were there twice.
+    param([int]$CaCount = 1)
+    if ($CaCount -gt 1) { return 'CA ASC, RequestId ASC' }
+    return 'RequestId ASC'
+}
+
+function Get-MspkiGuiIssuedColumnPlan {
+    <#
+    .SYNOPSIS
+    Which columns of the issued-certificates table are on show at a width, and how wide each is (GUI-2 A1 and C1; REVIEW-GUI-1 D13, D20).
+    Pure. Text columns are as wide as their longest value needs (-Chars, in letters), so a name is shown whole wherever there is room;
+    the common name takes what is left. Request and Template always stay. Without a choice of the user, columns join in this order while
+    they fit: Requester, CA (only when several CAs issued), Valid from, Serial number. -Choice is the column chooser: a name set to
+    $true is shown (the table may then scroll sideways), one set to $false is hidden. Returns Columns (Name, Visible, Width, Star),
+    Choices (the chooser's list with labels and the state on show) and Cut ($true when a shown text column is narrower than its longest value).
+    #>
+    [CmdletBinding()]
+    param([double]$Width, [hashtable]$Chars = @{}, [int]$CaCount = 1, [hashtable]$Choice = @{})
+    $len = { param([string]$k, [int]$fallback) if ($Chars.ContainsKey($k) -and [int]$Chars[$k] -gt 0) { [int]$Chars[$k] } else { $fallback } }
+    $clamp = { param([double]$v, [double]$lo, [double]$hi) [math]::Max($lo, [math]::Min($hi, [math]::Ceiling($v))) }
+    # Natural widths: 7.2 px a letter in the body font, 6.7 px in the monospace font of the serial number, and 24 px of cell padding.
+    $nat = [ordered]@{
+        CA         = (& $clamp ((& $len 'CA' 18) * 7.2 + 24) 90 240)
+        Request    = 84
+        Template   = (& $clamp ((& $len 'Template' 20) * 7.2 + 24) 100 280)
+        Requester  = (& $clamp ((& $len 'Requester' 20) * 7.2 + 24) 100 260)
+        CommonName = (& $clamp ((& $len 'CommonName' 20) * 7.2 + 24) 100 320)
+        ValidFrom  = 100
+        ValidTo    = 100
+        Serial     = (& $clamp ((& $len 'Serial' 38) * 6.7 + 24) 110 320)
+        Status     = 92
+    }
+    $min = @{ CA = 90; Request = 84; Template = 100; Requester = 100; CommonName = 100; ValidFrom = 100; ValidTo = 100; Serial = 110; Status = 92 }
+    $labels = [ordered]@{ CA = 'CA'; Requester = 'Requester'; CommonName = 'Common name'; ValidFrom = 'Valid from'; ValidTo = 'Valid to'; Serial = 'Serial number'; Status = 'Status' }
+    $always = @('Request', 'Template')
+    $avail = [math]::Max(0, $Width - 20)   # the vertical scroll bar and the grid's own edge
+    $on = @{}
+    foreach ($k in $nat.Keys) { $on[$k] = $false }
+    foreach ($k in $always) { $on[$k] = $true }
+    # What the user chose comes first; the rest is automatic.
+    $auto = New-Object System.Collections.ArrayList
+    foreach ($k in 'CommonName', 'ValidTo', 'Status', 'Requester', 'CA', 'ValidFrom', 'Serial') {
+        if ($Choice.ContainsKey($k)) { $on[$k] = [bool]$Choice[$k] } else { [void]$auto.Add($k) }
+    }
+    # A column that is not essential joins only when every name column on show keeps its whole width (names whole first, then more columns).
+    $used = { $s = 0.0; foreach ($k in $nat.Keys) { if ($on[$k]) { $s += $nat[$k] } }; $s }
+    foreach ($k in $auto) {
+        if ($k -eq 'CA' -and $CaCount -lt 2) { continue }
+        # The three a reader needs most stay even when the room is short (the name columns are then narrowed, never dropped).
+        if ($k -in @('CommonName', 'ValidTo', 'Status')) { $on[$k] = $true; continue }
+        if ((& $used) + $nat[$k] -le $avail) { $on[$k] = $true }
+    }
+    # Widths: natural where it fits; when the shown set is wider than the table and nothing was chosen by hand, the name columns give way
+    # down to their minimum (the value then ends in an ellipsis and its tooltip has it whole).
+    $w = @{}
+    foreach ($k in $nat.Keys) { $w[$k] = $(if ($k -eq 'CommonName') { $min[$k] } else { $nat[$k] }) }
+    $total = { $s = 0.0; foreach ($k in $nat.Keys) { if ($on[$k]) { $s += $w[$k] } }; $s }
+    $cut = $false
+    $forced = @($Choice.Keys | Where-Object { [bool]$Choice[$_] }).Count -gt 0
+    $flex = @('Template', 'CommonName', 'Requester', 'CA' | Where-Object { $on[$_] })
+    $fixed = 0.0; foreach ($k in $nat.Keys) { if ($on[$k] -and $flex -notcontains $k) { $fixed += $nat[$k] } }
+    $want = 0.0; foreach ($k in $flex) { $want += $nat[$k] }
+    $room = $avail - $fixed
+    if ($want -gt $room -and -not $forced) {
+        # Too narrow for whole names: the name columns share the room in proportion to what each needs, none below its minimum.
+        $cut = $true
+        foreach ($k in $flex) { $w[$k] = [math]::Max($min[$k], [math]::Floor($nat[$k] * $room / $want)) }
+    }
+    else { foreach ($k in $flex) { $w[$k] = $nat[$k] } }
+    # The common name takes what is left (a star column in the grid); when it is hidden, the template does.
+    $left = $avail - (& $total)
+    $star = $(if ($on['CommonName']) { 'CommonName' } else { 'Template' })
+    if ($left -gt 0) { $w[$star] = $w[$star] + [math]::Floor($left) }
+    elseif ($left -lt 0 -and -not $forced -and $w[$star] + $left -ge $min[$star]) { $w[$star] = $w[$star] + [math]::Ceiling($left) }
+    $cols = @(foreach ($k in $nat.Keys) { [pscustomobject][ordered]@{ Name = $k; Visible = [bool]$on[$k]; Width = [double]$w[$k]; Star = ($k -eq $star) } })
+    $choices = @(foreach ($k in $labels.Keys) { [pscustomobject][ordered]@{ Name = $k; Label = [string]$labels[$k]; Checked = [bool]$on[$k]; Say = ('Show the column {0}' -f $labels[$k]) } })
+    return [pscustomobject][ordered]@{ Columns = $cols; Choices = $choices; Cut = $cut; Width = $Width }
+}
+
+function Get-MspkiGuiIssuedStatePane {
+    <#
+    .SYNOPSIS
+    The details pane of the Issued certificates view when the run holds no rows (GUI-2 A3): the result for each CA, what the option
+    reads, and what to do, so the pane says something useful instead of "nothing selected". Pure; built from Get-MspkiGuiIssuedView.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$View, [hashtable]$Labels = @{})
+    $v = $View
+    $fact = { param([string]$n, $val) [pscustomobject]@{ Name = $n; Value = [string]$val; Shown = [string]$val } }
+    $read = 'The request id, template, requester, common name, validity, serial number and status of every issued or revoked certificate. It never reads a certificate, a request or a key.'
+    $sections = New-Object System.Collections.ArrayList
+    $cas = @($v.CaRows | Where-Object { $null -ne $_ })
+    if ($cas.Count -gt 0) {
+        $facts = @(foreach ($c in $cas) { & $fact $(if ($Labels.ContainsKey([string]$c.Name) -and [string]$Labels[[string]$c.Name]) { [string]$Labels[[string]$c.Name] } else { [string]$c.Name }) ([string]$c.Text) })
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title ('Result for each CA ({0})' -f $cas.Count) -Facts $facts))
+    }
+    $pill = $null
+    switch ([string]$v.State) {
+        'NotRequested' {
+            $pill = New-MspkiGuiPill -Text 'Not requested' -Tone Neutral -Code 0xE738
+            [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What the option reads' -Text $read))
+            [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Why it is off by default' -Text 'A CA database can hold hundreds of thousands of rows, the read can take minutes, and it needs the CA administration component on this computer and the right to read the CA.'))
+            [void]$sections.Add((New-MspkiGuiPkiSection -Title 'How to turn it on' -Text 'Open Run options, turn on "Also read what each CA has issued", and run the health check again. The window reads at most 50,000 rows per CA.'))
+        }
+        default {
+            $pill = $(switch ([string]$v.State) {
+                    'ComponentMissing' { New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE738 }
+                    'NeedsRights' { New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E }
+                    'NotRead' { New-MspkiGuiPill -Text 'Not read' -Tone Warn -Code 0xE7BA }
+                    default { New-MspkiGuiPill -Text 'No certificates' -Tone Neutral -Code 0xE738 }
+                })
+            $why = ([string]$v.Why) -replace '^What to do:\s*', ''
+            if ($why) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What to do' -Text ($why.Substring(0, 1).ToUpperInvariant() + $why.Substring(1)))) }
+            [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What the option reads' -Text $read))
+        }
+    }
+    $copy = New-Object System.Collections.ArrayList
+    [void]$copy.Add(('Issued certificates: {0}' -f $v.Title))
+    if ([string]$v.Text) { [void]$copy.Add([string]$v.Text) }
+    foreach ($s in $sections) {
+        [void]$copy.Add(''); [void]$copy.Add([string]$s.Title)
+        foreach ($f in $s.Facts) { [void]$copy.Add(('  {0}: {1}' -f $(if ($cas.Count -gt 0) { @($cas | Where-Object { $Labels[[string]$_.Name] -eq $f.Name -or [string]$_.Name -eq $f.Name } | Select-Object -First 1 | ForEach-Object { [string]$_.Name }) } else { $f.Name }), $f.Value)) }
+        if ($s.Text) { [void]$copy.Add('  ' + $s.Text) }
+    }
+    return [pscustomobject][ordered]@{
+        Kind = 'Pki'; Sub = 'IssuedState'; Key = 'issued:state'; TypeGlyph = [string][char]0xEB95; TypeText = 'Issued certificates'; Title = [string]$v.Title
+        SubTitle = ''; SubTitleShown = ''; HasSubTitle = $false; Pills = @($pill | Where-Object { $null -ne $_ }); Note = ''; HasNote = $false
+        Sections = $sections.ToArray(); CanGoBack = $false; BackText = ''; CopyText = ($copy -join "`r`n"); EntityTag = ''; HasEntity = $false
+    }
 }
 
 function Get-MspkiGuiIssuedFilter {
@@ -1078,14 +1255,15 @@ function Invoke-MspkiGuiPkiJob {
         if (-not $Cache.ContainsKey('IssuedKey') -or $Cache.IssuedKey -ne $key) {
             $unpub = @{}; foreach ($n in @($o.Unpublished)) { if ($n) { $unpub[([string]$n).ToLowerInvariant()] = $true } }
             $asOf = [DateTime]::UtcNow; if ($o.ContainsKey('AsOf') -and $o.AsOf -is [datetime]) { $asOf = $o.AsOf }
-            $r = ConvertFrom-MspkiGuiIssuedCsv -Path $path -Unpublished $unpub -AsOf $asOf
+            $lab = @{}; if ($o.ContainsKey('Labels') -and $o.Labels -is [hashtable]) { $lab = $o.Labels }
+            $r = ConvertFrom-MspkiGuiIssuedCsv -Path $path -Unpublished $unpub -AsOf $asOf -Labels $lab
             if ($r.Error) { return [pscustomobject]@{ Kind = 'Issued'; Gen = $Request.Gen; Error = $r.Error; Rows = 0; View = $null; Ms = [int]$sw.ElapsedMilliseconds } }
-            $Cache.IssuedKey = $key; $Cache.IssuedTable = $r.Table
+            $Cache.IssuedKey = $key; $Cache.IssuedTable = $r.Table; $Cache.IssuedChars = $r.Chars
         }
     }
     if ($null -eq $Cache.IssuedTable -or ($key -and $Cache.IssuedKey -ne $key)) { return [pscustomobject]@{ Kind = $Request.Kind; Gen = $Request.Gen; Error = 'The rows are not loaded.'; Rows = 0; View = $null; Ms = 0 } }
     $filter = ''; if ($o.ContainsKey('Filter')) { $filter = [string]$o.Filter }
     $sort = 'RequestId ASC'; if ($o.ContainsKey('Sort') -and [string]$o.Sort) { $sort = [string]$o.Sort }
     $dv = New-Object System.Data.DataView($Cache.IssuedTable, $filter, $sort, [System.Data.DataViewRowState]::CurrentRows)
-    return [pscustomobject]@{ Kind = $Request.Kind; Gen = $Request.Gen; Error = ''; Rows = $Cache.IssuedTable.Rows.Count; Shown = $dv.Count; View = $dv; Filter = $filter; Sort = $sort; Seq = $o.Seq; Ms = [int]$sw.ElapsedMilliseconds }
+    return [pscustomobject]@{ Kind = $Request.Kind; Gen = $Request.Gen; Error = ''; Rows = $Cache.IssuedTable.Rows.Count; Shown = $dv.Count; View = $dv; Filter = $filter; Sort = $sort; Seq = $o.Seq; Ms = [int]$sw.ElapsedMilliseconds; Chars = $Cache.IssuedChars }
 }

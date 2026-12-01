@@ -291,9 +291,17 @@ function Set-MspkiGuiOverviewCanvas {
         [void]$Draw.Canvas.Children.Add($band)
     }
     $g.MapCardOffset = $off
-    $ui.MapTopStrip.Margin = New-Object System.Windows.Thickness(0, $script:MspkiGuiMapHeaderHeight, 0, 0)
-    $ui.MapTopStrip.Visibility = $(if ($off -gt 0) { 'Visible' } else { 'Collapsed' })
-    $more = ([double]$Draw.Canvas.Height - $off -gt 560)
+    # GUI-2 A1 (REVIEW-GUI-1 O1): no node is cut in half or faded at the top edge of the card. A node whose circle or label crosses the
+    # line under the captions is not drawn in the card at all (its links still run up and out of the card, so it is plain that the map
+    # goes on above); the whole map is one button away. The fade strip of GUI-1 is gone: what is on show is crisp.
+    $edge = $off + $script:MspkiGuiMapHeaderHeight
+    foreach ($v in @($Draw.Drawn.Nodes)) {
+        if ($null -eq $v -or $null -eq $v.Node) { continue }
+        $cut = (Test-MspkiGuiMapNodeCut -Y ([double]$v.Node.Y + [double]$Draw.Drawn.Top) -Edge $edge -Offset $off)
+        foreach ($el in @($v.Body, $v.Label, $v.Mark, $v.Pulse)) { if ($null -ne $el) { $el.Visibility = $(if ($cut) { 'Hidden' } else { 'Visible' }) } }
+    }
+    $ui.MapTopStrip.Visibility = 'Collapsed'
+    $more = (([double]$Draw.Canvas.Height - $off -gt 560) -or $off -gt 0)
     $ui.MapMoreStrip.Visibility = $(if ($more) { 'Visible' } else { 'Collapsed' })
     $ui.BtnMapMore.Visibility = $(if ($more) { 'Visible' } else { 'Collapsed' })
     $ui.TxtMapMore.Text = 'Open the whole map ({0})' -f (Format-MspkiGuiCount -Count ([int]$Draw.Model.Total) -Singular 'object')
@@ -366,7 +374,18 @@ function Get-MspkiGuiMapOptions {
     $st = 'All'; if ($ui.FltMapStatus.SelectedIndex -gt 0) { $st = [string]$script:MspkiGuiMapStatusChoices[$ui.FltMapStatus.SelectedIndex].Value }
     $ty = 'All'; if ($ui.FltMapType.SelectedIndex -gt 0) { $ty = [string]$script:MspkiGuiMapTypeChoices[$ui.FltMapType.SelectedIndex].Value }
     $fo = ''; if ($ui.FltMapFocus.SelectedIndex -gt 0 -and $null -ne $g.MapFocusValues -and $ui.FltMapFocus.SelectedIndex -lt @($g.MapFocusValues).Count) { $fo = [string]@($g.MapFocusValues)[$ui.FltMapFocus.SelectedIndex] }
-    return @{ Status = $st; Type = $ty; FocusId = $fo; OnlyProblems = [bool]$ui.ChkMapProblems.IsChecked; Expanded = $g.MapExpanded.Clone(); Search = [string]$ui.FltMap.Text; Threshold = $script:MspkiGuiMapClusterThreshold }
+    # ViewWidth (GUI-2, A5-31): the width the map may use at 100 %; a narrow map spreads its columns over it.
+    $vw = 0.0; if ($null -ne $ui.MapViewport -and $ui.MapViewport.ActualWidth -gt 0) { $vw = [math]::Floor([double]$ui.MapViewport.ActualWidth - 32) }
+    $g.MapLayoutWidth = $vw
+    return @{ Status = $st; Type = $ty; FocusId = $fo; OnlyProblems = [bool]$ui.ChkMapProblems.IsChecked; Expanded = $g.MapExpanded.Clone(); Search = [string]$ui.FltMap.Text; Threshold = $script:MspkiGuiMapClusterThreshold; ViewWidth = $vw }
+}
+
+function Request-MspkiGuiMapRelayout {
+    # Starts (or restarts) the short wait after which the page's map is laid out again for the width the view has now.
+    $g = $script:MspkiGui
+    if ($null -eq $g.MapRelayoutTimer -or $null -eq $g.MapPageModel) { return }
+    if (-not (Test-MspkiGuiMapRelayout -LaidOutFor ([double]$g.MapLayoutWidth) -ViewWidth ([double]$g.Ui.MapViewport.ActualWidth - 32))) { return }
+    $g.MapRelayoutTimer.Stop(); $g.MapRelayoutTimer.Start()
 }
 
 function Update-MspkiGuiMapPage {
@@ -501,7 +520,11 @@ function Set-MspkiGuiMapFit {
     $f = Get-MspkiGuiMapFit -ContentWidth $cv.Width -ContentHeight $cv.Height -ViewWidth $vw -ViewHeight $vh
     if ($Readable -and $f.Scale -lt 0.84) {
         $s = 0.84
-        Set-MspkiGuiMapTransform -Scale $s -X ([math]::Max(16.0, ($vw - $cv.Width * $s) / 2.0)) -Y (($vh - $cv.Height * $s) / 2.0)
+        # GUI-2 (A5-31): a map taller than the view opens at its top (the first objects whole, the rest below: the minimap shows where),
+        # not centred with both its top and its bottom cut.
+        $y = ($vh - $cv.Height * $s) / 2.0
+        if ($y -lt 8) { $y = 8.0 }
+        Set-MspkiGuiMapTransform -Scale $s -X ([math]::Max(16.0, ($vw - $cv.Width * $s) / 2.0)) -Y $y
         return
     }
     Set-MspkiGuiMapTransform -Scale $f.Scale -X $f.X -Y $f.Y
@@ -856,7 +879,16 @@ function Initialize-MspkiGuiMapPage {
     $ui.BtnMapMore.Add_Click({ $u = $script:MspkiGui.Ui; $u.RbMapCanvas.IsChecked = $true; $u.Tabs.SelectedItem = $u.TabMap })
     $ui.BtnMapExport.Add_Click({ Export-MspkiGuiMapPng })
     $vp = $ui.MapViewport
-    $vp.Add_SizeChanged({ $s = $script:MspkiGui; if ($null -ne $s.MapPageCanvas) { if ($s.MapFitPending) { $s.MapFitPending = $false; Set-MspkiGuiMapFit -Readable } else { Update-MspkiGuiMiniMap } } })
+    $vp.Add_SizeChanged({ $s = $script:MspkiGui; if ($null -ne $s.MapPageCanvas) { if ($s.MapFitPending) { $s.MapFitPending = $false; Set-MspkiGuiMapFit -Readable } else { Update-MspkiGuiMiniMap } }; Request-MspkiGuiMapRelayout })
+    # GUI-2 (A5-31): the map was laid out for another width (often before the page was ever shown): lay it out again for this one, once
+    # the size has been still for a moment. The layout runs in the background worker.
+    $g.MapRelayoutTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $g.MapRelayoutTimer.Interval = [TimeSpan]::FromMilliseconds(260)
+    $g.MapRelayoutTimer.Add_Tick({
+            $s = $script:MspkiGui
+            $s.MapRelayoutTimer.Stop()
+            try { if ($null -ne $s.MapPageModel -and $s.Ui.MapViewport.IsVisible -and (Test-MspkiGuiMapRelayout -LaidOutFor ([double]$s.MapLayoutWidth) -ViewWidth ([double]$s.Ui.MapViewport.ActualWidth - 32))) { Update-MspkiGuiMapPage -Fit } } catch { $null = $_ }
+        })
     $vp.Add_PreviewMouseWheel({
         param($s, $e)
         $x = $script:MspkiGui

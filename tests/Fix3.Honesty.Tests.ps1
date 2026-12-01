@@ -75,7 +75,7 @@ Describe 'A3 (D3): an expired certificate is shown as expired, a revoked one as 
     }
     It 'shows the word, not the CA''s disposition, in the grid, and a green tick only for an issued certificate' {
         $xaml = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml'))
-        $i = $xaml.IndexOf('<DataGridTemplateColumn Header="Status" SortMemberPath="Shown"')
+        $i = $xaml.IndexOf('<DataGridTemplateColumn x:Name="ColIssStatus" Header="Status" SortMemberPath="Shown"')
         $i | Should -BeGreaterThan 0
         $col = $xaml.Substring($i, $xaml.IndexOf('</DataGridTemplateColumn>', $i) - $i)
         $col | Should -Match 'Binding="\{Binding \[Shown\]\}" Value="Expired"'

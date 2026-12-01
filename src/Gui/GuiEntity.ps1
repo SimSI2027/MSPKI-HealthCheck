@@ -205,7 +205,11 @@ function Get-MspkiGuiEntityPane {
     $props = @()
     if ($null -ne $e.Properties) {
         # A host's DNS / TLS / HTTP facts are shown once, under Host identity.
-        $skip = @('TrustNote'); if ([string]$e.Type -eq 'Host') { $skip = @('A', 'AAAA', 'Ptr', 'AliasChain', 'CanonicalName', 'QueryName', 'DnsMethod', 'DnsLookup', 'TlsCertificates', 'HttpServer', 'Addresses') }
+        $skip = @('TrustNote')
+        # GUI-2 A1 (REVIEW-GUI-1 O3): the engine's Usable flag of a service only means "not proven unusable". "Usable: Yes" beside an address
+        # that answers 403 or 401 would read as a confirmation, so the flag is shown only when it is false ("Usable: No").
+        if ([string]$e.Type -eq 'Service' -and $null -ne $e.Properties.PSObject.Properties['Usable'] -and (ConvertTo-MspkiGuiFlag -Value $e.Properties.Usable)) { $skip += 'Usable' }
+        if ([string]$e.Type -eq 'Host') { $skip = @('A', 'AAAA', 'Ptr', 'AliasChain', 'CanonicalName', 'QueryName', 'DnsMethod', 'DnsLookup', 'TlsCertificates', 'HttpServer', 'Addresses') }
         $props = @($e.Properties.PSObject.Properties | Where-Object { $null -ne $_.Value -and [string]$_.Value -ne '' -and $skip -notcontains $_.Name } | Sort-Object Name | ForEach-Object { [pscustomobject]@{ Name = (Get-MspkiGuiPropertyLabel -Name $_.Name); Value = $(if ($_.Name -in @('Kind', 'Kinds')) { Get-MspkiGuiKindWord -Text (ConvertTo-MspkiGuiValueText $_.Value) } else { ConvertTo-MspkiGuiValueText $_.Value }) } } | Where-Object { $_.Value })
     }
     # D-31: a CRL number is always written as hexadecimal (0x2B), as on the Timeline.
@@ -268,7 +272,7 @@ function Get-MspkiGuiEntityPane {
     $trust = ''; $trustNote = ''
     if ($null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['Trust']) { $trust = [string]$e.Properties.Trust; if ($null -ne $e.Properties.PSObject.Properties['TrustNote']) { $trustNote = [string]$e.Properties.TrustNote } }
     if ($trust) { $copy.Insert(1, ('{0}: {1}' -f $trust, $trustNote)) }
-    if ([string]$e.Type -eq 'Service' -and $null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['Url'] -and $null -ne $e.Properties.PSObject.Properties['Kind']) { $um = [regex]::Match([string]$e.Properties.Url, '^(?i)[a-z]+://([^/:?#]+)'); if ($um.Success) { $paneTitle = '{0} on {1}' -f [string]$e.Properties.Kind, ($um.Groups[1].Value -split '\.')[0] } }
+    if ([string]$e.Type -eq 'Service' -and $null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['Url'] -and $null -ne $e.Properties.PSObject.Properties['Kind']) { $um = [regex]::Match([string]$e.Properties.Url, '^(?i)[a-z]+://([^/:?#]+)'); if ($um.Success) { $paneTitle = '{0} on {1}' -f (Get-MspkiGuiKindWord -Text ([string]$e.Properties.Kind)), ($um.Groups[1].Value -split '\.')[0] } }
     return [pscustomobject][ordered]@{
         Kind = 'Entity'; Known = $true; Id = $Id; Title = $paneTitle; TypeText = $ti.Label; TypeGlyph = $ti.Glyph; About = $ti.About; HasAbout = [bool]$ti.About
         Facts = $props; HasProperties = ($props.Count -gt 0); HostFacts = $hostFacts; HasHostFacts = ($hostFacts.Count -gt 0)

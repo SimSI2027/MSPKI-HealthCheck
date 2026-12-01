@@ -574,6 +574,8 @@ function Invoke-MspkiGuiSnapshot {
             & $page $ui.TabMap
             $ui.RbMapCanvas.IsChecked = $true
             Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
+            # GUI-2 (A5-31): the window lays the map out again for the width the page really has (after a short wait); a frame does it at once.
+            try { if (Test-MspkiGuiMapRelayout -LaidOutFor ([double]$g.MapLayoutWidth) -ViewWidth ([double]$ui.MapViewport.ActualWidth - 32)) { Update-MspkiGuiMapPage -Fit; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3 } } catch { $null = $_ }
             Set-MspkiGuiMapFit -Readable; Wait-MspkiGuiIdle -Rounds 2
             & $shot '30-map'
             Set-MspkiGuiMapFit; Wait-MspkiGuiIdle -Rounds 2

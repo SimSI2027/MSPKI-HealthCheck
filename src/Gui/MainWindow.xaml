@@ -75,7 +75,8 @@
         </Border>
       </DataTemplate>
       <DataTemplate x:Key="FindingLink">
-        <Button Style="{StaticResource RowButton}" Tag="{Binding Id}" ToolTip="Show the full finding" Padding="4,10" AutomationProperties.Name="{Binding Message}">
+        <!-- GUI-2 A2: a message cut after three lines is whole in the tooltip, which is also the accessible name. -->
+        <Button Style="{StaticResource RowButton}" Tag="{Binding Id}" ToolTip="{Binding Message}" ToolTipService.ShowDuration="30000" Padding="4,10" AutomationProperties.Name="{Binding Message}" AutomationProperties.HelpText="Opens the full finding">
           <DockPanel>
             <TextBlock DockPanel.Dock="Right" Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="8,0,0,0"/>
             <StackPanel>
@@ -1385,7 +1386,7 @@
                           </Button>
                           <CheckBox x:Name="ChkGroup" DockPanel.Dock="Right" Content="Group by category" Margin="16,0,0,0" VerticalAlignment="Center"/>
                           <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="640"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBox x:Name="FltText" Style="{StaticResource SearchBox}" Tag="Search target, message, source or evidence (Ctrl+F)" ToolTip="Type words; a finding must contain every word somewhere." AutomationProperties.Name="Search findings"/>
+                            <TextBox x:Name="FltText" Style="{StaticResource SearchBox}" Tag="Search findings (Ctrl+F)" ToolTip="Type words; a finding must contain every word somewhere." AutomationProperties.Name="Search findings"/>
                           </Grid>
                         </DockPanel>
                         <ItemsControl x:Name="ChipList" IsTabStop="False" Focusable="False">
@@ -1450,7 +1451,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                           </DataGridTemplateColumn>
                           <DataGridTextColumn x:Name="ColTarget" Header="Target" Binding="{Binding TargetText}" SortMemberPath="TargetText" Width="180" MinWidth="110" CellStyle="{StaticResource FindCellTarget}">
-                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding TargetTip}"/></Style></DataGridTextColumn.ElementStyle>
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding TargetTipFull}"/></Style></DataGridTextColumn.ElementStyle>
                           </DataGridTextColumn>
                           <DataGridTextColumn x:Name="ColMessage" Header="Message" Binding="{Binding Message}" Width="*" MinWidth="160" CellStyle="{StaticResource FindCellMessage}">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Message}"/></Style></DataGridTextColumn.ElementStyle>
@@ -2311,8 +2312,8 @@
                                 <TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="14" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                               </Border>
                               <StackPanel>
-                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="{Binding Short}" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                                <TextBlock Text="{Binding Short}" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Short}" ToolTipService.ShowDuration="30000"/>
                               </StackPanel>
                             </DockPanel>
                           </DataTemplate>
@@ -2404,22 +2405,36 @@
               </Style>
               <Style x:Key="PkiIssuedRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                 <Setter Property="AutomationProperties.Name" Value="{Binding [Say]}"/>
+                <!-- GUI-2 (D20): a row says which CA issued it, also where the CA column is not on show. -->
+                <Setter Property="ToolTip" Value="{Binding [CA], StringFormat='Issued by {0}'}"/>
               </Style>
+              <!-- GUI-2 A3 (D9): two lines in every header (40 px): the CA and its hierarchy, or a longer CA name on both lines. -->
               <Style x:Key="PkiHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-                <Setter Property="Height" Value="58"/>
+                <Setter Property="Height" Value="40"/>
               </Style>
-              <!-- A template published on no CA stays in the grid, muted (the Findings column says "On no CA" in words). -->
+              <!-- A template published on no CA stays in the grid, muted (the Findings column says "On no CA" in words). A row is as high as
+                   its template name needs (one line, or two for a long name: GUI-2 A1, D12); at the minimum size a one-line row is 30 px (compact),
+                   so that eight rows are on screen there (GUI-2 A3, D9). -->
               <Style x:Key="PkiRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                 <Setter Property="AutomationProperties.Name" Value="{Binding [Say]}"/>
+                <Setter Property="Height" Value="NaN"/>
+                <Setter Property="MinHeight" Value="36"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding [PublishedOn]}" Value="0"><Setter Property="Foreground" Value="{DynamicResource B.Muted}"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGrid}}" Value="Narrow"><Setter Property="MinHeight" Value="30"/></DataTrigger>
                 </Style.Triggers>
               </Style>
-              <!-- A CA column header: the CA, and under which root it sits. -->
+              <!-- A CA column header: the CA, and under which root it sits. A name that needs both lines leaves the hierarchy to the tooltip and
+                   the accessible name (the page code sets TwoLine from the measured name). -->
               <DataTemplate x:Key="PkiCaHeader">
                 <StackPanel ToolTip="{Binding Tip}" ToolTipService.ShowDuration="20000" AutomationProperties.Name="{Binding Name}">
-                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" MaxHeight="32" LineHeight="15" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Text="{Binding UnderShort}" FontWeight="Normal" FontSize="11" Foreground="{DynamicResource B.Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" MaxHeight="30" LineHeight="15" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"/>
+                  <!-- (15 px a line: a name on two lines, or a name and the hierarchy line, is 30 px in the 40 px header.) -->
+                  <TextBlock Text="{Binding UnderShort}" FontWeight="Normal" FontSize="11" Foreground="{DynamicResource B.Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" LineHeight="15" LineStackingStrategy="BlockLineHeight">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding TwoLine}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style>
+                    </TextBlock.Style>
+                  </TextBlock>
                 </StackPanel>
               </DataTemplate>
               <!-- Glyph in the tone named by Tag (cells of the grid: the tone comes from the row's data, not from a DataContext object). -->
@@ -2591,31 +2606,47 @@
 
                     <!-- ===== Templates: the template and CA matrix ===== -->
                     <DockPanel x:Name="PkiTplPanel" Visibility="Collapsed">
-                      <Border DockPanel.Dock="Top" Padding="16,14,16,6" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                      <Border DockPanel.Dock="Top" Padding="16,8,16,2" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                         <StackPanel>
-                          <WrapPanel x:Name="PkiChipPanel" Margin="0,0,0,2">
-                            <ToggleButton x:Name="ChipPkiAll" Tag="All" Style="{StaticResource ChipToggle}" IsChecked="True" Margin="0,0,8,8" ToolTip="Every certificate template" AutomationProperties.Name="Show all templates"><TextBlock><Run Text="All"/><Run Text="  "/><Run x:Name="RunPkiAll" FontWeight="SemiBold"/></TextBlock></ToggleButton>
-                            <ToggleButton x:Name="ChipPkiPub" Tag="Published" Style="{StaticResource ChipToggle}" Margin="0,0,8,8" ToolTip="Templates at least one CA publishes" AutomationProperties.Name="Show published templates"><TextBlock><Run Text="Published"/><Run Text="  "/><Run x:Name="RunPkiPub" FontWeight="SemiBold"/></TextBlock></ToggleButton>
-                            <ToggleButton x:Name="ChipPkiNone" Tag="Nowhere" Style="{StaticResource ChipToggle}" Margin="0,0,8,8" ToolTip="Templates no CA publishes: nobody can request a certificate from them" AutomationProperties.Name="Show templates on no CA"><TextBlock><Run Text="On no CA"/><Run Text="  "/><Run x:Name="RunPkiNone" FontWeight="SemiBold"/></TextBlock></ToggleButton>
-                            <ToggleButton x:Name="ChipPkiDis" Tag="Disagree" Style="{StaticResource ChipToggle}" Margin="0,0,8,8" ToolTip="Templates where Active Directory and a CA's own list disagree" AutomationProperties.Name="Show templates where Active Directory and a CA disagree"><TextBlock><Run Text="AD and CA disagree"/><Run Text="  "/><Run x:Name="RunPkiDis" FontWeight="SemiBold"/></TextBlock></ToggleButton>
-                            <ToggleButton x:Name="ChipPkiRisk" Tag="Risks" Style="{StaticResource ChipToggle}" Margin="0,0,8,8" ToolTip="Templates with a risk finding from the template review" AutomationProperties.Name="Show templates with findings"><TextBlock><Run Text="With findings"/><Run Text="  "/><Run x:Name="RunPkiRisk" FontWeight="SemiBold"/></TextBlock></ToggleButton>
+                          <WrapPanel x:Name="PkiChipPanel">
+                            <ToggleButton x:Name="ChipPkiAll" Tag="All" Style="{StaticResource ChipToggle}" IsChecked="True" Margin="0,0,8,6" ToolTip="Every certificate template" AutomationProperties.Name="Show all templates"><TextBlock><Run Text="All"/><Run Text="  "/><Run x:Name="RunPkiAll" FontWeight="SemiBold"/></TextBlock></ToggleButton>
+                            <ToggleButton x:Name="ChipPkiPub" Tag="Published" Style="{StaticResource ChipToggle}" Margin="0,0,8,6" ToolTip="Templates at least one CA publishes" AutomationProperties.Name="Show published templates"><TextBlock><Run Text="Published"/><Run Text="  "/><Run x:Name="RunPkiPub" FontWeight="SemiBold"/></TextBlock></ToggleButton>
+                            <ToggleButton x:Name="ChipPkiNone" Tag="Nowhere" Style="{StaticResource ChipToggle}" Margin="0,0,8,6" ToolTip="Templates no CA publishes: nobody can request a certificate from them" AutomationProperties.Name="Show templates on no CA"><TextBlock><Run Text="On no CA"/><Run Text="  "/><Run x:Name="RunPkiNone" FontWeight="SemiBold"/></TextBlock></ToggleButton>
+                            <ToggleButton x:Name="ChipPkiDis" Tag="Disagree" Style="{StaticResource ChipToggle}" Margin="0,0,8,6" ToolTip="Templates where Active Directory and a CA's own list disagree" AutomationProperties.Name="Show templates where Active Directory and a CA disagree"><TextBlock><Run Text="AD and CA disagree"/><Run Text="  "/><Run x:Name="RunPkiDis" FontWeight="SemiBold"/></TextBlock></ToggleButton>
+                            <ToggleButton x:Name="ChipPkiRisk" Tag="Risks" Style="{StaticResource ChipToggle}" Margin="0,0,8,6" ToolTip="Templates with a risk finding from the template review" AutomationProperties.Name="Show templates with findings"><TextBlock><Run Text="With findings"/><Run Text="  "/><Run x:Name="RunPkiRisk" FontWeight="SemiBold"/></TextBlock></ToggleButton>
                           </WrapPanel>
                           <WrapPanel>
-                            <TextBox x:Name="FltPki" Style="{StaticResource SearchBox}" Width="200" Margin="0,0,12,8" Tag="Search templates (Ctrl+F)" ToolTip="Type words; a template must contain every word in its name, display name, purposes or OID." AutomationProperties.Name="Search templates"/>
-                            <ComboBox x:Name="FltPkiCa" Style="{StaticResource FilterCombo}" Tag="CA" Width="176" Margin="0,0,12,8" ToolTip="Show only what one CA serves; its details open on the right" AutomationProperties.Name="CA filter"/>
-                            <ComboBox x:Name="FltPkiPurpose" Style="{StaticResource FilterCombo}" Tag="Purpose" Width="176" Margin="0,0,0,8" AutomationProperties.Name="Purpose filter"/>
+                            <TextBox x:Name="FltPki" Style="{StaticResource SearchBox}" Width="200" Margin="0,0,12,6" Tag="Search templates (Ctrl+F)" ToolTip="Type words; a template must contain every word in its name, display name, purposes or OID." AutomationProperties.Name="Search templates"/>
+                            <ComboBox x:Name="FltPkiCa" Style="{StaticResource FilterCombo}" Tag="CA" Width="176" Margin="0,0,12,6" ToolTip="Show only what one CA serves; its details open on the right" AutomationProperties.Name="CA filter"/>
+                            <ComboBox x:Name="FltPkiPurpose" Style="{StaticResource FilterCombo}" Tag="Purpose" Width="176" Margin="0,0,0,6" AutomationProperties.Name="Purpose filter"/>
                           </WrapPanel>
                         </StackPanel>
                       </Border>
-                      <Border x:Name="PkiTplNote" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="0,0,0,1" Padding="16,8">
+                      <!-- GUI-2 A3 (D9): one line (the whole sentence is its tooltip and its accessible name), so the grid keeps the height. -->
+                      <Border x:Name="PkiTplNote" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="0,0,0,1" Padding="16,4">
                         <DockPanel>
-                          <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="12" Foreground="{DynamicResource B.InfoFore}" VerticalAlignment="Top" Margin="0,2,8,0"/>
-                          <TextBlock x:Name="TxtPkiTplNote" TextWrapping="Wrap"/>
+                          <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="12" Foreground="{DynamicResource B.InfoFore}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                          <TextBlock x:Name="TxtPkiTplNote" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="{Binding Tag, RelativeSource={RelativeSource Self}}"/>
                         </DockPanel>
                       </Border>
-                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
+                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="36">
                         <DockPanel>
                           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- GUI-2 A3 (D9): at the minimum size the legend is one button away instead of two lines under the grid. -->
+                            <Button x:Name="BtnPkiLegend" Style="{StaticResource SubtleButton}" Visibility="Collapsed" Margin="0,0,4,0" ToolTip="What the marks in the cells mean" AutomationProperties.Name="Legend: what the marks in the cells mean"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE946;" FontSize="14"/><TextBlock Text="Legend"/></StackPanel></Button>
+                            <Popup x:Name="PopPkiLegend" PlacementTarget="{Binding ElementName=BtnPkiLegend}" Placement="Top" VerticalOffset="-4" StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade">
+                              <Border Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="8" MaxWidth="380">
+                                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.22"/></Border.Effect>
+                                <StackPanel AutomationProperties.Name="What the cells mean">
+                                  <TextBlock Text="What the cells mean" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+                                  <StackPanel Orientation="Horizontal" Margin="0,0,0,6"><TextBlock Style="{StaticResource PkiToneGlyph}" Tag="Good" Text="&#xE73E;" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="320" Text="Published: Active Directory lists it and the CA confirms it"/></StackPanel>
+                                  <StackPanel Orientation="Horizontal" Margin="0,0,0,6"><TextBlock Style="{StaticResource PkiToneGlyph}" Tag="Info" Text="&#xE8D4;" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="320" Text="AD says so: only the directory lists it; the CA was not read"/></StackPanel>
+                                  <StackPanel Orientation="Horizontal" Margin="0,0,0,6"><TextBlock Style="{StaticResource PkiToneGlyph}" Tag="Warn" Text="&#xE7BA;" VerticalAlignment="Center"/><TextBlock TextWrapping="Wrap" MaxWidth="320" Text="AD only / CA only: the directory and the CA disagree"/></StackPanel>
+                                  <TextBlock TextWrapping="Wrap" Text="An empty cell: not published on that CA"/>
+                                  <TextBlock Text="Press Esc or select anywhere else to close this." Style="{StaticResource Small}" Margin="0,10,0,0"/>
+                                </StackPanel>
+                              </Border>
+                            </Popup>
                             <Button x:Name="BtnPkiTplClear" Style="{StaticResource SubtleButton}" ToolTip="Remove the search and the filters" AutomationProperties.Name="Clear the template search and filters"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE894;" FontSize="14"/><TextBlock Text="Clear filters"/></StackPanel></Button>
                             <Button x:Name="BtnPkiTplCopy" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" ToolTip="Copy the selected rows as tab-separated text (Ctrl+C)" AutomationProperties.Name="Copy the selected templates"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy"/></StackPanel></Button>
                             <Button x:Name="BtnPkiTplExport" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" ToolTip="Write the templates on show, with one column per CA, to a CSV file in the run's folder" AutomationProperties.Name="Export the templates on show to CSV"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE896;" FontSize="14"/><TextBlock Text="Export CSV"/></StackPanel></Button>
@@ -2623,14 +2654,15 @@
                           <TextBlock x:Name="TxtPkiTplShowing" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
                       </Border>
-                      <!-- Legend: every cell state as its icon and its words. -->
-                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,6,16,4">
-                        <WrapPanel AutomationProperties.Name="What the cells mean">
-                          <StackPanel Orientation="Horizontal" Margin="0,0,20,2"><TextBlock Style="{StaticResource PkiToneGlyph}" Tag="Good" Text="&#xE73E;" VerticalAlignment="Center"/><TextBlock Style="{StaticResource Small}" Text="Published: the CA confirms it"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,20,2"><TextBlock Style="{StaticResource PkiToneGlyph}" Tag="Info" Text="&#xE8D4;" VerticalAlignment="Center"/><TextBlock Style="{StaticResource Small}" Text="AD says so: the CA was not read"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,20,2"><TextBlock Style="{StaticResource PkiToneGlyph}" Tag="Warn" Text="&#xE7BA;" VerticalAlignment="Center"/><TextBlock Style="{StaticResource Small}" Text="AD only / CA only: AD and the CA disagree"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,0,2"><TextBlock Style="{StaticResource Small}" Text="Empty: not published on that CA"/></StackPanel>
-                        </WrapPanel>
+                      <!-- Legend: every cell state as its icon and its words, on one line (the page code shows the Legend button instead when the
+                           view is too narrow for the line). -->
+                      <Border x:Name="PkiTplLegend" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0" Height="30">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.Name="What the cells mean">
+                          <StackPanel Orientation="Horizontal" Margin="0,0,20,0"><TextBlock Style="{StaticResource PkiToneGlyph}" Tag="Good" Text="&#xE73E;" VerticalAlignment="Center"/><TextBlock Style="{StaticResource Small}" Text="Published: the CA confirms it"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,20,0"><TextBlock Style="{StaticResource PkiToneGlyph}" Tag="Info" Text="&#xE8D4;" VerticalAlignment="Center"/><TextBlock Style="{StaticResource Small}" Text="AD says so: the CA was not read"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,20,0"><TextBlock Style="{StaticResource PkiToneGlyph}" Tag="Warn" Text="&#xE7BA;" VerticalAlignment="Center"/><TextBlock Style="{StaticResource Small}" Text="AD only / CA only: they disagree"/></StackPanel>
+                          <TextBlock Style="{StaticResource Small}" Text="Empty: not published on that CA" VerticalAlignment="Center"/>
+                        </StackPanel>
                       </Border>
                       <Grid>
                         <DataGrid x:Name="PkiGrid" FrozenColumnCount="1" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item"
@@ -2648,7 +2680,8 @@
                                 <DataTemplate>
                                   <DockPanel ToolTip="{Binding [Say]}" ToolTipService.ShowDuration="20000">
                                     <!-- Wide layout only: the template's own name beside its display name (it is always in the tooltip and the pane). -->
-                                    <TextBlock DockPanel.Dock="Left" Text="{Binding [Title]}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                    <!-- GUI-2 A1 (D12): a long name takes a second line instead of ending in an ellipsis. -->
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding [Title]}" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="34" LineHeight="17" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding [NameShown]}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="12,0,0,0" TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                       <TextBlock.Style>
                                         <Style TargetType="TextBlock">
@@ -2673,7 +2706,8 @@
                             </DataGridTemplateColumn>
                           </DataGrid.Columns>
                         </DataGrid>
-                        <StackPanel x:Name="PkiTplEmpty" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Margin="24">
+                        <!-- GUI-2 A1 (D10): the state sits below the column headers (40 px), never over them. -->
+                        <StackPanel x:Name="PkiTplEmpty" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Margin="24,48,24,8">
                           <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,14">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE8A5;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
                           </Border>
@@ -2721,6 +2755,26 @@
                         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
                           <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                              <!-- GUI-2 C1: the column chooser. The table shows what fits by itself; here the user decides. -->
+                              <Button x:Name="BtnPkiColumns" Style="{StaticResource SubtleButton}" Margin="0,0,4,0" ToolTip="Choose the columns of the table" AutomationProperties.Name="Choose the columns of the issued-certificates table"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8A9;" FontSize="14"/><TextBlock Text="Columns"/></StackPanel></Button>
+                              <Popup x:Name="PopPkiColumns" PlacementTarget="{Binding ElementName=BtnPkiColumns}" Placement="Top" VerticalOffset="-4" StaysOpen="True" AllowsTransparency="True" PopupAnimation="Fade">
+                                <Border Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="8" MinWidth="230" MaxWidth="320">
+                                  <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.22"/></Border.Effect>
+                                  <StackPanel>
+                                    <TextBlock Text="Columns" Style="{StaticResource H2}" Margin="0,0,0,2"/>
+                                    <TextBlock Text="Request and Template are always shown." Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                    <ItemsControl x:Name="PkiColumnList" Focusable="False" AutomationProperties.Name="Columns of the issued-certificates table">
+                                      <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                          <CheckBox IsChecked="{Binding Checked, Mode=OneWay}" Tag="{Binding Name}" Content="{Binding Label}" Margin="0,4" AutomationProperties.Name="{Binding Say}"/>
+                                        </DataTemplate>
+                                      </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button x:Name="BtnPkiColumnsReset" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,8,0,0" ToolTip="Show the columns that fit the width again" AutomationProperties.Name="Choose the columns automatically"><TextBlock Text="Choose automatically"/></Button>
+                                    <TextBlock Text="Press Esc or select anywhere else to close this." Style="{StaticResource Small}" Margin="0,10,0,0"/>
+                                  </StackPanel>
+                                </Border>
+                              </Popup>
                               <Button x:Name="BtnPkiIssuedClear" Style="{StaticResource SubtleButton}" ToolTip="Remove the search and the filters" AutomationProperties.Name="Clear the issued-certificate search and filters"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE894;" FontSize="14"/><TextBlock Text="Clear filters"/></StackPanel></Button>
                               <Button x:Name="BtnPkiIssuedCopy" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" ToolTip="Copy the selected rows as tab-separated text (Ctrl+C)" AutomationProperties.Name="Copy the selected certificates"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy"/></StackPanel></Button>
                               <Button x:Name="BtnPkiIssuedExport" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" ToolTip="Write the certificates on show to a CSV file in the run's folder" AutomationProperties.Name="Export the certificates on show to CSV"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE896;" FontSize="14"/><TextBlock Text="Export CSV"/></StackPanel></Button>
@@ -2730,20 +2784,20 @@
                           </DockPanel>
                         </Border>
                         <Grid>
-                          <DataGrid x:Name="PkiIssuedGrid" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiIssuedCell}" RowStyle="{StaticResource PkiIssuedRow}" AutomationProperties.Name="Issued certificates">
+                          <DataGrid x:Name="PkiIssuedGrid" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiIssuedCell}" RowStyle="{StaticResource PkiIssuedRow}" ToolTipService.ShowDuration="20000" AutomationProperties.Name="Issued certificates">
                             <DataGrid.ContextMenu>
                               <ContextMenu><MenuItem x:Name="MenuPkiIssuedCopy" Header="Copy the selected rows"/></ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
-                              <DataGridTextColumn x:Name="ColIssCa" Header="CA" Binding="{Binding [CA]}" SortMemberPath="CA" Width="196" MinWidth="90"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [CA]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn Header="Request" Binding="{Binding [RequestId]}" SortMemberPath="RequestId" Width="88" MinWidth="80"/>
-                              <DataGridTextColumn Header="Template" Binding="{Binding [Template]}" SortMemberPath="Template" Width="184" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Template]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn Header="Requester" Binding="{Binding [Requester]}" SortMemberPath="Requester" Width="168" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Requester]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn Header="Common name" Binding="{Binding [CommonName]}" SortMemberPath="CommonName" Width="*" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [CommonName]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn x:Name="ColIssFrom" Header="Valid from" Binding="{Binding [ValidFrom], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidFrom" Width="104" MinWidth="96"/>
-                              <DataGridTextColumn Header="Valid to" Binding="{Binding [ValidTo], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidTo" Width="104" MinWidth="96"/>
+                              <DataGridTextColumn x:Name="ColIssCa" Header="CA" Binding="{Binding [CaShown]}" SortMemberPath="CA" Width="150" MinWidth="90"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [CA]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssRequest" Header="Request" Binding="{Binding [RequestId]}" SortMemberPath="RequestId" Width="84" MinWidth="80"/>
+                              <DataGridTextColumn x:Name="ColIssTemplate" Header="Template" Binding="{Binding [Template]}" SortMemberPath="Template" Width="184" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Template]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssRequester" Header="Requester" Binding="{Binding [RequesterShown]}" SortMemberPath="Requester" Width="168" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Requester]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssCommonName" Header="Common name" Binding="{Binding [CommonName]}" SortMemberPath="CommonName" Width="*" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [CommonName]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssFrom" Header="Valid from" Binding="{Binding [ValidFrom], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidFrom" Width="100" MinWidth="96"/>
+                              <DataGridTextColumn x:Name="ColIssTo" Header="Valid to" Binding="{Binding [ValidTo], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidTo" Width="100" MinWidth="96"/>
                               <DataGridTextColumn x:Name="ColIssSerial" Header="Serial number" Binding="{Binding [Serial]}" SortMemberPath="Serial" Width="150" MinWidth="110" FontFamily="{StaticResource F.Mono}" FontSize="12"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Serial]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTemplateColumn Header="Status" SortMemberPath="Shown" Width="94" MinWidth="88" CellStyle="{StaticResource PkiIssuedStatusCell}">
+                              <DataGridTemplateColumn x:Name="ColIssStatus" Header="Status" SortMemberPath="Shown" Width="92" MinWidth="88" CellStyle="{StaticResource PkiIssuedStatusCell}">
                                 <DataGridTemplateColumn.CellTemplate>
                                   <DataTemplate>
                                     <StackPanel Orientation="Horizontal">

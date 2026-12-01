@@ -168,7 +168,7 @@ BeforeAll {
             $r.Virtual = '{0}/{1}' -f [bool]$ui.PkiGrid.EnableRowVirtualization, [bool]$ui.PkiGrid.EnableColumnVirtualization
             $r.Showing = [string]$ui.TxtPkiTplShowing.Text
             $r.Chips = '{0}/{1}/{2}/{3}/{4}' -f $ui.RunPkiAll.Text, $ui.RunPkiPub.Text, $ui.RunPkiNone.Text, $ui.RunPkiDis.Text, $ui.RunPkiRisk.Text
-            $r.Note = [string]$ui.TxtPkiTplNote.Text
+            $r.Note = [string]$ui.TxtPkiTplNote.Tag; $r.NoteShort = [string]$ui.TxtPkiTplNote.Text
             $r.FirstRowPublished = [int]$ui.PkiGrid.Items[0]['PublishedOn']
             $r.LastRowPublished = [int]$ui.PkiGrid.Items[$ui.PkiGrid.Items.Count - 1]['PublishedOn']
             # UI Automation: the grid, a row and a cell with its word.
@@ -450,7 +450,9 @@ Describe 'Template and CA matrix in the window (B2)' {
     }
     It 'flags AD and the CA disagreeing, and names a CA the run could not read' {
         $script:W.DisagreeRows | Should -Be 'Example-UserAuth'
+        # GUI-2 A3: one short line on screen; the whole sentence is its tooltip and accessible name.
         $script:W.Note | Should -BeLike 'One CA was not read in this run: Example Issuing CA 02.*"AD says so"*'
+        $script:W.NoteShort | Should -BeLike 'Not read in this run: *Issuing CA 02. Its column shows what Active Directory lists.'
     }
     It 'is read by UI Automation: the grid, its column headers, a row and the words of its cells' {
         $script:W.UiaGridName | Should -Be 'Templates and CAs'

@@ -252,6 +252,30 @@ function Set-MspkiGuiState {
     $ui.TxtStage.Text = $Text
 }
 
+# The window's small popups (in-window cards, never a system dialog), each with the button that opens it. One rule closes them all:
+# Esc, a click anywhere else, the window moving or losing the focus.
+$script:MspkiGuiPopups = @(@('PopScore', 'BtnScoreHow'), @('PopPkiLegend', 'BtnPkiLegend'), @('PopPkiColumns', 'BtnPkiColumns'))
+
+function Close-MspkiGuiPopup {
+    <#
+    .SYNOPSIS
+    Closes every open popup of the window. Returns $true when one was open. -FocusButton puts the keyboard back on the button that opened
+    it (Esc); -NotUnderMouse leaves a popup open when the pointer is over it or over its button (the button's own click toggles it).
+    #>
+    [CmdletBinding()]
+    param([switch]$FocusButton, [switch]$NotUnderMouse)
+    $u = $script:MspkiGui.Ui
+    $closed = $false
+    foreach ($pair in $script:MspkiGuiPopups) {
+        $pop = $u[$pair[0]]; $btn = $u[$pair[1]]
+        if ($null -eq $pop -or -not $pop.IsOpen) { continue }
+        if ($NotUnderMouse -and (($null -ne $btn -and $btn.IsMouseOver) -or ($null -ne $pop.Child -and $pop.Child.IsMouseOver))) { continue }
+        $pop.IsOpen = $false; $closed = $true
+        if ($FocusButton -and $null -ne $btn) { [void]$btn.Focus() }
+    }
+    return $closed
+}
+
 function Set-MspkiGuiClipboard {
     <#
     .SYNOPSIS
@@ -997,6 +1021,9 @@ function Invoke-MspkiGuiResultStage {
     $ui = $g.Ui
     $Data = $g.Data
     $findings = @($Data.Findings | Where-Object { $null -ne $_ })
+    # AUDIT-5 A5-28: how long each stage held the window's thread, kept for the tests (an absolute budget per stage) and for diagnosis.
+    $stageSw = [System.Diagnostics.Stopwatch]::StartNew()
+    if ($null -eq $g.StageMs) { $g.StageMs = @{} }
     switch ($Stage) {
         'Findings' {
             # Findings grid with filters, chips, sorting and grouping
@@ -1095,6 +1122,7 @@ function Invoke-MspkiGuiResultStage {
             Update-MspkiGuiPkiData -Data $Data
         }
     }
+    $g.StageMs[$Stage] = [double]$stageSw.Elapsed.TotalMilliseconds
 }
 
 function Update-MspkiGuiReportButton {
@@ -2052,7 +2080,7 @@ function Invoke-MspkiGuiShortcut {
     if ($Key -eq 'F6') { Move-MspkiGuiRegionFocus -Back:$Shift; return $true }
     if ($Key -eq 'Escape') {
         # B-7: Esc closes the score explanation first.
-        if ($u.PopScore.IsOpen) { $u.PopScore.IsOpen = $false; [void]$u.BtnScoreHow.Focus(); return $true }
+        if (Close-MspkiGuiPopup -FocusButton) { return $true }
         $f = [System.Windows.Input.Keyboard]::FocusedElement
         # A5-22: Esc clears the search box that has the focus on every page (Learn and the two of "CAs and templates" included).
         foreach ($box in @($u.FltText, $u.FltLog, $u.FltObj, $u.FltMap, $u.FltLearn, $u.FltPki, $u.FltPkiIssued)) { if ($null -ne $box -and $f -eq $box -and $box.Text) { $box.Text = ''; return $true } }
@@ -2381,10 +2409,10 @@ function Initialize-MspkiGuiApplication {
 
     # B-7 / B-8: the score explanation stays open under the window's control (no mouse capture, so a system close is never swallowed): a
     # click anywhere in the window, leaving the window, moving it or closing it closes the explanation.
-    $g.Window.Add_PreviewMouseDown({ param($sender, $e) $u = $script:MspkiGui.Ui; if ($u.PopScore.IsOpen -and -not $u.BtnScoreHow.IsMouseOver) { $u.PopScore.IsOpen = $false } })
-    $g.Window.Add_Deactivated({ $script:MspkiGui.Ui.PopScore.IsOpen = $false })
-    $g.Window.Add_LocationChanged({ $script:MspkiGui.Ui.PopScore.IsOpen = $false })
-    $g.Window.Add_Closing({ $script:MspkiGui.Ui.PopScore.IsOpen = $false })
+    $g.Window.Add_PreviewMouseDown({ [void](Close-MspkiGuiPopup -NotUnderMouse) })
+    $g.Window.Add_Deactivated({ [void](Close-MspkiGuiPopup) })
+    $g.Window.Add_LocationChanged({ [void](Close-MspkiGuiPopup) })
+    $g.Window.Add_Closing({ [void](Close-MspkiGuiPopup) })
 
     $g.Window.Add_Closing({
         param($sender, $e)

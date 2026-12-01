@@ -128,6 +128,13 @@ Describe 'B-9: the end of a run does not block the window' {
             $r.Headline = [string]$g.Summary.Health.Title
             Wait-MspkiGuiIdle -Rounds 8
             $r.Rows = $g.Rows.Count; $r.Obj = @($g.ObjRows).Count; $r.Svc = @($ui.SvcList.ItemsSource).Count; $r.Palette = @($g.PaletteItems).Count
+            # AUDIT-5 A5-28: how long each stage held the window's thread (the best of three deferred shows), for an absolute budget.
+            $stageBest = @{}
+            foreach ($i in 1..3) {
+                Show-MspkiGuiResult -Data $d -Defer; Wait-MspkiGuiIdle -Rounds 8
+                foreach ($k in @($g.StageMs.Keys)) { if (-not $stageBest.ContainsKey($k) -or [double]$g.StageMs[$k] -lt [double]$stageBest[$k]) { $stageBest[$k] = [double]$g.StageMs[$k] } }
+            }
+            $r.StageMs = $stageBest
             # A newer result cancels the steps still queued for the older one.
             Show-MspkiGuiResult -Data $d -Defer
             $g.Data = $null; $g.ShowGeneration = 1 + [int]$g.ShowGeneration
@@ -165,6 +172,21 @@ Describe 'B-9: the end of a run does not block the window' {
         $script:Defer.SyncMs | Should -BeLessThan (0.75 * $script:Defer.FullMs)
         $script:Defer.RowsAtOnce | Should -Be 0
         $script:Defer.Headline | Should -Not -BeNullOrEmpty
+    }
+    It 'keeps every stage of filling the pages inside an absolute budget (AUDIT-5 A5-28)' {
+        # Each page is filled in a step of its own, once, when the results of a run appear. Before GUI-2 the test only compared the first
+        # step with the whole (anything under 75 percent passed). Now each stage has an absolute budget. Measured on the development
+        # computer (GUI-2, this fixture, best of three): Findings 156 ms, Objects 163 ms (it also builds the command palette's index),
+        # Tree 91 ms, Services 31 ms, Timeline 2 ms, Pki 0 ms (the last two only ask the background worker). The first three are above the
+        # window's 50 ms rule for one action: that is an open defect (docs/ROADMAP.md, GUI-2 follow-ups), and these budgets keep them
+        # from growing until they are split.
+        $ms = $script:Defer.StageMs
+        foreach ($s in 'Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki') { $ms.ContainsKey($s) | Should -BeTrue -Because $s }
+        ($ms.GetEnumerator() | ForEach-Object { '{0}={1:N0}' -f $_.Key, $_.Value }) -join ' ' | Write-Host
+        foreach ($s in 'Services', 'Timeline', 'Pki') { [double]$ms[$s] | Should -BeLessThan (Get-TestPerfBudget 50) -Because $s }
+        [double]$ms['Tree'] | Should -BeLessThan (Get-TestPerfBudget 150) -Because 'Tree'
+        [double]$ms['Findings'] | Should -BeLessThan (Get-TestPerfBudget 250) -Because 'Findings'
+        [double]$ms['Objects'] | Should -BeLessThan (Get-TestPerfBudget 250) -Because 'Objects'
     }
     It 'fills every page once the window is idle' {
         $script:Defer.Rows | Should -BeGreaterThan 0

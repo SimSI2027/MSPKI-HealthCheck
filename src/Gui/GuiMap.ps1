@@ -303,9 +303,10 @@ function Get-MspkiGuiMapModel {
         $urls = @(foreach ($id in $ids) { $u = [string]$ent[$id].Properties.Url; if (-not $u) { $u = [string]$ent[$id].Name }; $u })
         $kinds = @(@(foreach ($id in $ids) { @($ent[$id].Properties.Kinds | Where-Object { $_ }) }) | Sort-Object -Unique)
         $kindText = $(if ($kinds.Count -gt 0) { ($kinds -join '/') + ' ' } else { '' })
-        $cn = & $newNode 'candidates' '' 'Cluster' 'Candidates (not confirmed)' ('{0} guessed {1}address{2} {3} none answered' -f $ids.Count, $kindText, $(if ($ids.Count -eq 1) { '' } else { 'es' }), [char]0x00B7) ([string][char]0xE9CE) $epLayer
+        # GUI-2 (A5-31, REVIEW-GUI-1 O6): a short second line, so that it is never cut; which services were guessed is in the full name (the tooltip).
+        $cn = & $newNode 'candidates' '' 'Cluster' 'Candidates (not confirmed)' ('{0} guessed address{1}, none answered' -f $ids.Count, $(if ($ids.Count -eq 1) { '' } else { 'es' })) ([string][char]0xE9CE) $epLayer
         $cn.KindText = 'Candidates'; $cn.Count = $ids.Count; $cn.Owner = [string]$candOwners[0]
-        $cn.FullName = ('Candidates (not confirmed): {0} guessed address{1}' -f $ids.Count, $(if ($ids.Count -eq 1) { '' } else { 'es' }))
+        $cn.FullName = ('Candidates (not confirmed): {0} guessed {1}address{2}, none answered' -f $ids.Count, $kindText, $(if ($ids.Count -eq 1) { '' } else { 'es' }))
         $cn.SearchText = ' candidates not confirmed ' + ($urls -join ' ')
         $cn.Explain = ('Not published by any CA. This run tried the standard Certificate Enrollment Web Service (CES) and Policy (CEP) paths on the CA hosts, because a PKI host may serve them without naming them anywhere. None of these {0} address{1} answered as a working service, so they are not counted as published addresses: {2}' -f $ids.Count, $(if ($ids.Count -eq 1) { '' } else { 'es' }), (($urls | Select-Object -First 12) -join ', '))
         $cn | Add-Member -NotePropertyName Candidate -NotePropertyValue $true
@@ -614,7 +615,10 @@ function Set-MspkiGuiMapLayout {
     model's Width after the call ($Model.Width is set).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Model, [double]$Width = 640, [double]$LabelWidth = 150, [switch]$Natural, [double]$Gap = 0)
+    param([Parameter(Mandatory = $true)]$Model, [double]$Width = 640, [double]$LabelWidth = 150, [switch]$Natural, [double]$Gap = 0,
+        # GUI-2 (AUDIT-5 A5-31, the wide screen): with -Natural, the width of the page's view. A map narrower than it spreads its columns
+        # over that width (at most 260 px more between two columns), instead of standing as a narrow strip in the middle of the page.
+        [double]$FillWidth = 0)
     $layers = [int]$Model.Layers
     if ($layers -le 0) { return 0 }
     $ord = Set-MspkiGuiMapOrder -Model $Model
@@ -646,7 +650,10 @@ function Set-MspkiGuiMapLayout {
     }
     $need = $left + ($layers * ($node + 4)) + (($layers - 1) * $link) + $sumWant
     $scale = 1.0; $extra = 0.0
-    if ($Natural) { $Width = $need + 24 }
+    if ($Natural) {
+        $Width = $need + 24
+        if ($FillWidth -gt $Width -and $layers -gt 1) { $extra = [math]::Min(260.0, [math]::Floor(($FillWidth - $Width) / ($layers - 1))); $Width += $extra * ($layers - 1) }
+    }
     elseif ($need -gt $Width) { $scale = [math]::Max(0.45, 1.0 - ($need - $Width) / [math]::Max(1.0, $sumWant)) }
     elseif ($layers -gt 1) { $extra = ($Width - $need) / ($layers - 1) }
     # D-09: a gap that many links cross gets wider (at least 160 px above 30 links), so they fan out instead of forming a rope.
@@ -1059,11 +1066,36 @@ function Invoke-MspkiGuiMapJob {
     $sw.Restart()
     $v = Get-MspkiGuiMapView @p
     if (@($v.Nodes).Count -gt 0) {
-        if ($Request.Kind -eq 'Page') { [void](Set-MspkiGuiMapLayout -Model $v -Natural -LabelWidth 200 -Gap 46) }
+        if ($Request.Kind -eq 'Page') { $fill = 0.0; if ($o.ContainsKey('ViewWidth') -and $o.ViewWidth) { $fill = [double]$o.ViewWidth }; [void](Set-MspkiGuiMapLayout -Model $v -Natural -LabelWidth 240 -Gap 46 -FillWidth $fill) }
         else { [void](Set-MspkiGuiMapLayout -Model $v -Width ([double]$Request.Width) -LabelWidth 190) }
         $v | Add-Member -NotePropertyName TotalMs -NotePropertyValue (Set-MspkiGuiMapTimeline -Model $v) -Force
     }
     return [pscustomobject]@{ Kind = $Request.Kind; Gen = $Request.Gen; Empty = $false; View = $v; Base = $b; ModelMs = $modelMs; LayoutMs = $sw.ElapsedMilliseconds }
+}
+
+function Test-MspkiGuiMapRelayout {
+    <#
+    .SYNOPSIS
+    GUI-2 (A5-31): whether the full-page map should be laid out again because the view's width changed since its last layout: by more
+    than 120 px (a smaller change is not worth moving every node). Pure.
+    #>
+    [CmdletBinding()]
+    param([double]$LaidOutFor = 0, [double]$ViewWidth = 0)
+    if ($ViewWidth -le 0) { return $false }
+    return ([math]::Abs($ViewWidth - $LaidOutFor) -gt 120)
+}
+
+function Test-MspkiGuiMapNodeCut {
+    <#
+    .SYNOPSIS
+    GUI-2 A1 (REVIEW-GUI-1 O1): whether a node of the Overview map card would be cut by the top edge of the card. -Y is the node's centre
+    on the canvas, -Edge the line under the captions, -Offset how far the card scrolled the map (0 = nothing is above, nothing is cut).
+    A node takes 20 px above and below its centre (the circle, and a label of two lines). Pure.
+    #>
+    [CmdletBinding()]
+    param([double]$Y, [double]$Edge, [double]$Offset = 0, [double]$Half = 20)
+    if ($Offset -le 0) { return $false }
+    return (($Y - $Half) -lt ($Edge + 2) -and ($Y + $Half) -gt ($Edge - $Half))
 }
 
 function Get-MspkiGuiMapCardOffset {

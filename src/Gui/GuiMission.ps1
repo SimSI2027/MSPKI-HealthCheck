@@ -501,14 +501,17 @@ function Get-MspkiGuiCoverageHeadlinePart {
     $checked = @()
     if ($crlYes.Count -eq $unread.Count) { $checked += ('{0} CRLs' -f $own) } elseif ($crlYes.Count -gt 0) { $checked += ('the CRLs of {0}' -f (($crlYes | ForEach-Object { $_.Name }) -join ', ')) }
     if ($certYes.Count -eq $unread.Count) { $checked += ('{0} CA certificate{1}' -f $own, $(if ($one) { '' } else { 's' })) } elseif ($certYes.Count -gt 0) { $checked += ('the CA certificates of {0}' -f (($certYes | ForEach-Object { $_.Name }) -join ', ')) }
+    # GUI-2 A1 (REVIEW-GUI-1 O2): short sentences, one fact each, with the verb in the right number ("its CA certificate was checked").
     $s = ' {0}.' -f $lead
     if ($checked.Count -gt 0) {
         $c = ($checked -join ' and ')
-        $s += (' {0}{1} were checked where {2} publish{3} them; {4} own settings were not' -f $c.Substring(0, 1).ToUpperInvariant(), $c.Substring(1), $(if ($one) { 'it' } else { 'they' }), $(if ($one) { 'es' } else { '' }), $own)
+        # One thing checked ("its CA certificate") takes "was ... it"; CRLs, or two things, take "were ... them".
+        $single = ($checked.Count -eq 1 -and $c -match 'certificate$')
+        $s += (' {0}{1} {2} checked where {3} publish{4} {5}.' -f $c.Substring(0, 1).ToUpperInvariant(), $c.Substring(1), $(if ($single) { 'was' } else { 'were' }), $(if ($one) { 'it' } else { 'they' }), $(if ($one) { 'es' } else { '' }), $(if ($single) { 'it' } else { 'them' }))
     }
-    else { $s += (' {0} own settings were not checked' -f $(if ($one) { 'Its' } else { 'Their' })) }
-    if ($crlNo.Count -gt 0) { $s += ('; no CRL of {0} was found to check' -f (($crlNo | ForEach-Object { $_.Name }) -join ', ')) }
-    return ($s + '.')
+    $s += (' {0} own settings were not checked.' -f $(if ($one) { 'Its' } else { 'Their' }))
+    if ($crlNo.Count -gt 0) { $s += (' No CRL of {0} was found to check.' -f (($crlNo | ForEach-Object { $_.Name }) -join ', ')) }
+    return $s
 }
 
 function Get-MspkiGuiCoverageGapPart {
@@ -520,6 +523,9 @@ function Get-MspkiGuiCoverageGapPart {
     param([Parameter(Mandatory = $true)]$Coverage)
     if ([string]$Coverage.State -eq 'Full') { return '' }
     $other = @(@($Coverage.Reasons) | Where-Object { $_ -and [string]$_ -notmatch ' could not be read( \(|: )' })
+    # GUI-2 (O2): "no CRL checked for <CA>" is already said by the sentence about that unread CA; it is not said twice.
+    $saidNoCrl = @($Coverage.Cas | Where-Object { $null -ne $_ -and -not (ConvertTo-MspkiGuiFlag $_.Read) -and -not (ConvertTo-MspkiGuiFlag $_.CrlChecked) } | ForEach-Object { [string]$_.Name })
+    if ($saidNoCrl.Count -gt 0) { $other = @($other | Where-Object { $r = [string]$_; -not ($r -match '^(?i)no CRL checked for ' -and @($saidNoCrl | Where-Object { $r.Contains($_) }).Count -gt 0) }) }
     if ($other.Count -eq 0) { return '' }
     $t = ([string]$other[0]).Trim().TrimEnd('.')
     return (' Also not checked: {0}{1}.' -f $t.Substring(0, 1).ToLowerInvariant(), $t.Substring(1))

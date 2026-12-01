@@ -97,7 +97,7 @@ Describe 'Item 1: the window and the summary show the coverage' {
         $a = [pscustomobject]@{ Total = 1; Items = @([pscustomobject]@{ Title = 'NDES on ndes01 is failing' }) }
         $h = Get-MspkiGuiHeadline -Actions $a -Score (Get-MspkiGuiHealthScore -Findings $f -Coverage $c) -Coverage $c
         $h | Should -Match '2 CAs could not be read \(Example Root CA, Example Issuing CA\): the CA hosts turned down this account\.'
-        $h | Should -Match 'Their CRLs and their CA certificates were checked where they publish them; their own settings were not\.'
+        $h | Should -Match 'Their CRLs and their CA certificates were checked where they publish them\. Their own settings were not checked\.'
     }
 
     It 'lists every check that did not fully run, by area, and what this tool does not cover, in the executive summary' {

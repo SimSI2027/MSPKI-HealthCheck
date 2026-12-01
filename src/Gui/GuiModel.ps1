@@ -429,6 +429,8 @@ function ConvertTo-MspkiGuiRow {
         # F-16: the part that tells copies apart comes first, so a narrow Target column still shows it ("at pki (HTTP) · Meridian Issuing CA").
         TargetText     = $(if ($qual -like '(*') { '{0} {1}' -f $readable, $qual } elseif ($qual) { '{0} {1} {2}' -f $qual, [char]0x00B7, $readable } else { $readable })
         TargetTip      = $(if ($f.Endpoint) { '{0}{1}{2}' -f [string]$f.Target, "`r`n", [string]$f.Endpoint } else { [string]$f.Target })
+        # GUI-2 A2: the tooltip of the Target cell starts with the text of the cell itself (it may be cut), then the target as the run has it.
+        TargetTipFull  = (@(@($(if ($qual -like '(*') { '{0} {1}' -f $readable, $qual } elseif ($qual) { '{0} {1} {2}' -f $qual, [char]0x00B7, $readable } else { $readable }), [string]$f.Target, [string]$f.Endpoint) | Where-Object { $_ } | Select-Object -Unique) -join "`r`n")
         Title          = (Get-MspkiGuiFindingTitle -Finding $f)
         Endpoint       = [string]$f.Endpoint
         Confidence     = [string]$f.Confidence

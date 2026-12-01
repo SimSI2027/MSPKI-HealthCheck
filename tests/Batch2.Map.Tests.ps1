@@ -69,7 +69,9 @@ Describe 'Item 3: guessed addresses are candidates, not published addresses' {
         $c.Candidate | Should -BeTrue
         $c.Expandable | Should -BeFalse
         @($c.Members).Count | Should -Be 3
-        $c.Sub | Should -Match '^3 guessed CEP/CES addresses . none answered$'
+        # GUI-2 (A5-31): the second line is short so that it is never cut; the kinds are in the full name (the tooltip).
+        $c.Sub | Should -Be '3 guessed addresses, none answered'
+        $c.FullName | Should -Be 'Candidates (not confirmed): 3 guessed CEP/CES addresses, none answered'
         $c.Explain | Should -Match 'Not published by any CA'
         $c.Explain | Should -Match 'None of these 3 addresses answered'
         $c.Explain | Should -Match ([regex]::Escape('https://ca02.corp.example.test/CES_Kerberos/service.svc'))

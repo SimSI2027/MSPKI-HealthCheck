@@ -13,7 +13,7 @@ function Reset-MspkiGuiPkiPage {
     $ui = $g.Ui
     if ($null -eq $ui -or $null -eq $ui.PkiHierList) { return }
     $g.Pki = $null; $g.PkiPalette = $null
-    $g.PkiIssued = @{ Text = ''; Ca = ''; Quick = ''; Sort = 'RequestId ASC'; SortPath = 'RequestId'; SortDesc = $false; Seq = 0; Loaded = $false; Loading = $false; Rows = 0; Shown = 0; Error = '' }
+    $g.PkiIssued = @{ Text = ''; Ca = ''; Quick = ''; Sort = 'RequestId ASC'; SortPath = 'RequestId'; SortDesc = $false; Seq = 0; Loaded = $false; Loading = $false; Rows = 0; Shown = 0; Error = ''; Chars = @{}; CaCount = 1 }
     $g.PkiBack = New-Object System.Collections.Stack
     $g.PkiSilent = $true
     try {
@@ -109,8 +109,9 @@ function Update-MspkiGuiPkiPaneForView {
         'Issued' {
             $rv = $ui.PkiIssuedGrid.SelectedItem
             if ($g.Pki.Issued.HasRows -and $rv -is [System.Data.DataRowView]) { Show-MspkiGuiPkiIssuedRow -Row $rv }
-            elseif ($g.Pki.Issued.HasRows) { $ui.PkiHost.Content = Get-MspkiGuiIssuedSummaryPane -View $g.Pki.Issued -Labels $g.Pki.View.Labels }
-            else { $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'This run holds no issued certificates. The reason, and what to do, is on the left.' }
+            elseif ($g.Pki.Issued.HasRows) { Set-MspkiGuiPkiPaneContent -Pane (Get-MspkiGuiIssuedSummaryPane -View $g.Pki.Issued -Labels $g.Pki.View.Labels) }
+            # GUI-2 A3: a "no rows" state uses the pane: the result for each CA, what the option reads, what to do.
+            else { $ui.PkiHost.Content = Get-MspkiGuiIssuedStatePane -View $g.Pki.Issued -Labels $g.Pki.View.Labels }
         }
     }
 }
@@ -130,16 +131,43 @@ function Show-MspkiGuiPkiIssuedRow {
 }
 
 function Update-MspkiGuiPkiIssuedColumns {
-    # The issued table shows what fits: CA, Valid from and Serial number leave first (each is in the certificate's details pane).
-    $ui = $script:MspkiGui.Ui
+    # The issued table shows what fits, whole (GUI-2 A1 and C1; REVIEW-GUI-1 D13): the plan is pure (Get-MspkiGuiIssuedColumnPlan), from
+    # the table's width, the longest value of each column and the user's choice in the column chooser. Applied only when it changed.
+    $g = $script:MspkiGui
+    $ui = $g.Ui
     $w = [double]$ui.PkiIssuedGrid.ActualWidth
     if ($w -le 0) { return }
     # Seven summary tiles need about 110 px each for their full labels; below that they carry the short ones.
     $ui.PkiTileList.Tag = $(if ($w -lt 790) { 'Narrow' } else { '' })
-    $ui.ColIssCa.Visibility = $(if ($w -ge 800) { 'Visible' } else { 'Collapsed' })
-    # (Valid from needs a wide table: below that its room goes to the CA and template names, which were cut. It is in the details pane.)
-    $ui.ColIssFrom.Visibility = $(if ($w -ge 1180) { 'Visible' } else { 'Collapsed' })
-    $ui.ColIssSerial.Visibility = $(if ($w -ge 960) { 'Visible' } else { 'Collapsed' })
+    $st = $g.PkiIssued
+    if ($null -eq $g.PkiIssuedChoice) { $g.PkiIssuedChoice = @{} }
+    $plan = Get-MspkiGuiIssuedColumnPlan -Width $w -Chars $st.Chars -CaCount ([int]$st.CaCount) -Choice $g.PkiIssuedChoice
+    $sig = (@($plan.Columns | ForEach-Object { '{0}:{1}:{2}' -f $_.Name, [int]$_.Visible, [int]$_.Width }) -join '|')
+    if ([string]$g.PkiIssuedPlanSig -eq $sig) { return }
+    $g.PkiIssuedPlanSig = $sig
+    $map = @{ CA = 'ColIssCa'; Request = 'ColIssRequest'; Template = 'ColIssTemplate'; Requester = 'ColIssRequester'; CommonName = 'ColIssCommonName'; ValidFrom = 'ColIssFrom'; ValidTo = 'ColIssTo'; Serial = 'ColIssSerial'; Status = 'ColIssStatus' }
+    foreach ($c in $plan.Columns) {
+        $col = $ui[$map[[string]$c.Name]]
+        if ($null -eq $col) { continue }
+        $col.Visibility = $(if ($c.Visible) { 'Visible' } else { 'Collapsed' })
+        # The star column takes what is left; every other column has the width its longest value needs.
+        if ($c.Star) { $col.Width = New-Object System.Windows.Controls.DataGridLength(1, [System.Windows.Controls.DataGridLengthUnitType]::Star) }
+        else { $col.Width = New-Object System.Windows.Controls.DataGridLength([double]$c.Width) }
+    }
+    $ui.PkiColumnList.ItemsSource = @($plan.Choices)
+    # The domain every requester shares is said once, in the column header, and left out of the rows (the tooltip has the whole account).
+    $dom = ''; if ($st.Chars.ContainsKey('RequesterDomain')) { $dom = [string]$st.Chars.RequesterDomain }
+    $ui.ColIssRequester.Header = $(if ($dom) { 'Requester ({0})' -f $dom } else { 'Requester' })
+}
+
+function Set-MspkiGuiPkiIssuedColumn {
+    # The column chooser: one column on or off by the user (-Name ''  with -Reset forgets every choice and shows what fits again).
+    param([string]$Name = '', [bool]$Show = $true, [switch]$Reset)
+    $g = $script:MspkiGui
+    if ($null -eq $g.PkiIssuedChoice -or $Reset) { $g.PkiIssuedChoice = @{} }
+    if (-not $Reset -and $Name) { $g.PkiIssuedChoice[$Name] = $Show }
+    $g.PkiIssuedPlanSig = ''
+    Update-MspkiGuiPkiIssuedColumns
 }
 
 function New-MspkiGuiPkiCaColumn {
@@ -148,19 +176,42 @@ function New-MspkiGuiPkiCaColumn {
     param([Parameter(Mandatory = $true)]$Column)
     $ui = $script:MspkiGui.Ui
     $i = [int]$Column.Index
-    $markup = ('<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><StackPanel Orientation="Horizontal">' +
-        '<TextBlock Style="{{DynamicResource PkiToneGlyph}}" Tag="{{Binding [T{0}]}}" Text="{{Binding [G{0}]}}" VerticalAlignment="Center"/>' +
-        '<TextBlock Text="{{Binding [W{0}]}}" VerticalAlignment="Center"/></StackPanel></DataTemplate>') -f $i
+    # GUI-2: the template of column i is the same for every run. It is built once, from element factories (no markup is parsed: parsing
+    # twenty templates took most of the time a new run needs to appear), and kept. A glyph in its tone, then the word of the cell.
+    if ($null -eq $script:MspkiGuiPkiCellTemplates) { $script:MspkiGuiPkiCellTemplates = @{} }
+    if (-not $script:MspkiGuiPkiCellTemplates.ContainsKey($i)) {
+        $tbType = [System.Windows.Controls.TextBlock]
+        $panel = New-Object System.Windows.FrameworkElementFactory([System.Windows.Controls.StackPanel])
+        $panel.SetValue([System.Windows.Controls.StackPanel]::OrientationProperty, [System.Windows.Controls.Orientation]::Horizontal)
+        $glyph = New-Object System.Windows.FrameworkElementFactory($tbType)
+        $glyph.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiToneGlyph')
+        $glyph.SetBinding([System.Windows.FrameworkElement]::TagProperty, (New-Object System.Windows.Data.Binding(('[T{0}]' -f $i))))
+        $glyph.SetBinding($tbType::TextProperty, (New-Object System.Windows.Data.Binding(('[G{0}]' -f $i))))
+        $glyph.SetValue([System.Windows.FrameworkElement]::VerticalAlignmentProperty, [System.Windows.VerticalAlignment]::Center)
+        $word = New-Object System.Windows.FrameworkElementFactory($tbType)
+        $word.SetBinding($tbType::TextProperty, (New-Object System.Windows.Data.Binding(('[W{0}]' -f $i))))
+        $word.SetValue([System.Windows.FrameworkElement]::VerticalAlignmentProperty, [System.Windows.VerticalAlignment]::Center)
+        $panel.AppendChild($glyph); $panel.AppendChild($word)
+        $dt = New-Object System.Windows.DataTemplate
+        $dt.VisualTree = $panel
+        $dt.Seal()
+        $script:MspkiGuiPkiCellTemplates[$i] = $dt
+    }
     $col = New-Object System.Windows.Controls.DataGridTemplateColumn
-    $col.CellTemplate = [System.Windows.Markup.XamlReader]::Parse($markup)
+    $col.CellTemplate = $script:MspkiGuiPkiCellTemplates[$i]
+    # A name too long for one line of the default column width takes both header lines (the page code updates it when the width changes).
+    if ($null -eq $Column.PSObject.Properties['TwoLine']) { $Column | Add-Member -NotePropertyName TwoLine -NotePropertyValue ((([string]$Column.Label).Length * 6.8) -gt (118 - 22)) -Force }
+    # The three resources every column shares are looked up once per window.
+    if ($null -eq $script:MspkiGui.PkiColumnParts) { $script:MspkiGui.PkiColumnParts = @{ Header = $ui.TabPki.FindResource('PkiCaHeader'); HeaderStyle = $ui.TabPki.FindResource('PkiHeader'); CellStyle = $ui.TabPki.FindResource('PkiCell') } }
+    $parts = $script:MspkiGui.PkiColumnParts
     $col.Header = $Column
-    $col.HeaderTemplate = $ui.TabPki.FindResource('PkiCaHeader')
+    $col.HeaderTemplate = $parts.Header
     # FIX-3 B1 (REVIEW-GUI-1 D5): a screen reader hears the CA's name for the header (not the header object's text) and, for each cell,
     # the template, the CA and the cell's state in words (the row's A<i> column; "not published" for an empty cell).
-    $hs = New-Object System.Windows.Style([System.Windows.Controls.Primitives.DataGridColumnHeader], $ui.TabPki.FindResource('PkiHeader'))
+    $hs = New-Object System.Windows.Style([System.Windows.Controls.Primitives.DataGridColumnHeader], $parts.HeaderStyle)
     $hs.Setters.Add((New-Object System.Windows.Setter([System.Windows.Automation.AutomationProperties]::NameProperty, [string]$Column.Name)))
     $col.HeaderStyle = $hs
-    $cs = New-Object System.Windows.Style([System.Windows.Controls.DataGridCell], $ui.TabPki.FindResource('PkiCell'))
+    $cs = New-Object System.Windows.Style([System.Windows.Controls.DataGridCell], $parts.CellStyle)
     $cs.Setters.Add((New-Object System.Windows.Setter([System.Windows.Automation.AutomationProperties]::NameProperty, (New-Object System.Windows.Data.Binding(('[A{0}]' -f $i))))))
     $col.CellStyle = $cs
     $col.SortMemberPath = 'R{0}' -f $i
@@ -203,7 +254,10 @@ function Complete-MspkiGuiPkiJob {
         # Hierarchy
         $rows = @($view.Rows)
         $ui.PkiHierList.ItemsSource = $rows
-        try { Set-MspkiGuiCaCardPlace -Hierarchy $view.Model } catch { $null = $_ }
+        # The Overview's CA cards follow the hierarchy: in a short step of their own (the Overview is not the page on show here).
+        $hierModel = $view.Model
+        [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{ try { $q = $script:MspkiGui; if ($null -ne $q.Pki -and $null -ne $q.Pki.View) { Set-MspkiGuiCaCardPlace -Hierarchy $q.Pki.View.Model } } catch { $null = $_ } })
+        $null = $hierModel
         $cv = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.PkiHierList.ItemsSource)
         if ($null -ne $cv) { $cv.GroupDescriptions.Clear(); [void]$cv.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('Group'))) }
         $ui.TxtPkiHierSummary.Text = [string]$view.Summary
@@ -225,7 +279,10 @@ function Complete-MspkiGuiPkiJob {
         $ui.FltPkiCa.ItemsSource = @('All') + @($table.Columns | ForEach-Object { $(if ([string]$_.Label) { [string]$_.Label } else { [string]$_.Name }) }); $ui.FltPkiCa.SelectedIndex = 0
         $ui.FltPkiPurpose.ItemsSource = @('All') + @($table.Purposes); $ui.FltPkiPurpose.SelectedIndex = 0
         if (@($table.NotRead).Count -gt 0) {
-            $ui.TxtPkiTplNote.Text = '{0} not read in this run: {1}. {2} from Active Directory only ("AD says so"); the CA''s own list could not confirm {3}.' -f $(if (@($table.NotRead).Count -eq 1) { 'One CA was' } else { '{0} CAs were' -f @($table.NotRead).Count }), (@($table.NotRead) -join ', '), $(if (@($table.NotRead).Count -eq 1) { 'Its column is' } else { 'Their columns are' }), $(if (@($table.NotRead).Count -eq 1) { 'it' } else { 'them' })
+            # GUI-2 A3 (D9): one line on screen, names first; the whole sentence is the line's tooltip and its accessible name (its Tag).
+            $note = Get-MspkiGuiPkiNotReadNote -Names @($table.NotRead) -Labels $view.Labels
+            $ui.TxtPkiTplNote.Text = [string]$note.Short
+            $ui.TxtPkiTplNote.Tag = [string]$note.Full
             $ui.PkiTplNote.Visibility = 'Visible'
         }
         else { $ui.PkiTplNote.Visibility = 'Collapsed' }
@@ -275,16 +332,44 @@ function Update-MspkiGuiPkiWideMode {
             $g.PkiGridSized = $true
             $ui.PkiGrid.Tag = $mode
             $nameW = 212; $riskW = 118; $caW = 118
-            if ($mode -eq 'Wide') { $nameW = 400; $caW = 150 }
+            if ($mode -eq 'Wide') {
+                # GUI-2 A1 (D12): the name column is as wide as its longest row needs (display name and, in grey, the template's own name),
+                # within 320 to 560 px, so that neither ends in an ellipsis where there is room.
+                $caW = 150
+                $need = 400; if ($null -ne $g.Pki -and $null -ne $g.Pki.Matrix -and $null -ne $g.Pki.Matrix.PSObject.Properties['NameWidth']) { $need = [int]$g.Pki.Matrix.NameWidth }
+                $room = [math]::Floor($gw - 24 - $riskW - ([math]::Max(1, $ui.PkiGrid.Columns.Count - 2) * $caW))
+                $nameW = [math]::Max(320, [math]::Min(560, [math]::Max($need, [math]::Min(400, $room))))
+            }
             elseif ($mode -eq 'Narrow') {
                 # GUI-1 round 1: at the minimum size the template name takes what three CA columns leave (names were cut at 184 px).
-                $riskW = 84; $caW = 98
+                # (GUI-2: 102 px a CA column, so that "AD says so" is whole. 44 px are kept for the vertical scroll bar and the grid's own
+                # edges: with less, three CA columns bring a horizontal scroll bar, which costs a row.)
+                $riskW = 84; $caW = 102
                 $shownCas = [math]::Min(3, [math]::Max(1, $ui.PkiGrid.Columns.Count - 2))
-                $nameW = [math]::Max(184, [math]::Min(320, [math]::Floor($gw - 44 - $riskW - ($shownCas * $caW))))
+                $nameW = [math]::Max(176, [math]::Min(320, [math]::Floor($gw - 44 - $riskW - ($shownCas * $caW))))
             }
             $ui.ColPkiName.Width = New-Object System.Windows.Controls.DataGridLength($nameW)
             $ui.ColPkiRisk.Width = New-Object System.Windows.Controls.DataGridLength($riskW)
-            for ($i = 2; $i -lt $ui.PkiGrid.Columns.Count; $i++) { $ui.PkiGrid.Columns[$i].Width = New-Object System.Windows.Controls.DataGridLength($caW) }
+            # A CA name that does not fit one line of its header takes both lines; the hierarchy then stays in the tooltip and the
+            # accessible name (GUI-2 A3: the header is 44 px at every size).
+            $tpl = $(if ($null -ne $g.PkiColumnParts) { $g.PkiColumnParts.Header } else { $ui.TabPki.FindResource('PkiCaHeader') })
+            for ($i = 2; $i -lt $ui.PkiGrid.Columns.Count; $i++) {
+                $col = $ui.PkiGrid.Columns[$i]
+                $col.Width = New-Object System.Windows.Controls.DataGridLength($caW)
+                $h = $col.Header
+                if ($null -ne $h -and $null -ne $h.PSObject.Properties['Label']) {
+                    # From the letter count (about 6.8 px a letter in the header's type): no text is measured, and a header is drawn again
+                    # only when its answer changes.
+                    $two = ((([string]$h.Label).Length * 6.8) -gt ($caW - 22))
+                    if ($null -eq $h.PSObject.Properties['TwoLine']) { $h | Add-Member -NotePropertyName TwoLine -NotePropertyValue $two -Force }
+                    elseif ([bool]$h.TwoLine -ne $two) { $h.TwoLine = $two; $col.HeaderTemplate = $null; $col.HeaderTemplate = $tpl }
+                }
+            }
+            # The legend is one line under the grid where it fits (about 700 px); below that it is behind the Legend button.
+            $inline = ($gw -ge 700)
+            $ui.PkiTplLegend.Visibility = $(if ($inline) { 'Visible' } else { 'Collapsed' })
+            $ui.BtnPkiLegend.Visibility = $(if ($inline) { 'Collapsed' } else { 'Visible' })
+            if ($inline) { $ui.PopPkiLegend.IsOpen = $false }
         }
     }
 }
@@ -314,7 +399,17 @@ function Update-MspkiGuiPkiMatrixFilter {
     }
     elseif ($shown -eq 0) { $ui.TxtPkiTplEmpty.Text = 'No template matches the search and the filters.'; $ui.BtnPkiTplEmptyClear.Visibility = 'Visible'; $ui.PkiTplEmpty.Visibility = 'Visible' }
     else { $ui.PkiTplEmpty.Visibility = 'Collapsed' }
+    # GUI-2 (D24): nothing on show, nothing to copy or export.
     $ui.BtnPkiTplExport.IsEnabled = ($shown -gt 0)
+    $ui.BtnPkiTplCopy.IsEnabled = ($shown -gt 0)
+    # GUI-2 (D11): the pane never keeps a template that is no longer in the list. With nothing on show it says so.
+    if ($shown -eq 0 -and $total -gt 0 -and (Get-MspkiGuiPkiMode) -eq 'Templates') {
+        $pc = $ui.PkiHost.Content
+        if ($null -ne $pc -and $null -ne $pc.PSObject.Properties['Kind'] -and [string]$pc.Kind -eq 'Pki' -and [string]$pc.Sub -eq 'Template') {
+            $g.PkiBack = New-Object System.Collections.Stack
+            $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'No template is on show. Clear the search or the filters to see the templates again.'
+        }
+    }
     # A filter that removed the selected row selects the first row on show, so the arrow keys and the pane always have a row.
     if ($shown -gt 0 -and $null -eq $ui.PkiGrid.SelectedItem) { $ui.PkiGrid.SelectedIndex = 0 }
 }
@@ -392,7 +487,53 @@ function Show-MspkiGuiPkiPane {
         }
     }
     if ($null -eq $pane) { if ($Push -and $g.PkiBack.Count -gt 0) { [void]$g.PkiBack.Pop() }; return }
-    $ui.PkiHost.Content = $pane
+    Set-MspkiGuiPkiPaneContent -Pane $pane
+}
+
+function Set-MspkiGuiPkiPaneContent {
+    <#
+    .SYNOPSIS
+    Shows a pane of this page. GUI-2 A1 (REVIEW-GUI-1 D17): a pane no longer holds a list with a scroll bar of its own, so a long list of
+    links is part of the pane's one scroll. To keep the window's thread free, a list of more than ten links shows its first ten at once
+    and gets the rest in short later steps (ten at a time, at background priority); each step stays far below 50 ms.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Pane, [int]$First = 10)
+    $g = $script:MspkiGui
+    $later = New-Object System.Collections.ArrayList
+    foreach ($s in @($Pane.Sections)) {
+        if ($null -eq $s -or $null -eq $s.PSObject.Properties['Links']) { continue }
+        $all = @($s.Links)
+        if ($all.Count -le $First) { continue }
+        $oc = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
+        for ($i = 0; $i -lt $First; $i++) { $oc.Add($all[$i]) }
+        $s.Links = $oc
+        [void]$later.Add(@{ List = $oc; Rest = $all; At = $First })
+    }
+    $g.Ui.PkiHost.Content = $Pane
+    if ($later.Count -eq 0) { return }
+    $g.PkiPaneFill = @{ Pane = $Pane; Parts = $later.ToArray(); Step = $First }
+    Request-MspkiGuiPkiPaneFill
+}
+
+function Request-MspkiGuiPkiPaneFill {
+    # One step of filling the long lists of the pane on show; it asks for the next step until every list is whole. A pane that was
+    # replaced meanwhile is left alone.
+    $g = $script:MspkiGui
+    [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{
+            $q = $script:MspkiGui
+            $f = $q.PkiPaneFill
+            if ($null -eq $f -or -not [object]::ReferenceEquals($q.Ui.PkiHost.Content, $f.Pane)) { $q.PkiPaneFill = $null; return }
+            # One step: the next ten links of the first list that is not whole yet.
+            foreach ($part in $f.Parts) {
+                if ($part.At -ge $part.Rest.Count) { continue }
+                $end = [math]::Min($part.Rest.Count, $part.At + $f.Step)
+                for ($i = $part.At; $i -lt $end; $i++) { $part.List.Add($part.Rest[$i]) }
+                $part.At = $end
+                break
+            }
+            if (@($f.Parts | Where-Object { $_.At -lt $_.Rest.Count }).Count -gt 0) { Request-MspkiGuiPkiPaneFill } else { $q.PkiPaneFill = $null }
+        })
 }
 
 function Request-MspkiGuiPkiPane {
@@ -436,7 +577,7 @@ function Invoke-MspkiGuiPkiPaneCommand {
     if ($Tag.StartsWith('qt:') -or $Tag.StartsWith('qr:')) { Set-MspkiGuiPkiIssuedQuick -Tag $Tag; return }
     if ($Tag -eq 'Back' -and $null -ne $c -and [string]$c.Kind -eq 'Pki') {
         if ($g.PkiBack.Count -gt 0) { $ui.PkiHost.Content = $g.PkiBack.Pop() }
-        elseif ([string]$c.Sub -eq 'Issued') { $g.PkiSilent = $true; try { $ui.PkiIssuedGrid.SelectedItem = $null } finally { $g.PkiSilent = $false }; $ui.PkiHost.Content = Get-MspkiGuiIssuedSummaryPane -View $g.Pki.Issued -Labels $g.Pki.View.Labels }
+        elseif ([string]$c.Sub -eq 'Issued') { $g.PkiSilent = $true; try { $ui.PkiIssuedGrid.SelectedItem = $null } finally { $g.PkiSilent = $false }; Set-MspkiGuiPkiPaneContent -Pane (Get-MspkiGuiIssuedSummaryPane -View $g.Pki.Issued -Labels $g.Pki.View.Labels) }
         return
     }
     Invoke-MspkiGuiPaneCommand -HostName 'PkiHost' -Tag $Tag
@@ -554,6 +695,12 @@ function Show-MspkiGuiPkiIssuedState {
         $ui.PkiTileList.ItemsSource = @($v.Tiles)
         $ui.PkiNoticeList.ItemsSource = @($v.Notices)
         $ui.FltPkiIssuedCa.ItemsSource = @('All') + @($v.CaRows | Where-Object { $_.Rows -gt 0 } | ForEach-Object { [string]$_.Name }); $ui.FltPkiIssuedCa.SelectedIndex = 0
+        # GUI-2 (D20): several CAs issued, so the rows are ordered by CA first (the request ids then do not look repeated).
+        $caCount = @($v.CaRows | Where-Object { $_.Rows -gt 0 }).Count
+        $g.PkiIssued.CaCount = $caCount
+        $g.PkiIssued.Sort = Get-MspkiGuiIssuedDefaultSort -CaCount $caCount
+        $g.PkiIssued.SortPath = $(if ($caCount -gt 1) { 'CA' } else { 'RequestId' }); $g.PkiIssued.SortDesc = $false
+        $g.PkiIssuedPlanSig = ''
         $ui.FltPkiIssued.Text = ''
         $ui.PkiIssuedState.Visibility = 'Collapsed'; $ui.PkiIssuedData.Visibility = 'Visible'
         $ui.TxtPkiIssuedShowing.Text = ''
@@ -568,8 +715,9 @@ function Show-MspkiGuiPkiIssuedState {
     $ui.BtnPkiIssuedAction.Tag = [string]$v.ActionTag
     [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnPkiIssuedAction, [string]$v.ActionText)
     $ui.BtnPkiIssuedAction.Visibility = $(if ($v.ActionText) { 'Visible' } else { 'Collapsed' })
-    $ui.PkiIssuedStateCaList.ItemsSource = @($v.CaRows)
-    $ui.PkiIssuedStateCas.Visibility = $(if (@($v.CaRows).Count -gt 0) { 'Visible' } else { 'Collapsed' })
+    # GUI-2 A3: the result for each CA is in the details pane (Get-MspkiGuiIssuedStatePane), where there is room for the reasons.
+    $ui.PkiIssuedStateCaList.ItemsSource = $null
+    $ui.PkiIssuedStateCas.Visibility = 'Collapsed'
     $ui.PkiIssuedData.Visibility = 'Collapsed'; $ui.PkiIssuedState.Visibility = 'Visible'
 }
 
@@ -602,7 +750,8 @@ function Request-MspkiGuiPkiIssuedLoad {
     $ic = $g.Data.Inventory.IssuedCertificates
     foreach ($c in @($ic.CAs)) { if ($null -ne $c -and $null -ne $c.PSObject.Properties['Summary'] -and $null -ne $c.Summary -and $null -ne $c.Summary.FromUnpublishedTemplates) { $unpub += @($c.Summary.FromUnpublishedTemplates.Templates) } }
     $st.Seq = 1 + [int]$st.Seq
-    Request-MspkiGuiMapJob -Kind Issued -Options @{ Path = [string]$v.RowsPath; Unpublished = @($unpub | Where-Object { $_ }); Filter = ''; Sort = [string]$st.Sort; Seq = [int]$st.Seq; AsOf = (Get-MspkiGuiPkiAsOf) }
+    $labels = @{}; if ($null -ne $g.Pki.View -and $g.Pki.View.Labels -is [hashtable]) { $labels = $g.Pki.View.Labels }
+    Request-MspkiGuiMapJob -Kind Issued -Options @{ Path = [string]$v.RowsPath; Unpublished = @($unpub | Where-Object { $_ }); Filter = ''; Sort = [string]$st.Sort; Seq = [int]$st.Seq; AsOf = (Get-MspkiGuiPkiAsOf); Labels = $labels }
 }
 
 function Get-MspkiGuiPkiAsOf {
@@ -647,12 +796,15 @@ function Complete-MspkiGuiPkiIssuedJob {
     }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $st.Loaded = $true; $st.Rows = [int]$Result.Rows; $st.Shown = [int]$Result.Shown
+    # The columns get their widths before the rows are bound (the grid is then laid out once, not twice).
+    if ($null -ne $Result.PSObject.Properties['Chars'] -and $Result.Chars -is [hashtable] -and $st.Chars.Count -eq 0) { $st.Chars = $Result.Chars; $g.PkiIssuedPlanSig = ''; Update-MspkiGuiPkiIssuedColumns }
     $ui.PkiIssuedGrid.ItemsSource = $Result.View
     Set-MspkiGuiPkiIssuedSortMark
     $fmt = { param([int]$n) $n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture) }
     $ui.TxtPkiIssuedShowing.Text = $(if ($st.Shown -eq $st.Rows) { 'Showing all {0} certificates' -f (& $fmt $st.Rows) } else { 'Showing {0} of {1} certificates' -f (& $fmt $st.Shown), (& $fmt $st.Rows) })
     if ($st.Shown -eq 0) { $ui.TxtPkiIssuedGridEmpty.Text = 'No certificate matches the search and the filters.'; $ui.PkiIssuedGridEmpty.Visibility = 'Visible' } else { $ui.PkiIssuedGridEmpty.Visibility = 'Collapsed' }
     $ui.BtnPkiIssuedExport.IsEnabled = ($st.Shown -gt 0)
+    $ui.BtnPkiIssuedCopy.IsEnabled = ($st.Shown -gt 0)
     $label = Get-MspkiGuiIssuedQuickLabel -Quick ([string]$st.Quick)
     $ui.TxtPkiQuick.Text = $label
     $ui.PkiQuickChip.Visibility = $(if ($label) { 'Visible' } else { 'Collapsed' })
@@ -735,7 +887,7 @@ function Initialize-MspkiGuiPkiPage {
     $g = $script:MspkiGui
     $ui = $g.Ui
     $g.Pki = $null; $g.PkiSilent = $false
-    $g.PkiIssued = @{ Text = ''; Ca = ''; Quick = ''; Sort = 'RequestId ASC'; SortPath = 'RequestId'; SortDesc = $false; Seq = 0; Loaded = $false; Loading = $false; Rows = 0; Shown = 0; Error = '' }
+    $g.PkiIssued = @{ Text = ''; Ca = ''; Quick = ''; Sort = 'RequestId ASC'; SortPath = 'RequestId'; SortDesc = $false; Seq = 0; Loaded = $false; Loading = $false; Rows = 0; Shown = 0; Error = ''; Chars = @{}; CaCount = 1 }
     $g.PkiBack = New-Object System.Collections.Stack
     # B1: the Overview's link to the hierarchy does what the palette command does.
     $ui.BtnOpenHierarchy.Add_Click({ Invoke-MspkiGuiCommand -Name 'pkihier' })
@@ -831,6 +983,22 @@ function Initialize-MspkiGuiPkiPage {
     $ui.MenuPkiIssuedCopy.Add_Click({ & $script:MspkiGuiPkiCopyIss })
     $ui.BtnPkiIssuedExport.Add_Click({ [void](Export-MspkiGuiPkiView -Grid Issued) })
     $ui.BtnPkiIssuedAction.Add_Click({ param($sender, $e) Invoke-MspkiGuiPkiIssuedAction -Tag ([string]$sender.Tag) })
+    # GUI-2: the legend of the matrix (a popup at the minimum size) and the column chooser of the issued table. Both are in-window cards;
+    # Esc or a click elsewhere closes them (Close-MspkiGuiPopup).
+    $ui.BtnPkiLegend.Add_Click({ $p = $script:MspkiGui.Ui.PopPkiLegend; $p.IsOpen = (-not $p.IsOpen) })
+    $ui.BtnPkiColumns.Add_Click({
+        $u = $script:MspkiGui.Ui
+        $u.PopPkiColumns.IsOpen = (-not $u.PopPkiColumns.IsOpen)
+        if ($u.PopPkiColumns.IsOpen) { [void]$u.PkiColumnList.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Input, [System.Action]{ [void]$script:MspkiGui.Ui.PkiColumnList.MoveFocus((New-Object System.Windows.Input.TraversalRequest([System.Windows.Input.FocusNavigationDirection]::First))) }) }
+    })
+    $colToggle = [System.Windows.RoutedEventHandler]{
+        param($s, $e)
+        $cb = $e.OriginalSource -as [System.Windows.Controls.CheckBox]
+        if ($null -eq $cb -or -not [string]$cb.Tag) { return }
+        try { Set-MspkiGuiPkiIssuedColumn -Name ([string]$cb.Tag) -Show ([bool]$cb.IsChecked) } catch { $null = $_ }
+    }
+    $ui.PkiColumnList.AddHandler($btnClick, $colToggle)
+    $ui.BtnPkiColumnsReset.Add_Click({ try { Set-MspkiGuiPkiIssuedColumn -Reset } catch { $null = $_ } })
 
     # The details pane of this page.
     $ui.PkiHost.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) Invoke-MspkiGuiPkiPaneCommand -Tag (& $script:MspkiGuiTagOf $e) })
