@@ -759,7 +759,7 @@ Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests
 
 ### RP-09: Remove an unwanted CA manager (ESC7) (`Fix-CaSecurityEntry.ps1`)
 - Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
-- Applies to:        `CONFIG_RISK`, topic `ESC7`.
+- Applies to:        `CONFIG_RISK`, topic `ESC7`, message like "* hold Manage CA on *".
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
 - Why it happens:    CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.
@@ -770,7 +770,7 @@ Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests
 - How to undo:       Write back <backup folder>\ca-security-before.bin as the Security value of the CA configuration key (Set-ItemProperty -Type Binary), then Restart-Service CertSvc (only for a test).
 - Risk:              Medium: the principal loses its CA management rights (that is the point) and the CA restarts; the script refuses the default administrator groups and a change that would leave nobody with "Manage CA".
 - Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.
-- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_RISK`, topic `ESC7` (administrator); Information `CONFIG_RISK`, topic `ESC7` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved Security value from the script backup written back and a CertSvc restart: the entry is back)
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_RISK`, topic `ESC7` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved Security value from the script backup written back and a CertSvc restart: the entry is back)
 - Earlier sessions:
   - Proven in lab (NIGHT-1, 2026-11-30): inject (empty test group given Manage CA on `sub-ca01`) · not detected (CA-side ESC7, listed as not checked) · fix · verify (security descriptor exactly as before) · rollback (script backup written back: entry back) · restore
   - FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` ReviewRequired naming the test group, topic ESC7, first cause "test or leftover entry" (the name is test-like); a normal user gets "Needs rights". Fixed by this script, descriptor byte-equal to the backup.

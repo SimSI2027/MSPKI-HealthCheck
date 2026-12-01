@@ -386,7 +386,7 @@ Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests
             Offerable      = $true
             NotOfferableWhy = ''
             AppliesTo      = @(
-                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC7' }
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC7'; MessageLike = '* hold Manage CA on *' }
             )
             WhyItHappens   = 'CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.'
             WhyTheFixWorks = 'Removing that principal''s Allow entries for the two management rights leaves the CA''s other entries untouched (its Read and Request rights too); the CA reads its security at start.'

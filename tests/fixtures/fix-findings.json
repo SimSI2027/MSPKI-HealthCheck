@@ -84,18 +84,6 @@
         "Message":  "Principals other than the built-in administrator groups hold Manage CA on Example-Sub-CA: CORP\\TEST-F4-CAManagers (Manage CA): review pattern ESC7."
     },
     {
-        "Entry":  "RP-09",
-        "Session":  "FIX-4",
-        "Run":  "rp09-inject",
-        "Account":  "administrator",
-        "Status":  "Information",
-        "StatusCode":  "CONFIG_RISK",
-        "Category":  "CA",
-        "Topic":  "ESC7",
-        "Target":  "Example-Sub-CA",
-        "Message":  "Delegated certificate managers on Example-Sub-CA: CORP\\svc-ndes$ hold Issue and Manage Certificates: review pattern ESC7 (delegated certificate manager)."
-    },
-    {
         "Entry":  "RP-04",
         "Session":  "FIX-4",
         "Run":  "rp04-inject",

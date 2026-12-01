@@ -66,6 +66,16 @@ Describe 'B1: the definition of an offerable entry' {
     }
 }
 
+Describe 'E1: a review note is not offered a removal script' {
+    It 'gives the informational ESC7 review of a delegated certificate manager no fix script (RP-09 is for an extra "Manage CA" holder only)' {
+        $f = [pscustomobject]@{ Status = 'Information'; StatusCode = 'CONFIG_RISK'; Category = 'CA'; Diagnosis = [pscustomobject]@{ Topic = 'ESC7' }
+            Message = 'Delegated certificate managers on Example-Sub-CA: CORP\svc-ndes$ hold Issue and Manage Certificates: review pattern ESC7 (delegated certificate manager).' }
+        @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptMatch -Finding $x | ForEach-Object { $_.Id } } $f).Count | Should -Be 0
+        $f.Status = 'Warning'; $f.Message = 'Principals other than the built-in administrator groups hold Manage CA on Example-Sub-CA: CORP\TEST-CAManagers (Manage CA): review pattern ESC7.'
+        @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptMatch -Finding $x | ForEach-Object { $_.Id } } $f) | Should -Be @('RP-09')
+    }
+}
+
 Describe 'B1: every catalog entry is marked, and the mark is true' {
     It 'marks every entry Offerable true or false, with the reason when false' {
         foreach ($e in $script:Catalog) {
