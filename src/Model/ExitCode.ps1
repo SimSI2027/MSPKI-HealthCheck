@@ -59,6 +59,19 @@ function Test-MspkiUserRefusedFinding {
     return ([string]$Finding.StatusCode -eq 'PERMISSION_DENIED' -and -not (Test-MspkiAdminOnlyFinding -Finding $Finding))
 }
 
+function Test-MspkiReaderMissingFinding {
+    <#
+    .SYNOPSIS
+    True for "the CA database reader is not installed on this computer" (UNSUPPORTED from the CA database read). REQUIREMENTS section 2:
+    the missing reader does not make a run incomplete; D19: CA database reads never decide 5 or 6 by themselves (BUILD-3 C3-06).
+    #>
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding) { return $false }
+    if ([string]$Finding.StatusCode -ne 'UNSUPPORTED') { return $false }
+    return (@($Finding.Sources | Where-Object { [string]$_ -eq 'CA:CertificateAuthority.View' }).Count -gt 0)
+}
+
 function Test-MspkiIncompleteFinding {
     <#
     .SYNOPSIS
@@ -71,6 +84,7 @@ function Test-MspkiIncompleteFinding {
     $st = [string]$Finding.Status
     if ($st -eq 'NotApplicable') { return $false }
     if ($st -eq 'Error') { return $true }
+    if (Test-MspkiReaderMissingFinding -Finding $Finding) { return $false }
     return ($script:MspkiIncompleteCodes -contains [string]$Finding.StatusCode)
 }
 
@@ -118,6 +132,8 @@ function Get-MspkiExitCodeInfo {
     $adminOnly = @($all | Where-Object { Test-MspkiAdminOnlyFinding -Finding $_ }).Count
     if ($adminOnly -eq 1) { $notes.Add('1 check that only an administrator can complete was not made with this account ("needs rights"); it does not change the exit code.') }
     elseif ($adminOnly -gt 1) { $notes.Add(('{0} checks that only an administrator can complete were not made with this account ("needs rights"); they do not change the exit code.' -f $adminOnly)) }
+    $readerMissing = @($all | Where-Object { Test-MspkiReaderMissingFinding -Finding $_ }).Count
+    if ($readerMissing -gt 0) { $notes.Add(('The issued-certificate inventory was not read for {0} CA(s): the CA database reader is not installed on this computer; this does not change the exit code.' -f $readerMissing)) }
     $note = ($notes -join ' ')
     return [pscustomobject][ordered]@{
         Code = $Code; Name = $t.Name; Meaning = $t.Meaning; Note = $note

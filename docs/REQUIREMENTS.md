@@ -41,6 +41,9 @@ The rules in `CLAUDE.md` apply everywhere and take priority over anything below.
   interrupted run); without one, `NOT_TESTED`, `UNSUPPORTED`, `CA_NO_ANSWER`, Error or an interrupted run give `5`; then a Warning `3`;
   then a non-`OK` Information `2`; else `0`, also when admin-only checks were refused. Result in the lab (FIX-5): a normal user's
   run went from `6` to `3` (its four LDAP-only warnings; the administrator's run is also `3`, with the two CA auditing warnings it alone can read).
+  **BUILD-3 C3-06:** the same holds when `-IncludeIssuedCertificates` finds no CA database reader on this computer (`UNSUPPORTED` from the
+  CA database read): the finding stays, the explanation says the inventory was not read, and the code is not `5` for it
+  (`tests/Build3.ExitCode.Tests.ps1`). Any other `UNSUPPORTED` check still gives `5`.
 
 ## 3. Finding model (build this first; everything else depends on it)
 Every result is one object created by `New-MspkiFinding`:
