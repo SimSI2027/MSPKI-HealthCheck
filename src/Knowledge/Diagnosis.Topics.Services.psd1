@@ -417,7 +417,7 @@
                 @{ Id = 'tls-binding'; Cause = 'The TLS certificate of the site is untrusted, expired or does not cover the name.'
                    Confirm = @('Open the URL in a browser from a domain computer.')
                    Fix = @('Bind a certificate from the enterprise CA that names the host.')
-                   Signals = @(@{ When = 'TLS|TlsStatus=Fail'; Weight = 25; Because = 'the TLS step failed' }) }
+                   Signals = @(@{ When = 'TlsStatus=Fail|StatusCode=TLS_|TLS to .* failed'; Weight = 25; Because = 'the TLS step failed' }) }
                 @{ Id = 'service-down'; Cause = 'The web server or application pool is stopped, or the host was retired.'
                    Confirm = @('Test-NetConnection <Host> -Port 443')
                    Fix = @('Repair the host or remove the stale URL.')
