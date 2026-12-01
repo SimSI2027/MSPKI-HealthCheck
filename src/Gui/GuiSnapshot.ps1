@@ -342,7 +342,7 @@ function Invoke-MspkiGuiSnapshot {
         # Audit 4 M-2: how many visible texts in the frame name this Windows session (its domain or user). Always 0 for demo results; a
         # frame of a real run can show names from its results file, which is why snapshots stay under out\.
         $leak = 0; try { $leak = Measure-MspkiGuiSnapshotName -Root $Window -Names $sessionNames } catch { $leak = -1 }
-        if ($leak -ne 0) { Write-Warning ('Snapshot {0}: {1} text(s) name this Windows session (domain or user). Do not publish this frame.' -f $Name, $leak) }
+        if ($leak -ne 0) { Write-Warning ('Snapshot {0}: {1} texts name this Windows session (domain or user). Do not publish this frame.' -f $Name, $leak) }
         $frames.Add([pscustomobject][ordered]@{ Name = $Name; Page = $tabName; Expected = (Get-MspkiGuiSnapshotExpectedPage -Name $Name); Score = [string]$ui.TxtScore.Text; SessionNames = $leak })
     }
     # Scroll targets are computed in the same fixed layout the frame is rendered in.

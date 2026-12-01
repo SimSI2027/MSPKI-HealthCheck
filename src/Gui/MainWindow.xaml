@@ -575,7 +575,7 @@
               </DockPanel>
               <!-- The id lets UI Automation clients (and the tester harness) find the title of what the pane shows. -->
               <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.AutomationId="PkiPaneTitle"/>
-              <TextBox Text="{Binding SubTitle, Mode=OneWay}" Style="{StaticResource ValueText}" FontFamily="{StaticResource F.Mono}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="0,2,0,0" Visibility="{Binding HasSubTitle, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="Full name"/>
+              <TextBox Text="{Binding SubTitleShown, Mode=OneWay}" Style="{StaticResource ValueText}" FontFamily="{StaticResource F.Mono}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="0,2,0,0" Visibility="{Binding HasSubTitle, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding SubTitle, StringFormat='Full name: {0}'}"/>
               <ItemsControl ItemsSource="{Binding Pills}" ItemTemplate="{StaticResource PillTemplate}" Focusable="False" Margin="0,8,0,0">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               </ItemsControl>
@@ -600,21 +600,14 @@
                             <Grid Margin="0,0,0,6">
                               <Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                               <TextBlock Text="{Binding Name}" Style="{StaticResource Muted}" Margin="0,0,12,0" TextWrapping="Wrap"/>
-                              <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap"/>
+                              <!-- GUI-2 A1 (D14, D21): Shown carries invisible break hints (a host name wraps at its dots); screen readers get the plain value. -->
+                              <TextBlock Grid.Column="1" Text="{Binding Shown}" TextWrapping="Wrap" AutomationProperties.Name="{Binding Value}"/>
                             </Grid>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
-                      <!-- A long list (a CA that serves hundreds of templates) scrolls in place and creates only the rows on screen. -->
-                      <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource PkiLink}" Focusable="False" Visibility="{Binding HasLinks, Converter={StaticResource BoolToVis}}" MaxHeight="408"
-                                    VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        <ItemsControl.Template>
-                          <ControlTemplate TargetType="ItemsControl">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True" Focusable="False"><ItemsPresenter/></ScrollViewer>
-                          </ControlTemplate>
-                        </ItemsControl.Template>
-                      </ItemsControl>
+                      <!-- GUI-2 A1 (D17): the list is part of the pane's one scroll; the pane model caps a long list and adds a line that opens it in full. -->
+                      <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource PkiLink}" Focusable="False" Visibility="{Binding HasLinks, Converter={StaticResource BoolToVis}}"/>
                       <ItemsControl ItemsSource="{Binding Findings}" ItemTemplate="{StaticResource FindingLink}" Focusable="False" Visibility="{Binding HasFindings, Converter={StaticResource BoolToVis}}"/>
                       <TextBlock Text="{Binding Text}" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}"/>
                       <TextBlock Text="{Binding More}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding HasMore, Converter={StaticResource BoolToVis}}"/>
@@ -2446,7 +2439,7 @@
               <DataTemplate x:Key="PkiHierRow">
                 <Grid Height="52" Background="Transparent">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="130"/><ColumnDefinition Width="88"/><ColumnDefinition Width="112"/><ColumnDefinition Width="66"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierStatus"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierValid"/><ColumnDefinition Width="Auto" MinWidth="88" SharedSizeGroup="PkiHierCrl"/><ColumnDefinition Width="Auto" MinWidth="78" SharedSizeGroup="PkiHierTpl"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
                   <DockPanel Margin="{Binding Indent}">
                     <Path DockPanel.Dock="Left" Data="M 0.5,0 V 26 H 14" Width="16" Height="52" Stroke="{DynamicResource B.BorderStrong}" StrokeThickness="1" SnapsToDevicePixels="True" Margin="2,0,4,0" Visibility="{Binding HasParent, Converter={StaticResource BoolToVis}}">
@@ -2552,14 +2545,14 @@
                 <Border Style="{StaticResource Panel}" ClipToBounds="True">
                   <Grid>
                     <!-- ===== Hierarchy ===== -->
-                    <DockPanel x:Name="PkiHierPanel">
+                    <DockPanel x:Name="PkiHierPanel" Grid.IsSharedSizeScope="True">
                       <Border DockPanel.Dock="Top" Padding="16,12,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                         <TextBlock x:Name="TxtPkiHierSummary" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                       </Border>
                       <Border DockPanel.Dock="Top" Background="{DynamicResource B.GridHead}" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,0,0,1" Height="36" Padding="16,0,16,0">
                         <Grid TextElement.FontWeight="SemiBold" TextElement.FontSize="12">
                           <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="130"/><ColumnDefinition Width="88"/><ColumnDefinition Width="112"/><ColumnDefinition Width="66"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierStatus"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierValid"/><ColumnDefinition Width="Auto" MinWidth="88" SharedSizeGroup="PkiHierCrl"/><ColumnDefinition Width="Auto" MinWidth="78" SharedSizeGroup="PkiHierTpl"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                           </Grid.ColumnDefinitions>
                           <TextBlock Text="CA" VerticalAlignment="Center"/>
                           <TextBlock Grid.Column="1" Text="Status" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="The worst finding about the CA itself"/>

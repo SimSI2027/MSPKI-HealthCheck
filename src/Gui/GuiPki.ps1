@@ -119,7 +119,7 @@ function Get-MspkiGuiIssuedCaFact {
     $n = 0; if ($null -ne $row.PSObject.Properties['Rows']) { $n = [int]$row.Rows }
     $num = $n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture)
     switch ([string]$row.Status) {
-        'Read' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num; Tip = ('{0} issued or revoked certificate(s) read from the CA database.' -f $num); Status = 'Read' } }
+        'Read' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num; Tip = ('{0} issued or revoked certificate{1} read from the CA database.' -f $num, $(if ($n -eq 1) { '' } else { 's' })); Status = 'Read' } }
         'Truncated' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num + '+'; Tip = ('Capped: the first {0} rows were read and the CA holds more.' -f $num); Status = 'Truncated' } }
         'Cancelled' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num + '+'; Tip = ('The run was cancelled after {0} rows; the CA may hold more.' -f $num); Status = 'Cancelled' } }
         'Unsupported' { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'Not read: this computer does not have the CA administration component.'; Status = 'Unsupported' } }
@@ -533,7 +533,7 @@ function Get-MspkiGuiPkiTemplatePane {
     $t = $Template
     $dash = $script:MspkiGuiPkiDash
     $v = { param($x) if ($null -eq $x -or '' -eq [string]$x) { $dash } else { [string]$x } }
-    $fact = { param([string]$n, $val) [pscustomobject]@{ Name = $n; Value = [string]$val } }
+    $fact = { param([string]$n, $val) [pscustomobject]@{ Name = $n; Value = [string]$val; Shown = (Format-MspkiGuiBreakText -Text ([string]$val)) } }
     $noObj = ($null -ne $t.ObjectFound -and $t.ObjectFound -eq $false)
     $title = $(if ([string]$t.DisplayName) { [string]$t.DisplayName } else { [string]$t.Name })
     $state = @{}; foreach ($c in @($t.Cells)) { if ($null -ne $c) { $state[[string]$c.CA] = [string]$c.State } }
@@ -592,7 +592,7 @@ function Get-MspkiGuiPkiTemplatePane {
     }
     return [pscustomobject][ordered]@{
         Kind = 'Pki'; Sub = 'Template'; Key = 'tpl:' + [string]$t.Name; TypeGlyph = [string][char]0xE8A5; TypeText = 'Certificate template'; Title = $title
-        SubTitle = $(if ($title -ne [string]$t.Name) { [string]$t.Name } else { '' }); HasSubTitle = ($title -ne [string]$t.Name); Pills = $pills.ToArray()
+        SubTitle = $(if ($title -ne [string]$t.Name) { [string]$t.Name } else { '' }); SubTitleShown = $(if ($title -ne [string]$t.Name) { [string]$t.Name } else { '' }); HasSubTitle = ($title -ne [string]$t.Name); Pills = $pills.ToArray()
         Note = ''; HasNote = $false; Sections = $sections.ToArray(); CanGoBack = $CanGoBack; BackText = $BackText; CopyText = ($copy -join "`r`n"); EntityTag = ''; HasEntity = $false
     }
 }
@@ -604,14 +604,21 @@ function Get-MspkiGuiPkiCaPane {
     template with its cell state, each a link), what it issued when the run read that, and a link to the CA object.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Row, [AllowNull()]$View = $null, [AllowNull()]$Matrix = $null, [AllowNull()]$Inventory = $null, [string]$EntityId = '', [bool]$CanGoBack = $false, [string]$BackText = 'Back', [int]$MaxTemplates = 300,
+    param([Parameter(Mandatory = $true)]$Row, [AllowNull()]$View = $null, [AllowNull()]$Matrix = $null, [AllowNull()]$Inventory = $null, [string]$EntityId = '', [bool]$CanGoBack = $false, [string]$BackText = 'Back',
+        # GUI-2 A1 (REVIEW-GUI-1 D17): the pane lists the first 25 and one line opens them all in the Templates view; a longer list would need
+        # a scroll bar of its own inside the scrolling pane.
+        [int]$MaxTemplates = 25,
         # The matrix table and this CA's column in it, when the page has them: the served list is then read natively.
         [AllowNull()]$Table = $null, [int]$ColumnIndex = -1)
     $n = $Row.Node
-    $fact = { param([string]$nm, $val) [pscustomobject]@{ Name = $nm; Value = [string]$val } }
+    $fact = { param([string]$nm, $val) [pscustomobject]@{ Name = $nm; Value = [string]$val; Shown = (Format-MspkiGuiBreakText -Text ([string]$val)) } }
     $pills = New-Object System.Collections.ArrayList
-    if ([string]$Row.OffPill.Text) { [void]$pills.Add($Row.OffPill) }
-    [void]$pills.Add($Row.StatusPill); [void]$pills.Add($Row.CrlPill)
+    # GUI-2 A1 (REVIEW-GUI-1 D15): one status in the pane, the one the CA's row shows. An offline root that is fine says "Expected to be
+    # off"; what its findings say ("Healthy" with the number of notes) and its CRL state are facts under "This CA".
+    $offOnly = ([string]$Row.OffPill.Text -and [string]$Row.Status -notin @('Warning', 'Fail', 'Critical', 'Error'))
+    if ($offOnly) { [void]$pills.Add($Row.OffPill) }
+    elseif ($null -ne $Row.PSObject.Properties['ShownPill'] -and $null -ne $Row.ShownPill -and [string]$Row.ShownPill.Text) { [void]$pills.Add($Row.ShownPill) }
+    else { [void]$pills.Add($Row.StatusPill) }
     $sections = New-Object System.Collections.ArrayList
     $note = ''
     if ($n.ExpectedOff) { $note = 'A standalone root is normally kept switched off and off the network; that is how it should be. This run never contacts it: it checks the root''s certificate and its CRL where they are published (Active Directory and the addresses its certificates name).' }
@@ -622,7 +629,8 @@ function Get-MspkiGuiPkiCaPane {
     if ($n.Host) { [void]$facts.Add((& $fact 'Host' ([string]$n.Host))) }
     if ($n.Kind -ne 'UnknownIssuer') {
         [void]$facts.Add((& $fact 'Valid until' ('{0}{1}' -f $Row.ValidDate, $(if ($Row.ValidLeft) { ' (' + $Row.ValidLeft + ', as of the run)' } else { '' }))))
-        [void]$facts.Add((& $fact 'CRL' ([string]$Row.CrlPill.Text)))
+        if ($offOnly -and [string]$Row.StatusPill.Text) { [void]$facts.Add((& $fact 'Findings' ([string]$Row.StatusPill.Text))) }
+        [void]$facts.Add((& $fact 'CRL' $(if ($null -ne $Row.PSObject.Properties['CrlCell'] -and $null -ne $Row.CrlCell) { [string]$Row.CrlCell.Text } else { [string]$Row.CrlPill.Text })))
         [void]$facts.Add((& $fact 'Key and signature' ([string]$Row.KeyText)))
         if ([int]$n.Generations -gt 1) { [void]$facts.Add((& $fact 'Certificate generations' ([string]$n.Generations))) }
     }
@@ -692,7 +700,7 @@ function Get-MspkiGuiPkiCaPane {
     }
     return [pscustomobject][ordered]@{
         Kind = 'Pki'; Sub = 'CA'; Key = 'pkica:' + [string]$n.Key; TypeGlyph = [string]$Row.Glyph; TypeText = [string]$n.KindText; Title = [string]$n.Name
-        SubTitle = $(if ($n.Subject -and [string]$n.Subject -ne [string]$n.Name) { [string]$n.Subject } else { '' }); HasSubTitle = ([bool]$n.Subject -and [string]$n.Subject -ne [string]$n.Name); Pills = $pills.ToArray()
+        SubTitle = $(if ($n.Subject -and [string]$n.Subject -ne [string]$n.Name) { [string]$n.Subject } else { '' }); SubTitleShown = $(if ($n.Subject -and [string]$n.Subject -ne [string]$n.Name) { Format-MspkiGuiBreakText -Text ([string]$n.Subject) } else { '' }); HasSubTitle = ([bool]$n.Subject -and [string]$n.Subject -ne [string]$n.Name); Pills = $pills.ToArray()
         Note = $note; HasNote = [bool]$note; Sections = $sections.ToArray(); CanGoBack = $CanGoBack; BackText = $BackText; CopyText = ($copy -join "`r`n")
         EntityTag = $(if ($EntityId) { 'ent:' + $EntityId } else { '' }); HasEntity = [bool]$EntityId
     }
@@ -851,7 +859,7 @@ function Get-MspkiGuiIssuedSummaryPane {
     foreach ($s in $sections) { [void]$copy.Add(''); [void]$copy.Add([string]$s.Title); foreach ($l in $s.Links) { [void]$copy.Add(('  {0}: {1}' -f $l.Name, $l.Pill.Text)) } }
     return [pscustomobject][ordered]@{
         Kind = 'Pki'; Sub = 'IssuedSummary'; Key = 'issued:summary'; TypeGlyph = [string][char]0xEB95; TypeText = 'Issued certificates'; Title = [string]$v.Summary
-        SubTitle = ''; HasSubTitle = $false; Pills = @($(if ($v.Partial) { New-MspkiGuiPill -Text 'Some CAs were not read' -Tone Admin -Code 0xE72E }), $(if (@($v.Notices).Count -gt 0) { New-MspkiGuiPill -Text 'A list was capped' -Tone Warn -Code 0xE7BA }) | Where-Object { $null -ne $_ })
+        SubTitle = ''; SubTitleShown = ''; HasSubTitle = $false; Pills = @($(if ($v.Partial) { New-MspkiGuiPill -Text 'Some CAs were not read' -Tone Admin -Code 0xE72E }), $(if (@($v.Notices).Count -gt 0) { New-MspkiGuiPill -Text 'A list was capped' -Tone Warn -Code 0xE7BA }) | Where-Object { $null -ne $_ })
         Note = 'As the run read them. Select a line to filter the table; select a certificate in the table to see it here.'; HasNote = $true
         Sections = $sections.ToArray(); CanGoBack = $false; BackText = ''; CopyText = ($copy -join "`r`n"); EntityTag = ''; HasEntity = $false
     }
@@ -865,9 +873,9 @@ function Get-MspkiGuiIssuedRowPane {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][hashtable]$Row, [DateTime]$AsOf = [DateTime]::UtcNow, [hashtable]$TemplateNames = @{}, [hashtable]$CaKeys = @{})
-    $fact = { param([string]$n, $val) [pscustomobject]@{ Name = $n; Value = [string]$val } }
+    $fact = { param([string]$n, $val) [pscustomobject]@{ Name = $n; Value = [string]$val; Shown = (Format-MspkiGuiBreakText -Text ([string]$val) -Serial:($n -eq 'Serial number')) } }
     $dash = $script:MspkiGuiPkiDash
-    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $inv =[System.Globalization.CultureInfo]::InvariantCulture
     $date = { param($d) if ($d -is [datetime]) { $d.ToUniversalTime().ToString('d MMM yyyy, HH:mm', $inv) + ' UTC' } else { $dash } }
     $title = [string]$Row.CommonName; if (-not $title) { $title = 'Request {0}' -f $Row.RequestText }
     $pills = New-Object System.Collections.ArrayList
@@ -901,7 +909,7 @@ function Get-MspkiGuiIssuedRowPane {
     $copy = @(('Issued certificate: {0}' -f $title)) + @($sections[0].Facts | ForEach-Object { '  {0}: {1}' -f $_.Name, $_.Value }) + @(('  Template: {0}' -f $tn), ('  CA: {0}' -f $cn))
     return [pscustomobject][ordered]@{
         Kind = 'Pki'; Sub = 'Issued'; Key = ('issued:{0}:{1}' -f $cn, $Row.RequestText); TypeGlyph = [string][char]0xEB95; TypeText = 'Issued certificate'; Title = $title
-        SubTitle = ''; HasSubTitle = $false; Pills = $pills.ToArray(); Note = ''; HasNote = $false; Sections = $sections.ToArray()
+        SubTitle = ''; SubTitleShown = ''; HasSubTitle = $false; Pills = $pills.ToArray(); Note = ''; HasNote = $false; Sections = $sections.ToArray()
         CanGoBack = $true; BackText = 'Back to the summary'; CopyText = ($copy -join "`r`n"); EntityTag = ''; HasEntity = $false
     }
 }

@@ -722,3 +722,45 @@ function Format-MspkiGuiCount {
 
 # Separator between facts on one line (a middle dot with spaces).
 $script:MspkiGuiDot = ' ' + [string][char]0x00B7 + ' '
+
+# GUI-2 A1 (REVIEW-GUI-1 D14, D21): invisible layout hints. A zero-width space is a place where a line may break; a word joiner is a
+# place where it may not. Both have no width and are shown only: the copy of a value never carries them (Remove-MspkiGuiBreakHint).
+$script:MspkiGuiBreakHere = [string][char]0x200B
+$script:MspkiGuiBreakNever = [string][char]0x2060
+
+function Format-MspkiGuiBreakText {
+    <#
+    .SYNOPSIS
+    A machine value for display in a narrow column: a host name, a distinguished name, an OID or an address wraps after a dot or a comma
+    and never inside a label ("sub-ca01." / "corp.example.test", not "sub-ca0" / "1.corp.exa"). Text with spaces (a sentence) and short
+    values are returned as they are. -Serial groups a long hexadecimal number in blocks of eight, so that no single digit is left on a line.
+    Pure. Display only: bind the plain value for accessible names and copy it with Remove-MspkiGuiBreakHint.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][AllowNull()][string]$Text, [switch]$Serial)
+    if ([string]::IsNullOrEmpty($Text)) { return '' }
+    if ($Serial) {
+        if ($Text.Length -le 16 -or $Text -notmatch '^[0-9A-Fa-f]+$') { return $Text }
+        $parts = New-Object System.Collections.ArrayList
+        for ($i = 0; $i -lt $Text.Length; $i += 8) { [void]$parts.Add($Text.Substring($i, [math]::Min(8, $Text.Length - $i))) }
+        return ($parts -join $script:MspkiGuiBreakHere)
+    }
+    # A distinguished name ("CN=a b, DC=c") may hold spaces; anything else with a space is a sentence and wraps at its spaces.
+    $isDn = ($Text -match '^(?i)(CN|OU|DC|O|C|L|S|ST|E)=' -and $Text.Contains(','))
+    if (-not $isDn -and $Text -match '\s') { return $Text }
+    if ($Text.Length -lt 12 -or $Text -notmatch '[.,]') { return $Text }
+    $t = $Text.Replace('-', '-' + $script:MspkiGuiBreakNever)
+    $t = [regex]::Replace($t, '([.,])(?=\S)', ('$1' + $script:MspkiGuiBreakHere))
+    return $t
+}
+
+function Remove-MspkiGuiBreakHint {
+    <#
+    .SYNOPSIS
+    The text without the invisible layout hints of Format-MspkiGuiBreakText: what goes to the clipboard and what a test compares.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][AllowNull()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return '' }
+    return $Text.Replace($script:MspkiGuiBreakHere, '').Replace($script:MspkiGuiBreakNever, '')
+}
