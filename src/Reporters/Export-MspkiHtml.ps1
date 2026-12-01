@@ -361,8 +361,14 @@ function Get-MspkiReportHtml {
     [void]$sb.Append('<div class="card"><ul class="tree" id="tree">').Append((ConvertTo-MspkiHtmlNode -Node $tree)).Append('</ul></div></section>')
 
     # --- CAs and templates (REQUIREMENTS CT-01 to CT-04)
-    try { [void]$sb.Append((New-MspkiHtmlTemplateMatrix -Inventory $Inventory)) }
+    $matrix = ''
+    try { $matrix = New-MspkiHtmlTemplateMatrix -Inventory $Inventory }
     catch { Write-MspkiLog -Level Warning -Message ('Template matrix section of the report not built: {0}' -f $_.Exception.Message) }
+    # FIX-4 D1: the CA hierarchy (every CA under its root) opens the "CAs and templates" section.
+    $hierHtml = ''
+    try { $hierHtml = New-MspkiHtmlHierarchy -Inventory $Inventory -Findings $all } catch { Write-MspkiLog -Level Warning -Message ('CA hierarchy block of the report not built: {0}' -f $_.Exception.Message) }
+    if ($matrix -and $hierHtml) { $matrix = $matrix.Replace('<h2>CAs and templates</h2>', '<h2>CAs and templates</h2>' + $hierHtml) }
+    [void]$sb.Append($matrix)
 
     # --- findings
     [void]$sb.Append('<section id="findings"><h2>Findings and evidence</h2>')
@@ -444,6 +450,47 @@ function Export-MspkiHtml {
     $html = Get-MspkiReportHtml -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode
     Write-MspkiOutputFile -Path $Path -Content $html
     return $Path
+}
+
+function New-MspkiHtmlHierarchy {
+    <#
+    .SYNOPSIS
+    The CA hierarchy block of report.html (FIX-4 D1; SCENARIOS B2-01): every CA under the CA that signed it, one group per trust anchor,
+    from Inventory.Hierarchy (computed from the inventory when an older result lacks it). Each CA shows its type, validity, how its
+    issuer is known and the worst status of its own findings (a CA's card uses only its own findings, FIX-3 A1). Returns '' when there is
+    no hierarchy to show.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Inventory, [AllowEmptyCollection()][object[]]$Findings = @())
+    $e = { param($v) ConvertTo-MspkiHtmlText $v }
+    if ($null -eq $Inventory) { return '' }
+    $h = $null
+    if ($null -ne $Inventory.PSObject.Properties['Hierarchy']) { $h = $Inventory.Hierarchy }
+    if ($null -eq $h) { try { $h = Get-MspkiCaHierarchy -Inventory $Inventory } catch { $h = $null } }
+    $groups = @(); if ($null -ne $h) { $groups = @($h.Hierarchies | Where-Object { $null -ne $_ }) }
+    if ($groups.Count -eq 0) { return '' }
+    $sb = New-Object System.Text.StringBuilder
+    $c = $h.Counts
+    [void]$sb.Append('<div class="card" id="ca-hierarchy"><h3>CA hierarchy</h3>')
+    [void]$sb.AppendFormat('<p class="muted">Every CA under the CA that signed it: {0} {1}, {2} CA(s), {3} Enterprise CA(s){4}. The link is the certificate''s authority key identifier; "issuer not confirmed" means only the issuer name matched.</p>',
+        $groups.Count, $(if ($groups.Count -eq 1) { 'hierarchy' } else { 'hierarchies' }), (& $e $c.CAs), (& $e $c.EnterpriseCAs), $(if ([int]$c.OfflineRoots -gt 0) { (', {0} offline root(s), expected to be off' -f [int]$c.OfflineRoots) } else { '' }))
+    foreach ($g in $groups) {
+        [void]$sb.AppendFormat('<div class="hier-root"><h4>{0} <span class="muted small">{1}</span></h4><ul class="tree hier">', (& $e $g.Root),
+            (& $e $(if ($g.Offline) { 'offline root CA, expected to be off' } else { [string](@($g.Nodes)[0].KindText) })))
+        foreach ($n in @($g.Nodes)) {
+            $mine = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Status -notin @('Pass', 'NotApplicable') -and $n.Name -and (@(([string]$_.RelatedCA) -split ',\s*') -contains [string]$n.Name -or [string]$_.Target -eq [string]$n.Name) })
+            $worst = Get-MspkiWorstStatus -Findings $mine
+            $valid = $(if ($n.NotAfter) { 'valid to {0}' -f ([string]$n.NotAfter).Substring(0, [Math]::Min(10, ([string]$n.NotAfter).Length)) } else { 'certificate not read' })
+            $left = $(if ($null -ne $n.DaysLeft) { ' ({0} days left)' -f [int]$n.DaysLeft } else { '' })
+            $kind = [string]$n.KindText; if ($n.ExpectedOff) { $kind += ', expected to be off' }
+            $issuer = $(if ([int]$n.Depth -eq 0) { '' } elseif ($n.IssuerConfirmed) { ' &middot; issuer confirmed' } else { ' &middot; issuer not confirmed' })
+            [void]$sb.AppendFormat('<li class="hier-ca" data-depth="{0}" style="margin-left:{1}px"><span class="hier-name">{2}</span> <span class="muted small">{3} &middot; {4}{5}{6}</span> {7}</li>',
+                [int]$n.Depth, (20 * [int]$n.Depth), (& $e $n.Name), (& $e $kind), (& $e $valid), (& $e $left), $issuer, $(if ($worst) { New-MspkiHtmlStatusBadge -Status $worst } elseif ($n.ExpectedOff) { '' } else { '<span class="badge st-Pass">no problem found</span>' }))
+        }
+        [void]$sb.Append('</ul></div>')
+    }
+    [void]$sb.Append('</div>')
+    return $sb.ToString()
 }
 
 function New-MspkiHtmlTemplateMatrix {
