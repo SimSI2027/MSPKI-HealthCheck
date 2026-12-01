@@ -100,7 +100,9 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
             Offerable      = $true
             NotOfferableWhy = ''
             AppliesTo      = @(
-                @{ StatusCode = 'DNS_FAIL'; Topic = 'SAN_NO_DNS' }
+                @{ StatusCode = 'DNS_FAIL'; Topic = 'SAN_NO_DNS' },
+                @{ StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER'; Category = 'CDP' },
+                @{ StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER'; Category = 'AIA' }
             )
             WhyItHappens   = 'The alias was planned (put in the certificate request, or in a CA''s URL list) but its DNS record was never added, or it was deleted. Clients that use that name fail to connect although the server works.'
             WhyTheFixWorks = 'A CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.'
@@ -118,7 +120,7 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
             RiskLevel      = 'Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when the zone is not on that server or the target does not resolve.'
             RestartImpact  = 'None: no service restarts.'
             ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the record removed again (the same action as the inject), then the script again' }
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the record removed again (the same action as the inject), then the script again'; Note = 'second fault proven the same day: the publication alias of the second hierarchy removed (DNS_NO_ANSWER on CDP and AIA)' }
             Script         = @'
 <#
 Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (playbook RP-03).

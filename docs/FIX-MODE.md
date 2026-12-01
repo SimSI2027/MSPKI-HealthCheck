@@ -564,9 +564,9 @@ steps" in the knowledge base (every topic has them), with why a script would be 
 but not built and proven. **Nothing to repair**: not a fault, a limit of the computer or of the tool, or a right of the running account.
 `tests/Fix4.Coverage.Tests.ps1` keeps this table equal to the knowledge base and the catalog.
 
-Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16).
+Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 143 topics; offerable fix script 30; guided steps only 70; nothing yet 10; nothing to repair 33.
+Counts: 143 topics; offerable fix script 31; guided steps only 70; nothing yet 9; nothing to repair 33.
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
@@ -574,6 +574,7 @@ Counts: 143 topics; offerable fix script 30; guided steps only 70; nothing yet 1
 | `CA_AUDIT_OFF` | Offerable fix script | RP-06 |
 | `CA_SERVICE_STOPPED` | Offerable fix script | RP-01 |
 | `CRL_STALE` | Offerable fix script | RP-13, RP-23 (For a stale AD copy (RP-13) and a stale web copy because the CA cannot write to its share (RP-23); other causes are guided.) |
+| `DNS_NO_ANSWER` | Offerable fix script | RP-03 (For a missing alias of a CRL or CA certificate address (RP-03, proven in FIX-4 C2); a host that is really gone is guided.) |
 | `ESC1` | Offerable fix script | RP-14 |
 | `ESC11` | Offerable fix script | RP-08 |
 | `ESC13` | Offerable fix script | RP-14 |
@@ -605,7 +606,6 @@ Counts: 143 topics; offerable fix script 30; guided steps only 70; nothing yet 1
 | `CRL_NUMBER_MISMATCH` | Nothing yet | RP-13 writes the CA's own CRL into AD; not proven for this finding yet. |
 | `CRL_PUBLICATION_FAIL` | Nothing yet | RP-13 (AD) or RP-23 (share) are the likely repairs; not proven for this finding yet. |
 | `CRL_PUBLICATION_OVERDUE` | Nothing yet | Usually the CA service is stopped (RP-01 starts it and the CA publishes); not proven for this finding yet (it needs the CA to stay down past a publication time). |
-| `DNS_NO_ANSWER` | Nothing yet | The alias script (RP-03) is the likely repair for a missing publication alias, but it is proven only for a certificate's SAN. |
 | `ENROLLMENT_OBJECT_CERT_MISMATCH` | Nothing yet | The same mechanism as RP-11 on the Enrollment Services object; not built yet. |
 | `LOCAL_STORE_MISSING` | Nothing yet | Tested in FIX-4 and not proven: certutil -pulse did not bring back a certificate removed from this computer's store while the AD object was unchanged (Windows downloads only changes); a safe, proven repair is still to find. |
 | `PTR_MISSING` | Nothing yet | Adding a PTR record in an existing zone is safe and additive; not built yet (RP-02 creates a missing zone only). |

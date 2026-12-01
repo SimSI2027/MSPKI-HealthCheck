@@ -333,7 +333,7 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
 
 ### RP-03: Add the DNS alias that a certificate or a published address names (`Fix-MissingAlias.ps1`)
 - Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
-- Applies to:        `DNS_FAIL`, topic `SAN_NO_DNS`.
+- Applies to:        `DNS_FAIL`, topic `SAN_NO_DNS`; or `DNS_FAIL`, topic `DNS_NO_ANSWER`, category CDP; or `DNS_FAIL`, topic `DNS_NO_ANSWER`, category AIA.
 - Where to run:      On the DNS server that holds the zone (a domain controller), in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     DNS administrator (DnsAdmins or Domain Admins) on that DNS server.
 - Why it happens:    The alias was planned (put in the certificate request, or in a CA's URL list) but its DNS record was never added, or it was deleted. Clients that use that name fail to connect although the server works.
@@ -344,7 +344,7 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
 - How to undo:       Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).
 - Risk:              Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when the zone is not on that server or the target does not resolve.
 - Restart impact:    None: no service restarts.
-- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `DNS_FAIL`, topic `SAN_NO_DNS` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the record removed again (the same action as the inject), then the script again)
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `DNS_FAIL`, topic `SAN_NO_DNS` (administrator and normal user); Fail `DNS_FAIL`, topic `DNS_NO_ANSWER` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the record removed again (the same action as the inject), then the script again)
 - Earlier sessions:
   - Proven in lab (NIGHT-1): inject 2026-11-30 (CNAME deleted) · detect 2026-11-30 (`DNS_FAIL`, Warning, Confirmed) · fix · verify · rollback = the inject · `dc01`
 
