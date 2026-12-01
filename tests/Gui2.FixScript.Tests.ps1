@@ -201,7 +201,7 @@ Describe 'B1: the four states of a finding' {
         $s = & $script:Mod {
             param($finding)
             $cat = @(Get-MspkiFixScriptCatalog | ForEach-Object { $_ })
-            $rp25 = @($cat | Where-Object { $_.Id -eq 'RP-25' })[0].Clone(); $rp25.AppliesTo = @(@{ Topic = 'OCSP_CACHED_ANSWER' })
+            $rp25 = @($cat | Where-Object { $_.Id -eq 'RP-25' })[0].Clone(); $rp25.AppliesTo = @(@{ Topic = 'OCSP_CACHED_ANSWER' }); $rp25.Offerable = $false; $rp25.NotOfferableWhy = 'test: an entry marked not offerable'   # FIX-5: RP-25 itself is offerable now
             Get-MspkiFixScriptState -Finding $finding -Catalog (@($cat | Where-Object { $_.Id -ne 'RP-25' }) + @($rp25))
         } $f
         $s.State | Should -Be 'NothingToRepair'

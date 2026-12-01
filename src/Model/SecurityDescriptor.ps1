@@ -143,6 +143,24 @@ function Get-MspkiBroadPrincipal {
     return ''
 }
 
+function Get-MspkiAdminGroupName {
+    <#
+    .SYNOPSIS
+    The well-known name of a built-in administrator group or system principal (decided by SID, never by name), or '' for anything else.
+    Used to name these groups in summaries (B2-04); ordinary accounts and groups are never named.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Sid)
+    if ($Sid -eq 'S-1-5-18') { return 'SYSTEM' }
+    if ($Sid -eq 'S-1-5-32-544') { return 'BUILTIN\Administrators' }
+    if ($Sid -eq 'S-1-5-9') { return 'Enterprise Domain Controllers' }
+    if ($Sid -match '^S-1-5-21-\d+-\d+-\d+-512$') { return 'Domain Admins' }
+    if ($Sid -match '^S-1-5-21-\d+-\d+-\d+-516$') { return 'Domain Controllers' }
+    if ($Sid -match '^S-1-5-21-\d+-\d+-\d+-518$') { return 'Schema Admins' }
+    if ($Sid -match '^S-1-5-21-\d+-\d+-\d+-519$') { return 'Enterprise Admins' }
+    return ''
+}
+
 function Get-MspkiAceRightName {
     <#
     .SYNOPSIS

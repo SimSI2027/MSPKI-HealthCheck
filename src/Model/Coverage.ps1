@@ -40,7 +40,7 @@ function Get-MspkiCoverageCaFacts {
                 default { $why = 'Unreachable'; $whyText = 'the CA could not be reached from this computer' }
             }
         }
-        $cnRx = '^CN=' + [regex]::Escape($cn) + '(,|$)'
+        $cnRx = '^(CN=)?' + [regex]::Escape($cn) + '(,|$)'   # B2-05: subject (older results) or name
         $crl = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'CRL' -and [string]$_.Status -in @('Pass', 'Warning', 'Fail', 'Critical') -and [string]$_.Target -match $cnRx })
         $thumbs = @()
         if ($null -ne $ca.PSObject.Properties['CertificateThumbprints']) { $thumbs = @($ca.CertificateThumbprints | Where-Object { $_ }) }

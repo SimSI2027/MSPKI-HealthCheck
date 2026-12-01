@@ -49,6 +49,9 @@ function Export-MspkiJson {
     $doc = [ordered]@{
         Schema        = $script:MspkiJsonSchema
         SchemaVersion = $script:MspkiGraphSchemaVersion
+        # FIX-5 B4: the key rules this build used (2: a CRL finding is keyed by its CA's name; a merged finding carries MergedKeys).
+        # Readers recompute the CRL keys of a file without it (ConvertFrom-MspkiResultsDocument), so History pairs old and new runs.
+        FindingKeyVersion = $script:MspkiFindingKeyVersion
         RunInfo       = $RunInfo
         ExitCode      = $ExitCode
         Summary       = (Get-MspkiFindingSummary -Findings $Findings)

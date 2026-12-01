@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 143 topics; offerable fix script 31; guided steps only 70; nothing yet 9; nothing to repair 33.
+Counts: 144 topics; offerable fix script 32; guided steps only 70; nothing yet 9; nothing to repair 33.
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
@@ -595,6 +595,7 @@ Counts: 143 topics; offerable fix script 31; guided steps only 70; nothing yet 9
 | `NTAUTH_AIA_MISMATCH` | Offerable fix script | RP-04, RP-11 (For a leftover of an earlier installation (RP-04) and a current certificate missing from AIA (RP-11).) |
 | `NTAUTH_MISSING` | Offerable fix script | RP-10 |
 | `OCSP_ERROR_STATUS` | Offerable fix script | RP-18 (For a stopped Online Responder service; other error states are guided.) |
+| `OCSP_REVOKED_ANSWERED_GOOD` | Offerable fix script | RP-25 (For an answer from the response cache; a responder that has not loaded the CRL yet needs no repair, only its refresh.) |
 | `OCSP_UNAVAILABLE` | Offerable fix script | RP-19 |
 | `REVERSE_ZONE_MISSING` | Offerable fix script | RP-02 |
 | `RPC_ACCESS_DENIED` | Offerable fix script | RP-05 (For the machine-wide DCOM limits cause; the other causes (user-rights policy, the access group, CA security) are guided.) |
@@ -705,7 +706,7 @@ Counts: 143 topics; offerable fix script 31; guided steps only 70; nothing yet 9
 | `NOT_APPLICABLE` | Nothing to repair | Nothing to check. |
 | `NOT_CONFIGURED` | Nothing to repair | The generic "not configured" note; specific topics carry the repairs. |
 | `NOT_DISCOVERED` | Nothing to repair | The generic "not found" note; specific topics carry the repairs. |
-| `OCSP_CACHED_ANSWER` | Nothing to repair | A note that the responder answered from its response cache; whether it still answers "good" for a revoked certificate is something this finding cannot tell (RP-25 repairs that case; FIX-4 defect F4-05). |
+| `OCSP_CACHED_ANSWER` | Nothing to repair | A note that the responder answered from its response cache; a "good" answer for a revoked certificate is its own finding (`OCSP_REVOKED_ANSWERED_GOOD`, FIX-5). |
 | `OK` | Nothing to repair | Healthy. |
 | `PERMISSION_DENIED` | Nothing to repair | A right of the running account; the finding says what to ask for. |
 | `SERVICE_NOT_TESTED` | Nothing to repair | Could not be tested; the finding names what blocked it. |

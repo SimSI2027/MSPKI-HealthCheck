@@ -665,9 +665,14 @@ function Test-MspkiOcspResponderAnswer {
     $s = $mine[0]
     [void]$ev.Add(('Answer for the test serial number: {0}; revocation data this update {1}, next update {2}' -f $s.CertStatus, $s.ThisUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $(if ($s.NextUpdate) { $s.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(none)' })))
     $l['ContentStatus'] = 'Pass'
+    # F4-05 (FIX-5 B2): remember a responder that answers correctly, with the revocation data it holds now (this update of the answer for a
+    # number nobody asked about before), so that the endpoint stage can ask it about a serial number a verified CRL lists as revoked.
     $pass = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
         -Message ('The OCSP responder at {0} answers a valid OCSP request for {1} correctly: a successful, signed response (status "{2}" for a test serial number).' -f $Url, $ca, $s.CertStatus) `
         -Notes 'The response signature and the responder''s signing certificate were not verified. The status given for the test serial number is not graded: a CRL-based responder answers "good" for any number that is not on its CRL.'
+    if ($null -ne $script:MspkiOcspAnswered) {
+        [void]$script:MspkiOcspAnswered.Add([pscustomobject]@{ Lead = $Lead; Url = $Url; Issuer = $issuer; Ca = $ca; FreshThisUpdate = $s.ThisUpdate; Layers = $l; TimeoutMs = $TimeoutMs; Pass = $pass })
+    }
     # BUILD-2 D1: a Windows Online Responder keeps each signed answer in its response cache (in the IIS worker of /ocsp) until the
     # answer's next update, also after the CA revokes the certificate and the responder loads the new CRL. An answer produced well before
     # it was received shows that cache at work; say so, with what it means for revocations.
@@ -688,6 +693,116 @@ function Test-MspkiOcspResponderAnswer {
         return @($pass, $cached)
     }
     return $pass
+}
+
+function Test-MspkiOcspRevokedAnswer {
+    <#
+    .SYNOPSIS
+    F4-05 (owner decision D20, FIX-5 B2): asks a responder that answered correctly about one serial number that a verified CRL of the same
+    CA key lists as revoked (the most recent revocation), with the same anonymous request (D15). "good" for that number is a finding.
+
+    .DESCRIPTION
+    Only CRLs whose signature verifies with the very CA certificate the responder's requests are built from are used, the newest base CRL
+    and the newest delta CRL; delta entries first (the newest revocations), entries removed from the CRL (reason removeFromCRL) skipped.
+    The answer's revocation data (this update) for a number nobody asked about before tells whether the responder has already loaded the
+    CRL that lists the revocation: then a "good" comes from its response cache (proven in the lab, FIX-4 RP-25); else it has not loaded the
+    CRL yet. "revoked" is added to the responder's own Pass finding as evidence. Returns a finding or $null.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Answered, [AllowEmptyCollection()][object[]]$Records = @(), [int]$MaxEntries = 20000)
+    $issuer = $Answered.Issuer
+    $mine = @($Records | Where-Object { $null -ne $_.Crl -and (Test-MspkiCrlIssuerSignature -Crl $_.Crl -Certificates @($issuer)).Valid -eq $true })
+    if ($mine.Count -eq 0) { return $null }
+    $pickNewest = { param($set) $best = $null; foreach ($r in $set) { if ($null -eq $best -or (Compare-MspkiHexNumber $r.Crl.CrlNumber $best.Crl.CrlNumber) -gt 0) { $best = $r } }; $best }
+    $base = & $pickNewest @($mine | Where-Object { -not $_.Crl.IsDelta })
+    $delta = & $pickNewest @($mine | Where-Object { $_.Crl.IsDelta })
+    $pick = $null; $from = $null; $truncated = $false
+    foreach ($rec in @($delta, $base)) {
+        if ($null -eq $rec) { continue }
+        $re = Get-MspkiCrlRevokedEntry -Crl $rec.Crl -MaxEntries $MaxEntries
+        if ($re.Truncated) { $truncated = $true }
+        foreach ($e in @($re.Entries | Where-Object { $_.Reason -ne 8 })) {
+            if ($null -eq $pick -or $e.RevocationDate -gt $pick.RevocationDate) { $pick = $e; $from = $rec }
+        }
+        if ($null -ne $pick) { break }
+    }
+    if ($null -eq $pick) {
+        Write-MspkiLog -Level Info -Message ('OCSP {0}: the verified CRLs of {1} list no revoked certificate, so no revoked serial number was asked about.' -f $Answered.Url, $Answered.Ca)
+        return $null
+    }
+    $q = New-MspkiOcspRequest -IssuerCertificate $issuer -SerialHex $pick.SerialHex
+    $http = Invoke-MspkiHttpGet -Url (Get-MspkiOcspGetUrl -ResponderUrl $Answered.Url -RequestBytes $q.Bytes) -TimeoutMs $Answered.TimeoutMs -MaxBytes $script:MspkiOcspMaxBytes -MaxRedirects 0
+    $r = $null
+    if ($http.Code -eq 'OK') { try { $r = ConvertFrom-MspkiOcspResponse -Bytes $http.Bytes } catch { $r = $null } }
+    $s = $null
+    if ($null -ne $r -and $r.ResponseStatus -eq 0) { $s = @($r.Responses | Where-Object { $_.SerialHex -eq $q.SerialHex -and $_.NameHashHex -eq $q.NameHashHex -and $_.KeyHashHex -eq $q.KeyHashHex })[0] }
+    if ($null -eq $s) {
+        Write-MspkiLog -Level Warning -Message ('OCSP {0}: no usable answer for the revoked serial number {1} (HTTP {2} {3}); the responder''s own check above stands.' -f $Answered.Url, $pick.SerialHex, $http.HttpStatus, $http.Code)
+        return $null
+    }
+    $kind = $(if ($from.Crl.IsDelta) { 'delta' } else { 'base' })
+    $t = { param($d) if ($null -eq $d) { '(none)' } else { ([DateTime]$d).ToString('yyyy-MM-ddTHH:mm:ssZ') } }
+    $ev = @(
+        ('OCSP request (RFC 6960, GET form, anonymous, no nonce): issuer {0} [{1}], serial number {2}' -f $issuer.Subject, $issuer.Thumbprint, $q.SerialHex),
+        ('Chosen from the {0} CRL number 0x{1} at {2} (signature verified with that CA certificate; this update {3}): the most recent revocation it lists, on {4}{5}' -f $kind, $from.Crl.CrlNumber, $from.Url, (& $t $from.Crl.ThisUpdate), (& $t $pick.RevocationDate), $(if ($pick.Reason -ge 0) { ', reason code ' + $pick.Reason } else { '' })),
+        ('Answer: {0}; produced at {1}; revocation data this update {2}, next update {3}' -f $s.CertStatus, (& $t $r.ProducedAt), (& $t $s.ThisUpdate), (& $t $s.NextUpdate)),
+        ('Revocation data the responder holds now (answer for a serial number nobody asked about before): this update {0}' -f (& $t $Answered.FreshThisUpdate)))
+    if ($truncated) { $ev += ('Only the first {0} entries of a CRL were read.' -f $MaxEntries) }
+    if ([string]$s.CertStatus -eq 'revoked') {
+        if ($null -ne $Answered.Pass) { $Answered.Pass.Evidence = [string[]](@($Answered.Pass.Evidence) + @('Revocation check: ' + ($ev -join ' | '))) }
+        return $null
+    }
+    $l = @{}; foreach ($k in $Answered.Layers.Keys) { $l[$k] = $Answered.Layers[$k] }
+    $head = 'The OCSP responder at {0} answers "{1}" for serial number {2} of {3}, which the CA''s {4} CRL number 0x{5} (signature verified) lists as revoked since {6}.' -f $Answered.Url, $s.CertStatus, $q.SerialHex, $Answered.Ca, $kind, $from.Crl.CrlNumber, (& $t $pick.RevocationDate)
+    if ([string]$s.CertStatus -ne 'good') {
+        $l['ContentStatus'] = 'Warning'
+        return (New-MspkiEndpointFinding -Lead $Answered.Lead -Url $Answered.Url -Status 'Warning' -Code 'CONTENT_MISMATCH' -Severity 'Medium' -Confidence 'Confirmed' -Layers $l -Evidence $ev `
+            -Message ($head + ' Clients that ask it get no revocation answer for that certificate and fall back to the CRLs or fail the check.') `
+            -Notes 'The response signature was not verified. Only one revoked serial number was asked about.')
+    }
+    $loaded = ($null -ne $Answered.FreshThisUpdate -and $Answered.FreshThisUpdate -ge $from.Crl.ThisUpdate)
+    $l['ContentStatus'] = $(if ($loaded) { 'Fail' } else { 'Warning' })
+    if ($loaded) {
+        $msg = $head + (' The responder has already loaded that CRL (a new question gets revocation data from {0}), so this "good" comes from its response cache (answer produced at {1}). Clients that ask this responder accept the revoked certificate until that answer expires ({2}).' -f (& $t $Answered.FreshThisUpdate), (& $t $r.ProducedAt), (& $t $s.NextUpdate))
+        return (New-MspkiEndpointFinding -Lead $Answered.Lead -Url $Answered.Url -Status 'Fail' -Code 'STALE_DATA' -Severity 'High' -Confidence 'Confirmed' -Layers $l -Evidence $ev -Message $msg `
+            -Notes 'The serial number asked about is the most recent revocation on the CA''s CRL: the certificate most likely to have a cached answer from before its revocation. The response signature was not verified.')
+    }
+    $msg = $head + (' The responder''s revocation data is older than that CRL (this update {0}), so it has not loaded the CRL yet; until it does, clients that ask it accept the revoked certificate.' -f (& $t $Answered.FreshThisUpdate))
+    return (New-MspkiEndpointFinding -Lead $Answered.Lead -Url $Answered.Url -Status 'Warning' -Code 'STALE_DATA' -Severity 'Medium' -Confidence 'Confirmed' -Layers $l -Evidence $ev -Message $msg `
+        -Notes 'Normal for a short time after a revocation (the responder downloads the CRL at its refresh interval). The response signature was not verified.')
+}
+
+function Merge-MspkiSameHostFailure {
+    <#
+    .SYNOPSIS
+    B2-07 (FIX-5 B4): one publication host whose name does not resolve gave one identical Fail per AIA/CDP address on it (five in the lab).
+    They become one Fail on the first address that names every address in its evidence and message; MergedFrom lists the others
+    (category and address) so that Set-MspkiFindingKey gives it their keys too (MergedKeys) and History still pairs them.
+
+    .DESCRIPTION
+    Only Fails of the probe stage with the code DNS_FAIL in the categories AIA, CDP and FreshestCRL (one diagnosis topic) are merged, per
+    host. Everything else is returned unchanged, in the original order.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    $all = @($Findings | Where-Object { $null -ne $_ })
+    $isDns = { param($f) [string]$f.Stage -eq 'Probe' -and [string]$f.Status -eq 'Fail' -and [string]$f.StatusCode -eq 'DNS_FAIL' -and [string]$f.Category -in @('AIA', 'CDP', 'FreshestCRL') -and [string]$f.Target }
+    $groups = @{}
+    foreach ($f in $all) { if (& $isDns $f) { $k = ([string]$f.Target).ToLowerInvariant(); if (-not $groups.ContainsKey($k)) { $groups[$k] = New-Object System.Collections.ArrayList }; [void]$groups[$k].Add($f) } }
+    $drop = @{}
+    foreach ($k in $groups.Keys) {
+        $g = $groups[$k]
+        if ($g.Count -lt 2) { continue }
+        $keep = $g[0]
+        $rest = @($g | Select-Object -Skip 1)
+        $kinds = @($g | ForEach-Object { [string]$_.Category } | Select-Object -Unique | Sort-Object)
+        $keep.Message = ('{0} It is the host of {1} addresses of this run ({2}), and each of them fails the same way; all are listed in the evidence.' -f ([string]$keep.Message).TrimEnd(), $g.Count, ($kinds -join ' and '))
+        $keep.Evidence = [string[]](@($keep.Evidence) + @('Addresses on this host that fail the same way: ' + ((@($g | ForEach-Object { '{0} ({1})' -f $_.Endpoint, $_.Category })) -join ' | ')))
+        $keep.EntityIds = [string[]](@(@($keep.EntityIds) + @($rest | ForEach-Object { @($_.EntityIds) }) | Where-Object { $_ } | Select-Object -Unique))
+        $keep | Add-Member -NotePropertyName 'MergedFrom' -NotePropertyValue @($rest | ForEach-Object { [pscustomobject]@{ Category = [string]$_.Category; Endpoint = [string]$_.Endpoint } }) -Force
+        foreach ($r in $rest) { $drop[[string]$r.Id] = $true }
+    }
+    return @($all | Where-Object { -not $drop.ContainsKey([string]$_.Id) })
 }
 
 function Add-MspkiPublicationLabelFinding {
@@ -785,16 +900,18 @@ function Test-MspkiCrlHealth {
         else { $ev += 'Delta CRLs: not referenced (no Freshest CRL extension) - a configuration fact, not an error.' }
     }
     $status = $fr.Status; $code = $fr.StatusCode
-    $msg = '{0} CRL of {1} at {2}: {3}% of its lifetime used, {4} h left.' -f $type, $crl.Issuer, $Record.Url, $fr.PercentUsed, $fr.HoursLeft
-    if ($code -eq 'OBJECT_EXPIRED') { $msg = '{0} CRL of {1} at {2} has expired ({3}).' -f $type, $crl.Issuer, $Record.Url, $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') }
-    if ($code -eq 'NOT_APPLICABLE') { $msg = '{0} CRL of {1} at {2} has no next update.' -f $type, $crl.Issuer, $Record.Url }
+    # B2-05 (FIX-5 B4): the CA is named by its name, as every other finding names it; its full subject stays in the evidence (Issuer).
+    $caName = Get-MspkiShortName $crl.Issuer
+    $msg = '{0} CRL of {1} at {2}: {3}% of its lifetime used, {4} h left.' -f $type, $caName, $Record.Url, $fr.PercentUsed, $fr.HoursLeft
+    if ($code -eq 'OBJECT_EXPIRED') { $msg = '{0} CRL of {1} at {2} has expired ({3}).' -f $type, $caName, $Record.Url, $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') }
+    if ($code -eq 'NOT_APPLICABLE') { $msg = '{0} CRL of {1} at {2} has no next update.' -f $type, $caName, $Record.Url }
     $overdueSeverity = ''
     # Overdue publication: a Warning while the CRL is still valid. An expired CRL, or one inside the critical part of its lifetime, is
     # the more serious finding and keeps its own code.
     if ($overdue -and $status -in @('Pass', 'Warning') -and $code -in @('OK', 'OBJECT_EXPIRING')) {
         $status = 'Warning'; $code = 'PUBLICATION_OVERDUE'; $overdueSeverity = 'Medium'
         $msg = '{0} CRL of {1} at {2} is past the time the CA planned to publish the next one ({3}, {4} h ago), and this run saw no newer CRL. It stays valid until {5} ({6} h left); after that, revocation checks fail.' -f `
-            $type, $crl.Issuer, $Record.Url, $crl.NextPublish.ToString('yyyy-MM-ddTHH:mm:ssZ'), $lateHours, $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $fr.HoursLeft
+            $type, $caName, $Record.Url, $crl.NextPublish.ToString('yyyy-MM-ddTHH:mm:ssZ'), $lateHours, $crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $fr.HoursLeft
     }
     $expected = @($Record.ExpectedIssuer)
     if ($status -notin @('Fail', 'Critical') -and $expected.Count -gt 0 -and $expected -notcontains $crl.Issuer) {
@@ -827,7 +944,7 @@ function Test-MspkiCrlHealth {
         $status = 'Critical'; $severity = 'High'
         $ev += 'Graded Critical: the CRL is signed by a discovered CA certificate, so clients that check revocation against it fail now.'
     }
-    $finding = New-MspkiFinding -Stage 'Analysis' -Category 'CRL' -Role 'CDPEndpoint' -Target $crl.Issuer -Endpoint $Record.Url `
+    $finding = New-MspkiFinding -Stage 'Analysis' -Category 'CRL' -Role 'CDPEndpoint' -Target $caName -Endpoint $Record.Url `
         -RelatedCA (@($lead.RelatedCAs) -join ', ') -Status $status -StatusCode $code -Confidence $confidence -Sources @($lead.Sources) `
         -Scope $lead.Scope -Severity $severity -Message $msg -Evidence $ev -Notes $notes -Layers @{ ContentStatus = 'Pass'; ChainStatus = $chain }
     if ($Record.PSObject.Properties['ReviewOnly'] -and $Record.ReviewOnly) { $finding = ConvertTo-MspkiReviewFinding -Finding $finding -Reason $Record.ReviewReason }
@@ -869,7 +986,7 @@ function Test-MspkiCrlConsistency {
             if ((Compare-MspkiHexNumber $r.Crl.CrlNumber $max) -lt 0) {
                 $type = 'base'
                 if ($r.Crl.IsDelta) { $type = 'delta' }
-                $sf = New-MspkiFinding -Stage 'Analysis' -Category 'CRL' -Role 'CDPEndpoint' -Target $r.Crl.Issuer -Endpoint $r.Url `
+                $sf = New-MspkiFinding -Stage 'Analysis' -Category 'CRL' -Role 'CDPEndpoint' -Target (Get-MspkiShortName $r.Crl.Issuer) -Endpoint $r.Url `
                     -RelatedCA (@($r.Lead.RelatedCAs) -join ', ') -Status 'Warning' -StatusCode 'STALE_DATA' -Confidence $basis `
                     -Sources @($r.Lead.Sources) -Scope $r.Lead.Scope -Layers @{ ContentStatus = 'Warning' } `
                     -Message ('{0} serves {1} CRL number {2}; another location serves the newer number {3}.' -f $r.Url, $type, $r.Crl.CrlNumber, $max) `
@@ -914,6 +1031,7 @@ function Invoke-MspkiEndpointAnalysis {
     $kinds = @('AIA', 'CDP', 'FreshestCRL', 'OCSP')
     $done = @{}
     $round = 0
+    $script:MspkiOcspAnswered = New-Object System.Collections.ArrayList
     do {
         $null = @(Merge-MspkiShortNameLead -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork)
         $pending = @(Get-MspkiLead | Where-Object { $kinds -contains $_.Kind -and -not $done.ContainsKey($_.Key) })
@@ -1021,5 +1139,15 @@ function Invoke-MspkiEndpointAnalysis {
         $judgedUrls = @($pub.JudgedUrls)
     }
     foreach ($f in (Test-MspkiCrlConsistency -Records @($records) -ExcludeUrl $judgedUrls -Certificates $allCerts)) { [void]$findings.Add($f) }
-    return , $findings.ToArray()
+    # F4-05 (FIX-5 B2, D20): each responder that answered correctly is asked about the most recent revocation on its CA's verified CRL.
+    foreach ($a in @($script:MspkiOcspAnswered)) {
+        try { $f = Test-MspkiOcspRevokedAnswer -Answered $a -Records @($records); if ($null -ne $f) { [void]$findings.Add($f) } }
+        catch {
+            if ($_.Exception -is [System.OperationCanceledException]) { throw }
+            Write-MspkiLog -Level Warning -Message ('OCSP {0}: the revoked-serial question failed: {1}' -f $a.Url, (Get-MspkiErrorInfo $_).Message)
+        }
+    }
+    $script:MspkiOcspAnswered = $null
+    # B2-07 (FIX-5 B4): one unresolvable publication host is one Fail, not one per address on it.
+    return , @(Merge-MspkiSameHostFailure -Findings $findings.ToArray())
 }

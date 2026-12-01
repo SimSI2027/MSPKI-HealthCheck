@@ -2012,9 +2012,9 @@ Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
 ```
 
 ### RP-25: Empty the Online Responder's response cache when it still answers "good" for a revoked certificate (`Fix-OcspStaleAnswer.ps1`)
-- Offered by the product: no: No finding to attach it to: the product asks the responder only about a serial number unique to each run, so it cannot see a stale "good" for a revoked certificate (FIX-4 defect F4-05). The script is proven and in the playbook; a person can use it from there.
-- Applies to:        no finding of the product (see above).
-- Where to run:      On the OCSP host that answers, in an elevated Windows PowerShell 5.1 window, with the revoked certificate (public part) saved to a file.
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `STALE_DATA`, topic `OCSP_REVOKED_ANSWERED_GOOD`, category OCSP, message like "*comes from its response cache*".
+- Where to run:      On the OCSP host that answers, in an elevated Windows PowerShell 5.1 window, with the revoked certificate (public part) saved to a file: the finding names its serial number; the CA console (Revoked Certificates) can save it.
 - Rights needed:     Local administrator on the OCSP host.
 - Why it happens:    The Windows Online Responder signs an answer once and keeps it in a response cache inside the IIS worker process of its /ocsp application (pool OCSPISAPIAppPool), per identical request, until the answer's next update (the next update of the CRL it was built from: days or weeks). It does not drop cached answers when it loads a newer CRL, and the cache is not in the Online Responder service, so restarting the service does not clear it. Clients that ask the same question keep getting "good" for a revoked certificate.
 - Why the fix works: Recycling the responder's application pool empties that cache; the next request is answered from the revocation data the responder already holds (the newest CRL), so the revoked certificate is answered "revoked".
@@ -2024,7 +2024,7 @@ Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
 - How to undo:       None is needed and none is possible: the recycle only emptied a cache, which fills again with each new answer.
 - Risk:              Low: it recycles one IIS application pool, which changes no setting; it acts only when the responder answers "good" for a certificate that the CA's current CRL lists as revoked.
 - Restart impact:    Recycles the Online Responder application pool: about 5 seconds in the lab; OCSP requests in that moment fail and clients retry or fall back to the CRL
-- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (not by the product (F4-05); a Windows client accepted the revoked certificate (certutil -verify -urlfetch: Verified OCSP) and the script's precheck saw the stale answer) · fix 2026-12-01 · verify 2026-12-01 · undo  (none possible: the fix empties a cache)
+- Proven in lab (FIX-5): inject 2026-12-01 · detect 2026-12-01 (Fail `STALE_DATA`, topic `OCSP_REVOKED_ANSWERED_GOOD` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the cache itself cannot be put back; proven like RP-01: the fault created again (a second test certificate answered "good", then revoked and the CRL loaded by the responder), detected again, then the script again)
 - Earlier sessions:
   - BUILD-2 (2026-11-30, D1): cause proven and the repair step (recycle the responder's IIS application pool) run once by hand; the full BUILD-2 record:
     - Status:            Cause proven in the lab on 2026-11-30 (session BUILD-2, D1); the repair step (recycle the responder's IIS application

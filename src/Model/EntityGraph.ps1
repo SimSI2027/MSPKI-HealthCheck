@@ -283,6 +283,9 @@ function ConvertFrom-MspkiResultsDocument {
     foreach ($f in $findings) {
         if ($null -eq $f.PSObject.Properties['EntityIds']) { $f | Add-Member -NotePropertyName 'EntityIds' -NotePropertyValue @() -Force }
     }
+    # FIX-5 B4: a file written with key rules 1 keyed CRL findings by the CA's full subject; give them this build's keys (DATA-MODEL.md).
+    $kv = 1; if ($null -ne $Document.PSObject.Properties['FindingKeyVersion']) { $kv = [int]$Document.FindingKeyVersion }
+    if ($kv -lt 2) { try { [void](Update-MspkiLegacyFindingKey -Findings $findings) } catch { Write-MspkiLog -Level Warning -Message ('Older finding keys not updated: {0}' -f $_.Exception.Message) } }
     $graph = $null
     $notice = ''
     if ($ver -ge 2 -and $null -ne $Document.PSObject.Properties['Graph']) { $graph = $Document.Graph }

@@ -97,7 +97,7 @@ function Test-MspkiCaCrlPublication {
         )
         if ($null -ne $own.PublishStatus) { $ev += ('CA publish status value for this CRL: {0} (reported as is, not interpreted)' -f $own.PublishStatus) }
         $common = @{
-            Stage = 'Analysis'; Category = 'CRL'; Role = 'CDPEndpoint'; Target = $r.Crl.Issuer; Endpoint = $r.Url
+            Stage = 'Analysis'; Category = 'CRL'; Role = 'CDPEndpoint'; Target = (Get-MspkiShortName $r.Crl.Issuer); Endpoint = $r.Url
             RelatedCA = ((@($r.Lead.RelatedCAs) + @($own.CAName) | Select-Object -Unique) -join ', ')
             Scope = $r.Lead.Scope; Confidence = 'Confirmed'
             Sources = @(@($r.Lead.Sources) + @(('CA:{0}:GetCAProperty:{1}CRL' -f $own.CAName, $own.Kind)))

@@ -201,6 +201,14 @@ Rules:
   when its probe fails (`Information` / `ReviewRequired`, with the original status code), never a failure; the stale-reference
   review (§5.9) still sees the failure.
 - OCSP: find the URL from AIA. Reachability is not health. Do a full validation only with `-CertificateFile`.
+- OCSP answer for a revoked certificate (owner decision D20, FIX-5 B2, F4-05; `Test-MspkiOcspRevokedAnswer`, `tests/Fix5.OcspRevoked.Tests.ps1`).
+  When a responder answered the run's own anonymous request correctly (D15) and the run holds a CRL of the same CA key whose signature
+  verified with that CA certificate, the responder is asked (the same anonymous GET, no credentials, no nonce) about the most recent
+  revocation on it (newest delta CRL first; entries removed from the CRL skipped; at most 20,000 entries read). "revoked": evidence on the
+  responder's Pass. "good" while the responder already holds that CRL (its answer for a new number carries revocation data at least as new):
+  Fail, High, `STALE_DATA`, topic `OCSP_REVOKED_ANSWERED_GOOD`, first cause the response cache (lab-proven), playbook RP-25 offered. "good"
+  while it does not hold that CRL yet: Warning, Medium, first cause "not loaded yet" (no script). "unknown": Warning `CONTENT_MISMATCH`.
+  With `-SkipNetwork` nothing is asked.
 
 ### 5.4 AD PKI container consistency (review only, never recommend deletion)
 - An Enterprise CA without matching AIA or Certification Authorities data

@@ -45,7 +45,7 @@ function Get-MspkiGuiPkiCrlPill {
     #>
     [CmdletBinding()]
     param([AllowEmptyString()][string]$Name, [AllowEmptyString()][string]$Subject, [AllowEmptyCollection()][object[]]$Findings = @())
-    $rx = '^CN=' + [regex]::Escape($Name) + '(,|$)'
+    $rx = '^(CN=)?' + [regex]::Escape($Name) + '(,|$)'   # B2-05: older results name the CA by its subject, newer ones by its name
     $crl = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'CRL' -and ([string]$_.Target -eq $Name -or [string]$_.Target -eq $Subject -or [string]$_.Target -match $rx) })
     if ($crl.Count -eq 0) { return (New-MspkiGuiPill -Text 'CRL not checked' -Tone Neutral -Code 0xE738) }
     switch (Get-MspkiGuiWorstStatus -Findings $crl) {
@@ -597,7 +597,7 @@ function Get-MspkiGuiPkiTemplatePane {
         $aclNote = ''
         if ($null -ne $t.AclRead -and $t.AclRead -eq $false) { $aclNote = 'The permissions of this template were not returned to this account.' }
         [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Who may request it' -Facts @((& $fact 'May enrol' (& $v (Get-MspkiGuiPkiRightText -Text ([string]$t.Enroll)))), (& $fact 'May auto-enrol' (& $v (Get-MspkiGuiPkiRightText -Text ([string]$t.AutoEnroll))))) `
-                    -More $(if ($aclNote) { $aclNote } else { 'Broad groups are named; every other account or group is counted, not named (the results file holds no account names). Administrator groups with full control are part of the count.' })))
+                    -More $(if ($aclNote) { $aclNote } else { 'Broad groups and the built-in administrator groups are named; every other account or group is counted, not named (the results file holds no account names).' })))
     }
     if ($links.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title ('Published on ({0})' -f $links.Count) -Links $links.ToArray())) }
     else {

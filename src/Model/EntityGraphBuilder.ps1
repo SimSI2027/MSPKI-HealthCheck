@@ -527,7 +527,7 @@ function Add-MspkiFindingEntityLink {
             if ($f.Category -eq 'ADDependency' -and (Test-MspkiEntity -Id $did)) { [void]$ids.Add($did) }
         }
         if ($f.Category -eq 'CRL' -and $f.Target -and -not @($ids | Where-Object { $_ -like 'crl:*' })) {
-            foreach ($c in (Get-MspkiEntityList -Type 'CRL' | Where-Object { $_.Properties['Issuer'] -eq $f.Target })) { [void]$ids.Add($c.Id) }
+            foreach ($c in (Get-MspkiEntityList -Type 'CRL' | Where-Object { $_.Properties['Issuer'] -eq $f.Target -or (Get-MspkiShortName ([string]$_.Properties['Issuer'])) -eq $f.Target })) { [void]$ids.Add($c.Id) }
         }
         if ($f.Category -eq 'NDES' -and $f.Target) {
             # B-3: a finding about an NDES host belongs to its NDES service too (the PKI services card and the map node show it).

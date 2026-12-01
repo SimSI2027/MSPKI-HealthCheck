@@ -105,11 +105,11 @@ Describe 'HistoricalReference' {
 }
 
 Describe 'UnreachableReference' {
-    It 'is a warning when current configuration references a host that does not answer' {
+    It 'is a note (FIX-5 B2-07: was a Warning beside the address''s own Fail) when current configuration references a host that does not answer' {
         $f = & $script:run (& $script:inv) @((& $script:lead $script:url @('CA:Example Issuing CA:CertCdpUrls'))) @((& $script:dnsFail))
         $r = & $script:cls $f 'UnreachableReference'
         $r.Count | Should -Be 1
-        $r[0].Status | Should -Be 'Warning'
+        $r[0].Status | Should -Be 'Information'
         $r[0].StatusCode | Should -Be 'DNS_FAIL'
         $r[0].Message | Should -Match 'referenced by current configuration'
         ($r[0].Evidence -join "`n") | Should -Match 'Probe outcome: Unreachable at DNS'

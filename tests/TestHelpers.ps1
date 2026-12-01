@@ -219,7 +219,9 @@ function New-TestCrl {
         $SigningKey = $null,
         [string]$AuthorityKeyIdHex = '',
         # Hours after thisUpdate at which the CA plans the next CRL (the Microsoft "Next CRL Publish" extension); -1 = no such extension.
-        [double]$NextPublishHours = -1
+        [double]$NextPublishHours = -1,
+        # Revoked entries (FIX-5 B2): @{ Serial = '<hex>'; HoursAgo = <revocation time before now>; Reason = <reason code, -1 none> }.
+        [object[]]$Revoked = @()
     )
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $now = [DateTime]::UtcNow
@@ -253,6 +255,21 @@ function New-TestCrl {
     $parts += , ([byte[]]$Issuer.Public.SubjectName.RawData)
     $parts += , (New-TestDer 0x17 ([System.Text.Encoding]::ASCII.GetBytes($thisUpd.ToString('yyMMddHHmmss', $inv) + 'Z')))
     if (-not $NoNextUpdate) { $parts += , (New-TestDer 0x17 ([System.Text.Encoding]::ASCII.GetBytes($next.ToString('yyMMddHHmmss', $inv) + 'Z'))) }
+    if ($Revoked.Count -gt 0) {
+        $entries = @()
+        foreach ($r in $Revoked) {
+            $h = [string]$r.Serial; if ($h.Length % 2) { $h = '0' + $h }
+            $sb = [byte[]]@(for ($i = 0; $i -lt $h.Length; $i += 2) { [Convert]::ToByte($h.Substring($i, 2), 16) })
+            if ($sb[0] -ge 0x80) { $sb = [byte[]](@([byte]0) + $sb) }
+            $e = @((New-TestDer 0x02 $sb), (New-TestDer 0x17 ([System.Text.Encoding]::ASCII.GetBytes($now.AddHours(-[double]$r.HoursAgo).ToString('yyMMddHHmmss', $inv) + 'Z'))))
+            if ($null -ne $r.Reason -and [int]$r.Reason -ge 0) {
+                $re = New-TestDer 0x30 (Join-TestBytes @((New-TestDer 0x06 ([byte[]](0x55, 0x1D, 0x15))), (New-TestDer 0x04 (New-TestDer 0x0A ([byte[]]@([byte][int]$r.Reason))))))
+                $e += , (New-TestDer 0x30 $re)
+            }
+            $entries += , (New-TestDer 0x30 (Join-TestBytes $e))
+        }
+        $parts += , (New-TestDer 0x30 (Join-TestBytes $entries))
+    }
     $parts += , (New-TestDer 0xA0 (New-TestDer 0x30 (Join-TestBytes $exts)))
     $tbs = New-TestDer 0x30 (Join-TestBytes $parts)
     $key = $SigningKey

@@ -146,3 +146,25 @@ control nothing is queued and nothing else changes (the command line writes the 
 - `Probe`: `Phase` (`Start` or `End`), `Probe` (`DNS`, `TCP`, `TLS`, `HTTP`, `LDAP`), `Id` (the endpoint id for a URL, the host id for DNS, TCP and TLS) and, on `End`,
   `Outcome` (the probe's status code). A cached answer sends nothing. A TLS probe contains a nested TCP pair.
 Measured on the lab (2026-11-23): all 100 entities and 122 relations announced, 100 % before the last stage ended; run time with and without a control 19.5 s and 19.4 s.
+
+## Finding identity changes of FIX-5 B4 (key rules version 2; compatibility with earlier results)
+Before the release, three findings changed what they say about themselves (B2-04, B2-05, B2-07 in `docs/SCENARIOS.md` §2.3). Results
+written by earlier builds still open, and History and compare still pair their findings with the new ones
+(`tests/Fix5.Identity.Tests.ps1`, with `tests/fixtures/results-before-fix5.json` written by the build before the change).
+- `FindingKeyVersion` (new, top level of results.json): `2` for this build. Absent or `1`: written before FIX-5.
+- **B2-05, one CA, one name.** CRL findings (category `CRL`) now name their CA by its name (`Example-Sub-CA2`) in `Target` and in the
+  message, as every other finding does; the full subject stays in the evidence (`Issuer: CN=...`). The key identity of a CRL finding uses
+  the CA name in both cases (a target that starts with `CN=` is reduced to that name), so the same CRL check keeps one identity. When a
+  file with key rules 1 is read (`ConvertFrom-MspkiResultsDocument`), its CRL findings with a full-subject target get the key this build
+  gives the same finding (`Update-MspkiLegacyFindingKey`); the target is shown as written and the old key is kept as `LegacyKey`. Every
+  other key of an older file is unchanged. The window and the coverage model match a CA's CRL findings by either form.
+- **B2-07, one unresolvable host is one failure.** Identical probe-stage Fails `DNS_FAIL` for AIA, CDP and Freshest CRL addresses on one
+  host become one Fail on the first address (`Merge-MspkiSameHostFailure`): its message says how many addresses fail the same way, its
+  evidence lists them, `EntityIds` keeps every address, and `MergedFrom[] { Category; Endpoint }` names the others. `Set-MspkiFindingKey`
+  gives it `MergedKeys[]`: the keys those separate findings had. Compare pairs an older run's separate finding with the merged one by
+  these keys (counted as still open, never as resolved). The reference review's line for a current address that does not answer is now
+  Information (the address's own finding reports it), and no message names an internal class (`UnreachableReference`).
+- **B2-04, the template matrix.** `Enroll` and `AutoEnroll` (results.json, `template-matrix.csv`, report.html) now also name the built-in
+  administrator groups by their well-known names (Domain Admins, Enterprise Admins, Schema Admins, BUILTIN\Administrators, SYSTEM,
+  Domain Controllers, Enterprise Domain Controllers; decided by SID): "Domain Admins and Enterprise Admins (administrator groups)" instead
+  of "2 other account(s) or group(s)". Every other principal is still only counted; no account name and no SID is written.

@@ -642,7 +642,7 @@ function Get-MspkiGuiCaCard {
     # Batch 2 item 4: the same rule as the coverage model (Get-MspkiRunCoverage): a CRL finding whose issuer is this CA counts, so an unread
     # CA whose CRLs were checked in Active Directory never says "not read" here while the headline and the Timeline say "checked".
     if ($crlFindings.Count -eq 0) {
-        $rx = '^CN=' + [regex]::Escape($cn) + '(,|$)'
+        $rx = '^(CN=)?' + [regex]::Escape($cn) + '(,|$)'   # B2-05: subject (older results) or name
         $crlFindings = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'CRL' -and [string]$_.Target -match $rx })
     }
     $crlPill = New-MspkiGuiPill -Text 'CRL not checked' -Tone Neutral -Code 0xE738

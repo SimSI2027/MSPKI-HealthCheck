@@ -136,6 +136,7 @@
         @{ Category = 'Template'; Match = 'review pattern ESC15:'; Topic = 'ESC15' }
         @{ Category = 'Template'; Match = 'could not be read|were not returned by the directory|review was not done'; Topic = 'TEMPLATE_ACL_UNREADABLE' }
         @{ Category = 'NDES'; Match = 'SCEP is not reachable on this NDES server'; Topic = 'NDES_UNREACHABLE' }
+        @{ Category = 'OCSP'; Match = 'CRL number .* \(signature verified\) lists as revoked'; Topic = 'OCSP_REVOKED_ANSWERED_GOOD' }
         @{ Category = 'OCSP'; StatusCode = 'SERVICE_FAILING'; Match = 'answers HTTP 503'; Topic = 'OCSP_UNAVAILABLE' }
         @{ Category = 'OCSP'; Match = 'to a valid OCSP request|a valid OCSP request for .* with the OCSP status'; Topic = 'OCSP_ERROR_STATUS' }
         @{ Category = 'OCSP'; StatusCode = 'STALE_DATA'; Match = 'answered from its response cache'; Topic = 'OCSP_CACHED_ANSWER' }

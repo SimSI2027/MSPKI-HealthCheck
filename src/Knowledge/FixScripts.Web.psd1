@@ -773,14 +773,16 @@ Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
             Id             = 'RP-25'
             Title          = 'Empty the Online Responder''s response cache when it still answers "good" for a revoked certificate'
             ScriptName     = 'Fix-OcspStaleAnswer.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'No finding to attach it to: the product asks the responder only about a serial number unique to each run, so it cannot see a stale "good" for a revoked certificate (FIX-4 defect F4-05). The script is proven and in the playbook; a person can use it from there.'
-            AppliesTo      = @()
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'STALE_DATA'; Topic = 'OCSP_REVOKED_ANSWERED_GOOD'; Category = 'OCSP'; MessageLike = '*comes from its response cache*' }
+            )
             WhyItHappens   = 'The Windows Online Responder signs an answer once and keeps it in a response cache inside the IIS worker process of its /ocsp application (pool OCSPISAPIAppPool), per identical request, until the answer''s next update (the next update of the CRL it was built from: days or weeks). It does not drop cached answers when it loads a newer CRL, and the cache is not in the Online Responder service, so restarting the service does not clear it. Clients that ask the same question keep getting "good" for a revoked certificate.'
             WhyTheFixWorks = 'Recycling the responder''s application pool empties that cache; the next request is answered from the revocation data the responder already holds (the newest CRL), so the revoked certificate is answered "revoked".'
             Safety         = 'The script recycles the pool only when the responder answers "good" for the certificate AND the CA''s current CRL (downloaded from the certificate''s own HTTP CRL addresses) lists it as revoked; otherwise it stops without a change. A recycle changes no setting.'
             RightsNeeded   = 'Local administrator on the OCSP host.'
-            WhereToRun     = 'On the OCSP host that answers, in an elevated Windows PowerShell 5.1 window, with the revoked certificate (public part) saved to a file.'
+            WhereToRun     = 'On the OCSP host that answers, in an elevated Windows PowerShell 5.1 window, with the revoked certificate (public part) saved to a file: the finding names its serial number; the CA console (Revoked Certificates) can save it.'
             Parameters     = @(
                 @{ Name = 'CertificateFile'; Required = $true; Default = ''; Description = 'Path of the revoked certificate (.cer, public part only) that the responder still answers "good" for.' },
                 @{ Name = 'IssuerFile'; Required = $false; Default = ''''''; Description = 'Path of the issuing CA''s certificate; when empty, it is looked up in this computer''s certificate stores.' },
@@ -793,8 +795,8 @@ Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
             HowToUndo      = 'None is needed and none is possible: the recycle only emptied a cache, which fills again with each new answer.'
             RiskLevel      = 'Low: it recycles one IIS application pool, which changes no setting; it acts only when the responder answers "good" for a certificate that the CA''s current CRL lists as revoked.'
             RestartImpact  = 'Recycles the Online Responder application pool: about 5 seconds in the lab; OCSP requests in that moment fail and clients retry or fall back to the CRL'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = ''; UndoHow = 'none possible: the fix empties a cache'; DetectedAs = 'not by the product (F4-05); a Windows client accepted the revoked certificate (certutil -verify -urlfetch: Verified OCSP) and the script''s precheck saw the stale answer' }
+            ProvenOn       = '2026-12-01 (FIX-4, FIX-5)'
+            Proof          = @{ Session = 'FIX-5'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the cache itself cannot be put back; proven like RP-01: the fault created again (a second test certificate answered "good", then revoked and the CRL loaded by the responder), detected again, then the script again'; DetectedAs = 'Fail STALE_DATA, topic OCSP_REVOKED_ANSWERED_GOOD, first cause the response cache (both accounts, FIX-5 B2; FIX-4 had no finding: F4-05)' }
             Script         = @'
 <#
 Fix: an Online Responder keeps answering "good" for a certificate that its CA has revoked, because the IIS web proxy of the responder

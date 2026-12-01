@@ -33,6 +33,7 @@ function Get-MspkiTemplateRightSummary {
     param([Parameter(Mandatory = $true)]$Template, [Parameter(Mandatory = $true)][ValidateSet('Enroll', 'AutoEnroll')][string]$Right)
     if ([string]$Template.AclError -or $null -eq $Template.PSObject.Properties['Acl']) { return 'not read (the security descriptor was not returned to this account)' }
     $broad = New-Object System.Collections.ArrayList
+    $admins = New-Object System.Collections.ArrayList
     $others = @{}
     $deny = 0
     foreach ($a in @($Template.Acl | Where-Object { $null -ne $_ })) {
@@ -47,10 +48,19 @@ function Get-MspkiTemplateRightSummary {
             continue
         }
         $label = Get-MspkiBroadPrincipal -Sid ([string]$a.Sid)
+        $adminLabel = Get-MspkiAdminGroupName -Sid ([string]$a.Sid)
         if ($label) { if (-not $broad.Contains($label)) { [void]$broad.Add($label) } }
+        elseif ($adminLabel) { if (-not $admins.Contains($adminLabel)) { [void]$admins.Add($adminLabel) } }
         else { $others[[string]$a.Sid] = $true }
     }
     $parts = @($broad | Sort-Object)
+    # B2-04 (FIX-5 B4): well-known administrator groups are named (they are groups, not accounts), so a template that only they can
+    # auto-enroll from no longer reads as if "other accounts" could.
+    if ($admins.Count -gt 0) {
+        $an = @($admins | Sort-Object)
+        $list = $(if ($an.Count -eq 1) { $an[0] } elseif ($an.Count -eq 2) { '{0} and {1}' -f $an[0], $an[1] } else { '{0} and {1}' -f (($an[0..($an.Count - 2)]) -join ', '), $an[-1] })
+        $parts += ('{0} ({1})' -f $list, $(if ($an.Count -eq 1) { 'an administrator group' } else { 'administrator groups' }))
+    }
     if ($others.Count -gt 0) { $parts += ('{0} other account(s) or group(s)' -f $others.Count) }
     if ($parts.Count -eq 0) { $text = 'nobody (no Allow entry grants it)' } else { $text = $parts -join ', ' }
     if ($deny -gt 0) { $text += ('; {0} Deny entr{1} also present (effective access not computed)' -f $deny, $(if ($deny -eq 1) { 'y is' } else { 'ies are' })) }

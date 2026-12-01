@@ -116,6 +116,16 @@ function Compare-MspkiGuiRun {
         if ($k -and $oldByKey.ContainsKey($k) -and -not $oldUsed[$oldByKey[$k]]) { $oldUsed[$oldByKey[$k]] = $true; [void]$pairs.Add(@($oldF[$oldByKey[$k]], $f)) }
         else { [void]$newLeft.Add($f) }
     }
+    # FIX-5 B4 (B2-07): a newer finding that stands for several identical older ones (one per address of a host) carries their keys.
+    $mergedTo = @{}
+    foreach ($f in $newF) { if ($null -ne $f.PSObject.Properties['MergedKeys']) { foreach ($mk in @($f.MergedKeys)) { if ($mk -and -not $mergedTo.ContainsKey([string]$mk)) { $mergedTo[[string]$mk] = $f } } } }
+    if ($mergedTo.Count -gt 0) {
+        for ($i = 0; $i -lt $oldF.Count; $i++) {
+            if ($oldUsed[$i]) { continue }
+            $k = & $keyOf $oldF[$i]
+            if ($k -and $mergedTo.ContainsKey($k)) { $oldUsed[$i] = $true; [void]$pairs.Add(@($oldF[$i], $mergedTo[$k])) }
+        }
+    }
     # Then by subject, in order.
     $oldBySubject = @{}
     for ($i = 0; $i -lt $oldF.Count; $i++) {

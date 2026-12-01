@@ -209,9 +209,10 @@ function Test-MspkiStaleReference {
             }
             'UnreachableReference' {
                 $st = 'Information'; $why = 'carried only by historical CA certificates'
-                if ($ref.Current) { $st = 'Warning'; $why = 'referenced by current configuration' }
+                # FIX-5 B4 (B2-07): the address's own finding (a Fail: the host does not answer) already reports it; this line is a note.
+                if ($ref.Current) { $why = 'referenced by current configuration (the finding for this address or its host reports it)' }
                 [void]$out.Add((New-MspkiFinding @common @lcommon -Status $st -StatusCode $probe.Code -Confidence $conf -Layers @{ DiscoveryStatus = 'Pass' } `
-                    -Message ('{0} does not answer ({1}; UnreachableReference); it is {2}.' -f $lead.Url, $probe.Layer, $why) `
+                    -Message ('{0} does not answer ({1}); it is {2}.' -f $lead.Url, $probe.Layer, $why) `
                     -Evidence (@($ev) + $script:MspkiStaleCaveat) `
                     -Notes 'Review only. Unreachable is a fact about now; whether the reference is still needed depends on the certificates that carry it.'))
             }
@@ -256,7 +257,7 @@ function Test-MspkiStaleReference {
         elseif ($hostGone) {
             $counts['UnreachableReference']++
             [void]$out.Add((New-MspkiFinding @common @tgt -Status 'Warning' -StatusCode $cf[0].StatusCode -Confidence 'Referenced' -Layers @{ DiscoveryStatus = 'Pass' } `
-                -Message ('The Enterprise CA object {0} is registered in AD, but its host does not answer ({1}; UnreachableReference).' -f $ca.Name, $layer) `
+                -Message ('The Enterprise CA object {0} is registered in AD, but its host does not answer ({1}).' -f $ca.Name, $layer) `
                 -Evidence (@('Classification: UnreachableReference', 'Rule: registered Enterprise CA object whose host does not answer; at least one CA certificate has not expired') + $lines) `
                 -Notes 'Review only. A permission problem is a different finding and is not treated as unreachable.'))
         }

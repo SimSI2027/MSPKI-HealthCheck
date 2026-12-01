@@ -103,6 +103,54 @@ function ConvertFrom-MspkiCrl {
     }
 }
 
+function Get-MspkiCrlRevokedEntry {
+    <#
+    .SYNOPSIS
+    Reads the revoked entries of a decoded CRL (ConvertFrom-MspkiCrl): serial number (upper-case hex), revocation date (UTC) and reason
+    code (-1 when the entry has none). Read on demand only (a CRL can list many thousands of entries); at most MaxEntries are read.
+
+    .OUTPUTS
+    { Entries[] { SerialHex; RevocationDate; Reason }; Total; Truncated }
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Crl, [int]$MaxEntries = 20000)
+    $b = [byte[]]$Crl.Bytes
+    $entries = New-Object System.Collections.ArrayList
+    $out = [pscustomobject]@{ Entries = @(); Total = [int]$Crl.RevokedCount; Truncated = $false }
+    if ($null -eq $b -or $b.Length -eq 0 -or [int]$Crl.RevokedCount -eq 0) { return $out }
+    $root = Read-MspkiDerElement -Bytes $b -Offset 0
+    $tbs = (Get-MspkiDerChild -Bytes $b -Element $root)[0]
+    $kids = Get-MspkiDerChild -Bytes $b -Element $tbs
+    $i = 0
+    if ($kids[$i].Tag -eq 0x02) { $i++ }
+    $i += 3                                                   # signature algorithm, issuer, thisUpdate
+    if ($i -lt $kids.Count -and ($kids[$i].Tag -eq 0x17 -or $kids[$i].Tag -eq 0x18)) { $i++ }
+    if ($i -ge $kids.Count -or $kids[$i].Tag -ne 0x30) { return $out }
+    foreach ($e in (Get-MspkiDerChild -Bytes $b -Element $kids[$i])) {
+        if ($entries.Count -ge $MaxEntries) { $out.Truncated = $true; break }
+        $p = Get-MspkiDerChild -Bytes $b -Element $e
+        if ($p.Count -lt 2 -or $p[0].Tag -ne 0x02) { continue }
+        $reason = -1
+        if ($p.Count -ge 3 -and $p[2].Tag -eq 0x30) {
+            foreach ($ext in (Get-MspkiDerChild -Bytes $b -Element $p[2])) {
+                $x = Get-MspkiDerChild -Bytes $b -Element $ext
+                if ((ConvertFrom-MspkiDerOid -Content (Get-MspkiDerBytes -Bytes $b -Element $x[0])) -ne '2.5.29.21') { continue }
+                $v = Get-MspkiDerBytes -Bytes $b -Element $x[$x.Count - 1]
+                $en = Read-MspkiDerElement -Bytes $v
+                $rb = Get-MspkiDerBytes -Bytes $v -Element $en
+                if ($rb.Length -ge 1) { $reason = [int]$rb[$rb.Length - 1] }
+            }
+        }
+        [void]$entries.Add([pscustomobject]@{
+                SerialHex      = (ConvertFrom-MspkiDerInteger -Content (Get-MspkiDerBytes -Bytes $b -Element $p[0]))
+                RevocationDate = (ConvertFrom-MspkiDerTime -Bytes $b -Element $p[1])
+                Reason         = $reason
+            })
+    }
+    $out.Entries = $entries.ToArray()
+    return $out
+}
+
 function Get-MspkiCrlFreshness {
     <#
     .SYNOPSIS

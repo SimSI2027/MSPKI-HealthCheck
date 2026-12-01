@@ -104,9 +104,10 @@
         NTAUTH_MISSING = @{ Coverage = 'Offerable'; When = '' }
         OBJECT_EXPIRED = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
         OBJECT_EXPIRING = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
-        OCSP_CACHED_ANSWER = @{ Coverage = 'NothingToRepair'; Why = 'A note that the responder answered from its response cache; whether it still answers "good" for a revoked certificate is something this finding cannot tell.' }
+        OCSP_CACHED_ANSWER = @{ Coverage = 'NothingToRepair'; Why = 'A note that the responder answered from its response cache; a "good" answer for a revoked certificate is its own finding.' }
         OCSP_ENDPOINT_FAIL = @{ Coverage = 'Guided'; Why = 'Several causes on the responder host.' }
         OCSP_ERROR_STATUS = @{ Coverage = 'Offerable'; When = 'For a stopped Online Responder service; other error states are guided.' }
+        OCSP_REVOKED_ANSWERED_GOOD = @{ Coverage = 'Offerable'; When = 'For an answer from the response cache; a responder that has not loaded the CRL yet needs no repair, only its refresh.' }
         OCSP_UNAVAILABLE = @{ Coverage = 'Offerable'; When = '' }
         OCSP_UNUSED = @{ Coverage = 'Guided'; Why = 'Two opposite repairs (configure it, or remove the role): a decision.' }
         OFFLINE_ROOT_CRL_EXPIRED = @{ Coverage = 'Guided'; Why = 'Needs the offline root and a manual ceremony.' }

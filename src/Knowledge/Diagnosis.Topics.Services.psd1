@@ -142,6 +142,24 @@
                    Fix = @('After an urgent revocation: publish the CRLs, wait for the responder''s CRL refresh (its revocation configuration setting), then recycle the responder''s IIS application pool (OCSPISAPIAppPool) on every responder in the array. On clients that already asked, clear the URL cache (certutil -urlcache * delete) or wait for the answer to expire.', 'For a shorter window in general: a shorter base CRL period on the CA (the cached answers live until its next update).')
                    Signals = @(@{ When = 'answered from its response cache'; Weight = 10; Because = 'the answer was produced well before it was received' }) }
             ) }
+        'OCSP_REVOKED_ANSWERED_GOOD' = @{
+            Title = 'The OCSP responder answers "good" for a certificate its CA has revoked'
+            What = 'The tool asked the responder (one anonymous, valid OCSP request) about the most recent revocation on the CA''s own CRL, whose signature it verified. The responder did not answer "revoked". Clients that check revocation through this responder (Windows asks OCSP first when the certificate names a responder) accept that revoked certificate, while the CRLs already list it.'
+            Sources = @('S54', 'S25', 'S36')
+            Causes = @(
+                @{ Id = 'response-cache'; Cause = 'The Windows Online Responder answers from its response cache: it signed a "good" answer for this certificate before the revocation and reuses it for identical requests until the answer''s next update, also after it has loaded the CRL that lists the revocation. The cache lives in the IIS worker process of /ocsp, so restarting the Online Responder service does not clear it (proven in the lab, sessions BUILD-2 and FIX-4).'
+                   Confirm = @('Ask the responder about the same certificate: certutil -url <certificate>, choose OCSP (read-only); a "good" answer whose produced-at time is before the revocation date is a cached answer.', 'Ask about a certificate nobody asked about before: its answer is produced now and carries the newest CRL''s this-update time (the tool did this; see the evidence).')
+                   Fix = @('On the OCSP host: recycle the responder''s IIS application pool (OCSPISAPIAppPool) on every member of the responder array; a tested script is in the remediation playbook (RP-25). On clients that already asked, clear the URL cache (certutil -urlcache * delete) or wait for the answer to expire.')
+                   Signals = @(@{ When = 'comes from its response cache'; Weight = 50; Because = 'the responder already holds the CRL that revokes the certificate, yet answers "good"' }) }
+                @{ Id = 'crl-not-loaded'; Cause = 'The responder has not loaded the CRL that lists the revocation yet: it downloads the CA''s CRLs at the refresh interval of its revocation configuration (or at the CRL''s next update), so for a short time after a revocation it still answers from the older CRL.'
+                   Confirm = @('Online Responder Management on the OCSP host: the revocation configuration''s CRL refresh setting and the time of the last CRL it loaded (view only).', 'Run the tool again after the refresh interval: the answer turns "revoked" without any change.')
+                   Fix = @('Wait for the refresh interval, or, after an urgent revocation, refresh the revocation configuration in Online Responder Management; a shorter refresh interval narrows this window.')
+                   Signals = @(@{ When = 'has not loaded the CRL yet'; Weight = 50; Because = 'the responder''s revocation data is older than the CRL that lists the revocation' }) }
+                @{ Id = 'old-crl-source'; Cause = 'The revocation configuration downloads the CRL from an address that serves an older copy (a publication location that is no longer updated), or names another CA certificate, so the responder never sees the revocation.'
+                   Confirm = @('Online Responder Management: the CRL addresses in the revocation configuration; compare the CRL number they serve with the CA''s current CRL (the tool reports stale CRL copies per address).')
+                   Fix = @('Point the revocation configuration at the addresses the CA publishes to now, or repair publication to the address it uses.')
+                   Signals = @(@{ When = 'answers "unknown"'; Weight = 30; Because = 'the responder does not answer for this CA''s revoked certificate at all' }) }
+            ) }
         'OCSP_UNAVAILABLE' = @{
             Title = 'The OCSP responder that certificates name answers "service unavailable"'
             What = 'Certificates (or the CA''s URL settings) name this Online Responder, so clients ask it first. Its address answers HTTP 503: IIS has no running application behind /ocsp. Every client then waits for the request to fail and falls back to the CRLs, which is slower and fails where the CRLs are not reachable (for example LDAP-only CRLs outside the domain).'
