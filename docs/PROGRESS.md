@@ -1213,3 +1213,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Proven: Kerberos user and computer enrolment (CA requester = the client), user-name enrolment with approval, key-based renewal (requester =
   the service on behalf of the key holder); logs clean. Design, steps, hardening, proofs, verify and undo: `docs/LAB-BUILD.md` §9. The
   second forest's side is written as owner steps (private). Next: Part C (what the product makes of it).
+## BUILD-3 Part C (2026-12-01): what the product makes of the new enrolment web services
+- C1: both accounts see the services identically (SCENARIOS §3.6): CES addresses from AD with TLS facts; the CEP, the service account,
+  its SPN and delegation were invisible; an alias got a false reverse-DNS Warning; seven defects C3-01 to C3-07 (SCENARIOS 2.3).
+- C2, red then green, all "fixed, awaiting independent verification": C3-06 `8ca9061` (missing CA database reader no longer exit 5);
+  C3-02 `d3bade5` (alias = second name of its host); C3-01/03/04 `99809cd`, `8387bcf` (auth type and CA in the message, "expected
+  answer" topic, CEP found on CES hosts incl. the key-based-renewal path); C3-05 `aca3c6c` (SPN owner, account state, delegation to the
+  CA read from AD by any user; five topics). C3-07 (key-based renewal in the matrix/CA settings) recorded only.
+- Live: both accounts now show the CEP, "runs as `svc-cepces` ... may act for clients at the CA" (Pass, Inferred), exit 3 each. Only
+  anonymous requests are sent. Full suite: first run 7 failures (simulator boundary, a test reading this computer's event log, one
+  timing flake), fixed; second run clean, 2822/2822, 22 min 52 s. Next: Part D (break and fix the new services).
