@@ -302,7 +302,7 @@ What GUI-1 built is in `docs/PROGRESS.md`; its scores are in `docs/GUI-DESIGN.md
 Left for later, in the order a demanding PKI owner would ask for them (R numbers: GUI-DESIGN section 10):
 - [x] **Independent rubric round on GUI-1** (JUDGE-1, 2026-11-30): **not a pass**; see `docs/REVIEW-GUI-1.md` and the work package
   GUI-2 below. Still open from it: a human pass for focus visibility and real Windows high contrast (R17).
-- [ ] **A faithful second hierarchy in the demo-world simulator.** Today the two-hierarchy sample is DERIVED: a real simulated run plus a
+- [x] **A faithful second hierarchy in the demo-world simulator.** DONE in FIX-5 D1: the simulated world holds the second hierarchy (tools/dev/demo-site/New-MspkiEstateWorld.ps1, scenario two-hierarchies outside site/world) and New-MspkiEstateSample.ps1 is an engine run by default; the window tests keep their example.test builder (naming rule); the public site is unchanged. Was: today the two-hierarchy sample is DERIVED: a real simulated run plus a
   second hierarchy, matrix rows and issued rows added by the developer tool and summarised with the product's own functions. The
   simulator should serve the second hierarchy itself so that the engine discovers it; then the public demo site can show the page.
 - [x] **The hierarchy in report.html**: FIX-4 D1 (`dd38482`), a "CA hierarchy" block opens "CAs and templates"; awaiting independent verification.

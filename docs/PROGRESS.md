@@ -1175,3 +1175,18 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   B6 `0d96d23`: no COM class or internal class name in messages and run limits. B7 `0c45103`: CA column by default with 2+ CAs.
 - All "fixed, awaiting independent verification". Open: the first-row pane step is ~34 ms warm (63 ms in one sample); names in the
   issued table get less room at the minimum size (GUI polish session). Next: Part C (parity), D, E, F.
+## FIX-5 Part C (2026-12-01): the old toolkit's remaining views as data and report sections
+- `4d931c3`: addresses of the run with each layer's result (PW-3/4: `Inventory.EndpointTable`, `endpoints.csv`, report section), this
+  computer's certificates (PW-6: `Inventory.LocalCertificates`, `local-certificates.csv`, report section), which right unlocks which check
+  (PW-8: `src/Knowledge/Rights.psd1`, report section), the CA certificates as public `.cer` files in the run folder (PW-1); thresholds are
+  already in `RunInfo.Parameters` (PW-7). Live administrator run: 38 addresses, 5 local certificates, 4 certificate files.
+- PARITY.md: before 8 done, 8 open, 1 not carried over; after 8 done, 8 done except the screen, 0 open. The five screens are described in
+  GUI-DESIGN section 14 (GUI session). Awaiting independent verification. Next: Part D (simulator sample), E, F.
+## FIX-5 Part D (2026-12-01): the two-hierarchy sample from the real engine
+- The simulated world now holds the second hierarchy itself: `tools/dev/demo-site/New-MspkiEstateWorld.ps1` makes an offline root and an
+  issuing CA under it (keys in memory only; public DER in `tools/dev/demo-site/estate/pki`), and the scenario `two-hierarchies` (outside
+  `site/world`, so the public site is unchanged) with directory objects, CA answers, HTTP publication, three templates, issued rows
+  (simulated CA database pages) and two faults whose findings carry offerable scripts (RP-20, RP-12; RP-03, RP-04, RP-10 come from the
+  mixed estate). `New-MspkiEstateSample.ps1` is an engine run by default; scale and state variants stay derived and say so.
+- Test `tests/Fix5.EstateEngine.Tests.ps1` (7). Decision: the window tests keep their `example.test` builder (CLAUDE.md rule 2), since the
+  simulator's world uses demo-world names. Awaiting independent verification. Next: Part E, F.

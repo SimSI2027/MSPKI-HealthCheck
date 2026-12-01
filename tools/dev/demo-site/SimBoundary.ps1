@@ -429,6 +429,22 @@ function Invoke-MspkiTimeLimitedScript {
         Assert-MspkiSimKnown (@($script:MspkiSim.Cas.Keys | Where-Object { $_.StartsWith($h + '\') }).Count -gt 0) ('the service state of the host {0}' -f $h)
         $res.Output = @($(if ($state) { @{ Read = $true; State = $state; Error = '' } } else { @{ Read = $false; State = ''; Error = 'Cannot find any service with service name ''CertSvc''.' } }))
     }
+    elseif ($null -ne $script:MspkiIssuedDbReader -and [object]::ReferenceEquals($ScriptBlock, $script:MspkiIssuedDbReader)) {
+        # FIX-5 D1: one page of the issued-certificate inventory (CertificateAuthority.View), from the CA's "issued" rows in the world.
+        Step-MspkiSimClock (Get-MspkiSimLatency 'Com')
+        $cfg = ([string]$ArgumentList[0]).ToLowerInvariant()
+        $after = [int64]$ArgumentList[1]; $size = [int]$ArgumentList[2]
+        Assert-MspkiSimKnown ($script:MspkiSim.Cas.ContainsKey($cfg) -and $script:MspkiSim.Cas[$cfg].HasIssued) ('the issued certificates of {0}' -f $cfg)
+        $page = @{ Rows = (New-Object System.Collections.ArrayList); Fatal = $null; More = $false; LastId = $after }
+        if ($script:MspkiSim.Cas.ContainsKey($cfg)) {
+            $all = @($script:MspkiSim.Cas[$cfg].Issued | Where-Object { [int64]$_['request.requestid'] -gt $after } | Sort-Object { [int64]$_['request.requestid'] })
+            foreach ($r in $all) {
+                if ($page.Rows.Count -ge $size) { $page.More = $true; break }
+                [void]$page.Rows.Add($r); $page.LastId = [int64]$r['request.requestid']
+            }
+        }
+        $res.Output = @($page)
+    }
     elseif ($null -ne $script:MspkiCaConfigReader -and [object]::ReferenceEquals($ScriptBlock, $script:MspkiCaConfigReader)) {
         # FIX-2 B1: the CA-side settings (WMI registry provider over WinRM on the CA host). The simulated account is a normal user, so
         # the CA host refuses it, as remote management does for real; the run reports "needs rights".

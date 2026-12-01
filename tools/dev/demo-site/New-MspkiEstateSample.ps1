@@ -7,8 +7,9 @@ issued-certificate data, all in the demo world's fictional names (docs\DEMO-WORL
 .DESCRIPTION
 Step 1 runs the real engine against the simulated world (Invoke-MspkiScenario.ps1, scenario mixed-sample by default), unless -BaseResults
 names a results.json to start from. Step 2 (EstateSample.ps1) adds the second hierarchy, the matrix columns and rows and the issued rows.
-The result is a DERIVED SAMPLE, not analyser output: the additions are made by hand and summarised with the product's own functions. It is
-for rendering and tests; the public demo site does not use it. Everything is written under out\ (anything else is refused).
+FIX-5 D1: by default the result is an ENGINE RUN of the simulated world (scenario two-hierarchies, which holds the second hierarchy, its
+templates, issued rows and two faults with offerable fix scripts). The scale and state variants stay DERIVED (additions by hand, summarised
+with the product's own functions). The public demo site does not use either. Everything is written under out\ (anything else is refused).
 
 .EXAMPLE
 powershell -NoProfile -File tools\dev\demo-site\New-MspkiEstateSample.ps1
@@ -38,6 +39,21 @@ $outRoot = [System.IO.Path]::GetFullPath((Join-Path $repo 'out')) + '\'
 if (-not ($outFull + '\').StartsWith($outRoot, [StringComparison]::OrdinalIgnoreCase)) { throw ('The sample is written only under {0}' -f $outRoot) }
 if ($Name -notmatch '^[A-Za-z0-9-]+$') { throw 'The sample name may hold letters, digits and hyphens only.' }
 
+# FIX-5 D1: by default the sample IS an engine run: the simulated world holds the second hierarchy itself (New-MspkiEstateWorld.ps1,
+# scenario tools\dev\demo-site\estate\two-hierarchies.json), so every CA, template, issued row and finding comes from the analysers. Only
+# the scale and state variants (-ExtraTemplates, -ExtraCas, -IssuedRows other than the default, -IssuedState other than Read, or a
+# -BaseResults or -Scenario of your own) still add DERIVED parts with EstateSample.ps1, and say so.
+$derived = ($ExtraTemplates -gt 0 -or $ExtraCas -gt 0 -or $IssuedState -ne 'Read' -or $BaseResults -or $Scenario -ne 'mixed-sample' -or $PSBoundParameters.ContainsKey('IssuedRows'))
+if (-not $derived) {
+    $engOut = Join-Path $outFull 'engine'
+    & (Join-Path $here 'Invoke-MspkiScenario.ps1') -ScenarioPath (Join-Path $here 'estate\two-hierarchies.json') -ExtraPki (Join-Path $here 'estate\pki') -IncludeIssuedCertificates -Output $engOut | Out-Null
+    $run = Split-Path -Parent (@(Get-ChildItem -LiteralPath (Join-Path $engOut 'two-hierarchies') -Recurse -Filter 'results.json' | Select-Object -First 1)[0].FullName)
+    $folder = Join-Path $outFull $Name
+    if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
+    Copy-Item -LiteralPath $run -Destination $folder -Recurse
+    Write-Output ('Estate sample (engine run of the simulated world, scenario two-hierarchies): {0}' -f (Join-Path $folder 'results.json'))
+    return
+}
 if (-not $BaseResults) {
     $baseOut = Join-Path $outFull 'base'
     & (Join-Path $here 'Invoke-MspkiScenario.ps1') -Scenario $Scenario -Output $baseOut | Out-Null

@@ -19,7 +19,12 @@ powershell -NoProfile -File tools\dev\demo-site\Invoke-MspkiScenario.ps1 -Scenar
 param(
     [string[]]$Scenario = @('baseline'),
     [string]$Output = '',
-    [string]$Commit = ''
+    [string]$Commit = '',
+    # FIX-5 D1: a scenario file kept outside site\world (the estate sample; never part of the public site), its extra PKI folder, and the
+    # opt-in issued-certificate inventory (the world must then give every readable CA its "issued" rows).
+    [string]$ScenarioPath = '',
+    [string]$ExtraPki = '',
+    [switch]$IncludeIssuedCertificates
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -31,6 +36,7 @@ $outRoot = [System.IO.Path]::GetFullPath((Join-Path $repo 'out')) + '\'
 if (-not $outFull.StartsWith($outRoot, [StringComparison]::OrdinalIgnoreCase)) { throw ('The generator writes only under {0}' -f $outRoot) }
 if (-not $Commit) { try { $Commit = [string](& git -C $repo rev-parse --short HEAD 2>$null) } catch { $Commit = '' } }
 $ids = @(($Scenario -join ',') -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($ScenarioPath) { $ids = @((Get-Content -Raw -LiteralPath $ScenarioPath | ConvertFrom-Json).id) }
 if ($ids -contains 'all') { $ids = @(Get-ChildItem -LiteralPath (Join-Path $worldRoot 'scenarios') -Filter '*.json' | Sort-Object Name | ForEach-Object { $_.BaseName }) }
 $boundary = Import-PowerShellDataFile -LiteralPath (Join-Path $here 'Boundary.psd1')
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -39,7 +45,7 @@ function Invoke-MspkiOneScenario {
     param([string]$Id, [string]$Folder)
     Import-Module (Join-Path $repo 'src\MspkiHealthCheck.psd1') -Force
     . (Join-Path $here 'MspkiSimulation.ps1')
-    $world = Read-MspkiSimWorld -Root $worldRoot -Scenario $Id
+    $world = Read-MspkiSimWorld -Root $worldRoot -Scenario $Id -ScenarioPath $ScenarioPath -ExtraPki $ExtraPki
     Enable-MspkiSimulation -World $world
 
     # The run writes into a fixed relative folder of a scratch directory, so its paths are the same on every machine.
@@ -50,7 +56,7 @@ function Invoke-MspkiOneScenario {
     Push-Location $work
     $cwd = [Environment]::CurrentDirectory
     [Environment]::CurrentDirectory = $work   # the engine resolves its output folder against the process directory
-    try { $run = Start-MspkiHealthCheck -OutputPath 'demo' -Control $control -TimeoutSeconds 5 }
+    try { $run = Start-MspkiHealthCheck -OutputPath 'demo' -Control $control -TimeoutSeconds 5 -IncludeIssuedCertificates:$IncludeIssuedCertificates }
     finally { [Environment]::CurrentDirectory = $cwd; Pop-Location }
     $results = Join-Path $work ('demo\' + (Split-Path -Leaf (Split-Path -Parent ([string]$run.ResultsPath))) + '\results.json')
 
@@ -94,6 +100,9 @@ function Invoke-MspkiOneScenario {
         Note = 'Simulated environment. Alcyone Orbital Systems is fictional. These results were produced by the real analysers of MSPKI Health Check running against a simulated directory, CAs and network. Nothing here touched a real network.'
     }
     [System.IO.File]::WriteAllText((Join-Path $Folder 'manifest.json'), ($manifest | ConvertTo-Json -Depth 4), $utf8)
+    # FIX-5 D1: for a scenario kept outside the public site (the estate sample), the run's CSV files and CA certificate files stay beside
+    # results.json (the window reads issued-certificates.csv from there). The public site's scenarios keep only the three files above.
+    if ($ScenarioPath) { Get-ChildItem -LiteralPath $runFolder -File | Where-Object { $_.Extension -in @('.csv', '.cer') } | Copy-Item -Destination $Folder }
     Remove-Item -LiteralPath $work -Recurse -Force
     return [pscustomobject]@{ Scenario = $Id; Findings = $manifest.Findings; ExitCode = $manifest.ExitCode; Events = $events.Count; SimulatedSeconds = $manifest.SimulatedSeconds }
 }

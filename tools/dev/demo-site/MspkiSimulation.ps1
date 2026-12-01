@@ -18,15 +18,24 @@ function Merge-MspkiSimData {
     return $Overlay
 }
 
+function Resolve-MspkiSimPkiFile {
+    # A PKI file of the world (site\world\pki), or of the extra PKI folder of a scenario kept outside the public site (FIX-5 D1: the
+    # two-hierarchy estate sample in tools\dev\demo-site\estate\pki).
+    param([string]$Pki, [string]$Name)
+    $f = Join-Path $Pki $Name
+    if (-not (Test-Path -LiteralPath $f) -and $script:MspkiSimExtraPki) { $x = Join-Path $script:MspkiSimExtraPki $Name; if (Test-Path -LiteralPath $x) { return $x } }
+    return $f
+}
+
 function ConvertFrom-MspkiSimValue {
     # One fixture value: "pki:<file>" -> DER bytes, "b64pki:<file>" -> the Base64 TEXT of that file (what a CA COM property returns),
     # "sddl:<sddl>" -> a binary security descriptor, "sid:<sid>" -> a binary SID, "time:<iso>" -> a UTC date, "tp:<file>" -> the thumbprint of
     # that certificate (events name certificates by thumbprint, and the PKI is regenerated with new keys). Anything else as is.
     param($Value, [string]$Pki)
     if ($Value -isnot [string]) { return $Value }
-    if ($Value.StartsWith('pki:')) { return , [System.IO.File]::ReadAllBytes((Join-Path $Pki $Value.Substring(4))) }
-    if ($Value.StartsWith('tp:')) { return (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList @(, [System.IO.File]::ReadAllBytes((Join-Path $Pki $Value.Substring(3))))).Thumbprint.ToUpperInvariant() }
-    if ($Value.StartsWith('b64pki:')) { return [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $Pki $Value.Substring(7)))) }
+    if ($Value.StartsWith('pki:')) { return , [System.IO.File]::ReadAllBytes((Resolve-MspkiSimPkiFile -Pki $Pki -Name $Value.Substring(4))) }
+    if ($Value.StartsWith('tp:')) { return (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList @(, [System.IO.File]::ReadAllBytes((Resolve-MspkiSimPkiFile -Pki $Pki -Name $Value.Substring(3))))).Thumbprint.ToUpperInvariant() }
+    if ($Value.StartsWith('b64pki:')) { return [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Resolve-MspkiSimPkiFile -Pki $Pki -Name $Value.Substring(7)))) }
     if ($Value.StartsWith('sddl:')) {
         $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor($Value.Substring(5))
         $b = New-Object byte[] $sd.BinaryLength; $sd.GetBinaryForm($b, 0); return , $b
@@ -59,10 +68,13 @@ function Read-MspkiSimWorld {
     boundary functions. Returns a hashtable (see SimBoundary.ps1 for how each part is used).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Root, [string]$Scenario = 'baseline')
+    param([Parameter(Mandatory = $true)][string]$Root, [string]$Scenario = 'baseline', [string]$ScenarioPath = '', [string]$ExtraPki = '')
     $pki = Join-Path $Root 'pki'
+    # FIX-5 D1: a scenario file outside site\world (never part of the public demo site) and the PKI files only it uses.
+    $script:MspkiSimExtraPki = $ExtraPki
     $base = Get-Content -Raw -LiteralPath (Join-Path $Root 'world.json') | ConvertFrom-Json
-    $scen = Get-Content -Raw -LiteralPath (Join-Path $Root ('scenarios\{0}.json' -f $Scenario)) | ConvertFrom-Json
+    $scenFile = $(if ($ScenarioPath) { $ScenarioPath } else { Join-Path $Root ('scenarios\{0}.json' -f $Scenario) })
+    $scen = Get-Content -Raw -LiteralPath $scenFile | ConvertFrom-Json
     $w = Merge-MspkiSimData -Base $base -Overlay $scen.world
     $clock = [DateTime]::Parse([string]$w.clock, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AdjustToUniversal, AssumeUniversal')
 
@@ -118,6 +130,9 @@ function Read-MspkiSimWorld {
             ServiceState = $(if ($null -ne $c.PSObject.Properties['serviceState'] -and $null -ne $c.serviceState) { [string]$c.serviceState } else { '' })
             DatabaseFatal = $(if ($null -ne $c.databaseFatal) { @{ HResult = [string]$c.databaseFatal.hresult; Message = [string]$c.databaseFatal.message } } else { $null })
             Database = @($c.database | Where-Object { $_ } | ForEach-Object { $r = @{}; foreach ($q in $_.PSObject.Properties) { $r[$q.Name] = [string]$q.Value }; $r })
+            # FIX-5 D1: the rows the issued-certificate inventory reads (CertificateAuthority.View columns, lower case), when the world gives them.
+            Issued = @($c.issued | Where-Object { $_ } | ForEach-Object { $r = @{}; foreach ($q in $_.PSObject.Properties) { $r[$q.Name.ToLowerInvariant()] = [string]$q.Value }; $r })
+            HasIssued = ($null -ne $c.PSObject.Properties['issued'])
         }
     }
 
