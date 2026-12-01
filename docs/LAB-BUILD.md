@@ -289,3 +289,45 @@ valid until **2027-05-31** (next update; the CA planned its next publication for
   if the root CRL expires, every chain under `Example-Root-CA2` fails revocation checking;
 - to sign another CA certificate (a new sub CA, or the renewal of `Example-Sub-CA2`, due at about half its life, around 2031);
 - to revoke the sub CA certificate if its key is ever compromised.
+
+## 8. The sub CA on the Online Responder (session FIX-4, 2026-12-01; owner-approved, kept)
+
+Owner-approved build (LAB-NEEDS item 11). `Example-Sub-CA2` is now served by the existing Online Responder on `root-ca01`, and the
+certificates it issues from now on name that responder. Generic names as in `docs/NAMING.md`.
+
+**What was set, and why**
+
+| Where | Setting | Why |
+|---|---|---|
+| AD, `Example-Sub-CA2` (Enrollment Services) | `Example-OCSPResponseSigning` (the copy built in section 6) added to the CA's template list | The responder enrolls its signing certificate for this CA from this CA; the computer account of `root-ca01` already had Enroll and Autoenroll on the template |
+| `root-ca01`, Online Responder | Revocation configuration `Example-Sub-CA2`: the CA certificate of `Example-Sub-CA2`; CA `sub-ca02\Example-Sub-CA2`; signing template `Example-OCSPResponseSigning`; signing flags 0x29D (as in section 6); hash SHA-256; Microsoft CRL provider with the CA's base and delta CRL **HTTP** addresses on the `pki` alias; CRL refresh 15 minutes | HTTP addresses, not LDAP: the second hierarchy publishes over HTTP first, and the responder then reads exactly what non-domain clients read |
+| `Example-Sub-CA2` (`CACertPublicationURLs`) | One more entry `32:http://root-ca01.corp.example.test/ocsp`, written as a multi-string value; CA service restarted | Certificates issued from now on carry the OCSP address in their AIA extension |
+
+**How it was done (in-box only).** Backups first: the responder's registry key and an IIS configuration backup on `root-ca01`, the CA
+configuration key of `Example-Sub-CA2`, its template list. The template list with `[ADSI]`; the revocation configuration with the in-box
+COM objects `CertAdm.OCSPAdmin` and `CertAdm.OCSPPropertyCollection` on `root-ca01`; the URL list with the registry provider over
+PowerShell remoting, then a restart of Certificate Services.
+
+**What surprised us (both are now in the record).**
+1. The new revocation configuration did not enroll its signing certificate on its own within a minute (error code 0x8009100e); a restart of
+   the Online Responder service started the enrollment, and the configuration reported error code 0 with a signing certificate issued by
+   `Example-Sub-CA2`.
+2. The responder's IIS web proxy then still answered **"unauthorized"** for every serial number of the new CA, two minutes after the
+   service had loaded the configuration. One recycle of the `OCSPISAPIAppPool` application pool made it answer. So: after adding a
+   revocation configuration, recycle the responder's application pool once (or wait for its own refresh), then test.
+
+**Verified (2026-12-01).** A new certificate from `Example-Sub-CA2` (template `Example-UserAuth`, requested by the administrator for
+itself) carries `http://root-ca01.corp.example.test/ocsp`. The responder answered **good** for it (a direct OCSP request, and
+`certutil -verify -urlfetch`: "Verified OCSP"). The certificate was then revoked and the CRLs published. After the responder's 15-minute CRL
+refresh, a fresh serial number got the new CRL data while the test certificate still got the **cached "good"** produced before the
+revocation (the cache behaviour found in BUILD-2, playbook RP-25); a Windows client accepted the revoked certificate. The RP-25 script
+recycled the application pool and the answer became **revoked** (direct request and `certutil`: "Revoked OCSP"). The health check reports
+the responder as working for `Example-Sub-CA2` (Pass) for both accounts. The test certificate was deleted with its key afterwards; its
+revocation stays in the CA database and CRL, as revocations do.
+
+**How to undo it.** On `root-ca01`: delete the revocation configuration `Example-Sub-CA2` (Online Responder Management, or `OCSPAdmin`
+`DeleteCAConfiguration` + `SetConfiguration`) and the OCSP signing certificate it enrolled from the computer store; recycle the
+responder's application pool. On `sub-ca02`: remove the `32:http://.../ocsp` entry from `CACertPublicationURLs` (or import the saved
+configuration key) and restart Certificate Services. In AD: remove `Example-OCSPResponseSigning` from the template list of
+`Example-Sub-CA2`. Certificates issued while the entry was there keep naming the responder; clients fall back to the CRL when it does not
+answer.
