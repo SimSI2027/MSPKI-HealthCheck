@@ -607,7 +607,7 @@ Counts: 143 topics; offerable fix script 30; guided steps only 70; nothing yet 1
 | `CRL_PUBLICATION_OVERDUE` | Nothing yet | Usually the CA service is stopped (RP-01 starts it and the CA publishes); not proven for this finding yet (it needs the CA to stay down past a publication time). |
 | `DNS_NO_ANSWER` | Nothing yet | The alias script (RP-03) is the likely repair for a missing publication alias, but it is proven only for a certificate's SAN. |
 | `ENROLLMENT_OBJECT_CERT_MISMATCH` | Nothing yet | The same mechanism as RP-11 on the Enrollment Services object; not built yet. |
-| `LOCAL_STORE_MISSING` | Nothing yet | A policy refresh on this computer (certutil -pulse) is safe and usually enough; not built yet. |
+| `LOCAL_STORE_MISSING` | Nothing yet | Tested in FIX-4 and not proven: certutil -pulse did not bring back a certificate removed from this computer's store while the AD object was unchanged (Windows downloads only changes); a safe, proven repair is still to find. |
 | `PTR_MISSING` | Nothing yet | Adding a PTR record in an existing zone is safe and additive; not built yet (RP-02 creates a missing zone only). |
 | `PTR_OTHER_HOST` | Nothing yet | Correcting a PTR record from the host's own A record is deterministic; not built yet. |
 | `AIA_WRONG_CERT` | Guided steps only | Which certificate belongs there is a decision; files are never copied between servers. |

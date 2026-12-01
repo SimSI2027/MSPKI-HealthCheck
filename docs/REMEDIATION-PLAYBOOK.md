@@ -2250,6 +2250,7 @@ Write-Output 'Result: fixed - the CA writes the SID extension into the certifica
 
 ## Candidates (not proven; do not present as proven)
 
+- RP-27 `Fix-LocalPkiStores.ps1` (FIX-4, **disproven** 2026-12-01): "run certutil -pulse to copy what AD publishes into this computer's Root, CA and NTAuth stores" for `LOCAL_STORE_MISSING`. In the lab a certificate removed from the computer's Enterprise NTAuth store did not come back after three pulses (20 seconds each): Windows downloads the enterprise stores only when the AD object changed. The draft is kept privately; the topic stays "nothing yet" (FIX-MODE section 11).
 - `Fix-OcspSigningCert.ps1` (FIX-2): makes the Online Responder enroll a new signing certificate for one revocation configuration (restart of the service with automatic enrollment allowed). Not proven: the fault could not be injected in FIX-2 (the signing certificate is not in a computer store).
 
 Root causes below were established by read-only investigation on 2026-11-29 (`docs/SCENARIOS.md` §2). The fixes are **planned**, not run.
