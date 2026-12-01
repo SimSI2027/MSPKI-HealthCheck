@@ -1082,6 +1082,9 @@ function Get-MspkiGuiIssuedColumnPlan {
     $used = { $s = 0.0; foreach ($k in $nat.Keys) { if ($on[$k]) { $s += $nat[$k] } }; $s }
     foreach ($k in $auto) {
         if ($k -eq 'CA' -and $CaCount -lt 2) { continue }
+        # FIX-5 B7: with several CAs the CA column is shown by default (which CA issued a row is part of what the row is); the name
+        # columns share the room with it. The column chooser can still hide it.
+        if ($k -eq 'CA') { $on[$k] = $true; continue }
         # The three a reader needs most stay even when the room is short (the name columns are then narrowed, never dropped).
         if ($k -in @('CommonName', 'ValidTo', 'Status')) { $on[$k] = $true; continue }
         if ((& $used) + $nat[$k] -le $avail) { $on[$k] = $true }

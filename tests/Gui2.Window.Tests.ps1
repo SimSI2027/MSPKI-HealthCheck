@@ -215,7 +215,8 @@ Describe 'D13, D20: the issued-certificates table in the window' {
     It 'has no horizontal scroll bar at either size, and shows the CA and the requester at 1920 x 1080' {
         $script:W.IssuedHScroll_min | Should -Be 'Collapsed'
         $script:W.IssuedHScroll_fhd | Should -Be 'Collapsed'
-        $script:W.IssuedCols_min | Should -Match '^Request,Template,Common name,Valid to,Status$'
+        # FIX-5 B7: with several CAs the CA column is on show by default, also at the minimum size.
+        $script:W.IssuedCols_min | Should -Match '^CA,Request,Template,Common name,Valid to,Status$'
         $script:W.IssuedCols_fhd | Should -Match '^CA,Request,Template,Requester'
     }
 }

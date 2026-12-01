@@ -186,10 +186,12 @@ Describe 'D13, D20, C1: the issued-certificates table shows what fits, whole' {
         $x = & $script:Plan 606
         foreach ($n in 'Request', 'Template', 'CommonName', 'ValidTo', 'Status') { $x.By[$n].Visible | Should -BeTrue -Because $n }
         # The requester joins as soon as the names on show keep their whole width (it is in the details pane and the column chooser).
-        foreach ($n in 'Requester', 'CA', 'ValidFrom', 'Serial') { $x.By[$n].Visible | Should -BeFalse -Because $n }
-        # Two name columns share the room in proportion: each shows most of its longest value (the tooltip has it whole).
-        $x.By['Template'].Width | Should -BeGreaterThan 150
-        $x.By['CommonName'].Width | Should -BeGreaterThan 130
+        foreach ($n in 'Requester', 'ValidFrom', 'Serial') { $x.By[$n].Visible | Should -BeFalse -Because $n }
+        $x.By['CA'].Visible | Should -BeTrue -Because 'FIX-5 B7: with two CAs the CA column is shown by default'
+        # The name columns (now with the CA, FIX-5 B7) share the room in proportion; none goes below its minimum (the tooltip has it whole).
+        # How to give the names more room at this size is left for the GUI polish session.
+        $x.By['Template'].Width | Should -BeGreaterThan 110
+        $x.By['CommonName'].Width | Should -BeGreaterOrEqual 100
         (@($x.Plan.Columns | Where-Object { $_.Visible } | ForEach-Object { $_.Width } | Measure-Object -Sum).Sum) | Should -BeLessOrEqual 606
     }
     It 'leaves the CA column out when one CA issued everything (it would say the same in every row)' {
