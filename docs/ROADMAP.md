@@ -389,3 +389,27 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
 | F4-04 | "created its newer CRL only 10 minutes ago" counts the CA's back-dating of this-update | DONE in FIX-5 B3 (`3dd2e2d`), awaiting independent verification |
 | F4-05 | A responder that answers "good" for a revoked certificate is never reported (Medium); when a finding exists, RP-25 can be offered | DONE in FIX-5 B2 (`4388cee`, owner decision D20): proven live with both accounts; RP-25 offered; awaiting independent verification |
 | B2-04, B2-05, B2-07 | Matrix "may auto-enroll" names in CSV and report; one CA named one way; one missing alias gives 14 findings | DONE in FIX-5 B4 (`4388cee`) with History compatibility (DATA-MODEL), awaiting independent verification |
+
+## Open design decisions waiting on the owner (FIX-5 E2, 2026-12-01; question, options, recommendation)
+- **A5-19, one AD CRL object read through two URL forms.** Q: show one CRL read under two LDAP spellings as one finding? Options: (a) merge
+  by the object read (DN + attribute) with both URLs in the evidence; (b) keep one finding per URL. Recommend (a): it is the same object; the
+  key keeps the first URL, `MergedKeys` (FIX-5 B4) keeps History pairing.
+- **A5-24, SCEP requests to members of an RA-template group.** Q: may up to 25 member computers of a group that can enroll on an NDES RA
+  template get the two anonymous SCEP GETs? Options: (a) only members with an HTTP SPN or a second sign; (b) accept as evidence-named;
+  (c) never. Recommend (a): rule 4 wants proof that a host is PKI; an HTTP SPN plus the RA template right is that proof.
+- **A5-26, routing by wording.** Q: coverage and diagnosis topics match on message text, so a reworded message can move a finding. Options:
+  (a) a `Rule` field set where the finding is made, matched first; (b) keep text rules plus the static test FIX-5 B6 started. Recommend (a),
+  done mechanically topic by topic with a test that every finding of the lab fixtures keeps its topic.
+- **Several fix scripts on one finding.** Q: when two offerable entries fit one finding (today it never happens in the catalog), what does
+  the window show? Options: (a) a chooser listing each with "why this one" from its AppliesTo; (b) the first only; (c) refuse to offer.
+  Recommend (a) with the most specific rule first (message match before topic match), designed in the GUI polish session.
+- **A5-10, end-entity certificates as evidence for a CA's AIA/CDP design.** Q: may certificates in this computer's stores (and those seen
+  in TLS) feed the publication check when the CA itself could not be read? Recommend yes, as `Referenced` (never `Confirmed`), labelled
+  "from a certificate this CA issued", so an unreadable CA still gets its design judged.
+- **The standard SCEP path on a proven CA host (D1-WP3).** Q: try `/certsrv/mscep/` on a host proven to be a CA? Recommend yes, the two
+  anonymous GETs only (never the admin page without `-IncludeNdesAdminProbe`), since the host is already proven PKI (rule 4).
+- **REQUIREMENTS §10 approval (FM0).** Q: approve the Fix-mode requirements so FM1 can start? Recommend approval as written plus FS-06
+  (offerable) and the D19 exit-code rule; FM1 starts with the module skeleton and its separation tests.
+- **Window tests and the engine-produced sample (FIX-5 D1).** Q: the window tests use an `example.test` sample built by hand, because the
+  simulator's world uses demo-world names (rule 2). Options: (a) an `example.test` twin of the simulated world; (b) allow the demo-world
+  sample in tests; (c) keep both. Recommend (c) for now and (a) when the world is next regenerated.
