@@ -598,3 +598,25 @@ Checkpoints of **all** PKI servers and `dc01`, taken together with the servers s
 | 4 | Template and CA security (S-60 to S-72) | Medium to High | Test templates only; time-boxed |
 | 5 | DNS, network, time, clients (S-80 to S-88) | Low to Medium | A test client exists |
 | 6 | Not reversible without a checkpoint (S-90 to S-94) | High | Full checkpoints; the owner present |
+
+## 10. Plan stub: migrate the legacy hierarchy and decommission it (owner decision D21, 2026-12-01; not acted on yet)
+
+A recorded scenario for a later, attended session with its own approved plan (D2). Nothing in this section has been done. Generic
+names: the legacy hierarchy is `Example-Root-CA` (`root-ca01`) with `Example-Sub-CA` (`sub-ca01`); the new one is the offline root
+`Example-Root-CA2` (`root-ca02`) with `Example-Sub-CA2` (`sub-ca02`). A second sub CA under the offline root, in the child domain,
+would be `Example-Sub-CA3` on `sub-ca03.child.corp.example.test` and serves devices and NDES (`ndes02`). The old CA virtual machines
+are exported, not destroyed. At every stage the tool runs twice (normal user and administrator, with `-IncludeIssuedCertificates`
+for the administrator), and the results are kept as that stage's baseline.
+
+| Stage | What changes | What the tool should find (expected, by stage) |
+|---|---|---|
+| 0 | Nothing (baseline before the migration) | Two hierarchies; the legacy permanent faults (LDAP-only AIA/CDP, auditing off); every template published where it is today |
+| 1 | `sub-ca03` built in the child domain, signed by the offline root; device and NDES templates published on it; `ndes02` installed against it | A third Enterprise CA under `Example-Root-CA2`; its CRL and AIA over HTTP; the NDES RA templates on the new CA; NDES found on `ndes02` and still on `ndes01`; the matrix shows device templates on two CAs (a planned overlap, Information) |
+| 2 | Templates moved: unpublished from `Example-Sub-CA`, published on `Example-Sub-CA2` / `Example-Sub-CA3`; clients re-enroll | `Example-Sub-CA` publishes nothing (Warning "CA publishing nothing"); issued certificates of the legacy CA from templates no longer published there (issued summary); local certificates of this computer still from the legacy CA until renewal |
+| 3 | `ndes01` and the legacy CES/CEP/Web Enrollment roles removed | Stale references: SPNs and service accounts of the old NDES, the RA templates' old enrollees; no NDES answer from `ndes01` (expected "not found", not a failure once AD no longer names it) |
+| 4 | `Example-Sub-CA` stops issuing: final CRL with a long validity published, CA role removed, the host exported and switched off | Stale objects left in AD unless cleaned up: its Enrollment Services object, its AIA and CDP objects, its certificate in NTAuth, KRA entries; its CRL's next update far away (Information); hosts named in still-valid certificates that no longer answer (unreachable references); DNS A and PTR records of the removed host |
+| 5 | Clean-up of stage 4 leftovers in AD and DNS (each object exported first) | The stale objects of stage 4 gone; certificates still valid from the legacy CA reported with their LDAP-only CDP now unreachable (expected while they live) |
+| 6 | `Example-Root-CA` retired once nothing valid chains to it: removed from the root store, AIA, CDP and NTAuth; `root-ca01` exported and switched off | Only one hierarchy left; no stale legacy object; any certificate in a local store that still chains to the old root reported as an orphan; the old root's DNS records gone or reported as stale |
+
+Open before a plan can be written: the child domain's DNS names for the new hosts (`docs/NAMING.md`), which templates move where, how
+long legacy certificates may live after stage 2, and export space on the Hyper-V host (`private\LAB-NEEDS.md` item 14).

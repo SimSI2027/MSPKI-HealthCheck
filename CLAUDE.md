@@ -59,6 +59,17 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D18. Learner-friendly lab names.** Lab names must make sense to a learner (offline root CA, sub CA). The offline root keeps its CA
   name; the new CA under it is a "sub CA" (generic `sub-ca02` / `Example-Sub-CA2`).
 
+### Owner decisions of 2026-12-01 (standing; authorised by the owner for session FIX-5)
+- **D19. Exit codes and admin-only checks.** A check that only an administrator can complete (the CA-side settings; also the CA
+  database reads) is reported as "needs rights" in the findings, the coverage and the report, but it does not by itself make the run
+  "incomplete" (5) or "permissions" (6). Those codes are for checks a normal domain user is expected to complete and could not. The
+  full precedence is in REQUIREMENTS §2.
+- **D20. Stale OCSP answer (F4-05).** Approved as an anonymous, read-only check: the product may ask a responder (the existing
+  anonymous request, D15) about one serial number that a verified CRL of that CA lists as revoked.
+- **D21. Lab plan (not acted on yet).** The legacy hierarchy will be migrated to the new one and decommissioned as a recorded scenario;
+  a second sub CA in the child domain will serve devices and NDES; the old CA virtual machines will be exported, not destroyed. Plan
+  stub: `docs/SCENARIOS.md` §10.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

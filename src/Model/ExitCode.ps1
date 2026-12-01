@@ -5,6 +5,11 @@
 # Precedence: 4 > 6 > 5 > 3 > 2 > 0. Information findings with StatusCode OK are plain inventory facts
 # and do not raise the exit code.
 #
+# Admin-only checks (owner decision D19, 2026-12-01): a check that only an administrator can complete (the CA-side settings read on a
+# CA host; the CA database reads) is reported as "needs rights" (Skipped / PERMISSION_DENIED) in the findings, the coverage and the
+# report, but it does not by itself make the run "permissions" (6) or "incomplete" (5). Those codes are for checks a normal domain user
+# is expected to complete and could not. Get-MspkiExitCodeInfo says how many such checks were not counted.
+#
 # What makes a run incomplete (5), FIX-1 item 2.7 (PD-11): a finding that says a check could NOT BE COMPLETED:
 #   - status Error (an unexpected error, which can be a fault of this tool);
 #   - UNSUPPORTED: this computer cannot make the check (no signature APIs, COM class missing, not Windows PowerShell 5.1);
@@ -15,15 +20,44 @@
 # reader that is not installed here). Nothing the tool can do was left undone in those cases.
 
 $script:MspkiExitCodeTable = @{
-    0 = @{ Name = 'Passed'; Meaning = 'Every check passed or was not applicable.' }
+    0 = @{ Name = 'Passed'; Meaning = 'Every check passed or was not applicable (checks that only an administrator can complete are listed as "needs rights" and do not change the code).' }
     2 = @{ Name = 'Informational'; Meaning = 'No warnings or failures, but some findings need a look (information that is not a plain inventory fact).' }
     3 = @{ Name = 'Warnings'; Meaning = 'At least one warning and no failures.' }
     4 = @{ Name = 'Failures'; Meaning = 'At least one failure or critical finding.' }
     5 = @{ Name = 'Incomplete (a check could not be completed)'; Meaning = 'A check this tool makes could not be completed (unsupported on this computer, an error, a CA that did not answer for an unknown reason, a service that could not be tested), or the run was interrupted, so the result is incomplete. Checks that are not applicable or skipped by design do not count.' }
-    6 = @{ Name = 'Incomplete (permissions)'; Meaning = 'A check was skipped because the account running the tool lacks permission, so the result is incomplete.' }
+    6 = @{ Name = 'Incomplete (permissions)'; Meaning = 'A check that a normal domain user is expected to complete was refused to the account running the tool, so the result is incomplete. Checks that only an administrator can complete do not count.' }
 }
 
 $script:MspkiIncompleteCodes = @('UNSUPPORTED', 'CA_NO_ANSWER', 'NOT_TESTED')
+
+# Sources of the checks that only an administrator can complete (D19): the CA-side settings (registry of the CA host over WinRM) and
+# the CA database (CertificateAuthority.View: Read on the CA is for CA administrators and certificate managers).
+$script:MspkiAdminOnlySources = @('CAHost:WMI:StdRegProv', 'CA:CertificateAuthority.View')
+
+function Test-MspkiAdminOnlyFinding {
+    <#
+    .SYNOPSIS
+    True for a "needs rights" finding of a check that only an administrator can complete (owner decision D19). Such a finding never
+    decides the exit code.
+    #>
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding) { return $false }
+    if ([string]$Finding.StatusCode -ne 'PERMISSION_DENIED') { return $false }
+    foreach ($s in @($Finding.Sources)) { if ($script:MspkiAdminOnlySources -contains [string]$s) { return $true } }
+    return $false
+}
+
+function Test-MspkiUserRefusedFinding {
+    <#
+    .SYNOPSIS
+    True for a refusal of a check that a normal domain user is expected to complete (exit code 6).
+    #>
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding) { return $false }
+    return ([string]$Finding.StatusCode -eq 'PERMISSION_DENIED' -and -not (Test-MspkiAdminOnlyFinding -Finding $Finding))
+}
 
 function Test-MspkiIncompleteFinding {
     <#
@@ -53,7 +87,7 @@ function Get-MspkiExitCode {
     param([AllowEmptyCollection()][object[]]$Findings = @(), [switch]$Incomplete)
     $all = @($Findings | Where-Object { $null -ne $_ })
     if (@($all | Where-Object { $_.Status -eq 'Fail' -or $_.Status -eq 'Critical' }).Count -gt 0) { return 4 }
-    if (@($all | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' }).Count -gt 0) { return 6 }
+    if (@($all | Where-Object { Test-MspkiUserRefusedFinding -Finding $_ }).Count -gt 0) { return 6 }
     if ($Incomplete) { return 5 }
     if (@($all | Where-Object { Test-MspkiIncompleteFinding -Finding $_ }).Count -gt 0) { return 5 }
     if (@($all | Where-Object { $_.Status -eq 'Warning' }).Count -gt 0) { return 3 }
@@ -74,13 +108,17 @@ function Get-MspkiExitCodeInfo {
     $drivers = @()
     switch ($Code) {
         4 { $drivers = @($all | Where-Object { $_.Status -eq 'Fail' -or $_.Status -eq 'Critical' }) }
-        6 { $drivers = @($all | Where-Object { $_.StatusCode -eq 'PERMISSION_DENIED' }) }
+        6 { $drivers = @($all | Where-Object { Test-MspkiUserRefusedFinding -Finding $_ }) }
         5 { $drivers = @($all | Where-Object { Test-MspkiIncompleteFinding -Finding $_ }) }
         3 { $drivers = @($all | Where-Object { $_.Status -eq 'Warning' }) }
         2 { $drivers = @($all | Where-Object { $_.Status -eq 'Information' -and $_.StatusCode -ne 'OK' }) }
     }
-    $note = ''
-    if (-not $Completed) { $note = 'The run did not finish; the exit code is at least 5.' }
+    $notes = New-Object System.Collections.Generic.List[string]
+    if (-not $Completed) { $notes.Add('The run did not finish; the exit code is at least 5.') }
+    $adminOnly = @($all | Where-Object { Test-MspkiAdminOnlyFinding -Finding $_ }).Count
+    if ($adminOnly -eq 1) { $notes.Add('1 check that only an administrator can complete was not made with this account ("needs rights"); it does not change the exit code.') }
+    elseif ($adminOnly -gt 1) { $notes.Add(('{0} checks that only an administrator can complete were not made with this account ("needs rights"); they do not change the exit code.' -f $adminOnly)) }
+    $note = ($notes -join ' ')
     return [pscustomobject][ordered]@{
         Code = $Code; Name = $t.Name; Meaning = $t.Meaning; Note = $note
         DriverCount = $drivers.Count; DriverIds = [string[]]@($drivers | Select-Object -First 25 | ForEach-Object { $_.Id })

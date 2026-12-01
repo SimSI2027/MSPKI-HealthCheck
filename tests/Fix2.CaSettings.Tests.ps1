@@ -124,7 +124,8 @@ Describe 'FIX-2 B1: without the rights the result is "needs rights", never a pas
         $f[0].Message | Should -Match '^Needs rights: the CA-side settings of Example-Sub-CA'
         @($f | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 0
         (& $script:diag $f[0]).Topic | Should -Be 'CA_SETTINGS_NEEDS_RIGHTS'
-        InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) Get-MspkiExitCode -Findings $F } | Should -Be 6
+        # Owner decision D19 (FIX-5 B1): an admin-only check that needs rights does not decide the exit code (was 6).
+        InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) Get-MspkiExitCode -Findings $F } | Should -Be 0
     }
     It 'no answer from remote management is NOT_TESTED with its own topic' {
         $f = @(& $script:judge (& $script:cfg @{ Outcome = 'NoAnswer'; Detail = 'no answer within 30 s' }))

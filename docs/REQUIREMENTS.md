@@ -21,7 +21,7 @@ The rules in `CLAUDE.md` apply everywhere and take priority over anything below.
   | Code | Name | When |
   |---|---|---|
   | `4` | Failures | at least one finding is Fail or Critical |
-  | `6` | Incomplete (permissions) | a check was refused to this account (`PERMISSION_DENIED`). Since FIX-2 a normal user always gets it: the CA-side settings need rights on the CA hosts (§5.5b) |
+  | `6` | Incomplete (permissions) | a check that a normal domain user is expected to complete was refused to this account (`PERMISSION_DENIED`), for example a CA host that refuses ordinary accounts its request interface. Admin-only checks never count (below) |
   | `5` | Incomplete (a check could not be completed) | a check this tool makes could not be completed for another reason: status Error; `UNSUPPORTED` (this computer cannot make the check); `CA_NO_ANSWER` (a CA did not answer, cause not known); `NOT_TESTED` (a service could not be asked at all); or the run was interrupted |
   | `3` | Warnings | at least one Warning |
   | `2` | Informational | an Information finding that is more than a plain inventory fact (its code is not `OK`) |
@@ -30,6 +30,17 @@ The rules in `CLAUDE.md` apply everywhere and take priority over anything below.
   What does **not** make a run incomplete: a finding with the status NotApplicable, whatever its code, and a check that is skipped by
   design or by the user's own switch (Skipped with `NOT_APPLICABLE`: `-SkipNetwork`, the Intune connector on another computer, which
   this tool never looks for, the CA database reader that is not installed on this computer). Nothing the tool can do was left undone.
+
+  **Admin-only checks (owner decision D19, 2026-12-01; FIX-5 B1, `tests/Fix5.ExitCode.Tests.ps1`).** A check that only an
+  administrator can complete is reported as "needs rights" (`Skipped`, `PERMISSION_DENIED`) in the findings, the coverage and the
+  report, but it does not by itself give `6` or `5`. Today these are the CA-side settings (source `CAHost:WMI:StdRegProv`: remote
+  management rights on the CA host) and the CA database reads (source `CA:CertificateAuthority.View`: Read on the CA, for CA
+  administrators and certificate managers). The exit-code explanation (report, window) says how many such checks were not made. A
+  CA-side read that got **no answer** is an infrastructure failure, not rights, and stays `5` (`NOT_TESTED`). Precedence cases, each
+  tested: a Fail gives `4` whatever else is there; a refusal a normal user should not get gives `6` (also with `NOT_TESTED` or an
+  interrupted run); without one, `NOT_TESTED`, `UNSUPPORTED`, `CA_NO_ANSWER`, Error or an interrupted run give `5`; then a Warning `3`;
+  then a non-`OK` Information `2`; else `0`, also when admin-only checks were refused. Result in the lab (FIX-5): a normal user's
+  run went from `6` to `3` (its four LDAP-only warnings; the administrator's run is also `3`, with the two CA auditing warnings it alone can read).
 
 ## 3. Finding model (build this first; everything else depends on it)
 Every result is one object created by `New-MspkiFinding`:
@@ -241,7 +252,7 @@ Rules:
     Administrators, Domain Admins, Enterprise Admins or SYSTEM: Warning, `ReviewRequired`; Issue and Manage Certificates only:
     Information, `ReviewRequired` (a normal delegated role). Group members are not expanded.
   - What is clean: one Pass per CA that names each clean check.
-- Not read: refused account = **"Needs rights"** (`Skipped`, `PERMISSION_DENIED`, exit code 6), never a pass and never silence; no
+- Not read: refused account = **"Needs rights"** (`Skipped`, `PERMISSION_DENIED`, no exit code of its own: owner decision D19, §2), never a pass and never silence; no
   answer = `NOT_TESTED` (exit code 5); `-SkipNetwork` = `NOT_APPLICABLE`; the host has no such CA = `CONFIG_MISMATCH` Warning.
 - Coverage: check `security.caside` (Ran, Partial, Refused, NotAttempted, Failed). A results file written before FIX-2 keeps the line
   under "not covered".
