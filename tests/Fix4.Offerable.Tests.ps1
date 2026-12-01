@@ -83,7 +83,7 @@ Describe 'B1: every catalog entry is marked, and the mark is true' {
     }
     It 'has a playbook record with the same five lab dates for every offerable entry' {
         foreach ($e in @($script:Catalog | Where-Object { $_.Offerable })) {
-            $h = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:[^\n]*\n)*?- Proven in lab \(' + [regex]::Escape([string]$e.Proof.Session) + '\):[^\n]*')
+            $h = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:(?!### )[^\n]*\n)*?- Proven in lab \(' + [regex]::Escape([string]$e.Proof.Session) + '\):[^\n]*')
             $h.Success | Should -BeTrue -Because $e.Id
             foreach ($k in 'Injected', 'Detected', 'Fixed', 'Verified', 'Undone') {
                 $word = @{ Injected = 'inject'; Detected = 'detect'; Fixed = 'fix'; Verified = 'verify'; Undone = 'undo' }[$k]

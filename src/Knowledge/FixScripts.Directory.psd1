@@ -10,26 +10,26 @@
             Id             = 'RP-04'
             Title          = 'Remove a leftover CA certificate of an earlier installation from NTAuth'
             ScriptName     = 'Fix-NtAuthLeftover.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
-                @{ StatusCode = 'CONFIG_MISMATCH'; MessageLike = 'A generation of * is in NTAuth but not in the AIA container*' },
-                @{ StatusCode = 'CONFIG_MISMATCH'; MessageLike = '* is in NTAuth but not in the AIA container: a leftover of an earlier installation*' }
+                @{ StatusCode = 'CONFIG_MISMATCH'; Topic = 'NTAUTH_AIA_MISMATCH'; MessageLike = '* is in NTAuth but not in the AIA container: a leftover of an earlier installation*' }
             )
-            WhyItHappens   = 'a CA was reinstalled with a new key; AIA was cleaned, NTAuth was not. The old certificate stays trusted for sign-in with certificates (smart card, PKINIT, client authentication) although no CA signs with that key any more.'
-            WhyTheFixWorks = 'removing only that one value leaves every current CA certificate in NTAuth; computers drop it at their next policy refresh.'
-            RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-Thumbprint` is the leftover certificate named in the finding.'
-            WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1.'
+            WhyItHappens   = 'A CA was reinstalled with a new key; AIA was cleaned, NTAuth was not. The old certificate stays trusted for sign-in with certificates (smart card, PKINIT, client authentication) although no CA signs with that key any more.'
+            WhyTheFixWorks = 'Removing only that one value leaves every current CA certificate in NTAuth; computers drop it at their next policy refresh.'
+            Safety         = 'The script removes the value only when it is a leftover: it has the same CA name as an Enterprise CA of this forest, no Enterprise CA object carries it, and no AIA object holds it (an older generation that still signs valid certificates stays in AIA and must stay in NTAuth). A third-party or standalone CA that was put into NTAuth on purpose is never touched.'
+            RightsNeeded   = 'Enterprise Admins (write on CN=NTAuthCertificates in the Configuration partition).'
+            WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1.'
             Parameters     = @(
                 @{ Name = 'Thumbprint'; Required = $true; Default = ''; Description = 'Thumbprint (SHA-1, 40 hex characters) of the leftover certificate, from the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NtAuthFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of every NTAuth value as a .cer file (created when needed).' }
             )
-            HowToVerify    = 'Bind again and list the values: the current CA certificate and the root are still there, the leftover is not; product run: the warning is gone, new Pass "Every CA certificate in NTAuth that has not expired (2) is also in AIA", one generation of the CA is listed, for both accounts.'
-            HowToUndo      = 'certutil -dspublish -f <the saved .cer file> NTAuthCA'
-            RiskLevel      = 'Medium to High'
-            RestartImpact  = 'No restart; computers pick it up at their next policy refresh.'
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads NTAuthCertificates: the value is gone and every other value is still there. Then run the health check: the Warning "... is in NTAuth but not in the AIA container: a leftover of an earlier installation" is gone; a computer that still holds it locally drops it at its next policy refresh (certutil -pulse to hurry; in the lab the run then equalled the baseline).'
+            HowToUndo      = 'certutil -dspublish -f <backup folder>\ntauth-<thumbprint>.cer NTAuthCA (only for a test).'
+            RiskLevel      = 'High: it removes a CA certificate from forest-wide sign-in trust; if certificates of that old key were still used to sign in, those sign-ins would fail. The script removes it only when it has the name of an Enterprise CA of this forest and no Enterprise CA object and no AIA object carries it.'
+            RestartImpact  = 'None: no service restarts; computers drop the value at their next policy refresh (about 8 hours, or certutil -pulse).'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'certutil -dspublish -f of the saved .cer from the script backup: the leftover is back' }
             Script         = @'
 <#
 Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (playbook RP-04).
@@ -96,25 +96,28 @@ Write-Output 'Result: fixed - the leftover certificate is no longer in NTAuthCer
         },
         @{
             Id             = 'RP-10'
-            Title          = 'A CA certificate missing from NTAuth'
+            Title          = 'Add an Enterprise CA''s current certificate to NTAuth'
             ScriptName     = 'Fix-NtAuthMissing.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
-            AppliesTo      = @()
-            WhyItHappens   = 'the value was removed by a cleanup, or the CA certificate was renewed and the new one never published (an Enterprise CA publishes it at install and renewal only when the account has the rights).'
-            WhyTheFixWorks = 'certutil -dspublish adds exactly that certificate to the object; domain controllers and clients pick it up at their next policy refresh (about 8 hours, or gpupdate /force; certutil -pulse on a client).'
-            RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate named in the finding (export it from the CA or AIA).'
-            WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1.'
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'NOT_DISCOVERED'; Topic = 'NTAUTH_MISSING' }
+            )
+            WhyItHappens   = 'The value was removed by a cleanup, or the CA certificate was renewed and the new one never published (an Enterprise CA publishes it at install and renewal only when the account has the rights).'
+            WhyTheFixWorks = 'Certutil -dspublish adds exactly that certificate to the object; domain controllers and clients pick it up at their next policy refresh (about 8 hours, or gpupdate /force; certutil -pulse on a client).'
+            Safety         = 'The script adds only a certificate that an Enterprise CA object of this forest carries (its current CA certificate) and that has not expired. Putting any other CA into NTAuth would let it issue sign-in certificates for the forest, so that is refused.'
+            RightsNeeded   = 'Enterprise Admins (write on CN=NTAuthCertificates in the Configuration partition).'
+            WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1, with the CA certificate exported to a file first.'
             Parameters     = @(
                 @{ Name = 'CertificateFile'; Required = $true; Default = ''; Description = 'Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NtAuthAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of every NTAuth value as a .cer file (created when needed).' }
             )
-            HowToVerify    = ''
-            HowToUndo      = 'certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=Services,<config DN>?cACertificate?base?objectClass=certificationAuthority" (select that certificate) - only for a test.'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads NTAuthCertificates: the certificate is there and every earlier value too. Then run the health check: the Warning "The current CA certificate of ... was not found in NTAuthCertificates" is gone (certutil -pulse refreshes this computer''s copy; in the lab the run then equalled the baseline).'
+            HowToUndo      = 'Remove that one value from cACertificate of CN=NTAuthCertificates again (certutil -viewdelstore on that object and pick the certificate; only for a test).'
+            RiskLevel      = 'Medium: domain controllers then accept sign-in certificates from that CA forest-wide; the script adds only the current certificate of an Enterprise CA of this forest that has not expired.'
+            RestartImpact  = 'None: no service restarts; domain controllers pick the value up at their next policy refresh (about 8 hours, or gpupdate /force).'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the value removed again (the same action as the inject), then the script again' }
             Script         = @'
 <#
 Fix: the current certificate of an Enterprise CA is missing from NTAuthCertificates, so domain controllers reject sign-in with
@@ -175,28 +178,29 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
         },
         @{
             Id             = 'RP-11'
-            Title          = 'A CA certificate missing from its AIA object'
+            Title          = 'Add a CA certificate to its AIA object in Active Directory'
             ScriptName     = 'Fix-AiaMissing.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
-                @{ MessageLike = 'The current certificate of * is in NTAuth but not in the AIA container*' },
-                @{ Topic = 'AD_CA_CERT_NOT_PUBLISHED' }
+                @{ StatusCode = 'NOT_DISCOVERED'; Topic = 'AD_CA_CERT_NOT_PUBLISHED'; MessageLike = '*not found in the AIA container*' },
+                @{ StatusCode = 'CONFIG_MISMATCH'; MessageLike = 'The current certificate of * is in NTAuth but not in the AIA container*' }
             )
-            WhyItHappens   = 'a cleanup removed the value, or a renewed CA certificate was never published (the CA publishes at install and renewal only when the account has the rights).'
-            WhyTheFixWorks = 'certutil -dspublish with the type SubCA (an issuing CA) or RootCA (a root) writes exactly that certificate to the CA''s AIA object (and, for RootCA, to Certification Authorities); nothing else changes.'
-            RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate; `-Kind SubCA` or `RootCA`.'
-            WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.'
+            WhyItHappens   = 'A cleanup removed the value or the object, or a renewed CA certificate was never published (the CA publishes at install and renewal only when the account has the rights).'
+            WhyTheFixWorks = 'Certutil -dspublish writes exactly that certificate to the CA''s AIA object (a self-signed root also to Certification Authorities); nothing else changes. When the object itself was deleted, certutil creates it again; it then gives Full Control to the Cert Publishers group, which lets the CA renew (setup had given it to the CA''s computer account, a member of that group).'
+            Safety         = 'The script adds only a CA certificate (basic constraints say CA) that is not there yet; it chooses RootCA or SubCA itself (a self-signed certificate is a root).'
+            RightsNeeded   = 'Enterprise Admins (or write rights on that AIA object).'
+            WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1, with the CA certificate exported to a file first.'
             Parameters     = @(
                 @{ Name = 'CertificateFile'; Required = $true; Default = ''; Description = 'Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''AiaAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the AIA object''s values as .cer files (created when needed).' }
             )
-            HowToVerify    = ''
-            HowToUndo      = 'remove that value from the AIA object again (only for a test).'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the AIA object: the certificate is there and every earlier value too. Then run the health check: the Warnings "was not found in the AIA container" and "is in NTAuth but not in the AIA container" are gone (certutil -pulse refreshes this computer''s CA store).'
+            HowToUndo      = 'Remove that one value from cACertificate of the AIA object again (certutil -viewdelstore on that object and pick the certificate; only for a test).'
+            RiskLevel      = 'Low: it adds a CA certificate that is already public to the place clients look for it; nothing is removed.'
+            RestartImpact  = 'None: no service restarts.'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the added value removed again, then the script again' }
             Script         = @'
 <#
 Fix: the current certificate of a CA is missing from its object in the AIA container (CN=<CA>,CN=AIA,CN=Public Key Services), so clients
@@ -255,26 +259,29 @@ Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f 
         },
         @{
             Id             = 'RP-12'
-            Title          = 'A published template name without a template object'
+            Title          = 'Remove a published template name that has no template object'
             ScriptName     = 'Fix-TemplateNameWithoutObject.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
-            AppliesTo      = @()
-            WhyItHappens   = 'the template object was deleted (or renamed) in AD while the CA kept its name in the list, or a name was typed by hand.'
-            WhyTheFixWorks = 'removing exactly that name from the list makes AD and the CA agree again; the CA reloads its list within minutes. The same change is "Certificate Templates > Delete" in the CA console.'
-            RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-CaName` and `-TemplateName` from the finding.'
-            WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin (or with write rights on that Enrollment Services object), in Windows PowerShell 5.1.'
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'NOT_DISCOVERED'; Topic = 'TEMPLATE_OBJECT_MISSING' }
+            )
+            WhyItHappens   = 'The template object was deleted (or renamed) in AD while the CA kept its name in the list, or a name was typed by hand.'
+            WhyTheFixWorks = 'Removing exactly that name from the list makes AD and the CA agree again; the CA reloads its list within minutes. The same change is "Certificate Templates > Delete" in the CA console.'
+            Safety         = 'The script removes the name only when no template object of that name exists; it changes nothing when the name is not listed.'
+            RightsNeeded   = 'Enterprise Admins (or write rights on the CA''s Enrollment Services object).'
+            WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1. The template name is in the finding''s evidence.'
             Parameters     = @(
                 @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
                 @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template name on that CA''s list that has no template object, from the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplNameFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed).' }
             )
-            HowToVerify    = ''
-            HowToUndo      = 'add the name back to certificateTemplates (only for a test).'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA''s list: the name is gone and nothing else changed. Then run the health check: the Warning "publishes 1 template name(s) for which no template object exists" is gone.'
+            HowToUndo      = 'Add the name back to certificateTemplates of the Enrollment Services object (only for a test).'
+            RiskLevel      = 'Low: the name points at nothing that can be issued; a name whose template object exists is refused.'
+            RestartImpact  = 'None: no service restarts; the CA reloads its list within minutes.'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the name added back (the same action as the inject), then the script again' }
             Script         = @'
 <#
 Fix: an Enterprise CA's list of templates to issue (certificateTemplates on its Enrollment Services object) names a template that has no
@@ -325,26 +332,29 @@ Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list 
         },
         @{
             Id             = 'RP-13'
-            Title          = 'A stale CRL in Active Directory'
+            Title          = 'Write the CA''s current CRL back into Active Directory when AD serves an older one'
             ScriptName     = 'Fix-StaleCrlInAd.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
-            AppliesTo      = @()
-            WhyItHappens   = 'publication to AD failed (the CA could not reach a domain controller, rights on the CDP object, replication), or an old CRL was written back by hand or by a restore.'
-            WhyTheFixWorks = 'the CA''s current CRL files in CertEnroll are what it last signed; certutil -dspublish writes exactly those bytes into the CA''s CDP object, without making a new CRL.'
-            RightsNeeded   = 'An admin workstation (or the CA host), local administrator on the CA host and Enterprise Admin. `-CaHost`, `-CaName`.'
-            WhereToRun     = 'Run on an admin workstation or the CA host, in Windows PowerShell 5.1, as an account that is local administrator on the CA host (it reads the CertEnroll folder over the admin share) and may write the CA''s CDP object in AD (Enterprise Admins).'
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'STALE_DATA'; Topic = 'CRL_STALE'; MessageLike = 'ldap:///*' }
+            )
+            WhyItHappens   = 'Publication to AD failed (the CA could not reach a domain controller, rights on the CDP object, replication), or an old CRL was written back by hand or by a restore.'
+            WhyTheFixWorks = 'The CA''s current CRL files in CertEnroll are what it last signed; certutil -dspublish writes exactly those bytes into the CA''s CDP object, without making a new CRL.'
+            Safety         = 'The script writes only when AD differs from the CA''s own files and the CA''s file is the NEWER CRL (a higher CRL number); it never replaces a newer CRL in AD with an older file.'
+            RightsNeeded   = 'Local administrator on the CA host and Enterprise Admins (write on the CA''s CDP object).'
+            WhereToRun     = 'On an admin workstation or the CA host, in Windows PowerShell 5.1 (the CA''s CertEnroll folder is read over \\<CA host>\ADMIN$).'
             Parameters     = @(
                 @{ Name = 'CaHost'; Required = $true; Default = ''; Description = 'The CA host''s DNS name, from the finding (its CertEnroll folder is read over \\<host>\ADMIN$).' },
                 @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CrlAdFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CRLs that AD serves now (created when needed).' }
             )
-            HowToVerify    = ''
-            HowToUndo      = 'write the saved old CRL back (certutil -dspublish -f <saved file> <CDP container name>) - only for a test.'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CDP object: AD holds the same base and delta CRL as the CA (numbers shown in hexadecimal, as in the finding). Then run the health check: the Warning "ldap:///... serves delta CRL number ... but the CA holds number ..." is gone.'
+            HowToUndo      = 'certutil -dspublish -f <backup folder>\ad-delta-before.crl (or ad-base-before.crl) <CA host short name> (only for a test).'
+            RiskLevel      = 'Low: it writes the CA''s own signed CRL into its CDP object and never replaces a newer CRL with an older one.'
+            RestartImpact  = 'None: no service restarts and no new CRL is made.'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the saved older delta CRL from the script backup written back with certutil -dspublish, then the script again' }
             Script         = @'
 <#
 Fix: the CRL that Active Directory serves for a CA (its CDP object, certificateRevocationList or deltaRevocationList) is older than the CRL
@@ -417,33 +427,34 @@ Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
         },
         @{
             Id             = 'RP-14'
-            Title          = 'Remove a broad group''s enroll or write rights from a template'
+            Title          = 'Remove a broad group''s enroll or write rights from a risky template'
             ScriptName     = 'Fix-TemplateBroadRights.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
-                @{ Topic = 'ESC1' },
-                @{ Topic = 'ESC2' },
-                @{ Topic = 'ESC3' },
-                @{ Topic = 'ESC4' },
-                @{ Topic = 'ESC9' },
-                @{ Topic = 'ESC13' },
-                @{ Topic = 'ESC15' }
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC1' },
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC2' },
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC3' },
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC4' },
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC9' },
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC13' },
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC15' }
             )
-            WhyItHappens   = 'a template is duplicated from one meant for everybody, or a broad group is added "for testing" and never removed; the dangerous part is the combination with a setting such as "supply in the request", Any Purpose, the Certificate Request Agent EKU, no security extension or an issuance policy linked to a group.'
-            WhyTheFixWorks = 'without the broad group, only the accounts that really need the certificate may enroll (or change the template), so the pattern no longer applies to every user. Add the right narrow group first if real users depend on the template.'
-            RightsNeeded   = 'Any domain-joined computer, Enterprise Admin (or write rights on the template''s security). `-TemplateName` from the finding. Add the right narrow group first if real users depend on the template.'
-            WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin (or an account with write rights on the template''s security), in Windows PowerShell 5.1.'
+            WhyItHappens   = 'A template is duplicated from one meant for everybody, or a broad group is added "for testing" and never removed; the dangerous part is the combination with a setting such as "supply in the request", Any Purpose, the Certificate Request Agent EKU, no security extension or an issuance policy linked to a group.'
+            WhyTheFixWorks = 'Without the broad group, only the accounts that really need the certificate may enroll (or change the template), so the pattern no longer applies to every user. Add the right narrow group first if real users depend on the template.'
+            Safety         = 'A broad WRITE right is always removed (nobody needs it). A broad ENROLL right is removed only when the template also has one of the dangerous settings above and neither manager approval nor an authorised signature is required: templates meant for everybody (such as the built-in User or Computer templates) are left alone.'
+            RightsNeeded   = 'Enterprise Admins (or write rights on the template''s security).'
+            WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1.'
             Parameters     = @(
                 @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template''s name (cn, as in the finding; not the display name with spaces), for example ExampleWebServerCopy.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplRightsFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the template''s access rules (SDDL) (created when needed).' }
             )
-            HowToVerify    = 'finding gone'
-            HowToUndo      = 'write back the security descriptor saved in step 2 (Set-Acl with the saved SDDL) - only for a test.'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the template''s security: no broad group may write, and (when a dangerous setting exists) none may enroll. Then run the health check: the template''s "review pattern ESC..." finding is gone.'
+            HowToUndo      = 'Write back the saved security: $o = [ADSI]''LDAP://<template DN>''; $o.ObjectSecurity.SetSecurityDescriptorSddlForm((Get-Content ''<backup folder>\<template>-dacl-before.sddl.txt''), ''Access''); $o.CommitChanges() (only for a test).'
+            RiskLevel      = 'Medium: accounts that enrolled through the broad group lose access (add a narrow group first if real users depend on the template); a template with no dangerous setting is left alone.'
+            RestartImpact  = 'None: no service restarts; the change applies at the next enrollment.'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the saved SDDL written back on an enroll case (ESC1) and a write case (ESC4): the grants were back; the script again' }
             Script         = @'
 <#
 Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Users, Authenticated Users, Domain Users,
@@ -539,26 +550,29 @@ Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the acc
         },
         @{
             Id             = 'RP-17'
-            Title          = 'Publish templates that a service depends on'
+            Title          = 'Publish templates that a service depends on (for example the NDES RA templates)'
             ScriptName     = 'Fix-PublishTemplates.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
-            AppliesTo      = @()
-            WhyItHappens   = 'a template cleanup removed them from the CA''s list ("nobody enrolls for these") while the NDES server still holds RA certificates from them; it keeps working until those certificates expire, then stops.'
-            WhyTheFixWorks = 'adding the names back to the CA''s list (certificateTemplates on its Enrollment Services object; the same as "Certificate Template to Issue" in the CA console) lets the CA issue them again; the CA reloads its list within minutes.'
-            RightsNeeded   = 'Any domain-joined computer, Enterprise Admin. `-CaName` and the `-TemplateName` list.'
-            WhereToRun     = 'Run on a domain-joined computer as an Enterprise Admin (or with write rights on the CA''s Enrollment Services object), in Windows PowerShell 5.1.'
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'NDES_RA_TEMPLATE_UNPUBLISHED' }
+            )
+            WhyItHappens   = 'A template cleanup removed them from the CA''s list ("nobody enrolls for these") while the NDES server still holds RA certificates from them; it keeps working until those certificates expire, then stops.'
+            WhyTheFixWorks = 'Adding the names back to the CA''s list (certificateTemplates on its Enrollment Services object; the same as "Certificate Template to Issue" in the CA console) lets the CA issue them again; the CA reloads its list within minutes.'
+            Safety         = 'The script adds only names whose template object exists, and only names that are missing; it removes nothing.'
+            RightsNeeded   = 'Enterprise Admins (or write rights on the CA''s Enrollment Services object).'
+            WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1. The template names are in the finding; choose the CA that the service uses.'
             Parameters     = @(
                 @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
                 @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template names (cn, not display names) to publish, from the finding; several may be given, separated by commas.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''PublishTpl-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed).' }
             )
-            HowToVerify    = 'list equal to the saved one; both runs equal the baseline'
-            HowToUndo      = 'remove the names again (only for a test).'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA''s list: every named template is there and nothing else changed. Then run the health check: the Warning "Templates with the NDES RA purpose exist ... but no Enterprise CA publishes them" is gone.'
+            HowToUndo      = 'Remove the added names again (CA console: Certificate Templates > Delete; only for a test).'
+            RiskLevel      = 'Medium: the CA can issue these templates again; check their enroll rights first (an enrollment agent template must never be open to a broad group).'
+            RestartImpact  = 'None: no service restarts; the CA reloads its list within minutes.'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the four names removed again (the same action as the inject), then the script again' }
             Script         = @'
 <#
 Fix: templates that a service depends on (for example the NDES registration-authority templates: Exchange Enrollment Agent (Offline

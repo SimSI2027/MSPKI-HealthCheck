@@ -8,30 +8,31 @@
     Entries = @(
         @{
             Id             = 'RP-15'
-            Title          = 'NDES application pool or web site stopped'
+            Title          = 'Start the NDES (SCEP) application pool or web site'
             ScriptName     = 'Fix-NdesAppPool.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'SERVICE_FAILING'; Category = 'NDES'; MessageLike = '*503*' },
                 @{ Topic = 'NDES_UNREACHABLE' }
             )
-            WhyItHappens   = 'the pool was stopped by hand, or IIS stopped it after repeated failures (rapid-fail protection), for example after the service account''s password changed or it lost its rights. The site can be stopped by hand or by a port conflict.'
-            WhyTheFixWorks = 'starting the pool (and the site) lets IIS load the NDES handler again; if the pool stops again at once, its identity or rights are the cause (Application log, source WAS).'
-            RightsNeeded   = 'On the NDES server, elevated, local administrator. `-PoolName` (default SCEP), `-SiteName`.'
-            WhereToRun     = 'Run ON THE NDES SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            WhyItHappens   = 'The pool was stopped by hand, or IIS stopped it after repeated failures (rapid-fail protection), for example after the service account''s password changed or it lost its rights. The site can be stopped by hand or by a port conflict.'
+            WhyTheFixWorks = 'Starting the pool (and the site) lets IIS load the NDES handler again; if the pool stops again at once, its identity or rights are the cause (System log, source WAS).'
+            Safety         = 'The script only starts what is stopped; it changes no setting and stops when the pool or site does not exist.'
+            RightsNeeded   = 'Local administrator on the NDES server.'
+            WhereToRun     = 'On the NDES server named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'PoolName'; Required = $false; Default = '''SCEP'''; Description = 'The IIS application pool that runs NDES (SCEP is the name NDES setup gives it).' },
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /certsrv/mscep.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NdesPoolFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '20'; Description = 'Time limit in seconds for the local SCEP test request.' }
             )
-            HowToVerify    = 'both started, and SCEP answers GetCACaps locally.'
-            HowToUndo      = 'Stop-WebAppPool -Name <pool> (only for a test).'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that pool and site run and that GetCACaps answers HTTP 200 locally. Then run the health check: the NDES Fail (HTTP 503) or the Warning "SCEP is not reachable on this NDES server" is gone.'
+            HowToUndo      = 'Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test).'
+            RiskLevel      = 'Low: it only starts what is stopped and changes no setting.'
+            RestartImpact  = 'None: the pool or site was not running; starting it took about 4 to 8 seconds in the lab.'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Stop-WebAppPool SCEP (the same action as the inject), then the script again; the stopped-site variant fixed by the same script' }
             Script         = @'
 <#
 Fix: the NDES (SCEP) application pool or the web site that hosts it is stopped, so SCEP clients (Intune, MDM, network devices) get HTTP 503
@@ -90,29 +91,30 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
         },
         @{
             Id             = 'RP-16'
-            Title          = 'ESC8: Web Enrollment sign-in over HTTP'
+            Title          = 'Require SSL on Web Enrollment (ESC8)'
             ScriptName     = 'Fix-WebEnrollmentRequireSsl.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' }
             )
             WhyItHappens   = '"Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP.'
-            WhyTheFixWorks = 'with "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and over HTTPS Extended Protection binds the sign-in to the TLS channel, which a relay cannot reproduce. Microsoft''s guidance (KB5005413) is HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.'
-            RightsNeeded   = 'On the Web Enrollment host, elevated, local administrator; HTTPS must already work there.'
-            WhereToRun     = 'Run ON THE WEB ENROLLMENT HOST (often the CA host) in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            WhyTheFixWorks = 'With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and over HTTPS Extended Protection binds the sign-in to the TLS channel, which a relay cannot reproduce. Microsoft''s guidance (KB5005413) is HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.'
+            Safety         = 'The script changes nothing when SSL is already required, and it refuses when HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable).'
+            RightsNeeded   = 'Local administrator on that host.'
+            WhereToRun     = 'On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.'
             Parameters     = @(
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /CertSrv.' },
                 @{ Name = 'SslFlags'; Required = $false; Default = '''Ssl, Ssl128'''; Description = 'The SSL flags to set on /CertSrv ("Ssl, Ssl128" = require SSL with 128-bit encryption, the value IIS writes for "Require SSL").' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''WebEnrollSslFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the old setting (an IIS configuration backup is made as well).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each local test request.' }
             )
-            HowToVerify    = 'HTTP answers 403 without a sign-in challenge (IIS applies the change within a few seconds).'
-            HowToUndo      = 'appcmd set config "<site>/CertSrv" /section:access /sslFlags:None /commit:apphost (only for a test).'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that HTTP /certsrv/ answers 403 with no sign-in offered and that HTTPS still answers. Then run the health check: the Warning "offers Windows sign-in (Negotiate, NTLM) over plain HTTP: an NTLM relay target (ESC8)" is gone.'
+            HowToUndo      = 'appcmd restore backup <the name the script printed> (only for a test). Note: restoring an IIS backup reloads the whole IIS configuration of that server.'
+            RiskLevel      = 'Medium: users who open Web Enrollment over HTTP must use HTTPS afterwards; the script refuses when HTTPS does not answer.'
+            RestartImpact  = 'None: IIS applies the setting to /CertSrv by itself (within 5 seconds in the lab). Undoing it with appcmd restore backup reloads all of IIS on that server, which in the lab also emptied the Online Responder response cache there.'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'appcmd restore backup of the backup the script made: sslFlags None again; the script again' }
             Script         = @'
 <#
 Fix: Web Enrollment (/certsrv) accepts Windows sign-in (NTLM or Negotiate) over plain HTTP (the "ESC8" pattern): an attacker who makes a
@@ -178,24 +180,28 @@ Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in
         },
         @{
             Id             = 'RP-18'
-            Title          = 'Online Responder service stopped'
+            Title          = 'Start the Online Responder service'
             ScriptName     = 'Fix-OcspService.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
-            AppliesTo      = @()
-            WhyItHappens   = 'the Online Responder runs as the Windows service OCSPSvc behind the IIS application /ocsp. When the service is stopped (maintenance, a failed update, a manual stop), IIS still accepts the connection but the /ocsp application cannot get an answer from the service, so every OCSP request fails and clients fall back to CRLs (slower, or failing where CRLs are not reachable).'
-            WhyTheFixWorks = 'starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its revocation configurations at start.'
-            RightsNeeded   = 'local administrator on the OCSP host.'
-            WhereToRun     = 'Run it ON the OCSP host (or with Invoke-Command -FilePath).'
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'HTTP_500'; Topic = 'OCSP_ERROR_STATUS'; Category = 'OCSP' },
+                @{ StatusCode = 'SERVICE_FAILING'; Topic = 'OCSP_ERROR_STATUS'; Category = 'OCSP' }
+            )
+            WhyItHappens   = 'The Online Responder runs as the Windows service OCSPSvc behind the IIS application /ocsp. When the service is stopped (maintenance, a failed update, a manual stop), IIS still accepts the connection but the /ocsp application cannot get an answer from the service, so every OCSP request fails (HTTP 500 or an empty answer).'
+            WhyTheFixWorks = 'Starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its revocation configurations at start.'
+            Safety         = 'The script changes nothing when the service runs; it refuses a service that is DISABLED (a responder switched off on purpose).'
+            RightsNeeded   = 'Local administrator on the OCSP host.'
+            WhereToRun     = 'On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''OcspSvcFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the service state before the change (created when needed).' }
             )
-            HowToVerify    = 'the service is Running, its start type is Automatic, and every revocation configuration reports error code 0.'
-            HowToUndo      = 'Stop-Service OCSPSvc (only if the responder must be off on purpose).'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (FIX-2)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that OCSPSvc runs and that every revocation configuration reports error code 0. Then run the health check: the Fail "returns an error to a valid OCSP request" is gone.'
+            HowToUndo      = 'Stop-Service OCSPSvc (only for a test).'
+            RiskLevel      = 'Low: it starts a stopped service and changes no setting; a disabled service is refused.'
+            RestartImpact  = 'None: the service was not running; starting it took about 6 seconds in the lab.'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Stop-Service OCSPSvc (the same action as the inject), then the script again' }
             Script         = @'
 <#
 Fix: the Online Responder service (OCSPSvc) is stopped on an OCSP host, so every OCSP request fails and clients fall back to CRLs
@@ -247,29 +253,30 @@ Write-Output 'Result: fixed - the Online Responder runs and every revocation con
         },
         @{
             Id             = 'RP-19'
-            Title          = 'Online Responder application pool stopped'
+            Title          = 'Start the Online Responder''s IIS application pool'
             ScriptName     = 'Fix-OcspAppPool.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'SERVICE_FAILING'; Topic = 'OCSP_UNAVAILABLE' }
             )
-            WhyItHappens   = 'the responder''s address (http://<host>/ocsp) is served by IIS from the application pool OCSPISAPIAppPool. When that pool is stopped (by hand, or by rapid-fail protection after repeated crashes) or the web site is stopped, the address answers HTTP 503 or does not answer at all, so no client gets an OCSP answer although the Online Responder service itself runs.'
-            WhyTheFixWorks = 'starting the pool (and the site) makes IIS route /ocsp requests to the responder again.'
-            RightsNeeded   = 'local administrator on the OCSP host.'
-            WhereToRun     = 'Run it ON the OCSP host (or with Invoke-Command -FilePath).'
+            WhyItHappens   = 'The responder''s address (http://<host>/ocsp) is served by IIS from the application pool OCSPISAPIAppPool. When that pool is stopped (by hand, or by rapid-fail protection after repeated crashes) or the web site is stopped, the address answers HTTP 503 or does not answer at all, so no client gets an OCSP answer although the Online Responder service itself runs.'
+            WhyTheFixWorks = 'Starting the pool (and the site) makes IIS route /ocsp requests to the responder again.'
+            Safety         = 'The script only starts what is stopped (it waits for a pool that is still stopping); it changes no setting.'
+            RightsNeeded   = 'Local administrator on the OCSP host.'
+            WhereToRun     = 'On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'PoolName'; Required = $false; Default = '''OCSPISAPIAppPool'''; Description = 'The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).' },
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /ocsp.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''OcspPoolFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (an IIS configuration backup is made as well).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for the local test request.' }
             )
-            HowToVerify    = 'the pool and the site are Started and an anonymous GET of http://localhost/ocsp/ no longer returns 503.'
-            HowToUndo      = 'Stop-WebAppPool OCSPISAPIAppPool (only if the responder must be off on purpose).'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (FIX-2)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that pool and site run and that /ocsp/ no longer answers 503. Then run the health check: the OCSP findings "answers HTTP 503 (service unavailable)" are gone.'
+            HowToUndo      = 'Stop-WebAppPool OCSPISAPIAppPool (only for a test; the pool can take more than a minute to stop).'
+            RiskLevel      = 'Low: it only starts what is stopped (it waits for a pool that is still stopping) and changes no setting.'
+            RestartImpact  = 'None: the pool was not running; starting it took about 4 seconds in the lab.'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Stop-WebAppPool (the same action as the inject; the pool needed about 72 s to stop), then the script again' }
             Script         = @'
 <#
 Fix: the IIS application pool of the Online Responder (or its web site) is stopped on an OCSP host, so its address answers HTTP 503 or
@@ -331,24 +338,27 @@ Write-Output 'Result: fixed - IIS hands OCSP requests to the responder again.'
             Id             = 'RP-20'
             Title          = 'Publish a CRL again when its file is missing from the web publication folder (HTTP 404)'
             ScriptName     = 'Fix-WebCrlMissing.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B4): its undo was never run before.'
-            AppliesTo      = @()
-            WhyItHappens   = ''
-            WhyTheFixWorks = ''
-            RightsNeeded   = ''
-            WhereToRun     = ''
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'HTTP_404'; Topic = 'HTTP_NOT_FOUND'; Category = 'CDP' }
+            )
+            WhyItHappens   = 'The file was deleted or never copied, or the CA writes its CRLs to a different folder than the one the web server serves. A CA only rewrites a publication file when it publishes a CRL (weekly for a base CRL), so a deleted file stays missing. Clients that cannot use LDAP (not domain-joined, devices, other forests) then fail revocation checking.'
+            WhyTheFixWorks = 'When the CA''s publication list contains a file or share location that the web server serves (flag 1, and 64 for delta CRLs), publishing a CRL now makes the CA write fresh base and delta files there. Nothing else changes: a new CRL with the next number is what the CA would publish anyway at its next period.'
+            Safety         = 'The script acts only when the address answers 404, its file name belongs to this CA, the CA runs, and the CA publishes to a share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why.'
+            RightsNeeded   = 'CA administrator ("Manage CA") and local administrator on the CA host.'
+            WhereToRun     = 'On the CA host whose CRL the address names, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'CrlUrl'; Required = $true; Default = ''; Description = 'The HTTP CRL address that answers 404, from the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''WebCrlFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for a copy of the CA''s current CRL files before the new publication (created when needed).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )
-            HowToVerify    = ''
-            HowToUndo      = ''
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = ''
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the address answers HTTP 200 after the CA published. Then run the health check: the Fail "The CRL could not be downloaded: HTTP 404" is gone.'
+            HowToUndo      = 'A published CRL is not taken back and needs no undo (the CA''s previous CRL files are in the backup folder). To put the missing-file state back for a test, move the file out of the web folder again.'
+            RiskLevel      = 'Low: the CA publishes a new CRL with the next number, which it would do anyway at its next period; nothing else changes.'
+            RestartImpact  = 'None: no service restarts; the publication took about 4 seconds in the lab.'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the file moved out of the web folder again (the missing-file state is back), then the script again; a published CRL itself is never taken back' }
             Script         = @'
 <#
 Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404 (playbook RP-20).
@@ -414,26 +424,29 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
         },
         @{
             Id             = 'RP-21'
-            Title          = 'CRL or CA certificate files served with a wrong Content-Type'
+            Title          = 'Serve CRLs and CA certificates with the RFC content types'
             ScriptName     = 'Fix-WebCrlMimeType.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
-            AppliesTo      = @()
-            WhyItHappens   = 'someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl, and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.'
-            WhyTheFixWorks = 'a mimeMap at the publication folder''s own location overrides any inherited mapping; IIS then sends the RFC types.'
-            RightsNeeded   = 'On the IIS web server, local administrator. `-SitePath "Default Web Site/pki"`, `-TestUrl` one .crl address.'
-            WhereToRun     = 'Run on the web server in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'CONTENT_WRONG_TYPE'; Topic = 'HTTP_CONTENT_LABEL' }
+            )
+            WhyItHappens   = 'Someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl, and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.'
+            WhyTheFixWorks = 'A mimeMap at the publication folder''s own location overrides any inherited mapping; IIS then sends the RFC types.'
+            Safety         = 'The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after a full IIS configuration backup.'
+            RightsNeeded   = 'Local administrator on the web server.'
+            WhereToRun     = 'On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'SitePath'; Required = $true; Default = ''; Description = 'IIS path of the publication folder, for example "Default Web Site/pki".' },
                 @{ Name = 'TestUrl'; Required = $true; Default = ''; Description = 'One .crl address in that folder, from the finding.' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )
-            HowToVerify    = ''
-            HowToUndo      = '"%windir%\System32\inetsrv\appcmd.exe restore backup <name the script printed>".'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (BUILD-2)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the CRL address is now served as application/pkix-crl. Then run the health check: the Warnings "served with Content-Type text/plain" are gone.'
+            HowToUndo      = 'appcmd restore backup <the name the script printed> (only for a test).'
+            RiskLevel      = 'Low: it changes the .crl and .crt content types of that one folder, after a full IIS configuration backup.'
+            RestartImpact  = 'None: IIS applies the folder setting by itself (about 2 seconds in the lab).'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'appcmd restore backup of the backup the script made: text/plain again; the script again' }
             Script         = @'
 <#
 Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type (playbook RP-21).
@@ -495,28 +508,29 @@ Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served
         },
         @{
             Id             = 'RP-22'
-            Title          = 'Delta CRL blocked by IIS request filtering (double escaping off)'
+            Title          = 'Allow the delta CRL''s plus sign on the publication folder (IIS double escaping)'
             ScriptName     = 'Fix-WebDoubleEscaping.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'HTTP_404'; MessageLike = '*delta CRL could not be downloaded*' }
             )
             WhyItHappens   = 'AD CS names delta CRLs <CA name>+.crl. IIS request filtering treats "+" as a risky character (it may be decoded as a space) and, unless double escaping is allowed, rejects the request with 404.11. Clients that use HTTP then never get the delta CRL, and revocations published since the last base CRL stay unknown to them (with a weekly base: up to a week).'
-            WhyTheFixWorks = 'allowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.'
-            RightsNeeded   = 'On the IIS web server, local administrator. `-SitePath "Default Web Site/pki"`, `-DeltaUrl` the `+.crl` address.'
-            WhereToRun     = 'Run on the web server in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            WhyTheFixWorks = 'AllowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.'
+            Safety         = 'The script acts only on a URL with a plus sign that answers 404 while double escaping is off for that folder; it changes that one setting of that one folder, after a full IIS configuration backup.'
+            RightsNeeded   = 'Local administrator on the web server.'
+            WhereToRun     = 'On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'SitePath'; Required = $true; Default = ''; Description = 'IIS path of the publication folder, for example "Default Web Site/pki".' },
                 @{ Name = 'DeltaUrl'; Required = $true; Default = ''; Description = 'The delta CRL address (with "+") that answers 404, from the finding.' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )
-            HowToVerify    = ''
-            HowToUndo      = '"%windir%\System32\inetsrv\appcmd.exe restore backup <name the script printed>".'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (BUILD-2)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the delta CRL address answers HTTP 200. Then run the health check: the Fail "The delta CRL could not be downloaded: HTTP 404" is gone.'
+            HowToUndo      = 'appcmd restore backup <the name the script printed> (only for a test).'
+            RiskLevel      = 'Low: it allows double escaping on the publication folder only, which holds only static signed files; a URL without a plus sign is refused.'
+            RestartImpact  = 'None: IIS applies the folder setting by itself (about 2 seconds in the lab).'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'appcmd restore backup of the backup the script made: the delta answers 404 again; the script again' }
             Script         = @'
 <#
 Fix: the delta CRL (a file name with a plus sign, such as Example-Sub-CA2+.crl) cannot be downloaded from IIS: HTTP 404
@@ -576,27 +590,30 @@ Write-Output 'Result: fixed - the delta CRL downloads again.'
         },
         @{
             Id             = 'RP-23'
-            Title          = 'The CA can no longer write to its publication share (web copy stale, AD fresh)'
+            Title          = 'Give the CA back its write right on the publication share (web copy stale)'
             ScriptName     = 'Fix-CrlShareWrite.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
-            AppliesTo      = @()
-            WhyItHappens   = 'the CA service runs as Local System and writes to a remote share as its computer account. When that account loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish") while AD and the CA''s local folder still get the new CRL. HTTP clients keep downloading the old CRL until it expires, so recent revocations are invisible to them, and when it expires their revocation checks fail.'
-            WhyTheFixWorks = 'the share right "Change" and NTFS "Modify" for the CA''s computer account (and nobody else) let the CA write again; publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.'
-            RightsNeeded   = 'On the web server that holds the share, local administrator; `-CaHost` also needs CA administrator rights on the CA. `-ShareName ''PKI$'' -CaComputerAccount ''CORP\sub-ca02$''`.'
-            WhereToRun     = 'Run on the web server that holds the share, in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(
+                @{ StatusCode = 'STALE_DATA'; Topic = 'CRL_STALE'; MessageLike = 'http*' }
+            )
+            WhyItHappens   = 'The CA service runs as Local System and writes to a remote share as its computer account. When that account loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish") while AD and the CA''s local folder still get the new CRL. HTTP clients keep downloading the old CRL until it expires, so recent revocations are invisible to them, and when it expires their revocation checks fail.'
+            WhyTheFixWorks = 'The share right "Change" and NTFS "Modify" for the CA''s computer account (and nobody else) let the CA write again; publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.'
+            Safety         = 'The script grants only the missing right(s), only to the CA''s computer account, after saving the share rights and the folder ACL; it changes nothing when both rights are there.'
+            RightsNeeded   = 'Local administrator on that server; with -CaHost also CA administrator on the CA and PowerShell remoting to it.'
+            WhereToRun     = 'On the server that holds the publication share (the web server), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'ShareName'; Required = $true; Default = ''; Description = 'The share the CA publishes to, for example PKI$ (from the CA''s CRL publication list).' },
                 @{ Name = 'CaComputerAccount'; Required = $true; Default = ''; Description = 'The CA''s computer account as DOMAIN\HOST$, for example CORP\sub-ca02$.' },
                 @{ Name = 'CaHost'; Required = $false; Default = ''''''; Description = 'PowerShell remoting to the CA host). Without it, run "certutil -crl" on the CA yourself.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''PkiShareFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the share rights and the folder ACL (created when needed).' }
             )
-            HowToVerify    = 'rights present; optionally publish and see the files refreshed.'
-            HowToUndo      = 'Revoke-SmbShareAccess -Name <share> -AccountName <account> -Force; icacls <folder> /restore of the saved ACL file (path printed).'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (BUILD-2)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the share and folder rights and, with -CaHost, checks that the CA rewrote its CRL files on the share. Then run the health check: the Warnings "serves base (or delta) CRL number ... but the CA holds number ..." on the HTTP addresses are gone.'
+            HowToUndo      = 'Revoke-SmbShareAccess -Name <share> -AccountName <CA computer account> -Force; icacls <folder> /restore <backup folder>\folder-acl.txt if the NTFS right was added (only for a test).'
+            RiskLevel      = 'Low: it grants only the missing right, only to the CA''s own computer account, after saving the share rights and the folder ACL.'
+            RestartImpact  = 'None: no service restarts; the optional publication is a normal CRL publication.'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Revoke-SmbShareAccess for the CA account (the same action as the inject; the next publication was refused again), then the script again' }
             Script         = @'
 <#
 Fix: the web copy of a CA's CRLs is stale (the web serves an older CRL number than the CA and AD) because the CA can no longer write
@@ -667,29 +684,30 @@ if ($CaHost) {
         },
         @{
             Id             = 'RP-24'
-            Title          = 'The web site that serves the PKI publication folder is stopped'
+            Title          = 'Start the web site that serves the PKI publication folder'
             ScriptName     = 'Fix-PkiWebSite.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'TCP_FAIL'; MessageLike = '*does not accept connections on TCP 80*' }
             )
-            WhyItHappens   = 'the site (or its application pool, or the whole web service) was stopped by hand, during maintenance, or by a port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all clients first wait for the HTTP address to time out.'
-            WhyTheFixWorks = 'starting the web service, the site and its pool lets IIS listen on port 80 again; the files never went away.'
-            RightsNeeded   = 'On the IIS web server, local administrator. `-SiteName`, `-TestUrl` one CRL address.'
-            WhereToRun     = 'Run on the web server in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            WhyItHappens   = 'The site (or its application pool, or the whole web service) was stopped by hand, during maintenance, or by a port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all clients first wait for the HTTP address to time out.'
+            WhyTheFixWorks = 'Starting the web service, the site and its pool lets IIS listen on port 80 again; the files never went away.'
+            Safety         = 'The script only starts what is stopped; it changes no setting and stops when the site does not exist.'
+            RightsNeeded   = 'Local administrator on the web server.'
+            WhereToRun     = 'On the IIS web server named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that serves the publication folder.' },
                 @{ Name = 'TestUrl'; Required = $true; Default = ''; Description = 'One CRL address on that site, from the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''PkiSiteFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )
-            HowToVerify    = 'run equal to the baseline'
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the CRL address answers HTTP 200. Then run the health check: the Fails "does not accept connections on TCP 80" are gone.'
             HowToUndo      = 'Stop-Website -Name <site> (only for a test).'
-            RiskLevel      = ''
-            RestartImpact  = ''
-            ProvenOn       = '2026-11-30 (BUILD-2)'
-            Proof          = $null
+            RiskLevel      = 'Low: it only starts what is stopped and changes no setting.'
+            RestartImpact  = 'None: the site was not running; starting it took about 4 to 6 seconds in the lab.'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Stop-Website (the same action as the inject), then the script again' }
             Script         = @'
 <#
 Fix: the web site that serves a PKI publication folder (CRLs and CA certificates over HTTP) is stopped: the host answers, but nothing

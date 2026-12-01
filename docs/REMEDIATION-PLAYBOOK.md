@@ -34,6 +34,8 @@ the same. Names are the generic ones of `docs/NAMING.md`.
 
 ## Proven fixes
 
+**FIX-4 (2026-12-01):** all 24 fixes with a tested script (RP-01 to RP-24) are proven again end to end with their final script text and are offered by the product; see "Tested fix scripts" below for each entry's five dates. The paragraphs below are the earlier record.
+
 RP-01, RP-02, RP-03, RP-04 and RP-05 are **proven** since session NIGHT-1 (2026-11-30, owner-approved unattended run, product commit `9d68b28`): each fault was
 re-injected on the repaired lab, detected by the product as `CORP\std-user` and as `CORP\pki-admin`, fixed with the tested script in
 "Tested fix scripts" below (not by hand), verified on the server and by a product run of both accounts, rolled back (for RP-05 with the
@@ -172,16 +174,36 @@ each was the real fault found in the lab. NIGHT-1 re-injected each one and ran t
                      two values named `SetupStatus` (one per CA, one for the service); the flag is in the service-level one. The product's
                      advice names neither the flag nor this repair (PD-12).
 
-## Tested fix scripts (candidates for "Copy fix script", REQUIREMENTS FS-01 to FS-05)
+## Tested fix scripts ("Copy fix script", REQUIREMENTS FS-01 to FS-06)
 
-Each script below ran in NIGHT-1 on the lab exactly as printed (lab names were passed as parameters at run time; none is in the text). Each
-has a read-only precheck that stops when the fault is absent, a backup before the change, the change, and the verify step. The comment block
-says why the fault happens, why the fix works and how to undo it.
+**FIX-4 (2026-11-30 to 2026-12-01, owner-approved unattended session).** Every script below was rewritten so that a stranger can run it against a
+production PKI: a header that says where to run it, why the fault happens, why the fix works, what it refuses (Safety) and how to undo it;
+one comment per parameter; four numbered steps (1. Precheck, read-only, stops with "Result: nothing to do" when the fault is absent;
+2. Backup; 3. Change; 4. Verify) and a plain "Result: fixed" or "Result: not fixed" line. Each was then proven again in the lab with
+exactly this text (lab names passed as parameters at run time; none is in the text): fault injected, detected by the product as
+CORP\std-user and as CORP\pki-admin, fixed by the script, verified on the server and by a product run, undone (as "How to undo"
+says), fixed again, and a final run compared with the baseline. Where a script refuses something that would harm a healthy system,
+that refusal was run in the lab too (for example RP-09 with the Domain Admins SID, RP-04 with the current CA certificate, RP-14 on a
+template meant for everybody). The block above each script is generated from the product catalog (src/Knowledge/FixScripts.*.psd1),
+so the playbook and the product say the same; the recorded findings that map each entry are in 	ests/fixtures/fix-findings.json.
 
-### RP-01: `Fix-CaServiceStopped.ps1`
-- Where and rights: On the CA host, elevated, local administrator.
-- Proven in lab (NIGHT-1): inject 2026-11-30 (service stopped) · detect 2026-11-30 (`SERVICE_STOPPED`, Fail, Confirmed, both accounts) · fix 2026-11-30 · verify 2026-11-30 (both runs equal the baseline) · rollback = the inject · `sub-ca01`
-- FIX-2 (2026-11-30, re-inject): first cause is now "stopped for maintenance and not started again" (Most common): the run links the root CA's CRL, current, so "stopped itself at start-up" steps down (N1-05 fixed). Fixed by this script.
+### RP-01: Start Certificate Services on a CA host (`Fix-CaServiceStopped.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `SERVICE_STOPPED`, topic `CA_SERVICE_STOPPED`.
+- Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the CA host.
+- Why it happens:    The CA service (CertSvc) is not running. It stopped by hand, crashed, or failed at boot (for example with 0x80092013 when the revocation of its own CA certificate could not be checked because the directory was not ready). Service recovery actions do not cover a failed start, so it stays stopped. While it is down the CA issues nothing and publishes no CRL.
+- Why the fix works: Starting the service needs no configuration change; at start the CA publishes any overdue CRL by itself.
+- Safety:            The script changes nothing when the service runs, and it refuses a service that is DISABLED (that is usually on purpose: a retired CA must not come back by mistake).
+- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CaServiceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the service state before the change (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It waits until CertSvc runs and certutil -ping answers. Then run the health check: the Fail "Certificate Services on the CA host ... is not running" is gone and the CA is read again (in the lab the run equalled the healthy baseline).
+- How to undo:       Stop-Service CertSvc on the CA host (puts back the stopped state; only for a test).
+- Risk:              Low: it starts a service that is set to start automatically and changes no setting; a disabled service is refused.
+- Restart impact:    None: the service was not running; starting it took about 3 seconds in the lab and the CA answered at once.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Fail `SERVICE_STOPPED`, topic `CA_SERVICE_STOPPED` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (Stop-Service CertSvc (the same action as the inject), then the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1): inject 2026-11-30 (service stopped) · detect 2026-11-30 (`SERVICE_STOPPED`, Fail, Confirmed, both accounts) · fix 2026-11-30 · verify 2026-11-30 (both runs equal the baseline) · rollback = the inject · `sub-ca01`
+  - FIX-2 (2026-11-30, re-inject): first cause is now "stopped for maintenance and not started again" (Most common): the run links the root CA's CRL, current, so "stopped itself at start-up" steps down (N1-05 fixed). Fixed by this script.
 
 ```powershell
 <#
@@ -231,9 +253,22 @@ if (-not $alive) { throw ('Result: not fixed - CertSvc runs but the CA does not 
 Write-Output 'Result: fixed - Certificate Services runs and the CA answers.'
 ```
 
-### RP-02: `Fix-ReverseZone.ps1`
-- Where and rights: On the DNS server, elevated, DNS administrator. Example: `-Subnet24 192.0.2 -Hosts @{ 10 = 'dc01.corp.example.test'; 20 = 'sub-ca01.pki.example.test' }`.
-- Proven in lab (NIGHT-1): inject 2026-11-30 (zone deleted after an export) · detect 2026-11-30 (one `NOT_CONFIGURED` finding for the subnet, SOA evidence) · fix · verify · rollback = the inject · `dc01`
+### RP-02: Create the reverse lookup zone of the PKI hosts' subnet and their PTR records (`Fix-ReverseZone.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `NOT_CONFIGURED`, topic `REVERSE_ZONE_MISSING`.
+- Where to run:      On the DNS server that holds the forest's zones (a domain controller), in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     DNS administrator (DnsAdmins or Domain Admins) on that DNS server.
+- Why it happens:    The reverse zone of that subnet was never created (or was deleted); dynamic DNS can then register no PTR record.
+- Why the fix works: An AD-integrated reverse zone with secure updates lets each server register its own PTR at its next DNS registration; the PTR records of the PKI hosts are added now so the fix is visible at once.
+- Safety:            The script stops without a change when a reverse zone that covers the subnet already exists on this server (/24, /16 or /8), when another DNS server already answers for the subnet's addresses, or when a host name does not resolve to the address it is given.
+- Parameters:        `-Subnet24` (required): The first three octets of the subnet, for example 192.0.2 (the zone 2.0.192.in-addr.arpa is created). · `-Hosts` (required): The PKI hosts to add a PTR record for: last octet => full DNS name, for example @{ 20 = 'sub-ca01.corp.example.test' }. · `-ReplicationScope` (optional; default `'Forest'`): Where AD replicates the new zone: Forest (every DNS server of the forest) or Domain (the DNS servers of this domain). · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('ReverseZoneFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the reverse zones before the change (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that every address answers with its host name. Then run the health check: the Information "hold no reverse lookup zone for the subnet" is gone (in the lab the run equalled the baseline).
+- How to undo:       Remove-DnsServerZone -Name <the zone the script printed> -Force (only for a test).
+- Risk:              Low: it only adds a zone and PTR records, and refuses when a reverse zone that covers the subnet exists here, another DNS server already answers for the addresses, or a host name does not resolve to its address.
+- Restart impact:    None: no service restarts; the zone answers within seconds (1.4 seconds in the lab).
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Information `NOT_CONFIGURED`, topic `REVERSE_ZONE_MISSING` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the zone removed again (the same action as the inject), then the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1): inject 2026-11-30 (zone deleted after an export) · detect 2026-11-30 (one `NOT_CONFIGURED` finding for the subnet, SOA evidence) · fix · verify · rollback = the inject · `dc01`
 
 ```powershell
 <#
@@ -296,9 +331,22 @@ if ($bad -gt 0) { throw ('Result: not fixed - {0} address(es) do not answer with
 Write-Output ('Result: fixed - the reverse zone {0} exists and every host has its PTR record.' -f $zone)
 ```
 
-### RP-03: `Fix-MissingAlias.ps1`
-- Where and rights: On the DNS server, elevated, DNS administrator. Example: `-ZoneName corp.example.test -Alias app -TargetHost web01.corp.example.test`.
-- Proven in lab (NIGHT-1): inject 2026-11-30 (CNAME deleted) · detect 2026-11-30 (`DNS_FAIL`, Warning, Confirmed) · fix · verify · rollback = the inject · `dc01`
+### RP-03: Add the DNS alias that a certificate or a published address names (`Fix-MissingAlias.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `DNS_FAIL`, topic `SAN_NO_DNS`.
+- Where to run:      On the DNS server that holds the zone (a domain controller), in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     DNS administrator (DnsAdmins or Domain Admins) on that DNS server.
+- Why it happens:    The alias was planned (put in the certificate request, or in a CA's URL list) but its DNS record was never added, or it was deleted. Clients that use that name fail to connect although the server works.
+- Why the fix works: A CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.
+- Safety:            The script stops without a change when the name already has a record or already resolves, when the zone is not on this server, or when the target does not resolve.
+- Parameters:        `-ZoneName` (required): The DNS zone that holds the alias, for example corp.example.test. · `-Alias` (required): The alias relative to the zone, for example app for app.corp.example.test (the name from the finding). · `-TargetHost` (required): The full name of the host that really serves the alias, for example web01.corp.example.test. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('AliasFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the state before the change (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the alias resolves to the target. Then run the health check: the Warning "names ... in its Subject Alternative Name, but ... does not resolve" is gone (in the lab the run equalled the baseline). Clients that cached the failed lookup may need ipconfig /flushdns.
+- How to undo:       Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).
+- Risk:              Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when the zone is not on that server or the target does not resolve.
+- Restart impact:    None: no service restarts.
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `DNS_FAIL`, topic `SAN_NO_DNS` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the record removed again (the same action as the inject), then the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1): inject 2026-11-30 (CNAME deleted) · detect 2026-11-30 (`DNS_FAIL`, Warning, Confirmed) · fix · verify · rollback = the inject · `dc01`
 
 ```powershell
 <#
@@ -347,9 +395,22 @@ if (@($r | Where-Object { $_.Type -eq 'CNAME' -and $_.NameHost.TrimEnd('.') -eq 
 Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
 ```
 
-### RP-04: `Fix-NtAuthLeftover.ps1`
-- Where and rights: Any domain-joined computer, Enterprise Admin. `-Thumbprint` is the leftover certificate named in the finding.
-- Proven in lab (NIGHT-1): inject 2026-11-30 (saved leftover published again) · detect 2026-11-30 (one `CONFIG_MISMATCH` finding, Confirmed, first cause right) · fix · verify · rollback = the inject · forest NTAuth object. The first run of the script stopped on a script bug before any change (the configuration partition name was read as a collection); fixed, then run
+### RP-04: Remove a leftover CA certificate of an earlier installation from NTAuth (`Fix-NtAuthLeftover.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH`, message like "* is in NTAuth but not in the AIA container: a leftover of an earlier installation*".
+- Where to run:      On any domain-joined computer, in Windows PowerShell 5.1.
+- Rights needed:     Enterprise Admins (write on CN=NTAuthCertificates in the Configuration partition).
+- Why it happens:    A CA was reinstalled with a new key; AIA was cleaned, NTAuth was not. The old certificate stays trusted for sign-in with certificates (smart card, PKINIT, client authentication) although no CA signs with that key any more.
+- Why the fix works: Removing only that one value leaves every current CA certificate in NTAuth; computers drop it at their next policy refresh.
+- Safety:            The script removes the value only when it is a leftover: it has the same CA name as an Enterprise CA of this forest, no Enterprise CA object carries it, and no AIA object holds it (an older generation that still signs valid certificates stays in AIA and must stay in NTAuth). A third-party or standalone CA that was put into NTAuth on purpose is never touched.
+- Parameters:        `-Thumbprint` (required): Thumbprint (SHA-1, 40 hex characters) of the leftover certificate, from the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('NtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of every NTAuth value as a .cer file (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads NTAuthCertificates: the value is gone and every other value is still there. Then run the health check: the Warning "... is in NTAuth but not in the AIA container: a leftover of an earlier installation" is gone; a computer that still holds it locally drops it at its next policy refresh (certutil -pulse to hurry; in the lab the run then equalled the baseline).
+- How to undo:       certutil -dspublish -f <backup folder>\ntauth-<thumbprint>.cer NTAuthCA (only for a test).
+- Risk:              High: it removes a CA certificate from forest-wide sign-in trust; if certificates of that old key were still used to sign in, those sign-ins would fail. The script removes it only when it has the name of an Enterprise CA of this forest and no Enterprise CA object and no AIA object carries it.
+- Restart impact:    None: no service restarts; computers drop the value at their next policy refresh (about 8 hours, or certutil -pulse).
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (certutil -dspublish -f of the saved .cer from the script backup: the leftover is back)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1): inject 2026-11-30 (saved leftover published again) · detect 2026-11-30 (one `CONFIG_MISMATCH` finding, Confirmed, first cause right) · fix · verify · rollback = the inject · forest NTAuth object. The first run of the script stopped on a script bug before any change (the configuration partition name was read as a collection); fixed, then run
 
 ```powershell
 <#
@@ -415,9 +476,22 @@ if ($left.Count -ne $vals.Count - 1) { throw ('Result: not fixed - expected {0} 
 Write-Output 'Result: fixed - the leftover certificate is no longer in NTAuthCertificates; computers drop it at their next policy refresh (certutil -pulse or gpupdate to hurry).'
 ```
 
-### RP-05: `Fix-CaDcomLimits.ps1`
-- Where and rights: On the CA host, elevated, local administrator. Restarts Certificate Services.
-- Proven in lab (NIGHT-1): inject 2026-11-30 (the two faulty limit values written back) · detect 2026-11-30 (standard user refused, first cause right) · fix · verify · rollback 2026-11-30 (`reg import` of the script's own backup: refused again) · restore (script again) · `root-ca01`
+### RP-05: Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host (`Fix-CaDcomLimits.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `PERMISSION_DENIED`, topic `RPC_ACCESS_DENIED`.
+- Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the CA host.
+- Why it happens:    AD CS setup writes that group (S-1-5-32-574) into the machine-wide limits (HKLM\SOFTWARE\Microsoft\Ole, MachineAccessRestriction and MachineLaunchRestriction) once, and records that in the CA's SetupStatus flag SETUP_DCOM_SECURITY_UPDATED_FLAG. If the limits are later replaced (an in-place upgrade, a policy, a hand edit), the flag stays set and the CA never writes them again.
+- Why the fix works: Clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.
+- Safety:            The script stops without a change when both limits already carry the group's entry, when this is not a CA host, or when the group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default).
+- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CaDcomFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads both machine-wide limits (both carry the group's entry) and checks that CertSvc runs. Then run the health check as a normal user about a minute later: the "turned down this account's request to read the CA" finding is gone and the CA is read (in the lab both accounts' runs equalled the baseline).
+- How to undo:       reg import <backup folder>\ole-before.reg, then Restart-Service CertSvc (only for a test).
+- Risk:              High: it changes machine-wide COM security of a CA host (through the CA's own setup step) and restarts the CA; it refuses when this is not a CA host or when the group lacks Authenticated Users (then the group is the cause).
+- Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried (here the script waits 10 seconds).
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Skipped `PERMISSION_DENIED`, topic `RPC_ACCESS_DENIED` (normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (reg import of the script backup and a CertSvc restart: the normal user is refused again; the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1): inject 2026-11-30 (the two faulty limit values written back) · detect 2026-11-30 (standard user refused, first cause right) · fix · verify · rollback 2026-11-30 (`reg import` of the script's own backup: refused again) · restore (script again) · `root-ca01`
 
 ```powershell
 <#
@@ -479,10 +553,23 @@ if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Cer
 Write-Output 'Result: fixed - both machine-wide DCOM limits carry the Certificate Service DCOM Access entry and the CA runs; normal users can read the CA again.'
 ```
 
-### RP-06: CA auditing off (`Fix-CaAuditing.ps1`)
-- Where and rights: On the CA host, elevated, local administrator. Restarts Certificate Services.
-- Proven in lab (NIGHT-1, 2026-11-30): found as the real state of both legacy CAs (auditing off) · not detected by the product (N1-10) · fix on `sub-ca01` (event 4880 logged afterwards) · verify · rollback (value removed, `auditpol /restore` of the script backup) to the lab baseline. The first run stopped at its backup step (argument quoting) before any change; fixed
-- FIX-2 (2026-11-30): **now detected** as administrator on both legacy CAs (Warning `NOT_CONFIGURED`, topic CA_AUDIT_OFF, first cause "never turned on", Most likely); after this script the warning was gone for `sub-ca01`; rolled back to the baseline (auditing off). A normal user gets "Needs rights".
+### RP-06: Turn on CA auditing (audit filter and the "Certification Services" audit subcategory) (`Fix-CaAuditing.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `NOT_CONFIGURED`, topic `CA_AUDIT_OFF`.
+- Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the CA host.
+- Why it happens:    AD CS setup leaves auditing off. Two switches are needed: the CA decides what to audit (AuditFilter, 127 = all seven event groups: start/stop, backup/restore, certificate requests, revocation and CRLs, CA security, key archival, CA configuration), and Windows decides whether the Security log records it (the Object Access subcategory "Certification Services"). Either one off = no events.
+- Why the fix works: Both switches on, then a service restart so the CA reads its filter.
+- Safety:            The script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy Configuration), set the subcategory there instead: the script reports when its setting did not stick.
+- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CaAuditFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the old AuditFilter value and of the audit policy (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads AuditFilter (127) and the audit subcategory (Success and Failure) and looks for event 4880 in the Security log. Then run the health check as an administrator: the Warning "CA auditing is off" is gone for that CA (a normal user gets "needs rights" either way).
+- How to undo:       Remove the AuditFilter value (or certutil -setreg CA\AuditFilter <the old value in the backup>), auditpol /restore /file:<backup folder>\auditpol-before.csv, then Restart-Service CertSvc (only for a test).
+- Risk:              Low: it turns on auditing that Microsoft recommends; the CA restarts for about a second and the Security log receives more events.
+- Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `NOT_CONFIGURED`, topic `CA_AUDIT_OFF` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the script backup restored (AuditFilter removed, auditpol /restore, CertSvc restart): the real fault is back)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): found as the real state of both legacy CAs (auditing off) · not detected by the product (N1-10) · fix on `sub-ca01` (event 4880 logged afterwards) · verify · rollback (value removed, `auditpol /restore` of the script backup) to the lab baseline. The first run stopped at its backup step (argument quoting) before any change; fixed
+  - FIX-2 (2026-11-30): **now detected** as administrator on both legacy CAs (Warning `NOT_CONFIGURED`, topic CA_AUDIT_OFF, first cause "never turned on", Most likely); after this script the warning was gone for `sub-ca01`; rolled back to the baseline (auditing off). A normal user gets "Needs rights".
 
 ```powershell
 <#
@@ -539,10 +626,23 @@ if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Cer
 Write-Output 'Result: fixed - the CA audits all seven event groups and the Security log records them.'
 ```
 
-### RP-07: ESC6: SAN from request attributes (`Fix-CaSanAttributeFlag.ps1`)
-- Where and rights: On the CA host, elevated, local and CA administrator. Restarts Certificate Services.
-- Proven in lab (NIGHT-1, 2026-11-30): inject (flag set on `sub-ca01`) · not detected (CA-side ESC6 is listed as not checked by this tool) · fix · verify (flags exactly as before) · rollback = the inject
-- FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Fail `CONFIG_RISK` High, Confirmed, topic ESC6; a normal user gets "Needs rights" (`PERMISSION_DENIED`, exit 6). Fixed by this script.
+### RP-07: Clear the ESC6 policy flag (subject alternative names from request attributes) (`Fix-CaSanAttributeFlag.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `CONFIG_RISK`, topic `ESC6`.
+- Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the CA host.
+- Why it happens:    The flag is set by hand, usually after an old guide for adding names to web server certificates. It turns every template into one where the requester chooses the name. (Microsoft's May 2022 update makes the CA put the requester's SID into the certificate, which limits but does not remove the risk.)
+- Why the fix works: Clearing the flag makes the CA ignore SAN request attributes; names come only from the template rules again.
+- Safety:            The script changes nothing when the flag is clear. Requests that relied on SAN attributes (rare, old web server procedures) must use a template that lets the requester supply the name instead.
+- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CaEsc6Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the CA's policy-module registry key (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads EditFlags (the flag is clear, the other flags are unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Fail "accepts subject alternative names from request attributes" is gone.
+- How to undo:       reg import <backup folder>\policy-before.reg, then Restart-Service CertSvc (only for a test).
+- Risk:              Medium: the CA restarts, and any request that relied on putting names into request attributes (an old web server procedure) stops working, which is the point.
+- Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Fail `CONFIG_RISK`, topic `ESC6` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (reg import of the script backup and a CertSvc restart: the flag is back)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject (flag set on `sub-ca01`) · not detected (CA-side ESC6 is listed as not checked by this tool) · fix · verify (flags exactly as before) · rollback = the inject
+  - FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Fail `CONFIG_RISK` High, Confirmed, topic ESC6; a normal user gets "Needs rights" (`PERMISSION_DENIED`, exit 6). Fixed by this script.
 
 ```powershell
 <#
@@ -593,10 +693,23 @@ if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Cer
 Write-Output 'Result: fixed - the CA no longer takes subject alternative names from request attributes.'
 ```
 
-### RP-08: ESC11: encrypted requests not enforced (`Fix-CaRequestEncryption.ps1`)
-- Where and rights: On the CA host, elevated, local and CA administrator. Restarts Certificate Services.
-- Proven in lab (NIGHT-1, 2026-11-30): inject (flag cleared on `sub-ca01`) · not detected (CA-side ESC11, listed as not checked) · fix · verify · rollback = the inject
-- FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` High, Confirmed, topic ESC11; a normal user gets "Needs rights". Fixed by this script.
+### RP-08: Enforce encrypted certificate requests on the CA (ESC11) (`Fix-CaRequestEncryption.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `CONFIG_RISK`, topic `ESC11`.
+- Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the CA host.
+- Why it happens:    The flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before the default changed and never updated.
+- Why the fix works: With the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.
+- Safety:            The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist).
+- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CaEsc11Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the old InterfaceFlags value (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads InterfaceFlags (the flag is set, the others unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Warning "does not require encrypted certificate requests over RPC" is gone.
+- How to undo:       certutil -setreg CA\InterfaceFlags <the old value in the backup>, then Restart-Service CertSvc (only for a test).
+- Risk:              Medium: the CA restarts, and clients older than Windows Vista can no longer enroll over RPC.
+- Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_RISK`, topic `ESC11` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the old value from the script backup set again with certutil -setreg and a CertSvc restart: the flag is clear again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject (flag cleared on `sub-ca01`) · not detected (CA-side ESC11, listed as not checked) · fix · verify · rollback = the inject
+  - FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` High, Confirmed, topic ESC11; a normal user gets "Needs rights". Fixed by this script.
 
 ```powershell
 <#
@@ -644,10 +757,23 @@ if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Cer
 Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests.'
 ```
 
-### RP-09: ESC7: an unwanted CA manager (`Fix-CaSecurityEntry.ps1`)
-- Where and rights: On the CA host, elevated, local and CA administrator. `-Sid` of the principal to remove. Restarts Certificate Services.
-- Proven in lab (NIGHT-1, 2026-11-30): inject (empty test group given Manage CA on `sub-ca01`) · not detected (CA-side ESC7, listed as not checked) · fix · verify (security descriptor exactly as before) · rollback (script backup written back: entry back) · restore
-- FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` ReviewRequired naming the test group, topic ESC7, first cause "test or leftover entry" (the name is test-like); a normal user gets "Needs rights". Fixed by this script, descriptor byte-equal to the backup.
+### RP-09: Remove an unwanted CA manager (ESC7) (`Fix-CaSecurityEntry.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `CONFIG_RISK`, topic `ESC7`.
+- Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the CA host.
+- Why it happens:    CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.
+- Why the fix works: Removing that principal's Allow entries for the two management rights leaves the CA's other entries untouched (its Read and Request rights too); the CA reads its security at start.
+- Safety:            The script refuses the CA's default administrators (local Administrators, Domain Admins, Enterprise Admins) and refuses a change that would leave nobody with "Manage CA". It changes nothing when the principal holds neither right.
+- Parameters:        `-Sid` (required): The SID of the account or group to take the CA management rights from, from the finding (S-1-5-...). · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the CA's security value (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA security (the principal holds neither management right; every other entry is unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Warning naming that principal ("review pattern ESC7") is gone.
+- How to undo:       Write back <backup folder>\ca-security-before.bin as the Security value of the CA configuration key (Set-ItemProperty -Type Binary), then Restart-Service CertSvc (only for a test).
+- Risk:              Medium: the principal loses its CA management rights (that is the point) and the CA restarts; the script refuses the default administrator groups and a change that would leave nobody with "Manage CA".
+- Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_RISK`, topic `ESC7` (administrator); Information `CONFIG_RISK`, topic `ESC7` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved Security value from the script backup written back and a CertSvc restart: the entry is back)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject (empty test group given Manage CA on `sub-ca01`) · not detected (CA-side ESC7, listed as not checked) · fix · verify (security descriptor exactly as before) · rollback (script backup written back: entry back) · restore
+  - FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` ReviewRequired naming the test group, topic ESC7, first cause "test or leftover entry" (the name is test-like); a normal user gets "Needs rights". Fixed by this script, descriptor byte-equal to the backup.
 
 ```powershell
 <#
@@ -711,9 +837,22 @@ if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Cer
 Write-Output ('Result: fixed - {0} no longer manages the CA.' -f (Get-Name $Sid))
 ```
 
-### RP-10: A CA certificate missing from NTAuth (`Fix-NtAuthMissing.ps1`)
-- Where and rights: Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate named in the finding (export it from the CA or AIA).
-- Proven in lab (NIGHT-1, 2026-11-30): inject (current `Example-Sub-CA` certificate removed from NTAuth) · detect (both accounts, Warning, Confirmed; generic topic, N1-11) · fix · verify · rollback = the inject
+### RP-10: Add an Enterprise CA's current certificate to NTAuth (`Fix-NtAuthMissing.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `NOT_DISCOVERED`, topic `NTAUTH_MISSING`.
+- Where to run:      On any domain-joined computer, in Windows PowerShell 5.1, with the CA certificate exported to a file first.
+- Rights needed:     Enterprise Admins (write on CN=NTAuthCertificates in the Configuration partition).
+- Why it happens:    The value was removed by a cleanup, or the CA certificate was renewed and the new one never published (an Enterprise CA publishes it at install and renewal only when the account has the rights).
+- Why the fix works: Certutil -dspublish adds exactly that certificate to the object; domain controllers and clients pick it up at their next policy refresh (about 8 hours, or gpupdate /force; certutil -pulse on a client).
+- Safety:            The script adds only a certificate that an Enterprise CA object of this forest carries (its current CA certificate) and that has not expired. Putting any other CA into NTAuth would let it issue sign-in certificates for the forest, so that is refused.
+- Parameters:        `-CertificateFile` (required): Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('NtAuthAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of every NTAuth value as a .cer file (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads NTAuthCertificates: the certificate is there and every earlier value too. Then run the health check: the Warning "The current CA certificate of ... was not found in NTAuthCertificates" is gone (certutil -pulse refreshes this computer's copy; in the lab the run then equalled the baseline).
+- How to undo:       Remove that one value from cACertificate of CN=NTAuthCertificates again (certutil -viewdelstore on that object and pick the certificate; only for a test).
+- Risk:              Medium: domain controllers then accept sign-in certificates from that CA forest-wide; the script adds only the current certificate of an Enterprise CA of this forest that has not expired.
+- Restart impact:    None: no service restarts; domain controllers pick the value up at their next policy refresh (about 8 hours, or gpupdate /force).
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `NOT_DISCOVERED`, topic `NTAUTH_MISSING` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the value removed again (the same action as the inject), then the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject (current `Example-Sub-CA` certificate removed from NTAuth) · detect (both accounts, Warning, Confirmed; generic topic, N1-11) · fix · verify · rollback = the inject
 
 ```powershell
 <#
@@ -773,10 +912,23 @@ if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result
 Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; domain controllers trust it for sign-in after their next policy refresh (gpupdate /force to hurry).' -f $owner)
 ```
 
-### RP-11: A CA certificate missing from its AIA object (`Fix-AiaMissing.ps1`)
-- Where and rights: Any domain-joined computer, Enterprise Admin. `-CertificateFile` = the CA certificate; `-Kind SubCA` or `RootCA`.
-- Proven in lab (NIGHT-1, 2026-11-30): inject (the AIA object held only the older generation; AD refuses an empty value) · detect (both accounts) · fix · verify · rollback = the inject
-- FIX-2 (2026-11-30, re-inject): the finding now says "The current certificate of ... is in NTAuth but not in the AIA container" and ranks "never published or removed" first, Most likely (N1-12 fixed). The `AD_CA_CERT_NOT_PUBLISHED` companion still ranks "never published (offline root ...)" first: noted.
+### RP-11: Add a CA certificate to its AIA object in Active Directory (`Fix-AiaMissing.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED`, message like "*not found in the AIA container*"; or `CONFIG_MISMATCH`, message like "The current certificate of * is in NTAuth but not in the AIA container*".
+- Where to run:      On any domain-joined computer, in Windows PowerShell 5.1, with the CA certificate exported to a file first.
+- Rights needed:     Enterprise Admins (or write rights on that AIA object).
+- Why it happens:    A cleanup removed the value or the object, or a renewed CA certificate was never published (the CA publishes at install and renewal only when the account has the rights).
+- Why the fix works: Certutil -dspublish writes exactly that certificate to the CA's AIA object (a self-signed root also to Certification Authorities); nothing else changes. When the object itself was deleted, certutil creates it again; it then gives Full Control to the Cert Publishers group, which lets the CA renew (setup had given it to the CA's computer account, a member of that group).
+- Safety:            The script adds only a CA certificate (basic constraints say CA) that is not there yet; it chooses RootCA or SubCA itself (a self-signed certificate is a root).
+- Parameters:        `-CertificateFile` (required): Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the AIA object's values as .cer files (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the AIA object: the certificate is there and every earlier value too. Then run the health check: the Warnings "was not found in the AIA container" and "is in NTAuth but not in the AIA container" are gone (certutil -pulse refreshes this computer's CA store).
+- How to undo:       Remove that one value from cACertificate of the AIA object again (certutil -viewdelstore on that object and pick the certificate; only for a test).
+- Risk:              Low: it adds a CA certificate that is already public to the place clients look for it; nothing is removed.
+- Restart impact:    None: no service restarts.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED` (administrator and normal user); Warning `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the added value removed again, then the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject (the AIA object held only the older generation; AD refuses an empty value) · detect (both accounts) · fix · verify · rollback = the inject
+  - FIX-2 (2026-11-30, re-inject): the finding now says "The current certificate of ... is in NTAuth but not in the AIA container" and ranks "never published or removed" first, Most likely (N1-12 fixed). The `AD_CA_CERT_NOT_PUBLISHED` companion still ranks "never published (offline root ...)" first: noted.
 
 ```powershell
 <#
@@ -834,9 +986,22 @@ if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result
 Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f $cn)
 ```
 
-### RP-12: A published template name without a template object (`Fix-TemplateNameWithoutObject.ps1`)
-- Where and rights: Any domain-joined computer, Enterprise Admin. `-CaName` and `-TemplateName` from the finding.
-- Proven in lab (NIGHT-1, 2026-11-30): inject (a test name added to `Example-Sub-CA`'s list) · detect (both accounts, but at the wrong scale: parser defect N1-13) · fix · verify · rollback = the inject
+### RP-12: Remove a published template name that has no template object (`Fix-TemplateNameWithoutObject.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `NOT_DISCOVERED`, topic `TEMPLATE_OBJECT_MISSING`.
+- Where to run:      On any domain-joined computer, in Windows PowerShell 5.1. The template name is in the finding's evidence.
+- Rights needed:     Enterprise Admins (or write rights on the CA's Enrollment Services object).
+- Why it happens:    The template object was deleted (or renamed) in AD while the CA kept its name in the list, or a name was typed by hand.
+- Why the fix works: Removing exactly that name from the list makes AD and the CA agree again; the CA reloads its list within minutes. The same change is "Certificate Templates > Delete" in the CA console.
+- Safety:            The script removes the name only when no template object of that name exists; it changes nothing when the name is not listed.
+- Parameters:        `-CaName` (required): The CA's name (the Enrollment Services object's name), from the finding, for example Example-Sub-CA. · `-TemplateName` (required): The template name on that CA's list that has no template object, from the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('TplNameFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the CA's template list (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA's list: the name is gone and nothing else changed. Then run the health check: the Warning "publishes 1 template name(s) for which no template object exists" is gone.
+- How to undo:       Add the name back to certificateTemplates of the Enrollment Services object (only for a test).
+- Risk:              Low: the name points at nothing that can be issued; a name whose template object exists is refused.
+- Restart impact:    None: no service restarts; the CA reloads its list within minutes.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `NOT_DISCOVERED`, topic `TEMPLATE_OBJECT_MISSING` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the name added back (the same action as the inject), then the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject (a test name added to `Example-Sub-CA`'s list) · detect (both accounts, but at the wrong scale: parser defect N1-13) · fix · verify · rollback = the inject
 
 ```powershell
 <#
@@ -886,9 +1051,22 @@ if ($now.Count -ne $list.Count - 1) { throw 'Result: not fixed - the list change
 Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list within minutes.' -f $CaName, $TemplateName)
 ```
 
-### RP-13: A stale CRL in Active Directory (`Fix-StaleCrlInAd.ps1`)
-- Where and rights: An admin workstation (or the CA host), local administrator on the CA host and Enterprise Admin. `-CaHost`, `-CaName`.
-- Proven in lab (NIGHT-1, 2026-11-30): inject (newer delta CRL published, the older one written back to AD) · detect (both accounts, `STALE_DATA`) · fix · verify · rollback = the inject. The first version ran inside a remote session on the CA host and could not reach AD (no second hop); it now runs from a workstation
+### RP-13: Write the CA's current CRL back into Active Directory when AD serves an older one (`Fix-StaleCrlInAd.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `STALE_DATA`, topic `CRL_STALE`, message like "ldap:///*".
+- Where to run:      On an admin workstation or the CA host, in Windows PowerShell 5.1 (the CA's CertEnroll folder is read over \\<CA host>\ADMIN$).
+- Rights needed:     Local administrator on the CA host and Enterprise Admins (write on the CA's CDP object).
+- Why it happens:    Publication to AD failed (the CA could not reach a domain controller, rights on the CDP object, replication), or an old CRL was written back by hand or by a restore.
+- Why the fix works: The CA's current CRL files in CertEnroll are what it last signed; certutil -dspublish writes exactly those bytes into the CA's CDP object, without making a new CRL.
+- Safety:            The script writes only when AD differs from the CA's own files and the CA's file is the NEWER CRL (a higher CRL number); it never replaces a newer CRL in AD with an older file.
+- Parameters:        `-CaHost` (required): The CA host's DNS name, from the finding (its CertEnroll folder is read over \\<host>\ADMIN$). · `-CaName` (required): The CA's name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CrlAdFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the CRLs that AD serves now (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CDP object: AD holds the same base and delta CRL as the CA (numbers shown in hexadecimal, as in the finding). Then run the health check: the Warning "ldap:///... serves delta CRL number ... but the CA holds number ..." is gone.
+- How to undo:       certutil -dspublish -f <backup folder>\ad-delta-before.crl (or ad-base-before.crl) <CA host short name> (only for a test).
+- Risk:              Low: it writes the CA's own signed CRL into its CDP object and never replaces a newer CRL with an older one.
+- Restart impact:    None: no service restarts and no new CRL is made.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `STALE_DATA`, topic `CRL_STALE` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved older delta CRL from the script backup written back with certutil -dspublish, then the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject (newer delta CRL published, the older one written back to AD) · detect (both accounts, `STALE_DATA`) · fix · verify · rollback = the inject. The first version ran inside a remote session on the CA host and could not reach AD (no second hop); it now runs from a workstation
 
 ```powershell
 <#
@@ -960,10 +1138,23 @@ if ($doDelta -and -not (Test-SameBytes $d2 $caDelta)) { throw 'Result: not fixed
 Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
 ```
 
-### RP-14: Remove a broad group's enroll or write rights from a template (`Fix-TemplateBroadRights.ps1`)
-- Where and rights: Any domain-joined computer, Enterprise Admin (or write rights on the template's security). `-TemplateName` from the finding. Add the right narrow group first if real users depend on the template.
-- Proven in lab (NIGHT-1, 2026-11-30): on six test templates (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13) published on `Example-Sub-CA`: detect (both accounts) · fix · verify (finding gone) · rollback on ESC1 (saved SDDL written back: finding back) · fix again · templates deleted. The first version also removed the Authenticated Users read right (the .NET name GenericAll includes read bits); the bit test was corrected before the runs that count
-- FIX-2 (2026-11-30): ESC15 test template (schema 1, server authentication only, subject from the request, Domain Users enroll) detected by both accounts as review pattern ESC15 (Warning, Inferred: the CA update level is a condition); this script removed the broad Enroll and the finding was gone.
+### RP-14: Remove a broad group's enroll or write rights from a risky template (`Fix-TemplateBroadRights.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `CONFIG_RISK`, topic `ESC1`; or `CONFIG_RISK`, topic `ESC2`; or `CONFIG_RISK`, topic `ESC3`; or `CONFIG_RISK`, topic `ESC4`; or `CONFIG_RISK`, topic `ESC9`; or `CONFIG_RISK`, topic `ESC13`; or `CONFIG_RISK`, topic `ESC15`.
+- Where to run:      On any domain-joined computer, in Windows PowerShell 5.1.
+- Rights needed:     Enterprise Admins (or write rights on the template's security).
+- Why it happens:    A template is duplicated from one meant for everybody, or a broad group is added "for testing" and never removed; the dangerous part is the combination with a setting such as "supply in the request", Any Purpose, the Certificate Request Agent EKU, no security extension or an issuance policy linked to a group.
+- Why the fix works: Without the broad group, only the accounts that really need the certificate may enroll (or change the template), so the pattern no longer applies to every user. Add the right narrow group first if real users depend on the template.
+- Safety:            A broad WRITE right is always removed (nobody needs it). A broad ENROLL right is removed only when the template also has one of the dangerous settings above and neither manager approval nor an authorised signature is required: templates meant for everybody (such as the built-in User or Computer templates) are left alone.
+- Parameters:        `-TemplateName` (required): The template's name (cn, as in the finding; not the display name with spaces), for example ExampleWebServerCopy. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('TplRightsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the template's access rules (SDDL) (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the template's security: no broad group may write, and (when a dangerous setting exists) none may enroll. Then run the health check: the template's "review pattern ESC..." finding is gone.
+- How to undo:       Write back the saved security: $o = [ADSI]'LDAP://<template DN>'; $o.ObjectSecurity.SetSecurityDescriptorSddlForm((Get-Content '<backup folder>\<template>-dacl-before.sddl.txt'), 'Access'); $o.CommitChanges() (only for a test).
+- Risk:              Medium: accounts that enrolled through the broad group lose access (add a narrow group first if real users depend on the template); a template with no dangerous setting is left alone.
+- Restart impact:    None: no service restarts; the change applies at the next enrollment.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_RISK`, topic `ESC1` (administrator and normal user); Information `CONFIG_RISK`, topic `ESC13` (administrator and normal user); Information `CONFIG_RISK`, topic `ESC15` (administrator and normal user); Warning `CONFIG_RISK`, topic `ESC2` (administrator and normal user); Warning `CONFIG_RISK`, topic `ESC3` (administrator and normal user); Warning `CONFIG_RISK`, topic `ESC4` (administrator and normal user); Warning `CONFIG_RISK`, topic `ESC9` (administrator and normal user)) · fix 2026-11-30 · verify 2026-12-01 · undo 2026-12-01 (the saved SDDL written back on an enroll case (ESC1) and a write case (ESC4): the grants were back; the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): on six test templates (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13) published on `Example-Sub-CA`: detect (both accounts) · fix · verify (finding gone) · rollback on ESC1 (saved SDDL written back: finding back) · fix again · templates deleted. The first version also removed the Authenticated Users read right (the .NET name GenericAll includes read bits); the bit test was corrected before the runs that count
+  - FIX-2 (2026-11-30): ESC15 test template (schema 1, server authentication only, subject from the request, Domain Users enroll) detected by both accounts as review pattern ESC15 (Warning, Inferred: the CA update level is a condition); this script removed the broad Enroll and the finding was gone.
 
 ```powershell
 <#
@@ -1058,10 +1249,23 @@ if ($leftW.Count -gt 0 -or ($danger.Count -gt 0 -and $leftE.Count -gt 0)) { thro
 Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the accounts that need this template their own group if they lost access.' -f $remove.Count, $TemplateName)
 ```
 
-### RP-15: NDES application pool or web site stopped (`Fix-NdesAppPool.ps1`)
-- Where and rights: On the NDES server, elevated, local administrator. `-PoolName` (default SCEP), `-SiteName`.
-- Proven in lab (NIGHT-1, 2026-11-30): inject (SCEP pool stopped; in a second scenario the web site stopped) on `ndes01` · detect (pool: both accounts, `SERVICE_FAILING` 503, first cause wrong N1-15; site: only an Information, N1-16) · fix · verify (GetCACaps 200, both runs equal the baseline) · rollback = the inject
-- FIX-2 (2026-11-30, web site stopped re-injected): both accounts now get a Warning that says first "SCEP is not reachable on this NDES server", with the TCP attempts, topic NDES_UNREACHABLE (first cause: web site or IIS stopped, "Most common": nothing in the run separates the causes). Fixed by this script.
+### RP-15: Start the NDES (SCEP) application pool or web site (`Fix-NdesAppPool.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `SERVICE_FAILING`, category NDES, message like "*503*"; or topic `NDES_UNREACHABLE`.
+- Where to run:      On the NDES server named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the NDES server.
+- Why it happens:    The pool was stopped by hand, or IIS stopped it after repeated failures (rapid-fail protection), for example after the service account's password changed or it lost its rights. The site can be stopped by hand or by a port conflict.
+- Why the fix works: Starting the pool (and the site) lets IIS load the NDES handler again; if the pool stops again at once, its identity or rights are the cause (System log, source WAS).
+- Safety:            The script only starts what is stopped; it changes no setting and stops when the pool or site does not exist.
+- Parameters:        `-PoolName` (optional; default `'SCEP'`): The IIS application pool that runs NDES (SCEP is the name NDES setup gives it). · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /certsrv/mscep. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('NdesPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the state before the change (created when needed). · `-TimeoutSeconds` (optional; default `20`): Time limit in seconds for the local SCEP test request.
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that pool and site run and that GetCACaps answers HTTP 200 locally. Then run the health check: the NDES Fail (HTTP 503) or the Warning "SCEP is not reachable on this NDES server" is gone.
+- How to undo:       Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test).
+- Risk:              Low: it only starts what is stopped and changes no setting.
+- Restart impact:    None: the pool or site was not running; starting it took about 4 to 8 seconds in the lab.
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `SERVICE_FAILING`, topic `NDES_SERVER_ERROR` (administrator and normal user); Warning `TIMEOUT`, topic `NDES_UNREACHABLE` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-WebAppPool SCEP (the same action as the inject), then the script again; the stopped-site variant fixed by the same script)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject (SCEP pool stopped; in a second scenario the web site stopped) on `ndes01` · detect (pool: both accounts, `SERVICE_FAILING` 503, first cause wrong N1-15; site: only an Information, N1-16) · fix · verify (GetCACaps 200, both runs equal the baseline) · rollback = the inject
+  - FIX-2 (2026-11-30, web site stopped re-injected): both accounts now get a Warning that says first "SCEP is not reachable on this NDES server", with the TCP attempts, topic NDES_UNREACHABLE (first cause: web site or IIS stopped, "Most common": nothing in the run separates the causes). Fixed by this script.
 
 ```powershell
 <#
@@ -1119,9 +1323,22 @@ if ($code -ne 200) { throw ('Result: not fixed - SCEP answers HTTP {0}: if the p
 Write-Output 'Result: fixed - NDES answers SCEP requests again.'
 ```
 
-### RP-16: ESC8: Web Enrollment sign-in over HTTP (`Fix-WebEnrollmentRequireSsl.ps1`)
-- Where and rights: On the Web Enrollment host, elevated, local administrator; HTTPS must already work there.
-- Proven in lab (NIGHT-1, 2026-11-30): inject ("Require SSL" cleared on /certsrv of `root-ca01`) · detect (both accounts, ESC8 `CONFIG_RISK`) · fix · verify (HTTP 403 with no sign-in offered; both runs equal the baseline) · rollback = the inject. The verify step first ran before IIS had applied the change; a 5-second wait was added and the amended script was run again against the same inject
+### RP-16: Require SSL on Web Enrollment (ESC8) (`Fix-WebEnrollmentRequireSsl.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `CONFIG_RISK`, topic `ESC8`.
+- Where to run:      On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.
+- Rights needed:     Local administrator on that host.
+- Why it happens:    "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP.
+- Why the fix works: With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and over HTTPS Extended Protection binds the sign-in to the TLS channel, which a relay cannot reproduce. Microsoft's guidance (KB5005413) is HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.
+- Safety:            The script changes nothing when SSL is already required, and it refuses when HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable).
+- Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /CertSrv. · `-SslFlags` (optional; default `'Ssl, Ssl128'`): The SSL flags to set on /CertSrv ("Ssl, Ssl128" = require SSL with 128-bit encryption, the value IIS writes for "Require SSL"). · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the old setting (an IIS configuration backup is made as well). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that HTTP /certsrv/ answers 403 with no sign-in offered and that HTTPS still answers. Then run the health check: the Warning "offers Windows sign-in (Negotiate, NTLM) over plain HTTP: an NTLM relay target (ESC8)" is gone.
+- How to undo:       appcmd restore backup <the name the script printed> (only for a test). Note: restoring an IIS backup reloads the whole IIS configuration of that server.
+- Risk:              Medium: users who open Web Enrollment over HTTP must use HTTPS afterwards; the script refuses when HTTPS does not answer.
+- Restart impact:    None: IIS applies the setting to /CertSrv by itself (within 5 seconds in the lab). Undoing it with appcmd restore backup reloads all of IIS on that server, which in the lab also emptied the Online Responder response cache there.
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: sslFlags None again; the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject ("Require SSL" cleared on /certsrv of `root-ca01`) · detect (both accounts, ESC8 `CONFIG_RISK`) · fix · verify (HTTP 403 with no sign-in offered; both runs equal the baseline) · rollback = the inject. The verify step first ran before IIS had applied the change; a 5-second wait was added and the amended script was run again against the same inject
 
 ```powershell
 <#
@@ -1186,10 +1403,23 @@ if ($h.Auth -or $h.Code -ne 403) { throw ('Result: not fixed - HTTP still answer
 Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in over plain HTTP; HTTPS works as before.'
 ```
 
-### RP-17: Publish templates that a service depends on (`Fix-PublishTemplates.ps1`)
-- Where and rights: Any domain-joined computer, Enterprise Admin. `-CaName` and the `-TemplateName` list.
-- Proven in lab (NIGHT-1, 2026-11-30): inject (the four NDES RA templates removed from `Example-Sub-CA`'s list) · detect (both accounts, but only an Information and the NDES server disappears: N1-17) · fix · verify (list equal to the saved one; both runs equal the baseline) · rollback = the inject
-- FIX-2 (2026-11-30, re-inject): detected by both accounts as a Warning that names the NDES server ("expected but missing"); the NDES server and its pass stay in the run (N1-17 fixed). Fixed by this script; restore equal to the baseline.
+### RP-17: Publish templates that a service depends on (for example the NDES RA templates) (`Fix-PublishTemplates.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `NOT_CONFIGURED`, topic `NDES_RA_TEMPLATE_UNPUBLISHED`.
+- Where to run:      On any domain-joined computer, in Windows PowerShell 5.1. The template names are in the finding; choose the CA that the service uses.
+- Rights needed:     Enterprise Admins (or write rights on the CA's Enrollment Services object).
+- Why it happens:    A template cleanup removed them from the CA's list ("nobody enrolls for these") while the NDES server still holds RA certificates from them; it keeps working until those certificates expire, then stops.
+- Why the fix works: Adding the names back to the CA's list (certificateTemplates on its Enrollment Services object; the same as "Certificate Template to Issue" in the CA console) lets the CA issue them again; the CA reloads its list within minutes.
+- Safety:            The script adds only names whose template object exists, and only names that are missing; it removes nothing.
+- Parameters:        `-CaName` (required): The CA's name (the Enrollment Services object's name), from the finding, for example Example-Sub-CA. · `-TemplateName` (required): The template names (cn, not display names) to publish, from the finding; several may be given, separated by commas. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('PublishTpl-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the CA's template list (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA's list: every named template is there and nothing else changed. Then run the health check: the Warning "Templates with the NDES RA purpose exist ... but no Enterprise CA publishes them" is gone.
+- How to undo:       Remove the added names again (CA console: Certificate Templates > Delete; only for a test).
+- Risk:              Medium: the CA can issue these templates again; check their enroll rights first (an enrollment agent template must never be open to a broad group).
+- Restart impact:    None: no service restarts; the CA reloads its list within minutes.
+- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `NOT_CONFIGURED`, topic `NDES_RA_TEMPLATE_UNPUBLISHED` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the four names removed again (the same action as the inject), then the script again)
+- Earlier sessions:
+  - Proven in lab (NIGHT-1, 2026-11-30): inject (the four NDES RA templates removed from `Example-Sub-CA`'s list) · detect (both accounts, but only an Information and the NDES server disappears: N1-17) · fix · verify (list equal to the saved one; both runs equal the baseline) · rollback = the inject
+  - FIX-2 (2026-11-30, re-inject): detected by both accounts as a Warning that names the NDES server ("expected but missing"); the NDES server and its pass stay in the run (N1-17 fixed). Fixed by this script; restore equal to the baseline.
 
 ```powershell
 <#
@@ -1243,10 +1473,22 @@ if ($still.Count -gt 0 -or @($list | Where-Object { $now -notcontains $_ }).Coun
 Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list within minutes.' -f $CaName, ($missing -join ', '))
 ```
 
-### RP-18: Online Responder service stopped (`Fix-OcspService.ps1`)
-
-- Proven in lab (FIX-2, 2026-11-30): inject (OCSPSvc stopped on `root-ca01` after the OCSP build) · not detected by the product (F2-01: a plain request answers 500 either way) · fix · verify (service Running, revocation configuration error code 0) · rollback = the inject · run twice (the second run proved the amended verification step).
-- Why it happens and why the fix works: in the script header. Rights: local administrator on the OCSP host.
+### RP-18: Start the Online Responder service (`Fix-OcspService.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `HTTP_500`, topic `OCSP_ERROR_STATUS`, category OCSP; or `SERVICE_FAILING`, topic `OCSP_ERROR_STATUS`, category OCSP.
+- Where to run:      On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the OCSP host.
+- Why it happens:    The Online Responder runs as the Windows service OCSPSvc behind the IIS application /ocsp. When the service is stopped (maintenance, a failed update, a manual stop), IIS still accepts the connection but the /ocsp application cannot get an answer from the service, so every OCSP request fails (HTTP 500 or an empty answer).
+- Why the fix works: Starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its revocation configurations at start.
+- Safety:            The script changes nothing when the service runs; it refuses a service that is DISABLED (a responder switched off on purpose).
+- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('OcspSvcFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the service state before the change (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that OCSPSvc runs and that every revocation configuration reports error code 0. Then run the health check: the Fail "returns an error to a valid OCSP request" is gone.
+- How to undo:       Stop-Service OCSPSvc (only for a test).
+- Risk:              Low: it starts a stopped service and changes no setting; a disabled service is refused.
+- Restart impact:    None: the service was not running; starting it took about 6 seconds in the lab.
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `HTTP_500`, topic `OCSP_ERROR_STATUS` (administrator); Fail `SERVICE_FAILING`, topic `OCSP_ERROR_STATUS` (normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-Service OCSPSvc (the same action as the inject), then the script again)
+- Earlier sessions:
+  - Proven in lab (FIX-2, 2026-11-30): inject (OCSPSvc stopped on `root-ca01` after the OCSP build) · not detected by the product (F2-01: a plain request answers 500 either way) · fix · verify (service Running, revocation configuration error code 0) · rollback = the inject · run twice (the second run proved the amended verification step).
 
 ```powershell
 <#
@@ -1297,10 +1539,22 @@ if ($bad -gt 0) { throw ('Result: not fixed - the service runs but {0} revocatio
 Write-Output 'Result: fixed - the Online Responder runs and every revocation configuration is healthy.'
 ```
 
-### RP-19: Online Responder application pool stopped (`Fix-OcspAppPool.ps1`)
-
-- Proven in lab (FIX-2, 2026-11-30): inject (OCSPISAPIAppPool stopped on `root-ca01`; the address answers 503) · detected after the F2-02 fix (both accounts, Warning `SERVICE_FAILING`, topic OCSP_UNAVAILABLE) · fix · verify (pool and site Started) · rollback = the inject · proven three times (the pool can take more than a minute to stop; the script waits for a settled state).
-- Why it happens and why the fix works: in the script header. Rights: local administrator on the OCSP host.
+### RP-19: Start the Online Responder's IIS application pool (`Fix-OcspAppPool.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `SERVICE_FAILING`, topic `OCSP_UNAVAILABLE`.
+- Where to run:      On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the OCSP host.
+- Why it happens:    The responder's address (http://<host>/ocsp) is served by IIS from the application pool OCSPISAPIAppPool. When that pool is stopped (by hand, or by rapid-fail protection after repeated crashes) or the web site is stopped, the address answers HTTP 503 or does not answer at all, so no client gets an OCSP answer although the Online Responder service itself runs.
+- Why the fix works: Starting the pool (and the site) makes IIS route /ocsp requests to the responder again.
+- Safety:            The script only starts what is stopped (it waits for a pool that is still stopping); it changes no setting.
+- Parameters:        `-PoolName` (optional; default `'OCSPISAPIAppPool'`): The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it). · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /ocsp. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('OcspPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the state before the change (an IIS configuration backup is made as well). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for the local test request.
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that pool and site run and that /ocsp/ no longer answers 503. Then run the health check: the OCSP findings "answers HTTP 503 (service unavailable)" are gone.
+- How to undo:       Stop-WebAppPool OCSPISAPIAppPool (only for a test; the pool can take more than a minute to stop).
+- Risk:              Low: it only starts what is stopped (it waits for a pool that is still stopping) and changes no setting.
+- Restart impact:    None: the pool was not running; starting it took about 4 seconds in the lab.
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `SERVICE_FAILING`, topic `OCSP_UNAVAILABLE` (administrator and normal user); Warning `SERVICE_FAILING`, topic `OCSP_UNAVAILABLE` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-WebAppPool (the same action as the inject; the pool needed about 72 s to stop), then the script again)
+- Earlier sessions:
+  - Proven in lab (FIX-2, 2026-11-30): inject (OCSPISAPIAppPool stopped on `root-ca01`; the address answers 503) · detected after the F2-02 fix (both accounts, Warning `SERVICE_FAILING`, topic OCSP_UNAVAILABLE) · fix · verify (pool and site Started) · rollback = the inject · proven three times (the pool can take more than a minute to stop; the script waits for a settled state).
 
 ```powershell
 <#
@@ -1368,11 +1622,22 @@ deleted: AD will not keep the object without a certificate) and **RP-10** (its N
 the AIA object with Full Control for **Cert Publishers**, while setup had given it to the CA's own computer account; both let the CA renew
 (the CA computer is in Cert Publishers), and the lab restored the exported permissions to match the original exactly.
 
-### RP-20: A CRL file missing from the web publication folder (HTTP 404) (`Fix-WebCrlMissing.ps1`)
-
-- Where and rights: On the CA host, CA administrator. `-CrlUrl` is the 404 address from the finding.
-- Proven in lab (BUILD-2): inject 2026-11-30 (base CRL file moved out of the web folder on `web01`) · detect (both accounts: Fail `HTTP_404`, first cause "never copied, or the CA writes to another folder": leads to the fix) · fix (404 -> 200, the CA rewrote base and delta) · verify (run equal to the baseline) · rollback: nothing to undo (a published CRL is a normal event) · `sub-ca02`, `web01`
-- Why it happens and why the fix works: in the script header.
+### RP-20: Publish a CRL again when its file is missing from the web publication folder (HTTP 404) (`Fix-WebCrlMissing.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `HTTP_404`, topic `HTTP_NOT_FOUND`, category CDP.
+- Where to run:      On the CA host whose CRL the address names, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     CA administrator ("Manage CA") and local administrator on the CA host.
+- Why it happens:    The file was deleted or never copied, or the CA writes its CRLs to a different folder than the one the web server serves. A CA only rewrites a publication file when it publishes a CRL (weekly for a base CRL), so a deleted file stays missing. Clients that cannot use LDAP (not domain-joined, devices, other forests) then fail revocation checking.
+- Why the fix works: When the CA's publication list contains a file or share location that the web server serves (flag 1, and 64 for delta CRLs), publishing a CRL now makes the CA write fresh base and delta files there. Nothing else changes: a new CRL with the next number is what the CA would publish anyway at its next period.
+- Safety:            The script acts only when the address answers 404, its file name belongs to this CA, the CA runs, and the CA publishes to a share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why.
+- Parameters:        `-CrlUrl` (required): The HTTP CRL address that answers 404, from the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('WebCrlFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for a copy of the CA's current CRL files before the new publication (created when needed). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the address answers HTTP 200 after the CA published. Then run the health check: the Fail "The CRL could not be downloaded: HTTP 404" is gone.
+- How to undo:       A published CRL is not taken back and needs no undo (the CA's previous CRL files are in the backup folder). To put the missing-file state back for a test, move the file out of the web folder again.
+- Risk:              Low: the CA publishes a new CRL with the next number, which it would do anyway at its next period; nothing else changes.
+- Restart impact:    None: no service restarts; the publication took about 4 seconds in the lab.
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `HTTP_404`, topic `HTTP_NOT_FOUND` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the file moved out of the web folder again (the missing-file state is back), then the script again; a published CRL itself is never taken back)
+- Earlier sessions:
+  - Proven in lab (BUILD-2): inject 2026-11-30 (base CRL file moved out of the web folder on `web01`) · detect (both accounts: Fail `HTTP_404`, first cause "never copied, or the CA writes to another folder": leads to the fix) · fix (404 -> 200, the CA rewrote base and delta) · verify (run equal to the baseline) · rollback: nothing to undo (a published CRL is a normal event) · `sub-ca02`, `web01`
 
 ```powershell
 <#
@@ -1437,11 +1702,22 @@ if ($after -ne 200) { throw 'Result: not fixed - still not 200: the CA writes to
 Write-Output 'Result: fixed - the CA published a new CRL and the address serves it again.'
 ```
 
-### RP-21: CRL or CA certificate files served with a wrong Content-Type (`Fix-WebCrlMimeType.ps1`)
-
-- Where and rights: On the IIS web server, local administrator. `-SitePath "Default Web Site/pki"`, `-TestUrl` one .crl address.
-- Proven in lab (BUILD-2): inject 2026-11-30 (`.crl` mapped to `text/plain` at `/pki`) · **not detected** by the product (B2-08: the Content-Type is read into evidence and never judged) · fix (`text/plain` -> `application/pkix-crl`) · verify · rollback proven (the script's IIS backup restored: `text/plain` again), fixed again · `web01`
-- Why it happens and why the fix works: in the script header.
+### RP-21: Serve CRLs and CA certificates with the RFC content types (`Fix-WebCrlMimeType.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL`.
+- Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the web server.
+- Why it happens:    Someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl, and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.
+- Why the fix works: A mimeMap at the publication folder's own location overrides any inherited mapping; IIS then sends the RFC types.
+- Safety:            The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after a full IIS configuration backup.
+- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-TestUrl` (required): One .crl address in that folder, from the finding. · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the CRL address is now served as application/pkix-crl. Then run the health check: the Warnings "served with Content-Type text/plain" are gone.
+- How to undo:       appcmd restore backup <the name the script printed> (only for a test).
+- Risk:              Low: it changes the .crl and .crt content types of that one folder, after a full IIS configuration backup.
+- Restart impact:    None: IIS applies the folder setting by itself (about 2 seconds in the lab).
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: text/plain again; the script again)
+- Earlier sessions:
+  - Proven in lab (BUILD-2): inject 2026-11-30 (`.crl` mapped to `text/plain` at `/pki`) · **not detected** by the product (B2-08: the Content-Type is read into evidence and never judged) · fix (`text/plain` -> `application/pkix-crl`) · verify · rollback proven (the script's IIS backup restored: `text/plain` again), fixed again · `web01`
 
 ```powershell
 <#
@@ -1502,11 +1778,22 @@ if ($after -ne $wanted['.crl']) { throw "Result: not fixed - still $after (a web
 Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served with the RFC content types.'
 ```
 
-### RP-22: Delta CRL blocked by IIS request filtering (double escaping off) (`Fix-WebDoubleEscaping.ps1`)
-
-- Where and rights: On the IIS web server, local administrator. `-SitePath "Default Web Site/pki"`, `-DeltaUrl` the `+.crl` address.
-- Proven in lab (BUILD-2): inject 2026-11-30 (`allowDoubleEscaping=false` at `/pki`: the delta answers 404, the base 200) · detect (both accounts: Fail `HTTP_404` "the delta CRL could not be downloaded"; **first cause wrong**, B2-09: the double-escaping cause sits only under HTTP 400) · fix (404 -> 200) · verify · rollback proven (IIS backup restored: 404 again), fixed again · `web01`
-- Why it happens and why the fix works: in the script header.
+### RP-22: Allow the delta CRL's plus sign on the publication folder (IIS double escaping) (`Fix-WebDoubleEscaping.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `HTTP_404`, message like "*delta CRL could not be downloaded*".
+- Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the web server.
+- Why it happens:    AD CS names delta CRLs <CA name>+.crl. IIS request filtering treats "+" as a risky character (it may be decoded as a space) and, unless double escaping is allowed, rejects the request with 404.11. Clients that use HTTP then never get the delta CRL, and revocations published since the last base CRL stay unknown to them (with a weekly base: up to a week).
+- Why the fix works: AllowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.
+- Safety:            The script acts only on a URL with a plus sign that answers 404 while double escaping is off for that folder; it changes that one setting of that one folder, after a full IIS configuration backup.
+- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-DeltaUrl` (required): The delta CRL address (with "+") that answers 404, from the finding. · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the delta CRL address answers HTTP 200. Then run the health check: the Fail "The delta CRL could not be downloaded: HTTP 404" is gone.
+- How to undo:       appcmd restore backup <the name the script printed> (only for a test).
+- Risk:              Low: it allows double escaping on the publication folder only, which holds only static signed files; a URL without a plus sign is refused.
+- Restart impact:    None: IIS applies the folder setting by itself (about 2 seconds in the lab).
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `HTTP_404`, topic `HTTP_NOT_FOUND` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: the delta answers 404 again; the script again)
+- Earlier sessions:
+  - Proven in lab (BUILD-2): inject 2026-11-30 (`allowDoubleEscaping=false` at `/pki`: the delta answers 404, the base 200) · detect (both accounts: Fail `HTTP_404` "the delta CRL could not be downloaded"; **first cause wrong**, B2-09: the double-escaping cause sits only under HTTP 400) · fix (404 -> 200) · verify · rollback proven (IIS backup restored: 404 again), fixed again · `web01`
 
 ```powershell
 <#
@@ -1565,11 +1852,22 @@ if ($after -ne 200) { throw "Result: not fixed - still ${after}: the file may be
 Write-Output 'Result: fixed - the delta CRL downloads again.'
 ```
 
-### RP-23: The CA can no longer write to its publication share (web copy stale, AD fresh) (`Fix-CrlShareWrite.ps1`)
-
-- Where and rights: On the web server that holds the share, local administrator; `-CaHost` also needs CA administrator rights on the CA. `-ShareName 'PKI$' -CaComputerAccount 'CORP\sub-ca02$'`.
-- Proven in lab (BUILD-2): inject 2026-11-30 (share right of the CA computer account removed, then a CRL published: CA events 66, web serves CRL 04 while the CA and AD hold 05) · detect (both accounts: Warning `STALE_DATA` Confirmed, first cause "one publication location failed": right) · fix (right restored, CRL published, both files rewritten) · verify (run equal to the baseline) · rollback = the inject · `web01`, `sub-ca02`
-- Why it happens and why the fix works: in the script header.
+### RP-23: Give the CA back its write right on the publication share (web copy stale) (`Fix-CrlShareWrite.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `STALE_DATA`, topic `CRL_STALE`, message like "http*".
+- Where to run:      On the server that holds the publication share (the web server), in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on that server; with -CaHost also CA administrator on the CA and PowerShell remoting to it.
+- Why it happens:    The CA service runs as Local System and writes to a remote share as its computer account. When that account loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish") while AD and the CA's local folder still get the new CRL. HTTP clients keep downloading the old CRL until it expires, so recent revocations are invisible to them, and when it expires their revocation checks fail.
+- Why the fix works: The share right "Change" and NTFS "Modify" for the CA's computer account (and nobody else) let the CA write again; publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.
+- Safety:            The script grants only the missing right(s), only to the CA's computer account, after saving the share rights and the folder ACL; it changes nothing when both rights are there.
+- Parameters:        `-ShareName` (required): The share the CA publishes to, for example PKI$ (from the CA's CRL publication list). · `-CaComputerAccount` (required): The CA's computer account as DOMAIN\HOST$, for example CORP\sub-ca02$. · `-CaHost` (optional; default `''`): PowerShell remoting to the CA host). Without it, run "certutil -crl" on the CA yourself. · `-BackupFolder` (optional; default `(Join-Path $env:ProgramData ('PkiShareFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the share rights and the folder ACL (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the share and folder rights and, with -CaHost, checks that the CA rewrote its CRL files on the share. Then run the health check: the Warnings "serves base (or delta) CRL number ... but the CA holds number ..." on the HTTP addresses are gone.
+- How to undo:       Revoke-SmbShareAccess -Name <share> -AccountName <CA computer account> -Force; icacls <folder> /restore <backup folder>\folder-acl.txt if the NTFS right was added (only for a test).
+- Risk:              Low: it grants only the missing right, only to the CA's own computer account, after saving the share rights and the folder ACL.
+- Restart impact:    None: no service restarts; the optional publication is a normal CRL publication.
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `STALE_DATA`, topic `CRL_STALE` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Revoke-SmbShareAccess for the CA account (the same action as the inject; the next publication was refused again), then the script again)
+- Earlier sessions:
+  - Proven in lab (BUILD-2): inject 2026-11-30 (share right of the CA computer account removed, then a CRL published: CA events 66, web serves CRL 04 while the CA and AD hold 05) · detect (both accounts: Warning `STALE_DATA` Confirmed, first cause "one publication location failed": right) · fix (right restored, CRL published, both files rewritten) · verify (run equal to the baseline) · rollback = the inject · `web01`, `sub-ca02`
 
 ```powershell
 <#
@@ -1639,11 +1937,22 @@ if ($CaHost) {
 } else { Write-Output 'Result: fixed - the CA may write to the share again. Next: on the CA, run "certutil -crl" (or wait for its next publication) to refresh the web copy.' }
 ```
 
-### RP-24: The web site that serves the PKI publication folder is stopped (`Fix-PkiWebSite.ps1`)
-
-- Where and rights: On the IIS web server, local administrator. `-SiteName`, `-TestUrl` one CRL address.
-- Proven in lab (BUILD-2): inject 2026-11-30 (`Default Web Site` stopped on `web01`) · detect (both accounts: Fail `TCP_FAIL` "does not accept connections on TCP 80", first cause "the listening service is stopped": right) · fix · verify (run equal to the baseline) · rollback = the inject · `web01`
-- Why it happens and why the fix works: in the script header.
+### RP-24: Start the web site that serves the PKI publication folder (`Fix-PkiWebSite.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `TCP_FAIL`, message like "*does not accept connections on TCP 80*".
+- Where to run:      On the IIS web server named in the finding, in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the web server.
+- Why it happens:    The site (or its application pool, or the whole web service) was stopped by hand, during maintenance, or by a port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all clients first wait for the HTTP address to time out.
+- Why the fix works: Starting the web service, the site and its pool lets IIS listen on port 80 again; the files never went away.
+- Safety:            The script only starts what is stopped; it changes no setting and stops when the site does not exist.
+- Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that serves the publication folder. · `-TestUrl` (required): One CRL address on that site, from the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('PkiSiteFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the state before the change (created when needed). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
+- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the CRL address answers HTTP 200. Then run the health check: the Fails "does not accept connections on TCP 80" are gone.
+- How to undo:       Stop-Website -Name <site> (only for a test).
+- Risk:              Low: it only starts what is stopped and changes no setting.
+- Restart impact:    None: the site was not running; starting it took about 4 to 6 seconds in the lab.
+- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `TCP_FAIL`, topic `TCP_UNREACHABLE` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-Website (the same action as the inject), then the script again)
+- Earlier sessions:
+  - Proven in lab (BUILD-2): inject 2026-11-30 (`Default Web Site` stopped on `web01`) · detect (both accounts: Fail `TCP_FAIL` "does not accept connections on TCP 80", first cause "the listening service is stopped": right) · fix · verify (run equal to the baseline) · rollback = the inject · `web01`
 
 ```powershell
 <#

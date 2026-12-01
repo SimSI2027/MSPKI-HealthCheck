@@ -8,29 +8,30 @@
     Entries = @(
         @{
             Id             = 'RP-02'
-            Title          = 'Create the reverse lookup zone and the PTR records of the PKI hosts'
+            Title          = 'Create the reverse lookup zone of the PKI hosts'' subnet and their PTR records'
             ScriptName     = 'Fix-ReverseZone.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'REVERSE_ZONE_MISSING' }
             )
-            WhyItHappens   = 'the reverse zone of that subnet was never created (or was deleted); dynamic DNS can then register no PTR record.'
-            WhyTheFixWorks = 'an AD-integrated reverse zone with secure updates lets each server register its own PTR at its next DNS registration; the PTR records of the PKI hosts are added now so the fix is visible at once.'
-            RightsNeeded   = 'On the DNS server, elevated, DNS administrator. Example: `-Subnet24 192.0.2 -Hosts @{ 10 = ''dc01.corp.example.test''; 20 = ''sub-ca01.pki.example.test'' }`.'
-            WhereToRun     = 'Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator.'
+            WhyItHappens   = 'The reverse zone of that subnet was never created (or was deleted); dynamic DNS can then register no PTR record.'
+            WhyTheFixWorks = 'An AD-integrated reverse zone with secure updates lets each server register its own PTR at its next DNS registration; the PTR records of the PKI hosts are added now so the fix is visible at once.'
+            Safety         = 'The script stops without a change when a reverse zone that covers the subnet already exists on this server (/24, /16 or /8), when another DNS server already answers for the subnet''s addresses, or when a host name does not resolve to the address it is given.'
+            RightsNeeded   = 'DNS administrator (DnsAdmins or Domain Admins) on that DNS server.'
+            WhereToRun     = 'On the DNS server that holds the forest''s zones (a domain controller), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'Subnet24'; Required = $true; Default = ''; Description = 'The first three octets of the subnet, for example 192.0.2 (the zone 2.0.192.in-addr.arpa is created).' },
                 @{ Name = 'Hosts'; Required = $true; Default = ''; Description = 'The PKI hosts to add a PTR record for: last octet => full DNS name, for example @{ 20 = ''sub-ca01.corp.example.test'' }.' },
                 @{ Name = 'ReplicationScope'; Required = $false; Default = '''Forest'''; Description = 'Where AD replicates the new zone: Forest (every DNS server of the forest) or Domain (the DNS servers of this domain).' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''ReverseZoneFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the reverse zones before the change (created when needed).' }
             )
-            HowToVerify    = '`Resolve-DnsName <address> -Type PTR -DnsOnly` answers the host name for each address (clear the client''s DNS cache first); product run: the five findings are gone for both accounts.'
-            HowToUndo      = 'Remove-DnsServerZone -Name <zone> -Force (only for a test).'
-            RiskLevel      = 'Low'
-            RestartImpact  = 'No restart.'
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that every address answers with its host name. Then run the health check: the Information "hold no reverse lookup zone for the subnet" is gone (in the lab the run equalled the baseline).'
+            HowToUndo      = 'Remove-DnsServerZone -Name <the zone the script printed> -Force (only for a test).'
+            RiskLevel      = 'Low: it only adds a zone and PTR records, and refuses when a reverse zone that covers the subnet exists here, another DNS server already answers for the addresses, or a host name does not resolve to its address.'
+            RestartImpact  = 'None: no service restarts; the zone answers within seconds (1.4 seconds in the lab).'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the zone removed again (the same action as the inject), then the script again' }
             Script         = @'
 <#
 Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (playbook RP-02).
@@ -94,29 +95,30 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
         },
         @{
             Id             = 'RP-03'
-            Title          = 'Add the DNS alias that a certificate names'
+            Title          = 'Add the DNS alias that a certificate or a published address names'
             ScriptName     = 'Fix-MissingAlias.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'DNS_FAIL'; Topic = 'SAN_NO_DNS' }
             )
-            WhyItHappens   = 'the alias was planned (put in the certificate request, or in a CA''s URL list) but its DNS record was never added, or it was deleted. Clients that use that name fail to connect although the server works.'
-            WhyTheFixWorks = 'a CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.'
-            RightsNeeded   = 'On the DNS server, elevated, DNS administrator. Example: `-ZoneName corp.example.test -Alias app -TargetHost web01.corp.example.test`.'
-            WhereToRun     = 'Run on the DNS server (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator.'
+            WhyItHappens   = 'The alias was planned (put in the certificate request, or in a CA''s URL list) but its DNS record was never added, or it was deleted. Clients that use that name fail to connect although the server works.'
+            WhyTheFixWorks = 'A CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.'
+            Safety         = 'The script stops without a change when the name already has a record or already resolves, when the zone is not on this server, or when the target does not resolve.'
+            RightsNeeded   = 'DNS administrator (DnsAdmins or Domain Admins) on that DNS server.'
+            WhereToRun     = 'On the DNS server that holds the zone (a domain controller), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'ZoneName'; Required = $true; Default = ''; Description = 'The DNS zone that holds the alias, for example corp.example.test.' },
                 @{ Name = 'Alias'; Required = $true; Default = ''; Description = 'The alias relative to the zone, for example app for app.corp.example.test (the name from the finding).' },
                 @{ Name = 'TargetHost'; Required = $true; Default = ''; Description = 'The full name of the host that really serves the alias, for example web01.corp.example.test.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''AliasFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed).' }
             )
-            HowToVerify    = '`Resolve-DnsName app.corp.example.test -DnsOnly` answers the alias and the host''s address; product run: the warning and the note are gone, new Pass "Every DNS name in the certificate ... resolves", for both accounts.'
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the alias resolves to the target. Then run the health check: the Warning "names ... in its Subject Alternative Name, but ... does not resolve" is gone (in the lab the run equalled the baseline). Clients that cached the failed lookup may need ipconfig /flushdns.'
             HowToUndo      = 'Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).'
-            RiskLevel      = 'Low'
-            RestartImpact  = 'No restart.'
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            RiskLevel      = 'Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when the zone is not on that server or the target does not resolve.'
+            RestartImpact  = 'None: no service restarts.'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the record removed again (the same action as the inject), then the script again' }
             Script         = @'
 <#
 Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (playbook RP-03).

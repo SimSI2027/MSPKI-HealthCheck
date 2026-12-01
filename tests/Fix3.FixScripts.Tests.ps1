@@ -55,7 +55,7 @@ Describe 'D1, D3: the catalog loads and every entry is complete' {
     It 'holds only fixes the playbook records as proven end to end (inject, detect, fix, verify, undo) among the offered ones' {
         # FIX-4: the five dates themselves are compared in tests/Fix4.Offerable.Tests.ps1; here the playbook line must name every step.
         foreach ($e in @($script:Catalog | Where-Object { $_.Offerable })) {
-            $line = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:[^\n]*\n)*?- Proven in lab \(FIX-4\)[^\n]*')
+            $line = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:(?!### )[^\n]*\n)*?- Proven in lab \(FIX-4\)[^\n]*')
             $line.Success | Should -BeTrue -Because $e.Id
             foreach ($w in 'inject', 'detect', 'fix', 'verify', 'undo') { $line.Value | Should -Match ('\b' + $w + '\b') -Because ('{0}: {1}' -f $e.Id, $w) }
             $line.Value | Should -Not -Match 'undo: (nothing to undo|not run)' -Because $e.Id

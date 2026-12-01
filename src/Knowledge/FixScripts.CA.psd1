@@ -8,26 +8,27 @@
     Entries = @(
         @{
             Id             = 'RP-01'
-            Title          = 'Start Certificate Services on the issuing CA'
+            Title          = 'Start Certificate Services on a CA host'
             ScriptName     = 'Fix-CaServiceStopped.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'SERVICE_STOPPED'; Topic = 'CA_SERVICE_STOPPED' }
             )
-            WhyItHappens   = 'the CA service (CertSvc) is not running. It stopped by hand, crashed, or failed at boot (for example with 0x80092013 when the revocation of its own CA certificate could not be checked because the directory was not ready). Service recovery actions do not cover a failed start, so it stays stopped. While it is down the CA issues nothing and publishes no CRL.'
-            WhyTheFixWorks = 'starting the service needs no configuration change; at start the CA publishes any overdue CRL by itself.'
-            RightsNeeded   = 'On the CA host, elevated, local administrator.'
-            WhereToRun     = 'Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            WhyItHappens   = 'The CA service (CertSvc) is not running. It stopped by hand, crashed, or failed at boot (for example with 0x80092013 when the revocation of its own CA certificate could not be checked because the directory was not ready). Service recovery actions do not cover a failed start, so it stays stopped. While it is down the CA issues nothing and publishes no CRL.'
+            WhyTheFixWorks = 'Starting the service needs no configuration change; at start the CA publishes any overdue CRL by itself.'
+            Safety         = 'The script changes nothing when the service runs, and it refuses a service that is DISABLED (that is usually on purpose: a retired CA must not come back by mistake).'
+            RightsNeeded   = 'Local administrator on the CA host.'
+            WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaServiceFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the service state before the change (created when needed).' }
             )
-            HowToVerify    = '`certutil -ping` answers; the CDP object in AD holds a delta CRL with a higher number and a future next update (in the lab 16 seconds after the start); NDES answers GetCACaps and GetCACert with 200 without any change on the NDES host; product run: the CA is read by both accounts, the NDES failure is gone.'
-            HowToUndo      = 'Stop-Service CertSvc (puts back the stopped state; only for a test).'
-            RiskLevel      = 'Low'
-            RestartImpact  = 'No restart (the service is not running).'
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It waits until CertSvc runs and certutil -ping answers. Then run the health check: the Fail "Certificate Services on the CA host ... is not running" is gone and the CA is read again (in the lab the run equalled the healthy baseline).'
+            HowToUndo      = 'Stop-Service CertSvc on the CA host (puts back the stopped state; only for a test).'
+            RiskLevel      = 'Low: it starts a service that is set to start automatically and changes no setting; a disabled service is refused.'
+            RestartImpact  = 'None: the service was not running; starting it took about 3 seconds in the lab and the CA answered at once.'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'Stop-Service CertSvc (the same action as the inject), then the script again' }
             Script         = @'
 <#
 Fix: Certificate Services (CertSvc) is stopped on a CA host (playbook RP-01).
@@ -80,24 +81,25 @@ Write-Output 'Result: fixed - Certificate Services runs and the CA answers.'
             Id             = 'RP-05'
             Title          = 'Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host'
             ScriptName     = 'Fix-CaDcomLimits.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'PERMISSION_DENIED'; Topic = 'RPC_ACCESS_DENIED' }
             )
             WhyItHappens   = 'AD CS setup writes that group (S-1-5-32-574) into the machine-wide limits (HKLM\SOFTWARE\Microsoft\Ole, MachineAccessRestriction and MachineLaunchRestriction) once, and records that in the CA''s SetupStatus flag SETUP_DCOM_SECURITY_UPDATED_FLAG. If the limits are later replaced (an in-place upgrade, a policy, a hand edit), the flag stays set and the CA never writes them again.'
-            WhyTheFixWorks = 'clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.'
-            RightsNeeded   = 'On the CA host, elevated, local administrator. Restarts Certificate Services.'
-            WhereToRun     = 'Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            WhyTheFixWorks = 'Clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.'
+            Safety         = 'The script stops without a change when both limits already carry the group''s entry, when this is not a CA host, or when the group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default).'
+            RightsNeeded   = 'Local administrator on the CA host.'
+            WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaDcomFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed).' }
             )
-            HowToVerify    = '(check) both limits now carry the group''s entries, equal to the healthy host; `SetupStatus` is 0x6003 again. The normal user''s product run, started one minute after the restart, reads the CA: `PERMISSION_DENIED` is gone and the CA''s templates, Enrollment Services object and own CRLs are checked (6 more Pass). Administrator run unchanged.'
-            HowToUndo      = 'import the backup of HKLM\SOFTWARE\Microsoft\Ole written in step 2 (reg import) and restart CertSvc; only for a test.'
-            RiskLevel      = 'High (machine-wide COM security on a CA host)'
-            RestartImpact  = 'The CA service restarts: enrollment and CRL signing pause for seconds. No host restart.'
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads both machine-wide limits (both carry the group''s entry) and checks that CertSvc runs. Then run the health check as a normal user about a minute later: the "turned down this account''s request to read the CA" finding is gone and the CA is read (in the lab both accounts'' runs equalled the baseline).'
+            HowToUndo      = 'reg import <backup folder>\ole-before.reg, then Restart-Service CertSvc (only for a test).'
+            RiskLevel      = 'High: it changes machine-wide COM security of a CA host (through the CA''s own setup step) and restarts the CA; it refuses when this is not a CA host or when the group lacks Authenticated Users (then the group is the cause).'
+            RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried (here the script waits 10 seconds).'
+            ProvenOn       = '2026-12-01 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'reg import of the script backup and a CertSvc restart: the normal user is refused again; the script again' }
             Script         = @'
 <#
 Fix: the machine-wide DCOM limits of a CA host lack the "Certificate Service DCOM Access" entries, so normal users are refused
@@ -160,26 +162,27 @@ Write-Output 'Result: fixed - both machine-wide DCOM limits carry the Certificat
         },
         @{
             Id             = 'RP-06'
-            Title          = 'CA auditing off'
+            Title          = 'Turn on CA auditing (audit filter and the "Certification Services" audit subcategory)'
             ScriptName     = 'Fix-CaAuditing.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'CA_AUDIT_OFF' }
             )
             WhyItHappens   = 'AD CS setup leaves auditing off. Two switches are needed: the CA decides what to audit (AuditFilter, 127 = all seven event groups: start/stop, backup/restore, certificate requests, revocation and CRLs, CA security, key archival, CA configuration), and Windows decides whether the Security log records it (the Object Access subcategory "Certification Services"). Either one off = no events.'
-            WhyTheFixWorks = 'both switches on, then a service restart so the CA reads its filter.'
-            RightsNeeded   = 'On the CA host, elevated, local administrator. Restarts Certificate Services.'
-            WhereToRun     = 'Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            WhyTheFixWorks = 'Both switches on, then a service restart so the CA reads its filter.'
+            Safety         = 'The script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy Configuration), set the subcategory there instead: the script reports when its setting did not stick.'
+            RightsNeeded   = 'Local administrator on the CA host.'
+            WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaAuditFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old AuditFilter value and of the audit policy (created when needed).' }
             )
-            HowToVerify    = ''
-            HowToUndo      = 'certutil -setreg CA\AuditFilter <the old value from the backup> (or delete the value), auditpol to the old setting, restart CertSvc.'
-            RiskLevel      = ''
-            RestartImpact  = 'Restarts Certificate Services.'
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads AuditFilter (127) and the audit subcategory (Success and Failure) and looks for event 4880 in the Security log. Then run the health check as an administrator: the Warning "CA auditing is off" is gone for that CA (a normal user gets "needs rights" either way).'
+            HowToUndo      = 'Remove the AuditFilter value (or certutil -setreg CA\AuditFilter <the old value in the backup>), auditpol /restore /file:<backup folder>\auditpol-before.csv, then Restart-Service CertSvc (only for a test).'
+            RiskLevel      = 'Low: it turns on auditing that Microsoft recommends; the CA restarts for about a second and the Security log receives more events.'
+            RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the script backup restored (AuditFilter removed, auditpol /restore, CertSvc restart): the real fault is back' }
             Script         = @'
 <#
 Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is
@@ -237,26 +240,27 @@ Write-Output 'Result: fixed - the CA audits all seven event groups and the Secur
         },
         @{
             Id             = 'RP-07'
-            Title          = 'ESC6: SAN from request attributes'
+            Title          = 'Clear the ESC6 policy flag (subject alternative names from request attributes)'
             ScriptName     = 'Fix-CaSanAttributeFlag.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC6' }
             )
-            WhyItHappens   = 'the flag is set by hand, usually after an old guide for adding names to web server certificates. It turns every template into one where the requester chooses the name. (Microsoft''s May 2022 update makes the CA put the requester''s SID into the certificate, which limits but does not remove the risk.)'
-            WhyTheFixWorks = 'clearing the flag makes the CA ignore SAN request attributes; names come only from the template rules again.'
-            RightsNeeded   = 'On the CA host, elevated, local and CA administrator. Restarts Certificate Services.'
-            WhereToRun     = 'Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator).'
+            WhyItHappens   = 'The flag is set by hand, usually after an old guide for adding names to web server certificates. It turns every template into one where the requester chooses the name. (Microsoft''s May 2022 update makes the CA put the requester''s SID into the certificate, which limits but does not remove the risk.)'
+            WhyTheFixWorks = 'Clearing the flag makes the CA ignore SAN request attributes; names come only from the template rules again.'
+            Safety         = 'The script changes nothing when the flag is clear. Requests that relied on SAN attributes (rare, old web server procedures) must use a template that lets the requester supply the name instead.'
+            RightsNeeded   = 'Local administrator on the CA host.'
+            WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc6Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
             )
-            HowToVerify    = 'flags exactly as before'
-            HowToUndo      = 'certutil -setreg policy\EditFlags +EDITF_ATTRIBUTESUBJECTALTNAME2 and restart CertSvc (only for a test).'
-            RiskLevel      = ''
-            RestartImpact  = 'Restarts Certificate Services.'
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads EditFlags (the flag is clear, the other flags are unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Fail "accepts subject alternative names from request attributes" is gone.'
+            HowToUndo      = 'reg import <backup folder>\policy-before.reg, then Restart-Service CertSvc (only for a test).'
+            RiskLevel      = 'Medium: the CA restarts, and any request that relied on putting names into request attributes (an old web server procedure) stops working, which is the point.'
+            RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'reg import of the script backup and a CertSvc restart: the flag is back' }
             Script         = @'
 <#
 Fix: the CA's policy module has EDITF_ATTRIBUTESUBJECTALTNAME2 set (the "ESC6" pattern): any requester may put a subject alternative name
@@ -308,26 +312,27 @@ Write-Output 'Result: fixed - the CA no longer takes subject alternative names f
         },
         @{
             Id             = 'RP-08'
-            Title          = 'ESC11: encrypted requests not enforced'
+            Title          = 'Enforce encrypted certificate requests on the CA (ESC11)'
             ScriptName     = 'Fix-CaRequestEncryption.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC11' }
             )
-            WhyItHappens   = 'the flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before the default changed and never updated.'
-            WhyTheFixWorks = 'with the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.'
-            RightsNeeded   = 'On the CA host, elevated, local and CA administrator. Restarts Certificate Services.'
-            WhereToRun     = 'Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.'
+            WhyItHappens   = 'The flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before the default changed and never updated.'
+            WhyTheFixWorks = 'With the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.'
+            Safety         = 'The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist).'
+            RightsNeeded   = 'Local administrator on the CA host.'
+            WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc11Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old InterfaceFlags value (created when needed).' }
             )
-            HowToVerify    = ''
-            HowToUndo      = 'certutil -setreg CA\InterfaceFlags -IF_ENFORCEENCRYPTICERTREQUEST and restart CertSvc (only for a test).'
-            RiskLevel      = ''
-            RestartImpact  = 'Restarts Certificate Services.'
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads InterfaceFlags (the flag is set, the others unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Warning "does not require encrypted certificate requests over RPC" is gone.'
+            HowToUndo      = 'certutil -setreg CA\InterfaceFlags <the old value in the backup>, then Restart-Service CertSvc (only for a test).'
+            RiskLevel      = 'Medium: the CA restarts, and clients older than Windows Vista can no longer enroll over RPC.'
+            RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the old value from the script backup set again with certutil -setreg and a CertSvc restart: the flag is clear again' }
             Script         = @'
 <#
 Fix: the CA does not require encrypted (packet privacy) RPC for certificate requests: IF_ENFORCEENCRYPTICERTREQUEST (0x200) is clear in
@@ -376,27 +381,28 @@ Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests
         },
         @{
             Id             = 'RP-09'
-            Title          = 'ESC7: an unwanted CA manager'
+            Title          = 'Remove an unwanted CA manager (ESC7)'
             ScriptName     = 'Fix-CaSecurityEntry.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'Being completed and proven again in session FIX-4 (B1-B5): not offered until every field is filled and the lab proof is recorded.'
+            Offerable      = $true
+            NotOfferableWhy = ''
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC7' }
             )
             WhyItHappens   = 'CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.'
-            WhyTheFixWorks = 'removing that principal''s Allow entries from the CA security leaves the CA''s other administrators untouched; the CA reads its security at start.'
-            RightsNeeded   = 'On the CA host, elevated, local and CA administrator. `-Sid` of the principal to remove. Restarts Certificate Services.'
-            WhereToRun     = 'Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator).'
+            WhyTheFixWorks = 'Removing that principal''s Allow entries for the two management rights leaves the CA''s other entries untouched (its Read and Request rights too); the CA reads its security at start.'
+            Safety         = 'The script refuses the CA''s default administrators (local Administrators, Domain Admins, Enterprise Admins) and refuses a change that would leave nobody with "Manage CA". It changes nothing when the principal holds neither right.'
+            RightsNeeded   = 'Local administrator on the CA host.'
+            WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'Sid'; Required = $true; Default = ''; Description = 'The SID of the account or group to take the CA management rights from, from the finding (S-1-5-...).' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc7Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s security value (created when needed).' }
             )
-            HowToVerify    = 'security descriptor exactly as before'
-            HowToUndo      = 'import the backup of the CA configuration key''s Security value written in step 2 and restart CertSvc (only for a test).'
-            RiskLevel      = ''
-            RestartImpact  = 'Restarts Certificate Services.'
-            ProvenOn       = '2026-11-30 (NIGHT-1)'
-            Proof          = $null
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA security (the principal holds neither management right; every other entry is unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Warning naming that principal ("review pattern ESC7") is gone.'
+            HowToUndo      = 'Write back <backup folder>\ca-security-before.bin as the Security value of the CA configuration key (Set-ItemProperty -Type Binary), then Restart-Service CertSvc (only for a test).'
+            RiskLevel      = 'Medium: the principal loses its CA management rights (that is the point) and the CA restarts; the script refuses the default administrator groups and a change that would leave nobody with "Manage CA".'
+            RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
+            ProvenOn       = '2026-11-30 (FIX-4)'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the saved Security value from the script backup written back and a CertSvc restart: the entry is back' }
             Script         = @'
 <#
 Fix: a principal that should not manage the CA holds "Manage CA" or "Issue and Manage Certificates" in the CA's own security (the "ESC7"
