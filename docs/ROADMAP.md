@@ -352,12 +352,12 @@ What GUI-2 built is in `docs/PROGRESS.md`; its scores are in `docs/GUI-DESIGN.md
 of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status after GUI-2").
 - [ ] **The release audit judges GUI-2** from the full review set (a session that did not write the code), and a person checks focus
   visibility, real Windows high contrast, DPI above 100 percent and a screen reader on the new screen.
-- [ ] **Three stages above the 50 ms rule** when results are put on screen (measured in the suite since GUI-2: Findings about 156 ms,
+- [x] **Three stages above the 50 ms rule** (DONE in FIX-5 B5, `05f8ef1`: Findings 34 ms, Objects 21 ms, Tree 4 ms, best of three) when results are put on screen (measured in the suite since GUI-2: Findings about 156 ms,
   Objects about 163 ms, the map tree about 91 ms; budgets hold them where they are). Each needs to be split into shorter steps.
 - [ ] **Fix-script screen, next steps:** type the values in the window (today a value the run cannot know is `<REPLACE-ME:Name>` and
   the user replaces it in their own editor); fill more values where the finding states them exactly (each needs a `FillFrom` rule
   and a recorded finding); a chooser with a comparison when several scripts fit one finding.
-- [ ] **Issued certificates with several CAs at the minimum size** (REVIEW-GUI-1 D20, partly fixed): the CA column joins only when
+- [ ] **Issued certificates with several CAs at the minimum size** (FIX-5 B7, `0c45103`: the CA column is now on show by default with two or more CAs; left for the GUI polish session: the names get less room at the minimum size) (REVIEW-GUI-1 D20, partly fixed): the CA column joins only when
   every name stays whole; a short CA mark per row would say the CA without a column.
 - [ ] **Findings rows: the message is cut at every size** (the pane has it whole). A wrapping message or a wider default split.
 - [ ] **Not changed in GUI-2:** O4 (History in the snapshot set shows the developer's other runs), O6 rest (zoom bar and minimap over
@@ -383,9 +383,9 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
 | Item | Scope | Status |
 |---|---|---|
 | F4-V | Independent verification of FIX-4: the offerable definition, the 24 offered entries (their texts and mappings), the coverage table, D1 report hierarchy, D2 fixes (F2-03, B2-03, B2-10) | TODO |
-| F4-01 | While an issuing CA is stopped, the responder it names is reported as named by nobody (`OCSP_UNUSED`) | TODO |
-| F4-02 | One stopped responder pool gives two OCSP findings that say the same 503 | TODO |
-| F4-03 | A CRL served as `text/plain` also raises `RETRIEVAL_ORDER` although Windows still reads it | TODO |
-| F4-04 | "created its newer CRL only 10 minutes ago" counts the CA's back-dating of this-update | TODO |
-| F4-05 | A responder that answers "good" for a revoked certificate is never reported (Medium); when a finding exists, RP-25 can be offered | TODO (design: which revoked serial to ask about, from the CA's CRL) |
-| B2-04, B2-05, B2-07 | Matrix "may auto-enroll" names in CSV and report; one CA named one way; one missing alias gives 14 findings | TODO (each moves finding keys or the CSV format: own session with the history tests) |
+| F4-01 | While an issuing CA is stopped, the responder it names is reported as named by nobody (`OCSP_UNUSED`) | DONE in FIX-5 B3 (`3dd2e2d`), awaiting independent verification |
+| F4-02 | One stopped responder pool gives two OCSP findings that say the same 503 | DONE in FIX-5 B3 (`3dd2e2d`), awaiting independent verification |
+| F4-03 | A CRL served as `text/plain` also raises `RETRIEVAL_ORDER` although Windows still reads it | DONE in FIX-5 B3 (`3dd2e2d`, narrowed in `0d96d23`), awaiting independent verification |
+| F4-04 | "created its newer CRL only 10 minutes ago" counts the CA's back-dating of this-update | DONE in FIX-5 B3 (`3dd2e2d`), awaiting independent verification |
+| F4-05 | A responder that answers "good" for a revoked certificate is never reported (Medium); when a finding exists, RP-25 can be offered | DONE in FIX-5 B2 (`4388cee`, owner decision D20): proven live with both accounts; RP-25 offered; awaiting independent verification |
+| B2-04, B2-05, B2-07 | Matrix "may auto-enroll" names in CSV and report; one CA named one way; one missing alias gives 14 findings | DONE in FIX-5 B4 (`4388cee`) with History compatibility (DATA-MODEL), awaiting independent verification |

@@ -1163,3 +1163,15 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - One timed full suite at the end: the first run had 2 failures of 2,709, both from this session (a button named only in code, timed tests without the Perf tag), fixed; the second run is clean: 2,709 run, 2,708 passed, 0 failed, 1 skipped, 13 min 18 s. My slips: a host-like fragment in a code comment needed an exact hygiene exemption (Part B);
   one commit (`1df9c0b`) went out with a count test red, corrected in the next. Open: three stages above the 50 ms rule, D20 partly,
   O4, O6 to O8 rest. Next: the release audit judges GUI-2 (ROADMAP "GUI-2 follow-ups").
+## FIX-5 Parts A and B (2026-12-01): owner decisions, correctness (unattended, owner-approved; one lab proof)
+- A: ledger and saved prompt (private); owner decisions D19 to D21 in CLAUDE.md; migration plan stub `docs/SCENARIOS.md` §10. Baseline
+  runs equal to the FIX-4 base: administrator 162 findings, exit 3; normal user 158, exit 6.
+- B1 `695de88`: admin-only checks (CA-side settings, CA database reads) no longer decide the exit code (D19); precedence 4 > 6 > 5 > 3 >
+  2 > 0 tested case by case; the normal user's live run went from 6 to 3. B2 `4388cee`: F4-05, a responder answering "good" for a
+  revoked certificate is asked about and found (D20); proven live with both accounts (Fail, High, cache first), RP-25 applied, undone
+  the RP-01 way, cleaned up; RP-25 offerable (coverage 144 topics, 32 offerable). B3 `3dd2e2d`, `0d96d23`: F4-01 to F4-04.
+- B4 `4388cee`: B2-04, B2-05, B2-07 with key rules version 2 (older results open and pair in History; stored older fixture). B5
+  `05f8ef1`: the 50 ms rule, best of three: Findings 168 -> 34 ms, Objects 152 -> 21 ms, Tree 90 -> 4 ms (worker + short steps).
+  B6 `0d96d23`: no COM class or internal class name in messages and run limits. B7 `0c45103`: CA column by default with 2+ CAs.
+- All "fixed, awaiting independent verification". Open: the first-row pane step is ~34 ms warm (63 ms in one sample); names in the
+  issued table get less room at the minimum size (GUI polish session). Next: Part C (parity), D, E, F.
