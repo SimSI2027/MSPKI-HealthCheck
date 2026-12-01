@@ -979,7 +979,7 @@ function Get-MspkiGuiSummary {
     $certSub = '{0} current, {1} replaced' -f $curCerts.Count, $histCerts.Count
     if ($days.Count -gt 0) {
         $min = [int][math]::Floor(($days | Measure-Object -Minimum).Minimum)
-        if ($min -lt 0) { $certSub += ', one current certificate has expired' } else { $certSub += ', next expiry in {0} days' -f $min }
+        if ($min -lt 0) { $certSub += ', one current certificate has expired' } else { $certSub += ', next expiry in {0}' -f (Get-MspkiGuiSpanText -Days ([double]$min) -Coarse) }   # GUI-2 round 2 (D26): the hierarchy's words
     }
     $leadCount = 0; $guessed = 0
     # Batch 2 item 3: an address this run only constructed (a standard path tried on a PKI host) is not a published address.

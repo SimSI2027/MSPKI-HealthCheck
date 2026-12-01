@@ -279,3 +279,13 @@ Describe 'C3 (D25): the hierarchy says when issued certificates were asked for a
     }
     It 'asks for it when certificates were read' { $script:View.IssuedAsked | Should -BeTrue }
 }
+
+Describe 'Round 2 of the quality loop: what the frames showed' {
+    It 'says the next expiry on the Overview tile in the words of the hierarchy ("in 2 years", never "in 912 days")' {
+        $s = Get-MspkiGuiSummary -RunInfo $script:Estate.RunInfo -Inventory $script:Estate.Inventory -Findings @($script:Estate.Findings) -ExitCode 0
+        $tile = @($s.Kpis | Where-Object { [string]$_.Label -eq 'CA certificates' })[0]
+        $tile | Should -Not -BeNullOrEmpty
+        [string]$tile.Sub | Should -Not -Match '\d{3,} days'
+        if ([string]$tile.Sub -match 'next expiry') { [string]$tile.Sub | Should -Match 'next expiry in \d+ (year|month|day|hour)s?$' }
+    }
+}

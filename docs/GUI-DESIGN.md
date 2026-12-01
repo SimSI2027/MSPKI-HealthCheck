@@ -466,6 +466,90 @@ Still visible, by page and theme (both themes unless said):
 - **History, in developer snapshots only:** the page lists the runs under the output root, so it does not show the run of the frame.
 - Not judged from frames at all: focus visibility, real Windows high contrast, DPI above 100 percent, a screen reader (need a person).
 What was measured instead of looked at is in section 11.11 (the 50 ms rule; the real window driven from outside by keyboard).
+### GUI-2 (2026-11-30): nothing cut, "Copy fix script", the weak categories. NOT declared a pass: awaiting the release audit
+
+**Sets.** The full review set of `docs/TESTING.md`, rendered twice with `Render-MspkiReviewSet.ps1`: a normal-user lab run, an
+administrator lab run, the simulator's estate sample, and the five other issued-certificate states (not requested, component not
+present, permission denied, capped, partial); light and dark; the minimum size and 1920 x 1080. 32 sets and 1,224 frames per round,
+kept under `out\review-set\` (the lab sets hold real names and are never committed).
+
+**What the builder looked at (said plainly).** Not every frame. Round 1: 19 frames opened; round 2: 16 frames; before round 1, 12
+working frames of the same code. They cover every changed page and every state of the new screen at least once in each theme and at
+each size, but not every combination of file, theme and size: the release audit should open the rest. The starting point was the
+independent judge's scores (`docs/REVIEW-GUI-1.md`), not the builder's; a score was raised only where the things the judge named were
+visibly gone in a frame the builder opened.
+
+**Round 1** (after Parts A, B and C). Seen and fixed, each with a test that failed first (`09eac8d`):
+(1) Hierarchy, minimum size, both themes: the hint under the list wrapped to two lines; the type under an indented CA name ended in
+an ellipsis. (2) Templates pane, every size: "Authorised signatures" wrapped (now "Signatures"). (3) Overview, sample and normal-user
+run: "Also not checked: cA-side settings" (an abbreviation lost its capital). (4) Overview, minimum size: the "Partial" note under the
+score ran to eight lines (now two short sentences; the reason is in the headline beside it and in the tooltip). (5) Templates,
+1920 x 1080, lab run: a sideways scroll bar with three CA columns (the name column took 26 px too many). (6) PKI services, 1920 x 1080,
+two columns: the reason beside a long state pill wrapped to five short lines (now under the title). (7) Hierarchy, the "denied" and
+"component not present" states: no Issued column although the option was on. (8) Fix-script screen: the note about `<REPLACE-ME:Name>`
+was shown when nothing was left to fill. (9) Issued certificates, the "no rows" states: the card and the pane said the same sentences.
+
+**Round 2** (the same sets, rendered again). The nine items of round 1 are gone in the frames opened. One more seen and fixed
+(test first): the Overview tile said "next expiry in 597 days" beside cards that say "1 year left". No third round was rendered:
+that last fix is covered by its test and was not seen in a frame.
+
+**The real window, driven from outside** (developer tester harness, keyboard only, the estate sample): the palette entry and the
+card's "Open fix script" both open the screen with the keyboard on "Copy script"; Enter copies; the clipboard equals the model's text
+exactly (4,872 characters), as do the verify steps, the undo steps and the saved file; the screen confirms each in its own line; Esc
+closes and the keyboard is back on the button that opened it; the window started no process. UI Automation reads the screen in the
+designed order (What is wrong, Why it happens, Why the fix works, Risk and impact, Rights needed, Where to run it, Values, Run it
+like this, the script, How to verify, How to undo, the lab proof). **Found by the harness and fixed (`6e72696`):** the rows of the
+Findings grid were named by the text of their object ("@{Id=...}") for a screen reader; a row is now named by its status, target and
+message.
+
+**The 50 ms rule (window thread, measured in the suite):** opening the fix-script screen 5 to 6 ms (14 to 16 ms with layout); the
+background job that finds the scripts 407 to 437 ms off the window's thread, applying its answer 6 to 19 ms; hierarchy to map 2 to 21 ms
+(two steps); marking a tile 0.1 ms; PKI services between one column and two 18 to 21 ms; the template matrix (500 x 20) 29 to 34 ms;
+50,000 issued rows 18 ms. **Above the rule, open:** three stages that put results on screen (Findings about 156 ms, Objects about
+163 ms, the map tree about 91 ms).
+
+| # | Category | Judge (GUI-1) | Builder after GUI-2 | Why (what is gone, what is still there) |
+|---|---|---|---|---|
+| A1 | Visual hierarchy | 8 | 8 | One pill per CA in the pane (gone). No filled primary action on the pages; the fix-script screen has one |
+| A2 | Alignment and spacing | 8 | 8 | The wrapped label and the orphan digit are gone. CA headers still take two lines at the minimum size (by design) |
+| A3 | Typography | 7 | 8 | Cut pills, cut names, "(s)" and broken host names are gone; one type ramp with a test. The Findings message is still cut at every size |
+| A4 | Colour and contrast | 8 | 8 | Not worked on in GUI-2 (FIX-3 did the tick on expired rows and the lock) |
+| A5 | Information density | 6 | 8 | 8 template rows at the minimum size; the pane is used in the "no rows" states; cards under a small hierarchy; services in two columns. The Learn card is still mostly empty at 1920 |
+| A6 | Control consistency | 8 | 9 | Copy is off with 0 rows; the chosen tile is marked |
+| A7 | Iconography | 8 | 8 | One new icon (the wrench) with one meaning in the table of section 8 |
+| A8 | Empty, loading, error, partial states | 8 | 9 | The no-match state is below the header and clears the pane; all six issued states are in the rendered set |
+| A9 | Data readability | 7 | 8 | One tile label at every width; names whole first in the issued table; break hints. With several CAs the issued table has no CA column by default |
+| A10 | Polish | 6 | 8 | Every item the judge named is gone in the frames opened. Still there: text wrapping around a pill in an Overview action at the minimum size; an empty band between a small hierarchy and its cards at 1920; three filter lines on Findings at the minimum size |
+| B1 | First-run clarity | 8 | 8 | The "Partial" note is short. The page's own words still need the legend |
+| B2 | Findability | 8 | 8 | Not judged from frames (the palette's page ranking is tested, not visible) |
+| B3 | Task-completion speed | 8 | 8 | Same |
+| B4 | Error recovery | 8 | 8 | Not worked on |
+| B5 | Feedback and responsiveness | 8 | 8 | Every copy and save is confirmed in the screen. Three stages are above 50 ms |
+| C1 | Engagement | 7 | 8 | A hierarchy row opens that CA on the map (link and M key); the cards select what they name. The hierarchy is still a table |
+| C2 | Moments of insight | 8 | 8 | "Runs out first" and "Need attention" are new; left at 8 for the audit |
+| C3 | Motion quality | 7 | 7 | No motion was added |
+| C4 | Would users show it to colleagues | 7 | 8 | The fix-script screen is the thing to show. Left one step up, for the audit to confirm |
+
+**Defects still visible (page, theme, size).** Findings, both themes, both sizes: the message column ends in an ellipsis on most rows
+(tooltip and pane have it whole), and "Review required" is cut in the Severity column at 1920. Findings, both themes, minimum size:
+the filters take three lines. Overview, both themes, minimum size: the text of an action wraps around its pill. Overview map card,
+both themes, 1920, lab run: the last nodes fade under "Open the whole map" (by design, but the button sits on a faded label).
+Hierarchy, both themes, 1920, small estate: an empty band between the rows and the cards. Issued certificates, both themes, both
+sizes, several CAs: no CA column by default. Fix-script screen, both themes, both sizes: long script lines scroll sideways (fixed-width
+block, not wrapped, by design). PKI services and Findings: some finding messages name engine words ("ConfirmedEndpoint", the CA
+database reader's component name). Learn, 1920: a mostly empty detail card. Timeline and Discovery map at the minimum size: unchanged.
+
+**Not checked in this session:** focus visibility, real Windows high contrast, DPI above 100 percent, a person with a screen reader
+on the new screen, and every frame the builder did not open.
+
+Frames of the estate sample (demo-world names): the fix card, the screen, the script block and the confirmation, and the hierarchy
+with its cards, in `docs/img/gui-2/`.
+
+| | |
+|---|---|
+| ![The fix card in a finding's details, dark theme](img/gui-2/fix-script-card-dark.png) | ![The fix-script screen: what is wrong, why, risk, rights, values](img/gui-2/fix-script-screen.png) |
+| ![The script block of the fix-script screen, dark theme](img/gui-2/fix-script-screen-script-dark.png) | ![After "Copy script" at the minimum window size: the confirmation and the lab proof](img/gui-2/fix-script-screen-copied-minimum-size.png) |
+| ![The hierarchy with its "At a glance" cards, dark theme](img/gui-2/cas-hierarchy-at-a-glance-dark.png) | |
 ## 8. Icon meanings (one table for the whole window; GX6 audit)
 One glyph means one thing everywhere: status pills, badges on map nodes and links, banners, toasts, the status bar and the palette. Icons
 are Segoe Fluent Icons with Segoe MDL2 Assets as the fallback; colour is never the only signal (the word or the tooltip is always there).

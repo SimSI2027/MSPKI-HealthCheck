@@ -281,3 +281,43 @@ text ("@{Id=...}"), Findings grid cells without a name, and the two selectable t
 D14 row above quotes a generic host broken over three lines, which the hygiene scan read as a host; it is in history, so the scan has an
 exact exemption for it (`3c8a71e`). Judging method (recommendation 7): `tools/dev/Render-MspkiReviewSet.ps1` renders the full set in one
 call (`387d3df`), and `docs/TESTING.md` says every round renders it.
+
+## Status after GUI-2 (2026-11-30)
+
+Session GUI-2 worked through the layout defects, built the "Copy fix script" screen and worked on the weak categories. "Fixed" means
+**fixed, awaiting the release audit**: the builder rendered the full review set (normal-user run, administrator run, simulator sample,
+every issued-certificate state, both themes, both sizes) and looked at the frames of the changed pages, but a session that did not write
+the code must judge them again. The builder's scores, and how many frames it opened, are in `docs/GUI-DESIGN.md` section 7 (GUI-2).
+
+| # | Status | Commit | Note |
+|---|---|---|---|
+| D4 | Fixed | `7f06de2` | The Status, Valid until, CRL and Templates columns are as wide as the widest cell on show; "Could not check" is whole in the normal-user run at both sizes. Also the two cuts FIX-3 reported (the healthy pill with its notes at the minimum size, "Not checked" at 1920) |
+| D9 | Fixed | `7ee22a9` | 8 template rows at the minimum size (a test counts them): rows of 30 px, a one-line notice, the legend behind a button below 700 px |
+| D10 | Fixed | `7ee22a9` | The no-match state starts below the grid header |
+| D11 | Fixed | `7ee22a9` | The pane clears when its template leaves the list |
+| D12 | Fixed | `7ee22a9`, round 1 | A template name wraps to a second line at the minimum size; in the wide layout the name column is as wide as the longest name, and never wider than the room the CA columns leave |
+| D13 | Fixed | `7ee22a9` | A column plan: names whole first, then as many columns as fit; a column chooser; the requester column drops the domain all requesters share and says it in the header |
+| D14 | Fixed | `7f06de2` | Host names, distinguished names and OIDs break after dots and commas only (display only; what is copied and read aloud is the plain value) |
+| D15 | Fixed | `7f06de2` | One status pill in a CA's pane; the offline root says "Expected to be off", its notes and its CRL state are facts below |
+| D17 | Fixed | `7f06de2` | No list scrolls inside the scrolling pane (25 templates, then "Show all N in the Templates view") |
+| D18 | Fixed | `7f06de2` | No "(s)" in any text the window can show (a test reads the code and the markup) |
+| D19 | Fixed | `dd73842` | One label per tile at every width ("All", "Next 30 days", "On no CA"); the tile on show is marked and says "Selected"; tooltip and name say that 60 days include the 30 |
+| D20 | Partly fixed | `7ee22a9` | With several CAs the table is sorted by CA, then request id, and the CA column is shown when it fits or when the user turns it on. At the minimum size the CA column is still hidden by default |
+| D21 | Fixed | `7f06de2`, round 1 | An OID wraps after a dot, a serial number is shown in blocks of eight, the fact is called "Signatures" and stays on one line |
+| D22 | Fixed | `dd73842` | "Not in this run's data" instead of a bare dash |
+| D24 | Fixed | `7ee22a9` | Copy is off with 0 rows on show |
+| D25 | Fixed | round 1 | The hierarchy has its Issued column whenever the option was on, also when no CA could be read ("Not read", with the reason in the tooltip and the pane) |
+| D26 | Fixed | `dd73842` | The Overview's CA cards say the time left in the hierarchy's words |
+| O1 | Fixed | `7ee22a9` | A node cut by the top edge of the map card is not drawn; "Open the whole map" is shown whenever the card scrolled |
+| O2 | Fixed | `7ee22a9`, round 1 | Short sentences; nothing said twice; an abbreviation keeps its capitals ("CA-side") |
+| O3 | Fixed | `7ee22a9` | The title says the service in words; "Usable: Yes" is not shown (the engine flag only means "not proven unusable") |
+| O4 | Open | | History in the snapshot set (runs of other forests in the developer's output folder): a property of the snapshot, not changed |
+| O5 | Partly fixed | `dd73842` | The limits of a run are lines of their own in a 920 px measure. The engine's wording (which names the component) is unchanged |
+| O6 | Partly fixed | `7ee22a9` | The "Candidates" label says what it is and is whole at 1920. At the minimum size the zoom bar and minimap can still cover nodes |
+| O7 | Partly fixed | `dd73842` | The Learn detail keeps a 760 px measure; the card is still mostly empty at 1920 |
+| O8 | Open | | Timeline at the minimum size: not changed |
+| A5-28 | Partly fixed | `7ee22a9` | Every stage that puts results on screen is timed and has an absolute budget in the suite. Three stages are above the 50 ms rule (Findings about 156 ms, Objects about 163 ms, the map tree about 91 ms): open, in the ROADMAP |
+| A5-31 | Fixed | `7ee22a9` | The page map fills the width, opens at the top, and lays itself out again when the window is resized |
+
+New in GUI-2, for the release audit to judge: the "Copy fix script" screen (GUI-DESIGN section 12), the hierarchy's "At a glance" cards,
+PKI services in two columns, "Show on the map", the palette's page ranking (GUI-DESIGN section 13).

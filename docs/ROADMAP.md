@@ -294,7 +294,7 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 | F2-LAB1 | Find why the configured responder kept answering "good" for a revoked certificate (CRL cache) | DONE in BUILD-2 D1 (cause); FIX-4: repair script RP-25 proven; detection is F4-05 |
 | F2-LAB2 | Inject "OCSP signing certificate missing" (the responder's signing certificate is not in a computer store) | TODO |
 | C4 | The SCENARIOS.md scenarios still not run that fit the NIGHT-1 rules (S-20 to S-30 remainder, S-47, S-48, S-50) | TODO |
-| GUI | AUDIT-5 A5-17 (labels "WebEnrollment", "FreshestCRL", the switch name on screen), A5-21, A5-22, A5-23, A5-28, A5-30, A5-31 | TODO (GUI session) |
+| GUI | AUDIT-5 A5-17 (labels "WebEnrollment", "FreshestCRL", the switch name on screen), A5-21, A5-22, A5-23, A5-28, A5-30, A5-31 | A5-31 done and A5-28 partly done in GUI-2 (see GUI-2 follow-ups); the rest TODO (GUI session) |
 | A5-19, A5-24, A5-26 | Merge one AD CRL object read through two URL forms; probing members of an RA-template group; routing by wording | TODO (design) |
 
 ## GUI-1 follow-ups (2026-11-30)
@@ -319,10 +319,10 @@ Left for later, in the order a demanding PKI owner would ask for them (R numbers
   harness does it for a live run; the unit suite measures the window thread from inside).
 - [x] **Owner decision: what a CA with only informational findings is called.** Decided: the healthy status with the number of notes (FIX-3 A7). Today its status pill says "Information" (Hierarchy,
   CA card, map). "Healthy" may be what a reader expects; the change touches every place a CA status is shown.
-- [ ] **Text that still ends in an ellipsis** (GUI-DESIGN section 7, GUI-1 round 3): requester, common name and serial number in the
+- [ ] **Text that still ends in an ellipsis** (partly done in GUI-2: the issued-certificates table shows names whole first and has a column chooser; every cut text has its whole text as tooltip and accessible name, which a test enforces; the Findings message column is still cut at every size). (GUI-DESIGN section 7, GUI-1 round 3): requester, common name and serial number in the
   issued-certificates table; the Findings message at the minimum size; a long detail under the Overview headline. Wrapping rows, a
   column chooser or a wider default window are the options.
-- [ ] **PKI services at 1920** (R14): the page now opens on a service; a two-column card layout would use the width better.
+- [x] **PKI services at 1920** (R14): GUI-2 Part C: two columns of cards when the list is at least 900 px wide. Was: the page now opens on a service; a two-column card layout would use the width better.
 ## GUI-2 work package (from JUDGE-1, 2026-11-30): what the independent round found on GUI-1
 Source: `docs/REVIEW-GUI-1.md` (scores, defects D1-D27 and O1-O8, job walk-throughs, honesty check). Verdict: not a pass (A5 6, A10 6,
 A3 7, A9 7, C1 7, C3 7, C4 7). One session, in this order; every item gets a test that fails first, and the round is judged again by a
@@ -336,17 +336,34 @@ session that did not write the code, with a normal-user run and every issued-cer
   ("not published"; today "Item: System.Data.DataRowView ...") and issued rows (today "System.Data.DataRowView"); D27: status in each
   hierarchy row's sentence; D6: chips must filter when toggled through UI Automation. The window test asserts that no automation name
   on the page contains `System.` or `@{`.
-- [ ] **3. Nothing cut or overlapping.** D4 (Status pill "Could not chec" at 1920, normal-user run), D10 (empty-state icon over the
+- [x] **3. Nothing cut or overlapping.** GUI-2 Part A (2026-11-30): fixed, with a window test that walks every page at both sizes; awaiting the release audit. D4 (Status pill "Could not chec" at 1920, normal-user run), D10 (empty-state icon over the
   grid header), D12 (template names at the minimum size on real names; short names at 1920), D13 (issued table: drop the CA prefix,
   add "Valid from"), D14 (wrap host names and DNs only at dots and commas), D17 (no nested scroll bars), D18 ("(s)"), O1 (Overview map
   top nodes cut), O2 (run-on headline detail, "were" for "was"), O3 ("WebEnrollment", "Usable: Yes" on a 403/401 address).
-- [ ] **4. Density at the minimum size.** D9: 8 or more template rows (one-line legend and notice); the issued "no rows" states use the
+- [x] **4. Density at the minimum size.** GUI-2 Part A (2026-11-30): fixed (8 template rows, the pane in the "no rows" states, a 760 px measure on Learn); awaiting the release audit. D9: 8 or more template rows (one-line legend and notice); the issued "no rows" states use the
   pane; Learn's detail column at 1920.
-- [ ] **5. Findability.** FIX-3 B4 did D16 and the tile entries (awaiting independent verification); D11 and D19-D26 are open. D16: the palette ranks the page's own entry first for a CA or template name; the issued tiles in the
+- [x] **5. Findability.** GUI-2 (2026-11-30): D11, D19, D21, D22, D24, D25, D26 fixed; D20 partly (see GUI-2 follow-ups); awaiting the release audit. FIX-3 B4 did D16 and the tile entries (awaiting independent verification); D11 and D19-D26 are open. D16: the palette ranks the page's own entry first for a CA or template name; the issued tiles in the
   palette; D11: the pane clears when its item leaves the list; D19-D26 as listed.
-- [ ] **6. Engagement.** A hierarchy row opens that CA on the map (or a small tree diagram on the page); the renewal calendar above.
+- [x] **6. Engagement.** GUI-2 Part C (2026-11-30): "Show on the map" and the M key open the Discovery map on a CA of the hierarchy; the renewal calendar stays open (GUI-1 follow-ups). A hierarchy row opens that CA on the map (or a small tree diagram on the page); the renewal calendar above.
 - [x] **Judging method (FIX-3 Part C).** One call renders the full review frame set (normal-user run, administrator run, simulator
   sample, every issued-certificate state, both themes, both sizes); `docs/TESTING.md` says every GUI round renders it.
+## GUI-2 follow-ups (2026-11-30)
+What GUI-2 built is in `docs/PROGRESS.md`; its scores are in `docs/GUI-DESIGN.md` section 7 ("awaiting the release audit"); the status
+of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status after GUI-2").
+- [ ] **The release audit judges GUI-2** from the full review set (a session that did not write the code), and a person checks focus
+  visibility, real Windows high contrast, DPI above 100 percent and a screen reader on the new screen.
+- [ ] **Three stages above the 50 ms rule** when results are put on screen (measured in the suite since GUI-2: Findings about 156 ms,
+  Objects about 163 ms, the map tree about 91 ms; budgets hold them where they are). Each needs to be split into shorter steps.
+- [ ] **Fix-script screen, next steps:** type the values in the window (today a value the run cannot know is `<REPLACE-ME:Name>` and
+  the user replaces it in their own editor); fill more values where the finding states them exactly (each needs a `FillFrom` rule
+  and a recorded finding); a chooser with a comparison when several scripts fit one finding.
+- [ ] **Issued certificates with several CAs at the minimum size** (REVIEW-GUI-1 D20, partly fixed): the CA column joins only when
+  every name stays whole; a short CA mark per row would say the CA without a column.
+- [ ] **Findings rows: the message is cut at every size** (the pane has it whole). A wrapping message or a wider default split.
+- [ ] **Not changed in GUI-2:** O4 (History in the snapshot set shows the developer's other runs), O6 rest (zoom bar and minimap over
+  nodes at the minimum size), O7 rest (the Learn card is mostly empty at 1920), O8 (Timeline rows at the minimum size), the engine's
+  wording of the run limits and of some finding messages (they name components such as the CA database reader).
+- [ ] **The Findings filter row at the minimum size** takes three lines once the "Fix script" chip is there (R15: a collapsible row).
 ## Fix scripts (FIX-3 Part D, 2026-11-30; completed in FIX-4, 2026-12-01): the catalog is data; the screen comes next
 - [x] **Catalog** `src/Knowledge/FixScripts.*.psd1`, loader and matcher in `src/Model/FixScripts.ps1`, the matching ids on each finding in
   results.json (`FixScripts`). FIX-4: 26 entries, **24 offerable** (RP-01 to RP-24 and RP-26), RP-25 proven but not offered (no finding,
@@ -356,7 +373,7 @@ session that did not write the code, with a normal-user run and every issued-cer
 - [x] **Playbook gaps filled from lab evidence**, all scripts rewritten for a stranger and proven again; the seven unmapped entries mapped.
 - [x] **FS-03 and FS-05 tests** (the five dates against the playbook; numbered precheck, backup, change and verify steps and plain result lines).
 - [x] **Coverage table** (FIX-MODE section 11, `tests/Fix4.Coverage.Tests.ps1`): 143 topics; 31 offerable, 70 guided, 9 nothing yet, 33 nothing to repair.
-- [ ] **"Copy fix script" in the window and report.html** (FS-01, FS-02): show the texts beside the script and copy it, for offerable
+- [x] **"Copy fix script" in the window and report.html** (FS-01, FS-02): GUI-2 Part B (2026-11-30), design in GUI-DESIGN section 12; awaiting the release audit. Was: show the texts beside the script and copy it, for offerable
   entries only (the data is complete since FIX-4). A GUI session.
 - [ ] **Nothing-yet rows** (FIX-MODE section 11): "publish a CRL now" for an online CA (`CRL_EXPIRED`, `CRL_EXPIRING`, overdue),
   `CRL_NUMBER_MISMATCH`, `CRL_PUBLICATION_FAIL`, `ENROLLMENT_OBJECT_CERT_MISMATCH`, `PTR_MISSING`, `PTR_OTHER_HOST`, and
