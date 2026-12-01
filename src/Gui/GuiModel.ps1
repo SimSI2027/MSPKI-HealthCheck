@@ -447,6 +447,9 @@ function ConvertTo-MspkiGuiRow {
         FixGlyph       = ''
         FixSay         = 'No fix script'
         MessageSay     = $msg
+        # GUI-2 D3: what a screen reader hears for the whole row (the grid's row style binds it): status, target, message. Without it
+        # UI Automation named the row by the text of this object.
+        Say            = ('{0}: {1}. {2}' -f (Get-MspkiGuiStatusLabel -Value $key), [string]$f.Target, $msg)
         Finding        = $f
     }
 }
@@ -458,6 +461,7 @@ function Set-MspkiGuiRowFix {
     $Row.FixGlyph = $(if ($Count -gt 0) { [string][char]0xE90F } else { '' })
     $Row.FixSay = $(if ($Count -gt 1) { '{0} proven fix scripts fit this finding' -f $Count } elseif ($Count -eq 1) { 'A proven fix script fits this finding' } else { 'No fix script' })
     $Row.MessageSay = $(if ($Count -gt 0) { '{0} ({1})' -f [string]$Row.Message, $Row.FixSay } else { [string]$Row.Message })
+    if ($null -ne $Row.PSObject.Properties['Say']) { $Row.Say = '{0}: {1}. {2}' -f [string]$Row.StatusWord, [string]$Row.Target, [string]$Row.MessageSay }
 }
 
 function ConvertTo-MspkiGuiRowList {

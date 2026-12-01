@@ -1457,6 +1457,12 @@
                     </Border>
                     <Grid>
                       <DataGrid x:Name="FindingsGrid" EnableRowVirtualization="True" CanUserSortColumns="True" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Findings">
+                        <!-- GUI-2 D3: a row is named by its status, target and message for a screen reader (never by its object's text). -->
+                        <DataGrid.RowStyle>
+                          <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Say}"/>
+                          </Style>
+                        </DataGrid.RowStyle>
                         <DataGrid.ContextMenu>
                           <ContextMenu x:Name="GridMenu">
                             <MenuItem x:Name="MenuCopyRows" Header="Copy selected rows" InputGestureText="Ctrl+C" Icon="&#xE8C8;"/>

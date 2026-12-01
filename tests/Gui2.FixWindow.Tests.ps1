@@ -62,6 +62,12 @@ BeforeAll {
             # --- Findings: the chip filters (through UI Automation's Toggle pattern, as a screen reader would) ----------------------------
             [void](Invoke-MspkiGuiShortcut -Key 'D2' -Ctrl $true -Alt $false -Shift $false); & $settle
             $r.RowsAll = @($ui.FindingsGrid.Items).Count
+            # What UI Automation calls each row of the grid (found with the tester harness in GUI-2 D3: the rows were named by the text
+            # of their object, "@{Id=...}").
+            $ui.FindingsGrid.UpdateLayout()
+            $rowPeers = @((& $peerOf $ui.FindingsGrid).GetChildren() | Where-Object { $_.GetAutomationControlType() -eq [System.Windows.Automation.Peers.AutomationControlType]::DataItem })
+            $r.RowPeerNames = @($rowPeers | Select-Object -First 8 | ForEach-Object { [string]$_.GetName() })
+            $r.RowPeerWant = @(@($ui.FindingsGrid.Items) | Select-Object -First 1 | ForEach-Object { '{0}: {1}. {2}' -f [string]$_.StatusWord, [string]$_.Target, [string]$_.MessageSay })[0]
             (& $peerOf $ui.ChipFix).GetPattern([System.Windows.Automation.Peers.PatternInterface]::Toggle).Toggle(); & $settle
             $r.RowsFix = @($ui.FindingsGrid.Items).Count
             $r.RowsFixIds = (@($ui.FindingsGrid.Items | ForEach-Object { [string]$_.Id } | Sort-Object) -join ',')
@@ -225,6 +231,14 @@ Describe 'B2: where a proven fix script is marked' {
         $script:W.PaletteOpensSheet | Should -BeTrue
         $script:W.PaletteSheetId | Should -Be $script:W.Fid
         $script:W.CommandFilters | Should -BeTrue
+    }
+}
+
+Describe 'D3: what a screen reader hears for a row of the Findings grid' {
+    It 'names every row by its status, its target and its message, never by the text of an object' {
+        @($script:W.RowPeerNames).Count | Should -BeGreaterThan 0
+        foreach ($n in @($script:W.RowPeerNames)) { $n | Should -Not -Match '@\{|System\.|DataRowView'; $n | Should -Match '^[A-Z][A-Za-z ]+: .+\. .+' }
+        @($script:W.RowPeerNames)[0] | Should -Be $script:W.RowPeerWant
     }
 }
 
