@@ -154,10 +154,10 @@ new CA.
 
 | Id | Defect | Severity | Status |
 |---|---|---|---|
-| F4-01 | While an issuing CA's service is stopped, the Online Responder that this CA names gets Warning `OCSP_UNUSED` "no certificate or CA names it": the CA's URL list was not read, so "not named" is not known (like N1-04) | Low | Open |
-| F4-02 | One stopped Online Responder application pool gives a Fail and a Warning that both say "HTTP 503", plus a stale-reference Warning (like B2-07) | Low | Open |
-| F4-03 | A CRL served as `text/plain` also raises `RETRIEVAL_ORDER` ("Windows clients try 1 failing URL first"), although the same run says Windows clients still read that CRL | Low | Open |
-| F4-04 | "the CA created its newer CRL only 10 minutes ago" for a CRL created a minute earlier: the CA back-dates a CRL's this-update by its clock-skew allowance (10 minutes by default) | Low | Open |
+| F4-01 | While an issuing CA's service is stopped, the Online Responder that this CA names gets Warning `OCSP_UNUSED` "no certificate or CA names it": the CA's URL list was not read, so "not named" is not known (like N1-04) | Low | Fixed in FIX-5 B3, awaiting independent verification: with a CA unread, the responder is Information "whether that CA names it is not known" |
+| F4-02 | One stopped Online Responder application pool gives a Fail and a Warning that both say "HTTP 503", plus a stale-reference Warning (like B2-07) | Low | Fixed in FIX-5 B3, awaiting independent verification: the plain-path 503 Warning is dropped when the real OCSP request already reported it; the stale-reference line is a note |
+| F4-03 | A CRL served as `text/plain` also raises `RETRIEVAL_ORDER` ("Windows clients try 1 failing URL first"), although the same run says Windows clients still read that CRL | Low | Fixed in FIX-5 B3, awaiting independent verification: a wrong label no longer makes the URL "failing" in the retrieval order |
+| F4-04 | "the CA created its newer CRL only 10 minutes ago" for a CRL created a minute earlier: the CA back-dates a CRL's this-update by its clock-skew allowance (10 minutes by default) | Low | Fixed in FIX-5 B3, awaiting independent verification: the message says when the CRL was made (this-update minus the 10-minute clock-skew allowance), and the grace period counts from then |
 | F4-05 | An Online Responder that still answers "good" for a revoked certificate (its response cache, playbook RP-25) is never reported: the product asks only about a serial number unique to each run, so it passes while a Windows client accepts the revoked certificate (seen live) | Medium | Open (RP-25 stays out of the catalog's offers until a finding sees it) |
 | B2-04, B2-05, B2-07 | (from BUILD-2) not changed in FIX-4: B2-04 needs the matrix model to name administrator groups in the CSV and the report; B2-05 and B2-07 change finding targets and counts, which moves finding keys and the run history: each wants its own session with the history tests | Low | Open |
 

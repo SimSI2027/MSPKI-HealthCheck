@@ -58,11 +58,11 @@ Describe 'CurrentReference' {
         ($r[0].Evidence -join "`n") | Should -Match 'Probe outcome: NotTested'
     }
 
-    It 'is a warning when the reference answers but with a problem (Partial) or answers with an error (Failing)' {
+    It 'is a note that points to the address''s own finding when the reference answers with a problem (Partial) or an error (Failing); FIX-5 F4-02: was a second Warning' {
         $l = & $script:lead $script:url @('AD:EnrollmentServices:msPKI-Enrollment-Servers') 'CES'
         $partial = & $script:run (& $script:inv) @($l) @((& $script:ok), (& $script:pf $script:url 'Fail' 'OBJECT_EXPIRED' 'CDP'))
         $p = & $script:cls $partial 'CurrentReference'
-        $p[0].Status | Should -Be 'Warning'
+        $p[0].Status | Should -Be 'Information'
         $p[0].StatusCode | Should -Be 'OBJECT_EXPIRED'
         $failing = & $script:run (& $script:inv) @($l) @((& $script:pf $script:url 'Fail' 'HTTP_404' 'CES'))
         $q = & $script:cls $failing 'CurrentReference'

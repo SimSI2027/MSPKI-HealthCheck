@@ -90,6 +90,9 @@ function Get-MspkiRetrievalOutcome {
             # An AIA answer above the size cap was not a certificate, so it is not a working URL even when the scope rule made its Fail a
             # Warning (audit 3 N11). A CRL above its cap was not read: that is neither working nor failing.
             if ([string]$f.StatusCode -eq 'SIZE_LIMIT') { if ([string]$f.Category -eq 'AIA') { $state[$k].Failed = $true } }
+            # F4-03 (FIX-5 B3): a wrong Content-Type label (or Base64 text at an AIA address) is reported beside the object that was read
+            # and checked; Windows clients still read it, so it does not make the URL a failing one in the retrieval order.
+            elseif ([string]$f.StatusCode -eq 'CONTENT_WRONG_TYPE') { $state[$k].Usable = $true }
             elseif ([string]$f.StatusCode -match $failureCode) { $state[$k].Failed = $true }
             else { $state[$k].Usable = $true }
         }
@@ -352,11 +355,20 @@ function Test-MspkiOcspResponderUse {
         [Parameter(Mandatory = $true)][string]$HostName,
         [Parameter(Mandatory = $true)]$Http,
         [AllowEmptyCollection()][string[]]$OcspUrls = @(),
-        [string[]]$EntityIds = @()
+        [string[]]$EntityIds = @(),
+        # F4-01 (FIX-5 B3): Enterprise CAs whose URL settings could not be read in this run: whether they name this responder is not known.
+        [AllowEmptyCollection()][string[]]$UnreadCas = @(),
+        # F4-02 (FIX-5 B3): findings of the real OCSP requests (stage Probe). A 503 they already report on this host is not reported twice.
+        [AllowEmptyCollection()][object[]]$ProbeFindings = @()
     )
     $present = ([int]$Http.HttpStatus -ge 200 -and [int]$Http.HttpStatus -ne 404)
     if (-not $present) { return $null }
     $refs = @($OcspUrls | Where-Object { (ConvertTo-MspkiNormalizedUrl -Url $_).Host -eq $HostName.ToLowerInvariant() })
+    if ($refs.Count -gt 0 -and [int]$Http.HttpStatus -eq 503) {
+        $same = @($ProbeFindings | Where-Object { $_ -and [string]$_.Category -eq 'OCSP' -and [string]$_.Stage -eq 'Probe' -and [string]$_.StatusCode -eq 'SERVICE_FAILING' -and [string]$_.Endpoint -and
+                (ConvertTo-MspkiNormalizedUrl -Url ([string]$_.Endpoint)).Host -eq $HostName.ToLowerInvariant() })
+        if ($same.Count -gt 0) { return $null }
+    }
     $ev = @(('GET {0}: HTTP {1} after {2} ms (anonymous; any answer other than 404 means the /ocsp/ application exists)' -f $Http.Url, $Http.HttpStatus, $Http.ElapsedMs), ('OCSP URLs in certificates and CA properties: {0}' -f $(if (@($OcspUrls).Count) { ($OcspUrls -join ', ') } else { 'none' })))
     # FIX-1 item 2.5 (PD-8), A5-20: a responder that returns a server error is "installed", not "answering". The status is the status
     # line this computer received; checked in the lab against an independent client. The web server's own log recorded 200 for the same
@@ -379,6 +391,13 @@ function Test-MspkiOcspResponderUse {
     }
     elseif ($refs.Count -gt 0) {
         $p += @{ Status = 'Pass'; StatusCode = 'OK'; Confidence = 'Confirmed'; Message = ('The OCSP responder on {0} is named in {1} OCSP URL(s), so clients use it.' -f $HostName, $refs.Count) }
+    }
+    elseif (@($UnreadCas | Where-Object { $_ }).Count -gt 0) {
+        # F4-01: the URL settings of a CA that could not be read are not known, so "nobody names it" is not known either.
+        $un = @($UnreadCas | Where-Object { $_ } | Select-Object -Unique)
+        $p += @{ Status = 'Information'; StatusCode = 'NOT_DISCOVERED'; Confidence = 'Unknown'
+            Message = ('An OCSP responder (Online Responder) answers on {0} (HTTP {1}). No certificate or CA read in this run names it, but the URL settings of {2} could not be read (see the CA finding), so whether {3} it is not known.' -f $HostName, $Http.HttpStatus, ($un -join ', '), $(if ($un.Count -eq 1) { 'that CA names' } else { 'one of those CAs names' }))
+            Notes = 'Run the check again when the CA answers: then its OCSP setting is read and this responder is either named (in use) or reported as unused.' }
     }
     else {
         $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_MISMATCH'; Severity = 'Low'; Confidence = 'Inferred'
@@ -584,7 +603,9 @@ function Invoke-MspkiHierarchyAnalysis {
                 Add-MspkiObservation -EntityId $sid -Kind 'Seen' -Source 'HTTP' -Location $http.Url -Confidence 'Inferred' -Detail ('HTTP {0} on the standard path' -f $http.HttpStatus)
                 Add-MspkiRelation -From $eid -Type 'servedBy' -To $sid -Source 'HTTP:StandardPath' -Confidence 'Inferred'
                 Add-MspkiRelation -From $sid -Type 'hostedOn' -To $hid -Source 'HTTP:StandardPath'
-                $f = Test-MspkiOcspResponderUse -HostName $h -Http $http -OcspUrls $ocspUrls -EntityIds @($sid, $hid)
+                $unread = @($inv.EnterpriseCAs | Where-Object { $_ -and $_.Name -and -not $live.ContainsKey([string]$_.Name) } | ForEach-Object { [string]$_.Name })
+                $probeF = @($Findings | Where-Object { $_ -and [string]$_.Category -eq 'OCSP' -and [string]$_.Stage -eq 'Probe' })
+                $f = Test-MspkiOcspResponderUse -HostName $h -Http $http -OcspUrls $ocspUrls -EntityIds @($sid, $hid) -UnreadCas $unread -ProbeFindings $probeF
                 if ($null -ne $f) { [void]$out.Add($f) }
             }
         }

@@ -2,6 +2,10 @@
 # GetCAProperty, are compared with what each CDP location serves. The same CRL number means the CRL was
 # published correctly; an older number means PUBLICATION_FAIL or STALE_DATA.
 
+# A CA sets the this-update time of the CRLs it makes back by its clock-skew allowance (registry value ClockSkewMinutes; 10 minutes by
+# default), so a CRL made now shows a this-update 10 minutes ago (F4-04, seen in the lab). The value itself needs CA registry rights.
+$script:MspkiCaClockSkewMinutes = 10
+
 function Get-MspkiCaOwnCrl {
     <#
     .SYNOPSIS
@@ -82,6 +86,7 @@ function Test-MspkiCaCrlPublication {
         $type = 'base'
         if ($r.Crl.IsDelta) { $type = 'delta' }
         $ownAge = [math]::Round(($now - $own.Crl.ThisUpdate).TotalMinutes, 0)
+        $ownMade = [math]::Max(0, $ownAge - $script:MspkiCaClockSkewMinutes)
         $served = '(none)'
         if ($null -ne $r.Crl.NextUpdate) { $served = $r.Crl.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') }
         $ev = @(
@@ -114,14 +119,16 @@ function Test-MspkiCaCrlPublication {
             $status = 'Fail'; $code = 'PUBLICATION_FAIL'
             $why = 'the CRL it serves has already expired'
         }
-        elseif ($ownAge -gt $t.CrlPublicationGraceMinutes) {
+        elseif ($ownMade -gt $t.CrlPublicationGraceMinutes) {
             $status = 'Warning'; $code = 'PUBLICATION_FAIL'
-            $why = 'the CA created its newer CRL {0} minutes ago, longer than the {1} minute grace period' -f $ownAge, $t.CrlPublicationGraceMinutes
+            $why = 'the CA made its newer CRL about {0} minutes ago, longer than the {1} minute grace period' -f $ownMade, $t.CrlPublicationGraceMinutes
         }
         else {
             $status = 'Warning'; $code = 'STALE_DATA'
-            $why = 'the CA created its newer CRL only {0} minutes ago (within the {1} minute grace period), so publication may still be in progress' -f $ownAge, $t.CrlPublicationGraceMinutes
+            $why = 'the CA made its newer CRL {0} (its this-update time, {1} minutes ago, is set back by the CA''s clock-skew allowance), within the {2} minute grace period, so publication may still be in progress' -f $(if ($ownMade -le 0) { 'just now' } else { 'about {0} minutes ago' -f $ownMade }), $ownAge, $t.CrlPublicationGraceMinutes
         }
+        # F4-04 (FIX-5 B3): a CA sets a CRL's this-update time back by its clock-skew allowance (ClockSkewMinutes, 10 minutes by default).
+        $ev += ('Newer CRL at the CA: this update {0} ({1} minutes ago); a CA sets this time back by its clock-skew allowance (10 minutes by default), so it was made about {2} minutes ago' -f $own.Crl.ThisUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $ownAge, [math]::Max(0, $ownMade))
         $ev += ('Reasoning: {0}' -f $why)
         $msg = '{0} serves {1} CRL number {2} but the CA holds number {3}: {4}.' -f $r.Url, $type, $r.Crl.CrlNumber, $own.Crl.CrlNumber, $why
         $pf = New-MspkiFinding @common -Evidence $ev -Status $status -StatusCode $code -Message $msg -Layers @{ ContentStatus = 'Warning' } `

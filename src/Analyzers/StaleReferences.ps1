@@ -196,7 +196,9 @@ function Test-MspkiStaleReference {
         switch ($c.Class) {
             'CurrentReference' {
                 $st = 'Information'; $code = 'OK'; $msg = ('{0} is referenced by current configuration but not confirmed to answer correctly.' -f $lead.Url)
-                if ($probe.State -eq 'Partial' -or $probe.State -eq 'Failing') { $st = 'Warning'; $code = $probe.Code; $msg = ('{0} is referenced by current configuration, but checking it found a problem (see the finding for this address).' -f $lead.Url); $ev = @($ev) + @(('Check result: {0}' -f $probe.Code)) }
+                # F4-02, B2-07 (FIX-5): the address's own finding already reports the problem as a Warning or Fail; this review line points to it
+                # and is a note, so one fault is not counted twice (was a Warning).
+                if ($probe.State -eq 'Partial' -or $probe.State -eq 'Failing') { $st = 'Information'; $code = $probe.Code; $msg = ('{0} is referenced by current configuration, but checking it found a problem (see the finding for this address).' -f $lead.Url); $ev = @($ev) + @(('Check result: {0}' -f $probe.Code)) }
                 if ($probe.State -eq 'NotTested') { $code = 'NOT_APPLICABLE' }
                 [void]$out.Add((New-MspkiFinding @common @lcommon -Status $st -StatusCode $code -Confidence $conf -Message $msg -Evidence $ev -Layers @{ DiscoveryStatus = 'Pass' }))
             }
