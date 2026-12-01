@@ -741,3 +741,93 @@ Frames of the page (the two-hierarchy estate sample, demo-world names only; rend
 | Issued certificates (light, 1920 x 1080) | Templates (dark, minimum size) |
 |---|---|
 | ![Issued certificates view: tiles, table and summary pane](img/gui-1/cas-issued-certificates.png) | ![Templates view at the minimum window size, dark theme](img/gui-1/cas-templates-dark-minimum-size.png) |
+
+## 12. "Copy fix script" (GUI-2 design, 2026-11-30; REQUIREMENTS FS-01, FS-02, FS-06)
+
+**What it is.** A finding whose fault has a lab-proven repair shows that repair as a script the user reads, copies or saves, and runs
+themselves. **The product never runs it**: there is no Run button, the text is shown as text, and the only actions are copying to the
+clipboard and saving a file under the run's own folder (hard rule 1; `tests/Fix3.FixScripts.Tests.ps1` proves it). Only entries the
+catalog marks offerable and that fit the finding are ever shown (FS-06); the fit is checked again when a results file is opened, so an
+older file never shows an entry that is no longer offered.
+
+**Terms** (section 9): *fix script* (the script text), *proven in a lab* (injected, detected, fixed, verified and undone there, with
+dates), *value to fill* (a parameter the user must supply), *guided steps* (the causes and fixes under "What to do about it").
+
+### 12.1 The four states of a finding (the card in its details)
+The card stands directly under "What was found", before "What to do about it", in every place a finding is opened (Findings, Discovery
+map, Timeline, Objects, PKI services, CAs and templates: they share one pane).
+
+| State | What the card shows | Action |
+|---|---|---|
+| **One proven script** | A wrench mark and "Proven fix script"; the script's title; two pills, risk ("Low risk", "Medium risk", "High risk") and restart ("No restart", "Restarts a service"); one line "Proven in a lab on 30 Nov 2026" and, when values are missing, "2 values to fill" | **Open fix script** (the card's one button; Enter on it) |
+| **Several proven scripts** | The same heading with the count ("2 proven fix scripts"), one line "Each repairs a different cause: confirm the cause first (the causes are below)", then one row per script with its title and its two pills | One **Open** per row |
+| **Guided steps only** | A quiet line, no mark: "No proven fix script for this finding." and why in one sentence from the coverage table ("CA renewal is a key ceremony: never a script."), then "Follow the guided steps below." | none (the guided steps are the next section) |
+| **Nothing to repair** | A quiet line: "Nothing to repair:" and why ("An offline root is meant to be off.") | none |
+
+A passing finding, and a finding without a diagnosis, shows no card. The card never promises more than the catalog holds: a topic that
+has a script for one cause only says for which ("For a stopped NDES application pool (HTTP 503); other server errors are guided.").
+
+### 12.2 Where a proven script is marked
+- **Findings grid:** a narrow column "Fix" after Status: the wrench mark in rows that have a proven script (tooltip and accessible name
+  "A proven fix script fits this finding"); empty otherwise. A chip beside the status chips, **"Fix script n"**, shows only those rows.
+- **Overview, "What to do next":** an action whose findings have a proven script carries the pill "Fix script"; a line under the list
+  says how many findings of the run have one and opens the Findings page filtered to them.
+- **Command palette:** "Show findings with a proven fix script" and one entry per finding and script ("Fix script: <title>"), which opens
+  the fix-script screen on that finding.
+- **report.html and the executive summary:** section 12.6.
+
+### 12.3 The fix-script screen
+A sheet over the window (the scrim and card of the command palette, wider: up to 980 px, never wider than the window less 48 px), because
+a script needs a hundred columns of fixed-width text and the details pane has forty. It keeps the keyboard inside (Tab cycles), Esc
+closes it and puts the focus back on the button that opened it. One scroll bar: the sheet's (the script box scrolls sideways only).
+The order is the order a careful engineer asks in; **risk and restart stand before the script**:
+
+1. Head: "Fix script" and the catalog id; the title; "For finding: <id> <title>"; Close.
+2. **What is wrong:** the finding's message, one line (the whole text in its tooltip).
+3. **Why it happens**, then **Why the fix works**, then **What the script refuses to do** (its built-in safety: the prechecks).
+4. **Risk and impact**, as two rows with a pill and the reason: *Risk* (Low green, Medium amber, High red; the word is in the pill, never
+   colour alone) and *Restart* ("None" neutral, or what restarts, for how long and who notices, amber).
+5. **Rights and place:** rights needed; where to run it; "In this finding: <host>" when the finding names the host for certain.
+6. **Values:** how many are left to fill ("2 values left to fill" amber, or "Nothing to fill" green), then one row per parameter: name,
+   value, where the value comes from, what it is. Three kinds, each with a word: *From this finding* (filled), *Script default* (shown,
+   not passed), *You must fill this* (a placeholder).
+7. **Run it like this:** the command line with the values as shown, in fixed-width type, with its own Copy.
+8. **The script:** fixed-width, read-only, selectable, with line numbers off and its length in lines.
+9. **How to verify**, then **How to undo**.
+10. **Proven in a lab on <date>**: the five dates (injected, detected, fixed, verified, undone) and the session, then one honest line:
+    "A proof in a lab is not a guarantee for your environment. Read the script, and try it where a mistake is cheap, before you run it
+    in production. This tool never runs it."
+11. Foot (always on screen): **Copy script** (the primary button of the sheet), **Copy verify steps**, **Copy undo steps**,
+    **Save as file**, and the confirmation line.
+
+### 12.4 Values: only what is certain
+A parameter is filled from the finding only when the catalog names the field and the exact shape (`FillFrom`: the finding's target,
+endpoint, related CA or message, and a pattern the whole value must match); anything else is never guessed. Examples: the thumbprint in
+the target of an NTAuth leftover; the template name of a template finding; the address of a CRL that answers 404; the subnet of a missing
+reverse zone. A value the user must supply is written `<REPLACE-ME:Name>` **without quotes**, so the command line cannot run until it
+is replaced (PowerShell refuses the angle bracket). The screen counts them, names them, and repeats the count in the copied text.
+
+### 12.5 Actions and their confirmation
+- **Copy script** copies a short comment header (the finding, the catalog entry and its lab date, where to run, the rights, the command
+  line with the values as shown, how many values are left, the review sentence) and then the script **unchanged** (the proven text is
+  never rewritten: values go into the command line, not into the script).
+- **Copy verify steps**, **Copy undo steps**: the text of those sections with the finding and the entry named on the first line.
+- **Save as file** writes the same text as Copy script to `<run folder>\fix-scripts\<script name>-<finding id>.ps1` (only under the
+  output root; refused elsewhere) and says where. It is not opened and not run.
+- Each action answers in the sheet's foot (a check mark and a sentence, announced to screen readers as a live region), never with a
+  system toast: "Copied the script (112 lines). 2 values are still to fill." / "Saved to ...\fix-scripts\Fix-...ps1".
+
+### 12.6 The same in report.html and the executive summary
+Each finding with a proven script gets a block "Proven fix script" in the report's own style, in the order of 12.3 (what is wrong is the
+finding itself; why; why the fix works; safety; risk and restart; rights and place; values and the command line; the script in a
+`<pre>`; verify; undo; the lab dates and the honest line). The report is one offline file without scripts of its own, so there is no
+copy button: the text is selectable. The executive summary says "n findings have a proven fix script" (or says that none has).
+
+### 12.7 States of the sheet, accessibility, limits
+- Loading is not a state: the sheet's content is plain text from the catalog and opens in one step (measured in section 7).
+- Error: an entry that cannot be shown (the catalog failed to load) gives the guided-steps state and a line in the run log; never a
+  half-filled sheet.
+- Every control has a plain-language name ("Copy the fix script", "Save the fix script as a file in the run folder", "Close the fix
+  script"); the script box is named "Fix script text"; pills are icon and word; the three value kinds are words; high contrast uses the
+  theme keys; nothing moves (the sheet appears with the palette's fade, skipped with reduced motion).
+- Not in this version: typing values in the window (the user replaces the placeholders in their own editor), and running anything.
