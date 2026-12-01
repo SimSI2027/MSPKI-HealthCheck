@@ -207,9 +207,9 @@ function Get-MspkiIssuedCertificateInventory {
                 -Message ('Reading the certificates issued by {0} was cancelled after {1} row(s); the summaries are partial.' -f $CA.Name, $rows.Count)
         }
         'Unsupported' {
-            Add-MspkiRunLimit -Text 'The CA administration view component (CertificateAuthority.View, part of the AD CS management tools) is not installed here, so the issued-certificate inventory could not be read.'
+            Add-MspkiRunLimit -Text 'The CA database reader (part of the AD CS management tools) is not installed on this computer, so the issued-certificate inventory could not be read.'
             $f = New-MspkiFinding @common -Status 'Skipped' -StatusCode 'UNSUPPORTED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
-                -Message ('The certificates issued by {0} were not read: the CA administration view component (CertificateAuthority.View) is not installed on this computer.' -f $CA.Name) `
+                -Message ('The certificates issued by {0} were not read: the CA database reader (part of the AD CS management tools) is not installed on this computer.' -f $CA.Name) `
                 -Evidence @('COM class CertificateAuthority.View: not registered (0x80040154)') `
                 -Notes 'Needed: the AD CS management tools (RSAT: Active Directory Certificate Services Tools) on the computer that runs the tool, or a run on a CA host, by an account that may read the CA database. Nothing else in the run depends on it.'
         }

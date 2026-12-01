@@ -92,7 +92,7 @@ function Get-MspkiRetrievalOutcome {
             if ([string]$f.StatusCode -eq 'SIZE_LIMIT') { if ([string]$f.Category -eq 'AIA') { $state[$k].Failed = $true } }
             # F4-03 (FIX-5 B3): a wrong Content-Type label (or Base64 text at an AIA address) is reported beside the object that was read
             # and checked; Windows clients still read it, so it does not make the URL a failing one in the retrieval order.
-            elseif ([string]$f.StatusCode -eq 'CONTENT_WRONG_TYPE') { $state[$k].Usable = $true }
+            elseif ([string]$f.StatusCode -eq 'CONTENT_WRONG_TYPE' -and [string]$f.Message -match 'Windows clients still read it') { $state[$k].Usable = $true }
             elseif ([string]$f.StatusCode -match $failureCode) { $state[$k].Failed = $true }
             else { $state[$k].Usable = $true }
         }

@@ -523,8 +523,8 @@ function Get-MspkiCAProperty {
         }
         elseif ($hr -eq '80040154') {
             $f = New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_APPLICABLE' -Confidence 'Referenced' -Layers @{ DiscoveryStatus = 'Skipped' } `
-                -Message 'The Certification Authority client COM class (CertificateAuthority.Request) is not registered on this computer, so no CA can be asked for its properties from here.' `
-                -Evidence ($triedEvidence + @('HResult: 0x80040154 (class not registered)', ('Message: {0}' -f $raw.Fatal.Message))) `
+                -Message 'The Windows component that asks a Certification Authority for its properties is not registered on this computer, so no CA can be asked for its properties from here.' `
+                -Evidence ($triedEvidence + @('Component: COM class CertificateAuthority.Request', 'HResult: 0x80040154 (class not registered)', ('Message: {0}' -f $raw.Fatal.Message))) `
                 -Notes 'This is a limit of the computer running the tool, not a finding about the CA.'
         }
         elseif ($null -ne $diag) {

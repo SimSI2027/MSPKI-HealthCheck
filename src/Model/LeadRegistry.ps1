@@ -130,7 +130,7 @@ function Add-MspkiLead {
         $s.Dropped++
         if ($s.Dropped -eq 1) {
             Write-MspkiLog -Level Warning -Message ('Lead cap of {0} reached; further leads are not probed.' -f $s.MaxLeads)
-            Add-MspkiRunLimit -Text ('Lead cap of {0} reached: some URLs were not probed.' -f $s.MaxLeads)
+            Add-MspkiRunLimit -Text ('The limit of {0} addresses to check was reached: some URLs were not probed.' -f $s.MaxLeads)
         }
         return $null
     }

@@ -110,6 +110,8 @@ function Test-MspkiCaConfiguration {
     }
     $readEv = 'Read from {0} in this run (WMI StdRegProv over WinRM, read-only): {1}' -f $hostName, $keyPath
     $clean = New-Object System.Collections.ArrayList
+    # FIX-5 B6: the raw values behind each clean check go to the Pass's evidence, not into its message.
+    $cleanEv = New-Object System.Collections.ArrayList
     # Auditing.
     $af = $null; if ($c.AuditFilterRead) { $af = [int64]$c.AuditFilter }
     $afText = $(if ($c.AuditFilterMissing -or $null -eq $af) { 'not set' } else { '{0} (0x{0:X})' -f $af })
@@ -125,7 +127,7 @@ function Test-MspkiCaConfiguration {
             -Message ('CA auditing on {0} covers only part of the CA events (audit filter {1}); not audited: {2}.' -f $name, $afText, ($missing -join '; ')) `
             -Evidence @($readEv, ('AuditFilter: {0}' -f $afText)) -Notes $auditNote))
     }
-    else { [void]$clean.Add(('CA auditing: every CA event category is selected (audit filter {0})' -f $afText)) }
+    else { [void]$clean.Add('CA auditing: every CA event category is selected'); [void]$cleanEv.Add(('AuditFilter: {0}' -f $afText)) }
     # ESC6.
     if ($c.EditFlagsRead) {
         $ef = [int64]$c.EditFlags
@@ -135,7 +137,7 @@ function Test-MspkiCaConfiguration {
                 -Evidence @($readEv, ('Policy module: {0}; EditFlags: 0x{1:X} (EDITF_ATTRIBUTESUBJECTALTNAME2 = 0x40000 set)' -f $c.PolicyModule, $ef)) `
                 -Notes 'With this flag any requester can name any identity in a request for any template that allows enrollment and client authentication. Since the May 2022 updates (KB5014754) strong certificate mapping limits sign-in abuse on domain controllers in Full Enforcement mode, but the flag still lets certificates carry names the template does not allow.'))
         }
-        else { [void]$clean.Add(('ESC6: EDITF_ATTRIBUTESUBJECTALTNAME2 is not set (EditFlags 0x{0:X})' -f $ef)) }
+        else { [void]$clean.Add('ESC6: the CA does not accept subject alternative names from request attributes (EDITF_ATTRIBUTESUBJECTALTNAME2 is not set)'); [void]$cleanEv.Add(('Policy module: {0}; EditFlags: 0x{1:X}' -f $c.PolicyModule, $ef)) }
     }
     # ESC11.
     if ($c.InterfaceFlagsRead) {
@@ -146,7 +148,7 @@ function Test-MspkiCaConfiguration {
                 -Evidence @($readEv, ('InterfaceFlags: 0x{0:X} (IF_ENFORCEENCRYPTICERTREQUEST = 0x200 not set)' -f $ifl)) `
                 -Notes 'Without this flag an NTLM sign-in relayed from another computer can be used to request certificates over RPC (as ESC8 does over HTTP).'))
         }
-        else { [void]$clean.Add(('ESC11: encrypted RPC requests are required (InterfaceFlags 0x{0:X})' -f $ifl)) }
+        else { [void]$clean.Add('ESC11: encrypted certificate requests over RPC are required'); [void]$cleanEv.Add(('InterfaceFlags: 0x{0:X} (IF_ENFORCEENCRYPTICERTREQUEST = 0x200 set)' -f $ifl)) }
     }
     # ESC16.
     if ($c.DisableExtensionListRead) {
@@ -194,7 +196,7 @@ function Test-MspkiCaConfiguration {
     if ($clean.Count -gt 0) {
         $msg = 'CA-side settings of {0} read on its host: {1}.' -f $name, (@($clean) -join '; ')
         [void]$findings.Add((New-MspkiFinding @common -Status 'Pass' -StatusCode 'OK' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Pass' } -Message $msg `
-            -Evidence @($readEv) -Notes $(if ($unread.Count) { 'Not found on the host (so not judged): ' + ($unread -join ', ') + '.' } else { '' })))
+            -Evidence (@($readEv) + @($cleanEv)) -Notes $(if ($unread.Count) { 'Not found on the host (so not judged): ' + ($unread -join ', ') + '.' } else { '' })))
     }
     return @($findings)
 }

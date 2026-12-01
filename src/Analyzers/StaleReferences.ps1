@@ -153,6 +153,19 @@ function Get-MspkiStaleClassification {
     return [pscustomobject]@{ Class = 'HistoricalReference'; Rule = 'carried only by historical or expired CA certificates' }
 }
 
+function Get-MspkiProbeStateText {
+    # FIX-5 B6: the outcome of checking a reference, in words (the state name stays in the evidence: "Probe outcome: ...").
+    param([AllowEmptyString()][string]$State)
+    switch ($State) {
+        'Responding' { return 'it answers correctly' }
+        'Partial' { return 'it answers, with a problem (see the finding for this address)' }
+        'Failing' { return 'it answers with an error (see the finding for this address)' }
+        'Unreachable' { return 'it does not answer' }
+        'NotTested' { return 'it was not checked in this run' }
+        default { return ('checked: {0}' -f $State.ToLowerInvariant()) }
+    }
+}
+
 function Test-MspkiStaleReference {
     <#
     .SYNOPSIS
@@ -204,7 +217,7 @@ function Test-MspkiStaleReference {
             }
             'HistoricalReference' {
                 [void]$out.Add((New-MspkiFinding @common @lcommon -Status 'Information' -StatusCode 'OK' -Confidence $conf -Layers @{ DiscoveryStatus = 'Pass' } `
-                    -Message ('{0} is found only in historical or expired CA certificates (HistoricalReference); probe outcome: {1}.' -f $lead.Url, $probe.State) `
+                    -Message ('{0} is found only in historical or expired CA certificates; {1}.' -f $lead.Url, (Get-MspkiProbeStateText -State ([string]$probe.State))) `
                     -Evidence (@($ev) + $script:MspkiStaleCaveat) -Notes 'Review only. A historical reference is normal while certificates issued under an older CA certificate are still valid.'))
             }
             'UnreachableReference' {
