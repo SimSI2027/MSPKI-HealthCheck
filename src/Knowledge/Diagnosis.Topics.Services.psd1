@@ -433,6 +433,7 @@
                    Fix = @('Fix policy application on this computer (gpupdate /force, then run the check again).') }
                 @{ Id = 'recent-publication'; Cause = 'The certificate was published recently and has not arrived yet (it can take hours).'
                    Confirm = @('Look at the certificate''s publication time in AD and wait one refresh cycle.')
-                   Fix = @('Nothing to fix; check again later.') }
+                   Fix = @('Nothing to fix: wait for the next refresh (about 8 hours), or run certutil -pulse (or gpupdate /force) on this computer to copy it now; then check again.')
+                   Signals = @(@{ When = 'changed in AD \d+ (minutes|hours) ago'; Weight = 25; Because = 'the AD object changed less than one policy refresh cycle ago, so the copy may simply not have arrived yet' }) }
             ) }
 }

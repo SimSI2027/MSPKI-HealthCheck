@@ -59,7 +59,10 @@ function Test-MspkiTrustStoreCoverage {
         [AllowEmptyCollection()][string[]]$Present = @(),
         [AllowEmptyCollection()][string[]]$Enterprise = @(),
         [string]$Why = '',
-        [string[]]$EntityIds = @()
+        [string[]]$EntityIds = @(),
+        # FIX-4 D2 (B2-03): when the AD object last changed (ISO time; whenChanged). A change younger than one policy cycle explains a missing copy.
+        [string]$ContainerChanged = '',
+        [DateTime]$Now = (Get-MspkiUtcNow)
     )
     $missing = @($Expected | Where-Object { @($Present) -notcontains ([string]$_.Thumbprint).ToUpperInvariant() })
     $ev = @($Expected | ForEach-Object {
@@ -67,6 +70,16 @@ function Test-MspkiTrustStoreCoverage {
         '{0} [{1}]: {2}' -f $_.Subject, $t, $(if (@($Present) -notcontains $t) { 'MISSING' } elseif (@($Enterprise) -contains $t) { 'present (Enterprise store, copied from AD)' } else { 'present (local or Group Policy store)' }) })
     $common = @{ Category = 'LocalEvidence'; Role = 'Computer'; Target = $Store; Sources = @(('Local:CertStore:{0}' -f $Store), ('AD:{0}' -f $Container)); Confidence = 'Confirmed'; Stage = 'Analysis'; Scope = 'Local'; EntityIds = $EntityIds }
     if ($missing.Count -gt 0) {
+        if ($ContainerChanged) {
+            $changed = $null
+            try { $changed = [DateTime]::Parse($ContainerChanged, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]'AdjustToUniversal, AssumeUniversal') } catch { $changed = $null }
+            if ($null -ne $changed) {
+                $age = $Now.ToUniversalTime() - $changed
+                # Windows copies these objects at the Group Policy / autoenrollment refresh, about every 8 hours.
+                if ($age.TotalHours -ge 0 -and $age.TotalHours -lt 8) { $ev = @($ev) + @(('{0} changed in AD {1} ago ({2:yyyy-MM-ddTHH:mm:ssZ}), less than one policy refresh cycle (about 8 hours): a new value may simply not be copied yet.' -f $Container, $(if ($age.TotalMinutes -lt 120) { '{0} minutes' -f [int][Math]::Floor($age.TotalMinutes) } else { '{0:0.#} hours' -f $age.TotalHours }), $changed)) }
+                else { $ev = @($ev) + @(('{0} last changed in AD at {1:yyyy-MM-ddTHH:mm:ssZ}, more than one policy refresh cycle ago.' -f $Container, $changed)) }
+            }
+        }
         return (New-MspkiFinding @common -Status 'Warning' -StatusCode 'PUBLICATION_FAIL' -Severity 'Medium' `
             -Message ('{0} of {1} certificate(s) that AD publishes in {2} are not in this computer''s {3} store: {4}.' -f $missing.Count, @($Expected).Count, $Container, $Store, (($missing | ForEach-Object { $_.Subject }) -join '; ')) `
             -Evidence @($ev) -Notes $Why `
@@ -260,7 +273,8 @@ function Invoke-MspkiLocalEvidenceAnalysis {
             if ($present -contains $t) { Add-MspkiObservation -EntityId $cid -Kind 'Seen' -Source 'LocalStore' -Location $ch.Store -Confidence 'Confirmed' -Detail $(if (@($ent[$ch.Ent]) -contains $t) { 'Enterprise store (copied from AD)' } else { 'local or Group Policy store' }) }
             else { Add-MspkiObservation -EntityId $cid -Kind 'ExpectedMissing' -Source 'LocalStore' -Location $ch.Store -Confidence 'Confirmed' -Detail ('Published in AD {0}; not in this computer''s store' -f $ch.Container) }
         }
-        [void]$out.Add((Test-MspkiTrustStoreCoverage -Container $ch.Container -Store $ch.Store -Expected $exp -Present $present -Enterprise @($ent[$ch.Ent]) -Why $ch.Why -EntityIds @($ids)))
+        $changedAt = [string](@($Inventory.Containers | Where-Object { $null -ne $_ -and [string]$_.Name -eq $ch.Container -and [string]$_.Kind -eq 'Object' } | ForEach-Object { $_.WhenChanged }) | Select-Object -First 1)
+        [void]$out.Add((Test-MspkiTrustStoreCoverage -Container $ch.Container -Store $ch.Store -Expected $exp -Present $present -Enterprise @($ent[$ch.Ent]) -Why $ch.Why -EntityIds @($ids) -ContainerChanged $changedAt -Now $Now))
     }
 
     # 3. Lifecycle history and autoenrollment events.

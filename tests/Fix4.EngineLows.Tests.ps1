@@ -28,6 +28,25 @@ Describe 'F2-03: a CA certificate missing from the AIA container' {
     }
 }
 
+Describe 'B2-03: a CA certificate added to NTAuth minutes ago is not yet in this computer''s store' {
+    It 'says when AD changed the object and ranks "published recently, not copied yet" first' {
+        $now = [DateTime]::Parse('2026-12-01T12:00:00Z').ToUniversalTime()
+        $f = InModuleScope MspkiHealthCheck -Parameters @{ N = $now } { param($N)
+            Test-MspkiTrustStoreCoverage -Container 'NTAuthCertificates' -Store 'Cert:\LocalMachine\NTAuth' -Expected @([pscustomobject]@{ Thumbprint = 'AA'; Subject = 'CN=Example-Sub-CA2' }) `
+                -Present @() -ContainerChanged '2026-12-01T11:40:00Z' -Now $N }
+        $f.Status | Should -Be 'Warning'
+        (@($f.Evidence) -join "`n") | Should -Match 'changed in AD 20 minutes ago'
+        @((& $script:diag $f).Causes)[0].Id | Should -Be 'recent-publication'
+    }
+    It 'keeps "Group Policy has not applied" first when the object changed long before the last policy cycle' {
+        $now = [DateTime]::Parse('2026-12-01T12:00:00Z').ToUniversalTime()
+        $f = InModuleScope MspkiHealthCheck -Parameters @{ N = $now } { param($N)
+            Test-MspkiTrustStoreCoverage -Container 'NTAuthCertificates' -Store 'Cert:\LocalMachine\NTAuth' -Expected @([pscustomobject]@{ Thumbprint = 'AA'; Subject = 'CN=Example-Sub-CA2' }) `
+                -Present @() -ContainerChanged '2026-11-20T08:00:00Z' -Now $N }
+        @((& $script:diag $f).Causes)[0].Id | Should -Be 'gpo-not-applied'
+    }
+}
+
 Describe 'B2-10: a stale reference to an address whose web site is stopped' {
     It 'does not rank "the host is switched off" first from the words of its own classification' {
         $f = & $script:mk @{ Category = 'StaleRef'; Role = 'CDPEndpoint'; Target = 'pki.corp.example.test'; Endpoint = 'http://pki.corp.example.test/pki/Example-Sub-CA2.crl'; Status = 'Warning'; StatusCode = 'TCP_FAIL'
