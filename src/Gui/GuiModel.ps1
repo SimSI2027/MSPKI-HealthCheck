@@ -783,3 +783,31 @@ function Remove-MspkiGuiBreakHint {
     if ([string]::IsNullOrEmpty($Text)) { return '' }
     return $Text.Replace($script:MspkiGuiBreakHere, '').Replace($script:MspkiGuiBreakNever, '')
 }
+
+function Get-MspkiGuiSpanText {
+    <#
+    .SYNOPSIS
+    A length of time in plain words: "2 years 5 months", "7 months", "4 days 3 hours", "11 hours", "35 minutes". (A plain function: it is called for every row.)
+    #>
+    param([double]$Days, [switch]$Coarse)
+    # -Coarse: the largest unit only ("6 days", "2 years"), where room is tight.
+    $d = [math]::Abs($Days)
+    $plural = { param([int]$n, [string]$w) if ($n -eq 1) { '1 ' + $w } else { '{0} {1}s' -f $n, $w } }
+    if ($d -ge 365) {
+        $y = [int][math]::Floor($d / 365.25)
+        $m = [int][math]::Floor(($d - $y * 365.25) / 30.44)
+        if ($m -ge 12) { $y++; $m = 0 }
+        if ($m -gt 0 -and -not $Coarse) { return ('{0} {1}' -f (& $plural $y 'year'), (& $plural $m 'month')) }
+        return (& $plural $y 'year')
+    }
+    if ($d -ge 61) { return (& $plural ([int][math]::Floor($d / 30.44)) 'month') }
+    if ($d -ge 14) { return (& $plural ([int][math]::Floor($d)) 'day') }
+    if ($d -ge 2) {
+        $whole = [int][math]::Floor($d)
+        $h = [int][math]::Floor(($d - $whole) * 24)
+        if ($h -gt 0 -and -not $Coarse) { return ('{0} {1}' -f (& $plural $whole 'day'), (& $plural $h 'hour')) }
+        return (& $plural $whole 'day')
+    }
+    if ($d -ge (1.0 / 24)) { return (& $plural ([int][math]::Floor($d * 24)) 'hour') }
+    return (& $plural ([int][math]::Max(1, [math]::Floor($d * 1440))) 'minute')
+}

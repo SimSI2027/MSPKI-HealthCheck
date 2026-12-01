@@ -260,6 +260,8 @@ function Complete-MspkiGuiPkiJob {
         # Hierarchy
         $rows = @($view.Rows)
         $ui.PkiHierList.ItemsSource = $rows
+        # GUI-2 C2: what the rows add up to, for a small estate on a tall window (shown only when it fits: Update-MspkiGuiPkiWideMode).
+        $ui.PkiGlanceList.ItemsSource = @(Get-MspkiGuiPkiGlance -View $view -TemplateCount $(if ([bool]$Result.HasMatrix -and $null -ne $table -and $null -ne $table.Table) { [int]$table.Table.Rows.Count } else { -1 }))
         # The Overview's CA cards follow the hierarchy: in a short step of their own (the Overview is not the page on show here).
         $hierModel = $view.Model
         [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{ try { $q = $script:MspkiGui; if ($null -ne $q.Pki -and $null -ne $q.Pki.View) { Set-MspkiGuiCaCardPlace -Hierarchy $q.Pki.View.Model } } catch { $null = $_ } })
@@ -329,6 +331,13 @@ function Update-MspkiGuiPkiWideMode {
     $g = $script:MspkiGui
     # ...and when there is room for it (at the minimum size the count is in the CA's pane and on the Issued certificates view).
     $ui.TxtPkiHierIssuedHead.Visibility = $(if ($null -ne $g.Pki -and [bool]$g.Pki.View.AnyIssued -and ($w -ge 650 -or $w -le 0)) { 'Visible' } else { 'Collapsed' })
+    # GUI-2 C2: the "At a glance" cards under the rows, only when the rows leave room for them. The height asked is the whole panel's,
+    # which does not change when the cards come or go, so showing them cannot start a layout loop.
+    if ($null -ne $g.Pki -and $null -ne $g.Pki.View) {
+        $fit = Test-MspkiGuiPkiGlanceFit -PanelHeight ([double]$ui.PkiHierPanel.ActualHeight) -Rows (@($g.Pki.View.Rows).Count) -Groups ([int]$g.Pki.View.Hierarchies)
+        $want = $(if ($fit -and $w -ge 900) { 'Visible' } else { 'Collapsed' })
+        if ([string]$ui.PkiGlance.Visibility -ne $want) { $ui.PkiGlance.Visibility = $want }
+    }
     # The matrix: three layouts by width. Narrow keeps three CA columns on screen at the minimum size; wide shows the template's own name
     # beside its display name.
     $gw = [double]$ui.PkiGrid.ActualWidth
@@ -572,6 +581,8 @@ function Invoke-MspkiGuiPkiPaneCommand {
     if (-not $Tag) { return }
     $c = $ui.PkiHost.Content
     if ($Tag.StartsWith('tpl:') -or $Tag.StartsWith('pkica:')) { Show-MspkiGuiPkiPane -Tag $Tag -Push; return }
+    # GUI-2 C4: "Show on the map".
+    if ($Tag.StartsWith('pkimap:')) { [void](Show-MspkiGuiPkiOnMap -EntityId $Tag.Substring(7)); return }
     # "Show all N in the Templates view": the matrix filtered to one CA.
     if ($Tag.StartsWith('pkiserve:')) {
         $key = $Tag.Substring(9); $i = 0
@@ -587,6 +598,47 @@ function Invoke-MspkiGuiPkiPaneCommand {
         return
     }
     Invoke-MspkiGuiPaneCommand -HostName 'PkiHost' -Tag $Tag
+}
+
+function Show-MspkiGuiPkiOnMap {
+    <#
+    .SYNOPSIS
+    GUI-2 C4: opens the Discovery map on one CA of the hierarchy, selected and in view, with its details in the map's pane. Filters of the
+    map that would hide it are cleared first. When the map of this run does not hold the CA, the window says so and stays where it is.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$EntityId = '')
+    $g = $script:MspkiGui
+    $id = ''
+    if ($EntityId -and $null -ne $g.MapBase) { $id = Get-MspkiGuiMapNodeOfEntity -Nodes @($g.MapBase.Nodes) -EntityId $EntityId }
+    if (-not $id) { [void](Show-MspkiGuiToast -Text 'This CA is not on the Discovery map of this run.' -Tone Info); return $false }
+    # Two short steps of the window's thread (the 50 ms rule): the map page comes on show first, then the CA is selected, brought into
+    # view and opened in the map's pane. A filter of the map is cleared only when it hides the CA.
+    $ui = $g.Ui
+    if ($null -ne $g.MapPageDrawn -and -not $g.MapPageDrawn.ById.ContainsKey($id)) { try { Clear-MspkiGuiMapFilter } catch { $null = $_ } }
+    $ui.RbMapCanvas.IsChecked = $true
+    $ui.Tabs.SelectedItem = $ui.TabMap
+    $g.PkiMapLater = $id
+    [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{
+            try { $q = $script:MspkiGui; $later = [string]$q.PkiMapLater; $q.PkiMapLater = ''; if ($later -and $q.Ui.Tabs.SelectedItem -eq $q.Ui.TabMap) { Open-MspkiGuiMapPageAt -Id $later } } catch { $null = $_ }
+        })
+    return $true
+}
+
+function Update-MspkiGuiPkiTileMark {
+    # GUI-2 (REVIEW-GUI-1 D19): the summary tile that is the filter on show is marked (the TileButton style draws it) and says "Selected"
+    # to a screen reader. Only the item status of the seven buttons changes: the list is not bound again, so the keyboard stays put.
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.PkiIssued -or $null -eq $ui.PkiTileList) { return }
+    $mark = Get-MspkiGuiIssuedTileMark -Quick ([string]$g.PkiIssued.Quick)
+    $gen = $ui.PkiTileList.ItemContainerGenerator
+    foreach ($it in @($ui.PkiTileList.Items)) {
+        $c = $gen.ContainerFromItem($it)
+        if ($null -eq $c -or [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($c) -eq 0) { continue }
+        $b = [System.Windows.Media.VisualTreeHelper]::GetChild($c, 0)
+        if ($b -is [System.Windows.Controls.Button]) { [System.Windows.Automation.AutomationProperties]::SetItemStatus($b, $(if ($mark -and [string]$it.Tag -eq $mark) { 'Selected' } else { '' })) }
+    }
 }
 
 function Open-MspkiGuiPkiItem {
@@ -699,6 +751,8 @@ function Show-MspkiGuiPkiIssuedState {
     $v = $g.Pki.Issued
     if ($v.HasRows) {
         $ui.PkiTileList.ItemsSource = @($v.Tiles)
+        # (The tiles exist once the list is laid out: the tile on show is marked then.)
+        [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, [System.Action]{ try { Update-MspkiGuiPkiTileMark } catch { $null = $_ } })
         $ui.PkiNoticeList.ItemsSource = @($v.Notices)
         $ui.FltPkiIssuedCa.ItemsSource = @('All') + @($v.CaRows | Where-Object { $_.Rows -gt 0 } | ForEach-Object { [string]$_.Name }); $ui.FltPkiIssuedCa.SelectedIndex = 0
         # GUI-2 (D20): several CAs issued, so the rows are ordered by CA first (the request ids then do not look repeated).
@@ -814,6 +868,7 @@ function Complete-MspkiGuiPkiIssuedJob {
     $label = Get-MspkiGuiIssuedQuickLabel -Quick ([string]$st.Quick)
     $ui.TxtPkiQuick.Text = $label
     $ui.PkiQuickChip.Visibility = $(if ($label) { 'Visible' } else { 'Collapsed' })
+    Update-MspkiGuiPkiTileMark
     $st.LastWorkerMs = [int]$Result.Ms; $st.LastApplyMs = [int]$sw.ElapsedMilliseconds
 }
 
@@ -823,6 +878,7 @@ function Set-MspkiGuiPkiIssuedQuick {
     $g = $script:MspkiGui
     if ($null -eq $g.Pki) { return }
     $g.PkiIssued.Quick = $(if ($Tag -eq 'q:all') { '' } else { $Tag })
+    Update-MspkiGuiPkiTileMark
     if (-not $g.PkiIssued.Loaded) { Request-MspkiGuiPkiIssuedLoad; return }
     Request-MspkiGuiPkiIssuedView
 }
@@ -915,6 +971,20 @@ function Initialize-MspkiGuiPkiPage {
         if ($e.Key -eq [System.Windows.Input.Key]::Return) { $h = $script:MspkiGui.Ui.PkiHost; if ($null -ne $h.Content -and [string]$h.Content.Kind -ne 'None') { [void]$h.MoveFocus((New-Object System.Windows.Input.TraversalRequest([System.Windows.Input.FocusNavigationDirection]::First))); $e.Handled = $true } }
     }
     $ui.PkiHierList.Add_PreviewKeyDown($toPane)
+    # GUI-2 C4: M on a row of the hierarchy shows that CA on the Discovery map (the pane has the same step as a link).
+    $ui.PkiHierList.Add_PreviewKeyDown({
+        param($sender, $e)
+        if ($e.Key -ne [System.Windows.Input.Key]::M -or [System.Windows.Input.Keyboard]::Modifiers -ne [System.Windows.Input.ModifierKeys]::None) { return }
+        $c = $script:MspkiGui.Ui.PkiHost.Content
+        if ($null -ne $c -and $null -ne $c.PSObject.Properties['MapTag'] -and [string]$c.MapTag) { $e.Handled = $true; try { [void](Show-MspkiGuiPkiOnMap -EntityId ([string]$c.MapTag).Substring(7)) } catch { $null = $_ } }
+    })
+    # GUI-2 C2: a card of "At a glance" selects the CA it names, or opens the view it counts.
+    $ui.PkiGlanceList.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{
+        param($s, $e)
+        $t = (& $script:MspkiGuiTagOf $e)
+        if (-not $t) { return }
+        try { if ($t.StartsWith('pkiview:')) { Set-MspkiGuiPkiView -Mode $t.Substring(8) } elseif ($t.StartsWith('pkica:')) { Open-MspkiGuiPkiItem -What $t } } catch { $null = $_ }
+    })
 
     # Matrix: chips, search, filters, selection, sorting, copy, export.
     # FIX-3 B3 (REVIEW-GUI-1 D6): the chips answer the change of their state, not the click, so UI Automation's Toggle pattern (which

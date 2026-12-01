@@ -351,7 +351,8 @@ Describe 'GUI model helpers' {
         $c1 = @($s.CAs | Where-Object { $_.Name -eq 'Example Issuing CA 01' })[0]
         $c1.Role | Should -Be 'Enterprise subordinate CA'
         $c1.Certificate | Should -Be 'Certificate expires 2 May 2029'
-        $c1.ExpiryPill.Text | Should -Be '912 days left'
+        # GUI-2 (REVIEW-GUI-1 D26): the words of the hierarchy, not a count of days.
+        $c1.ExpiryPill.Text | Should -Be '2 years left'
         $c1.ExpiryPill.Tone | Should -Be 'Good'
         $c1.CrlPill.Text | Should -BeLike 'CRL*'
         # The CA that did not answer still gets an honest card, not empty fields.

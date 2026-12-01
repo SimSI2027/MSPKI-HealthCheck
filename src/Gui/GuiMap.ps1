@@ -1122,3 +1122,16 @@ function Get-MspkiGuiMapCardOffset {
     $off = [math]::Min($off, $total - $ViewHeight)
     return [double][math]::Max(0, [math]::Floor($off))
 }
+
+function Get-MspkiGuiMapNodeOfEntity {
+    <#
+    .SYNOPSIS
+    The id of the map object that stands for one object of the run (GUI-2 C4: a CA of the hierarchy opens on the map). Empty when the
+    map does not hold it.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyCollection()][object[]]$Nodes = @(), [AllowEmptyString()][string]$EntityId = '')
+    if (-not $EntityId) { return '' }
+    foreach ($n in @($Nodes)) { if ($null -ne $n -and [string]$n.EntityId -eq $EntityId) { return [string]$n.Id } }
+    return ''
+}

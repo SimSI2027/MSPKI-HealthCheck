@@ -500,7 +500,7 @@ Describe 'Issued certificates in the window (B3)' {
         $script:W.IssuedData | Should -BeTrue
         $script:W.IssuedRows | Should -BeGreaterThan 100
         $script:W.IssuedShowing | Should -BeLike 'Showing all * certificates'
-        $script:W.IssuedTiles | Should -BeLike 'Certificates=*,Expire in 30 days=*,In 60 days=*,In 90 days=*,Unpublished template=*,Revoked=*,Expired=*'
+        $script:W.IssuedTiles | Should -BeLike 'All=*,Next 30 days=*,Next 60 days=*,Next 90 days=*,On no CA=*,Revoked=*,Expired=*'
         $script:W.IssuedPane | Should -BeLike 'IssuedSummary/* certificates from * CA*'
     }
     It 'filters the table from a summary tile and names the filter in a removable chip' {

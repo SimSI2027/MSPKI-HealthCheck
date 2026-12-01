@@ -158,6 +158,30 @@ function Get-MspkiGuiPaletteIndex {
     return , $list.ToArray()
 }
 
+function Get-MspkiGuiPaletteHome {
+    <#
+    .SYNOPSIS
+    The page (or pages) a palette entry belongs to, from its action: a finding and its fix script belong to Findings, an object to Objects
+    and to the Discovery map, a CA or a template of the "CAs and templates" page to that page, and a command to the page it works on.
+    A command of the whole window (Run, Open results, the theme) and a page entry belong to no page: nothing is returned.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Action = '')
+    if ($Action.StartsWith('finding:') -or $Action.StartsWith('fix:')) { return 'TabFindings' }
+    if ($Action.StartsWith('ent:')) { return @('TabObjects', 'TabMap') }
+    if ($Action.StartsWith('pki:')) { return 'TabPki' }
+    if ($Action.StartsWith('cmd:')) {
+        $c = $Action.Substring(4)
+        if ($c.StartsWith('pki')) { return 'TabPki' }
+        if ($c.StartsWith('map')) { return 'TabMap' }
+        if ($c.StartsWith('tl')) { return 'TabTimeline' }
+        if ($c.StartsWith('hist')) { return 'TabHistory' }
+        if ($c -eq 'copylog') { return 'TabLog' }
+        if ($c -eq 'export' -or $c -eq 'fixfindings') { return 'TabFindings' }
+    }
+    return
+}
+
 function Find-MspkiGuiPaletteItem {
     <#
     .SYNOPSIS
@@ -165,9 +189,19 @@ function Find-MspkiGuiPaletteItem {
     first, then a word of the title that starts with it, then a match anywhere. An empty query gives the commands and the pages.
     #>
     [CmdletBinding()]
-    param([AllowEmptyString()][string]$Query = "", $Fixed = @(), $Items = @(), [int]$Max = 200)
+    param([AllowEmptyString()][string]$Query = "", $Fixed = @(), $Items = @(), [int]$Max = 200, [string]$Page = '')
+    # -Page (GUI-2 C4): the page the palette was opened on. Among equally good matches its own entries come first (a finding on Findings,
+    # an object on Objects and on the map, a CA or template on CAs and templates); a better match still wins. Before anything is typed
+    # the page's own commands open the list.
     $q = ($Query.Trim() -replace '\s+', ' ').ToLowerInvariant()
-    if (-not $q) { return @($Fixed | Sort-Object KindOrder, Seq | Select-Object -First $Max) }
+    if (-not $q) {
+        $base = @($Fixed | Sort-Object KindOrder, Seq)
+        if ($Page) {
+            $own = @($base | Where-Object { @(Get-MspkiGuiPaletteHome -Action ([string]$_.Action)) -contains $Page })
+            if ($own.Count -gt 0) { $base = @($own) + @($base | Where-Object { @(Get-MspkiGuiPaletteHome -Action ([string]$_.Action)) -notcontains $Page }) }
+        }
+        return @($base | Select-Object -First $Max)
+    }
     $words = $q.Split(' ')
     $hits = New-Object 'System.Collections.Generic.List[object]'
     foreach ($set in @($Fixed, $Items)) {
@@ -191,8 +225,13 @@ function Find-MspkiGuiPaletteItem {
                 if ($sc -lt $score) { $score = $sc }
             }
             $boost = 1; if ($null -ne $it.PSObject.Properties['Boost']) { $boost = [int]$it.Boost }
-            $hits.Add([pscustomobject]@{ Score = $score; KindOrder = [int]$it.KindOrder; Boost = $boost; Seq = [int]$it.Seq; Len = $t.Length; Item = $it })
+            # A command and a page are the window's own words and never rank behind an entry of the page ("run" is the run everywhere);
+            # among objects and findings, the ones of the page on show come first.
+            $away = 1
+            if ([string]$it.Kind -eq 'Command' -or [string]$it.Kind -eq 'Page') { $away = 0 }
+            elseif ($Page -and @(Get-MspkiGuiPaletteHome -Action ([string]$it.Action)) -contains $Page) { $away = 0 }
+            $hits.Add([pscustomobject]@{ Score = $score; Away = $away; KindOrder = [int]$it.KindOrder; Boost = $boost; Seq = [int]$it.Seq; Len = $t.Length; Item = $it })
         }
     }
-    return @($hits | Sort-Object Score, KindOrder, Boost, Seq, Len | Select-Object -First $Max | ForEach-Object { $_.Item })
+    return @($hits | Sort-Object Score, Away, KindOrder, Boost, Seq, Len | Select-Object -First $Max | ForEach-Object { $_.Item })
 }

@@ -81,6 +81,18 @@ Describe 'B4: a value is filled from the finding only when it is certain' {
     }
 }
 
+Describe 'B2: the palette offers the finding before its fix script for the same words' {
+    It 'ranks the finding itself first when its id is typed, and the fix script first when "fix script" is typed' {
+        foreach ($f in 'GuiModel.ps1', 'GuiPalette.ps1', 'GuiFix.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $f)) }
+        $row = [pscustomobject]@{ Id = 'F0020'; Message = 'The alias does not resolve'; StatusRank = 3; SearchText = 'f0020 the alias does not resolve' }
+        $fix = @(Get-MspkiGuiFixPaletteItem -Rows @($row) -Map @{ F0020 = 1 })
+        $fix.Count | Should -Be 1
+        $finding = New-MspkiGuiPaletteEntry -Kind Finding -Title 'The alias does not resolve' -Detail 'F0020' -Action 'finding:F0020' -Seq 99999
+        [string]@(Find-MspkiGuiPaletteItem -Query 'F0020' -Items (@($fix) + @($finding)))[0].Action | Should -Be 'finding:F0020'
+        [string]@(Find-MspkiGuiPaletteItem -Query 'fix script' -Items (@($fix) + @($finding)))[0].Action | Should -Be 'fix:F0020'
+    }
+}
+
 Describe 'B3: what the screen shows, risk and restart before the script' {
     It 'carries every text of the entry, the risk and the restart impact in words, and the lab proof' {
         $v = (& $script:View (& $script:AsFinding (& $script:Of 'RP-05')))[0]

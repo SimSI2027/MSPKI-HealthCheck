@@ -16,7 +16,7 @@ BeforeAll {
     $r = $t.NewRow(); $r['Name'] = 'Example-TLSWebServer'; $r['Title'] = 'Example TLSWebServer'; $r['Purposes'] = 'Server Authentication'; $r['PublishedOn'] = 1; $t.Rows.Add($r)
     $issued = [pscustomobject]@{ HasRows = $true; Tiles = @(
             [pscustomobject]@{ Label = 'Certificates'; Value = '1,800'; Count = 1800; Tag = 'q:all' },
-            [pscustomobject]@{ Label = 'Expire in 30 days'; Value = '74'; Count = 74; Tag = 'q:exp30' },
+            [pscustomobject]@{ Label = 'Next 30 days'; Full = 'Expire within 30 days of the run'; Value = '74'; Count = 74; Tag = 'q:exp30' },
             [pscustomobject]@{ Label = 'In 60 days'; Value = '120'; Count = 120; Tag = 'q:exp60' },
             [pscustomobject]@{ Label = 'Revoked'; Value = '8'; Count = 8; Tag = 'q:revoked' }) }
     $script:Pki = @(Get-MspkiGuiPkiPaletteItem -View $view -Matrix ([pscustomobject]@{ Table = $t }) -Issued $issued)
@@ -38,7 +38,7 @@ Describe 'B4: palette entries for the issued-certificate summary tiles' {
     It 'has one entry per tile, which opens the issued view with that filter' {
         $tiles = @($script:Pki | Where-Object { ([string]$_.Action).StartsWith('pki:q:') })
         @($tiles | ForEach-Object { $_.Action }) | Should -Be @('pki:q:all', 'pki:q:exp30', 'pki:q:exp60', 'pki:q:revoked')
-        (@($tiles | Where-Object { $_.Action -eq 'pki:q:exp30' })[0]).Title | Should -BeLike 'Issued certificates: expire in 30 days*'
+        (@($tiles | Where-Object { $_.Action -eq 'pki:q:exp30' })[0]).Title | Should -BeLike 'Issued certificates: expire within 30 days*'
     }
     It 'is found with the words a person would type' {
         @(Find-MspkiGuiPaletteItem -Query 'expiring 30' -Items $script:All)[0].Action | Should -Be 'pki:q:exp30'

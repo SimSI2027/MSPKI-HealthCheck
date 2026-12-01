@@ -857,7 +857,7 @@ function Clear-MspkiGuiResult {
     $ui.FindingHost.Content = Get-MspkiGuiEmptyPane
     foreach ($h in @('FindingHost', 'MapHost', 'ObjHost', 'SvcHost', 'PkiHost')) { Reset-MspkiGuiPaneNav -HostName $h }
     Reset-MspkiGuiPkiPage
-    $ui.SvcList.ItemsSource = $null
+    $ui.SvcList.ItemsSource = $null; $ui.SvcList2.ItemsSource = $null; $g.SvcCards = @(); $g.SvcColumns = 0
     $ui.SvcHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a service or a finding to see its details.'
     $ui.TxtSvcSummary.Text = ''
     $ui.TxtSvcEmpty.Visibility = 'Visible'
@@ -972,7 +972,8 @@ function Show-MspkiGuiResult {
     $ui.CoverageOkList.ItemsSource = @($s.Coverage.Succeeded)
     $ui.TxtCoverageOk.Text = $s.Coverage.SucceededText
     $ui.ExpCoverageOk.Visibility = $(if (@($s.Coverage.Succeeded).Count -gt 0) { 'Visible' } else { 'Collapsed' })
-    if (@($s.Limits).Count -gt 0) { $ui.TxtLimits.Text = 'Limits of this run: ' + (@($s.Limits) -join ' '); $ui.TxtLimits.Visibility = 'Visible' }
+    # GUI-2 (REVIEW-GUI-1 O5): each limit on a line of its own in a readable measure, not one wall across the card.
+    if (@($s.Limits).Count -gt 0) { $ui.TxtLimits.Text = 'Limits of this run' + [Environment]::NewLine + (@($s.Limits) -join [Environment]::NewLine); $ui.TxtLimits.Visibility = 'Visible' }
     else { $ui.TxtLimits.Visibility = 'Collapsed' }
     $ui.PanelWelcome.Visibility = 'Collapsed'
     $ui.PanelResults.Visibility = 'Visible'
@@ -1122,7 +1123,8 @@ function Invoke-MspkiGuiResultStage {
             $adRead = Test-MspkiGuiAdRead -Data $Data
             $adIssue = Get-MspkiGuiAdReadIssue -Data $Data
             $svc = @(Get-MspkiGuiServiceSection -Index $g.Index -Rows @($g.Rows | Where-Object { $null -ne $_ }) -AdRead $adRead -AdIssue $adIssue)
-            $ui.SvcList.ItemsSource = $svc
+            $g.SvcCards = $svc
+            Set-MspkiGuiServiceColumn -Force
             $found = @($svc | Where-Object { $_.Found }).Count
             $notes = @($svc | Where-Object { $_.RiskCount -gt 0 }).Count
             $ui.TxtSvcSummary.Text = '{0} of {1} service types confirmed in this run{2}{3}.' -f $found, $svc.Count, $script:MspkiGuiDot, $(if ($notes -gt 0) { '{0} with findings that need attention' -f $notes } else { 'no service has a finding that needs attention' })
@@ -1824,6 +1826,23 @@ function Get-MspkiGuiCommandAvailability {
     }
 }
 
+function Set-MspkiGuiServiceColumn {
+    # GUI-2 C2: the service cards in one column, or in two when the list is wide enough (Split-MspkiGuiServiceColumn). The lists are bound
+    # again only when the number of columns changes (or -Force: new cards).
+    param([switch]$Force)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $s = Split-MspkiGuiServiceColumn -Cards @($g.SvcCards | Where-Object { $null -ne $_ }) -Width ([double]$ui.SvcScroll.ActualWidth)
+    if (-not $Force -and [int]$g.SvcColumns -eq [int]$s.Columns) { return }
+    $g.SvcColumns = [int]$s.Columns
+    $two = ([int]$s.Columns -eq 2)
+    $ui.SvcGapCol.Width = New-Object System.Windows.GridLength($(if ($two) { 16 } else { 0 }))
+    $ui.SvcRightCol.Width = $(if ($two) { New-Object System.Windows.GridLength(1, [System.Windows.GridUnitType]::Star) } else { New-Object System.Windows.GridLength(0) })
+    $ui.SvcList.ItemsSource = @($s.Left)
+    $ui.SvcList2.ItemsSource = @($s.Right)
+    $ui.SvcList2.Visibility = $(if ($two) { 'Visible' } else { 'Collapsed' })
+}
+
 function Update-MspkiGuiPalette {
     <#
     .SYNOPSIS
@@ -1834,7 +1853,9 @@ function Update-MspkiGuiPalette {
     $g = $script:MspkiGui
     $ui = $g.Ui
     $max = 200
-    $r = @(Find-MspkiGuiPaletteItem -Query ([string]$ui.PaletteText.Text) -Fixed @($g.PaletteFixed) -Items @($g.PaletteItems) -Max $max)
+    # GUI-2 C4: the entries of the page the palette was opened on come first among equally good matches.
+    $page = ''; if ($null -ne $ui.Tabs.SelectedItem) { $page = [string]$ui.Tabs.SelectedItem.Name }
+    $r = @(Find-MspkiGuiPaletteItem -Query ([string]$ui.PaletteText.Text) -Fixed @($g.PaletteFixed) -Items @($g.PaletteItems) -Max $max -Page $page)
     $ui.PaletteList.ItemsSource = $r
     if ($r.Count -gt 0) { $ui.PaletteList.SelectedIndex = 0; $ui.PaletteList.ScrollIntoView($r[0]) }
     $ui.PaletteEmpty.Visibility = $(if ($r.Count -eq 0) { 'Visible' } else { 'Collapsed' })
@@ -2349,6 +2370,9 @@ function Initialize-MspkiGuiApplication {
     $ui.SvcHost.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) Invoke-MspkiGuiPaneCommand -HostName 'SvcHost' -Tag (& $script:MspkiGuiTagOf $e) })
     # PKI services page: a service opens its object, a finding opens the finding (both in the pane on the right)
     $ui.SvcList.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) Open-MspkiGuiServiceItem -Tag (& $script:MspkiGuiTagOf $e) })
+    # GUI-2 C2: the second column of service cards, and the choice between one column and two as the list's width changes.
+    $ui.SvcList2.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) Open-MspkiGuiServiceItem -Tag (& $script:MspkiGuiTagOf $e) })
+    $ui.SvcScroll.Add_SizeChanged({ try { Set-MspkiGuiServiceColumn } catch { $null = $_ } })
 
     # Discovery Map: selection, expand/collapse
     $ui.MapTree.Add_SelectedItemChanged({ if (-not $script:MspkiGui.TreeSyncing) { Show-MspkiGuiNodePane -Node $script:MspkiGui.Ui.MapTree.SelectedItem } })

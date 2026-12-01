@@ -626,3 +626,25 @@ function Get-MspkiGuiServiceSection {
     }
     return $out.ToArray()
 }
+
+function Split-MspkiGuiServiceColumn {
+    <#
+    .SYNOPSIS
+    GUI-2 C2: the service cards in one column, or in two when the list is at least MinWidth wide (a wide screen gets more data, not
+    longer lines). Reading order is kept: the left column holds the first cards, the right one the rest, cut where the two columns
+    come out most alike in what they hold (a card weighs more with every address and finding it lists).
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyCollection()][object[]]$Cards = @(), [double]$Width = 0, [double]$MinWidth = 900)
+    $all = @($Cards | Where-Object { $null -ne $_ })
+    if ($Width -lt $MinWidth -or $all.Count -lt 2) { return [pscustomobject]@{ Columns = 1; Left = $all; Right = @() } }
+    $w = @(foreach ($c in $all) { 4 + 2 * @($c.Instances | Where-Object { $null -ne $_ }).Count + 2 * @($c.Findings | Where-Object { $null -ne $_ }).Count })
+    $total = 0; foreach ($x in $w) { $total += $x }
+    $best = 1; $bestGap = [double]::MaxValue; $run = 0
+    for ($k = 1; $k -lt $all.Count; $k++) {
+        $run += $w[$k - 1]
+        $gap = [math]::Abs($total - 2 * $run)
+        if ($gap -lt $bestGap) { $bestGap = $gap; $best = $k }
+    }
+    return [pscustomobject]@{ Columns = 2; Left = @($all | Select-Object -First $best); Right = @($all | Select-Object -Skip $best) }
+}

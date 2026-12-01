@@ -343,7 +343,7 @@
               <StackPanel Visibility="{Binding HasDiagnosis, Converter={StaticResource BoolToVis}}" Margin="0,20,0,0">
                 <TextBlock Text="What to do about it" Style="{StaticResource Label}" Margin="0,0,0,6"/>
                   <StackPanel>
-                    <TextBlock Text="{Binding DiagTitle}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding DiagTitle}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
                     <TextBox AutomationProperties.Name="What to do about it" Text="{Binding DiagSummary, Mode=OneWay}" Style="{StaticResource ValueText}" Margin="0,4,0,0"/>
                     <TextBlock Text="Probable causes, most likely first" Style="{StaticResource Label}" Margin="0,18,0,0"/>
                     <ItemsControl ItemsSource="{Binding DiagCauses}" Tag="CausesList" Focusable="False" Margin="0,2,0,0">
@@ -652,6 +652,9 @@
               </ItemsControl>
               <Button Tag="{Binding EntityTag}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Visibility="{Binding HasEntity, Converter={StaticResource BoolToVis}}" ToolTip="Where this CA exists, its certificates, its addresses and its related objects" AutomationProperties.Name="Open the CA object">
                 <StackPanel Orientation="Horizontal"><TextBlock Text="Open the CA object"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Margin="6,1,0,0"/></StackPanel>
+              </Button>
+              <Button Tag="{Binding MapTag}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding HasMap, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" ToolTip="Open the Discovery map on this CA: what signed it, where it publishes and what depends on it (M in the hierarchy)" AutomationProperties.Name="Show this CA on the Discovery map">
+                <StackPanel Orientation="Horizontal"><TextBlock Text="Show on the map"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Margin="6,1,0,0"/></StackPanel>
               </Button>
             </StackPanel>
           </ScrollViewer>
@@ -1396,7 +1399,7 @@
                           <Expander.Header><TextBlock x:Name="TxtCoverageOk"/></Expander.Header>
                           <ItemsControl x:Name="CoverageOkList" ItemTemplate="{StaticResource CoverageRow}" IsTabStop="False" Focusable="False" Margin="4,8,0,0"/>
                         </Expander>
-                        <TextBlock x:Name="TxtLimits" Style="{StaticResource Small}" Margin="0,8,0,0" Visibility="Collapsed"/>
+                        <TextBlock x:Name="TxtLimits" Style="{StaticResource Small}" Margin="0,12,0,0" Visibility="Collapsed" TextWrapping="Wrap" MaxWidth="920" HorizontalAlignment="Left" LineHeight="18"/>
                       </StackPanel>
                     </Border>
                   </Grid>
@@ -1809,7 +1812,7 @@
                                       </Border>
                                       <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="18" Foreground="{DynamicResource B.Accent}" Margin="0,2,12,0" VerticalAlignment="Top"/>
                                       <StackPanel>
-                                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{Binding Sub}" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                       </StackPanel>
                                     </DockPanel>
@@ -2107,7 +2110,13 @@
                   <ScrollViewer x:Name="SvcScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <StackPanel>
                       <TextBlock x:Name="TxtSvcSummary" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,0,0,12"/>
-                      <ItemsControl x:Name="SvcList" ItemTemplate="{StaticResource ServiceCard}" Focusable="False" AutomationProperties.Name="PKI services"/>
+                      <!-- GUI-2 C2: one column, or two when the list is wide (Set-MspkiGuiServiceColumn): reading order goes down the left
+                           column, then down the right one. -->
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SvcGapCol" Width="0"/><ColumnDefinition x:Name="SvcRightCol" Width="0"/></Grid.ColumnDefinitions>
+                        <ItemsControl x:Name="SvcList" ItemTemplate="{StaticResource ServiceCard}" Focusable="False" AutomationProperties.Name="PKI services"/>
+                        <ItemsControl x:Name="SvcList2" Grid.Column="2" ItemTemplate="{StaticResource ServiceCard}" Focusable="False" Visibility="Collapsed" AutomationProperties.Name="PKI services, second column"/>
+                      </Grid>
                     </StackPanel>
                   </ScrollViewer>
                   <Border Style="{StaticResource Panel}" Visibility="{Binding Visibility, ElementName=TxtSvcEmpty}">
@@ -2139,7 +2148,7 @@
                     <ColumnDefinition Width="Auto"/>
                   </Grid.ColumnDefinitions>
                   <Border Style="{StaticResource PillBorder}" Height="30" MinWidth="44" Margin="0" HorizontalAlignment="Left" ToolTip="{Binding Band}">
-                    <TextBlock Text="{Binding ScoreText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding ScoreText}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   </Border>
                   <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
                     <WrapPanel>
@@ -2232,7 +2241,7 @@
                         <TextBlock x:Name="TxtHistCmpSub" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,12"/>
                         <Border x:Name="HistScoreCard" Style="{StaticResource PillBorder}" Height="Auto" Padding="14,10" Margin="0,0,0,12" HorizontalAlignment="Stretch">
                           <DockPanel>
-                            <TextBlock x:Name="TxtHistDelta" DockPanel.Dock="Right" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtHistDelta" DockPanel.Dock="Right" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <StackPanel>
                               <TextBlock Text="Health score" FontSize="12" FontWeight="SemiBold"/>
                               <TextBlock x:Name="TxtHistScores" FontSize="16" Margin="0,2,0,0"/>
@@ -2383,7 +2392,7 @@
                 <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Focusable="False"/>
                 <Border Grid.Column="2" Style="{StaticResource Panel}" ClipToBounds="True">
                   <ScrollViewer x:Name="LearnDetailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <StackPanel x:Name="LearnDetail" Margin="24,20,24,24">
+                    <StackPanel x:Name="LearnDetail" Margin="24,20,24,24" MaxWidth="760" HorizontalAlignment="Left">
                       <StackPanel Orientation="Horizontal">
                         <Border Width="36" Height="36" CornerRadius="6" Background="{DynamicResource B.AccentSoft}" Margin="0,0,12,0">
                           <TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="18" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -2391,7 +2400,7 @@
                         <TextBlock Text="{Binding KindText}" Style="{StaticResource Label}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460"/>
                       </StackPanel>
                       <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,14,0,0"/>
-                      <TextBlock Text="{Binding Short}" FontSize="15" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="22"/>
+                      <TextBlock Text="{Binding Short}" FontSize="16" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="24"/>
                       <TextBlock Text="{Binding More}" TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="20" Foreground="{DynamicResource B.Muted}"/>
                       <TextBlock Text="{Binding RelatedText}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,16,0,0"/>
                     </StackPanel>
@@ -2556,21 +2565,14 @@
               </DataTemplate>
               <!-- A summary tile of the issued certificates: a button that filters the table. -->
               <DataTemplate x:Key="PkiTile">
-                <Button Style="{StaticResource TileButton}" Tag="{Binding Tag}" Margin="0,0,8,0" Height="60" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Say}">
+                <Button Style="{StaticResource TileButton}" Tag="{Binding Tag}" Margin="0,0,6,0" Height="60" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Say}">
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Border Style="{StaticResource ToneStripe}"/>
-                    <StackPanel Grid.Column="1" Margin="8,0,4,0" VerticalAlignment="Center">
-                      <!-- GUI-1 round 2: seven tiles at the minimum size are about 80 px each; they then carry their short label (the tooltip and
-                           the accessible name keep the full one). The page code sets the list's Tag to "Narrow". -->
-                      <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource B.Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
-                        <TextBlock.Style>
-                          <Style TargetType="TextBlock">
-                            <Setter Property="Text" Value="{Binding Label}"/>
-                            <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="Narrow"><Setter Property="Text" Value="{Binding Short}"/></DataTrigger></Style.Triggers>
-                          </Style>
-                        </TextBlock.Style>
-                      </TextBlock>
+                    <StackPanel Grid.Column="1" Margin="7,0,2,0" VerticalAlignment="Center">
+                      <!-- GUI-2 (REVIEW-GUI-1 D19): one label at every width (seven tiles at the minimum size are about 80 px each); the tooltip
+                           and the accessible name say it in full. The tile that is the filter on show is marked (TileButton, "Selected"). -->
+                      <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource B.Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                       <TextBlock Text="{Binding Value}" FontSize="18" FontWeight="SemiBold"/>
                     </StackPanel>
                   </Grid>
@@ -2639,7 +2641,32 @@
                         </Grid>
                       </Border>
                       <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0" Height="40">
-                        <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Validity counts from the time of the run. Select a CA to see what it serves; Enter moves to its details."/>
+                        <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Validity counts from the time of the run. Select a CA to see what it serves; Enter moves to its details, M shows it on the map." ToolTip="Validity counts from the time of the run. Select a CA to see what it serves; Enter moves to its details, M shows it on the map."/>
+                      </Border>
+                      <!-- GUI-2 C2: a small estate on a tall window leaves room under the rows; the page then says what the rows add up to.
+                           The page code shows it only when it fits (Test-MspkiGuiPkiGlanceFit), so it never takes a row's place. -->
+                      <Border x:Name="PkiGlance" DockPanel.Dock="Bottom" Visibility="Collapsed" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,12,8,14">
+                        <StackPanel>
+                          <TextBlock Text="At a glance" Style="{StaticResource Label}" Margin="0,0,0,8"/>
+                          <ItemsControl x:Name="PkiGlanceList" Focusable="False" AutomationProperties.Name="The hierarchy at a glance">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <Button Style="{StaticResource TileButton}" Tag="{Binding Tag}" Margin="0,0,8,0" Height="84" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Say}">
+                                  <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="4"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource ToneStripe}"/>
+                                    <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                                      <TextBlock Text="{Binding Title}" Style="{StaticResource Small}"/>
+                                      <TextBlock Text="{Binding Value}" FontSize="16" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" Margin="0,2,0,2"/>
+                                      <TextBlock Text="{Binding Line}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Line}"/>
+                                    </StackPanel>
+                                  </Grid>
+                                </Button>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
                       </Border>
                       <ListBox x:Name="PkiHierList" ItemTemplate="{StaticResource PkiHierRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" AutomationProperties.Name="CA hierarchy">
                         <ListBox.ItemContainerStyle>

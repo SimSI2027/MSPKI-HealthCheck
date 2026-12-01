@@ -584,12 +584,14 @@ function Get-MspkiGuiPkiTemplatePane {
         $approval = $(if ($null -eq $t.ManagerApproval) { $dash } elseif ($t.ManagerApproval) { 'Required: a CA manager must approve each request' } else { 'Not required: requests are issued at once' })
         $sig = $dash
         if ($null -ne $t.RaSignatures) { $sig = $(if ([int]$t.RaSignatures -eq 0) { 'None required' } else { '{0} required on each request' -f (Format-MspkiGuiCount -Count ([int]$t.RaSignatures) -Singular 'authorised signature') }) }
-        $validity = & $v $t.Validity
-        if ([string]$t.Renewal) { $validity = '{0} (renewal opens {1} before the end)' -f $validity, $t.Renewal }
+        # GUI-2 (REVIEW-GUI-1 D22): a setting the results do not hold says so; a bare dash gave no reason.
+        $none = 'Not in this run''s data'
+        $validity = $(if ([string]$t.Validity) { [string]$t.Validity } else { $none })
+        if ([string]$t.Validity -and [string]$t.Renewal) { $validity = '{0} (renewal opens {1} before the end)' -f $validity, $t.Renewal }
         [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What it issues' -Facts @(
                     (& $fact 'Purposes' (& $v (Get-MspkiGuiPkiPurposeText -Purposes ([string]$t.Purposes)))), (& $fact 'Validity' $validity), (& $fact 'Subject comes from' (& $v $t.SubjectFrom)),
                     (& $fact 'Manager approval' $approval), (& $fact 'Authorised signatures' $sig),
-                    (& $fact 'Minimum key size' $(if ($null -ne $t.MinimalKeySize -and [int]$t.MinimalKeySize -gt 0) { '{0} bits' -f $t.MinimalKeySize } else { $dash })))))
+                    (& $fact 'Minimum key size' $(if ($null -ne $t.MinimalKeySize -and [int]$t.MinimalKeySize -gt 0) { '{0} bits' -f $t.MinimalKeySize } else { $none })))))
         $aclNote = ''
         if ($null -ne $t.AclRead -and $t.AclRead -eq $false) { $aclNote = 'The permissions of this template were not returned to this account.' }
         [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Who may request it' -Facts @((& $fact 'May enrol' (& $v (Get-MspkiGuiPkiRightText -Text ([string]$t.Enroll)))), (& $fact 'May auto-enrol' (& $v (Get-MspkiGuiPkiRightText -Text ([string]$t.AutoEnroll))))) `
@@ -727,6 +729,8 @@ function Get-MspkiGuiPkiCaPane {
         SubTitle = $(if ($n.Subject -and [string]$n.Subject -ne [string]$n.Name) { [string]$n.Subject } else { '' }); SubTitleShown = $(if ($n.Subject -and [string]$n.Subject -ne [string]$n.Name) { Format-MspkiGuiBreakText -Text ([string]$n.Subject) } else { '' }); HasSubTitle = ([bool]$n.Subject -and [string]$n.Subject -ne [string]$n.Name); Pills = $pills.ToArray()
         Note = $note; HasNote = [bool]$note; Sections = $sections.ToArray(); CanGoBack = $CanGoBack; BackText = $BackText; CopyText = ($copy -join "`r`n")
         EntityTag = $(if ($EntityId) { 'ent:' + $EntityId } else { '' }); HasEntity = [bool]$EntityId
+        # GUI-2 C4: the same CA on the Discovery map (the window says so when the map of this run does not hold it).
+        MapTag = $(if ($EntityId) { 'pkimap:' + $EntityId } else { '' }); HasMap = [bool]$EntityId
     }
 }
 
@@ -829,15 +833,17 @@ function Get-MspkiGuiIssuedView {
         return [pscustomobject]$out
     }
     $out.State = 'Read'; $out.HasRows = $true
-    $tile = { param([string]$label, [int]$value, [string]$tag, [string]$tone, [string]$tip) [pscustomobject]@{ Label = $label; Short = $(switch ($tag) { 'q:all' { 'All' } 'q:exp30' { 'In 30 days' } 'q:unpub' { 'No CA now' } default { $label } }); Value = (& $fmt $value); Count = $value; Tag = $tag; Tone = $tone; Tip = $tip; Say = ('{0}: {1}' -f $label, (& $fmt $value)) } }
+    # GUI-2 (REVIEW-GUI-1 D19): one label at every width (Short stays for older callers and equals Label). "Next 60 days" includes the
+    # next 30: the tooltip and the accessible name say so in full.
+    $tile = { param([string]$label, [string]$full, [int]$value, [string]$tag, [string]$tone, [string]$tip) [pscustomobject]@{ Label = $label; Short = $label; Full = $full; Value = (& $fmt $value); Count = $value; Tag = $tag; Tone = $tone; Tip = $tip; Say = ('{0}: {1}' -f $full, (& $fmt $value)) } }
     $out.Tiles = @(
-        (& $tile 'Certificates' $tot.Total 'q:all' 'Info' 'Every issued or revoked certificate the run read. Select to show them all.'),
-        (& $tile 'Expire in 30 days' $tot.E30 'q:exp30' $(if ($tot.E30 -gt 0) { 'Warn' } else { 'Neutral' }) 'Issued, not revoked, and ending within 30 days of the run. Select to show them.'),
-        (& $tile 'In 60 days' $tot.E60 'q:exp60' 'Neutral' 'Issued, not revoked, and ending within 60 days of the run (includes the 30-day ones).'),
-        (& $tile 'In 90 days' $tot.E90 'q:exp90' 'Neutral' 'Issued, not revoked, and ending within 90 days of the run (includes the 60-day ones).'),
-        (& $tile 'Unpublished template' $tot.Unpub 'q:unpub' $(if ($tot.Unpub -gt 0) { 'Warn' } else { 'Neutral' }) 'Certificates whose template no CA publishes now: they cannot be renewed from that template.'),
-        (& $tile 'Revoked' $tot.Revoked 'q:revoked' 'Neutral' 'Certificates the CA has revoked.'),
-        (& $tile 'Expired' $tot.Expired 'q:expired' 'Neutral' 'Certificates whose validity ended before the run.')
+        (& $tile 'All' 'All certificates' $tot.Total 'q:all' 'Info' 'Every issued or revoked certificate the run read. Select to show them all.'),
+        (& $tile 'Next 30 days' 'Expire within 30 days of the run' $tot.E30 'q:exp30' $(if ($tot.E30 -gt 0) { 'Warn' } else { 'Neutral' }) 'Issued, not revoked, and ending within 30 days of the run. Select to show them.'),
+        (& $tile 'Next 60 days' 'Expire within 60 days of the run' $tot.E60 'q:exp60' 'Neutral' 'Issued, not revoked, and ending within 60 days of the run (includes the 30-day ones).'),
+        (& $tile 'Next 90 days' 'Expire within 90 days of the run' $tot.E90 'q:exp90' 'Neutral' 'Issued, not revoked, and ending within 90 days of the run (includes the 60-day ones).'),
+        (& $tile 'On no CA' 'From a template that is on no CA now' $tot.Unpub 'q:unpub' $(if ($tot.Unpub -gt 0) { 'Warn' } else { 'Neutral' }) 'Certificates whose template no CA publishes now: they cannot be renewed from that template.'),
+        (& $tile 'Revoked' 'Revoked' $tot.Revoked 'q:revoked' 'Neutral' 'Certificates the CA has revoked.'),
+        (& $tile 'Expired' 'Expired before the run' $tot.Expired 'q:expired' 'Neutral' 'Certificates whose validity ended before the run.')
     )
     $top = { param($table, [string]$prefix) $max = 1; foreach ($v in $table.Values) { if ($v -gt $max) { $max = $v } }
         @($table.Keys | Sort-Object @{ Expression = { $table[$_] }; Descending = $true }, @{ Expression = { $_ } } | Select-Object -First 10 | ForEach-Object { [pscustomobject]@{ Name = [string]$_; Count = [int]$table[$_]; CountText = (& $fmt ([int]$table[$_])); Tag = ($prefix + [string]$_); Share = [math]::Round(100.0 * $table[$_] / $max); Say = ('{0}: {1}' -f $_, (& $fmt ([int]$table[$_]))) } }) }
@@ -1216,7 +1222,7 @@ function Get-MspkiGuiPkiPaletteItem {
         foreach ($t in @($Issued.Tiles)) {
             if ($null -eq $t -or -not [string]$t.Tag) { continue }
             $i++
-            $label = [string]$t.Label
+            $label = $(if ($null -ne $t.PSObject.Properties['Full'] -and [string]$t.Full) { [string]$t.Full } else { [string]$t.Label })
             [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Command -Title ('Issued certificates: {0}{1}' -f $label.Substring(0, 1).ToLowerInvariant(), $label.Substring(1)) -Detail ('{0} {1}Show them in the issued certificates table' -f $t.Value, $script:MspkiGuiPkiSep) -Glyph ([string][char]0xEB95) -Action ('pki:' + [string]$t.Tag) -Extra ('issued certificates tile filter ' + [string]$words[[string]$t.Tag]) -Seq (300000 + $i)))
         }
     }
@@ -1266,4 +1272,78 @@ function Invoke-MspkiGuiPkiJob {
     $sort = 'RequestId ASC'; if ($o.ContainsKey('Sort') -and [string]$o.Sort) { $sort = [string]$o.Sort }
     $dv = New-Object System.Data.DataView($Cache.IssuedTable, $filter, $sort, [System.Data.DataViewRowState]::CurrentRows)
     return [pscustomobject]@{ Kind = $Request.Kind; Gen = $Request.Gen; Error = ''; Rows = $Cache.IssuedTable.Rows.Count; Shown = $dv.Count; View = $dv; Filter = $filter; Sort = $sort; Seq = $o.Seq; Ms = [int]$sw.ElapsedMilliseconds; Chars = $Cache.IssuedChars }
+}
+
+function Get-MspkiGuiIssuedTileMark {
+    # GUI-2 (REVIEW-GUI-1 D19): the tile that is the filter on show ("All" without one; none for a template or requester filter).
+    param([AllowEmptyString()][string]$Quick = '')
+    if (-not $Quick) { return 'q:all' }
+    if ($Quick.StartsWith('q:')) { return $Quick }
+    return ''
+}
+
+function Test-MspkiGuiPkiGlanceFit {
+    # Whether the "At a glance" cards fit under the hierarchy's rows: the card's fixed parts, every row and group heading, the cards.
+    param([double]$PanelHeight = 0, [int]$Rows = 0, [int]$Groups = 0)
+    if ($Rows -le 0 -or $PanelHeight -le 0) { return $false }
+    return ($PanelHeight -ge (46 + 36 + 40 + $Rows * 56 + $Groups * 40 + 150 + 24))
+}
+
+function Get-MspkiGuiPkiGlance {
+    <#
+    .SYNOPSIS
+    GUI-2 C2: what the hierarchy says at a glance, shown under its rows when a small estate leaves room on a tall window: the CA
+    certificate that runs out first, the CAs that need attention, the CRLs, the templates. Every number is counted from the rows on
+    show (nothing new is worked out), a CRL that was not checked is never counted as healthy, and each card selects what it names.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$View, [int]$TemplateCount = -1)
+    if ($null -eq $View) { return @() }
+    $rows = @($View.Rows | Where-Object { $null -ne $_ -and [string]$_.Kind -ne 'UnknownIssuer' })
+    if ($rows.Count -eq 0) { return @() }
+    $sep = $script:MspkiGuiPkiSep
+    $card = {
+        param([string]$title, [string]$value, [string]$line, [string]$tone, [string]$tag, [string]$tip)
+        [pscustomobject][ordered]@{ Title = $title; Value = $value; Line = $line; HasLine = [bool]$line; Tone = $tone; Tag = $tag; Tip = $tip; Say = ((@(('{0}: {1}' -f $title, $value), $line) | Where-Object { $_ }) -join ', ') }
+    }
+    # (One name and a count: the line stays on one line of a card a quarter of the list wide.)
+    $more = { param([object[]]$list) $n = [string]@($list)[0].Label; if (@($list).Count -gt 1) { $n = '{0} and {1} more' -f $n, (@($list).Count - 1) }; $n }
+    $out = New-Object System.Collections.ArrayList
+    # 1. The CA certificate that ends first.
+    $first = $null; $min = [double]::MaxValue
+    foreach ($r in $rows) {
+        $d = $null; if ($null -ne $r.PSObject.Properties['Node'] -and $null -ne $r.Node) { $d = $r.Node.DaysLeft }
+        if ($null -eq $d -or '' -eq [string]$d) { continue }
+        if ([double]$d -lt $min) { $min = [double]$d; $first = $r }
+    }
+    if ($null -ne $first) {
+        [void]$out.Add((& $card 'Runs out first' ([string]$first.Label) ('{0}{1}{2}' -f $first.ValidDate, $sep, $first.ValidLeft) $(if ([string]$first.ValidTone -eq 'Neutral') { 'Good' } else { [string]$first.ValidTone }) ([string]$first.Tag) 'The CA certificate that ends first, as of the run. Select to show that CA.'))
+    }
+    else { [void]$out.Add((& $card 'Runs out first' 'Not read' 'No CA certificate was read in this run' 'Neutral' ([string]$rows[0].Tag) 'No CA certificate was read, so this run cannot say which one ends first.')) }
+    # 2. CAs with a warning or a failure of their own.
+    $order = @{ Critical = 0; Fail = 1; Error = 2; Warning = 3 }
+    $need = @($rows | Where-Object { $order.ContainsKey([string]$_.Status) } | Sort-Object { $order[[string]$_.Status] })
+    $unknown = @($rows | Where-Object { [string]$_.Status -in @('PermissionDenied', 'Skipped', 'Unknown') -and -not [bool]$_.ExpectedOff })
+    if ($need.Count -gt 0) {
+        $bad = (@($need | Where-Object { [string]$_.Status -ne 'Warning' }).Count -gt 0)
+        [void]$out.Add((& $card 'Need attention' ('{0} of {1} CAs' -f $need.Count, $rows.Count) (& $more $need) $(if ($bad) { 'Bad' } else { 'Warn' }) ([string]$need[0].Tag) 'CAs with a warning or a failure of their own, the worst first. Select to show the first one.'))
+    }
+    elseif ($unknown.Count -gt 0) { [void]$out.Add((& $card 'Need attention' 'None found' ('{0} could not be checked' -f (Format-MspkiGuiCount -Count $unknown.Count -Singular 'CA')) 'Neutral' ([string]$unknown[0].Tag) 'No CA has a warning or a failure, but not every CA could be checked. Select to show the first one that could not.')) }
+    else { [void]$out.Add((& $card 'Need attention' 'None' 'No CA has a warning or a failure' 'Good' ([string]$rows[0].Tag) 'No CA has a warning or a failure of its own in this run.')) }
+    # 3. The CRLs, from the CRL column.
+    $healthy = @($rows | Where-Object { [string]$_.CrlCell.Tone -eq 'Good' })
+    $crlBad = @($rows | Where-Object { [string]$_.CrlCell.Tone -eq 'Bad' }) + @($rows | Where-Object { [string]$_.CrlCell.Tone -eq 'Warn' })
+    $notChecked = $rows.Count - $healthy.Count - $crlBad.Count
+    $crlTone = $(if (@($rows | Where-Object { [string]$_.CrlCell.Tone -eq 'Bad' }).Count -gt 0) { 'Bad' } elseif ($crlBad.Count -gt 0) { 'Warn' } elseif ($healthy.Count -eq $rows.Count) { 'Good' } else { 'Neutral' })
+    $crlLine = 'Every CRL is current'
+    if ($crlBad.Count -gt 0) { $crlLine = '{0}: {1}' -f $crlBad[0].Label, ([string]$crlBad[0].CrlCell.Text).ToLowerInvariant(); if ($crlBad.Count -gt 1) { $crlLine = '{0} and {1} more' -f $crlLine, ($crlBad.Count - 1) } }
+    elseif ($notChecked -gt 0) { $crlLine = '{0} not checked' -f $notChecked }
+    $crlRow = $(if ($crlBad.Count -gt 0) { $crlBad[0] } else { $rows[0] })
+    [void]$out.Add((& $card 'CRLs' ('{0} of {1} healthy' -f $healthy.Count, $rows.Count) $crlLine $crlTone ([string]$crlRow.Tag) 'The revocation lists of the CAs, as the CRL column says. A CRL that was not checked is not counted as healthy.'))
+    # 4. The templates (and whether issued certificates were read).
+    $ent = @($rows | Where-Object { [bool]$_.Enterprise })
+    $tplLine = 'on {0}' -f (Format-MspkiGuiCount -Count $ent.Count -Singular 'Enterprise CA')
+    $tplValue = $(if ($TemplateCount -ge 0) { Format-MspkiGuiCount -Count $TemplateCount -Singular 'template' } else { 'Open the matrix' })
+    [void]$out.Add((& $card 'Templates' $tplValue $tplLine 'Info' 'pkiview:Templates' 'Which CA publishes which template. Select to open the Templates view.'))
+    return $out.ToArray()
 }

@@ -356,9 +356,10 @@ Describe 'Issued certificates (B3)' {
         $v.State | Should -Be 'Read'; $v.HasRows | Should -BeTrue
         $v.RowsFileFound | Should -BeTrue
         @($v.Tiles | ForEach-Object { $_.Tag }) | Should -Be @('q:all', 'q:exp30', 'q:exp60', 'q:exp90', 'q:unpub', 'q:revoked', 'q:expired')
-        # GUI-1 round 2: every tile has a short label for the minimum size (about 80 px a tile); the full label stays for wider windows.
-        (@($v.Tiles | ForEach-Object { $_.Short }) -join ',') | Should -Be 'All,In 30 days,In 60 days,In 90 days,No CA now,Revoked,Expired'
-        @($v.Tiles | Where-Object { ([string]$_.Short).Length -gt 10 }).Count | Should -Be 0
+        # GUI-2 (REVIEW-GUI-1 D19): one label at every width, short enough for the minimum size (about 80 px a tile; the window test
+        # checks that none is cut); the tooltip and the accessible name say it in full.
+        (@($v.Tiles | ForEach-Object { $_.Short }) -join ',') | Should -Be 'All,Next 30 days,Next 60 days,Next 90 days,On no CA,Revoked,Expired'
+        @($v.Tiles | Where-Object { ([string]$_.Short).Length -gt 12 }).Count | Should -Be 0
         $t = @{}; foreach ($x in $v.Tiles) { $t[$x.Tag] = $x.Count }
         $t['q:all'] | Should -Be $v.Total
         $t['q:exp30'] | Should -BeLessOrEqual $t['q:exp60']

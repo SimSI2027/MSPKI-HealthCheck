@@ -629,10 +629,12 @@ function Get-MspkiGuiCaCard {
             if ($isRoot) { if ($p.RootCaWarningDays) { $warn = [int]$p.RootCaWarningDays }; if ($p.RootCaCriticalDays) { $crit = [int]$p.RootCaCriticalDays } }
             else { if ($p.IssuingCaWarningDays) { $warn = [int]$p.IssuingCaWarningDays }; if ($p.IssuingCaCriticalDays) { $crit = [int]$p.IssuingCaCriticalDays } }
         }
-        if ($days -lt 0) { $expiryPill = New-MspkiGuiPill -Text ('Expired {0} days ago' -f (-$days)) -Tone Bad -Code 0xE711 }
-        elseif ($days -le $crit) { $expiryPill = New-MspkiGuiPill -Text ('{0} days left' -f $days) -Tone Bad -Code 0xE823 }
-        elseif ($days -le $warn) { $expiryPill = New-MspkiGuiPill -Text ('{0} days left' -f $days) -Tone Warn -Code 0xE823 }
-        else { $expiryPill = New-MspkiGuiPill -Text ('{0} days left' -f $days) -Tone Good -Code 0xE73E }
+        # GUI-2 (REVIEW-GUI-1 D26): the same words as the hierarchy ("9 years left", "41 days left"), never "3652 days left".
+        $span = Get-MspkiGuiSpanText -Days ([double]$days) -Coarse
+        if ($days -lt 0) { $expiryPill = New-MspkiGuiPill -Text ('Expired {0} ago' -f $span) -Tone Bad -Code 0xE711 }
+        elseif ($days -le $crit) { $expiryPill = New-MspkiGuiPill -Text ('{0} left' -f $span) -Tone Bad -Code 0xE823 }
+        elseif ($days -le $warn) { $expiryPill = New-MspkiGuiPill -Text ('{0} left' -f $span) -Tone Warn -Code 0xE823 }
+        else { $expiryPill = New-MspkiGuiPill -Text ('{0} left' -f $span) -Tone Good -Code 0xE73E }
         $expiry = 'Certificate expires {0}' -f $endText
     }
     # CRL state: the CRL findings for this CA; else the state the CA itself reported; else "not checked".

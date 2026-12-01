@@ -377,6 +377,9 @@
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.BorderStrong}"/><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.FieldHover}"/></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.Hover}"/></Trigger>
+            <!-- GUI-2 (REVIEW-GUI-1 D19): a tile that is the filter on show keeps an accent edge and a soft fill; the page code sets its
+                 item status to "Selected", which a screen reader reads with the tile's name. -->
+            <Trigger Property="AutomationProperties.ItemStatus" Value="Selected"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.Accent}"/><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.AccentSoft}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

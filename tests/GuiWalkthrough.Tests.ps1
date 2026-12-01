@@ -190,8 +190,10 @@ Describe 'The walkthrough never runs a check (static)' {
     }
     It 'GuiState.ps1 writes only through the inside-the-output-folder check' {
         $t = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'src\Gui\GuiState.ps1') -Raw
-        # Three writes (walkthrough marks, window settings GX9, executive summary GX10), each behind its own inside-the-output-folder check.
-        ([regex]::Matches($t, 'WriteAllText')).Count | Should -Be 3
+        # Four writes (walkthrough marks, window settings GX9, executive summary GX10, and since GUI-2 "Save as file" of the fix-script
+        # screen), each behind its own inside-the-output-folder check.
+        ([regex]::Matches($t, 'WriteAllText')).Count | Should -Be 4
+        $t | Should -Match 'Test-MspkiGuiPathInside -Path \$path -Root \$OutputRoot'
         $t | Should -Match 'Test-MspkiGuiPathInside -Path \$Settings\.Path'
         $t | Should -Match 'Test-MspkiGuiPathInside -Path \$State\.Path'
     }

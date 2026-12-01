@@ -173,9 +173,10 @@ function Get-MspkiGuiFixPaletteItem {
     foreach ($r in @($Rows)) {
         if ($null -eq $r -or -not $Map.ContainsKey([string]$r.Id)) { continue }
         $title = [string]$r.Title; if (-not $title) { $title = [string]$r.Message }
-        $list.Add((New-MspkiGuiPaletteEntry -Kind Finding -Title ('Fix script: {0}' -f $title) -Detail ('Proven fix script for finding {0}{1}read it, copy it or save it' -f [string]$r.Id, (' ' + [string][char]0x00B7 + ' ')) -Glyph $script:MspkiGuiFixGlyph -Action ('fix:' + [string]$r.Id) -Extra ('fix script repair remediation remedy copy proven ' + [string]$r.SearchText) -Seq (90000 - [int]$r.StatusRank)))
+        $list.Add((New-MspkiGuiPaletteEntry -Kind Finding -Title ('Fix script: {0}' -f $title) -Detail ('Proven fix script for finding {0}{1}read it, copy it or save it' -f [string]$r.Id, (' ' + [string][char]0x00B7 + ' ')) -Glyph $script:MspkiGuiFixGlyph -Action ('fix:' + [string]$r.Id) -Extra ('fix script repair remediation remedy copy proven ' + [string]$r.SearchText) -Seq (90000 - [int]$r.StatusRank) -Boost 2))
     }
-    # (Each entry on its own: the caller adds them one by one to the palette's index.)
+    # (Each entry on its own: the caller adds them one by one to the palette's index. Boost 2: for the same words the finding itself
+    # comes before its fix script; "fix script" in the query brings these entries up by their title.)
     return $list.ToArray()
 }
 
