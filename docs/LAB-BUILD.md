@@ -331,3 +331,78 @@ responder's application pool. On `sub-ca02`: remove the `32:http://.../ocsp` ent
 configuration key) and restart Certificate Services. In AD: remove `Example-OCSPResponseSigning` from the template list of
 `Example-Sub-CA2`. Certificates issued while the entry was there keep naming the responder; clients fall back to the CRL when it does not
 answer.
+
+## 9. Enrolment web services in front of the sub CA (session BUILD-3, 2026-12-01)
+
+Owner-approved build (BUILD-3 Part B). One new server, `cepces01` (Windows Server 2025, domain-joined, no role before), carries both
+the **Certificate Enrollment Policy Web Service** (CEP: tells a client which templates it may use and where to send requests) and the
+**Certificate Enrollment Web Service** (CES: takes the request over HTTPS and passes it to the CA). Both front `Example-Sub-CA2` on
+`sub-ca02`, the sub CA under the offline root, **not** the legacy `Example-Sub-CA`: the legacy hierarchy is to be migrated and retired
+(D21), and new services must not add dependencies on it. Purpose: enrolment for computers and users of the second forest
+(`partner.example.test`) across the forest boundary, and real data for the health check. The owner accepts both services on one host.
+This section was written **before** the installation (the design), then completed with what the build showed.
+
+### 9.1 Sources (read 2026-12-01; paraphrased, not copied)
+
+- Microsoft Learn, "Certificate Enrollment Web Service overview" and "Certificate Enrollment Policy Web Service overview" (the two
+  roles, the three authentication types, renewal-only mode, which clients each type suits).
+- Microsoft Learn, "Configure the Certificate Enrollment Web Service role service" (service account, SPN, delegation to the CA's
+  `HOST` and `rpcss` services: "Kerberos only" for Windows integrated authentication, "any authentication protocol" for client
+  certificate authentication; the computer account instead when the pool runs as the built-in identity; key-based renewal).
+- Microsoft Learn, "Configure Certificate Enrollment Web Service for certificate key-based renewal on a custom port", and the
+  "Test Lab Guide: Demonstrating Certificate Key-Based Renewal" (Windows Server 2012 R2): the template needs CA certificate manager
+  approval, "valid existing certificate" for re-enrolment and "allow key based renewal"; the CA needs the renew-on-behalf-of edit flag;
+  CEP in key-based renewal mode returns only such templates and CES in that mode accepts only renewals; clients need Windows 8 /
+  Server 2012 or later.
+- Microsoft Learn, cmdlet references `Install-AdcsEnrollmentWebService` (`-AuthenticationType`, `-ServiceAccountName`,
+  `-RenewalOnly`, `-AllowKeyBasedRenewal`) and `Install-AdcsEnrollmentPolicyWebService` (`-AuthenticationType`, `-KeyBasedRenewal`; it
+  has no service account parameter).
+- Microsoft Support KB5005413, "Mitigating NTLM relay attacks on Active Directory Certificate Services": Extended Protection for
+  Authentication **Required** on the CES application in IIS **and** `extendedProtectionPolicy policyEnforcement="Always"` in the CES
+  `web.config` binding; HTTP off; Require SSL (without it the Extended Protection setting has no effect); Kerberos instead of NTLM.
+- Microsoft AskDS blog, "Enabling CEP and CES for enrolling non-domain joined computers for certificates", and the Windows Server
+  2008 R2 article "Configuring Certificate Enrollment Web Services for Enrollment Across Forest Boundaries": Kerberos endpoints work
+  across forests only with a two-way forest trust; user name and password works without a trust; the policy service reads templates
+  from its own forest over LDAP.
+- MS-WCCE (renewal on behalf of another subject: the request is authenticated by the key that signs it) and MS-CRTD
+  (`msPKI-Enrollment-Flag` values).
+
+### 9.2 Design decisions and why
+
+| Decision | Why | What breaks without it |
+|---|---|---|
+| Both services on `cepces01`, not on the CA | A CA should run nothing that faces clients over the web; a web server is far more exposed than the CA's RPC interface. One host for both is a lab compromise the owner accepted | On the CA host, a web-facing flaw would be one step from the CA key |
+| They front `Example-Sub-CA2` only | The legacy hierarchy is being retired (D21); its CDP/AIA are LDAP-only, which outside clients cannot reach anyway | Outside clients would get certificates whose revocation they cannot check |
+| One DNS alias `enroll.corp.example.test` in every URL | The URLs live in the CA's directory object and in client policy for years; an alias lets the service move to another host by a DNS change | Moving the service means re-publishing URLs and reconfiguring every client |
+| A domain user account `svc-cepces` runs every CEP and CES application pool | Kerberos needs the service ticket for `HTTP/enroll.corp.example.test` to be readable by the process that answers. One account for all pools means one SPN on one account; CES needs a domain account anyway to be delegated | With CEP on the built-in identity (the computer account) and CES on the domain account, one `HTTP/` name would need two owners: Kerberos then fails for one of them and the client falls back to NTLM, or fails |
+| SPN `HTTP/enroll.corp.example.test` on `svc-cepces`, and nothing else | Clients ask for a ticket to the host name in the URL; no URL uses the server's own name, and `HOST/cepces01` stays on the computer account for remote administration | A missing SPN: Kerberos fails, the client falls back to NTLM (relay exposure) or fails; a duplicate SPN: the domain controller cannot pick an owner and Kerberos fails |
+| Constrained delegation from `svc-cepces` to `HOST/sub-ca02` and `rpcss/sub-ca02` only, "use any authentication protocol" | CES passes each request to the CA **as the client** (the CA checks the template rights of the client, not of the web service). The CA is on another host, so CES must be allowed to act for the client there. Microsoft documents exactly these two services. "Any protocol" (protocol transition) is required for the certificate (key-based renewal) endpoint; Kerberos-only would serve the integrated endpoint alone | No delegation: every CES request fails at the CA (access denied), although CEP works |
+| Endpoints: **Kerberos** (computers and users of this forest), **user name and password** (clients outside the forest), **client certificate with key-based renewal** (outside clients renew with the key they already hold) | The trust between the forests is one-way: the second forest trusts this one, so its users and computers cannot sign in here and Kerberos cannot serve them. A user name and password of an account in **this** forest needs no trust. Key-based renewal lets an outside computer renew without storing that password, which is what Microsoft built the feature for | Without the user-name endpoint the outside clients have no way in; without key-based renewal every renewal needs the password again (or an engineer) |
+| A dedicated enrolment account `enroll-xforest`, in a dedicated group `Example-CrossForest-Enrollers`, the only group allowed to enrol on the cross-forest template | The user-name endpoint authenticates **this forest's** account; the template's subject comes from the request (the outside client's names are not in this directory), so who may ask must be tightly limited | Domain Users with "subject from the request" and client authentication is ESC1: any user could ask for a certificate naming an administrator |
+| CA certificate manager approval on the cross-forest template; renewals approved by the valid existing certificate | A person checks every first request's names; Microsoft requires the approval for key-based renewal; a renewal re-uses the approved subject | Without approval the enrolment account alone decides the names in a certificate that can sign in |
+| HTTPS only: no port 80 binding, Require SSL on every application, Extended Protection Required on the Windows-authentication applications, NTLM off for them (Negotiate:Kerberos) | KB5005413: Windows sign-in over a web endpoint can be relayed; Extended Protection binds the sign-in to this TLS channel, and Kerberos-only removes the NTLM relay path. The user-name endpoint sends a password, which must only ever travel inside TLS | An HTTP binding or optional Extended Protection reopens the relay path behind ESC8 |
+| TLS certificate from `Example-TLSWebServer` (CA manager approval) naming `cepces01.corp.example.test` and `enroll.corp.example.test` | Clients connect to the alias; administrators sometimes test against the host name | A name not in the certificate: TLS fails before any enrolment |
+| Windows Firewall: inbound TCP 443; remote administration as Windows ships it; the HTTP rule off | Only HTTPS is a service; WinRM stays for administration | An open port 80 invites a plain-HTTP binding to be added later without anyone noticing |
+| IIS logs, notes, backups under `C:\CEP_CES\` | One place an engineer looks | Logs scattered under `inetpub` and `Windows\System32` |
+
+**The risk this design accepts, stated plainly.** Delegation with protocol transition lets `svc-cepces` obtain a ticket to the CA
+host's `HOST` service **as any user** who is not protected from delegation. Whoever controls `svc-cepces` (its password, or code
+running in one of its application pools) can therefore act on `sub-ca02` as an administrator. Treat `svc-cepces` and `cepces01` as
+part of the CA's security tier: a long random password (the lab uses its shared password), no interactive sign-in, administrators
+of the CA in "Protected Users" or marked "sensitive and cannot be delegated" (a real company should do this; the lab's pre-existing
+accounts are not changed), and `cepces01` managed like the CA. Microsoft's alternative is no delegation at all: CES on the CA host itself.
+
+### 9.3 Endpoints (all on `https://enroll.corp.example.test`)
+
+| Service | Path | Authentication | For |
+|---|---|---|---|
+| CEP | `/ADPolicyProvider_CEP_Kerberos/service.svc/CEP` | Windows integrated (Kerberos) | computers and users of this forest |
+| CEP | `/ADPolicyProvider_CEP_UsernamePassword/service.svc/CEP` | user name and password | clients outside the forest |
+| CEP | `/KeyBasedRenewal_ADPolicyProvider_CEP_Certificate/service.svc/CEP` (key-based renewal mode) | client certificate | renewal by an outside client with its current certificate |
+| CES | `/Example-Sub-CA2_CES_Kerberos/service.svc/CES` | Windows integrated (Kerberos) | as above |
+| CES | `/Example-Sub-CA2_CES_UsernamePassword/service.svc/CES` | user name and password | as above |
+| CES | `/Example-Sub-CA2_CES_Certificate/service.svc/CES` (renewal only, key-based renewal) | client certificate | as above |
+
+The three CES addresses are published on `Example-Sub-CA2`'s Enrollment Services object (`msPKI-Enrollment-Servers`), where
+Windows clients that use a CEP find them; the CEP addresses go into the clients' enrolment policy (Group Policy, or the local
+policy of a single computer). Exact paths are confirmed after installation (9.4).
