@@ -126,7 +126,7 @@ Describe 'Get-MspkiIssuedCertificateInventory: paging, cap, cancel, honest statu
             $r.Status | Should -Be 'Unsupported'
             $f = @($r.Findings)[0]
             $f.StatusCode | Should -Be 'UNSUPPORTED'
-            $f.Message | Should -Match 'CA administration view component'
+            $f.Message | Should -Match 'CA database reader \(part of the AD CS management tools\)'
             $f.Message | Should -Match 'not installed on this computer'
         }
     }

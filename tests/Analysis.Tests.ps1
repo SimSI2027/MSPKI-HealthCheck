@@ -115,7 +115,7 @@ Describe 'Lead registry' {
             Add-MspkiLead -Url 'http://a.corp.example.test/3.crl' -Kind CDP -Source s | Should -BeNullOrEmpty
             Add-MspkiLead -Url 'http://a.corp.example.test/4.crl' -Kind CDP -Source s | Should -BeNullOrEmpty
             (Get-MspkiLeadStatistic).Dropped | Should -Be 2
-            @((Get-MspkiRunValue -Name 'Limits') | Where-Object { $_ -like 'Lead cap*' }).Count | Should -Be 1
+            @((Get-MspkiRunValue -Name 'Limits') | Where-Object { $_ -like 'The limit of * addresses to check was reached*' }).Count | Should -Be 1
         }
     }
 
@@ -134,7 +134,7 @@ Describe 'Lead registry' {
             for ($i = 1; $i -le 1000; $i++) { $null = Add-MspkiLead -Url ('http://a.corp.example.test/{0}.crl' -f $i) -Kind CDP -Source s }
             (Get-MspkiLeadStatistic).Count | Should -Be 1000
             (Get-MspkiLeadStatistic).Dropped | Should -Be 1
-            @((Get-MspkiRunValue -Name 'Limits') | Where-Object { $_ -like 'Lead cap of 1000*' }).Count | Should -Be 1
+            @((Get-MspkiRunValue -Name 'Limits') | Where-Object { $_ -like 'The limit of 1000 addresses to check was reached*' }).Count | Should -Be 1
         }
     }
 

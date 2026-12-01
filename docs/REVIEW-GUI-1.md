@@ -321,3 +321,13 @@ the code must judge them again. The builder's scores, and how many frames it ope
 
 New in GUI-2, for the release audit to judge: the "Copy fix script" screen (GUI-DESIGN section 12), the hierarchy's "At a glance" cards,
 PKI services in two columns, "Show on the map", the palette's page ranking (GUI-DESIGN section 13).
+
+## Status after FIX-5 (2026-12-01)
+
+No layout or styling work; behaviour only. "Fixed" means fixed, awaiting the release audit (a session that did not write the code).
+
+| # | Status | Commit | Note |
+|---|---|---|---|
+| D20 | Fixed (behaviour); layout rest for the GUI polish session | `0c45103` | With two or more CAs the CA column is on show by default at every width, also the minimum size (the column chooser can still hide it). The name columns share the room with it, so at the minimum size names are cut more (whole text in the tooltip); how to give them more room is a layout question for the GUI polish session |
+| A5-28 | Fixed (the 50 ms rule) | `05f8ef1` | After a deferred show the heavy work of the Findings rows, the discovery tree and the Objects list with the palette index runs in the background worker and is applied in short steps. Best of three on the development computer: Findings 34 ms (its longest step selects the first row and builds its pane), Objects 21 ms, Tree 4 ms (were 156 to 168, 152 to 163, 90 ms). The timed test (tag Perf) holds all six stages under 50 ms. Still open from A5-28: the freeze budget measured from outside the process |
+| Engine words | Fixed in the engine's messages | `0d96d23` | Finding messages and run limits no longer name COM classes or internal classes (a static test scans them); the window's own wording was not touched |

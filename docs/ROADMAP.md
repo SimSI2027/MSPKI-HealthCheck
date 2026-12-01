@@ -413,3 +413,11 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
 - **Window tests and the engine-produced sample (FIX-5 D1).** Q: the window tests use an `example.test` sample built by hand, because the
   simulator's world uses demo-world names (rule 2). Options: (a) an `example.test` twin of the simulated world; (b) allow the demo-world
   sample in tests; (c) keep both. Recommend (c) for now and (a) when the world is next regenerated.
+
+## FIX-5 follow-ups (2026-12-01)
+| Item | Scope | Status |
+|---|---|---|
+| F5-V | Independent verification of FIX-5: D19 exit codes (live, both accounts), F4-05 detection (re-inject recipe in SCENARIOS §3.5), F4-01 to F4-04, key rules 2 and History across builds, the 50 ms steps, parity data and report sections, the engine-produced sample | TODO (release audit, scope in `docs/AUDIT-6-SCOPE.md`) |
+| GUI polish | Issued table names at the minimum size with the CA column; the five parity screens (GUI-DESIGN §14); the fix-script chooser (decision above) | TODO (GUI polish session) |
+| Owner decisions | The eight questions in "Open design decisions waiting on the owner" above | Waiting on the owner |
+| Lab plan | Migration and decommission of the legacy hierarchy (SCENARIOS §10, D21) | Plan stub; needs an approved plan |
