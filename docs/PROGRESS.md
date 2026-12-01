@@ -1144,3 +1144,22 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Final runs equal the baseline apart from the intended OCSP build; nothing left injected. One timed full suite at the end: 2550 run,
   2550 passed, 0 failed, 17 min 36 s. All of it awaits independent verification.
   Next: ROADMAP "FIX-4 follow-ups" (F4-V first), then the "Copy fix script" screen.
+## GUI-2 (2026-11-30 to 2026-12-01): nothing cut, "Copy fix script" in the window and the report, the weak categories. No lab change
+- Part A `7f06de2`, `7ee22a9`: every open layout defect of REVIEW-GUI-1 (D4, D9 to D15, D17, D18, O1 to O3, the two FIX-3 cuts,
+  A5-31; A5-28 partly). The rule has a test: `tests/Gui2.Window.Tests.ps1` walks every page at both sizes and fails on a cut text
+  whose whole text is not its tooltip and name. Templates show 8 rows at the minimum size; the issued "no rows" states use the pane.
+- Part B `8a98853`, `6f6af69`, `1df9c0b`: design first (GUI-DESIGN section 12), then the model (`src/Model/FixScriptView.ps1`: four
+  states, values filled only from a field the catalog names, `<REPLACE-ME:Name>` counted, copy texts), the window (card in every
+  finding pane, the screen, a Findings chip, the Overview, the palette, save under the run folder) and report.html with the same
+  order, plus the count in the executive summary. The no-execution test covers the new paths with a catalog whose scripts would
+  leave a mark, and a static check for dynamic calls. Glossary, tour and Learn say what a fix script is.
+- Part C `dd73842`: one type ramp (test), "At a glance" cards under a small hierarchy, PKI services in two columns, one tile label
+  and a marked tile, "Show on the map" and the M key, the palette ranks the page's own entries, the same words for time left.
+- Part D `09eac8d`, `6e72696`, `38fbd74`: the full review set rendered twice (32 sets, 1,224 frames each); the builder opened 35
+  frames and says so; ten defects from the frames fixed test first. The tester harness drove the real window by keyboard: the
+  clipboard equals the model's text exactly; it found the Findings grid rows named by object text for a screen reader (fixed).
+  Scores per category with the judge's as the start, "awaiting the release audit" (GUI-DESIGN section 7); status per defect in
+  REVIEW-GUI-1. Decisions: the proven script text is never rewritten; placeholders are not editable in the window; nothing is guessed.
+- One timed full suite at the end: the first run had 2 failures of 2,709, both from this session (a button named only in code, timed tests without the Perf tag), fixed; the second run is clean: 2,709 run, 2,708 passed, 0 failed, 1 skipped, 13 min 18 s. My slips: a host-like fragment in a code comment needed an exact hygiene exemption (Part B);
+  one commit (`1df9c0b`) went out with a count test red, corrected in the next. Open: three stages above the 50 ms rule, D20 partly,
+  O4, O6 to O8 rest. Next: the release audit judges GUI-2 (ROADMAP "GUI-2 follow-ups").

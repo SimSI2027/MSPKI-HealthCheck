@@ -203,7 +203,7 @@ BeforeAll {
 
 Describe 'B2: where a proven fix script is marked' {
     It 'opened without a Windows message box' { $script:Msg.Count | Should -Be 0 }
-    It 'works out in the background which findings have a proven script, and applies the answer in one short step' {
+    It 'works out in the background which findings have a proven script, and applies the answer in one short step' -Tag 'Perf' {
         @($script:W.FixMap -split ',').Count | Should -BeGreaterOrEqual 2
         $script:W.StatesCount | Should -BeGreaterThan 2
         [double]$script:W.FixApplyMs | Should -BeLessThan (Get-TestPerfBudget 50)
@@ -307,7 +307,7 @@ Describe 'B3, B5: the fix-script screen, by keyboard alone' {
         $script:W.ClosedByEsc | Should -BeTrue
         $script:W.FocusBackOnOpen | Should -BeTrue
     }
-    It 'opens in one short step of the window''s thread (the 50 ms rule; median of five, layout included)' {
+    It 'opens in one short step of the window''s thread (the 50 ms rule; median of five, layout included)' -Tag 'Perf' {
         ('Fix-script screen: open {0} ms (model and binding), {1} ms with layout; background job {2} ms; applying its answer {3:N1} ms' -f $script:W.OpenMs, $script:W.OpenWithLayoutMs, $script:W.FixJobMs, $script:W.FixApplyMs) | Write-Host
         [double]$script:W.OpenMs | Should -BeLessThan (Get-TestPerfBudget 50)
         [double]$script:W.OpenWithLayoutMs | Should -BeLessThan (Get-TestPerfBudget 50)

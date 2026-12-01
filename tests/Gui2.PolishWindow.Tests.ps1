@@ -205,7 +205,7 @@ Describe 'C4: a CA of the hierarchy on the Discovery map' {
         $script:W.KeyOpensMap | Should -BeTrue
         $script:W.KeySelected | Should -BeTrue
     }
-    It 'takes one short step of the window''s thread (the 50 ms rule)' {
+    It 'takes one short step of the window''s thread (the 50 ms rule)' -Tag 'Perf' {
         ('Hierarchy to map: first time {0} ms (the map page is shown for the first time), then {1} ms by the link and {2} ms by the M key (the page comes on show; the CA is selected in a step of its own); tile mark {3} ms; service columns {4} ms' -f $script:W.MapFirstMs, $script:W.MapLinkMs, $script:W.MapKeyMs, $script:W.TileMarkMs, $script:W.SvcSwitchMs) | Write-Host
         $script:W.FirstOpensMap | Should -BeTrue
         [double]$script:W.MapLinkMs | Should -BeLessThan (Get-TestPerfBudget 50)
@@ -224,7 +224,7 @@ Describe 'C3 (D19): the issued tile that is the filter on show' {
         $script:W.TileItemStatus | Should -Be 'Selected'
         $script:W.TileCleared | Should -Be 'q:all'
     }
-    It 'marks it in one short step (the 50 ms rule)' { [double]$script:W.TileMarkMs | Should -BeLessThan (Get-TestPerfBudget 50) }
+    It 'marks it in one short step (the 50 ms rule)' -Tag 'Perf' { [double]$script:W.TileMarkMs | Should -BeLessThan (Get-TestPerfBudget 50) }
 }
 
 Describe 'C2: PKI services on a wide screen' {
@@ -243,7 +243,7 @@ Describe 'C2: PKI services on a wide screen' {
         $script:W.SvcMinLeft | Should -Be $script:W.SvcTotal
         $script:W.SvcMinRightVisible | Should -BeFalse
     }
-    It 'changes between one column and two in one short step (the 50 ms rule)' { [double]$script:W.SvcSwitchMs | Should -BeLessThan (Get-TestPerfBudget 50) }
+    It 'changes between one column and two in one short step (the 50 ms rule)' -Tag 'Perf' { [double]$script:W.SvcSwitchMs | Should -BeLessThan (Get-TestPerfBudget 50) }
 }
 
 Describe 'C4: the palette on the page it was opened on' {

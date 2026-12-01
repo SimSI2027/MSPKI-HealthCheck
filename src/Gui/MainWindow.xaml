@@ -1277,7 +1277,7 @@
                           <Border Style="{StaticResource Divider}"/>
                           <ItemsControl x:Name="ActionList" ItemTemplate="{StaticResource NextAction}" Margin="-8,0" IsTabStop="False" Focusable="False"/>
                         <!-- GUI-2 B2: how many findings of the run have a proven fix script; opens the Findings page with only them. -->
-                        <Button x:Name="BtnFixFindings" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" ToolTip="Show these findings. Each has a script you can read, copy and run yourself; this tool never runs it.">
+                        <Button x:Name="BtnFixFindings" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.Name="Show the findings that have a proven fix script" ToolTip="Show these findings. Each has a script you can read, copy and run yourself; this tool never runs it.">
                           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtFixFindings"/><TextBlock Text=" Show them" /></StackPanel>
                         </Button>
                           <StackPanel x:Name="PanelNoAction" Orientation="Horizontal" Margin="0,12,0,4" Visibility="Collapsed">
