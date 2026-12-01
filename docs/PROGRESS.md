@@ -1128,3 +1128,18 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   11 failed, 1 skipped, 721 s; all 11 from this session (release check without the catalog exemption; a keyboard journey that expected
   the old palette order), fixed in `c74a1c3`, the two files re-run green (18 passed); no second full run. A restore step in a red check
   overwrote a Pester module file on the dev VM (restored from the identical copy). Next: GUI-2, then an independent round on FIX-3.
+## FIX-4 (2026-11-30 to 2026-12-01): the "Copy fix script" catalog completed and proven (unattended, owner-approved lab batch)
+- Part A: full suite green at the start (2526/2526, 15 min); catalog exemptions in the hygiene test now chosen by full path, certificate
+  loading only via the constructor, the download exemption removed (scripts use HttpWebRequest); self-tests for both history exemptions.
+  Baseline runs: administrator 162 findings (6 Warning, exit 3), normal user 158 (4 Warning, exit 6), equal to the BUILD-2 final runs.
+- Part B: "offerable" defined and enforced (REQUIREMENTS FS-06, `tests/Fix4.Offerable.Tests.ps1`); every script rewritten for a stranger
+  (safety prechecks that refuse a healthy system, backups, numbered steps, plain Result lines) and all 24 proven again in the lab with
+  their final text, both accounts (SCENARIOS 3.4); every field filled from those runs; RP-10, 12, 13, 17, 18, 21, 23 mapped to real
+  findings (`tests/fixtures/fix-findings.json`); RP-20's undo run for the first time; RP-25 written and proven (not offered: F4-05).
+  The playbook entry blocks are generated from the catalog, so both say the same.
+- Part C: coverage table (FIX-MODE section 11, test): 143 topics, 31 offerable, 70 guided (every topic has guided steps), 9 nothing yet,
+  33 nothing to repair; new RP-26 (ESC16) proven and offered; RP-03 also proven for a missing publication alias; RP-27 disproven.
+- Part D: report.html shows every CA under its root (`dd38482`); F2-03, B2-03, B2-10 fixed red then green; approved lab build: the second
+  hierarchy's sub CA on the Online Responder (LAB-BUILD section 8), verified good then revoked. New defects F4-01 to F4-05 (SCENARIOS 2.3).
+- Final runs equal the baseline apart from the intended OCSP build; nothing left injected. All of it awaits independent verification.
+  Next: ROADMAP "FIX-4 follow-ups" (F4-V first), then the "Copy fix script" screen.

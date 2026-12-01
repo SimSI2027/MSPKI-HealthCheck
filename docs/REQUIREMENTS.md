@@ -529,3 +529,8 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
   has no data, with the neutral mark; "normal for built-in templates" only for schema version 1 templates; a CA with only Pass or
   Information findings shows "Healthy" with its number of notes. Screen readers get plain-language names on every page
   (`tests/Fix3.Accessibility.Tests.ps1`), the chips answer UI Automation, and the palette ranks a CA's or template's own entry first.
+
+### 11.7 Status (FIX-4, 2026-12-01): built, awaiting independent verification
+- FS-03 to FS-06 are enforced by tests (`tests/Fix4.Offerable.Tests.ps1`, `tests/Fix4.Coverage.Tests.ps1`): 26 catalog entries, 24 offerable
+  (every field, every parameter, five lab dates equal to the playbook's, a recorded lab finding per mapping). FS-01 and FS-02 (the action
+  in the window and report.html) are still to build; the matcher already attaches only offerable entries to findings in results.json.

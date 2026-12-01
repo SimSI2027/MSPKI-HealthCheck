@@ -126,7 +126,7 @@ verification**: the author of a fix does not certify it; a separate session veri
 |---|---|---|---|
 | F2-01 | A referenced OCSP responder is graded Pass from a plain GET of `/ocsp/`, which answers 500 whether the responder works or its service is stopped | Medium | Fixed in BUILD-2 D3 (`61199b7`, `43dc4cb`, `b431e60`; owner decision D15), awaiting independent verification: a real anonymous OCSP request; live: working responder Pass, stopped service Fail with "service stopped" first, both accounts |
 | F2-02 | A referenced OCSP responder whose address answers 503 (application pool or site stopped) is graded Pass | Medium | Fixed `01faa88`, awaiting independent verification (live: both accounts) |
-| F2-03 | `AD_CA_CERT_NOT_PUBLISHED` ranks "never published (offline root ...)" first also for a subordinate CA whose current certificate was removed from AIA | Low | Open |
+| F2-03 | `AD_CA_CERT_NOT_PUBLISHED` ranks "never published (offline root ...)" first also for a subordinate CA whose current certificate was removed from AIA | Low | Fixed in FIX-4 (`a06c0b5`), awaiting independent verification: the root signal matched the word "root" in an evidence line; signals now read the finding's role (subordinate: "removed" first) |
 
 **Found in BUILD-2 (2026-11-30)**, from the runs on the finished two-hierarchy lab (B8: `Example-Root-CA` -> `Example-Sub-CA` and
 `Example-Root-CA2` (offline) -> `Example-Sub-CA2`). What the product shows: the summary says "3 Enterprise CA(s) (3 answered), 4 CA
@@ -140,16 +140,30 @@ new CA.
 |---|---|---|---|
 | B2-01 | Two hierarchies are never shown as such: no view groups each Enterprise CA under its root, nothing counts the trust anchors ("2 hierarchies"), and the offline root sits in a "seen only in AD" group instead of at the top of its own tree. A reader cannot see that `Example-Sub-CA2` belongs to `Example-Root-CA2` without opening chain findings. (New requirement: a hierarchy tree per root, in results.json, the report and the window) | Medium | Fixed in GUI-1 (2026-11-30): `Inventory.Hierarchy` in results.json, the discovery tree grouped per root, the Hierarchy view of the "CAs and templates" page, the Overview cards in hierarchy order; awaiting independent verification. Not yet in report.html (ROADMAP) |
 | B2-02 | A healthy CA's map node shows **Skipped** as its headline status, only because the optional NDES-database check was not attempted (the database reader is not installed); a reader sees "Skipped" on the one CA that has no problem | Low | Fixed in GUI-1 (2026-11-30): an optional database read that was not made is no longer a CA's headline status on the map, the CA card or the tree (it is listed as an optional read); awaiting independent verification |
-| B2-03 | A CA certificate added to NTAuth minutes earlier gives Warning `PUBLICATION_FAIL` "not in this computer's NTAuth store" with first cause "Group Policy has not applied (a recent join ...)"; the run could tell from the NTAuth object's change time that it is simply not yet copied (it arrives with the next policy refresh) | Low | Open |
+| B2-03 | A CA certificate added to NTAuth minutes earlier gives Warning `PUBLICATION_FAIL` "not in this computer's NTAuth store" with first cause "Group Policy has not applied (a recent join ...)"; the run could tell from the NTAuth object's change time that it is simply not yet copied (it arrives with the next policy refresh) | Low | Fixed in FIX-4 (`13522fb`), awaiting independent verification: the finding says when AD changed the object and a change younger than one policy cycle ranks "published recently, not copied yet" first |
 | B2-04 | Matrix column "May auto-enroll" says "3 other account(s) or group(s)" for a template where only the administrator groups (full control) can auto-enroll, which reads as if auto-enrolment were open; the names are hidden | Low | Partly (GUI-1): the window says "n other accounts or groups" and explains that administrator groups are counted and not named; the CSV and the report are unchanged. Open |
 | B2-05 | The same CA is named two ways in one run: "Example-Sub-CA2" (CA findings) and its full subject "CN=Example-Sub-CA2, DC=corp, DC=example, DC=test" (CRL targets) | Low | Open |
 | B2-06 | (Fixed `9640777`, awaiting independent verification) `RETRIEVAL_ORDER` ("Windows clients try 1 failing URL before the one that works") ranks "an old or unreachable URL is still listed before the working HTTP URL" first, also when the failing URL is the HTTP one that just broke and LDAP is the one working; it should point at the failing address's own finding | Medium | Open |
 | B2-07 | One missing DNS record of the publication alias gives 14 findings, five of them identical Fails ("does not resolve") for AIA and CDP | Low | Open |
 | B2-08 | (Fixed `6e7f75e`, awaiting independent verification) A CRL or CA certificate served with a wrong Content-Type (`text/plain`) is never reported: the type is read into the evidence and not judged (RFC 5280 and RFC 2585) | Medium | Open |
 | B2-09 | (Fixed `9640777`, awaiting independent verification) Delta CRL blocked by IIS double escaping answers 404 (substatus 11), and the HTTP 404 topic has no double-escaping cause (it exists only under HTTP 400), so "never copied" ranks first although the URL ends in `+.crl` and the base CRL in the same folder downloads | Medium | Open |
-| B2-10 | For one stopped web site the stale-reference findings rank "the host is switched off" first while the endpoint findings of the same run say "the host answers and refuses" | Low | Open |
+| B2-10 | For one stopped web site the stale-reference findings rank "the host is switched off" first while the endpoint findings of the same run say "the host answers and refuses" | Low | Fixed in FIX-4 (`a06c0b5`), awaiting independent verification: the host-down signal matched the class name "UnreachableReference"; it now needs a network-reported unreachability, and the stale reference carries the probe's TCP answer |
 | B2-11 | (Fixed `6e7f75e`, awaiting independent verification) An HTTP AIA file that is Base64 text instead of DER is accepted silently (RFC 5280 asks for DER) | Low | Open |
 | B2-12 | (Fixed `9640777`, awaiting independent verification) `NTAUTH_MISSING` ranks "the CA issues nothing used to sign in, so it needs no NTAuth entry" first although the run knows the CA publishes client-authentication templates | Medium | Open |
+**Found in FIX-4 (2026-12-01)**, while every fix script was proven again (section 3.4). Status "Open" unless noted.
+
+| Id | Defect | Severity | Status |
+|---|---|---|---|
+| F4-01 | While an issuing CA's service is stopped, the Online Responder that this CA names gets Warning `OCSP_UNUSED` "no certificate or CA names it": the CA's URL list was not read, so "not named" is not known (like N1-04) | Low | Open |
+| F4-02 | One stopped Online Responder application pool gives a Fail and a Warning that both say "HTTP 503", plus a stale-reference Warning (like B2-07) | Low | Open |
+| F4-03 | A CRL served as `text/plain` also raises `RETRIEVAL_ORDER` ("Windows clients try 1 failing URL first"), although the same run says Windows clients still read that CRL | Low | Open |
+| F4-04 | "the CA created its newer CRL only 10 minutes ago" for a CRL created a minute earlier: the CA back-dates a CRL's this-update by its clock-skew allowance (10 minutes by default) | Low | Open |
+| F4-05 | An Online Responder that still answers "good" for a revoked certificate (its response cache, playbook RP-25) is never reported: the product asks only about a serial number unique to each run, so it passes while a Windows client accepts the revoked certificate (seen live) | Medium | Open (RP-25 stays out of the catalog's offers until a finding sees it) |
+| B2-04, B2-05, B2-07 | (from BUILD-2) not changed in FIX-4: B2-04 needs the matrix model to name administrator groups in the CSV and the report; B2-05 and B2-07 change finding targets and counts, which moves finding keys and the run history: each wants its own session with the history tests | Low | Open |
+
+Confirmed live in FIX-4 (fixes of earlier sessions, still awaiting independent verification): B2-08 (a wrong content type is reported, both
+accounts), B2-09 (a delta CRL refused by IIS double escaping ranks "double escaping" first), F2-01 (a stopped responder service is a Fail
+with "service stopped" first, both accounts), N1-07/N1-17/N1-10 behaviour as recorded in section 3.4.
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
@@ -450,6 +464,45 @@ Windows and the product accepted it (B2-11). Corrected in the lab (`docs/LAB-BUI
 | Missed | 5 | 0 | 1 (wrong content type) |
 | First cause right (live) | 14 | 23 | 5 (+1 partly, 2 wrong) |
 | Fix scripts proven (playbook) | 17 | 19 | 24 (5 new: RP-20 to RP-24; 4 re-proven) |
+### 3.4 FIX-4 (2026-11-30 to 2026-12-01, unattended, owner-approved): every fix script proven again with its final text
+
+Each fault was injected once more, one at a time, with the NIGHT-1 procedure: write-ahead ledger, inject, check on the server, product
+run as `CORP\std-user` (scheduled task, `IsAdmin` false) and as `CORP\pki-admin`, fix with the catalog text itself, check on the server,
+a second run of the script ("Result: nothing to do"), the undo as the entry says, the script again, and a final run compared with the
+baseline (`out\fix-4\base-*`: administrator 162 findings, 6 Warning, exit 3; normal user 158, 4 Warning, exit 6). Every final run equalled
+the baseline apart from time-moving values. The findings below are the ones each entry is now mapped to (`tests/fixtures/fix-findings.json`).
+
+| Entry | Fault | Detected (both accounts unless noted) | Script run (lab) | Undo proven |
+|---|---|---|---|---|
+| RP-01 | Certificate Services stopped on `sub-ca01` | Fail `SERVICE_STOPPED`, topic `CA_SERVICE_STOPPED`, first cause right | 3 s | `Stop-Service`, then the script again |
+| RP-02 | Reverse zone of the lab subnet deleted on `dc01` (after an export) | Information `NOT_CONFIGURED`, topic `REVERSE_ZONE_MISSING` | 1.4 s, 7 PTR records; a wrong host/address pair refused | zone removed again |
+| RP-03 | SAN alias removed; second fault: the `pki` publication alias removed | Warning `DNS_FAIL` / `SAN_NO_DNS`; Fail `DNS_FAIL` / `DNS_NO_ANSWER` on 3 CDP and 2 AIA addresses | 1.2 to 1.8 s | record removed again |
+| RP-04 | Leftover CA certificate published to NTAuth again | Warning `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH` ("a leftover of an earlier installation") | the current CA certificate refused; the leftover removed | `certutil -dspublish` of the backup |
+| RP-05 | Faulty machine-wide DCOM limits on `root-ca01` | normal user: Skipped `PERMISSION_DENIED`, topic `RPC_ACCESS_DENIED` (the administrator is not refused) | 11.7 s (the CA answers 0.6 s after its restart) | `reg import` of the backup: refused again |
+| RP-06 | CA auditing off on `sub-ca01` (the real, permanent fault) | administrator: Warning `NOT_CONFIGURED`, topic `CA_AUDIT_OFF`; normal user: needs rights | 6.7 s; CA restart 0.5 s | backup restored: the permanent fault is back |
+| RP-07 | ESC6 flag set on `sub-ca01` | administrator: Fail `CONFIG_RISK`, topic `ESC6`; normal user: needs rights | 6 s | `reg import` of the backup |
+| RP-08 | ESC11 flag cleared on `sub-ca01` | administrator: Warning `CONFIG_RISK`, topic `ESC11` | 6 s | the old value from the backup |
+| RP-09 | An empty test group given "Manage CA" on `sub-ca01` | administrator: Warning `CONFIG_RISK`, topic `ESC7`, naming the group | 6.3 s; the Domain Admins SID refused; security byte-equal to the original afterwards | the saved value written back |
+| RP-10 | The current `Example-Sub-CA` certificate removed from NTAuth | Warning `NOT_DISCOVERED`, topic `NTAUTH_MISSING` | 0.2 s; a certificate no Enterprise CA carries refused | value removed again |
+| RP-11 | `Example-Sub-CA`'s AIA object holds only the older generation | Warning `NOT_DISCOVERED` / `AD_CA_CERT_NOT_PUBLISHED` and Warning `CONFIG_MISMATCH` (current certificate in NTAuth, not in AIA) | 0.2 s | value removed again |
+| RP-12 | A template name with no object on `Example-Sub-CA`'s list | Warning `NOT_DISCOVERED`, topic `TEMPLATE_OBJECT_MISSING` (the name in the evidence) | a real template name refused | name added again |
+| RP-13 | A newer delta CRL published, the older one written back to AD | Warning `STALE_DATA`, topic `CRL_STALE`, on the LDAP addresses | 0.3 s (numbers now shown in hexadecimal, as in the finding) | `certutil -dspublish` of the backup |
+| RP-14 | Seven unpublished test templates (ESC1, 2, 3, 4, 9, 13, 15) and one harmless one | ESC1/2/3/4/9 Warning, ESC13/15 Information (unpublished); the harmless one: no finding | one broad grant removed from each; the harmless one left alone | saved SDDL written back (ESC1 and ESC4) |
+| RP-15 | NDES pool stopped; second fault: its web site stopped | Fail `SERVICE_FAILING` / `NDES_SERVER_ERROR` (503); Warning `TIMEOUT` / `NDES_UNREACHABLE` | 3.9 s / 7.5 s | pool stopped again |
+| RP-16 | "Require SSL" cleared on `/certsrv` of `root-ca01` | Warning `CONFIG_RISK`, topic `ESC8` | 5.8 s; HTTPS checked first | `appcmd restore backup` (it reloads all of IIS on that host: the responder's response cache emptied too) |
+| RP-17 | The four NDES RA templates removed from `Example-Sub-CA` | Warning `NOT_CONFIGURED`, topic `NDES_RA_TEMPLATE_UNPUBLISHED` | a name without a template object refused | names removed again |
+| RP-18 | Online Responder service stopped on `root-ca01` | Fail, topic `OCSP_ERROR_STATUS` (administrator `HTTP_500`, normal user `SERVICE_FAILING`: an empty answer), first cause right | 6.3 s | `Stop-Service` |
+| RP-19 | Responder application pool stopped | Fail and Warning `SERVICE_FAILING`, topic `OCSP_UNAVAILABLE` (F4-02) | 3.6 s | pool stopped again (72 s to stop) |
+| RP-20 | Base CRL of `Example-Sub-CA2` moved out of the web folder | Fail `HTTP_404`, topic `HTTP_NOT_FOUND` | 3.7 s; a URL answering 200 left alone | file moved out again (**first undo ever run for RP-20**) |
+| RP-21 | `.crl` served as `text/plain` at `/pki` | Warning `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL` (F4-03) | 2.4 s | `appcmd restore backup` |
+| RP-22 | Double escaping off at `/pki` | Fail `HTTP_404` "The delta CRL could not be downloaded", first cause double escaping | 2.2 s; a URL without "+" refused | `appcmd restore backup` |
+| RP-23 | The CA's share right removed, then a CRL published | Warning `STALE_DATA`, topic `CRL_STALE`, on the HTTP addresses (F4-04) | 3.9 s with `-CaHost` | right revoked again |
+| RP-24 | `Default Web Site` stopped on `web01` | Fail `TCP_FAIL` "does not accept connections on TCP 80" | 4.2 s | site stopped again |
+| RP-25 | A revoked test certificate still answered "good" from the responder's cache | **not detected** (F4-05); a Windows client accepted the revoked certificate | 5.8 s: "revoked"; a valid certificate and one without an OCSP address left alone | none possible (a cache) |
+| RP-26 (new) | ESC16: the SID extension disabled on `sub-ca01` | administrator: Warning `CONFIG_RISK`, topic `ESC16` | proven like RP-07 | `reg import` of the backup |
+| RP-27 (new, disproven) | One certificate removed from this computer's Enterprise NTAuth store | Warning `PUBLICATION_FAIL`, topic `LOCAL_STORE_MISSING` | `certutil -pulse` did not bring it back (three tries) | the export imported again |
+
+Lab build kept (approved, LAB-NEEDS 11): `Example-Sub-CA2` on the Online Responder, its certificates name it (`docs/LAB-BUILD.md` section 8).
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 
 All AD injects: export the object first (`ldifde` or a saved copy of the attribute). "Std" = also a standard-user run by the owner.

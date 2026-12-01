@@ -290,8 +290,8 @@ Plan: `docs/DEMO-SITE.md`. World: `docs/DEMO-WORLD.md`.
 |---|---|---|
 | F2-V | Independent verification of FIX-2 B1-B7 and the C3 fixes (F2-01 part, F2-02) | TODO |
 | F2-01 | Real OCSP health: one anonymous OCSP GET request (RFC 6960 GET form) per responder that certificates name, for a serial of a certificate the CA issued; tells a stopped responder service from a working one | DONE in BUILD-2 D3 (owner decision D15), awaiting independent verification: anonymous RFC 6960 GET with a run-unique serial, 64 KB cap, only addresses from CA configuration or verified certificates; live proof with the service-stopped scenario |
-| F2-03 | `AD_CA_CERT_NOT_PUBLISHED` first cause for a subordinate whose current certificate was removed from AIA | TODO |
-| F2-LAB1 | Find why the configured responder kept answering "good" for a revoked certificate (CRL cache) | TODO (attended) |
+| F2-03 | `AD_CA_CERT_NOT_PUBLISHED` first cause for a subordinate whose current certificate was removed from AIA | DONE in FIX-4 (`a06c0b5`), awaiting independent verification |
+| F2-LAB1 | Find why the configured responder kept answering "good" for a revoked certificate (CRL cache) | DONE in BUILD-2 D1 (cause); FIX-4: repair script RP-25 proven; detection is F4-05 |
 | F2-LAB2 | Inject "OCSP signing certificate missing" (the responder's signing certificate is not in a computer store) | TODO |
 | C4 | The SCENARIOS.md scenarios still not run that fit the NIGHT-1 rules (S-20 to S-30 remainder, S-47, S-48, S-50) | TODO |
 | GUI | AUDIT-5 A5-17 (labels "WebEnrollment", "FreshestCRL", the switch name on screen), A5-21, A5-22, A5-23, A5-28, A5-30, A5-31 | TODO (GUI session) |
@@ -305,7 +305,7 @@ Left for later, in the order a demanding PKI owner would ask for them (R numbers
 - [ ] **A faithful second hierarchy in the demo-world simulator.** Today the two-hierarchy sample is DERIVED: a real simulated run plus a
   second hierarchy, matrix rows and issued rows added by the developer tool and summarised with the product's own functions. The
   simulator should serve the second hierarchy itself so that the engine discovers it; then the public demo site can show the page.
-- [ ] **The hierarchy in report.html** (the window and results.json have it; the HTML report still lists CAs flat).
+- [x] **The hierarchy in report.html**: FIX-4 D1 (`dd38482`), a "CA hierarchy" block opens "CAs and templates"; awaiting independent verification.
 - [ ] **Map link routing** (R9): a dotted link can still cross a CA label; fit-to-window at 1920 leaves the map small (A5-31 rest).
 - [ ] **Remembered layout** (R12): column widths, splitter positions, last page and last view per page; a column chooser for the
   Findings grid, the matrix and the issued-certificates table.
@@ -347,14 +347,28 @@ session that did not write the code, with a normal-user run and every issued-cer
 - [ ] **6. Engagement.** A hierarchy row opens that CA on the map (or a small tree diagram on the page); the renewal calendar above.
 - [x] **Judging method (FIX-3 Part C).** One call renders the full review frame set (normal-user run, administrator run, simulator
   sample, every issued-certificate state, both themes, both sizes); `docs/TESTING.md` says every GUI round renders it.
-## Fix scripts (FIX-3 Part D, 2026-11-30): the catalog is data; the screen comes next
-- [x] **Catalog** `src/Knowledge/FixScripts.*.psd1`: 23 entries (playbook RP-01 to RP-19, RP-21 to RP-24), loader and matcher in
-  `src/Model/FixScripts.ps1`, the matching ids on each finding in results.json (`FixScripts`). Awaiting independent verification.
-- [ ] **"Copy fix script" in the window and report.html** (FS-01, FS-02): show the five texts beside the script and copy it; offer it only
-  when all five are present (today RiskLevel is empty for 18 entries, RestartImpact for 14, HowToVerify for 8: the playbook lacks them).
-- [ ] **Playbook gaps to fill from the lab records** before the screen offers those entries: risk level and restart impact for RP-06 to
-  RP-24 (restart impact is there for RP-06 to RP-09); how to verify for RP-06, RP-08, RP-10 to RP-13, RP-21, RP-22; descriptions of `-CaHost`, `-CaName` (RP-13) and `-CaName`,
-  `-TemplateName` (RP-17); RP-20's rollback (never run); the "Proven fixes" summary names only RP-01 to RP-13.
-- [ ] **Mapping left empty (not clear from the playbook)**: RP-10, RP-12, RP-13, RP-17, RP-18, RP-21, RP-23. Each needs the finding the
-  product gives for that fault written into its playbook entry (status code and topic), then a rule.
-- [ ] **FS-03 and FS-05 tests** (four dates per entry against the playbook; precheck, backup and verify blocks in order in each script).
+## Fix scripts (FIX-3 Part D, 2026-11-30; completed in FIX-4, 2026-12-01): the catalog is data; the screen comes next
+- [x] **Catalog** `src/Knowledge/FixScripts.*.psd1`, loader and matcher in `src/Model/FixScripts.ps1`, the matching ids on each finding in
+  results.json (`FixScripts`). FIX-4: 26 entries, **24 offerable** (RP-01 to RP-24 and RP-26), RP-25 proven but not offered (no finding,
+  F4-05). Awaiting independent verification.
+- [x] **"Offerable" defined and enforced** (FS-06, `tests/Fix4.Offerable.Tests.ps1`): every field filled, every parameter described, risk and
+  restart impact in the FIX-MODE form, mapped to a finding the product really emitted in the lab, five lab dates equal to the playbook's.
+- [x] **Playbook gaps filled from lab evidence**, all scripts rewritten for a stranger and proven again; the seven unmapped entries mapped.
+- [x] **FS-03 and FS-05 tests** (the five dates against the playbook; numbered precheck, backup, change and verify steps and plain result lines).
+- [x] **Coverage table** (FIX-MODE section 11, `tests/Fix4.Coverage.Tests.ps1`): 143 topics; 31 offerable, 70 guided, 9 nothing yet, 33 nothing to repair.
+- [ ] **"Copy fix script" in the window and report.html** (FS-01, FS-02): show the texts beside the script and copy it, for offerable
+  entries only (the data is complete since FIX-4). A GUI session.
+- [ ] **Nothing-yet rows** (FIX-MODE section 11): "publish a CRL now" for an online CA (`CRL_EXPIRED`, `CRL_EXPIRING`, overdue),
+  `CRL_NUMBER_MISMATCH`, `CRL_PUBLICATION_FAIL`, `ENROLLMENT_OBJECT_CERT_MISMATCH`, `PTR_MISSING`, `PTR_OTHER_HOST`, and
+  `LOCAL_STORE_MISSING` (RP-27 with `certutil -pulse` was disproven in the lab).
+
+## FIX-4 follow-ups (2026-12-01)
+| Item | Scope | Status |
+|---|---|---|
+| F4-V | Independent verification of FIX-4: the offerable definition, the 24 offered entries (their texts and mappings), the coverage table, D1 report hierarchy, D2 fixes (F2-03, B2-03, B2-10) | TODO |
+| F4-01 | While an issuing CA is stopped, the responder it names is reported as named by nobody (`OCSP_UNUSED`) | TODO |
+| F4-02 | One stopped responder pool gives two OCSP findings that say the same 503 | TODO |
+| F4-03 | A CRL served as `text/plain` also raises `RETRIEVAL_ORDER` although Windows still reads it | TODO |
+| F4-04 | "created its newer CRL only 10 minutes ago" counts the CA's back-dating of this-update | TODO |
+| F4-05 | A responder that answers "good" for a revoked certificate is never reported (Medium); when a finding exists, RP-25 can be offered | TODO (design: which revoked serial to ask about, from the CA's CRL) |
+| B2-04, B2-05, B2-07 | Matrix "may auto-enroll" names in CSV and report; one CA named one way; one missing alias gives 14 findings | TODO (each moves finding keys or the CSV format: own session with the history tests) |
