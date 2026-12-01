@@ -17,6 +17,21 @@ BeforeAll {
     }
 }
 
+Describe 'C3-09: a PTR name the run does not know is looked up (DNS only) before it is called "another host"' {
+    It 'adds the forward identity of every PTR name that is not yet known, and nothing else' {
+        $alias = & $script:mkId 'enroll.corp.example.test' @('192.0.2.105') @('cepces01.corp.example.test')
+        $r = InModuleScope MspkiHealthCheck -Parameters @{ A = $alias } {
+            param($A)
+            Mock Resolve-MspkiDnsIdentity { foreach ($n in $HostName) { [pscustomobject]@{ Target = $n; QueryName = $n; Chain = @($n); A = @('192.0.2.105'); AAAA = @(); Ptr = @(); Lookup = 'Found'; Method = 'DnsClient'; Error = '' } } }
+            $ids = @{ 'enroll.corp.example.test' = $A }
+            Add-MspkiPtrHostIdentity -Identities $ids -TimeoutMs 1000
+            [pscustomobject]@{ Keys = @($ids.Keys | Sort-Object); Calls = 1 }
+            Should -Invoke Resolve-MspkiDnsIdentity -Times 1 -Exactly -ParameterFilter { @($HostName) -contains 'cepces01.corp.example.test' -and @($HostName).Count -eq 1 }
+        }
+        $r.Keys | Should -Be @('cepces01.corp.example.test', 'enroll.corp.example.test')
+    }
+}
+
 Describe 'C3-02: an alias with its own A record is not "another host"' {
     It 'no Warning when the PTR name resolves to the same address; the summary names the host' {
         $alias = & $script:mkId 'enroll.corp.example.test' @('192.0.2.105') @('cepces01.corp.example.test')

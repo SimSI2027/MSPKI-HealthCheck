@@ -342,6 +342,22 @@ function Add-MspkiHostIdentityToGraph {
     [void](Add-MspkiEntity -Id $HostId -Type 'Host' -Properties $props -Overwrite)
 }
 
+function Add-MspkiPtrHostIdentity {
+    <#
+    .SYNOPSIS
+    BUILD-3 C3-09: the forward (DNS-only) identity of every name a PTR record gave that the run does not know yet, added to the table, so
+    that an alias with its own A record can be recognised as a second name of its host even when that host's name came from nowhere else.
+    Only the DNS server is asked; the host itself is not contacted.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][hashtable]$Identities, [int]$TimeoutMs = 5000, [string[]]$DnsSuffix = @())
+    $want = @($Identities.Values | Where-Object { $null -ne $_ } | ForEach-Object { @($_.Ptr) } | Where-Object { $null -ne $_ -and $_.Lookup -eq 'Found' } |
+        ForEach-Object { @($_.Names) } | Where-Object { $_ -and ([string]$_).Contains('.') } | ForEach-Object { ConvertTo-MspkiHostName ([string]$_) } |
+        Where-Object { -not $Identities.ContainsKey($_) } | Select-Object -Unique)
+    if ($want.Count -eq 0) { return }
+    foreach ($r in @(Resolve-MspkiDnsIdentity -HostName $want -TimeoutMs $TimeoutMs -DnsSuffix $DnsSuffix)) { if ($null -ne $r -and $r.Target -and -not $Identities.ContainsKey($r.Target)) { $Identities[$r.Target] = $r } }
+}
+
 function Invoke-MspkiEndpointIdentityAnalysis {
     <#
     .SYNOPSIS
@@ -402,7 +418,13 @@ function Invoke-MspkiEndpointIdentityAnalysis {
     $ids = @{}
     if (-not $SkipNetwork -and $hosts.Count -gt 0) {
         foreach ($r in (Resolve-MspkiDnsIdentity -HostName @($hosts | ForEach-Object { $_.Name }) -TimeoutMs $ms -DnsSuffix $suffixes)) { if ($null -ne $r) { $ids[$r.Target] = $r } }
+        # The hosts above are the ones reported; the names their PTR records give are only looked up to compare (C3-09).
+        $known = @{}; foreach ($k in $ids.Keys) { $known[$k] = $ids[$k] }
+        try { Add-MspkiPtrHostIdentity -Identities $known -TimeoutMs $ms -DnsSuffix $suffixes }
+        catch [System.OperationCanceledException] { throw }
+        catch { Write-MspkiLog -Level Warning -Message ('PTR names not looked up: {0}' -f $_.Exception.Message) }
     }
+    else { $known = $ids }
     # FIX-1 item 2.4 (PD-7): for hosts without a PTR record, ask the DNS server whether a reverse lookup zone for their subnet exists
     # at all (DNS only, SOA queries; nothing else is contacted). "No reverse zone" is said only when the server answered "name does not
     # exist" for the /24, /16 and /8 zone names; otherwise the missing records are reported per host as before.
@@ -443,7 +465,7 @@ function Invoke-MspkiEndpointIdentityAnalysis {
         }
         if ($null -ne $id) {
             $servers = @($http | Where-Object { $_.Server } | ForEach-Object { $_.Server } | Select-Object -Unique)
-            foreach ($f in (Test-MspkiHostIdentity -HostName $h -Identity $id -Tls $tls -HttpServers $servers -HttpsNames $httpsNames -EntityIds @($e.Id) -ReverseZone $rzone -KnownHosts $ids)) { [void]$out.Add($f) }
+            foreach ($f in (Test-MspkiHostIdentity -HostName $h -Identity $id -Tls $tls -HttpServers $servers -HttpsNames $httpsNames -EntityIds @($e.Id) -ReverseZone $rzone -KnownHosts $known)) { [void]$out.Add($f) }
             foreach ($pr in @($id.Ptr | Where-Object { $null -ne $_ -and $_.Lookup -eq 'NoRecord' })) {
                 $rz = $rzone[[string]$pr.Address]
                 if ($null -eq $rz -or $rz.State -ne 'NoZone') { continue }
