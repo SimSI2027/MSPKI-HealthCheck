@@ -1190,3 +1190,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   mixed estate). `New-MspkiEstateSample.ps1` is an engine run by default; scale and state variants stay derived and say so.
 - Test `tests/Fix5.EstateEngine.Tests.ps1` (7). Decision: the window tests keep their `example.test` builder (CLAUDE.md rule 2), since the
   simulator's world uses demo-world names. Awaiting independent verification. Next: Part E, F.
+## FIX-5 Parts E and F (2026-12-01): ready for the release audit; wrap-up
+- E1 `d0f7360`: `docs/AUDIT-6-SCOPE.md` (everything since `509ae73` by area, session and model; claims to prove; what could not be checked).
+  E2: eight open owner decisions with options and recommendations at the end of ROADMAP.
+- F1: nothing left injected (both test certificates deleted, files removed, the responder answers "revoked"). Final runs: administrator
+  162 findings, exit 3 (as the baseline); normal user 158, exit 3 (baseline 6; D19). The differences are the intended renames, and every
+  baseline finding pairs with the final run by key (0 missing, both accounts).
+- F2: first full suite 2788 run, 2784 passed (three older tests expected the wording B6 replaced, fixed; one keyboard journey failed
+  under load and passed alone); second full suite clean: 2788 run, 2788 passed, 0 failed, 0 skipped, 20 min 31 s.
+- Next: the release audit on AUDIT-6-SCOPE (F5-V), the owner's decisions, then the GUI polish session.
