@@ -40,6 +40,20 @@ function Write-MspkiRunReport {
                 -Sources 'Run' -Action 'writing template-matrix.csv' -Stage 'Report'))
         }
     }
+    # FIX-5 C1 (PW-4, PW-6): endpoints.csv and local-certificates.csv, when the run built them.
+    foreach ($x in @(@{ Name = 'endpoints.csv'; Prop = 'EndpointTable' }, @{ Name = 'local-certificates.csv'; Prop = 'LocalCertificates' })) {
+        if ($null -eq $Inventory -or $null -eq $Inventory.PSObject.Properties[$x.Prop] -or $null -eq $Inventory.($x.Prop)) { continue }
+        $p = Join-Path $Folder $x.Name
+        try {
+            $content = $(if ($x.Prop -eq 'EndpointTable') { ConvertTo-MspkiEndpointCsv -Table $Inventory.EndpointTable } else { ConvertTo-MspkiLocalCertificateCsv -List $Inventory.LocalCertificates })
+            Write-MspkiOutputFile -Path $p -Content $content -Bom
+            Write-MspkiLog -Message ('Wrote {0}' -f $p)
+        }
+        catch {
+            Write-MspkiLog -Level Error -Message ('Could not write {0}: {1}' -f $x.Name, $_.Exception.Message)
+            [void]$result.Errors.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' -Target $x.Name -Sources 'Run' -Action ('writing ' + $x.Name) -Stage 'Report'))
+        }
+    }
     try {
         $result.HtmlPath = Export-MspkiHtml -Path $html -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode
         Write-MspkiLog -Message ('Wrote {0}' -f $html)

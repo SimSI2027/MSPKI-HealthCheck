@@ -335,7 +335,7 @@ function Get-MspkiReportHtml {
         $(if ($forest) { 'Forest ' + (& $e $forest) } else { 'Forest not discovered' }), $(if ($domain) { ' &middot; domain ' + (& $e $domain) } else { '' }), '',
         (& $e $RunInfo.StartedUtc), (& $e $RunInfo.Tool), (& $e $RunInfo.ToolVersion))
     [void]$sb.Append('</div><div><button class="btn" id="theme" type="button" title="Switch light or dark">Light / dark</button></div></div>')
-    [void]$sb.Append('<nav class="tabs" aria-label="Report sections"><a href="#summary">Summary</a><a href="#map">Discovery Map</a><a href="#template-matrix">CAs and templates</a><a href="#findings">Findings and evidence</a><a href="#run">Run details</a></nav></header>')
+    [void]$sb.Append('<nav class="tabs" aria-label="Report sections"><a href="#summary">Summary</a><a href="#map">Discovery Map</a><a href="#template-matrix">CAs and templates</a><a href="#endpoints">Addresses</a><a href="#local-certificates">This computer</a><a href="#rights">Rights</a><a href="#findings">Findings and evidence</a><a href="#run">Run details</a></nav></header>')
     [void]$sb.Append('<main>')
 
     # --- summary
@@ -438,6 +438,14 @@ function Get-MspkiReportHtml {
     try { $hierHtml = New-MspkiHtmlHierarchy -Inventory $Inventory -Findings $all } catch { Write-MspkiLog -Level Warning -Message ('CA hierarchy block of the report not built: {0}' -f $_.Exception.Message) }
     if ($matrix -and $hierHtml) { $matrix = $matrix.Replace('<h2>CAs and templates</h2>', '<h2>CAs and templates</h2>' + $hierHtml) }
     [void]$sb.Append($matrix)
+
+    # --- FIX-5 C1 (PW-3, PW-4, PW-6, PW-8): what the run found and contacted, this computer's certificates, which right unlocks which check
+    try { [void]$sb.Append((New-MspkiHtmlEndpoints -Inventory $Inventory -Findings $all)) }
+    catch { Write-MspkiLog -Level Warning -Message ('Report section "Addresses" not built: {0}' -f $_.Exception.Message) }
+    try { [void]$sb.Append((New-MspkiHtmlLocalCertificates -Inventory $Inventory)) }
+    catch { Write-MspkiLog -Level Warning -Message ('Report section "This computer" not built: {0}' -f $_.Exception.Message) }
+    try { [void]$sb.Append((New-MspkiHtmlRights -Findings $all -RunInfo $RunInfo -Inventory $Inventory)) }
+    catch { Write-MspkiLog -Level Warning -Message ('Report section "Rights" not built: {0}' -f $_.Exception.Message) }
 
     # --- findings
     [void]$sb.Append('<section id="findings"><h2>Findings and evidence</h2>')

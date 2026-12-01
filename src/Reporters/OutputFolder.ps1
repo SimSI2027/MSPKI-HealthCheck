@@ -75,6 +75,22 @@ function Assert-MspkiOutputPath {
     return $full
 }
 
+function Write-MspkiOutputCertificate {
+    <#
+    .SYNOPSIS
+    FIX-5 C1 (parity PW-1): writes the PUBLIC part of a CA certificate (its DER bytes, RawData) as a .cer file inside the run output folder,
+    so that a later screen can show it in the Windows certificate dialog. Only certificate-shaped data is accepted; nothing else is written.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)]$Certificate)   # a certificate object read by the run (built only in src/Model/Certificate.ps1)
+    if ($Certificate -isnot [System.Security.Cryptography.X509Certificates.X509Certificate2]) { throw 'The certificate must be a certificate object.' }
+    $full = Assert-MspkiOutputPath -Path $Path
+    if ([System.IO.Path]::GetExtension($full) -ne '.cer') { throw 'Only .cer files are written for certificates.' }
+    $bytes = [byte[]]$Certificate.RawData
+    if ($bytes.Length -lt 2 -or $bytes[0] -ne 0x30) { throw 'Not a DER certificate.' }
+    [System.IO.File]::WriteAllBytes($full, $bytes)
+}
+
 function Write-MspkiOutputFile {
     <#
     .SYNOPSIS

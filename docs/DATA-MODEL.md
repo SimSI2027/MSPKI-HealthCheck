@@ -168,3 +168,17 @@ written by earlier builds still open, and History and compare still pair their f
   administrator groups by their well-known names (Domain Admins, Enterprise Admins, Schema Admins, BUILTIN\Administrators, SYSTEM,
   Domain Controllers, Enterprise Domain Controllers; decided by SID): "Domain Admins and Enterprise Admins (administrator groups)" instead
   of "2 other account(s) or group(s)". Every other principal is still only counted; no account name and no SID is written.
+
+## Parity data of FIX-5 C1 (docs/PARITY.md, GUI-DESIGN section 14)
+- `Inventory.EndpointTable` (`Get-MspkiEndpointTable`, `src/Model/EndpointTable.ps1`, pure; rebuilt from `Inventory.Leads` for an older
+  result): `{ Rows[] { Kind; KindText; Url; Host; Scope; FoundIn; RelatedCAs; Contacted; Dns; Tcp; Tls; Http; Content; Result; StatusCode;
+  FindingIds[] }; Counts { Addresses; Contacted; NotContacted; Failing; ByKind } }`. One row per URL variant of every lead; a layer value is
+  the worst of the findings on that address (Fail, Refused, Warning, Pass, or empty when not tested). Also `endpoints.csv` and report.html
+  "Addresses the run found".
+- `Inventory.LocalCertificates` (`Get-MspkiLocalCertificateList`, `src/Model/LocalCertificateList.ps1`, pure, from the graph export):
+  `{ Rows[] { Subject; IssuedBy (the CA by name through issuedBy and certificateOf); Issuer; Template; NotBefore; NotAfter; DaysLeft; Expired;
+  Stores; Origin; DnsNames; Thumbprint }; Counts { Certificates; Expired; Expiring30; FromDiscoveredCa } }`; public facts only. Also
+  `local-certificates.csv` and report.html "This computer's certificates".
+- `Inventory.CaCertificateFiles[] { Thumbprint; CAName; File }`: the CA certificates the run read, written as public DER `.cer` files beside
+  results.json (`Write-MspkiOutputCertificate`: only `.cer`, only inside the output folder, only certificate-shaped bytes).
+- report.html "Which right unlocks which check": `src/Knowledge/Rights.psd1` (data only) joined with the run's coverage states.

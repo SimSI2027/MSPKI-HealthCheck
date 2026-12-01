@@ -353,6 +353,39 @@ function Start-MspkiHealthCheck {
             Write-MspkiLog -Message ('Entity graph: {0} entities, {1} observations ({2} expected but missing), {3} relations.' -f $graph.Counts.Entities, $graph.Counts.Observations, $graph.Counts.ExpectedMissing, $graph.Counts.Relations)
         }
         catch { Write-MspkiLog -Level Error -Message ('Entity graph stopped: {0} | {1}' -f $_.Exception.Message, (($_.ScriptStackTrace -split "`r?`n" | Select-Object -First 4) -join ' <- ')) }
+        # FIX-5 C1 (parity PW-3, PW-4, PW-6): the addresses of the run with their layer results, and this computer's certificates. Pure.
+        if ($null -ne $inventory) {
+            try {
+                $ept = Get-MspkiEndpointTable -Inventory $inventory -Findings @($findings)
+                $inventory | Add-Member -NotePropertyName 'EndpointTable' -NotePropertyValue $ept -Force
+                Write-MspkiLog -Message ('Addresses: {0} in all, {1} contacted, {2} not contacted, {3} failing.' -f $ept.Counts.Addresses, $ept.Counts.Contacted, $ept.Counts.NotContacted, $ept.Counts.Failing)
+            }
+            catch { Write-MspkiLog -Level Warning -Message ('Address list not built: {0}' -f $_.Exception.Message) }
+            try {
+                $lcl = Get-MspkiLocalCertificateList -Graph $graph
+                $inventory | Add-Member -NotePropertyName 'LocalCertificates' -NotePropertyValue $lcl -Force
+                Write-MspkiLog -Message ('This computer: {0} certificate(s) from the forest''s PKI, {1} expired, {2} expiring within 30 days.' -f $lcl.Counts.Certificates, $lcl.Counts.Expired, $lcl.Counts.Expiring30)
+            }
+            catch { Write-MspkiLog -Level Warning -Message ('Local certificate list not built: {0}' -f $_.Exception.Message) }
+            # PW-1: the CA certificates this run read (public part only) as .cer files beside results.json, listed in Inventory.CaCertificateFiles.
+            try {
+                $cf = New-Object System.Collections.ArrayList
+                if ($null -ne $d -and $null -ne $d.PSObject.Properties['Certificates'] -and $d.Certificates -is [hashtable]) {
+                    foreach ($c in @($inventory.CACertificates | Where-Object { $_ -and $_.Thumbprint })) {
+                        $tp = [string]$c.Thumbprint
+                        if (-not $d.Certificates.ContainsKey($tp) -or $null -eq $d.Certificates[$tp]) { continue }
+                        $cn = ''; try { $cn = $d.Certificates[$tp].GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) } catch { $cn = '' }
+                        $nm = $(if ($c.CAName) { [string]$c.CAName } elseif ($cn) { $cn } else { 'ca' }) -replace '[^A-Za-z0-9._-]', '-'
+                        $file = 'ca-certificate-{0}-{1}.cer' -f $nm, $tp.Substring(0, [Math]::Min(8, $tp.Length))
+                        Write-MspkiOutputCertificate -Path (Join-Path $folder $file) -Certificate $d.Certificates[$tp]
+                        [void]$cf.Add([pscustomobject][ordered]@{ Thumbprint = $tp; CAName = [string]$c.CAName; File = $file })
+                    }
+                }
+                $inventory | Add-Member -NotePropertyName 'CaCertificateFiles' -NotePropertyValue @($cf) -Force
+                if ($cf.Count -gt 0) { Write-MspkiLog -Message ('Wrote {0} CA certificate file(s) (public part only).' -f $cf.Count) }
+            }
+            catch { Write-MspkiLog -Level Warning -Message ('CA certificate files not written: {0}' -f $_.Exception.Message) }
+        }
         $writeJson = {
             try {
                 [void](Export-MspkiJson -Path $resultsPath -RunInfo ([pscustomobject]$runInfo) -Inventory $inventory `

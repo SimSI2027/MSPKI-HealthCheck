@@ -30,3 +30,31 @@ Work packages (PW-n) are added to `docs/ROADMAP.md`. Things the old tool did tha
 ## Not carried over (decided earlier)
 Configuration file and environment lists; ICMP ping; `certutil` as the engine (`-ping`, `-cainfo`, `-getreg`, `-view`); default
 credentials on every HTTP request; URLs built from configured mirror folders; Excel through COM; the WinForms window in the engine file.
+
+## Status of every feature (FIX-5, 2026-12-01)
+"Done": the engine, results.json, the reports and the window have it. "Done except the screen": the data is in results.json (and a CSV or a
+report.html section where a table is natural); the window screen is described in `docs/GUI-DESIGN.md` section 14 and is built in a GUI
+session. All FIX-5 work is awaiting independent verification.
+
+| # | Old tool feature | Status | Where (FIX-5) |
+|---|---|---|---|
+| 1 | Summary page, double-click opens the CA certificate | Done except the screen | The CA certificates of the run as public `.cer` files beside results.json (`Inventory.CaCertificateFiles`, PW-1); the window's certificate dialog is the screen |
+| 2 | Template Matrix page | Done | GUI-1 page "CAs and templates" (PW-2); B2-04 names the administrator groups (FIX-5 B4) |
+| 3 | Security Review page | Done | ESC1-4, 6, 7, 9, 11, 13, 15, 16 (FIX-2); every pattern accounted for in the coverage |
+| 4 | Health checks page with a plan preview | Done except the screen | `Inventory.EndpointTable`: every address, where it was found and whether the run contacts it (PW-3); report.html "Addresses the run found"; a live "what this run will contact" list is the screen |
+| 5 | Endpoints page (every URL, probe one, open in a browser, CSV) | Done except the screen | `Inventory.EndpointTable`, `endpoints.csv`, report section with each layer's result (PW-4); "check one again" and "copy address" are the screen |
+| 6 | SCEP / CA database page | Done | GUI-1 view "Issued certificates" (PW-5); CA column by default with several CAs (FIX-5 B7) |
+| 7 | AD PKI Stores page (double-click for the certificate) | Done except the screen | Objects page for the stores; the certificate files of row 1 for the dialog |
+| 8 | This Computer page | Done except the screen | `Inventory.LocalCertificates`, `local-certificates.csv`, report "This computer's certificates" (PW-6) |
+| 9 | Activity Log page | Done | Run log page |
+| 10 | Settings (thresholds) | Done except the screen | The thresholds are parameters with defaults and are recorded in `RunInfo.Parameters` (PW-7); a session-only options panel is the screen |
+| 11 | Certificate details dialog, save the certificate | Done except the screen | Row 1: the public `.cer` files are already saved inside the run folder |
+| 12 | Template details dialog | Done | The Templates view's details pane |
+| 13 | Admin help text (rights each check needs) | Done except the screen | `src/Knowledge/Rights.psd1` and report "Which right unlocks which check", with this run's state per check (PW-8); a Learn topic is the screen |
+| 14 | CEP `GetPolicies` request | Not carried over (decision) | Closed by owner decision D16: anonymous web requests only, and CEP has no anonymous mode |
+| 15 | Exports: CSV, Excel, HTML; headless mode | Done | CSV (findings, template matrix, issued certificates, endpoints, local certificates), JSON, HTML, exit codes; no .xlsx by design |
+| 16 | Legacy references from a hand-made host list | Done | Stale references from evidence |
+| 17 | Self-test with synthetic certificates and CRLs | Done | The Pester suites |
+
+Counts: before FIX-5: done 8, open 8 (rows 1, 4, 5, 7, 8, 10, 11, 13), not carried over by decision 1. After FIX-5: done 8, done except the
+screen 8, not carried over by decision 1, open 0.

@@ -972,3 +972,23 @@ the whole text is its tooltip and its accessible name. `tests/Gui2.Window.Tests.
   and in view; the palette ranks the entries of the page it was opened on first among equally good matches (a finding on Findings, an
   object on Objects and on the map, a CA or template on this page), and opens with the page's own commands; a command of the window
   never ranks behind them. No motion was added (reduced motion needs no new case).
+
+## 14. Backlog: screens whose data is ready (FIX-5 C2, 2026-12-01; not built, no design decided here)
+
+- **CA certificate dialog (parity PW-1, rows 1, 7, 11).** A "Show certificate" action on a CA card, a hierarchy row and a CA certificate in
+  Objects opens the Windows certificate dialog for the public `.cer` file the run saved beside results.json (`Inventory.CaCertificateFiles`:
+  thumbprint, CA name, file name). Nothing is written by the window; "Save as" offers only the run folder. When the file is missing (an older
+  run), the action says so instead of opening an empty dialog.
+- **Addresses (parity PW-3, PW-4, rows 4 and 5).** A view of `Inventory.EndpointTable` (also rebuilt from `Inventory.Leads` for older runs):
+  one row per address with its kind, where it was found, whether the run contacted it, the result of DNS, TCP, TLS, HTTP or LDAP and the
+  content, and the worst result with links to its findings; filters by kind, result and "not contacted"; "Copy address"; and later "Check
+  again" for one address (the same bounded probe, only for leads of the run). During a run the same list can fill from the live lead events
+  as "what this run will contact".
+- **This computer (parity PW-6, row 8).** A section of the Objects page (or its own view) over `Inventory.LocalCertificates`: subject, the CA
+  that issued it, template, valid to and days left, store and how it got there, soonest expiry first; expired and "within 30 days" as chips;
+  the certificate dialog for a row (public part only).
+- **Run options (parity PW-7, row 10).** The threshold parameters (CA certificate warning and critical days, CRL warning and critical percent
+  for root and issuing CAs, the CRL publication grace minutes) with their defaults, for this session only (never saved); the values a run
+  used are in `RunInfo.Parameters` and are shown read-only for a loaded run.
+- **Which right unlocks which check (parity PW-8, row 13).** A Learn topic built from `src/Knowledge/Rights.psd1` and the run's coverage:
+  check, what it needs, who has it by default, whether a normal user is expected to complete it, and what happened in the run on show.

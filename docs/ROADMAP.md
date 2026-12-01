@@ -73,14 +73,14 @@ Also still owed: a live run and an administrator run by a standard-user session 
 ## Parity with the old toolkit (NIGHT-1, 2026-11-30): `docs/PARITY.md`
 | WP | Scope | Status |
 |---|---|---|
-| PW-1 | Show a CA certificate from a CA card or an object (in-box certificate dialog; save only into `out\`) | TODO |
+| PW-1 | Show a CA certificate from a CA card or an object (in-box certificate dialog; save only into `out\`) | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
 | PW-2 | "CAs and templates" window page over `Inventory.TemplateMatrix` (grid, filters, template detail pane) | BUILT in GUI-1 (2026-11-30): page "CAs and templates", views Hierarchy and Templates; awaiting independent verification (engine, model and reports: NIGHT-1 C1) |
-| PW-3 | "What this run will contact" list from the lead registry | TODO |
-| PW-4 | Endpoints: check one again, copy address, `endpoints.csv` | TODO |
+| PW-3 | "What this run will contact" list from the lead registry | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
+| PW-4 | Endpoints: check one again, copy address, `endpoints.csv` | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
 | PW-5 | "Issued certificates" window page (REQUIREMENTS IC-01 to IC-05) | BUILT in GUI-1 (2026-11-30): view "Issued certificates" of the same page, with the run option; awaiting independent verification (engine: NIGHT-1 C2) |
-| PW-6 | "This computer" certificates that chain to a discovered CA | TODO |
-| PW-7 | Run options panel for the threshold parameters (session only) | TODO |
-| PW-8 | Learn topic "which right unlocks which check", built from the coverage model | TODO |
+| PW-6 | "This computer" certificates that chain to a discovered CA | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
+| PW-7 | Run options panel for the threshold parameters (session only) | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
+| PW-8 | Learn topic "which right unlocks which check", built from the coverage model | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
 | PW-9 | Opt-in CEP `GetPolicies` read, compared with the matrix | OPEN (FIX-2 B6): owner decision D13 allows only an anonymous request with no credentials, but the CEP web service has no anonymous mode (Kerberos, user name or client certificate only), so an anonymous `GetPolicies` would always be refused and read nothing. Not built. **CLOSED (owner decision D16, 2026-11-30): the product keeps to anonymous web requests** |
 
 ## Work packages (plan of record)
