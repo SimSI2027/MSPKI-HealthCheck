@@ -138,7 +138,7 @@ function Get-MspkiGuiPkiHierarchyView {
     #>
     [CmdletBinding()]
     param([AllowNull()]$Inventory, [AllowEmptyCollection()][object[]]$Findings = @(), [AllowNull()]$RunInfo = $null)
-    $out = [pscustomobject][ordered]@{ Rows = @(); Summary = ''; Hierarchies = 0; CAs = 0; OfflineRoots = 0; Model = $null; AnyIssued = $false; Labels = @{} }
+    $out = [pscustomobject][ordered]@{ Rows = @(); Summary = ''; Hierarchies = 0; CAs = 0; OfflineRoots = 0; Model = $null; AnyIssued = $false; IssuedAsked = $false; Labels = @{} }
     $h = Get-MspkiGuiPkiHierarchy -Inventory $Inventory
     if ($null -eq $h -or @($h.Hierarchies).Count -eq 0) { return $out }
     $out.Model = $h
@@ -150,7 +150,7 @@ function Get-MspkiGuiPkiHierarchyView {
     $total = @($h.Hierarchies).Count
     # Labels drop the first word every CA name shares (the organisation), as the map does; the full name is in the tooltip and the pane.
     $labels = Get-MspkiGuiPkiShortName -Names @($h.Hierarchies | ForEach-Object { $_.Nodes } | Where-Object { $_.Kind -ne 'UnknownIssuer' } | ForEach-Object { [string]$_.Name } | Select-Object -Unique)
-    $anyIssued = $false
+    $anyIssued = $false; $issuedAsked = $false
     $i = 0
     foreach ($hier in @($h.Hierarchies)) {
         $i++
@@ -186,6 +186,8 @@ function Get-MspkiGuiPkiHierarchyView {
             }
             $issued = Get-MspkiGuiIssuedCaFact -Inventory $Inventory -CaName ([string]$n.CAName) -Enterprise ([bool]$n.Enterprise)
             if ($issued.Known) { $anyIssued = $true }
+            # GUI-2 (REVIEW-GUI-1 D25): the option was on for this run (whatever came of it), so the hierarchy has a word about it.
+            if ([bool]$n.Enterprise -and [string]$issued.Status -ne 'NotRequested') { $issuedAsked = $true }
             $issuedSay = $(if ($issued.Known) { '{0} issued certificates read' -f $issued.Text } elseif ($n.Enterprise) { 'issued certificates not read' } else { '' })
             $sub = [string]$n.KindText
             $notRead = ($null -ne $n.PSObject.Properties['Reason'] -and [string]$n.Reason -eq 'CertificateNotRead')
@@ -214,7 +216,7 @@ function Get-MspkiGuiPkiHierarchyView {
             })
         }
     }
-    $out.Rows = $rows.ToArray(); $out.AnyIssued = $anyIssued; $out.Labels = $labels
+    $out.Rows = $rows.ToArray(); $out.AnyIssued = $anyIssued; $out.IssuedAsked = $issuedAsked; $out.Labels = $labels
     $out.Hierarchies = $total; $out.CAs = [int]$h.Counts.CAs; $out.OfflineRoots = [int]$h.Counts.OfflineRoots
     $parts = @((Format-MspkiGuiCount -Count $total -Singular 'hierarchy' -Plural 'hierarchies'), (Format-MspkiGuiCount -Count ([int]$h.Counts.CAs) -Singular 'CA'))
     if ([int]$h.Counts.EnterpriseCAs -gt 0) { $parts += ('{0} Enterprise' -f $h.Counts.EnterpriseCAs) }
@@ -590,7 +592,7 @@ function Get-MspkiGuiPkiTemplatePane {
         if ([string]$t.Validity -and [string]$t.Renewal) { $validity = '{0} (renewal opens {1} before the end)' -f $validity, $t.Renewal }
         [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What it issues' -Facts @(
                     (& $fact 'Purposes' (& $v (Get-MspkiGuiPkiPurposeText -Purposes ([string]$t.Purposes)))), (& $fact 'Validity' $validity), (& $fact 'Subject comes from' (& $v $t.SubjectFrom)),
-                    (& $fact 'Manager approval' $approval), (& $fact 'Authorised signatures' $sig),
+                    (& $fact 'Manager approval' $approval), (& $fact 'Signatures' $sig),
                     (& $fact 'Minimum key size' $(if ($null -ne $t.MinimalKeySize -and [int]$t.MinimalKeySize -gt 0) { '{0} bits' -f $t.MinimalKeySize } else { $none })))))
         $aclNote = ''
         if ($null -ne $t.AclRead -and $t.AclRead -eq $false) { $aclNote = 'The permissions of this template were not returned to this account.' }
@@ -1272,6 +1274,20 @@ function Invoke-MspkiGuiPkiJob {
     $sort = 'RequestId ASC'; if ($o.ContainsKey('Sort') -and [string]$o.Sort) { $sort = [string]$o.Sort }
     $dv = New-Object System.Data.DataView($Cache.IssuedTable, $filter, $sort, [System.Data.DataViewRowState]::CurrentRows)
     return [pscustomobject]@{ Kind = $Request.Kind; Gen = $Request.Gen; Error = ''; Rows = $Cache.IssuedTable.Rows.Count; Shown = $dv.Count; View = $dv; Filter = $filter; Sort = $sort; Seq = $o.Seq; Ms = [int]$sw.ElapsedMilliseconds; Chars = $Cache.IssuedChars }
+}
+
+function Get-MspkiGuiPkiNameWidth {
+    <#
+    .SYNOPSIS
+    Width of the template name column in the matrix's wide layout: what the longest name needs, within 320 to 560 px, and never more
+    than the room the CA columns leave when they all fit (round 1 of GUI-2: the name took 26 px too many and three CA columns brought a
+    sideways scroll bar at 1920 x 1080). When the CA columns do not fit anyway (Room below 320), the name keeps what it needs.
+    #>
+    [CmdletBinding()]
+    param([double]$Need = 400, [double]$Room = 0)
+    $w = [math]::Max(320, [math]::Min(560, $Need))
+    if ($Room -ge 320 -and $w -gt $Room) { $w = $Room }
+    return [int][math]::Floor($w)
 }
 
 function Get-MspkiGuiIssuedTileMark {

@@ -122,6 +122,7 @@ function Get-MspkiGuiFixSheet {
     $h.HasHost = [bool][string]$v.HostInFinding
     $h.HostLine = $(if ([string]$v.HostInFinding) { 'In this finding: {0}' -f [string]$v.HostInFinding } else { '' })
     $h.HasParameters = (@($v.Parameters).Count -gt 0)
+    $h.HasLeftToFill = ([int]$v.LeftToFill -gt 0)
     # Each value with the mark of its kind: a tick (from this finding), a dash (the script's default), a warning (you must fill this).
     $h.Parameters = @(foreach ($p in @($v.Parameters)) {
             $o = [ordered]@{}; foreach ($pp in $p.PSObject.Properties) { $o[$pp.Name] = $pp.Value }

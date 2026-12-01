@@ -103,11 +103,10 @@
               <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="6" Background="{DynamicResource B.AccentSoft}" Margin="0,0,12,0" VerticalAlignment="Top">
                 <TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="18" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center"/>
               </Border>
-              <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{Binding Label}" Style="{StaticResource H2}" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding StateWhy}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,0" MaxWidth="880" HorizontalAlignment="Left" Visibility="{Binding HasStateWhy, Converter={StaticResource BoolToVis}}"/>
-              </StackPanel>
+              <TextBlock Text="{Binding Label}" Style="{StaticResource H2}" TextWrapping="Wrap" VerticalAlignment="Center"/>
             </DockPanel>
+            <!-- GUI-2 round 1: the reason has the card's whole width under the title (beside a long state pill it wrapped to five lines). -->
+            <TextBlock Text="{Binding StateWhy}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="48,4,0,0" MaxWidth="832" HorizontalAlignment="Left" Visibility="{Binding HasStateWhy, Converter={StaticResource BoolToVis}}"/>
             <TextBlock Text="{Binding About}" TextWrapping="Wrap" Margin="0,12,0,0" MaxWidth="880" HorizontalAlignment="Left"/>
             <StackPanel Visibility="{Binding HasInstances, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">
               <TextBlock Text="{Binding InstancesTitle}" Style="{StaticResource Label}" Margin="0,0,0,2"/>
@@ -2535,8 +2534,8 @@
                       <TextBlock Text="{Binding Sub}" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Sub}"/>
                     </StackPanel>
                   </DockPanel>
-                  <ContentPresenter Grid.Column="1" Content="{Binding ShownPill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                  <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0" DataContext="{Binding Valid}">
+                  <ContentPresenter Grid.Column="1" Content="{Binding ShownPill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                  <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" DataContext="{Binding Valid}">
                     <TextBlock Text="{Binding Date}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                     <StackPanel Orientation="Horizontal">
                       <TextBlock Text="{Binding Glyph}" FontSize="11" Margin="0,0,4,0" VerticalAlignment="Center">
@@ -2548,18 +2547,18 @@
                       <TextBlock Text="{Binding Left}" Style="{StaticResource Small}" TextWrapping="NoWrap"/>
                     </StackPanel>
                   </StackPanel>
-                  <ContentPresenter Grid.Column="3" Content="{Binding CrlCell}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="{Binding CrlPill.Text}"/>
-                  <TextBlock Grid.Column="4" Text="{Binding TemplatesText}" ToolTip="{Binding TemplatesTip}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                  <ContentPresenter Grid.Column="3" Content="{Binding CrlCell}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{Binding CrlPill.Text}"/>
+                  <TextBlock Grid.Column="4" Text="{Binding TemplatesText}" ToolTip="{Binding TemplatesTip}" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
                   <!-- Issued: the column is there only when the run read what at least one CA issued (the page code shows its header). -->
-                  <TextBlock Grid.Column="5" Text="{Binding IssuedText}" ToolTip="{Binding IssuedTip}" Width="60" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" Visibility="{Binding Visibility, ElementName=TxtPkiHierIssuedHead}">
+                  <TextBlock Grid.Column="5" Text="{Binding IssuedText}" ToolTip="{Binding IssuedTip}" Width="60" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" Visibility="{Binding Visibility, ElementName=TxtPkiHierIssuedHead}">
                     <TextBlock.Style>
                       <Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding IssuedKnown}" Value="False"><Setter Property="Foreground" Value="{DynamicResource B.Muted}"/></DataTrigger></Style.Triggers></Style>
                     </TextBlock.Style>
                   </TextBlock>
                   <!-- Wide layout only: the host and the key. -->
                   <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Host}" Width="280" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Host}" Visibility="{Binding Visibility, ElementName=TxtPkiHierHostHead}"/>
-                    <TextBlock Text="{Binding KeyText}" Width="150" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding KeyText}" Visibility="{Binding Visibility, ElementName=TxtPkiHierKeyHead}"/>
+                    <TextBlock Text="{Binding Host}" Width="280" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Host}" Visibility="{Binding Visibility, ElementName=TxtPkiHierHostHead}"/>
+                    <TextBlock Text="{Binding KeyText}" Width="150" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding KeyText}" Visibility="{Binding Visibility, ElementName=TxtPkiHierKeyHead}"/>
                   </StackPanel>
                 </Grid>
               </DataTemplate>
@@ -2629,19 +2628,19 @@
                             <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierStatus"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierValid"/><ColumnDefinition Width="Auto" MinWidth="88" SharedSizeGroup="PkiHierCrl"/><ColumnDefinition Width="Auto" MinWidth="78" SharedSizeGroup="PkiHierTpl"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                           </Grid.ColumnDefinitions>
                           <TextBlock Text="CA" VerticalAlignment="Center"/>
-                          <TextBlock Grid.Column="1" Text="Status" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="The worst finding about the CA itself"/>
-                          <TextBlock Grid.Column="2" Text="Valid until" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="The end of the CA's current certificate, and the time left as of the run"/>
-                          <TextBlock Grid.Column="3" Text="CRL" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="The state of the CA's revocation lists, from their findings"/>
-                          <TextBlock Grid.Column="4" Text="Templates" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="Certificate templates the CA serves"/>
-                          <TextBlock x:Name="TxtPkiHierIssuedHead" Grid.Column="5" Text="Issued" Width="60" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="Collapsed" ToolTip="Certificates the CA has issued, as the run read them"/>
+                          <TextBlock Grid.Column="1" Text="Status" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="The worst finding about the CA itself"/>
+                          <TextBlock Grid.Column="2" Text="Valid until" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="The end of the CA's current certificate, and the time left as of the run"/>
+                          <TextBlock Grid.Column="3" Text="CRL" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="The state of the CA's revocation lists, from their findings"/>
+                          <TextBlock Grid.Column="4" Text="Templates" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="Certificate templates the CA serves"/>
+                          <TextBlock x:Name="TxtPkiHierIssuedHead" Grid.Column="5" Text="Issued" Width="60" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed" ToolTip="Certificates the CA has issued, as the run read them"/>
                           <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock x:Name="TxtPkiHierHostHead" Text="Host" Width="280" Margin="12,0,0,0" Visibility="Collapsed"/>
-                            <TextBlock x:Name="TxtPkiHierKeyHead" Text="Key and signature" Width="150" Margin="12,0,0,0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="TxtPkiHierHostHead" Text="Host" Width="280" Margin="8,0,0,0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="TxtPkiHierKeyHead" Text="Key and signature" Width="150" Margin="8,0,0,0" Visibility="Collapsed"/>
                           </StackPanel>
                         </Grid>
                       </Border>
                       <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0" Height="40">
-                        <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Validity counts from the time of the run. Select a CA to see what it serves; Enter moves to its details, M shows it on the map." ToolTip="Validity counts from the time of the run. Select a CA to see what it serves; Enter moves to its details, M shows it on the map."/>
+                        <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="Validity counts from the time of the run. Enter opens a CA's details; M shows it on the map." ToolTip="Validity counts from the time of the run. Select a CA to see what it serves. Enter moves to its details; M shows it on the Discovery map."/>
                       </Border>
                       <!-- GUI-2 C2: a small estate on a tall window leaves room under the rows; the page then says what the rows add up to.
                            The page code shows it only when it fits (Test-MspkiGuiPkiGlanceFit), so it never takes a row's place. -->
@@ -3126,7 +3125,7 @@
                   <TextBlock Text="Run it like this" Style="{StaticResource Label}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <TextBox x:Name="TxtFixCommand" Text="{Binding Command, Mode=OneWay}" Style="{StaticResource ReadBox}" VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Command line to run the script"/>
-                <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0" Text="A value written &lt;REPLACE-ME:Name&gt; is yours to fill: PowerShell refuses the line until every one is replaced."/>
+                <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0" Text="A value written &lt;REPLACE-ME:Name&gt; is yours to fill: PowerShell refuses the line until every one is replaced." Visibility="{Binding HasLeftToFill, Converter={StaticResource BoolToVis}}"/>
 
                 <TextBlock Text="{Binding ScriptLabel}" Style="{StaticResource Label}" Margin="0,18,0,4"/>
                 <TextBox x:Name="TxtFixScript" Text="{Binding Script, Mode=OneWay}" Style="{StaticResource ReadBox}" TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto" AcceptsReturn="True" AutomationProperties.Name="Fix script text"/>

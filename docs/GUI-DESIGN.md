@@ -27,6 +27,10 @@ brand asset or product name is copied.
 **Typography**
 - Segoe UI throughout; a small type ramp used consistently: caption 12, body 13–14, body strong (semibold), subtitle 16–20,
   title 20–28, display numbers 28+. Sentence case for labels and headings (no shouting caps).
+  *As built (GUI-2 C1):* the ramp is exactly 11 (counts, key hints and the second line in tight places), 12 (caption), 13 (body),
+  14 (strong body, labels), 16 (subtitle, card titles), 18 and 20 (section and pane titles), 24 (page title), 28 (display) and 40 (the
+  score). One weight for emphasis: SemiBold. `tests/Gui2.Polish.Tests.ps1` reads the markup and fails on any other text size or on bold
+  text (icons are sized to the text beside them and are not counted).
 - Monospace only for machine data (evidence, logs, identifiers). Long text truncates with an ellipsis and a tooltip.
 
 **Colour**
@@ -837,3 +841,50 @@ copy button: the text is selectable. The executive summary says "n findings have
   script"); the script box is named "Fix script text"; pills are icon and word; the three value kinds are words; high contrast uses the
   theme keys; nothing moves (the sheet appears with the palette's fade, skipped with reduced motion).
 - Not in this version: typing values in the window (the user replaces the placeholders in their own editor), and running anything.
+
+### 12.8 As built (GUI-2, 2026-11-30): what differs from the design above, and why
+- **The script text is never rewritten.** Values go into the command line of "Run it like this" and into the comment header of what is
+  copied or saved; the proven script below is byte for byte the catalog's (a test compares them).
+- **Placeholders are not editable in the window.** A value the run cannot know is written `<REPLACE-ME:Name>` and counted; the user
+  replaces it in their own editor. An editor inside the sheet is in the ROADMAP.
+- **A value is filled only from a field the catalog names** (`FillFrom`: the finding's target, endpoint or message, with an exact
+  pattern). Nothing is derived, split or guessed: a DNS alias is not cut into zone and name, for example.
+- **The window matches findings against the catalog it ships**, in the background (one job after the results are on show); ids stored
+  in an older results.json are not trusted.
+- **Saving** writes `<run folder>\fix-scripts\<script name>` as UTF-8 with a byte order mark, through the window's guarded writer
+  (inside the output folder or nothing). The file is not opened and not run; the sheet says so.
+- **The palette** offers the finding before its fix script for the same words; "fix script" brings the scripts up.
+- **The note about `<REPLACE-ME:Name>`** is shown only when the command line holds one (round 1).
+- Not built: a "several scripts" chooser with a comparison (the card lists each script with its own Open button, which is enough for
+  the two-script cases in the catalog).
+
+## 13. GUI-2 Parts A and C as built (2026-11-30)
+
+**Nothing cut, nothing overlapping (Part A).** The rule: no status pill, tile label, column header or name ends in an ellipsis unless
+the whole text is its tooltip and its accessible name. `tests/Gui2.Window.Tests.ps1` walks every page at the minimum size and at
+1920 x 1080 and fails on a cut text without one. How each place keeps the rule:
+- Hierarchy: the Status, Valid until, CRL and Templates columns are as wide as the widest cell on show (shared size), so a pill is
+  never cut; one status pill in a CA's pane.
+- Templates: 8 rows at the minimum size (rows of 30 px, one-line notice, the legend behind a button below 700 px); a template name
+  wraps to a second line; in the wide layout the name column is as wide as the longest name, but never wider than the room the CA
+  columns leave (no sideways scroll bar with three CAs at 1920 x 1080).
+- Issued certificates: a column plan shows names whole first and then as many columns as fit; a column chooser ("Columns") lets the
+  user add or remove columns and go back to the plan; the "no rows" states put the reasons per CA in the details pane.
+- Host names, distinguished names and OIDs break after dots and commas only; a serial number is shown in blocks of eight.
+- Overview: a node cut by the top edge of the map card is not drawn; the headline detail is short sentences.
+
+**The weak categories (Part C).**
+- *Typography:* one ramp (section 3). One label per issued tile at every width.
+- *Use of space:* the hierarchy shows four "At a glance" cards under its rows when a small estate leaves room on a tall window (the CA
+  certificate that runs out first, CAs that need attention, CRLs, templates); each card selects what it names; a CRL that was not
+  checked is never counted as healthy. PKI services lay their cards out in two columns when the list is at least 900 px wide, in
+  reading order, balanced by what each card holds. The Learn detail keeps a 760 px measure. The limits of a run are lines of their own.
+- *Polish and consistency:* the issued tile that is the filter on show is marked (accent edge, soft fill, "Selected" for a screen
+  reader); "Next 60 days" says in its tooltip and name that it includes the next 30; the Overview's CA cards say "9 years left" as the
+  hierarchy does; a template fact the results do not hold says "Not in this run's data"; the hierarchy has an Issued column whenever
+  the option was on, also when no CA could be read ("Not read", with the reason); the note under the score says only "Partial: not
+  enough was checked to call it healthy" and how many checks ran (the reason is in the headline beside it and in the tooltip).
+- *Delight and engagement:* "Show on the map" in a CA's pane and **M** on a hierarchy row open the Discovery map on that CA, selected
+  and in view; the palette ranks the entries of the page it was opened on first among equally good matches (a finding on Findings, an
+  object on Objects and on the map, a CA or template on this page), and opens with the page's own commands; a command of the window
+  never ranks behind them. No motion was added (reduced motion needs no new case).

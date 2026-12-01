@@ -187,7 +187,8 @@ function New-MspkiHtmlFixScript {
         foreach ($p in @($v.Parameters)) { [void]$sb.AppendFormat('<tr><td><code>{0}</code></td><td><code>{1}</code></td><td class="fxk-{2}">{3}</td><td>{4}</td></tr>', (ConvertTo-MspkiHtmlText $p.Name), (ConvertTo-MspkiHtmlText $p.Shown), (ConvertTo-MspkiHtmlText $p.Kind), (ConvertTo-MspkiHtmlText $p.KindText), (ConvertTo-MspkiHtmlText $p.Description)) }
         [void]$sb.Append('</table>')
     }
-    [void]$sb.AppendFormat('<span class="dgk">Run it like this</span><pre class="fxr">{0}</pre><p class="dgb">A value written &lt;REPLACE-ME:Name&gt; is yours to fill: PowerShell refuses the line until every one is replaced.</p>', (ConvertTo-MspkiHtmlText $v.Command))
+    [void]$sb.AppendFormat('<span class="dgk">Run it like this</span><pre class="fxr">{0}</pre>', (ConvertTo-MspkiHtmlText $v.Command))
+    if ([int]$v.LeftToFill -gt 0) { [void]$sb.Append('<p class="dgb">A value written &lt;REPLACE-ME:Name&gt; is yours to fill: PowerShell refuses the line until every one is replaced.</p>') }
     [void]$sb.AppendFormat('<span class="dgk">The script ({0}, {1} lines)</span><pre class="fxs">{2}</pre>', (ConvertTo-MspkiHtmlText $v.ScriptName), [int]$v.ScriptLines, (ConvertTo-MspkiHtmlText $v.Script))
     [void]$sb.AppendFormat('<span class="dgk">How to verify</span><p>{0}</p>', (ConvertTo-MspkiHtmlText $v.HowToVerify))
     [void]$sb.AppendFormat('<span class="dgk">How to undo</span><p>{0}</p>', (ConvertTo-MspkiHtmlText $v.HowToUndo))

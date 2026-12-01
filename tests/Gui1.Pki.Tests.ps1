@@ -210,7 +210,7 @@ Describe 'Template and CA panes' {
         $facts['Validity'] | Should -Be '2 years (renewal opens 6 weeks before the end)'
         $facts['Subject comes from'] | Should -BeLike 'the request*'
         $facts['Manager approval'] | Should -BeLike 'Required*'
-        $facts['Authorised signatures'] | Should -Be 'None required'
+        $facts['Signatures'] | Should -Be 'None required'
         $facts['Minimum key size'] | Should -Be '2048 bits'
         $facts['May enrol'] | Should -Be '2 other accounts or groups'
         $facts['May auto-enrol'] | Should -Not -BeNullOrEmpty

@@ -213,10 +213,15 @@ function Get-MspkiGuiScoreReasonLine {
     rests on when not every check ran. One sentence each, joined. Pure.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Score)
+    param([Parameter(Mandatory = $true)]$Score, [switch]$Short)
     if (-not $Score.HasScore) { return [string]$Score.Reason }
     $parts = @()
-    if ($null -ne $Score.PSObject.Properties['BandReason'] -and [string]$Score.BandReason) { $parts += [string]$Score.BandReason }
+    # -Short (GUI-2, REVIEW-GUI-1 B1): under the ring, in a narrow column, "Partial" says only that not enough was checked; which
+    # check is missing is in the headline beside it, in the tooltip of this line and in the name a screen reader hears.
+    $band = ''; if ($null -ne $Score.PSObject.Properties['BandReason']) { $band = [string]$Score.BandReason }
+    $lead = 'Partial: not enough was checked to call it healthy.'
+    if ($Short -and $band.StartsWith($lead + ' ')) { $band = $lead }
+    if ($band) { $parts += $band }
     if ([string]$Score.HeldText) { $parts += [string]$Score.HeldText }
     if ($null -ne $Score.PSObject.Properties['CoverageState'] -and [string]$Score.CoverageState -and [string]$Score.CoverageState -ne 'Full' -and [string]$Score.CoverageText) { $parts += [string]$Score.CoverageText }
     return ($parts -join ' ')
@@ -532,7 +537,10 @@ function Get-MspkiGuiCoverageGapPart {
     if ($saidNoCrl.Count -gt 0) { $other = @($other | Where-Object { $r = [string]$_; -not ($r -match '^(?i)no CRL checked for ' -and @($saidNoCrl | Where-Object { $r.Contains($_) }).Count -gt 0) }) }
     if ($other.Count -eq 0) { return '' }
     $t = ([string]$other[0]).Trim().TrimEnd('.')
-    return (' Also not checked: {0}{1}.' -f $t.Substring(0, 1).ToLowerInvariant(), $t.Substring(1))
+    # The sentence goes on in lower case, except when it goes on with an abbreviation ("CA-side settings", never "cA-side").
+    $firstLetter = $t.Substring(0, 1)
+    if ($t.Length -lt 2 -or -not [char]::IsUpper($t[1])) { $firstLetter = $firstLetter.ToLowerInvariant() }
+    return (' Also not checked: {0}{1}.' -f $firstLetter, $t.Substring(1))
 }
 
 

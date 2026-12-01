@@ -330,7 +330,7 @@ function Update-MspkiGuiPkiWideMode {
     # The Issued column is there only when the run read what at least one CA issued.
     $g = $script:MspkiGui
     # ...and when there is room for it (at the minimum size the count is in the CA's pane and on the Issued certificates view).
-    $ui.TxtPkiHierIssuedHead.Visibility = $(if ($null -ne $g.Pki -and [bool]$g.Pki.View.AnyIssued -and ($w -ge 650 -or $w -le 0)) { 'Visible' } else { 'Collapsed' })
+    $ui.TxtPkiHierIssuedHead.Visibility = $(if ($null -ne $g.Pki -and ([bool]$g.Pki.View.AnyIssued -or [bool]$g.Pki.View.IssuedAsked) -and ($w -ge 650 -or $w -le 0)) { 'Visible' } else { 'Collapsed' })
     # GUI-2 C2: the "At a glance" cards under the rows, only when the rows leave room for them. The height asked is the whole panel's,
     # which does not change when the cards come or go, so showing them cannot start a layout loop.
     if ($null -ne $g.Pki -and $null -ne $g.Pki.View) {
@@ -352,8 +352,9 @@ function Update-MspkiGuiPkiWideMode {
                 # within 320 to 560 px, so that neither ends in an ellipsis where there is room.
                 $caW = 150
                 $need = 400; if ($null -ne $g.Pki -and $null -ne $g.Pki.Matrix -and $null -ne $g.Pki.Matrix.PSObject.Properties['NameWidth']) { $need = [int]$g.Pki.Matrix.NameWidth }
-                $room = [math]::Floor($gw - 24 - $riskW - ([math]::Max(1, $ui.PkiGrid.Columns.Count - 2) * $caW))
-                $nameW = [math]::Max(320, [math]::Min(560, [math]::Max($need, [math]::Min(400, $room))))
+                # (30 px are kept for the vertical scroll bar and the grid's own edges.)
+                $room = [math]::Floor($gw - 30 - $riskW - ([math]::Max(1, $ui.PkiGrid.Columns.Count - 2) * $caW))
+                $nameW = Get-MspkiGuiPkiNameWidth -Need $need -Room $room
             }
             elseif ($mode -eq 'Narrow') {
                 # GUI-1 round 1: at the minimum size the template name takes what three CA columns leave (names were cut at 184 px).
@@ -770,7 +771,9 @@ function Show-MspkiGuiPkiIssuedState {
     $ui.GlyphPkiIssuedState.Text = [string]$v.Glyph
     $ui.TxtPkiIssuedTitle.Text = [string]$v.Title
     $ui.TxtPkiIssuedText.Text = [string]$v.Text
-    $ui.TxtPkiIssuedWhy.Text = [string]$v.Why; $ui.TxtPkiIssuedWhy.Visibility = $(if ($v.Why) { 'Visible' } else { 'Collapsed' })
+    # GUI-2 round 1: why, and what to do, are in the details pane beside this card (Get-MspkiGuiIssuedStatePane); the card keeps what
+    # happened and the one action.
+    $ui.TxtPkiIssuedWhy.Text = [string]$v.Why; $ui.TxtPkiIssuedWhy.Visibility = 'Collapsed'
     $ui.TxtPkiIssuedAction.Text = [string]$v.ActionText
     $ui.BtnPkiIssuedAction.Tag = [string]$v.ActionTag
     [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnPkiIssuedAction, [string]$v.ActionText)

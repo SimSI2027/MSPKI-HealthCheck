@@ -108,9 +108,12 @@ function Update-MspkiGuiScoreView {
     [System.Windows.Automation.AutomationProperties]::SetName($ui.ScoreBand, $(if ([string]$Score.BandReason) { [string]$Score.BandReason } elseif ($Score.HasScore) { [string]$Score.Band } else { 'Not scored' }))
     # D-24: when the cap holds the overall down, say which area does it, in the first screen.
     # Batch 2 item 1: the score says how much of the run's checks it rests on, from the same coverage facts as the areas and the headline.
-    $ui.TxtScoreReason.Text = Get-MspkiGuiScoreReasonLine -Score $Score
+    $ui.TxtScoreReason.Text = Get-MspkiGuiScoreReasonLine -Score $Score -Short
     $ui.TxtScoreReason.Visibility = $(if ($ui.TxtScoreReason.Text) { 'Visible' } else { 'Collapsed' })
-    $ui.TxtScoreReason.ToolTip = $(if ($Score.HasScore -and $Score.HeldTip) { [string]$Score.HeldTip } else { $null })
+    # The whole line (with the reason the short one leaves to the headline) is the tooltip and what a screen reader hears.
+    $whole = Get-MspkiGuiScoreReasonLine -Score $Score
+    $ui.TxtScoreReason.ToolTip = $(if ($Score.HasScore -and $Score.HeldTip) { [string]$Score.HeldTip } elseif ($whole -and $whole -ne [string]$ui.TxtScoreReason.Text) { $whole } else { $null })
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.TxtScoreReason, [string]$whole)
 
     $ui.AreaPanel.Children.Clear()
     $g.AreaFills = New-Object System.Collections.ArrayList

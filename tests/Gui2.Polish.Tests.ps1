@@ -216,3 +216,66 @@ Describe 'C3 (D22, D26): the same words for the same thing' {
         $facts['Minimum key size'] | Should -Be 'Not in this run''s data'
     }
 }
+
+Describe 'Round 1 of the quality loop: what the frames showed' {
+    It 'keeps an abbreviation as it is written when a sentence goes on with it ("Also not checked: CA-side settings", never "cA-side")' {
+        $cov = [pscustomobject]@{ State = 'Partial'; Reasons = @('CA-side settings not read for Example-Sub-CA2: needs rights on the CA host.'); Cas = @() }
+        Get-MspkiGuiCoverageGapPart -Coverage $cov | Should -MatchExactly '^ Also not checked: CA-side settings not read for Example-Sub-CA2: needs rights on the CA host\.$'
+        $cov2 = [pscustomobject]@{ State = 'Partial'; Reasons = @('No CRL was checked for Example-Sub-CA2.'); Cas = @() }
+        Get-MspkiGuiCoverageGapPart -Coverage $cov2 | Should -MatchExactly '^ Also not checked: no CRL was checked for Example-Sub-CA2\.$'
+    }
+    It 'says under the score only that it is partial and how much was checked: the reason is in the headline beside it and in the tooltip' {
+        $s = [pscustomobject]@{ HasScore = $true; Reason = ''; BandReason = 'Partial: not enough was checked to call it healthy. CA-side settings not read for Example-Sub-CA2: needs rights on the CA host.'; HeldText = ''; CoverageState = 'Partial'; CoverageText = '18 of 20 checks ran.' }
+        Get-MspkiGuiScoreReasonLine -Score $s -Short | Should -Be 'Partial: not enough was checked to call it healthy. 18 of 20 checks ran.'
+        Get-MspkiGuiScoreReasonLine -Score $s | Should -Be 'Partial: not enough was checked to call it healthy. CA-side settings not read for Example-Sub-CA2: needs rights on the CA host. 18 of 20 checks ran.'
+        # Any other reason stays whole (it is one short sentence).
+        $t = [pscustomobject]@{ HasScore = $true; Reason = ''; BandReason = 'Needs attention: 1 check fails, so it cannot be called healthy.'; HeldText = ''; CoverageState = 'Full'; CoverageText = '' }
+        Get-MspkiGuiScoreReasonLine -Score $t -Short | Should -Be 'Needs attention: 1 check fails, so it cannot be called healthy.'
+    }
+    It 'never makes the template name column wider than the room three CA columns leave (no sideways scroll bar on a wide window)' {
+        Get-MspkiGuiPkiNameWidth -Need 520 -Room 474 | Should -Be 474
+        Get-MspkiGuiPkiNameWidth -Need 300 -Room 600 | Should -Be 320
+        Get-MspkiGuiPkiNameWidth -Need 700 -Room 900 | Should -Be 560
+        # With many CAs the columns scroll sideways anyway: the name keeps what it needs.
+        Get-MspkiGuiPkiNameWidth -Need 520 -Room 100 | Should -Be 520
+        Get-MspkiGuiPkiNameWidth -Need 200 -Room 100 | Should -Be 320
+    }
+    It 'calls the fact "Signatures" in the template pane, so the label stays on one line' {
+        $t = $script:Table.ByName[@($script:Table.ByName.Keys | Sort-Object)[0]]
+        $p = Get-MspkiGuiPkiTemplatePane -Template $t -Columns $script:Table.Columns
+        $names = @(foreach ($s in @($p.Sections)) { foreach ($f in @($s.Facts)) { if ($null -ne $f) { [string]$f.Name } } })
+        $names | Should -Contain 'Signatures'
+        $names | Should -Not -Contain 'Authorised signatures'
+        @($names | Where-Object { $_.Length -gt 18 }).Count | Should -Be 0
+    }
+}
+
+Describe 'C3 (D25): the hierarchy says when issued certificates were asked for and not read' {
+    BeforeAll {
+        $script:ViewOf = {
+            param([string]$State)
+            $doc = ConvertFrom-MspkiJson -Text ([System.IO.File]::ReadAllText((Join-Path $script:FixturePath 'demo-results-v2.json'), [System.Text.Encoding]::UTF8))
+            $folder = Join-Path $TestDrive ('d25-' + $State)
+            [void][System.IO.Directory]::CreateDirectory($folder)
+            $doc = Add-MspkiEstateSample -Document $doc -World Example -Folder $folder -IssuedRows 30 -IssuedState $State
+            $p = Join-Path $folder 'results.json'
+            [System.IO.File]::WriteAllText($p, ($doc | ConvertTo-Json -Depth 40 -Compress), (New-Object System.Text.UTF8Encoding($false)))
+            $d = Read-MspkiGuiResults -Path $p
+            Get-MspkiGuiPkiHierarchyView -Inventory $d.Inventory -Findings @($d.Findings) -RunInfo $d.RunInfo
+        }
+    }
+    It 'asks for the Issued column when the option was on and every CA refused: each Enterprise CA then reads "Not read", with the reason' {
+        $v = & $script:ViewOf 'Denied'
+        $v.AnyIssued | Should -BeFalse
+        $v.IssuedAsked | Should -BeTrue
+        $ent = @($v.Rows | Where-Object { $_.Enterprise })
+        $ent.Count | Should -BeGreaterThan 0
+        foreach ($r in $ent) { $r.IssuedText | Should -Be 'Not read'; $r.IssuedTip | Should -Match 'refused|component|did not|no issued-certificate result' }
+    }
+    It 'does not ask for it when the option was off (the third view says how to turn it on)' {
+        $v = & $script:ViewOf 'NotRequested'
+        $v.IssuedAsked | Should -BeFalse
+        $v.AnyIssued | Should -BeFalse
+    }
+    It 'asks for it when certificates were read' { $script:View.IssuedAsked | Should -BeTrue }
+}
