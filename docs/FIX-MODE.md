@@ -554,3 +554,162 @@ Also learned for the design:
 - **The standard-user check has a trap.** On a computer where the standard account is a local administrator, a scheduled task with a
   stored password ran with the full administrator token (`IsAdmin` true) although "highest privileges" was off; only the account's own
   interactive, non-elevated session gave `IsAdmin` false. The owner's verification (test strategy, item 7) must read `IsAdmin` from the run.
+
+## 11. Coverage of the fix catalog (FIX-4, 2026-12-01)
+
+Every diagnosis topic the product can attach to a finding (`src/Knowledge/Diagnosis.Topics.*.psd1`), against what a user gets for it.
+**Offerable fix script**: a catalog entry that is offered ("Copy fix script", REQUIREMENTS FS-06), mapped to this topic by a finding the
+product really emitted in the lab (`tests/fixtures/fix-findings.json`). **Guided steps only**: the topic's "Probable causes and next
+steps" in the knowledge base (every topic has them), with why a script would be too risky. **Nothing yet**: a safe script is possible
+but not built and proven. **Nothing to repair**: not a fault, a limit of the computer or of the tool, or a right of the running account.
+`tests/Fix4.Coverage.Tests.ps1` keeps this table equal to the knowledge base and the catalog.
+
+Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition.
+
+Counts: 143 topics; offerable fix script 29; guided steps only 70; nothing yet 11; nothing to repair 33.
+
+| Topic | Coverage | Fix scripts, or why |
+|---|---|---|
+| `AD_CA_CERT_NOT_PUBLISHED` | Offerable fix script | RP-11 |
+| `CA_AUDIT_OFF` | Offerable fix script | RP-06 |
+| `CA_SERVICE_STOPPED` | Offerable fix script | RP-01 |
+| `CRL_STALE` | Offerable fix script | RP-13, RP-23 (For a stale AD copy (RP-13) and a stale web copy because the CA cannot write to its share (RP-23); other causes are guided.) |
+| `ESC1` | Offerable fix script | RP-14 |
+| `ESC11` | Offerable fix script | RP-08 |
+| `ESC13` | Offerable fix script | RP-14 |
+| `ESC15` | Offerable fix script | RP-14 |
+| `ESC2` | Offerable fix script | RP-14 |
+| `ESC3` | Offerable fix script | RP-14 |
+| `ESC4` | Offerable fix script | RP-14 |
+| `ESC6` | Offerable fix script | RP-07 |
+| `ESC7` | Offerable fix script | RP-09 |
+| `ESC8` | Offerable fix script | RP-16 |
+| `ESC9` | Offerable fix script | RP-14 |
+| `HTTP_CONTENT_LABEL` | Offerable fix script | RP-21 |
+| `HTTP_NOT_FOUND` | Offerable fix script | RP-20, RP-22 (For a CRL file missing from the web folder (RP-20) and a delta CRL refused by IIS double escaping (RP-22); a missing CA certificate file is guided.) |
+| `NDES_RA_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-17 |
+| `NDES_SERVER_ERROR` | Offerable fix script | RP-15 (For a stopped NDES application pool (HTTP 503); other server errors are guided.) |
+| `NDES_UNREACHABLE` | Offerable fix script | RP-15 (For a stopped NDES web site or pool; a firewall or a switched-off host is guided.) |
+| `NTAUTH_AIA_MISMATCH` | Offerable fix script | RP-04, RP-11 (For a leftover of an earlier installation (RP-04) and a current certificate missing from AIA (RP-11).) |
+| `NTAUTH_MISSING` | Offerable fix script | RP-10 |
+| `OCSP_ERROR_STATUS` | Offerable fix script | RP-18 (For a stopped Online Responder service; other error states are guided.) |
+| `OCSP_UNAVAILABLE` | Offerable fix script | RP-19 |
+| `REVERSE_ZONE_MISSING` | Offerable fix script | RP-02 |
+| `RPC_ACCESS_DENIED` | Offerable fix script | RP-05 (For the machine-wide DCOM limits cause; the other causes (user-rights policy, the access group, CA security) are guided.) |
+| `SAN_NO_DNS` | Offerable fix script | RP-03 |
+| `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server (RP-24); a firewall or a switched-off host is guided.) |
+| `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
+| `CRL_EXPIRED` | Nothing yet | For an online CA that runs, "publish a CRL now" (the core of RP-20) is the first aid; not proven for this finding yet. |
+| `CRL_EXPIRING` | Nothing yet | As for CRL_EXPIRED: "publish a CRL now" on a running online CA; not proven for this finding yet. |
+| `CRL_NUMBER_MISMATCH` | Nothing yet | RP-13 writes the CA's own CRL into AD; not proven for this finding yet. |
+| `CRL_PUBLICATION_FAIL` | Nothing yet | RP-13 (AD) or RP-23 (share) are the likely repairs; not proven for this finding yet. |
+| `CRL_PUBLICATION_OVERDUE` | Nothing yet | Usually the CA service is stopped (RP-01 starts it and the CA publishes); not proven for this finding yet (it needs the CA to stay down past a publication time). |
+| `DNS_NO_ANSWER` | Nothing yet | The alias script (RP-03) is the likely repair for a missing publication alias, but it is proven only for a certificate's SAN. |
+| `ENROLLMENT_OBJECT_CERT_MISMATCH` | Nothing yet | The same mechanism as RP-11 on the Enrollment Services object; not built yet. |
+| `ESC16` | Nothing yet | A CA flag like ESC6 (the disabled-extension list): deterministic, reversible, one CA restart; not built yet. |
+| `LOCAL_STORE_MISSING` | Nothing yet | A policy refresh on this computer (certutil -pulse) is safe and usually enough; not built yet. |
+| `PTR_MISSING` | Nothing yet | Adding a PTR record in an existing zone is safe and additive; not built yet (RP-02 creates a missing zone only). |
+| `PTR_OTHER_HOST` | Nothing yet | Correcting a PTR record from the host's own A record is deterministic; not built yet. |
+| `AIA_WRONG_CERT` | Guided steps only | Which certificate belongs there is a decision; files are never copied between servers. |
+| `CA_CERT_EXPIRED` | Guided steps only | CA renewal is a key ceremony: never a script. |
+| `CA_CERT_EXPIRING` | Guided steps only | CA renewal is a key ceremony: never a script. |
+| `CA_CERT_WEAK` | Guided steps only | A new key is a ceremony and a hierarchy decision. |
+| `CA_NAME_NOT_ON_HOST` | Guided steps only | The repair is changing or deleting AD objects; the product never deletes and never recommends deletion. |
+| `CA_NO_ANSWER` | Guided steps only | The cause is not known from here (service, firewall or host); a person must look on the CA host first. |
+| `CA_NO_HOSTNAME` | Guided steps only | An AD object without its host name: which host is meant is a decision. |
+| `CA_NO_TEMPLATES` | Guided steps only | Which templates a CA should publish is a decision. |
+| `CDP_LDAP_ONLY` | Guided steps only | A design change (a web location, the CA's extension list, a CA restart) that applies only to new certificates. |
+| `CES_CEP_ENDPOINT_FAIL` | Guided steps only | IIS, application pools, certificates, or removing a role: several repairs. |
+| `CHAIN_INVALID` | Guided steps only | A wrong or missing certificate somewhere: the product shows which, a person decides. |
+| `CHAIN_PARTIAL` | Guided steps only | A missing CA certificate: the product shows which, a person decides. |
+| `CHAIN_UNTRUSTED_ROOT` | Guided steps only | Trusting a root is High risk: a decision. |
+| `CLOCK_SKEW` | Guided steps only | Which clock is wrong, and the time hierarchy, need a person. |
+| `CNAME_DANGLING` | Guided steps only | An alias whose target is gone: retarget or delete is a decision. |
+| `CONFIG_MISMATCH` | Guided steps only | The generic mismatch note; the specific topics carry the repairs. |
+| `CONFIG_RISK` | Guided steps only | The generic risk note; the specific topics carry the repairs. |
+| `CONTENT_MISMATCH` | Guided steps only | Which file is the right one is a decision; a script must never copy files between servers (FX-63). |
+| `CONTENT_WRONG_TYPE` | Guided steps only | The file at the address is not what it should be (for example an HTML page): a person must put the right file there. |
+| `DC_NOT_FOUND` | Guided steps only | A directory or network outage outside the PKI. |
+| `DIRECTORY_ERROR` | Guided steps only | A directory error outside the PKI. |
+| `DIRECTORY_UNAVAILABLE` | Guided steps only | A directory outage outside the PKI. |
+| `ENROLLMENT_FAIL` | Guided steps only | Enrollment creates keys: never a script. |
+| `ESC10` | Guided steps only | Certificate mapping settings on the domain controllers: outside the PKI and not read by this tool. |
+| `ESC12` | Guided steps only | A hardware key store on the CA host: outside this tool. |
+| `ESC14` | Guided steps only | Explicit certificate mappings on accounts: an identity decision. |
+| `ESC5` | Guided steps only | Permissions on PKI containers in AD: whom to remove is a decision; never a wholesale write. |
+| `HTTP_AUTH_REFUSED` | Guided steps only | IIS authentication settings: removing sign-in from an address can expose it; a decision. |
+| `HTTP_BAD_REQUEST` | Guided steps only | Several IIS causes; needs a person. |
+| `HTTP_OTHER` | Guided steps only | An unexpected answer; needs a person. |
+| `HTTP_REDIRECT` | Guided steps only | A redirect is a web server design decision. |
+| `HTTP_SERVER_ERROR` | Guided steps only | Several causes on another host (often a service behind IIS). |
+| `KRA_EMPTY` | Guided steps only | Key archival is a sensitive decision. |
+| `KRA_EXPIRED` | Guided steps only | KRA certificates hold keys: renewal is never a script. |
+| `KRA_PARTIAL` | Guided steps only | Key archival is a sensitive decision. |
+| `LOCAL_CERT_CHAIN` | Guided steps only | A trust or chain problem on this computer: a policy refresh or a person. |
+| `LOCAL_CERT_EXPIRING` | Guided steps only | Renewal creates keys: never a script. |
+| `NDES_ADMIN_OPEN` | Guided steps only | IIS authentication of the NDES admin page: a security setting a person must choose. |
+| `NDES_RA_EXPIRED` | Guided steps only | RA certificates hold keys: renewal is never a script. |
+| `NDES_RA_TEMPLATE_MISSING` | Guided steps only | Creating templates is a design decision. |
+| `NETWORK_PATH_FAIL` | Guided steps only | A network path outside the PKI. |
+| `NETWORK_TIMEOUT` | Guided steps only | A firewall or a switched-off host. |
+| `OBJECT_EXPIRED` | Guided steps only | Renewal creates keys: never a script. |
+| `OBJECT_EXPIRING` | Guided steps only | Renewal creates keys: never a script. |
+| `OCSP_ENDPOINT_FAIL` | Guided steps only | Several causes on the responder host. |
+| `OCSP_UNUSED` | Guided steps only | Two opposite repairs (configure it, or remove the role): a decision. |
+| `OFFLINE_ROOT_CRL_EXPIRED` | Guided steps only | Needs the offline root and a manual ceremony. |
+| `OFFLINE_ROOT_CRL_EXPIRING` | Guided steps only | Needs the offline root and a manual ceremony. |
+| `OFFLINE_ROOT_CRL_SHORT` | Guided steps only | A CRL period decision on the offline root. |
+| `OFFLINE_ROOT_CRL_UNKNOWN` | Guided steps only | The offline root's CRL must be found and published by a person. |
+| `OID_LINK_BROKEN` | Guided steps only | Issuance-policy links to groups are an identity decision. |
+| `PTR_SHORT_NAME` | Guided steps only | A short-name PTR usually comes from another DNS source (WINS, a static record): a person checks which. |
+| `PUBLICATION_FAIL` | Guided steps only | The generic publication note; the specific topics carry the repairs. |
+| `RETRIEVAL_FAIL` | Guided steps only | No address works: the repair depends on which address should work. |
+| `RETRIEVAL_ORDER` | Guided steps only | The order is in the CA's extension list and applies only to new certificates: a design change. |
+| `RPC_NO_ANSWER` | Guided steps only | Dynamic RPC ports or a firewall between the hosts: owned by the network or server team. |
+| `SIGNATURE_INVALID` | Guided steps only | A wrong file or a wrong key: a person must find which. |
+| `SIZE_LIMIT` | Guided steps only | A large CRL is a revocation or partitioning decision. |
+| `STALE_CA_OBJECT` | Guided steps only | Deleting a CA's AD objects cannot be undone by a script and needs the owner's decision. |
+| `STALE_DC_OBJECT` | Guided steps only | Server objects of the Configuration partition belong to the directory team; deletion is never automated. |
+| `STALE_REFERENCE` | Guided steps only | Removing a reference changes CA, policy or template settings: which reference is still needed is a decision. |
+| `STALE_URL_REFERENCE` | Guided steps only | A URL in a CA extension changes only for new certificates; editing the list is a design decision. |
+| `TEMPLATE_LIST_MISMATCH` | Guided steps only | Which list is right (AD or the CA) is a decision. |
+| `TLS_CLOSED_BY_SERVER` | Guided steps only | The repair is a certificate or binding: never a script (keys are involved). |
+| `TLS_HANDSHAKE` | Guided steps only | The repair is a certificate or binding: never a script (keys are involved). |
+| `TLS_NAME` | Guided steps only | The repair is a new certificate: never a script. |
+| `TLS_NAME_ALIAS` | Guided steps only | The repair is a new certificate or an alias decision. |
+| `TLS_PARTIAL` | Guided steps only | The repair is publishing a CA certificate or fixing a chain: a person checks which. |
+| `TLS_UNTRUSTED` | Guided steps only | Changing trust is High risk; the normal repair is a policy refresh or the right root. |
+| `WEB_ENROLLMENT_UNUSABLE` | Guided steps only | Usually the HTTPS certificate or binding: never a script. |
+| `CA_COM_CLASS_MISSING` | Nothing to repair | A component missing on the computer that runs the check. |
+| `CA_DB_NOT_READ` | Nothing to repair | An optional read that was not made. |
+| `CA_GENERATION_UNKNOWN` | Nothing to repair | A note that the generation could not be told apart; nothing is broken. |
+| `CA_SETTINGS_NEEDS_RIGHTS` | Nothing to repair | The running account lacks the rights; run the check as an administrator of the CA host. |
+| `CA_SETTINGS_NOT_READ` | Nothing to repair | An optional read that failed; the reason is in the finding. |
+| `CA_URLS_NOT_JUDGED` | Nothing to repair | A consequence of another finding (the CA was not read); fix that one. |
+| `CEP_NOT_CONFIGURED` | Nothing to repair | Nothing configured is not a fault. |
+| `CES_CEP_CANDIDATES_SILENT` | Nothing to repair | Nothing found is not a fault. |
+| `CES_CEP_NOT_A_SERVICE` | Nothing to repair | Nothing found is not a fault. |
+| `CES_CEP_SIGNIN_REQUIRED` | Nothing to repair | Found and answering; not tested further by design (owner decision D12). |
+| `CES_NOT_PUBLISHED` | Nothing to repair | A note; publishing CES is a design decision. |
+| `EXPECTED_OFFLINE` | Nothing to repair | An offline root is meant to be off. |
+| `INTERNAL_ERROR` | Nothing to repair | A fault of the tool, not of the PKI. |
+| `INTUNE_NOT_FOUND` | Nothing to repair | Nothing found is not a fault. |
+| `INTUNE_REMOTE_NOT_CHECKED` | Nothing to repair | Skipped by design. |
+| `INTUNE_WEAK_MATCH` | Nothing to repair | A note about weak evidence. |
+| `ISSUED_READ_DENIED` | Nothing to repair | A right of the running account (optional inventory). |
+| `ISSUED_TRUNCATED` | Nothing to repair | A limit of the optional inventory. |
+| `ISSUED_VIEW_MISSING` | Nothing to repair | A component missing on the computer that runs the check. |
+| `NDES_CANDIDATE_UNCONFIRMED` | Nothing to repair | A note about weak evidence. |
+| `NDES_NOT_DISCOVERED` | Nothing to repair | Nothing found is not a fault. |
+| `NO_ENTERPRISE_CA` | Nothing to repair | Nothing to repair: there is no Enterprise CA. |
+| `NOT_APPLICABLE` | Nothing to repair | Nothing to check. |
+| `NOT_CONFIGURED` | Nothing to repair | The generic "not configured" note; specific topics carry the repairs. |
+| `NOT_DISCOVERED` | Nothing to repair | The generic "not found" note; specific topics carry the repairs. |
+| `OCSP_CACHED_ANSWER` | Nothing to repair | A note that the responder answered from its response cache; RP-25 is the repair once a revoked certificate is still answered "good", which this finding cannot tell (FIX-4 defect F4-05). |
+| `OK` | Nothing to repair | Healthy. |
+| `PERMISSION_DENIED` | Nothing to repair | A right of the running account; the finding says what to ask for. |
+| `SERVICE_NOT_TESTED` | Nothing to repair | Could not be tested; the finding names what blocked it. |
+| `TEMPLATE_ACL_UNREADABLE` | Nothing to repair | A right of the running account. |
+| `TEMPLATE_UNPUBLISHED` | Nothing to repair | A note: a template that no CA publishes issues nothing. |
+| `UNSUPPORTED` | Nothing to repair | A limit of this computer or of the tool. |
+| `WEB_ENROLLMENT_NOT_FOUND` | Nothing to repair | Nothing found is not a fault. |
