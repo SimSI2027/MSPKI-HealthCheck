@@ -31,6 +31,7 @@ Names say the role, then a two-digit number. A new host gets the next number (`s
 | Issuing (subordinate) CA | `sub-ca01.pki.example.test`, `sub-ca02.pki.example.test` |
 | NDES / SCEP server | `ndes01.pki.example.test` |
 | Certificate Enrollment Web Service / Policy Web Service | `ces01.pki.example.test`, `cep01.pki.example.test` |
+| Both enrolment web services on one host (the lab's BUILD-3 server) | `cepces01.corp.example.test`, reached through the alias `enroll.corp.example.test` |
 | Online Responder (OCSP) | `ocsp01.pki.example.test` |
 | CDP / AIA web server | `crl01.pki.example.test` (or `pki.example.test` for a shared alias) |
 | Ordinary web server or the computer the tool runs on | `web01.corp.example.test`, `ws01.corp.example.test` |
@@ -56,6 +57,11 @@ table above.
 | Templates of the sub CA under the offline root (BUILD-2) | `Example-TLSWebServer`, `Example-ComputerAuth`, `Example-UserAuth` |
 | The sub CA under the offline root (BUILD-2; host `sub-ca02`) | `Example-Sub-CA2` |
 | Publishing share on the PKI web server (BUILD-2) | `PKI$` (a generic name, not mapped) |
+| Service account of the enrolment web services (BUILD-3) | `svc-cepces` |
+| Account that clients outside the forest use to enrol (BUILD-3) | `enroll-xforest` |
+| Group allowed to enrol on the cross-forest template (BUILD-3) | `Example-CrossForest-Enrollers` |
+| Template for clients outside the forest (BUILD-3) | `Example-CrossForestAuth` |
+| Working folder on the enrolment web services host (BUILD-3) | `C:\CEP_CES\` (a generic name, not mapped) |
 
 Microsoft's own names (`SubCA`, `CA`, `WebServer`, `User`, `Machine`, `EnrollmentAgent`, `MSCEP-RA`, container names such as
 `Public Key Services`) are not lab names and stay as they are.
