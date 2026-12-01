@@ -1012,12 +1012,14 @@ function Show-MspkiGuiResult {
     # The other pages, in an order where each step has what it needs (the Timeline uses the finding rows). A newer result cancels the rest.
     $g.ShowGeneration = 1 + [int]$g.ShowGeneration
     $gen = $g.ShowGeneration
-    foreach ($stage in @('Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki')) {
-        if ($Defer) {
-            $act = [System.Action[string, int]]{ param($st, $gn) try { Invoke-MspkiGuiResultStage -Stage $st -Generation $gn } catch { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('WARNING Showing the results ({0}) stopped: {1}' -f $st, $_.Exception.Message) -Level 'Warning') } }
-            [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, $act, $stage, $gen)
-        }
-        else { Invoke-MspkiGuiResultStage -Stage $stage -Generation $gen }
+    if ($Defer) {
+        # FIX-5 B5: the heavy part of each page in the background worker, applied in short steps (Start-MspkiGuiDeferredStage).
+        $g.StageMs = @{}; $g.StageSteps = New-Object System.Collections.ArrayList
+        Start-MspkiGuiDeferredStage -Stage 'Findings' -Generation $gen
+    }
+    else {
+        foreach ($stage in @('Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki')) { Invoke-MspkiGuiResultStage -Stage $stage -Generation $gen }
+        $g.ShowDone = $gen
     }
     # A5-23: Explain mode covers the pages that were just built page by page (queued behind them).
     Request-MspkiGuiExplainUpdate
@@ -1041,81 +1043,20 @@ function Invoke-MspkiGuiResultStage {
     if ($null -eq $g.StageMs) { $g.StageMs = @{} }
     switch ($Stage) {
         'Findings' {
-            # Findings grid with filters, chips, sorting and grouping
-            $g.Rows = (ConvertTo-MspkiGuiRowList -Findings $findings)
-            $g.RowById = @{}
-            foreach ($r in $g.Rows) { $g.RowById[$r.Id] = $r }
-            # GUI-2 B2: the rows a proven fix script fits get the wrench; the chip "Fix script n" shows only them.
-            if ($null -eq $g.FixMap) { $g.FixMap = @{} }
-            foreach ($fid in @($g.FixMap.Keys)) { if ($g.RowById.ContainsKey($fid)) { Set-MspkiGuiRowFix -Row $g.RowById[$fid] -Count ([int]$g.FixMap[$fid]) } }
-            $ui.RunChipFix.Text = [string]$g.FixMap.Count
-            $ui.ChipFix.IsChecked = $false
-            $ui.ChipFix.Visibility = $(if ($g.FixMap.Count -gt 0) { 'Visible' } else { 'Collapsed' })
-            $ui.FindingsGrid.ItemsSource = $g.Rows
-            $g.View = [System.Windows.Data.CollectionViewSource]::GetDefaultView($g.Rows)
-            $g.View.Filter = [System.Predicate[object]]{
-                param($row)
-                $f = $script:MspkiGui.Filter
-                if ($null -ne $f.Area -and $f.Area.Categories -notcontains [string]$row.Category) { return $false }
-                return (Test-MspkiGuiRowFilter -Row $row -Text $f.Text -Status $f.Status -Category $f.Category -Confidence $f.Confidence -Severity $f.Severity -FixOnly ([bool]$f.FixOnly))
-            }
-            [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('StatusRank', [System.ComponentModel.ListSortDirection]::Descending)))
-            [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('Id', [System.ComponentModel.ListSortDirection]::Ascending)))
-            $ui.FltSeverity.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Severity)
-            $ui.FltCategory.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Category)
-            $ui.FltConfidence.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Confidence)
-            foreach ($n in @('FltSeverity', 'FltCategory', 'FltConfidence')) { $ui[$n].SelectedIndex = 0 }
-            $chips = New-Object 'System.Collections.Generic.List[object]'
-            foreach ($st in (Get-MspkiGuiStatusOrder)) {
-                $n = @($g.Rows | Where-Object { $_.StatusKey -eq $st }).Count
-                if ($n -gt 0) { $chips.Add((New-MspkiGuiChip -Status $st -Count $n)) }
-            }
-            $g.Chips = $chips.ToArray()
-            $ui.ChipList.ItemsSource = $g.Chips
-            $ui.TxtTabFindings.Text = '{0}' -f $g.Rows.Count
-            $ui.TxtCount.Text = '{0} finding{1}' -f $g.Rows.Count, $(if ($g.Rows.Count -eq 1) { '' } else { 's' })
-            $ui.CountBlock.Visibility = 'Visible'
-            Update-MspkiGuiFilter
-            if ($g.Rows.Count -gt 0) { $ui.FindingsGrid.SelectedIndex = 0 }
+            # FIX-5 B5: the same three steps the deferred show applies one by one (the rows themselves come from the background worker there).
+            Set-MspkiGuiFindingsRows -Rows (ConvertTo-MspkiGuiRowList -Findings $findings)
+            Set-MspkiGuiFindingsFilters
+            Complete-MspkiGuiFindingsPage
         }
         'Tree' {
-            # Discovery Map
             $tree = Get-MspkiDiscoveryTree -Inventory $Data.Inventory -Findings $findings -RunInfo $Data.RunInfo
             $root = ConvertTo-MspkiGuiTreeNode -Node $tree
-            $ui.MapTree.ItemsSource = @($root)
-            $ui.TxtMapCount.Text = Format-MspkiGuiCount -Count (Get-MspkiGuiNodeCount -Node $root) -Singular 'item'
-            Show-MspkiGuiNodePane -Node $root
-            $ui.MapTree.UpdateLayout()
-            $rc = $ui.MapTree.ItemContainerGenerator.ContainerFromIndex(0)
-            if ($null -ne $rc) { $rc.IsSelected = $true }
-            if ($ui.RbMapCanvas.IsChecked) { Set-MspkiGuiMapViewMode -Mode Map }
+            Set-MspkiGuiTreeRoot -Root $root -Count (Get-MspkiGuiNodeCount -Node $root)
         }
         'Objects' {
-            # Objects (the entity graph; results written before format 2 have none)
-            $g.ObjRows = @(Get-MspkiGuiObjectList -Index $g.Index -RowById $g.RowById)
-            $g.PaletteItems = Get-MspkiGuiPaletteIndex -Rows ($g.Rows.ToArray()) -ObjRows $g.ObjRows
-            try { Add-MspkiGuiFixPalette } catch { $null = $_ }
-            Add-MspkiGuiPkiPalette
-            $ui.ObjList.ItemsSource = $g.ObjRows
-            $g.ObjView = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.ObjList.ItemsSource)
-            if ($null -ne $g.ObjView) {
-                $g.ObjView.Filter = [System.Predicate[object]]{
-                    param($row)
-                    $f = $script:MspkiGui.ObjFilter
-                    return (Test-MspkiGuiObjectFilter -Row $row -Text $f.Text -Type $f.Type -AttentionOnly:([bool]$f.Attention))
-                }
-                $g.ObjView.GroupDescriptions.Clear()
-                [void]$g.ObjView.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('TypeText')))
-            }
-            $ui.FltObjType.ItemsSource = @(Get-MspkiGuiObjectTypeChoice -Rows $g.ObjRows)
-            $ui.FltObjType.SelectedIndex = 0
-            if ($g.ObjRows.Count -eq 0) {
-                $ui.TxtObjEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph. Run the health check again to see every object.' } else { 'This run recorded no objects.' })
-                $ui.TxtObjEmpty.Visibility = 'Visible'
-            }
-            else { $ui.TxtObjEmpty.Visibility = 'Collapsed' }
-            Update-MspkiGuiObjectFilter
-            if ($g.ObjRows.Count -gt 0) { $ui.ObjList.SelectedIndex = 0 }
+            $objRows = @(Get-MspkiGuiObjectList -Index $g.Index -RowById $g.RowById)
+            Set-MspkiGuiObjectsData -ObjRows $objRows -PaletteItems (Get-MspkiGuiPaletteIndex -Rows ($g.Rows.ToArray()) -ObjRows $objRows)
+            Complete-MspkiGuiObjectsPage -TypeChoice @(Get-MspkiGuiObjectTypeChoice -Rows $objRows)
         }
         'Services' {
             # PKI services (one card per service kind; without a graph they are built from the findings alone)
@@ -1148,6 +1089,199 @@ function Invoke-MspkiGuiResultStage {
         }
     }
     $g.StageMs[$Stage] = [double]$stageSw.Elapsed.TotalMilliseconds
+}
+
+function Set-MspkiGuiFindingsRows {
+    <#
+    .SYNOPSIS
+    Findings page, step 1 of 3 (FIX-5 B5): the rows (ConvertTo-MspkiGuiRowList, computed by the background worker after a deferred show),
+    the fix-script marks, the grid's source, its filter and its sort order.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()]$Rows)
+    $g = $script:MspkiGui; $ui = $g.Ui
+    $g.Rows = $Rows
+    $g.RowById = @{}
+    foreach ($r in $g.Rows) { $g.RowById[$r.Id] = $r }
+    # GUI-2 B2: the rows a proven fix script fits get the wrench; the chip "Fix script n" shows only them.
+    if ($null -eq $g.FixMap) { $g.FixMap = @{} }
+    foreach ($fid in @($g.FixMap.Keys)) { if ($g.RowById.ContainsKey($fid)) { Set-MspkiGuiRowFix -Row $g.RowById[$fid] -Count ([int]$g.FixMap[$fid]) } }
+    $ui.RunChipFix.Text = [string]$g.FixMap.Count
+    $ui.ChipFix.IsChecked = $false
+    $ui.ChipFix.Visibility = $(if ($g.FixMap.Count -gt 0) { 'Visible' } else { 'Collapsed' })
+    $ui.FindingsGrid.ItemsSource = $g.Rows
+    $g.View = [System.Windows.Data.CollectionViewSource]::GetDefaultView($g.Rows)
+    $g.View.Filter = [System.Predicate[object]]{
+        param($row)
+        $f = $script:MspkiGui.Filter
+        if ($null -ne $f.Area -and $f.Area.Categories -notcontains [string]$row.Category) { return $false }
+        return (Test-MspkiGuiRowFilter -Row $row -Text $f.Text -Status $f.Status -Category $f.Category -Confidence $f.Confidence -Severity $f.Severity -FixOnly ([bool]$f.FixOnly))
+    }
+    [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('StatusRank', [System.ComponentModel.ListSortDirection]::Descending)))
+    [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('Id', [System.ComponentModel.ListSortDirection]::Ascending)))
+}
+
+function Set-MspkiGuiFindingsFilters {
+    # Findings page, step 2 of 3 (FIX-5 B5): the filter choices, the status chips and the counts.
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui; $ui = $g.Ui
+    $ui.FltSeverity.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Severity)
+    $ui.FltCategory.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Category)
+    $ui.FltConfidence.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Confidence)
+    foreach ($n in @('FltSeverity', 'FltCategory', 'FltConfidence')) { $ui[$n].SelectedIndex = 0 }
+    $chips = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($st in (Get-MspkiGuiStatusOrder)) {
+        $n = @($g.Rows | Where-Object { $_.StatusKey -eq $st }).Count
+        if ($n -gt 0) { $chips.Add((New-MspkiGuiChip -Status $st -Count $n)) }
+    }
+    $g.Chips = $chips.ToArray()
+    $ui.ChipList.ItemsSource = $g.Chips
+    $ui.TxtTabFindings.Text = '{0}' -f $g.Rows.Count
+    $ui.TxtCount.Text = '{0} finding{1}' -f $g.Rows.Count, $(if ($g.Rows.Count -eq 1) { '' } else { 's' })
+    $ui.CountBlock.Visibility = 'Visible'
+}
+
+function Complete-MspkiGuiFindingsPage {
+    # Findings page, step 3 of 3 (FIX-5 B5): the filter applied and the first row selected (its details pane filled).
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    Update-MspkiGuiFilter
+    if ($g.Rows.Count -gt 0) { $g.Ui.FindingsGrid.SelectedIndex = 0 }
+}
+
+function Set-MspkiGuiTreeRoot {
+    # Discovery map tree (FIX-5 B5): the root built by Get-MspkiDiscoveryTree and ConvertTo-MspkiGuiTreeNode (in the background worker after a
+    # deferred show), its count, the pane, and the first item selected.
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Root, [int]$Count = 0)
+    $g = $script:MspkiGui; $ui = $g.Ui
+    $ui.MapTree.ItemsSource = @($Root)
+    $ui.TxtMapCount.Text = Format-MspkiGuiCount -Count $Count -Singular 'item'
+    Show-MspkiGuiNodePane -Node $Root
+    $ui.MapTree.UpdateLayout()
+    $rc = $ui.MapTree.ItemContainerGenerator.ContainerFromIndex(0)
+    if ($null -ne $rc) { $rc.IsSelected = $true }
+    if ($ui.RbMapCanvas.IsChecked) { Set-MspkiGuiMapViewMode -Mode Map }
+}
+
+function Set-MspkiGuiObjectsData {
+    # Objects page, step 1 of 2 (FIX-5 B5): the rows (Get-MspkiGuiObjectList) and the command palette's index (Get-MspkiGuiPaletteIndex),
+    # both computed by the background worker after a deferred show; the list's source, filter and grouping.
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$ObjRows = @(), $PaletteItems = $null)
+    $g = $script:MspkiGui; $ui = $g.Ui
+    $g.ObjRows = @($ObjRows)
+    $g.PaletteItems = $PaletteItems
+    try { Add-MspkiGuiFixPalette } catch { $null = $_ }
+    Add-MspkiGuiPkiPalette
+    $ui.ObjList.ItemsSource = $g.ObjRows
+    $g.ObjView = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.ObjList.ItemsSource)
+    if ($null -ne $g.ObjView) {
+        $g.ObjView.Filter = [System.Predicate[object]]{
+            param($row)
+            $f = $script:MspkiGui.ObjFilter
+            return (Test-MspkiGuiObjectFilter -Row $row -Text $f.Text -Type $f.Type -AttentionOnly:([bool]$f.Attention))
+        }
+        $g.ObjView.GroupDescriptions.Clear()
+        [void]$g.ObjView.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('TypeText')))
+    }
+}
+
+function Complete-MspkiGuiObjectsPage {
+    # Objects page, step 2 of 2 (FIX-5 B5): the type filter, the empty note, the filter applied and the first object selected.
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$TypeChoice = @())
+    $g = $script:MspkiGui; $ui = $g.Ui
+    $ui.FltObjType.ItemsSource = @($TypeChoice)
+    $ui.FltObjType.SelectedIndex = 0
+    if ($g.ObjRows.Count -eq 0) {
+        $ui.TxtObjEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph. Run the health check again to see every object.' } else { 'This run recorded no objects.' })
+        $ui.TxtObjEmpty.Visibility = 'Visible'
+    }
+    else { $ui.TxtObjEmpty.Visibility = 'Collapsed' }
+    Update-MspkiGuiObjectFilter
+    if ($g.ObjRows.Count -gt 0) { $ui.ObjList.SelectedIndex = 0 }
+}
+
+function Add-MspkiGuiStageStep {
+    <#
+    .SYNOPSIS
+    FIX-5 B5: queues one small step of putting results on screen on the window's thread (background priority, so input and rendering come
+    first). The step is skipped when a newer result was shown since. Its time counts toward its stage: StageMs keeps the longest step.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Stage, [int]$Generation, [Parameter(Mandatory = $true)][scriptblock]$Step, $Argument = $null)
+    $g = $script:MspkiGui
+    $act = [System.Action[string, int, scriptblock, object]]{
+        param($st, $gn, $sb, $arg)
+        $gg = $script:MspkiGui
+        if ($null -eq $gg -or $null -eq $gg.Data -or [int]$gg.ShowGeneration -ne $gn) { return }
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        try { & $sb $arg } catch { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('WARNING Showing the results ({0}) stopped: {1}' -f $st, $_.Exception.Message) -Level 'Warning') }
+        $ms = [double]$sw.Elapsed.TotalMilliseconds
+        if ($null -eq $gg.StageMs) { $gg.StageMs = @{} }
+        if (-not $gg.StageMs.ContainsKey($st) -or $ms -gt [double]$gg.StageMs[$st]) { $gg.StageMs[$st] = $ms }
+        if ($null -eq $gg.StageSteps) { $gg.StageSteps = New-Object System.Collections.ArrayList }
+        [void]$gg.StageSteps.Add(('{0}:{1:N1}' -f $st, $ms))
+    }
+    [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, $act, $Stage, $Generation, $Step, $Argument)
+}
+
+function Start-MspkiGuiDeferredStage {
+    <#
+    .SYNOPSIS
+    FIX-5 B5 (the 50 ms rule): the pages after a deferred show. The pure work of the Findings rows, the discovery tree and the Objects list
+    with the palette index runs in the background worker (Invoke-MspkiGuiStageJob); what it returns is applied in short steps on the window's
+    thread (Complete-MspkiGuiStageJob). Then Services, Timeline and Pki follow, one short step each. A newer result drops the rest.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][ValidateSet('Findings', 'Tree', 'Objects', 'Rest')][string]$Stage, [int]$Generation)
+    $g = $script:MspkiGui
+    if ($null -eq $g.Data -or [int]$g.ShowGeneration -ne $Generation) { return }
+    if ($Stage -eq 'Rest') {
+        foreach ($st in @('Services', 'Timeline', 'Pki')) {
+            Add-MspkiGuiStageStep -Stage $st -Generation $Generation -Argument @($st, $Generation) -Step { param($a) Invoke-MspkiGuiResultStage -Stage $a[0] -Generation $a[1] }
+        }
+        Add-MspkiGuiStageStep -Stage 'Done' -Generation $Generation -Argument $Generation -Step { param($gn) $script:MspkiGui.ShowDone = $gn; Request-MspkiGuiExplainUpdate }
+        return
+    }
+    $findings = @($g.Data.Findings | Where-Object { $null -ne $_ })
+    $opt = @{ Stage = $Stage; ShowGen = $Generation }
+    switch ($Stage) {
+        'Findings' { $opt.Findings = $findings }
+        'Tree' { $opt.Findings = $findings; $opt.Inventory = $g.Data.Inventory; $opt.RunInfo = $g.Data.RunInfo }
+        'Objects' { $opt.Index = $g.Index; $opt.RowById = $g.RowById; $opt.Rows = @($g.Rows | Where-Object { $null -ne $_ }) }
+    }
+    Request-MspkiGuiMapJob -Kind Stage -Options $opt
+}
+
+function Complete-MspkiGuiStageJob {
+    # FIX-5 B5: what the background worker computed for one page arrives; it is applied in short steps, then the next page is asked for.
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Result)
+    $g = $script:MspkiGui
+    $gen = [int]$Result.ShowGen
+    if ($null -eq $g.Data -or [int]$g.ShowGeneration -ne $gen) { return }
+    switch ([string]$Result.Stage) {
+        'Findings' {
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Argument $Result.Rows -Step { param($rows) Set-MspkiGuiFindingsRows -Rows $rows }
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Step { Set-MspkiGuiFindingsFilters }
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Step { Update-MspkiGuiFilter }
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Step { if ($script:MspkiGui.Rows.Count -gt 0) { $script:MspkiGui.Ui.FindingsGrid.SelectedIndex = 0 } }
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Tree' -Generation $gn }
+        }
+        'Tree' {
+            Add-MspkiGuiStageStep -Stage 'Tree' -Generation $gen -Argument $Result -Step { param($r) Set-MspkiGuiTreeRoot -Root $r.Root -Count ([int]$r.Count) }
+            Add-MspkiGuiStageStep -Stage 'Tree' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Objects' -Generation $gn }
+        }
+        'Objects' {
+            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Argument $Result -Step { param($r) Set-MspkiGuiObjectsData -ObjRows @($r.ObjRows) -PaletteItems $r.PaletteItems }
+            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Argument $Result -Step { param($r) Complete-MspkiGuiObjectsPage -TypeChoice @($r.TypeChoice) }
+            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Rest' -Generation $gn }
+        }
+    }
 }
 
 function Update-MspkiGuiReportButton {

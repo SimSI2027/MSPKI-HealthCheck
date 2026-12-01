@@ -23,6 +23,37 @@ $script:MspkiGuiOutcomeStyle = @{
     Skipped = @('Skipped', 'Neutral', 0xE893, 'Skipped', 1)
 }
 
+function Invoke-MspkiGuiStageJob {
+    <#
+    .SYNOPSIS
+    FIX-5 B5 (the 50 ms rule): the pure part of a results page, computed in the window's background worker (or inline when it is not there):
+    Findings = the grid rows; Tree = the discovery tree's items and their count; Objects = the object rows, the command palette's index and
+    the type filter's choices. No window object is made here; the window applies the result in short steps (Complete-MspkiGuiStageJob).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][hashtable]$Request)
+    $o = $Request.Options
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $out = [ordered]@{ Kind = 'Stage'; Gen = $Request.Gen; ShowGen = [int]$o.ShowGen; Stage = [string]$o.Stage }
+    switch ([string]$o.Stage) {
+        'Findings' { $out.Rows = (ConvertTo-MspkiGuiRowList -Findings @($o.Findings)) }
+        'Tree' {
+            $tree = Get-MspkiDiscoveryTree -Inventory $o.Inventory -Findings @($o.Findings) -RunInfo $o.RunInfo
+            $root = ConvertTo-MspkiGuiTreeNode -Node $tree
+            $out.Root = $root
+            $out.Count = Get-MspkiGuiNodeCount -Node $root
+        }
+        'Objects' {
+            $objRows = @(Get-MspkiGuiObjectList -Index $o.Index -RowById $o.RowById)
+            $out.ObjRows = $objRows
+            $out.PaletteItems = Get-MspkiGuiPaletteIndex -Rows @($o.Rows) -ObjRows $objRows
+            $out.TypeChoice = @(Get-MspkiGuiObjectTypeChoice -Rows $objRows)
+        }
+    }
+    $out.Ms = [double]$sw.Elapsed.TotalMilliseconds
+    return [pscustomobject]$out
+}
+
 function ConvertTo-MspkiGuiTreeNode {
     <#
     .SYNOPSIS

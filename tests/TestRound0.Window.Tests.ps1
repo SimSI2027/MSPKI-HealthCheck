@@ -119,19 +119,19 @@ Describe 'B-9: the end of a run does not block the window' {
             # Warm up once, then compare the synchronous part of a full show with a deferred one.
             Show-MspkiGuiResult -Data $d; Wait-MspkiGuiIdle -Rounds 4
             $full = @(foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d; $sw.ElapsedMilliseconds; Wait-MspkiGuiIdle -Rounds 4 })
-            $sync = @(foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d -Defer; $sw.ElapsedMilliseconds; Wait-MspkiGuiIdle -Rounds 8 })
+            $sync = @(foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d -Defer; $sw.ElapsedMilliseconds; [void](Wait-MspkiGuiResultShown) })
             $r.FullMs = ($full | Measure-Object -Minimum).Minimum
             $r.SyncMs = ($sync | Measure-Object -Minimum).Minimum
             # Right after a deferred show only the Overview is built; once idle every page is.
             Show-MspkiGuiResult -Data $d -Defer
             $r.RowsAtOnce = $g.Rows.Count
             $r.Headline = [string]$g.Summary.Health.Title
-            Wait-MspkiGuiIdle -Rounds 8
+            [void](Wait-MspkiGuiResultShown)   # FIX-5 B5: part of each page is computed by the background worker
             $r.Rows = $g.Rows.Count; $r.Obj = @($g.ObjRows).Count; $r.Svc = @($ui.SvcList.ItemsSource).Count; $r.Palette = @($g.PaletteItems).Count
             # AUDIT-5 A5-28: how long each stage held the window's thread (the best of three deferred shows), for an absolute budget.
             $stageBest = @{}
             foreach ($i in 1..3) {
-                Show-MspkiGuiResult -Data $d -Defer; Wait-MspkiGuiIdle -Rounds 8
+                Show-MspkiGuiResult -Data $d -Defer; [void](Wait-MspkiGuiResultShown)
                 foreach ($k in @($g.StageMs.Keys)) { if (-not $stageBest.ContainsKey($k) -or [double]$g.StageMs[$k] -lt [double]$stageBest[$k]) { $stageBest[$k] = [double]$g.StageMs[$k] } }
             }
             $r.StageMs = $stageBest
@@ -173,20 +173,16 @@ Describe 'B-9: the end of a run does not block the window' {
         $script:Defer.RowsAtOnce | Should -Be 0
         $script:Defer.Headline | Should -Not -BeNullOrEmpty
     }
-    It 'keeps every stage of filling the pages inside an absolute budget (AUDIT-5 A5-28)' {
-        # Each page is filled in a step of its own, once, when the results of a run appear. Before GUI-2 the test only compared the first
-        # step with the whole (anything under 75 percent passed). Now each stage has an absolute budget. Measured on the development
-        # computer (GUI-2, this fixture, best of three): Findings 156 ms, Objects 163 ms (it also builds the command palette's index),
-        # Tree 91 ms, Services 31 ms, Timeline 2 ms, Pki 0 ms (the last two only ask the background worker). The first three are above the
-        # window's 50 ms rule for one action: that is an open defect (docs/ROADMAP.md, GUI-2 follow-ups), and these budgets keep them
-        # from growing until they are split.
+    It 'keeps every step of filling the pages under the 50 ms rule (AUDIT-5 A5-28, FIX-5 B5)' -Tag 'Perf' {
+        # Each page is filled after the Overview, once, when the results of a run appear; StageMs keeps the longest single step of each
+        # stage on the window's thread. Measured on the development computer (this fixture, best of three):
+        #   GUI-2 (one step per page): Findings 156 ms, Objects 163 ms, Tree 91 ms, Services 31 ms, Timeline 2 ms, Pki 0 ms.
+        #   FIX-5 B5 (rows, discovery tree, object list and palette index computed by the background worker; applied in short steps):
+        #   Findings 34 ms (its longest step selects the first row and builds its details pane), Objects 21 ms, Tree 4 ms.
         $ms = $script:Defer.StageMs
         foreach ($s in 'Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki') { $ms.ContainsKey($s) | Should -BeTrue -Because $s }
         ($ms.GetEnumerator() | ForEach-Object { '{0}={1:N0}' -f $_.Key, $_.Value }) -join ' ' | Write-Host
-        foreach ($s in 'Services', 'Timeline', 'Pki') { [double]$ms[$s] | Should -BeLessThan (Get-TestPerfBudget 50) -Because $s }
-        [double]$ms['Tree'] | Should -BeLessThan (Get-TestPerfBudget 150) -Because 'Tree'
-        [double]$ms['Findings'] | Should -BeLessThan (Get-TestPerfBudget 250) -Because 'Findings'
-        [double]$ms['Objects'] | Should -BeLessThan (Get-TestPerfBudget 250) -Because 'Objects'
+        foreach ($s in 'Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki') { [double]$ms[$s] | Should -BeLessThan (Get-TestPerfBudget 50) -Because $s }
     }
     It 'fills every page once the window is idle' {
         $script:Defer.Rows | Should -BeGreaterThan 0

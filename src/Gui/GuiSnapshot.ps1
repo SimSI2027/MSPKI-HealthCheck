@@ -90,6 +90,24 @@ function Wait-MspkiGuiIdle {
     }
 }
 
+function Wait-MspkiGuiResultShown {
+    <#
+    .SYNOPSIS
+    FIX-5 B5: after a deferred show, lets the window run until every page is built (the background worker computes part of them), or until
+    -TimeoutMs. Returns $true when the show finished.
+    #>
+    [CmdletBinding()]
+    param([int]$TimeoutMs = 20000)
+    $g = $script:MspkiGui
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($sw.ElapsedMilliseconds -lt $TimeoutMs) {
+        Wait-MspkiGuiIdle -Rounds 1
+        if ($null -ne $g -and [int]$g.ShowDone -eq [int]$g.ShowGeneration) { Wait-MspkiGuiIdle -Rounds 2; return $true }
+        [System.Threading.Thread]::Sleep(10)
+    }
+    return $false
+}
+
 function Get-MspkiGuiSnapshotMinimumSize {
     <#
     .SYNOPSIS

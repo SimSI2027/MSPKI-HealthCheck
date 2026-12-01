@@ -1049,6 +1049,11 @@ function Invoke-MspkiGuiMapJob {
         }
         return (Invoke-MspkiGuiPkiJob -Request $Request -Cache $Cache)
     }
+    # FIX-5 B5: the heavy, pure part of the Findings, discovery tree and Objects pages after a deferred show (GuiView.ps1).
+    if ($Request.Kind -eq 'Stage') {
+        if ($Request.Options.Stage -eq 'Tree' -and -not (Get-Command -Name Get-MspkiDiscoveryTree -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
+        return (Invoke-MspkiGuiStageJob -Request $Request)
+    }
     # "Copy fix script" (GUI-2): what each finding offers, from the catalog. The catalog is the engine's data: the worker imports the module.
     if ($Request.Kind -eq 'Fix') {
         if (-not (Get-Command -Name Get-MspkiFixScriptState -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
