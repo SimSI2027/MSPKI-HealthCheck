@@ -1199,3 +1199,9 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - F2: first full suite 2788 run, 2784 passed (three older tests expected the wording B6 replaced, fixed; one keyboard journey failed
   under load and passed alone); second full suite clean: 2788 run, 2788 passed, 0 failed, 0 skipped, 20 min 31 s.
 - Next: the release audit on AUDIT-6-SCOPE (F5-V), the owner's decisions, then the GUI polish session.
+## BUILD-3 Part A (2026-12-01): setup for the enrolment web services build (unattended, owner-approved)
+- Ledger and saved prompt (private); generic names for the new host (`cepces01`, alias `enroll`), its service account, the cross-forest
+  enrolment account, group and template (`docs/NAMING.md`); both local name hooks refuse every new real name and the lab password.
+- Baseline runs: administrator 162 findings, exit 3; normal user 158, exit 3 (equal to the FIX-5 final runs). Enrolment web services
+  today: CES and CEP answer "sign-in required" on the legacy root CA host (Information, not published); no CES address in AD; no CEP
+  policy on this computer. Next: Part B (build CEP and CES in front of `Example-Sub-CA2`).
