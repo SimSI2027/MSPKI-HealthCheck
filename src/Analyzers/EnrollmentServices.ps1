@@ -77,6 +77,7 @@ function Register-MspkiEnrollmentLead {
         if ($null -ne (Add-MspkiLead -Url $p.Url -Kind 'CEP' -Source $p.Source -Origin $origin -Trust $(if ($p.Source -eq 'Local:CEP:HKCU') { 'Unverified' } else { 'Authoritative' }))) { $n++ }
     }
     if ($SkipNetwork) { return $n }
+    $caHosts = @($Inventory.EnterpriseCAs | Where-Object { $_ -and $_.DnsHostName } | ForEach-Object { ([string]$_.DnsHostName).ToLowerInvariant() })
     foreach ($ca in @($Inventory.EnterpriseCAs)) {
         if (-not $ca.DnsHostName) { continue }
         $candidates = @()
@@ -84,6 +85,8 @@ function Register-MspkiEnrollmentLead {
             $candidates += @{ Kind = 'CES'; Url = ('https://{0}/{1}_CES_{2}/service.svc' -f $ca.DnsHostName, $ca.Name, $a) }
             $candidates += @{ Kind = 'CEP'; Url = ('https://{0}/ADPolicyProvider_CEP_{1}/service.svc' -f $ca.DnsHostName, $a) }
         }
+        # BUILD-3 C3-03: the policy service in key-based renewal mode has its own standard path.
+        $candidates += @{ Kind = 'CEP'; Url = ('https://{0}/KeyBasedRenewal_ADPolicyProvider_CEP_Certificate/service.svc' -f $ca.DnsHostName) }
         foreach ($c in $candidates) {
             $norm = ConvertTo-MspkiNormalizedUrl -Url $c.Url
             if (-not $norm.Valid) { continue }
@@ -93,7 +96,45 @@ function Register-MspkiEnrollmentLead {
             if ($null -ne (Add-MspkiLead -Url $c.Url -Kind $c.Kind -Source 'Constructed:CAHost' -Origin $origin -RelatedCA $ca.Name -Confidence 'Inferred' -Trust 'Unverified')) { $n++ }
         }
     }
+    # BUILD-3 C3-03: a host named by a CES address in a CA's Enrollment Services object is proven PKI by AD (rule 4). The policy service
+    # (CEP) normally runs next to CES, and its addresses live only in each client's own policy (Windows refuses the forest's own CEP in
+    # the policy of a computer of that forest: same policy ID), so its standard addresses are tried there. A CES host that is also a CA
+    # host is already covered above.
+    foreach ($ca in @($Inventory.EnterpriseCAs)) {
+        foreach ($e in @($ca.EnrollmentServers | Where-Object { $_ -and $_.Url })) {
+            $cn = ConvertTo-MspkiNormalizedUrl -Url ([string]$e.Url)
+            if (-not $cn.Valid -or $cn.UrlType -ne 'Http' -or -not $cn.Host) { continue }
+            $h = ([string]$cn.Host).ToLowerInvariant()
+            if ($caHosts -contains $h) { continue }
+            $paths = @($script:MspkiEnrollmentAuthVariant | ForEach-Object { 'ADPolicyProvider_CEP_{0}' -f $_ }) + 'KeyBasedRenewal_ADPolicyProvider_CEP_Certificate'
+            foreach ($p in $paths) {
+                $url = 'https://{0}/{1}/service.svc/CEP' -f $h, $p
+                $norm = ConvertTo-MspkiNormalizedUrl -Url $url
+                if (-not $norm.Valid) { continue }
+                $key = 'CEP|{0}' -f $norm.Key
+                if (@(Get-MspkiLead -Kind 'CEP' | Where-Object { $_.Key -eq $key }).Count -gt 0) { continue }
+                $origin = 'Constructed candidate: standard CEP path on {0}, the host of a CES address that the Enrollment Services object of {1} publishes' -f $h, $ca.Name
+                if ($null -ne (Add-MspkiLead -Url $url -Kind 'CEP' -Source 'Constructed:CESHost' -Origin $origin -RelatedCA $ca.Name -Confidence 'Inferred' -Trust 'Unverified')) { $n++ }
+            }
+        }
+    }
     return $n
+}
+
+function Get-MspkiEnrollmentAuthText {
+    <#
+    .SYNOPSIS
+    Plain words for an enrollment authentication type name (BUILD-3 C3-04).
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$AuthName)
+    switch -Regex ($AuthName) {
+        'Kerberos' { return 'Kerberos' }
+        'User' { return 'user name and password' }
+        'Cert' { return 'client certificate' }
+        'Anonymous' { return 'anonymous' }
+        default { return [string]$AuthName }
+    }
 }
 
 function Get-MspkiEnrollmentAuthInfo {
@@ -175,6 +216,14 @@ function Test-MspkiEnrollmentEndpoint {
             -Status $st -StatusCode $cd -Confidence $conf -Sources @($Lead.Sources) -Scope $Lead.Scope -Message $msg -Evidence $e -Layers $layers -Notes $notes -Severity $sc.Severity
     }
     $label = '{0} {1}' -f $origin, $kind
+    # BUILD-3 C3-04: a published address says what it is: its authentication type, renewal only, and the CA it fronts.
+    $authText = ''
+    if ($null -ne $info) { $authText = Get-MspkiEnrollmentAuthText -AuthName ([string]$info.AuthName) }
+    $what = @()
+    if ($authText) { $what += $authText }
+    if ($null -ne $info -and $info.RenewalOnly -eq $true) { $what += 'renewal only' }
+    if ($related -and -not $constructed) { $what += ('for {0}' -f $related) }
+    if ($what.Count -gt 0) { $label += ' (' + ($what -join ', ') + ')' }
 
     if ($n.UrlType -ne 'Http') {
         [void]$out.Findings.Add((& $mk 'NotApplicable' 'NOT_APPLICABLE' ('{0} URL is not an HTTP(S) URL and is not probed.' -f $label) @()))
@@ -277,7 +326,19 @@ function Test-MspkiEnrollmentEndpoint {
         [void]$ev.Add(('Reachability (HTTP): the host answered with HTTP {0}. Something answers at this URL; that it is the enrollment service is not confirmed.' -f $status))
         [void]$ev.Add(('Authentication required: yes (HTTP {0}); expected for an enrollment service that uses Windows, certificate or user name authentication, but a site-wide rule gives the same answer for any path' -f $status))
         [void]$ev.Add('Content: not checked (no body expected)')
-        if (-not $constructed) {
+        # BUILD-3 C3-01: for a published Kerberos endpoint a 401 with a Windows sign-in challenge, and for a client-certificate endpoint a
+        # 403 (no certificate was offered), is exactly the answer the service gives an anonymous request. Still not proof of the service.
+        $schemes = @(); if ($null -ne $http.PSObject.Properties['AuthSchemes']) { $schemes = @($http.AuthSchemes | Where-Object { $_ }) }
+        if ($schemes.Count -gt 0) { [void]$ev.Add(('Sign-in offered (WWW-Authenticate): {0}' -f ($schemes -join ', '))) }
+        $expected = $false
+        if (-not $constructed -and $authText -eq 'Kerberos' -and $status -eq 401 -and @($schemes | Where-Object { $_ -match '^(Negotiate|Kerberos)$' }).Count -gt 0) { $expected = $true }
+        if (-not $constructed -and $authText -eq 'client certificate' -and $status -eq 403) { $expected = $true }
+        if ($expected) {
+            $f = & $mk 'Information' 'HTTP_401_403' ('{0} endpoint {1} asks for sign-in (HTTP {2}), the expected answer of a {3} endpoint to an anonymous request; the tool does not sign in, so the service behind it is not confirmed.' -f $label, $n.Host, $status, $authText) @()
+            $f.Notes = 'An anonymous request cannot see the service itself, and a site-wide rule, a WAF or an IP restriction could give the same answer. Whether clients can enrol here is proven only by an enrolment (see "Probable causes and next steps").'
+            [void]$out.Findings.Add($f)
+        }
+        elseif (-not $constructed) {
             $f = & $mk 'Information' 'HTTP_401_403' ('{0} endpoint {1} is reachable, authentication required (HTTP {2}); the service behind it is not confirmed.' -f $label, $n.Host, $status) @()
             $f.Notes = 'An anonymous request cannot see the service itself, and the same answer comes from a removed service behind a site-wide rule, a WAF or an IP restriction.'
             [void]$out.Findings.Add($f)
@@ -370,9 +431,18 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
     $authReq = [ordered]@{}
     $hostOther = @{}
     $responding = 0
+    $cepOnCes = [ordered]@{}   # BUILD-3 C3-03: host of a published CES -> { Rows; CAs }: the standard CEP addresses tried there
     foreach ($lead in $leads) {
+        $onCes = (@($lead.Sources) -contains 'Constructed:CESHost')
         foreach ($url in @($lead.Variants)) {
             $r = Test-MspkiEnrollmentEndpoint -Lead $lead -Url $url -Inventory $inv -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+            if ($onCes) {
+                $h = (ConvertTo-MspkiNormalizedUrl -Url $url).Host
+                if (-not $cepOnCes.Contains($h)) { $cepOnCes[$h] = @{ Rows = (New-Object System.Collections.ArrayList); CAs = (New-Object System.Collections.ArrayList) } }
+                [void]$cepOnCes[$h].Rows.Add([pscustomobject]@{ Url = $url; State = [string]$r.State; Summary = [string]$r.Summary })
+                foreach ($rc in @($lead.RelatedCAs)) { if ($rc -and $cepOnCes[$h].CAs -notcontains $rc) { [void]$cepOnCes[$h].CAs.Add($rc) } }
+                continue
+            }
             foreach ($f in $r.Findings) { [void]$findings.Add($f) }
             if ($r.Origin -eq 'ConstructedCandidate') {
                 if ($r.Responding) { $responding++ }
@@ -400,6 +470,47 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
                     [void]$hostOther[$h].Add([string]$r.Summary)
                 }
             }
+        }
+    }
+    foreach ($h in $cepOnCes.Keys) {
+        $u = $cepOnCes[$h]
+        $cas = (@($u.CAs) -join ', ')
+        $nameOf = {
+            param([string]$Url)
+            if ($Url -match 'KeyBasedRenewal_ADPolicyProvider_CEP_Certificate') { return 'key-based renewal (client certificate)' }
+            if ($Url -match 'ADPolicyProvider_CEP_(\w+)/') { return (Get-MspkiEnrollmentAuthText -AuthName $Matches[1]) }
+            return 'standard path'
+        }
+        $parts = @(); $failing = @(); $lines = @()
+        foreach ($row in $u.Rows) {
+            $nm = & $nameOf $row.Url
+            $lines += ('{0}: {1} ({2})' -f $row.Url, $row.State, $row.Summary)
+            switch ($row.State) {
+                'ConfirmedResponding' { $parts += ('{0} answers ({1})' -f $nm, $row.Summary) }
+                'AuthRequired' { $parts += ('{0} asks for sign-in ({1})' -f $nm, $row.Summary) }
+                'Redirected' { $parts += ('{0} redirects ({1})' -f $nm, $row.Summary) }
+                'Failing' { $failing += ('{0} fails ({1})' -f $nm, $row.Summary) }
+            }
+        }
+        $ev = @('Classification: ConstructedCandidate (a standard Microsoft CEP path on a host that a published CES address names; anonymous GET, no sign-in)') + $lines
+        $cepNote = 'CEP addresses are not in Active Directory: Windows keeps them in each client''s enrollment policy (Group Policy or local), and a computer of this forest cannot list its own forest''s CEP there (same policy ID as the Active Directory policy). Whether clients use these addresses cannot be seen from here.'
+        if ($failing.Count -gt 0) {
+            [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category 'CEP' -Role 'CEPEndpoint' -Target $h -RelatedCA $cas -Status 'Warning' -StatusCode 'HTTP_500' -Severity 'Medium' `
+                -Confidence 'Inferred' -Sources 'Constructed:CESHost' -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; HttpStatus = 'Fail' } `
+                -Message ('The enrollment policy service (CEP) on {0}, the host of the published CES of {1}, is installed but failing: {2}. Clients that use it cannot get their certificate templates.' -f $h, $cas, ($failing -join '; ')) `
+                -Evidence ($ev + @($(if ($parts.Count) { 'Also: ' + ($parts -join '; ') }))) -Notes ('A 5xx answer at the exact standard CEP path means a web server is there and the service behind it fails (for example its application pool is stopped). ' + $cepNote)))
+        }
+        elseif ($parts.Count -gt 0) {
+            [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category 'CEP' -Role 'CEPEndpoint' -Target $h -RelatedCA $cas -Status 'Information' -StatusCode 'OK' `
+                -Confidence 'Inferred' -Sources 'Constructed:CESHost' -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; HttpStatus = 'Pass' } `
+                -Message ('The enrollment policy service (CEP) answers at its standard addresses on {0}, the host of the published CES of {1}: {2}. Not tested further (no sign-in); CEP addresses are not in Active Directory, so whether clients use them cannot be seen from here.' -f $h, $cas, ($parts -join '; ')) `
+                -Evidence $ev -Notes $cepNote))
+        }
+        else {
+            [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category 'CEP' -Role 'CEPEndpoint' -Target $h -RelatedCA $cas -Status 'NotApplicable' -StatusCode 'NOT_DISCOVERED' `
+                -Confidence 'Inferred' -Sources 'Constructed:CESHost' -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('No enrollment policy service (CEP) answered at the standard addresses on {0}, the host of the published CES of {1}.' -f $h, $cas) `
+                -Evidence $ev -Notes ('The policy service may run on another host or under other paths, which this tool does not search for. ' + $cepNote)))
         }
     }
     foreach ($h in $untested.Keys) {

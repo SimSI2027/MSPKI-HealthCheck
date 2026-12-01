@@ -27,6 +27,7 @@
         CES_CEP_ENDPOINT_FAIL = @{ Coverage = 'Guided'; Why = 'IIS, application pools, certificates, or removing a role: several repairs.' }
         CES_CEP_NOT_A_SERVICE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         CES_CEP_SIGNIN_REQUIRED = @{ Coverage = 'NothingToRepair'; Why = 'Found and answering; not tested further by design (owner decision D12).' }
+        CES_CEP_SIGNIN_EXPECTED = @{ Coverage = 'NothingToRepair'; Why = 'The normal answer of a working Kerberos or client-certificate endpoint (BUILD-3 C3-01).' }
         CES_NOT_PUBLISHED = @{ Coverage = 'NothingToRepair'; Why = 'A note; publishing CES is a design decision.' }
         CHAIN_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong or missing certificate somewhere: the product shows which, a person decides.' }
         CHAIN_PARTIAL = @{ Coverage = 'Guided'; Why = 'A missing CA certificate: the product shows which, a person decides.' }

@@ -313,6 +313,22 @@
                    Fix = @('Remove the stale URL from the Enrollment Services object, or repair the service.') }
             ) }
 
+        'CES_CEP_SIGNIN_EXPECTED' = @{
+            Title = 'An enrollment web service asks for sign-in, as it should'
+            What = 'The address is published for Kerberos (or client certificate) authentication and answered an anonymous request with HTTP 401 and a Windows sign-in challenge (or HTTP 403: no client certificate was offered). That is the answer of a working service. The tool never signs in to an enrollment service (owner decision D12), so it cannot see whether an enrolment itself succeeds; what can be checked without signing in (TLS, the service account, its SPN and its delegation to the CA) is reported in the other findings of this host.'
+            Sources = @('S11', 'S12', 'S30')
+            Causes = @(
+                @{ Id = 'working'; Cause = 'The service works: this is its normal answer to a request without sign-in.'
+                   Confirm = @('From a domain computer, enrol a test certificate through the policy service of this host (Get-Certificate -Template <a template you may use> -Url <the CEP address> -CertStoreLocation Cert:\CurrentUser\My); the request then appears on the CA with you as the requester.', 'On the server (owner, view only): Event Viewer > Applications and Services Logs > Microsoft > Windows > EnrollmentWebService > Admin shows the service starting and no errors.')
+                   Fix = @('Nothing to fix.') }
+                @{ Id = 'delegation-or-spn'; Cause = 'If clients still cannot enrol (access denied, or the CA never sees their request): the account that runs the service has no SPN for this host name, the SPN is registered twice, or the account may not act for clients at the CA (constrained delegation to HOST and rpcss of the CA host).'
+                   Confirm = @('setspn -Q HTTP/<this host> (read only): exactly one account must own it.', 'Active Directory Users and Computers > that account > Delegation tab (view): "Trust this user for delegation to specified services only" with HOST and rpcss of the CA host.')
+                   Fix = @('Register the SPN on the one account that runs the application pools and configure the constrained delegation as the Microsoft CES guide describes (an action for the PKI owner).') }
+                @{ Id = 'site-wide-rule'; Cause = 'A rule for the whole web site (or a firewall, WAF or IP restriction) gives this answer for every path, so it does not prove that the service is behind it.'
+                   Confirm = @('Compare with the other addresses on the same host in this run: the user-name address of a working CES answers HTTP 400, not 401.')
+                   Fix = @('Nothing to fix for the PKI; if the service is really gone, remove its address from the CA''s Enrollment Services object.') }
+            ) }
+
         'CES_CEP_ENDPOINT_FAIL' = @{
             Title = 'An enrollment web service address does not work'
             What = 'A CES or CEP address referenced in AD or Group Policy did not answer correctly. Clients that use it cannot enroll.'
@@ -330,6 +346,10 @@
                    Confirm = @('Test-NetConnection <Host> -Port 443')
                    Fix = @('Repair the host or remove the stale URL.')
                    Signals = @(@{ When = 'TcpStatus=Fail|DnsStatus=Fail|TIMEOUT'; Weight = 30; Because = 'the host does not answer at the network level' }) }
+                @{ Id = 'app-pool-stopped'; Cause = 'The application pool behind the address is stopped (WSEnrollmentServer for CES, WSEnrollmentPolicyServer for CEP), or it stops at once because its identity cannot sign in (password out of step, account disabled or locked): IIS answers 503.'
+                   Confirm = @('On the server (owner, view only): Get-WebAppPoolState WSEnrollmentServer, WSEnrollmentPolicyServer; the System log shows WAS events 5021 or 5057/5059 when the identity is invalid and the pool was disabled.')
+                   Fix = @('Start the application pool. If it stops again, correct the identity''s password in IIS (Application Pools > Advanced Settings > Identity) or enable the account, then start it.')
+                   Signals = @(@{ When = 'StatusCode=HTTP_500|HTTP 50[0-9]'; Weight = 35; Because = 'the address answered 5xx: a web server is there and the application behind it fails' }) }
             ) }
 
         'WEB_ENROLLMENT_UNUSABLE' = @{

@@ -104,7 +104,7 @@ Describe 'Registering CEP and CES leads' {
             $l = @(Get-MspkiLead | Where-Object { $_.Kind -eq 'CES' -or $_.Kind -eq 'CEP' })
             [pscustomobject]@{ Skipped = $skipped; Count = $l.Count; Ces = @($l | Where-Object { $_.Kind -eq 'CES' }).Count; All = $l } }
         $r.Skipped | Should -Be 0
-        $r.Count | Should -Be 6
+        $r.Count | Should -Be 7   # BUILD-3 C3-03: + the key-based-renewal CEP path
         $r.Ces | Should -Be 3
         foreach ($l in $r.All) {
             $l.Confidence | Should -Be 'Inferred'
@@ -335,7 +335,7 @@ Describe 'CEP/CES analysis' {
         $sil[0].StatusCode | Should -Be 'NOT_DISCOVERED'
         $sil[0].Status | Should -Be 'NotApplicable'
         $sil[0].Confidence | Should -Be 'Inferred'
-        $sil[0].Message | Should -Match '^6 constructed'
+        $sil[0].Message | Should -Match '^7 constructed'
         @($f | Where-Object { $_.Category -eq 'CEP' -and $_.StatusCode -eq 'NOT_CONFIGURED' }).Count | Should -Be 1
         # No finding says "Confirmed" for anything constructed.
         @($f | Where-Object { $_.Sources -contains 'Constructed:CAHost' -and $_.Confidence -eq 'Confirmed' }).Count | Should -Be 0

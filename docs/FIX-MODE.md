@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 144 topics; offerable fix script 32; guided steps only 70; nothing yet 9; nothing to repair 33.
+Counts: 145 topics; offerable fix script 32; guided steps only 70; nothing yet 9; nothing to repair 34.
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
@@ -690,6 +690,7 @@ Counts: 144 topics; offerable fix script 32; guided steps only 70; nothing yet 9
 | `CEP_NOT_CONFIGURED` | Nothing to repair | Nothing configured is not a fault. |
 | `CES_CEP_CANDIDATES_SILENT` | Nothing to repair | Nothing found is not a fault. |
 | `CES_CEP_NOT_A_SERVICE` | Nothing to repair | Nothing found is not a fault. |
+| `CES_CEP_SIGNIN_EXPECTED` | Nothing to repair | The normal answer of a working Kerberos or client-certificate endpoint (BUILD-3 C3-01). |
 | `CES_CEP_SIGNIN_REQUIRED` | Nothing to repair | Found and answering; not tested further by design (owner decision D12). |
 | `CES_NOT_PUBLISHED` | Nothing to repair | A note; publishing CES is a design decision. |
 | `EXPECTED_OFFLINE` | Nothing to repair | An offline root is meant to be off. |
