@@ -279,6 +279,19 @@ Rules:
   An HTTP 5xx answer proves only that a web server is there while the service behind it fails (for example a stopped application
   pool answers 503): the endpoint is `Failing` and the result is `Fail` / `HTTP_500`, never Pass and never Confirmed.
 - Classifications: Configured (policy) · Discovered (AD) · ConstructedCandidate · ConfirmedResponding · AuthRequired · Redirected · Failing · Unreachable.
+- **BUILD-3 C2 (C3-01, C3-03 to C3-05).** A published CES finding names its authentication type, "renewal only" and the CA it fronts.
+  An anonymous 401 with a Windows sign-in challenge from a published Kerberos endpoint, and a 403 from a published client-certificate
+  endpoint, are "the expected answer" (Information, Referenced, topic `CES_CEP_SIGNIN_EXPECTED`), never a failure topic. The standard CEP
+  paths (Kerberos, user name, certificate, and `KeyBasedRenewal_ADPolicyProvider_CEP_Certificate`) are tried on every host that a published
+  CES address names (proven PKI by AD, rule 4) and reported in one finding per host (Information `OK` when they answer, Warning `HTTP_500`
+  when one fails, Inferred); the key-based-renewal path is also among the CA-host candidates. For every host of a published CES the
+  product reads from AD (global catalog of the selected domain controller, then base reads; a normal user can read all of it): the owner
+  of `HTTP/<host>` (or `HOST/<host>`), that account's state (disabled, locked out) and its delegation to the host of each CA it fronts
+  (`HOST` and `rpcss`, "any authentication protocol" when a client-certificate endpoint is not renewal-only, or resource-based delegation
+  on the CA computer; none needed for renewal-only endpoints or a CES on the CA host). Findings: duplicate SPN Fail; no SPN owner Warning
+  (with a Kerberos endpoint); owner disabled or locked out Fail; delegation missing Warning; unconstrained delegation Warning (risk); all
+  well Pass. That the SPN owner runs the service is inferred (Inferred). Nothing is sent to the service; nothing with `-SkipNetwork`.
+  Tests: `tests/Build3.EnrollmentServices.Tests.ps1`, `tests/Build3.CesAccount.Tests.ps1`.
 
 ### 5.7 NDES / SCEP
 - Evidence for a candidate host:

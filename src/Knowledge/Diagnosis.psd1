@@ -153,6 +153,11 @@
         @{ Category = 'IntuneConnector'; StatusCode = @('NOT_DISCOVERED', 'NOT_CONFIGURED'); Topic = 'INTUNE_NOT_FOUND' }
         @{ Category = 'CEP'; Match = 'No enrollment policy web service'; Topic = 'CEP_NOT_CONFIGURED' }
         @{ Category = 'CES'; Match = 'No Enrollment Web Service'; Topic = 'CES_NOT_PUBLISHED' }
+        @{ Category = 'CES'; StatusCode = 'CONFIG_MISMATCH'; Match = 'is registered on \d+ accounts'; Topic = 'CES_SPN_DUPLICATE' }
+        @{ Category = 'CES'; StatusCode = 'NOT_CONFIGURED'; Match = 'No account in Active Directory holds the service name'; Topic = 'CES_SPN_MISSING' }
+        @{ Category = 'CES'; StatusCode = 'SERVICE_FAILING'; Match = 'that holds .* is (disabled|locked out)'; Topic = 'CES_ACCOUNT_DISABLED' }
+        @{ Category = 'CES'; StatusCode = 'NOT_CONFIGURED'; Match = 'may not act for clients at the CA'; Topic = 'CES_DELEGATION_MISSING' }
+        @{ Category = 'CES'; StatusCode = 'CONFIG_RISK'; Match = 'trusted for unconstrained delegation'; Topic = 'CES_DELEGATION_UNCONSTRAINED' }
         @{ Category = @('CES', 'CEP'); StatusCode = 'HTTP_401_403'; Match = 'found answering on the CA host .* ask for sign-in'; Topic = 'CES_CEP_SIGNIN_REQUIRED' }
         @{ Category = @('CES', 'CEP'); Match = 'constructed CEP/CES candidate'; Topic = 'CES_CEP_CANDIDATES_SILENT' }
         @{ Category = @('CES', 'CEP'); Match = 'served over HTTP, not HTTPS'; Topic = 'ESC8' }

@@ -28,6 +28,11 @@
         CES_CEP_NOT_A_SERVICE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         CES_CEP_SIGNIN_REQUIRED = @{ Coverage = 'NothingToRepair'; Why = 'Found and answering; not tested further by design (owner decision D12).' }
         CES_CEP_SIGNIN_EXPECTED = @{ Coverage = 'NothingToRepair'; Why = 'The normal answer of a working Kerberos or client-certificate endpoint (BUILD-3 C3-01).' }
+        CES_SPN_MISSING = @{ Coverage = 'NothingYet'; Why = 'Registering one SPN on the account that runs the pools is safe and additive; to be proven in BUILD-3 Part D (D5).' }
+        CES_SPN_DUPLICATE = @{ Coverage = 'NothingYet'; Why = 'Removing the SPN from the account that does not run the service is deterministic; to be proven in BUILD-3 Part D (D5).' }
+        CES_ACCOUNT_DISABLED = @{ Coverage = 'NothingYet'; Why = 'Enable the account and start the pools; to be proven in BUILD-3 Part D (D7).' }
+        CES_DELEGATION_MISSING = @{ Coverage = 'NothingYet'; Why = 'Writing the two delegation entries back is deterministic; to be proven in BUILD-3 Part D (D6).' }
+        CES_DELEGATION_UNCONSTRAINED = @{ Coverage = 'Guided'; Why = 'Changing the kind of delegation needs a test enrolment and a decision about which services stay.' }
         CES_NOT_PUBLISHED = @{ Coverage = 'NothingToRepair'; Why = 'A note; publishing CES is a design decision.' }
         CHAIN_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong or missing certificate somewhere: the product shows which, a person decides.' }
         CHAIN_PARTIAL = @{ Coverage = 'Guided'; Why = 'A missing CA certificate: the product shows which, a person decides.' }

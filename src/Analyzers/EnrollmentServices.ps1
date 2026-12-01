@@ -547,6 +547,15 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
             -Evidence (@('Classification: ConstructedCandidate', 'Standard Microsoft paths were tried only on hosts of Enterprise CAs found in AD (anonymous GET).') + @($silent)) `
             -Notes 'A CES or CEP on another host, or with another name, cannot be found this way. CES URLs normally come from Active Directory and CEP URLs from policy on this computer.'))
     }
+    # BUILD-3 C3-05: the account behind each published CES (its SPN, state and delegation to the CA), read from AD.
+    # With -SkipNetwork this stage contacts nothing (the CES addresses above were not probed either).
+    if (-not $SkipNetwork -and @($inv.EnterpriseCAs | Where-Object { $null -ne $_ } | ForEach-Object { @($_.EnrollmentServers) } | Where-Object { $_ -and $_.Url }).Count -gt 0) {
+        try { foreach ($f in @(Test-MspkiCesServiceAccount -Inventory $inv -TimeoutSeconds $TimeoutSeconds)) { [void]$findings.Add($f) } }
+        catch [System.OperationCanceledException] { throw }
+        catch {
+            [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'CES' -Target 'CES service accounts' -Sources @('AD:GC:servicePrincipalName') -Scope 'Local' -Action 'reading the accounts behind the published CES addresses' -Stage 'Analysis'))
+        }
+    }
     $cepConfigured = @($inv.CepPolicies | Where-Object { $_ -and $_.IsWebService }).Count
     if ($cepConfigured -eq 0) {
         [void]$findings.Add((New-MspkiFinding -Stage 'Discovery' -Category 'CEP' -Role 'Computer' -Target 'Enrollment policy servers' -Status 'NotApplicable' -StatusCode 'NOT_CONFIGURED' `

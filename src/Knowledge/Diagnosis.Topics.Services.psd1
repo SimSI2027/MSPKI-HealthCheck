@@ -313,6 +313,82 @@
                    Fix = @('Remove the stale URL from the Enrollment Services object, or repair the service.') }
             ) }
 
+        'CES_SPN_MISSING' = @{
+            Title = 'Nobody owns the Kerberos service name of the enrollment web service'
+            What = 'Clients that use the Kerberos address of a CES (or of the policy service next to it) ask a domain controller for a ticket to HTTP/<host name in the address>. No account in the forest holds that name, so the domain controller has no ticket to give: Kerberos fails, and clients either fall back to NTLM (where it is allowed, which reopens the relay risk that Extended Protection and Kerberos-only were meant to close) or cannot enrol at all.'
+            Sources = @('S11', 'S30')
+            Causes = @(
+                @{ Id = 'spn-removed'; Cause = 'The SPN was never registered on the account that runs the application pools, or it was removed (for example by a clean-up of "unused" SPNs, or when the account was recreated).'
+                   Confirm = @('setspn -Q HTTP/<host> (read only): "No such SPN found".', 'setspn -L <service account> (read only): the HTTP/ name is not listed.')
+                   Fix = @('Register it once on the account that runs the CES and CEP application pools: setspn -S HTTP/<host> <DOMAIN>\<service account> (an action for a domain administrator; -S refuses a duplicate).') }
+                @{ Id = 'alias-changed'; Cause = 'The address uses a new DNS name (an alias) and nobody registered the SPN for it; the old name still has one.'
+                   Confirm = @('Compare the host name in the published CES address with the SPNs of the service account (setspn -L, read only).')
+                   Fix = @('Register HTTP/<new name> on the service account, and remove the SPN of a name that no address uses any more.') }
+                @{ Id = 'pool-is-computer'; Cause = 'The application pools run as the built-in identity (the computer account) and the address uses a name that is not the computer''s own name, so the computer''s HOST/ name does not cover it.'
+                   Confirm = @('IIS Manager on the CES server (owner, view only): Application Pools > WSEnrollmentServer > Identity.')
+                   Fix = @('Use the computer''s own name in the address, or run the pools as a domain service account that holds HTTP/<alias>.') }
+            ) }
+
+        'CES_SPN_DUPLICATE' = @{
+            Title = 'The Kerberos service name of the enrollment web service belongs to two accounts'
+            Verdict = 'Fix now'
+            VerdictWhy = 'Kerberos to this address fails for every client until one registration is removed.'
+            What = 'A service principal name must be unique in the forest. HTTP/<host> of this CES is registered on more than one account, so a domain controller cannot decide whose key to encrypt the ticket with and refuses it (KDC_ERR_PRINCIPAL_NOT_UNIQUE). Kerberos sign-in to the CES fails; clients fall back to NTLM where allowed, or fail.'
+            Sources = @('S11')
+            Causes = @(
+                @{ Id = 'second-registration'; Cause = 'Someone registered the SPN again on another account (a test account, a new service account, or the computer account) without removing it from the first one; setspn -A does not check for duplicates.'
+                   Confirm = @('setspn -X -F (read only) lists every duplicate SPN in the forest; setspn -Q HTTP/<host> shows both owners.')
+                   Fix = @('Keep the SPN only on the account that runs the CES and CEP application pools: setspn -D HTTP/<host> <the other account> (an action for a domain administrator; export the other account first).') }
+                @{ Id = 'account-replaced'; Cause = 'The service account was replaced and the old account kept its SPN.'
+                   Confirm = @('Compare the two owners'' descriptions and the application pool identities on the CES server (view only).')
+                   Fix = @('Remove the SPN from the old account (or disable and delete the old account after an export).') }
+            ) }
+
+        'CES_ACCOUNT_DISABLED' = @{
+            Title = 'The account that runs the enrollment web service is disabled or locked out'
+            Verdict = 'Fix now'
+            VerdictWhy = 'The service stops working for every client until the account can sign in again.'
+            What = 'The account that holds the service name of the CES (and so, very likely, runs its application pools) is disabled or locked out. IIS cannot start a pool whose identity cannot sign in, so the addresses answer HTTP 503, and domain controllers refuse Kerberos tickets for a disabled account. A policy service (CEP) under the same account stops too.'
+            Sources = @('S11')
+            Causes = @(
+                @{ Id = 'disabled-by-cleanup'; Cause = 'The account was disabled on purpose or by a clean-up of accounts that "never sign in" (service accounts sign in only as application pools).'
+                   Confirm = @('Active Directory Users and Computers > the account (view): "Account is disabled"; its description names the CES/CEP pools.')
+                   Fix = @('Enable the account (an action for a domain administrator), then start the WSEnrollmentServer and WSEnrollmentPolicyServer application pools on the CES server.') }
+                @{ Id = 'locked-out'; Cause = 'The account is locked out: something keeps trying an old password, very often an application pool whose stored password is out of step after a password change.'
+                   Confirm = @('Active Directory Users and Computers (view): "Account is locked out"; the PDC emulator''s Security log, event 4740, names the computer the bad attempts came from.')
+                   Fix = @('Set the new password in every place that stores it (IIS > Application Pools > Advanced Settings > Identity, for both pools), then unlock the account and start the pools.') }
+            ) }
+
+        'CES_DELEGATION_MISSING' = @{
+            Title = 'The enrollment web service may not act for clients at the CA'
+            Verdict = 'Fix now'
+            VerdictWhy = 'Every new enrolment through this CES fails at the CA; renewals by key-based renewal still work.'
+            What = 'CES passes each request to the CA in the name of the client (the CA checks the client''s template rights, not the web service''s). When the CA is on another host, the account that runs CES needs Kerberos constrained delegation to the CA host''s HOST and rpcss services: "Kerberos only" for Windows sign-in, "use any authentication protocol" for client certificates. Without it the addresses still answer, but the CA refuses every request ("access denied", or the request never reaches the CA).'
+            Sources = @('S11', 'S12')
+            Causes = @(
+                @{ Id = 'never-configured'; Cause = 'The delegation was never set, or it was removed (for example by a review that removes delegation rights it does not recognise).'
+                   Confirm = @('Active Directory Users and Computers > the service account > Delegation tab (view): "Do not trust this user for delegation", or the CA host is not in the list.', 'On the CES server (owner, view only): Event Viewer > EnrollmentWebService > Admin shows the CA refusing the request.')
+                   Fix = @('Delegation tab > "Trust this user for delegation to specified services only" > "Use any authentication protocol" (needed for client-certificate endpoints; "Kerberos only" is enough for Windows sign-in only) > Add > the CA computer > HOST and rpcss. An action for a domain administrator.') }
+                @{ Id = 'wrong-ca-host'; Cause = 'The delegation names the old CA host (the CA was moved or rebuilt under another name) or only one of the two services.'
+                   Confirm = @('Compare msDS-AllowedToDelegateTo of the service account (view) with the host of the CA in the CES address''s Enrollment Services object.')
+                   Fix = @('Replace the entries with HOST and rpcss of the current CA host.') }
+                @{ Id = 'protocol-transition'; Cause = 'Delegation is set to "Kerberos only" while a client-certificate endpoint that is not renewal-only is published: those requests need "use any authentication protocol".'
+                   Confirm = @('Delegation tab (view): which of the two options is selected.')
+                   Fix = @('Select "Use any authentication protocol" (protocol transition); keep the same two services.') }
+            ) }
+
+        'CES_DELEGATION_UNCONSTRAINED' = @{
+            Title = 'The enrollment web service account is trusted for unconstrained delegation'
+            Verdict = 'Plan a fix'
+            VerdictWhy = 'It works, but a compromise of this web-facing account becomes a forest-wide one.'
+            What = 'Unconstrained delegation lets an account keep and reuse the Kerberos credentials of every user who signs in to it, against any service in the forest. On a service account that runs a web service reachable by clients (and, for the user-name endpoint, by outside clients), that turns any code-execution flaw in the web service into the ability to act as any user who enrols, including administrators.'
+            Sources = @('S11')
+            Causes = @(
+                @{ Id = 'quick-fix'; Cause = 'Unconstrained delegation was set as a quick fix when constrained delegation seemed not to work.'
+                   Confirm = @('Active Directory Users and Computers > the account > Delegation tab (view): "Trust this user for delegation to any service (Kerberos only)".')
+                   Fix = @('Switch to "Trust this user for delegation to specified services only" with HOST and rpcss of the CA host (the Microsoft CES guide), test an enrolment, and mark administrator accounts "Account is sensitive and cannot be delegated".') }
+            ) }
+
         'CES_CEP_SIGNIN_EXPECTED' = @{
             Title = 'An enrollment web service asks for sign-in, as it should'
             What = 'The address is published for Kerberos (or client certificate) authentication and answered an anonymous request with HTTP 401 and a Windows sign-in challenge (or HTTP 403: no client certificate was offered). That is the answer of a working service. The tool never signs in to an enrollment service (owner decision D12), so it cannot see whether an enrolment itself succeeds; what can be checked without signing in (TLS, the service account, its SPN and its delegation to the CA) is reported in the other findings of this host.'

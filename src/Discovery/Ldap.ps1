@@ -11,9 +11,16 @@ function Get-MspkiLdapConnectionSpec {
     "an operations error occurred" (0x80072020) on a domain-joined computer, which a lab run showed; only LDAPS needs the explicit form.
     #>
     [CmdletBinding()]
-    param([string]$Server = '', [Parameter(Mandatory = $true)][string]$BaseDN, [switch]$Ssl, [int]$Port = 0)
+    param([string]$Server = '', [Parameter(Mandatory = $true)][AllowEmptyString()][string]$BaseDN, [switch]$Ssl, [int]$Port = 0,
+        # BUILD-3 C3-05: the global catalog of the given server (the whole forest; an empty BaseDN searches every domain).
+        [switch]$GlobalCatalog)
     $hostPart = $Server
     if ($Server -and $Port -gt 0) { $hostPart = '{0}:{1}' -f $Server, $Port }
+    if ($GlobalCatalog) {
+        $path = 'GC://{0}' -f $hostPart
+        if ($BaseDN) { $path = '{0}/{1}' -f $path, $BaseDN }
+        return [pscustomobject]@{ Path = $path; AuthenticationTypes = '' }
+    }
     if ($hostPart) { $path = 'LDAP://{0}/{1}' -f $hostPart, $BaseDN } else { $path = 'LDAP://{0}' -f $BaseDN }
     $auth = ''
     if ($Ssl) { $auth = 'Secure, SecureSocketsLayer' }
@@ -28,7 +35,7 @@ function Get-MspkiLdapObject {
     [CmdletBinding()]
     param(
         [string]$Server = '',
-        [Parameter(Mandatory = $true)][string]$BaseDN,
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$BaseDN,
         [string]$Filter = '(objectClass=*)',
         [ValidateSet('Base', 'OneLevel', 'Subtree')][string]$Scope = 'OneLevel',
         [string[]]$Properties = @('distinguishedName'),
@@ -36,9 +43,11 @@ function Get-MspkiLdapObject {
         [switch]$IncludeDacl,
         # LDAPS (an ldaps:// location) and an explicit port; the default is plain LDAP on the default port.
         [switch]$Ssl,
-        [int]$Port = 0
+        [int]$Port = 0,
+        [switch]$GlobalCatalog
     )
-    $spec = Get-MspkiLdapConnectionSpec -Server $Server -BaseDN $BaseDN -Ssl:$Ssl -Port $Port
+    if (-not $BaseDN -and -not $GlobalCatalog) { throw 'A base DN is required for an LDAP search (only a global catalog search may start at the forest root).' }
+    $spec = Get-MspkiLdapConnectionSpec -Server $Server -BaseDN $BaseDN -Ssl:$Ssl -Port $Port -GlobalCatalog:$GlobalCatalog
     if ($spec.AuthenticationTypes) { $entry = New-Object System.DirectoryServices.DirectoryEntry($spec.Path, $null, $null, [System.DirectoryServices.AuthenticationTypes]$spec.AuthenticationTypes) }
     else { $entry = New-Object System.DirectoryServices.DirectoryEntry($spec.Path) }
     $searcher = New-Object System.DirectoryServices.DirectorySearcher($entry)

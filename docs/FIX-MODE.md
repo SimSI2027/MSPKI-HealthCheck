@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 145 topics; offerable fix script 32; guided steps only 70; nothing yet 9; nothing to repair 34.
+Counts: 150 topics; offerable fix script 32; guided steps only 71; nothing yet 13; nothing to repair 34.
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
@@ -602,6 +602,10 @@ Counts: 145 topics; offerable fix script 32; guided steps only 70; nothing yet 9
 | `SAN_NO_DNS` | Offerable fix script | RP-03 |
 | `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server (RP-24); a firewall or a switched-off host is guided.) |
 | `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
+| `CES_ACCOUNT_DISABLED` | Nothing yet | Enable the account and start the pools; to be proven in BUILD-3 Part D (D7). |
+| `CES_DELEGATION_MISSING` | Nothing yet | Writing the two delegation entries back is deterministic; to be proven in BUILD-3 Part D (D6). |
+| `CES_SPN_DUPLICATE` | Nothing yet | Removing the SPN from the account that does not run the service is deterministic; to be proven in BUILD-3 Part D (D5). |
+| `CES_SPN_MISSING` | Nothing yet | Registering one SPN on the account that runs the pools is safe and additive; to be proven in BUILD-3 Part D (D5). |
 | `CRL_EXPIRED` | Nothing yet | For an online CA that runs, "publish a CRL now" (the core of RP-20) is the first aid; not proven for this finding yet. |
 | `CRL_EXPIRING` | Nothing yet | As for CRL_EXPIRED: "publish a CRL now" on a running online CA; not proven for this finding yet. |
 | `CRL_NUMBER_MISMATCH` | Nothing yet | RP-13 writes the CA's own CRL into AD; not proven for this finding yet. |
@@ -612,6 +616,7 @@ Counts: 145 topics; offerable fix script 32; guided steps only 70; nothing yet 9
 | `PTR_MISSING` | Nothing yet | Adding a PTR record in an existing zone is safe and additive; not built yet (RP-02 creates a missing zone only). |
 | `PTR_OTHER_HOST` | Nothing yet | Correcting a PTR record from the host's own A record is deterministic; not built yet. |
 | `AIA_WRONG_CERT` | Guided steps only | Which certificate belongs there is a decision; files are never copied between servers. |
+| `CES_DELEGATION_UNCONSTRAINED` | Guided steps only | Changing the kind of delegation needs a test enrolment and a decision about which services stay. |
 | `CA_CERT_EXPIRED` | Guided steps only | CA renewal is a key ceremony: never a script. |
 | `CA_CERT_EXPIRING` | Guided steps only | CA renewal is a key ceremony: never a script. |
 | `CA_CERT_WEAK` | Guided steps only | A new key is a ceremony and a hierarchy decision. |
