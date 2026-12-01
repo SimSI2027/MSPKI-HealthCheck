@@ -83,7 +83,8 @@ Describe 'C3-03: the policy service on the host of a published CES' {
         @($ces | Where-Object { $_.Url -like '*KeyBasedRenewal_ADPolicyProvider_CEP_Certificate/service.svc/CEP' }).Count | Should -Be 1
         @($ces | Where-Object { @($_.Sources) -contains 'Constructed:CESHost' }).Count | Should -Be 4
         @($ces | Where-Object { @($_.RelatedCAs) -contains 'Example-Sub-CA2' }).Count | Should -Be 4
-        @($leads | Where-Object { $_.Url -like 'https://sub-ca02.corp.example.test/KeyBasedRenewal_ADPolicyProvider_CEP_Certificate/*' }).Count | Should -Be 1
+        # The key-based-renewal path is tried only on CES hosts (a CA host keeps its six standard candidates).
+        @($leads | Where-Object { $_.Url -like 'https://sub-ca02.corp.example.test/KeyBasedRenewal_ADPolicyProvider_CEP_Certificate/*' }).Count | Should -Be 0
     }
     It 'reports one finding per CES host that lists what answered, and says CEP addresses are not in AD' {
         $f = InModuleScope MspkiHealthCheck -Parameters @{ I = (& $script:Inv) } {

@@ -48,7 +48,7 @@ Describe 'Item 2.3 (PD-6): enrollment web services that could not be tested' {
     It 'keeps "did not answer" for the host where nothing listens, and does not count the untested addresses there' {
         $n = @($script:Out | Where-Object { $_.StatusCode -eq 'NOT_DISCOVERED' -and $_.Target -eq 'Constructed candidates' })
         $n.Count | Should -Be 1
-        $n[0].Message | Should -Match '^7 constructed'
+        $n[0].Message | Should -Match '^6 constructed'
         (@($n[0].Evidence) -join "`n") | Should -Not -Match 'root-ca01'
         (@($n[0].Evidence) -join "`n") | Should -Match 'sub-ca01'
     }

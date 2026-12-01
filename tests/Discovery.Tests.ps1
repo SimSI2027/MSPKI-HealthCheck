@@ -343,9 +343,9 @@ Describe 'Invoke-MspkiDiscovery' {
         Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiHttpGet -Times 2 -Exactly -ParameterFilter { $Url -notmatch 'service.svc' -and $Url -notmatch '/ocsp/$' -and $Url -notmatch '/certsrv/$' }
         # The hierarchy review asks each CA host's standard /ocsp/ path once (anonymous, no redirects, body not read).
         Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiHttpGet -Times 1 -Exactly -ParameterFilter { $Url -match '^http://[^/]+/ocsp/$' -and $MaxRedirects -eq 0 -and $DiscardBody }
-        # CEP/CES: the 2 URLs from AD plus the 7 constructed candidates on the CA host (BUILD-3 C3-03: + the key-based-renewal CEP path)
+        # CEP/CES: the 2 URLs from AD plus the 6 constructed candidates on the CA host
         # and the 4 standard CEP paths on each of the 2 hosts that the CES URLs name (BUILD-3 C3-03).
-        Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiHttpGet -Times 17 -Exactly -ParameterFilter { $Url -match 'service.svc' }
+        Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiHttpGet -Times 16 -Exactly -ParameterFilter { $Url -match 'service.svc' }
     }
 
     It 'contacts no host with -SkipNetwork' {

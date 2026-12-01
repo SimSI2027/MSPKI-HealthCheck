@@ -284,7 +284,7 @@ Rules:
   endpoint, are "the expected answer" (Information, Referenced, topic `CES_CEP_SIGNIN_EXPECTED`), never a failure topic. The standard CEP
   paths (Kerberos, user name, certificate, and `KeyBasedRenewal_ADPolicyProvider_CEP_Certificate`) are tried on every host that a published
   CES address names (proven PKI by AD, rule 4) and reported in one finding per host (Information `OK` when they answer, Warning `HTTP_500`
-  when one fails, Inferred); the key-based-renewal path is also among the CA-host candidates. For every host of a published CES the
+  when one fails, Inferred); the CA-host candidates stay the six standard CES/CEP paths. For every host of a published CES the
   product reads from AD (global catalog of the selected domain controller, then base reads; a normal user can read all of it): the owner
   of `HTTP/<host>` (or `HOST/<host>`), that account's state (disabled, locked out) and its delegation to the host of each CA it fronts
   (`HOST` and `rpcss`, "any authentication protocol" when a client-certificate endpoint is not renewal-only, or resource-based delegation

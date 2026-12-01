@@ -72,6 +72,9 @@ Describe 'Exit codes' {
 
     Context 'Start-MspkiHealthCheck end to end with a mocked discovery' {
         BeforeEach {
+            # BUILD-3: the exit code must come from the mocked findings only, not from this computer's own enrollment events (a refused
+            # request in the event log of the test machine made "passed" exit 3).
+            Mock -ModuleName MspkiHealthCheck Get-MspkiEnrollmentEvent { @() }
             Mock -ModuleName MspkiHealthCheck Invoke-MspkiDiscovery {
                 $fs = @($script:mockSet | ForEach-Object {
                     New-MspkiFinding -Category CA -Target 'Example CA' -Status $_[0] -StatusCode $_[1] -Sources @('test') -Message 'mocked' -Confidence Referenced

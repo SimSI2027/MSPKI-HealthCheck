@@ -107,12 +107,25 @@ function Get-MspkiForestInfo {
 }
 
 function Get-MspkiLdapObject {
-    param([string]$Server = '', [Parameter(Mandatory = $true)][string]$BaseDN, [string]$Filter = '(objectClass=*)',
+    param([string]$Server = '', [Parameter(Mandatory = $true)][AllowEmptyString()][string]$BaseDN, [string]$Filter = '(objectClass=*)',
         [ValidateSet('Base', 'OneLevel', 'Subtree')][string]$Scope = 'OneLevel', [string[]]$Properties = @('distinguishedName'),
-        [int]$TimeoutSeconds = 30, [switch]$IncludeDacl, [switch]$Ssl, [int]$Port = 0)
+        [int]$TimeoutSeconds = 30, [switch]$IncludeDacl, [switch]$Ssl, [int]$Port = 0, [switch]$GlobalCatalog)
     Step-MspkiSimClock (Get-MspkiSimLatency 'Ldap')
     Assert-MspkiSimOnline
     $d = $script:MspkiSim.Directory
+    # A global catalog search from the forest root (BUILD-3 C3-05): every object of the simulated directory is a candidate.
+    if ($GlobalCatalog -and -not $BaseDN) {
+        $test = ConvertTo-MspkiSimFilter -Filter $Filter
+        $want = @($Properties | ForEach-Object { ([string]$_).ToLowerInvariant() })
+        foreach ($o in @($d.Objects)) {
+            if (-not (Test-MspkiSimFilterNode -Node $test -Attrs $o.Attrs)) { continue }
+            $rec = @{}
+            foreach ($p in $want) { if ($p -eq 'distinguishedname') { $rec['distinguishedname'] = @($o.Dn) } elseif ($o.Attrs.ContainsKey($p)) { $rec[$p] = @($o.Attrs[$p]) } }
+            $rec['adspath'] = @('GC://' + $o.Dn)
+            $rec
+        }
+        return
+    }
     $srv = ([string]$Server).ToLowerInvariant()
     if ($srv -and @($d.Servers) -notcontains $srv) {
         Assert-MspkiSimKnown ($d.Unreachable -contains $srv) ('a directory bind to {0}' -f $srv)

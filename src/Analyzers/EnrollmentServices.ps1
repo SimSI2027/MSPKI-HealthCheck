@@ -85,8 +85,6 @@ function Register-MspkiEnrollmentLead {
             $candidates += @{ Kind = 'CES'; Url = ('https://{0}/{1}_CES_{2}/service.svc' -f $ca.DnsHostName, $ca.Name, $a) }
             $candidates += @{ Kind = 'CEP'; Url = ('https://{0}/ADPolicyProvider_CEP_{1}/service.svc' -f $ca.DnsHostName, $a) }
         }
-        # BUILD-3 C3-03: the policy service in key-based renewal mode has its own standard path.
-        $candidates += @{ Kind = 'CEP'; Url = ('https://{0}/KeyBasedRenewal_ADPolicyProvider_CEP_Certificate/service.svc' -f $ca.DnsHostName) }
         foreach ($c in $candidates) {
             $norm = ConvertTo-MspkiNormalizedUrl -Url $c.Url
             if (-not $norm.Valid) { continue }
