@@ -705,7 +705,7 @@ Counts: 143 topics; offerable fix script 31; guided steps only 70; nothing yet 9
 | `NOT_APPLICABLE` | Nothing to repair | Nothing to check. |
 | `NOT_CONFIGURED` | Nothing to repair | The generic "not configured" note; specific topics carry the repairs. |
 | `NOT_DISCOVERED` | Nothing to repair | The generic "not found" note; specific topics carry the repairs. |
-| `OCSP_CACHED_ANSWER` | Nothing to repair | A note that the responder answered from its response cache; RP-25 is the repair once a revoked certificate is still answered "good", which this finding cannot tell (FIX-4 defect F4-05). |
+| `OCSP_CACHED_ANSWER` | Nothing to repair | A note that the responder answered from its response cache; whether it still answers "good" for a revoked certificate is something this finding cannot tell (RP-25 repairs that case; FIX-4 defect F4-05). |
 | `OK` | Nothing to repair | Healthy. |
 | `PERMISSION_DENIED` | Nothing to repair | A right of the running account; the finding says what to ask for. |
 | `SERVICE_NOT_TESTED` | Nothing to repair | Could not be tested; the finding names what blocked it. |

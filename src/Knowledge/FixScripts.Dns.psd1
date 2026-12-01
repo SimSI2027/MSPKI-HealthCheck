@@ -21,7 +21,7 @@
             RightsNeeded   = 'DNS administrator (DnsAdmins or Domain Admins) on that DNS server.'
             WhereToRun     = 'On the DNS server that holds the forest''s zones (a domain controller), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
-                @{ Name = 'Subnet24'; Required = $true; Default = ''; Description = 'The first three octets of the subnet, for example 192.0.2 (the zone 2.0.192.in-addr.arpa is created).' },
+                @{ Name = 'Subnet24'; FillFrom = @{ Field = 'Target'; Pattern = '^Subnet (\d{1,3}\.\d{1,3}\.\d{1,3})\.x$' }; Required = $true; Default = ''; Description = 'The first three octets of the subnet, for example 192.0.2 (the zone 2.0.192.in-addr.arpa is created).' },
                 @{ Name = 'Hosts'; Required = $true; Default = ''; Description = 'The PKI hosts to add a PTR record for: last octet => full DNS name, for example @{ 20 = ''sub-ca01.corp.example.test'' }.' },
                 @{ Name = 'ReplicationScope'; Required = $false; Default = '''Forest'''; Description = 'Where AD replicates the new zone: Forest (every DNS server of the forest) or Domain (the DNS servers of this domain).' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''ReverseZoneFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the reverse zones before the change (created when needed).' }

@@ -2450,6 +2450,14 @@
                   <Trigger Property="Tag" Value="Admin"><Setter Property="Foreground" Value="{DynamicResource B.AdminFore}"/></Trigger>
                 </Style.Triggers>
               </Style>
+              <!-- The two parts of a matrix cell (the page code builds the cell templates from these: a glyph in its tone, then the word). -->
+              <Style x:Key="PkiCellGlyph" TargetType="TextBlock" BasedOn="{StaticResource PkiToneGlyph}">
+                <Setter Property="VerticalAlignment" Value="Center"/>
+              </Style>
+              <Style x:Key="PkiCellWord" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="HorizontalAlignment" Value="Left"/>
+              </Style>
               <!-- One CA of the hierarchy: indented under its issuer, with what a PKI owner asks first. The whole row is read as one sentence. -->
               <DataTemplate x:Key="PkiHierRow">
                 <Grid Height="52" Background="Transparent">

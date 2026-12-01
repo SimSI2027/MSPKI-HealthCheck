@@ -1,0 +1,151 @@
+# Fix coverage of every diagnosis topic (GUI-2; docs/FIX-MODE.md section 11 is the source, tests/Gui2.FixScript.Tests.ps1 keeps both equal).
+# DATA ONLY, read with Import-PowerShellDataFile by src/Model/FixScriptView.ps1. Coverage: Offerable (a proven fix script exists for at
+# least one cause; When says for which, when it is not for all), Guided (guided steps only; Why says why there is no script),
+# NothingYet (a safe script is possible but not built and proven), NothingToRepair (not a fault; Why says what it is).
+@{
+    Topics = @{
+        AD_CA_CERT_NOT_PUBLISHED = @{ Coverage = 'Offerable'; When = '' }
+        AIA_WRONG_CERT = @{ Coverage = 'Guided'; Why = 'Which certificate belongs there is a decision; files are never copied between servers.' }
+        CA_AUDIT_OFF = @{ Coverage = 'Offerable'; When = '' }
+        CA_CERT_EXPIRED = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
+        CA_CERT_EXPIRING = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
+        CA_CERT_WEAK = @{ Coverage = 'Guided'; Why = 'A new key is a ceremony and a hierarchy decision.' }
+        CA_COM_CLASS_MISSING = @{ Coverage = 'NothingToRepair'; Why = 'A component missing on the computer that runs the check.' }
+        CA_DB_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'An optional read that was not made.' }
+        CA_GENERATION_UNKNOWN = @{ Coverage = 'NothingToRepair'; Why = 'A note that the generation could not be told apart; nothing is broken.' }
+        CA_NAME_NOT_ON_HOST = @{ Coverage = 'Guided'; Why = 'The repair is changing or deleting AD objects; the product never deletes and never recommends deletion.' }
+        CA_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'The cause is not known from here (service, firewall or host); a person must look on the CA host first.' }
+        CA_NO_HOSTNAME = @{ Coverage = 'Guided'; Why = 'An AD object without its host name: which host is meant is a decision.' }
+        CA_NO_TEMPLATES = @{ Coverage = 'Guided'; Why = 'Which templates a CA should publish is a decision.' }
+        CA_SERVICE_STOPPED = @{ Coverage = 'Offerable'; When = '' }
+        CA_SETTINGS_NEEDS_RIGHTS = @{ Coverage = 'NothingToRepair'; Why = 'The running account lacks the rights; run the check as an administrator of the CA host.' }
+        CA_SETTINGS_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'An optional read that failed; the reason is in the finding.' }
+        CA_URLS_NOT_JUDGED = @{ Coverage = 'NothingToRepair'; Why = 'A consequence of another finding (the CA was not read); fix that one.' }
+        CDP_LDAP_ONLY = @{ Coverage = 'Guided'; Why = 'A design change (a web location, the CA''s extension list, a CA restart) that applies only to new certificates.' }
+        CEP_NOT_CONFIGURED = @{ Coverage = 'NothingToRepair'; Why = 'Nothing configured is not a fault.' }
+        CES_CEP_CANDIDATES_SILENT = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
+        CES_CEP_ENDPOINT_FAIL = @{ Coverage = 'Guided'; Why = 'IIS, application pools, certificates, or removing a role: several repairs.' }
+        CES_CEP_NOT_A_SERVICE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
+        CES_CEP_SIGNIN_REQUIRED = @{ Coverage = 'NothingToRepair'; Why = 'Found and answering; not tested further by design (owner decision D12).' }
+        CES_NOT_PUBLISHED = @{ Coverage = 'NothingToRepair'; Why = 'A note; publishing CES is a design decision.' }
+        CHAIN_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong or missing certificate somewhere: the product shows which, a person decides.' }
+        CHAIN_PARTIAL = @{ Coverage = 'Guided'; Why = 'A missing CA certificate: the product shows which, a person decides.' }
+        CHAIN_UNTRUSTED_ROOT = @{ Coverage = 'Guided'; Why = 'Trusting a root is High risk: a decision.' }
+        CLOCK_SKEW = @{ Coverage = 'Guided'; Why = 'Which clock is wrong, and the time hierarchy, need a person.' }
+        CNAME_DANGLING = @{ Coverage = 'Guided'; Why = 'An alias whose target is gone: retarget or delete is a decision.' }
+        CONFIG_MISMATCH = @{ Coverage = 'Guided'; Why = 'The generic mismatch note; the specific topics carry the repairs.' }
+        CONFIG_RISK = @{ Coverage = 'Guided'; Why = 'The generic risk note; the specific topics carry the repairs.' }
+        CONTENT_MISMATCH = @{ Coverage = 'Guided'; Why = 'Which file is the right one is a decision; a script must never copy files between servers.' }
+        CONTENT_WRONG_TYPE = @{ Coverage = 'Guided'; Why = 'The file at the address is not what it should be (for example an HTML page): a person must put the right file there.' }
+        CRL_EXPIRED = @{ Coverage = 'NothingYet'; Why = '' }
+        CRL_EXPIRING = @{ Coverage = 'NothingYet'; Why = '' }
+        CRL_NUMBER_MISMATCH = @{ Coverage = 'NothingYet'; Why = '' }
+        CRL_PUBLICATION_FAIL = @{ Coverage = 'NothingYet'; Why = '' }
+        CRL_PUBLICATION_OVERDUE = @{ Coverage = 'NothingYet'; Why = '' }
+        CRL_STALE = @{ Coverage = 'Offerable'; When = 'For a stale AD copy and a stale web copy because the CA cannot write to its share; other causes are guided.' }
+        DC_NOT_FOUND = @{ Coverage = 'Guided'; Why = 'A directory or network outage outside the PKI.' }
+        DIRECTORY_ERROR = @{ Coverage = 'Guided'; Why = 'A directory error outside the PKI.' }
+        DIRECTORY_UNAVAILABLE = @{ Coverage = 'Guided'; Why = 'A directory outage outside the PKI.' }
+        DNS_NO_ANSWER = @{ Coverage = 'Offerable'; When = 'For a missing alias of a CRL or CA certificate address; a host that is really gone is guided.' }
+        ENROLLMENT_FAIL = @{ Coverage = 'Guided'; Why = 'Enrollment creates keys: never a script.' }
+        ENROLLMENT_OBJECT_CERT_MISMATCH = @{ Coverage = 'NothingYet'; Why = '' }
+        ESC1 = @{ Coverage = 'Offerable'; When = '' }
+        ESC10 = @{ Coverage = 'Guided'; Why = 'Certificate mapping settings on the domain controllers: outside the PKI and not read by this tool.' }
+        ESC11 = @{ Coverage = 'Offerable'; When = '' }
+        ESC12 = @{ Coverage = 'Guided'; Why = 'A hardware key store on the CA host: outside this tool.' }
+        ESC13 = @{ Coverage = 'Offerable'; When = '' }
+        ESC14 = @{ Coverage = 'Guided'; Why = 'Explicit certificate mappings on accounts: an identity decision.' }
+        ESC15 = @{ Coverage = 'Offerable'; When = '' }
+        ESC16 = @{ Coverage = 'Offerable'; When = '' }
+        ESC2 = @{ Coverage = 'Offerable'; When = '' }
+        ESC3 = @{ Coverage = 'Offerable'; When = '' }
+        ESC4 = @{ Coverage = 'Offerable'; When = '' }
+        ESC5 = @{ Coverage = 'Guided'; Why = 'Permissions on PKI containers in AD: whom to remove is a decision; never a wholesale write.' }
+        ESC6 = @{ Coverage = 'Offerable'; When = '' }
+        ESC7 = @{ Coverage = 'Offerable'; When = '' }
+        ESC8 = @{ Coverage = 'Offerable'; When = '' }
+        ESC9 = @{ Coverage = 'Offerable'; When = '' }
+        EXPECTED_OFFLINE = @{ Coverage = 'NothingToRepair'; Why = 'An offline root is meant to be off.' }
+        HTTP_AUTH_REFUSED = @{ Coverage = 'Guided'; Why = 'IIS authentication settings: removing sign-in from an address can expose it; a decision.' }
+        HTTP_BAD_REQUEST = @{ Coverage = 'Guided'; Why = 'Several IIS causes; needs a person.' }
+        HTTP_CONTENT_LABEL = @{ Coverage = 'Offerable'; When = '' }
+        HTTP_NOT_FOUND = @{ Coverage = 'Offerable'; When = 'For a CRL file missing from the web folder and a delta CRL refused by IIS double escaping; a missing CA certificate file is guided.' }
+        HTTP_OTHER = @{ Coverage = 'Guided'; Why = 'An unexpected answer; needs a person.' }
+        HTTP_REDIRECT = @{ Coverage = 'Guided'; Why = 'A redirect is a web server design decision.' }
+        HTTP_SERVER_ERROR = @{ Coverage = 'Guided'; Why = 'Several causes on another host (often a service behind IIS).' }
+        INTERNAL_ERROR = @{ Coverage = 'NothingToRepair'; Why = 'A fault of the tool, not of the PKI.' }
+        INTUNE_NOT_FOUND = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
+        INTUNE_REMOTE_NOT_CHECKED = @{ Coverage = 'NothingToRepair'; Why = 'Skipped by design.' }
+        INTUNE_WEAK_MATCH = @{ Coverage = 'NothingToRepair'; Why = 'A note about weak evidence.' }
+        ISSUED_READ_DENIED = @{ Coverage = 'NothingToRepair'; Why = 'A right of the running account (optional inventory).' }
+        ISSUED_TRUNCATED = @{ Coverage = 'NothingToRepair'; Why = 'A limit of the optional inventory.' }
+        ISSUED_VIEW_MISSING = @{ Coverage = 'NothingToRepair'; Why = 'A component missing on the computer that runs the check.' }
+        KRA_EMPTY = @{ Coverage = 'Guided'; Why = 'Key archival is a sensitive decision.' }
+        KRA_EXPIRED = @{ Coverage = 'Guided'; Why = 'KRA certificates hold keys: renewal is never a script.' }
+        KRA_PARTIAL = @{ Coverage = 'Guided'; Why = 'Key archival is a sensitive decision.' }
+        LOCAL_CERT_CHAIN = @{ Coverage = 'Guided'; Why = 'A trust or chain problem on this computer: a policy refresh or a person.' }
+        LOCAL_CERT_EXPIRING = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
+        LOCAL_STORE_MISSING = @{ Coverage = 'NothingYet'; Why = '' }
+        NDES_ADMIN_OPEN = @{ Coverage = 'Guided'; Why = 'IIS authentication of the NDES admin page: a security setting a person must choose.' }
+        NDES_CANDIDATE_UNCONFIRMED = @{ Coverage = 'NothingToRepair'; Why = 'A note about weak evidence.' }
+        NDES_NOT_DISCOVERED = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
+        NDES_RA_EXPIRED = @{ Coverage = 'Guided'; Why = 'RA certificates hold keys: renewal is never a script.' }
+        NDES_RA_TEMPLATE_MISSING = @{ Coverage = 'Guided'; Why = 'Creating templates is a design decision.' }
+        NDES_RA_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
+        NDES_SERVER_ERROR = @{ Coverage = 'Offerable'; When = 'For a stopped NDES application pool (HTTP 503); other server errors are guided.' }
+        NDES_UNREACHABLE = @{ Coverage = 'Offerable'; When = 'For a stopped NDES web site or pool; a firewall or a switched-off host is guided.' }
+        NETWORK_PATH_FAIL = @{ Coverage = 'Guided'; Why = 'A network path outside the PKI.' }
+        NETWORK_TIMEOUT = @{ Coverage = 'Guided'; Why = 'A firewall or a switched-off host.' }
+        NO_ENTERPRISE_CA = @{ Coverage = 'NothingToRepair'; Why = 'Nothing to repair: there is no Enterprise CA.' }
+        NOT_APPLICABLE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing to check.' }
+        NOT_CONFIGURED = @{ Coverage = 'NothingToRepair'; Why = 'The generic "not configured" note; specific topics carry the repairs.' }
+        NOT_DISCOVERED = @{ Coverage = 'NothingToRepair'; Why = 'The generic "not found" note; specific topics carry the repairs.' }
+        NTAUTH_AIA_MISMATCH = @{ Coverage = 'Offerable'; When = 'For a leftover of an earlier installation and a current certificate missing from AIA.' }
+        NTAUTH_MISSING = @{ Coverage = 'Offerable'; When = '' }
+        OBJECT_EXPIRED = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
+        OBJECT_EXPIRING = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
+        OCSP_CACHED_ANSWER = @{ Coverage = 'NothingToRepair'; Why = 'A note that the responder answered from its response cache; whether it still answers "good" for a revoked certificate is something this finding cannot tell.' }
+        OCSP_ENDPOINT_FAIL = @{ Coverage = 'Guided'; Why = 'Several causes on the responder host.' }
+        OCSP_ERROR_STATUS = @{ Coverage = 'Offerable'; When = 'For a stopped Online Responder service; other error states are guided.' }
+        OCSP_UNAVAILABLE = @{ Coverage = 'Offerable'; When = '' }
+        OCSP_UNUSED = @{ Coverage = 'Guided'; Why = 'Two opposite repairs (configure it, or remove the role): a decision.' }
+        OFFLINE_ROOT_CRL_EXPIRED = @{ Coverage = 'Guided'; Why = 'Needs the offline root and a manual ceremony.' }
+        OFFLINE_ROOT_CRL_EXPIRING = @{ Coverage = 'Guided'; Why = 'Needs the offline root and a manual ceremony.' }
+        OFFLINE_ROOT_CRL_SHORT = @{ Coverage = 'Guided'; Why = 'A CRL period decision on the offline root.' }
+        OFFLINE_ROOT_CRL_UNKNOWN = @{ Coverage = 'Guided'; Why = 'The offline root''s CRL must be found and published by a person.' }
+        OID_LINK_BROKEN = @{ Coverage = 'Guided'; Why = 'Issuance-policy links to groups are an identity decision.' }
+        OK = @{ Coverage = 'NothingToRepair'; Why = 'Healthy.' }
+        PERMISSION_DENIED = @{ Coverage = 'NothingToRepair'; Why = 'A right of the running account; the finding says what to ask for.' }
+        PTR_MISSING = @{ Coverage = 'NothingYet'; Why = '' }
+        PTR_OTHER_HOST = @{ Coverage = 'NothingYet'; Why = '' }
+        PTR_SHORT_NAME = @{ Coverage = 'Guided'; Why = 'A short-name PTR usually comes from another DNS source (WINS, a static record): a person checks which.' }
+        PUBLICATION_FAIL = @{ Coverage = 'Guided'; Why = 'The generic publication note; the specific topics carry the repairs.' }
+        RETRIEVAL_FAIL = @{ Coverage = 'Guided'; Why = 'No address works: the repair depends on which address should work.' }
+        RETRIEVAL_ORDER = @{ Coverage = 'Guided'; Why = 'The order is in the CA''s extension list and applies only to new certificates: a design change.' }
+        REVERSE_ZONE_MISSING = @{ Coverage = 'Offerable'; When = '' }
+        RPC_ACCESS_DENIED = @{ Coverage = 'Offerable'; When = 'For the machine-wide DCOM limits cause; the other causes (user-rights policy, the access group, CA security) are guided.' }
+        RPC_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'Dynamic RPC ports or a firewall between the hosts: owned by the network or server team.' }
+        SAN_NO_DNS = @{ Coverage = 'Offerable'; When = '' }
+        SERVICE_NOT_TESTED = @{ Coverage = 'NothingToRepair'; Why = 'Could not be tested; the finding names what blocked it.' }
+        SIGNATURE_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong file or a wrong key: a person must find which.' }
+        SIZE_LIMIT = @{ Coverage = 'Guided'; Why = 'A large CRL is a revocation or partitioning decision.' }
+        STALE_CA_OBJECT = @{ Coverage = 'Guided'; Why = 'Deleting a CA''s AD objects cannot be undone by a script and needs the owner''s decision.' }
+        STALE_DC_OBJECT = @{ Coverage = 'Guided'; Why = 'Server objects of the Configuration partition belong to the directory team; deletion is never automated.' }
+        STALE_REFERENCE = @{ Coverage = 'Guided'; Why = 'Removing a reference changes CA, policy or template settings: which reference is still needed is a decision.' }
+        STALE_URL_REFERENCE = @{ Coverage = 'Guided'; Why = 'A URL in a CA extension changes only for new certificates; editing the list is a design decision.' }
+        TCP_UNREACHABLE = @{ Coverage = 'Offerable'; When = 'For a stopped web site on the publication server; a firewall or a switched-off host is guided.' }
+        TEMPLATE_ACL_UNREADABLE = @{ Coverage = 'NothingToRepair'; Why = 'A right of the running account.' }
+        TEMPLATE_LIST_MISMATCH = @{ Coverage = 'Guided'; Why = 'Which list is right (AD or the CA) is a decision.' }
+        TEMPLATE_OBJECT_MISSING = @{ Coverage = 'Offerable'; When = '' }
+        TEMPLATE_UNPUBLISHED = @{ Coverage = 'NothingToRepair'; Why = 'A note: a template that no CA publishes issues nothing.' }
+        TLS_CLOSED_BY_SERVER = @{ Coverage = 'Guided'; Why = 'The repair is a certificate or binding: never a script (keys are involved).' }
+        TLS_HANDSHAKE = @{ Coverage = 'Guided'; Why = 'The repair is a certificate or binding: never a script (keys are involved).' }
+        TLS_NAME = @{ Coverage = 'Guided'; Why = 'The repair is a new certificate: never a script.' }
+        TLS_NAME_ALIAS = @{ Coverage = 'Guided'; Why = 'The repair is a new certificate or an alias decision.' }
+        TLS_PARTIAL = @{ Coverage = 'Guided'; Why = 'The repair is publishing a CA certificate or fixing a chain: a person checks which.' }
+        TLS_UNTRUSTED = @{ Coverage = 'Guided'; Why = 'Changing trust is High risk; the normal repair is a policy refresh or the right root.' }
+        UNSUPPORTED = @{ Coverage = 'NothingToRepair'; Why = 'A limit of this computer or of the tool.' }
+        WEB_ENROLLMENT_NOT_FOUND = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
+        WEB_ENROLLMENT_UNUSABLE = @{ Coverage = 'Guided'; Why = 'Usually the HTTPS certificate or binding: never a script.' }
+    }
+}

@@ -1,0 +1,229 @@
+# GUI-2 Part B (REQUIREMENTS FS-01, FS-02, FS-06; docs/GUI-DESIGN.md section 12): the model behind "Copy fix script"
+# (src/Model/FixScriptView.ps1). What a finding offers (one script, several, guided steps only, nothing to repair), the values that are
+# filled from the finding only when they are certain, the placeholders that are counted and cannot run, and the texts that are copied or
+# saved. The product never runs a script text: tests/Fix3.FixScripts.Tests.ps1 proves it, also for this code. Example names only.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    Import-Module $script:ModulePath -Force
+    $script:Mod = Get-Module MspkiHealthCheck
+    $script:Catalog = @(& $script:Mod { Get-MspkiFixScriptCatalog -Reload })
+    $script:Recorded = @((Get-Content -LiteralPath (Join-Path $script:RepoRoot 'tests\fixtures\fix-findings.json') -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { $_ })
+    # A recorded lab finding as the engine's finding object (the fixture keeps its topic beside it).
+    $script:AsFinding = {
+        param($r, [hashtable]$More = @{})
+        $f = [ordered]@{ Id = 'F-0042'; Status = [string]$r.Status; StatusCode = [string]$r.StatusCode; Category = [string]$r.Category; Target = [string]$r.Target; Endpoint = ''; RelatedCA = ''
+            Message = [string]$r.Message; Diagnosis = [pscustomobject]@{ Topic = [string]$r.Topic } }
+        foreach ($k in $More.Keys) { $f[$k] = $More[$k] }
+        [pscustomobject]$f
+    }
+    $script:Of = { param([string]$Entry, [string]$Code = '') @($script:Recorded | Where-Object { $_.Entry -eq $Entry -and (-not $Code -or $_.StatusCode -eq $Code) })[0] }
+    $script:View = { param($Finding) @(& $script:Mod { param($f) Get-MspkiFixScriptView -Finding $f } $Finding) }
+    $script:State = { param($Finding) & $script:Mod { param($f) Get-MspkiFixScriptState -Finding $f } $Finding }
+}
+
+Describe 'B4: a value is filled from the finding only when it is certain' {
+    It 'takes the thumbprint of an NTAuth leftover from the target, and leaves nothing to fill' {
+        $v = (& $script:View (& $script:AsFinding (& $script:Of 'RP-04')))[0]
+        $v.Id | Should -Be 'RP-04'
+        $p = @($v.Parameters | Where-Object { $_.Name -eq 'Thumbprint' })[0]
+        $p.Kind | Should -Be 'Finding'
+        $p.KindText | Should -Be 'From this finding'
+        $p.Shown | Should -Be "'A9037C6D6F4F37B052FB8E101F5798E86495D108'"
+        $v.LeftToFill | Should -Be 0
+        $v.LeftText | Should -Be 'Nothing to fill: every value comes from this finding or has a default in the script.'
+        $v.Command | Should -Be ".\Fix-NtAuthLeftover.ps1 -Thumbprint 'A9037C6D6F4F37B052FB8E101F5798E86495D108'"
+        @($v.Parameters | Where-Object { $_.Name -eq 'BackupFolder' })[0].Kind | Should -Be 'Default'
+    }
+    It 'takes the CA from the finding''s own sentence and leaves the template name as a placeholder that is counted' {
+        $v = (& $script:View (& $script:AsFinding (& $script:Of 'RP-12')))[0]
+        (@($v.Parameters | Where-Object { $_.Name -eq 'CaName' })[0]).Shown | Should -Be "'Example-Sub-CA'"
+        $t = @($v.Parameters | Where-Object { $_.Name -eq 'TemplateName' })[0]
+        $t.Kind | Should -Be 'Fill'
+        $t.KindText | Should -Be 'You must fill this'
+        $t.Shown | Should -Be '<REPLACE-ME:TemplateName>'
+        $v.LeftToFill | Should -Be 1
+        $v.LeftText | Should -Be '1 value left to fill: TemplateName.'
+        # The placeholder is not quoted: PowerShell refuses the line until it is replaced.
+        $v.Command | Should -BeLike "*-CaName 'Example-Sub-CA' -TemplateName <REPLACE-ME:TemplateName>"
+        $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($v.Command, [ref]$null, [ref]$errs)
+        @($errs).Count | Should -BeGreaterThan 0
+    }
+    It 'reads the CA name of a stale AD copy from the address in the finding, decoded' {
+        $r = & $script:Of 'RP-13'
+        $f = & $script:AsFinding $r @{ Message = 'ldap:///CN=Example%20Issuing%20CA%2001(1),CN=ca01,CN=CDP,CN=Public%20Key%20Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test?certificateRevocationList?base?objectClass=cRLDistributionPoint serves base CRL number 1B but the CA holds number 1C: older.' }
+        $v = @((& $script:View $f) | Where-Object { $_.Id -eq 'RP-13' })[0]
+        (@($v.Parameters | Where-Object { $_.Name -eq 'CaName' })[0]).Shown | Should -Be "'Example Issuing CA 01(1)'"
+        (@($v.Parameters | Where-Object { $_.Name -eq 'CaHost' })[0]).Kind | Should -Be 'Fill'
+    }
+    It 'takes an address, a template and a subnet only in their exact shape' {
+        $crl = & $script:AsFinding (& $script:Of 'RP-20') @{ Endpoint = 'http://pki.corp.example.test/pki/Example-Sub-CA2.crl' }
+        (@(((& $script:View $crl) | Where-Object { $_.Id -eq 'RP-20' })[0].Parameters | Where-Object { $_.Name -eq 'CrlUrl' })[0]).Shown | Should -Be "'http://pki.corp.example.test/pki/Example-Sub-CA2.crl'"
+        # The same finding without an address in that shape: the value is not guessed from the host name.
+        $no = & $script:AsFinding (& $script:Of 'RP-20') @{ Endpoint = 'pki.corp.example.test' }
+        (@(((& $script:View $no) | Where-Object { $_.Id -eq 'RP-20' })[0].Parameters | Where-Object { $_.Name -eq 'CrlUrl' })[0]).Kind | Should -Be 'Fill'
+        $tpl = & $script:AsFinding (& $script:Of 'RP-14') @{ Endpoint = 'CN=ExampleWebServerCopy,CN=Certificate Templates,CN=Public Key Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test' }
+        (@((& $script:View $tpl)[0].Parameters | Where-Object { $_.Name -eq 'TemplateName' })[0]).Shown | Should -Be "'ExampleWebServerCopy'"
+        (& $script:View $tpl)[0].LeftToFill | Should -Be 0
+        $zone = (& $script:View (& $script:AsFinding (& $script:Of 'RP-02')))[0]
+        (@($zone.Parameters | Where-Object { $_.Name -eq 'Subnet24' })[0]).Shown | Should -Be "'192.0.2'"
+        $zone.LeftNames | Should -Be @('Hosts')
+    }
+    It 'quotes a value as one PowerShell literal' {
+        & $script:Mod { ConvertTo-MspkiFixScriptLiteral -Value "O'Brien CA" } | Should -Be "'O''Brien CA'"
+        $f = & $script:AsFinding (& $script:Of 'RP-12') @{ Message = "O'Brien CA; publishes 1 template name(s) for which no template object exists in AD." }
+        (@((& $script:View $f)[0].Parameters | Where-Object { $_.Name -eq 'CaName' })[0]).Shown | Should -Be "'O''Brien CA;'"
+    }
+    It 'says on which host to run it when the finding names that host' {
+        $v = (& $script:View (& $script:AsFinding (& $script:Of 'RP-06') @{ Endpoint = 'root-ca01.corp.example.test' }))[0]
+        $v.HostInFinding | Should -Be 'root-ca01.corp.example.test'
+        (& $script:View (& $script:AsFinding (& $script:Of 'RP-06')))[0].HostInFinding | Should -Be ''
+    }
+}
+
+Describe 'B3: what the screen shows, risk and restart before the script' {
+    It 'carries every text of the entry, the risk and the restart impact in words, and the lab proof' {
+        $v = (& $script:View (& $script:AsFinding (& $script:Of 'RP-05')))[0]
+        foreach ($k in 'Title', 'WhatIsWrong', 'WhyItHappens', 'WhyTheFixWorks', 'Safety', 'RightsNeeded', 'WhereToRun', 'Script', 'HowToVerify', 'HowToUndo') { [string]$v.$k | Should -Not -BeNullOrEmpty -Because $k }
+        $v.RiskLevel | Should -Be 'High'
+        $v.RiskPill | Should -Be 'High risk'
+        $v.RiskTone | Should -Be 'Bad'
+        $v.RiskWhy | Should -BeLike 'it changes machine-wide COM security*'
+        $v.RestartKind | Should -Be 'Restart'
+        $v.RestartPill | Should -Be 'Restarts Certificate Services'
+        $v.RestartTone | Should -Be 'Warn'
+        $v.ProvenText | Should -Be 'Proven in a lab on 1 Dec 2026'
+        $v.ProofLine | Should -Be 'Injected 2026-12-01, detected 2026-12-01, fixed 2026-12-01, verified 2026-12-01, undone 2026-12-01 (session FIX-4).'
+        $v.Honest | Should -Be 'A proof in a lab is not a guarantee for your environment. Read the script, and try it where a mistake is cheap, before you run it in production. This tool never runs it.'
+        $low = (& $script:View (& $script:AsFinding (& $script:Of 'RP-01')))[0]
+        $low.RiskPill | Should -Be 'Low risk'; $low.RiskTone | Should -Be 'Good'
+        $low.RestartKind | Should -Be 'None'; $low.RestartPill | Should -Be 'No restart'; $low.RestartTone | Should -Be 'Neutral'
+        $low.ScriptLines | Should -Be (@(([string]$low.Script) -split "`r?`n")).Count
+    }
+}
+
+Describe 'B5: what is copied and saved' {
+    It 'copies a comment header that names the finding and the catalog entry, then the script unchanged' {
+        $f = & $script:AsFinding (& $script:Of 'RP-12')
+        $v = (& $script:View $f)[0]
+        $entry = @($script:Catalog | Where-Object { $_.Id -eq 'RP-12' })[0]
+        $c = [string]$v.CopyScript
+        $nl = "`r`n"
+        $c.EndsWith((([string]$entry.Script) -replace "`r?`n", $nl)) | Should -BeTrue
+        $head = $c.Substring(0, $c.Length - (([string]$entry.Script) -replace "`r?`n", $nl).Length)
+        foreach ($line in @($head -split "`r`n" | Where-Object { $_ })) { $line | Should -Match '^#' }
+        $head | Should -BeLike '*# Finding: F-0042*Example-Sub-CA publishes 1 template name*'
+        $head | Should -BeLike '*# Catalog entry: RP-12*Remove a published template name that has no template object*proven in a lab on 2026-*'
+        $head | Should -BeLike "*#   .\Fix-TemplateNameWithoutObject.ps1 -CaName 'Example-Sub-CA' -TemplateName <REPLACE-ME:TemplateName>*"
+        $head | Should -BeLike '*# 1 value left to fill: TemplateName. Replace every <REPLACE-ME:...> before you run it.*'
+        $head | Should -BeLike '*# Review the script before you run it. A proof in a lab is not a guarantee for your environment.*'
+        $head | Should -BeLike '*never run by the tool*'
+        # The whole text is still a valid script (the header is comments only).
+        $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($c, [ref]$null, [ref]$errs)
+        @($errs).Count | Should -Be 0
+    }
+    It 'copies the verify and the undo steps with the finding and the entry on the first line' {
+        $v = (& $script:View (& $script:AsFinding (& $script:Of 'RP-01')))[0]
+        $v.CopyVerify | Should -BeLike 'How to verify the fix "Start Certificate Services on a CA host" (catalog entry RP-01) for finding F-0042:*The script ends with "Result: fixed"*'
+        $v.CopyUndo | Should -BeLike 'How to undo the fix "Start Certificate Services on a CA host" (catalog entry RP-01) for finding F-0042:*Stop-Service CertSvc*'
+    }
+    It 'names the saved file after the script and the finding, with safe characters only' {
+        $v = (& $script:View (& $script:AsFinding (& $script:Of 'RP-01') @{ Id = 'F:00/42*?' }))[0]
+        $v.FileName | Should -Be 'Fix-CaServiceStopped-F-00-42.ps1'
+        $v.FileName | Should -Match '^[A-Za-z0-9._-]+\.ps1$'
+    }
+}
+
+Describe 'B1: the four states of a finding' {
+    It 'one proven script' {
+        $s = & $script:State (& $script:AsFinding (& $script:Of 'RP-01'))
+        $s.State | Should -Be 'One'
+        $s.Count | Should -Be 1
+        $s.Heading | Should -Be 'Proven fix script'
+        $s.Views[0].Id | Should -Be 'RP-01'
+    }
+    It 'several proven scripts, each for another cause' {
+        $f = & $script:AsFinding (& $script:Of 'RP-11' 'CONFIG_MISMATCH')
+        $two = & $script:Mod {
+            param($finding)
+            $cat = @(Get-MspkiFixScriptCatalog | ForEach-Object { $_ })
+            $extra = @($cat | Where-Object { $_.Id -eq 'RP-10' })[0].Clone()
+            $extra.AppliesTo = @(@{ StatusCode = 'CONFIG_MISMATCH' })
+            Get-MspkiFixScriptState -Finding $finding -Catalog (@($cat | Where-Object { $_.Id -ne 'RP-10' }) + @($extra))
+        } $f
+        $two.State | Should -Be 'Several'
+        $two.Count | Should -Be 2
+        $two.Heading | Should -Be '2 proven fix scripts'
+        $two.Text | Should -Be 'Each repairs a different cause: confirm the cause first (the causes are below).'
+    }
+    It 'guided steps only, with the reason there is no script' {
+        $f = [pscustomobject]@{ Id = 'F-0007'; Status = 'Fail'; StatusCode = 'EXPIRED'; Category = 'CA'; Target = 'Example-Sub-CA'; Message = 'The CA certificate has expired.'; Diagnosis = [pscustomobject]@{ Topic = 'CA_CERT_EXPIRED' } }
+        $s = & $script:State $f
+        $s.State | Should -Be 'Guided'
+        $s.Count | Should -Be 0
+        $s.Heading | Should -Be 'No proven fix script for this finding.'
+        $s.Why | Should -Be 'CA renewal is a key ceremony: never a script.'
+        $s.Text | Should -Be 'Follow the guided steps below.'
+    }
+    It 'guided steps for a topic that has a script for another cause, saying for which' {
+        $f = [pscustomobject]@{ Id = 'F-0008'; Status = 'Fail'; StatusCode = 'SERVICE_FAILING'; Category = 'NDES'; Target = 'ndes01.corp.example.test'; Message = 'NDES answers HTTP 500.'; Diagnosis = [pscustomobject]@{ Topic = 'NDES_SERVER_ERROR' } }
+        $s = & $script:State $f
+        $s.State | Should -Be 'Guided'
+        $s.Why | Should -Be 'A proven script exists for another case of this problem (for a stopped NDES application pool (HTTP 503); other server errors are guided).'
+    }
+    It 'nothing to repair' {
+        $f = [pscustomobject]@{ Id = 'F-0009'; Status = 'Information'; StatusCode = 'NOT_APPLICABLE'; Category = 'CA'; Target = 'Example-Root-CA2'; Message = 'Offline root.'; Diagnosis = [pscustomobject]@{ Topic = 'EXPECTED_OFFLINE' } }
+        $s = & $script:State $f
+        $s.State | Should -Be 'NothingToRepair'
+        $s.Heading | Should -Be 'Nothing to repair.'
+        $s.Why | Should -Be 'An offline root is meant to be off.'
+    }
+    It 'no card for a passing finding or a finding without a topic' {
+        (& $script:State ([pscustomobject]@{ Id = 'F-1'; Status = 'Pass'; StatusCode = 'OK'; Category = 'CA'; Target = 'x'; Message = 'ok'; Diagnosis = [pscustomobject]@{ Topic = 'OK' } })).State | Should -Be 'None'
+        (& $script:State ([pscustomobject]@{ Id = 'F-2'; Status = 'Warning'; StatusCode = 'X'; Category = 'CA'; Target = 'x'; Message = 'm'; Diagnosis = $null })).State | Should -Be 'None'
+    }
+    It 'never shows an entry that is not offerable, even when its rule fits' {
+        $f = [pscustomobject]@{ Id = 'F-3'; Status = 'Warning'; StatusCode = 'STALE_DATA'; Category = 'OCSP'; Target = 'ocsp.corp.example.test'; Message = 'cached'; Diagnosis = [pscustomobject]@{ Topic = 'OCSP_CACHED_ANSWER' } }
+        $s = & $script:Mod {
+            param($finding)
+            $cat = @(Get-MspkiFixScriptCatalog | ForEach-Object { $_ })
+            $rp25 = @($cat | Where-Object { $_.Id -eq 'RP-25' })[0].Clone(); $rp25.AppliesTo = @(@{ Topic = 'OCSP_CACHED_ANSWER' })
+            Get-MspkiFixScriptState -Finding $finding -Catalog (@($cat | Where-Object { $_.Id -ne 'RP-25' }) + @($rp25))
+        } $f
+        $s.State | Should -Be 'NothingToRepair'
+        $s.Count | Should -Be 0
+    }
+    It 'gives every recorded lab finding its entry, complete and valid' {
+        foreach ($r in $script:Recorded) {
+            $views = @(& $script:View (& $script:AsFinding $r))
+            @($views | ForEach-Object { $_.Id }) | Should -Contain ([string]$r.Entry) -Because ('{0} {1}' -f $r.Entry, $r.StatusCode)
+            foreach ($v in $views) {
+                $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseInput([string]$v.CopyScript, [ref]$null, [ref]$errs)
+                @($errs).Count | Should -Be 0 -Because $v.Id
+                @($v.Parameters | Where-Object { $_.Kind -eq 'Fill' }).Count | Should -Be $v.LeftToFill
+            }
+        }
+    }
+}
+
+Describe 'The coverage reasons are the ones of docs/FIX-MODE.md section 11' {
+    It 'has every topic of the table with its class, and the same reason for guided steps and nothing to repair' {
+        $fm = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\FIX-MODE.md'), [System.Text.Encoding]::UTF8)
+        $sec = $fm.Substring($fm.IndexOf('## 11. Coverage of the fix catalog'))
+        $rows = @([regex]::Matches($sec, '(?m)^\| `([A-Z0-9_]+)` \| ([^|]+) \| ([^\r\n]*) \|\s*$') | ForEach-Object { [pscustomobject]@{ Topic = $_.Groups[1].Value; Coverage = $_.Groups[2].Value.Trim(); Detail = $_.Groups[3].Value.Trim() } })
+        $data = (Import-PowerShellDataFile -LiteralPath (Join-Path $script:RepoRoot 'src\Knowledge\FixCoverage.psd1')).Topics
+        $data.Count | Should -Be $rows.Count
+        $class = @{ 'Offerable fix script' = 'Offerable'; 'Guided steps only' = 'Guided'; 'Nothing yet' = 'NothingYet'; 'Nothing to repair' = 'NothingToRepair' }
+        foreach ($r in $rows) {
+            $d = $data[$r.Topic]
+            $d | Should -Not -BeNullOrEmpty -Because $r.Topic
+            $d.Coverage | Should -Be $class[$r.Coverage] -Because $r.Topic
+            if ($d.Coverage -in @('Guided', 'NothingToRepair')) {
+                # The table may name playbook ids and sessions in brackets; the window's sentence leaves those brackets out.
+                $want = [regex]::Replace($r.Detail, '\s*\([^()]*(RP-\d\d|FX-\d\d|FIX-\d)[^()]*\)', '')
+                [string]$d.Why | Should -Be $want -Because $r.Topic
+                [string]$d.Why | Should -Not -Match 'RP-\d|FX-\d|FIX-\d'
+            }
+        }
+    }
+}

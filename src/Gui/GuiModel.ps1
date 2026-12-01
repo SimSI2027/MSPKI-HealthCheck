@@ -734,7 +734,7 @@ function Format-MspkiGuiBreakText {
     <#
     .SYNOPSIS
     A machine value for display in a narrow column: a host name, a distinguished name, an OID or an address wraps after a dot or a comma
-    and never inside a label ("sub-ca01." / "corp.example.test", not "sub-ca0" / "1.corp.exa"). Text with spaces (a sentence) and short
+    and never inside a label (a host name breaks after "sub-ca01." and never in the middle of a label). Text with spaces (a sentence) and short
     values are returned as they are. -Serial groups a long hexadecimal number in blocks of eight, so that no single digit is left on a line.
     Pure. Display only: bind the plain value for accessible names and copy it with Remove-MspkiGuiBreakHint.
     #>

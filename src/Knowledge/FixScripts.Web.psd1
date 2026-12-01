@@ -21,6 +21,7 @@
             Safety         = 'The script only starts what is stopped; it changes no setting and stops when the pool or site does not exist.'
             RightsNeeded   = 'Local administrator on the NDES server.'
             WhereToRun     = 'On the NDES server named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
             Parameters     = @(
                 @{ Name = 'PoolName'; Required = $false; Default = '''SCEP'''; Description = 'The IIS application pool that runs NDES (SCEP is the name NDES setup gives it).' },
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /certsrv/mscep.' },
@@ -103,6 +104,7 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
             Safety         = 'The script changes nothing when SSL is already required, and it refuses when HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable).'
             RightsNeeded   = 'Local administrator on that host.'
             WhereToRun     = 'On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.'
+            HostFrom       = @{ Field = 'Target'; Pattern = '^https?://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)[:/]' }
             Parameters     = @(
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /CertSrv.' },
                 @{ Name = 'SslFlags'; Required = $false; Default = '''Ssl, Ssl128'''; Description = 'The SSL flags to set on /CertSrv ("Ssl, Ssl128" = require SSL with 128-bit encryption, the value IIS writes for "Require SSL").' },
@@ -193,6 +195,7 @@ Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in
             Safety         = 'The script changes nothing when the service runs; it refuses a service that is DISABLED (a responder switched off on purpose).'
             RightsNeeded   = 'Local administrator on the OCSP host.'
             WhereToRun     = 'On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''OcspSvcFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the service state before the change (created when needed).' }
             )
@@ -265,6 +268,7 @@ Write-Output 'Result: fixed - the Online Responder runs and every revocation con
             Safety         = 'The script only starts what is stopped (it waits for a pool that is still stopping); it changes no setting.'
             RightsNeeded   = 'Local administrator on the OCSP host.'
             WhereToRun     = 'On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
             Parameters     = @(
                 @{ Name = 'PoolName'; Required = $false; Default = '''OCSPISAPIAppPool'''; Description = 'The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).' },
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /ocsp.' },
@@ -349,7 +353,7 @@ Write-Output 'Result: fixed - IIS hands OCSP requests to the responder again.'
             RightsNeeded   = 'CA administrator ("Manage CA") and local administrator on the CA host.'
             WhereToRun     = 'On the CA host whose CRL the address names, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
-                @{ Name = 'CrlUrl'; Required = $true; Default = ''; Description = 'The HTTP CRL address that answers 404, from the finding.' },
+                @{ Name = 'CrlUrl'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^(http://[^\s''"]+\.crl)$' }; Required = $true; Default = ''; Description = 'The HTTP CRL address that answers 404, from the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''WebCrlFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for a copy of the CA''s current CRL files before the new publication (created when needed).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )
@@ -438,7 +442,7 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
             WhereToRun     = 'On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'SitePath'; Required = $true; Default = ''; Description = 'IIS path of the publication folder, for example "Default Web Site/pki".' },
-                @{ Name = 'TestUrl'; Required = $true; Default = ''; Description = 'One .crl address in that folder, from the finding.' },
+                @{ Name = 'TestUrl'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^(https?://[^\s''"]+\.crl)$' }; Required = $true; Default = ''; Description = 'One .crl address in that folder, from the finding.' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the CRL address is now served as application/pkix-crl. Then run the health check: the Warnings "served with Content-Type text/plain" are gone.'
@@ -522,7 +526,7 @@ Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served
             WhereToRun     = 'On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'SitePath'; Required = $true; Default = ''; Description = 'IIS path of the publication folder, for example "Default Web Site/pki".' },
-                @{ Name = 'DeltaUrl'; Required = $true; Default = ''; Description = 'The delta CRL address (with "+") that answers 404, from the finding.' },
+                @{ Name = 'DeltaUrl'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^(https?://[^\s''"]+\+[^\s''"/]*\.crl)$' }; Required = $true; Default = ''; Description = 'The delta CRL address (with "+") that answers 404, from the finding.' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the delta CRL address answers HTTP 200. Then run the health check: the Fail "The delta CRL could not be downloaded: HTTP 404" is gone.'
@@ -698,7 +702,7 @@ if ($CaHost) {
             WhereToRun     = 'On the IIS web server named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that serves the publication folder.' },
-                @{ Name = 'TestUrl'; Required = $true; Default = ''; Description = 'One CRL address on that site, from the finding.' },
+                @{ Name = 'TestUrl'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^(http://[^\s''"]+\.crl)$' }; Required = $true; Default = ''; Description = 'One CRL address on that site, from the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''PkiSiteFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )

@@ -31,7 +31,9 @@ BeforeAll {
     # The patterns of the repository scans (files, and the whole history in the Audit 2 M14 tests below). One exception, exact: the GX11
     # notes (already in history) quoted a fixture host cut off with an ellipsis (pki28 + .corp + .exa...); that one string is not a host.
     # A second, exact: REVIEW-GUI-1 D14 (already in history) quotes a generic host broken over three lines (sub-ca0 / 1.pki + .example.te / st).
-        $script:hostCi = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b(?!(?<=(?<![\w$.\\-])pki28\.corp)\.exa\.\.\.)(?!(?<=(?<![\w$.\\-])1\.pki\.example)\.te / st)'
+    # A third, exact: a GUI-2 code comment (already in history, since reworded) showed the same example host cut inside a label
+    # ("1" + ".corp" + ".exa" followed by a quote, a bracket and a full stop).
+        $script:hostCi = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b(?!(?<=(?<![\w$.\\-])pki28\.corp)\.exa\.\.\.)(?!(?<=(?<![\w$.\\-])1\.pki\.example)\.te / st)(?!(?<=(?<![\w$.\\-])1\.corp)\.exa\x22\)\. Text with spaces)'
         $script:hostLc = '(?-i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:domain|ad|ca|co|us|int|home|site|priv|private))\b'
         # The demo world (docs/DEMO-WORLD.md) uses three names under the reserved .example TLD; any other .example name fails.
         $script:hostAllowed = '(?i)^((?:[a-z0-9-]+\.)*example\.test|(?:[a-z0-9-]+\.)*(?:alcyone-orbital|flightops|launchpartner)\.example|system\.(?:[a-z]+\.)*(?:io|net)|asp\.net|simsi2027\.github\.io|learn\.microsoft\.com|docs\.microsoft\.com|github\.com|www\.powershellgallery\.com|claude\.com|anthropic\.com|www\.w3\.org|schemas\.xmlsoap\.org|schemas\.microsoft\.com|techcommunity\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|msrc\.microsoft\.com|trustedsec\.com|(?:[a-z0-9-]+\.)?specterops\.io|www\.rfc-editor\.org)$'
@@ -253,6 +255,15 @@ Describe 'Public repository hygiene' {
         $sample = 'see pki01.sample' + '.local and 10.20.' + '30.40 and admin@sample' + '.org but not ca.corp.example.test'
         @([regex]::Matches($sample, $script:hostCi) | Where-Object { $_.Groups[1].Value -notmatch $script:hostAllowed }).Count | Should -Be 2
         @([regex]::Matches($sample, $script:ipv4) | Where-Object { $_.Value -notmatch $script:ipAllowed }).Count | Should -Be 1
+    }
+
+    It 'GUI-2: exempts only the exact code comment that is in history; the same letters in any other form are still caught' {
+        $hits = { param($s) @([regex]::Matches($s, $script:hostCi) | Where-Object { $_.Groups[1].Value -notmatch $script:hostAllowed } | ForEach-Object { $_.Groups[1].Value }) }
+        $c = '.co' + 'rp'
+        @(& $hits ('not "sub-ca0" / "1' + $c + '.exa"). Text with spaces (a sentence)')).Count | Should -Be 0
+        foreach ($s in @(('1' + $c + '.exa'), ('"1' + $c + '.exa"). Other text'), ('x1' + $c + '.exa"). Text with spaces'), ('2' + $c + '.exa"). Text with spaces'))) {
+            @(& $hits $s).Count | Should -BeGreaterThan 0 -Because $s
+        }
     }
 
     It 'FIX-4 A2: exempts only the exact REVIEW-GUI-1 D14 quote; the same host in any other form is still caught' {

@@ -20,6 +20,7 @@
             Safety         = 'The script changes nothing when the service runs, and it refuses a service that is DISABLED (that is usually on purpose: a retired CA must not come back by mistake).'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaServiceFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the service state before the change (created when needed).' }
             )
@@ -91,6 +92,7 @@ Write-Output 'Result: fixed - Certificate Services runs and the CA answers.'
             Safety         = 'The script stops without a change when both limits already carry the group''s entry, when this is not a CA host, or when the group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default).'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaDcomFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed).' }
             )
@@ -174,6 +176,7 @@ Write-Output 'Result: fixed - both machine-wide DCOM limits carry the Certificat
             Safety         = 'The script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy Configuration), set the subcategory there instead: the script reports when its setting did not stick.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaAuditFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old AuditFilter value and of the audit policy (created when needed).' }
             )
@@ -252,6 +255,7 @@ Write-Output 'Result: fixed - the CA audits all seven event groups and the Secur
             Safety         = 'The script changes nothing when the flag is clear. Requests that relied on SAN attributes (rare, old web server procedures) must use a template that lets the requester supply the name instead.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc6Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
             )
@@ -324,6 +328,7 @@ Write-Output 'Result: fixed - the CA no longer takes subject alternative names f
             Safety         = 'The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist).'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc11Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old InterfaceFlags value (created when needed).' }
             )
@@ -393,6 +398,7 @@ Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests
             Safety         = 'The script refuses the CA''s default administrators (local Administrators, Domain Admins, Enterprise Admins) and refuses a change that would leave nobody with "Manage CA". It changes nothing when the principal holds neither right.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
                 @{ Name = 'Sid'; Required = $true; Default = ''; Description = 'The SID of the account or group to take the CA management rights from, from the finding (S-1-5-...).' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc7Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s security value (created when needed).' }
@@ -479,6 +485,7 @@ Write-Output ('Result: fixed - {0} no longer manages the CA.' -f (Get-Name $Sid)
             Safety         = 'The script changes nothing when the OID is not in the list, and it removes only that one entry.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
+            HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc16Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
             )

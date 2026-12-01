@@ -21,7 +21,7 @@
             RightsNeeded   = 'Enterprise Admins (write on CN=NTAuthCertificates in the Configuration partition).'
             WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1.'
             Parameters     = @(
-                @{ Name = 'Thumbprint'; Required = $true; Default = ''; Description = 'Thumbprint (SHA-1, 40 hex characters) of the leftover certificate, from the finding.' },
+                @{ Name = 'Thumbprint'; FillFrom = @{ Field = 'Target'; Pattern = '\(([0-9A-Fa-f]{40})\)\s*$' }; Required = $true; Default = ''; Description = 'Thumbprint (SHA-1, 40 hex characters) of the leftover certificate, from the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NtAuthFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of every NTAuth value as a .cer file (created when needed).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads NTAuthCertificates: the value is gone and every other value is still there. Then run the health check: the Warning "... is in NTAuth but not in the AIA container: a leftover of an earlier installation" is gone; a computer that still holds it locally drops it at its next policy refresh (certutil -pulse to hurry; in the lab the run then equalled the baseline).'
@@ -272,7 +272,7 @@ Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f 
             RightsNeeded   = 'Enterprise Admins (or write rights on the CA''s Enrollment Services object).'
             WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1. The template name is in the finding''s evidence.'
             Parameters     = @(
-                @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
+                @{ Name = 'CaName'; FillFrom = @{ Field = 'Message'; Pattern = '^(.+?) publishes \d+ template name' }; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
                 @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template name on that CA''s list that has no template object, from the finding.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplNameFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed).' }
             )
@@ -346,7 +346,7 @@ Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list 
             WhereToRun     = 'On an admin workstation or the CA host, in Windows PowerShell 5.1 (the CA''s CertEnroll folder is read over \\<CA host>\ADMIN$).'
             Parameters     = @(
                 @{ Name = 'CaHost'; Required = $true; Default = ''; Description = 'The CA host''s DNS name, from the finding (its CertEnroll folder is read over \\<host>\ADMIN$).' },
-                @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA.' },
+                @{ Name = 'CaName'; FillFrom = @{ Field = 'Message'; Pattern = '^ldap:///CN=([^,]+),CN=[^,]+,CN=CDP,'; UrlDecode = $true }; Required = $true; Default = ''; Description = 'The CA''s name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CrlAdFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CRLs that AD serves now (created when needed).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CDP object: AD holds the same base and delta CRL as the CA (numbers shown in hexadecimal, as in the finding). Then run the health check: the Warning "ldap:///... serves delta CRL number ... but the CA holds number ..." is gone.'
@@ -446,7 +446,7 @@ Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
             RightsNeeded   = 'Enterprise Admins (or write rights on the template''s security).'
             WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1.'
             Parameters     = @(
-                @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template''s name (cn, as in the finding; not the display name with spaces), for example ExampleWebServerCopy.' },
+                @{ Name = 'TemplateName'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^CN=([^,]+),CN=Certificate Templates,' }; Required = $true; Default = ''; Description = 'The template''s name (cn, as in the finding; not the display name with spaces), for example ExampleWebServerCopy.' },
                 @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplRightsFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the template''s access rules (SDDL) (created when needed).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the template''s security: no broad group may write, and (when a dangerous setting exists) none may enroll. Then run the health check: the template''s "review pattern ESC..." finding is gone.'

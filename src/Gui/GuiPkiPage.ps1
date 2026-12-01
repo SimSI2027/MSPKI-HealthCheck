@@ -177,20 +177,19 @@ function New-MspkiGuiPkiCaColumn {
     $ui = $script:MspkiGui.Ui
     $i = [int]$Column.Index
     # GUI-2: the template of column i is the same for every run. It is built once, from element factories (no markup is parsed: parsing
-    # twenty templates took most of the time a new run needs to appear), and kept. A glyph in its tone, then the word of the cell.
+    # twenty templates took most of the time a new run needs to appear), and kept. A glyph in its tone, then the word of the cell, side
+    # by side in a dock panel; both take their look (and their vertical centring) from styles of the page: PkiCellGlyph, PkiCellWord.
     if ($null -eq $script:MspkiGuiPkiCellTemplates) { $script:MspkiGuiPkiCellTemplates = @{} }
     if (-not $script:MspkiGuiPkiCellTemplates.ContainsKey($i)) {
         $tbType = [System.Windows.Controls.TextBlock]
-        $panel = New-Object System.Windows.FrameworkElementFactory([System.Windows.Controls.StackPanel])
-        $panel.SetValue([System.Windows.Controls.StackPanel]::OrientationProperty, [System.Windows.Controls.Orientation]::Horizontal)
+        $panel = New-Object System.Windows.FrameworkElementFactory([System.Windows.Controls.DockPanel])
         $glyph = New-Object System.Windows.FrameworkElementFactory($tbType)
-        $glyph.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiToneGlyph')
+        $glyph.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiCellGlyph')
         $glyph.SetBinding([System.Windows.FrameworkElement]::TagProperty, (New-Object System.Windows.Data.Binding(('[T{0}]' -f $i))))
         $glyph.SetBinding($tbType::TextProperty, (New-Object System.Windows.Data.Binding(('[G{0}]' -f $i))))
-        $glyph.SetValue([System.Windows.FrameworkElement]::VerticalAlignmentProperty, [System.Windows.VerticalAlignment]::Center)
         $word = New-Object System.Windows.FrameworkElementFactory($tbType)
+        $word.SetResourceReference([System.Windows.FrameworkElement]::StyleProperty, 'PkiCellWord')
         $word.SetBinding($tbType::TextProperty, (New-Object System.Windows.Data.Binding(('[W{0}]' -f $i))))
-        $word.SetValue([System.Windows.FrameworkElement]::VerticalAlignmentProperty, [System.Windows.VerticalAlignment]::Center)
         $panel.AppendChild($glyph); $panel.AppendChild($word)
         $dt = New-Object System.Windows.DataTemplate
         $dt.VisualTree = $panel
