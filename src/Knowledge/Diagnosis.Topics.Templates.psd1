@@ -437,6 +437,10 @@
                 @{ Id = 'request-rejected'; Cause = 'The CA policy denied the request (subject name rules, a missing manager approval, key size).'
                    Confirm = @('CA Application log (owner): the failed request event with the disposition text.')
                    Fix = @('Fix the request or the template settings.') }
+                @{ Id = 'enrollment-web-service'; Cause = 'The request went through a Certificate Enrollment Web Service (CES), which answered with a fault: the service could not pass the request to the CA in the client''s name (its account lacks constrained delegation to HOST and rpcss of the CA host, or keeps Kerberos tickets issued before the delegation was set), its SPN is missing, or the CA behind it refused or did not answer.'
+                   Confirm = @('Look at the CES findings of this run for that host (service account, SPN, delegation, the CA it fronts).', 'On the CES server (owner, view only): Event Viewer > EnrollmentWebService > Admin, and the System log for Kerberos errors such as KDC_ERR_BADOPTION.')
+                   Fix = @('Repair what the CES findings name (delegation, SPN, the CA); after a delegation change empty the Kerberos tickets of the pool identity on the CES server (or restart it), then enrol again.')
+                   Signals = @(@{ When = 'WS_E_ENDPOINT_FAULT|803d0013|fault was received from the remote endpoint|service\.svc'; Weight = 45; Because = 'the event says an enrollment web service answered with a fault' }) }
             ) }
 
         'CONFIG_RISK' = @{
