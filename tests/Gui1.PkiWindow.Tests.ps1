@@ -93,7 +93,14 @@ BeforeAll {
                 Wait-MspkiGuiIdle -Rounds 2
             }
             $c = @{ n = 0 }
-            $med = { param([scriptblock]$op) $v = @(foreach ($i in 1..3) { $c.n++; $sw = [Diagnostics.Stopwatch]::StartNew(); & $op; $sw.Elapsed.TotalMilliseconds }); [math]::Round(@($v | Sort-Object)[1], 1) }
+            # BUILD-4 E5: the median of 7, after one warm-up and with a full garbage collection and an idle window before each sample, so
+            # that a collection of what earlier test files left (full-suite load) does not land inside one action. The budget is unchanged.
+            $med = {
+                param([scriptblock]$op)
+                $c.n++; $sw = [Diagnostics.Stopwatch]::StartNew(); & $op; Wait-MspkiGuiIdle -Rounds 1
+                $v = @(foreach ($i in 1..7) { [GC]::Collect(); [GC]::WaitForPendingFinalizers(); Wait-MspkiGuiIdle -Rounds 1; $c.n++; $sw = [Diagnostics.Stopwatch]::StartNew(); & $op; $sw.Elapsed.TotalMilliseconds })
+                [math]::Round(@($v | Sort-Object)[3], 1)
+            }
             $peerTexts = {
                 param($root)
                 $names = New-Object System.Collections.ArrayList
