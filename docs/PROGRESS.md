@@ -1312,3 +1312,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (own process, tree ended on timeout, leftover check, `-CheckOnly`); `zzz-NoLeftovers` ends every suite. TESTING + CLAUDE.md rule.
 - Full suite through the harness 2919/2919 in 28 min 15 s, leftover check clean (two earlier runs: git not on PATH; then an inherited
   'Stop' preference in the harness, fixed). Next: as BUILD-4; RECOVER-1 follow-up for the `tools\dev\` process starters (ROADMAP).
+
+## AUDIT-6A (2026-12-02): independent release audit, first half (find and report only)
+- Report: `docs/AUDIT-6A.md`. Nothing in the product, tests, tools or rubric changed; nothing changed on a lab server. Verdict: not ready
+  for a test release. 37 findings: High 4 (A6A-01 script command line quoting, A6A-02 rubric, A6A-03 Overview map card, A6A-35 issued
+  filter shown but not applied), Medium 19, Low 14. Every Part B sweep (AV/EDR, read-only, bounded discovery, hygiene) is clean.
+- Suite 2919/2919 in 28 min 0 s; 44 % of it is the hygiene history scan (A6A-22). Rubric: not a pass (A5, A9, A10 6; A3, C1, C4 7).
+  Persona ease 3.3. The 50 ms rule fails on every run for three stages with real files (A6A-34); the fix-script screen meets it.
+- Next: ROADMAP "AUDIT-6A work package" (mechanical Highs first, then honesty, the GUI polish session, engine, owner decisions);
+  the second half of the audit (Opus-built groups). Needs a person: screen reader, real high contrast, the window as the normal user.

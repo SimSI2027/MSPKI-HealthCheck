@@ -448,3 +448,19 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
 | Leftover check | `tests\Invoke-MspkiTestSuite.ps1 -CheckOnly` at the start and end of every session; the full suite only through the harness (time limit, ends the process tree); `tests\zzz-NoLeftovers.Tests.ps1` ends every suite (TESTING "Leave nothing running") | Done; standing rule (CLAUDE.md) |
 | Dialog seam | `Assert-MspkiGuiNoTestDialog` in front of the message box, the open-file dialog and the shell hand-off; window tests through `Invoke-TestStaWindow` | Done |
 | Developer tools | `tools\dev\` renderers and the private run harness still start their own processes outside the suite harness: give each the same time limit and tree end when next touched | Open (Low) |
+
+## AUDIT-6A work package (2026-12-02): fixes from `docs/AUDIT-6A.md`
+Source: `docs/AUDIT-6A.md` (independent release audit, first half: the Fable-built and Sonnet-built groups, the whole window, the Part B
+sweeps). Verdict: not ready for a test release; 37 findings (High 4, Medium 19, Low 14); rubric not a pass (A5, A9, A10 6; A3, C1, C4 7);
+persona ease 3.3. Every sweep is clean. Each item gets a test that fails first and is verified by a session that did not write it.
+
+| # | Group | Findings | Status |
+|---|---|---|---|
+| 1 | Mechanical, release-blocking | A6A-01 (escape U+2018 to U+201B in the script's command line, or leave the placeholder; a parse test per quote character), A6A-35 (apply the current search, CA and quick filter once the issued rows load; a window test that picks a tile before the rows arrive and checks the rows and the "Showing" line) | TODO |
+| 2 | Mechanical, honesty | A6A-04 (one area table for score, coverage and summary), A6A-06 (the "Not read" reason from the CA's own finding; one word per state), A6A-07 (no repair card on Information findings), A6A-08 (verdict from the finding), A6A-13 (one rule for a CA's state), A6A-14 (count the row, or "Notes"), A6A-20 (one status for "component not on this computer") | TODO |
+| 3 | Mechanical, tooling, tests and speed | A6A-10 (review-set renderer: explicit base, an end-to-end test), A6A-19 (ship the user guide and the changelog; check every relative link), A6A-34 (Findings, Services and Objects stages under 50 ms on a real-size file; the stage test on such a file), A6A-22 (history scan only for new commits), A6A-26, A6A-32 | TODO |
+| 4 | GUI polish session | A6A-03 (Overview map card: no edge without both ends), A6A-11 (eight Findings rows at the minimum size), A6A-12 (whole severity words), A6A-15 (map at the minimum size), A6A-16 (undo beside risk and restart), A6A-18 (a focus mark on read-only boxes), A6A-21 (the chosen CA's column first), A6A-29, A6A-30, A6A-31; then a fresh independent rubric round on the full review set (A6A-02) | TODO |
+| 5 | Engine | A6A-27 (a starting, stopping or paused service reported as read, Inferred, re-read once), A6A-33 (a severity for every Fail) | TODO |
+| 6 | Owner decisions | A6A-05 (call a root "offline root" only when a CA of this forest chains to it), A6A-09 (score enrolment failures seen on this computer in "Enrollment services"), A6A-17 (fit: "confirm the cause first" on every Inferred finding; RP-03 only for a name that is published) | Owner decision |
+| 7 | Low, mechanical | A6A-23, A6A-24, A6A-25, A6A-28, A6A-36, A6A-37 | TODO |
+| - | Needs a person | a screen reader on the fix-script screen and "CAs and templates"; real Windows high contrast (F-44); DPI above 100 %; the window as the normal user (E2: the scheduled task starts the command line only); a downloaded zip under RemoteSigned | Owner or testers |
