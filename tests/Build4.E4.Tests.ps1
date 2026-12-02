@@ -19,6 +19,29 @@ Describe 'B4-05: directory times are UTC, whatever the time zone of this compute
     }
 }
 
+Describe 'B4-08: an account of another domain of the forest is read from a domain controller of its own domain' {
+    BeforeAll {
+        $script:referral = New-Object System.Runtime.InteropServices.COMException('A referral was returned from the server.', -2147016661)
+    }
+    It 'reads the account again from a known forest domain controller of the domain its DN names, when the selected one answers with a referral' {
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLeadDomainController { , @('dc01.corp.example.test', 'branch-dc01.branch.example.test') }
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLdapObject -ParameterFilter { $Server -eq 'branch-dc01.branch.example.test' } { @{ samaccountname = @('svc-cepces'); objectclass = @('top', 'user'); useraccountcontrol = @(512) } }
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLdapObject -ParameterFilter { $Server -ne 'branch-dc01.branch.example.test' } { throw $script:referral }
+        $a = InModuleScope MspkiHealthCheck { Read-MspkiDirectoryAccount -DistinguishedName 'CN=svc-cepces,CN=Users,DC=branch,DC=example,DC=test' -Server 'dc01.corp.example.test' }
+        $a.Status | Should -Be 'Found'
+        $a.Sam | Should -Be 'svc-cepces'
+        $a.ReadFrom | Should -Be 'branch-dc01.branch.example.test'
+    }
+    It 'never contacts a host that is not a known domain controller of the forest (the referral stays an error, worded plainly)' {
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLeadDomainController { , @('dc01.corp.example.test') }
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLdapObject { throw $script:referral }
+        $a = InModuleScope MspkiHealthCheck { Read-MspkiDirectoryAccount -DistinguishedName 'CN=svc-cepces,CN=Users,DC=branch,DC=example,DC=test' -Server 'dc01.corp.example.test' }
+        $a.Status | Should -Be 'Error'
+        $a.Error | Should -Match 'branch\.example\.test'
+        Should -Invoke -ModuleName MspkiHealthCheck Get-MspkiLdapObject -Times 1 -Exactly
+    }
+}
+
 Describe 'B4-09: a refused CIM read is a permission refusal, and the local service list does not decide the exit code' {
     It 'classifies a CIM "access denied" (generic HResult 0x80131500) as PermissionDenied, not Error' {
         $cim = [pscustomobject]@{ PSTypeName = 'Microsoft.Management.Infrastructure.CimException'; Message = 'Access denied'; HResult = -2146233088; NativeErrorCode = 'AccessDenied'; InnerException = $null }

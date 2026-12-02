@@ -42,7 +42,7 @@ function Read-MspkiDirectoryAccount {
     DelegateTo; Sid; PwdLastSet; DnsHostName; Rbcd (raw bytes or $null) }. Status Found / NotFound / Error.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$DistinguishedName, [string]$Server = '', [int]$TimeoutSeconds = 10, [switch]$WithRbcd)
+    param([Parameter(Mandatory = $true)][string]$DistinguishedName, [string]$Server = '', [int]$TimeoutSeconds = 10, [switch]$WithRbcd, [switch]$NoReferralRetry)
     $props = @($script:MspkiCesAccountProperties); if ($WithRbcd) { $props += 'msDS-AllowedToActOnBehalfOfOtherIdentity' }
     try {
         $r = @(Get-MspkiLdapObject -Server $Server -BaseDN $DistinguishedName -Scope Base -Properties $props -TimeoutSeconds $TimeoutSeconds)
@@ -51,7 +51,7 @@ function Read-MspkiDirectoryAccount {
         $one = { param($n) $v = @($x[$n]); if ($v.Count) { $v[0] } else { $null } }
         $sid = ''; $sb = & $one 'objectsid'; if ($sb -is [byte[]]) { try { $sid = (New-Object System.Security.Principal.SecurityIdentifier($sb, 0)).Value } catch { $sid = '' } }
         $pls = ''; $p = & $one 'pwdlastset'; if ($null -ne $p) { try { $pls = [DateTime]::FromFileTimeUtc([long]$p).ToString('yyyy-MM-ddTHH:mm:ssZ') } catch { $pls = '' } }
-        return [pscustomobject]@{ Status = 'Found'; Error = ''; DN = $DistinguishedName; Sam = [string](& $one 'samaccountname'); Classes = @($x['objectclass'] | ForEach-Object { [string]$_ })
+        return [pscustomobject]@{ Status = 'Found'; Error = ''; DN = $DistinguishedName; ReadFrom = $Server; Sam = [string](& $one 'samaccountname'); Classes = @($x['objectclass'] | ForEach-Object { [string]$_ })
             Uac = [int64](0 + (& $one 'useraccountcontrol')); UacComputed = [int64](0 + (& $one 'msds-user-account-control-computed'))
             DelegateTo = @($x['msds-allowedtodelegateto'] | ForEach-Object { [string]$_ }); Sid = $sid; PwdLastSet = $pls; DnsHostName = [string](& $one 'dnshostname')
             Rbcd = (& $one 'msds-allowedtoactonbehalfofotheridentity') }
@@ -60,6 +60,15 @@ function Read-MspkiDirectoryAccount {
         $hr = 0; $e = $_.Exception
         while ($null -ne $e) { if ($e -is [System.Runtime.InteropServices.COMException]) { $hr = $e.ErrorCode }; $e = $e.InnerException }
         if ($hr -eq -2147016656) { return [pscustomobject]@{ Status = 'NotFound'; Error = 'There is no such object on the server.' } }
+        if (Test-MspkiLdapReferralError $_) {
+            # BUILD-4 B4-08: the object lives in another domain of the forest. The referral itself is never chased (it could name any
+            # host); the object is read again from a domain controller of the forest (Configuration partition, rule 4) whose name is
+            # in the domain that the DN names. Without one the referral stays the answer, in plain words.
+            $dom = ConvertFrom-MspkiDistinguishedName -DistinguishedName $DistinguishedName
+            $dc = @(Get-MspkiLeadDomainController | ForEach-Object { $_ } | Where-Object { $_ -and $dom -and ([string]$_).ToLowerInvariant().EndsWith('.' + $dom) -and $_ -ne $Server }) | Select-Object -First 1
+            if ($dc -and -not $NoReferralRetry) { return (Read-MspkiDirectoryAccount -DistinguishedName $DistinguishedName -Server $dc -TimeoutSeconds $TimeoutSeconds -WithRbcd:$WithRbcd -NoReferralRetry) }
+            return [pscustomobject]@{ Status = 'Error'; Error = ('the object is in the domain {0}, and the domain controller {1} referred the read there; no domain controller of {0} is known in this forest''s configuration to read it from.' -f $dom, $(if ($Server) { $Server } else { 'of this computer' })) }
+        }
         return [pscustomobject]@{ Status = 'Error'; Error = (Get-MspkiErrorInfo $_).Message }
     }
 }
@@ -159,6 +168,7 @@ function Test-MspkiCesServiceAccount {
             [void]$out.Add((& $mk 'Skipped' 'NOT_TESTED' 'Unknown' ('The account {0} that holds {1} (the CES for {2}) could not be read: {3}' -f $owner.Sam, $via, $caNames, $acct.Error) 'Its state and its delegation to the CA were not checked.'))
             continue
         }
+        if ($acct.ReadFrom -and $acct.ReadFrom -ne $server) { [void]$ev.Add(('Read {0} from {1}, a domain controller of its own domain (the selected domain controller referred the read there)' -f $owner.DN, $acct.ReadFrom)) }
         $kind = $(if ($acct.Classes -contains 'msDS-GroupManagedServiceAccount') { 'group managed service account' } elseif ($acct.Classes -contains 'computer') { 'computer account' } else { 'user account' })
         [void]$ev.Add(('Account {0}: {1}; userAccountControl 0x{2:X}; password last set {3}' -f $acct.Sam, $kind, $acct.Uac, $(if ($acct.PwdLastSet) { $acct.PwdLastSet } else { 'not read' })))
         [void]$ev.Add(('Constrained delegation (msDS-AllowedToDelegateTo): {0}' -f $(if (@($acct.DelegateTo).Count) { @($acct.DelegateTo) -join ', ' } else { 'none' })))
