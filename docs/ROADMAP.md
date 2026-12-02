@@ -432,3 +432,4 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
 | Client scenarios | Part G (autoenrolment GPO on a test OU, client-side faults) needs a Windows 11 client that answers remote management | Waiting on the owner (private owner steps) |
 | Cross-forest | The second forest's side of the cross-forest enrolment (firewall, trust of the new root, the request) | Waiting on the owner (private owner steps) |
 | Lab plan | Migration and decommission of the legacy hierarchy: SCENARIOS §10 stages 0 to 8, each an attended or approved batch (D21) | Needs an approved plan per stage |
+| Timing test under load | `tests/Gui1.PkiWindow.Tests.ps1` "keeps every action on the matrix under 50 ms" failed twice in full suites in BUILD-3 (59.5 ms and 53.1 ms on different steps) and passes alone (about 29 ms): measure on an idle window thread or take the best of more samples | TODO |

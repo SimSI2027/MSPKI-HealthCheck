@@ -1253,4 +1253,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   exit codes with the D19 rule, status. H2 `docs/USER-GUIDE.md`: every page and report section, issued certificates and what they need,
   using a fix script responsibly, "needs rights", decommission readiness. H3 `docs/CHANGELOG.md` since v0.1.0-test1 (counts checked).
 - H4 TEST-ROUND-1 and TESTING: steps 16 (read a fix script, never run it in the test) and 17 (the report); new exit criteria. No
-  product code changed. Next: Part I (wrap-up).
+  product code changed. Next: Part I (wrap-up).## BUILD-3 Part I (2026-12-02): wrap-up
+- I1: nothing left injected; no test object in AD (sweep); the legacy faults are as they were (LDAP-only AIA/CDP on both legacy CAs,
+  auditing off). Final runs: administrator 180 findings, exit 3; normal user 175, exit 3. Against the A2 baseline (162 / 158) only the
+  intended changes: the new template and OID, the CES/CEP/alias detections, the certificates kept as inventory (one honest SAN Warning for
+  the cross-forest test certificate), and this computer's enrolment-error history from Part D.
+- I2: AUDIT-6-SCOPE (BUILD-3 area), ROADMAP (BUILD-3 follow-ups), PARITY, FIX-MODE §11, SCENARIOS (B2 status columns corrected). Final
+  full suite: first run 2874, 2873 passed (the matrix timing test at 53.1 ms under load; 37/37 alone); second run clean, 2874/2874, 24 min 20 s.
+- Open: C3-07, C3-10, C3-18; owner steps for the second forest and a test client; independent verification of BUILD-3 (B3-V).
