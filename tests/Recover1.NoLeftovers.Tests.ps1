@@ -181,4 +181,12 @@ Describe 'RECOVER-1: the leftover check' {
         $mine = @(Get-TestLeftover | Where-Object { $_.ProcessId -eq $PID })
         $mine.Count | Should -Be 0
     }
+
+    It 'returns its leftovers one by one, so a count is the number of leftovers (none means 0, not one empty list)' {
+        # The end-of-suite check and the harness count @(Get-TestLeftover) directly; a wrapped array made "clean" impossible.
+        $one = @(Get-TestLeftover -IgnoreProcessId @(Get-CimInstance Win32_Process | ForEach-Object { [int]$_.ProcessId }) -RepoRoot 'C:\no-such-repo-for-this-test')
+        @($one | Where-Object { $_ -is [System.Array] }).Count | Should -Be 0 -Because 'no element may itself be a list'
+        @($one | Where-Object { $_.Kind -ne 'Window' }).Count | Should -Be 0 -Because 'with every process ignored and no repository, no process can be listed'
+        foreach ($x in $one) { $x.Kind | Should -BeIn @('Window', 'Unknown') }
+    }
 }

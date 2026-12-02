@@ -532,7 +532,8 @@ function Get-TestLeftover {
         }
     }
     catch { [void]$found.Add([pscustomobject]@{ Kind = 'Unknown'; ProcessId = 0; Process = ''; Title = ''; What = ('windows could not be read: ' + $_.Exception.Message); Element = $null }) }
-    return , $found.ToArray()
+    # One by one (not wrapped): @(Get-TestLeftover).Count is the number of leftovers, 0 when clean.
+    return $found.ToArray()
 }
 
 function Close-TestLeftover {
@@ -547,7 +548,7 @@ function Close-TestLeftover {
     foreach ($l in @($Leftover | Where-Object { $_.Kind -eq 'Process' })) {
         try { $p = Get-Process -Id $l.ProcessId -ErrorAction Stop; if (-not $p.WaitForExit(3000)) { Stop-Process -Id $l.ProcessId -Force -ErrorAction Stop }; [void]$done.Add('ended process: ' + $l.What) } catch { $null = $_ }
     }
-    return , $done.ToArray()
+    return $done.ToArray()
 }
 
 function Close-TestStaRunspace {
