@@ -1261,3 +1261,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - I2: AUDIT-6-SCOPE (BUILD-3 area), ROADMAP (BUILD-3 follow-ups), PARITY, FIX-MODE §11, SCENARIOS (B2 status columns corrected). Final
   full suite: first run 2874, 2873 passed (the matrix timing test at 53.1 ms under load; 37/37 alone); second run clean, 2874/2874, 24 min 20 s.
 - Open: C3-07, C3-10, C3-18; owner steps for the second forest and a test client; independent verification of BUILD-3 (B3-V).
+## BUILD-4 Part A and B (2026-12-02): setup and the ground under a CA in the second tree (owner-approved lab repairs)
+- A: ledger, name guard for the second tree and the partner forest (specific strings only; ordinary words still pass), NAMING roles
+  (`branch-dc01`, `sub-ca03`, `Example-Sub-CA3`). Baseline runs: administrator 183 findings, normal user 178, exit 3 both.
+- B (LAB-BUILD section 10): the second tree's DNS server forwarded to a dead address (an old address of the forest root DC) -> fixed;
+  every machine followed the Hyper-V host clock -> root PDC on external NTP (reliable), all others on the domain hierarchy; the new
+  server's "wrong clock" was its time zone; DHCP worked (the symptom was DNS) but its pool held the CA's static address -> excluded;
+  no AD subnets -> both created. The router lets only the root DC reach the partner forest (owner steps). Gate passed. Next: Part C.
