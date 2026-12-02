@@ -77,7 +77,8 @@ BeforeAll {
             Clear-MspkiGuiFilter; & $settle
             $r.RowsAfterClear = @($ui.FindingsGrid.Items).Count
             # --- the card of a finding with one proven script; the button is reached and pressed by keyboard ----------------------------
-            $fid = [string](@($g.FixMap.Keys | Sort-Object) | Select-Object -First 1)
+            # BUILD-4: a finding can have several proven scripts (each for another cause); the card test takes one with exactly one.
+            $fid = [string](@($g.FixMap.Keys | Sort-Object | Where-Object { [int]$g.FixMap[$_] -eq 1 }) | Select-Object -First 1)
             $r.Fid = $fid
             Show-MspkiGuiFinding -Id $fid; & $settle
             $card = $ui.FindingHost.Content.Fix
@@ -214,7 +215,7 @@ Describe 'B2: where a proven fix script is marked' {
         $script:W.RowsFix | Should -Be @($script:W.FixMap -split ',').Count
         $script:W.RowsFixIds | Should -Be $script:W.FixMap
         $script:W.ShowingFix | Should -BeLike 'Showing * of * findings*with a proven fix script'
-        $script:W.RowSay | Should -BeLike '* (A proven fix script fits this finding)'
+        $script:W.RowSay | Should -Match ' \((A proven fix script fits|\d+ proven fix scripts fit) this finding\)$'
         $script:W.ChipName | Should -Be 'Show only findings with a proven fix script'
         $script:W.RowsAfterClear | Should -Be $script:W.RowsAll
     }

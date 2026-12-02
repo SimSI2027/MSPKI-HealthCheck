@@ -334,7 +334,9 @@ Describe 'Invoke-MspkiDiscovery' {
         # Constructed candidates on the CA host are leads too, but always Inferred.
         @($j.Inventory.Leads | Where-Object { ($_.Kind -eq 'CES' -or $_.Kind -eq 'CEP') -and $_.Confidence -eq 'Inferred' -and @($_.Sources) -contains 'Constructed:CAHost' }).Count | Should -BeGreaterThan 0
         @($j.Findings | Where-Object { $_.Category -eq 'Hierarchy' -and @($_.Sources) -notcontains 'Analysis:Generations' -and $_.Message -notlike '*NTAuth*' -and @($_.Sources) -notcontains 'Certificate:SubjectAltName' }).Count | Should -Be 3
-        @($j.Findings | Where-Object { $_.Stage -eq 'Analysis' -and $_.Category -eq 'CA' }).Count | Should -Be 3
+        # BUILD-4 B4-12: the Cert Publishers check adds one Analysis finding per Enterprise CA; the CA certificate health findings stay 3.
+        @($j.Findings | Where-Object { $_.Stage -eq 'Analysis' -and $_.Category -eq 'CA' -and @($_.Sources) -notcontains 'AD:Domain:CertPublishers' }).Count | Should -Be 3
+        @($j.Findings | Where-Object { $_.Stage -eq 'Analysis' -and $_.Category -eq 'CA' -and @($_.Sources) -contains 'AD:Domain:CertPublishers' }).Count | Should -Be 1
         ($j.Findings | Where-Object { $_.Stage -eq 'Analysis' -and $_.Category -eq 'CA' -and $_.Message -like 'Historical*' }).Status | Should -Be 'Pass'
         @($j.Findings | Where-Object { $_.Category -eq 'CDP' -and $_.StatusCode -eq 'HTTP_404' }).Count | Should -Be 1
         @($j.Findings | Where-Object { $_.Category -eq 'CDP' -and $_.StatusCode -eq 'PUBLICATION_FAIL' }).Count | Should -Be 1
