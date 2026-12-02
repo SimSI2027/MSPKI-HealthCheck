@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 150 topics; offerable fix script 32; guided steps only 71; nothing yet 13; nothing to repair 34.
+Counts: 151 topics; offerable fix script 32; guided steps only 71; nothing yet 14; nothing to repair 34.
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
@@ -612,6 +612,7 @@ Counts: 150 topics; offerable fix script 32; guided steps only 71; nothing yet 1
 | `CRL_PUBLICATION_FAIL` | Nothing yet | RP-13 (AD) or RP-23 (share) are the likely repairs; not proven for this finding yet. |
 | `CRL_PUBLICATION_OVERDUE` | Nothing yet | Usually the CA service is stopped (RP-01 starts it and the CA publishes); not proven for this finding yet (it needs the CA to stay down past a publication time). |
 | `ENROLLMENT_OBJECT_CERT_MISMATCH` | Nothing yet | The same mechanism as RP-11 on the Enrollment Services object; not built yet. |
+| `LOCAL_CERT_TEMPLATE_UNPUBLISHED` | Nothing yet | Publishing a template on the CA is deterministic; to be proven in BUILD-3 Part D (D10). |
 | `LOCAL_STORE_MISSING` | Nothing yet | Tested in FIX-4 and not proven: certutil -pulse did not bring back a certificate removed from this computer's store while the AD object was unchanged (Windows downloads only changes); a safe, proven repair is still to find. |
 | `PTR_MISSING` | Nothing yet | Adding a PTR record in an existing zone is safe and additive; not built yet (RP-02 creates a missing zone only). |
 | `PTR_OTHER_HOST` | Nothing yet | Correcting a PTR record from the host's own A record is deterministic; not built yet. |

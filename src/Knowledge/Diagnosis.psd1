@@ -122,6 +122,7 @@
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'does not carry'; Topic = 'ENROLLMENT_OBJECT_CERT_MISMATCH' }
         @{ StatusCode = 'NOT_DISCOVERED'; Match = 'no template object exists'; Topic = 'TEMPLATE_OBJECT_MISSING' }
         @{ Category = 'Template'; StatusCode = 'NOT_CONFIGURED'; Match = 'publishes no certificate template'; Topic = 'CA_NO_TEMPLATES' }
+        @{ Category = 'LocalEvidence'; StatusCode = 'NOT_CONFIGURED'; Match = 'cannot be renewed: its template'; Topic = 'LOCAL_CERT_TEMPLATE_UNPUBLISHED' }
         @{ StatusCode = 'NOT_CONFIGURED'; Match = 'published by no Enterprise CA'; Topic = 'TEMPLATE_UNPUBLISHED' }
         @{ StatusCode = 'NOT_CONFIGURED'; Match = 'holds no key recovery agent'; Topic = 'KRA_EMPTY' }
         @{ StatusCode = 'OBJECT_EXPIRED'; Match = 'KRA object'; Topic = 'KRA_EXPIRED' }

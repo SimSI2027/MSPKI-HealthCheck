@@ -162,6 +162,26 @@ function ConvertTo-MspkiLocalCommonName {
     return $Name
 }
 
+function Test-MspkiLocalTemplateUnpublished {
+    <#
+    .SYNOPSIS
+    BUILD-3 C3-14: a valid certificate in a personal store of this computer whose template exists in AD but is published by no Enterprise
+    CA (the template lists of the Enrollment Services objects) cannot be renewed by autoenrollment or a renewal request. Returns a Warning
+    finding, or $null.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Info, $Template, [AllowEmptyCollection()][string[]]$PublishedNames = @(), [int]$CAsRead = 0)
+    if ($null -eq $Template -or $CAsRead -lt 1 -or $Info.Expired) { return $null }
+    $name = [string]$Template.Name
+    if (@($PublishedNames | Where-Object { $_ -ieq $name }).Count -gt 0) { return $null }
+    return (New-MspkiFinding -Category 'LocalEvidence' -Role 'Computer' -Stage 'Analysis' -Scope 'Local' -Target ('{0} [{1}]' -f $Info.Subject, $Info.Thumbprint) `
+        -Status 'Warning' -StatusCode 'NOT_CONFIGURED' -Severity 'Medium' -Confidence 'Confirmed' `
+        -Sources @(('Local:CertStore:{0}' -f $Info.Store), 'Certificate:TemplateExtension', 'AD:EnrollmentServices:certificateTemplates') `
+        -Message ('The certificate {0} ({1}) cannot be renewed: its template {2} is published by no Enterprise CA. It stays valid until {3}; after that this computer has no certificate of that kind.' -f $Info.Subject, $Info.Store, $name, ([string]$Info.NotAfter).Substring(0, 10)) `
+        -Evidence @(('Template in the certificate: {0}{1}' -f $name, $(if ($Template.Oid) { ' (' + $Template.Oid + ')' } else { '' })), ('Enterprise CAs read: {0}; templates they publish: {1}' -f $CAsRead, $(if (@($PublishedNames).Count) { (@($PublishedNames) | Sort-Object) -join ', ' } else { 'none' })), ('Valid until {0}' -f $Info.NotAfter)) `
+        -Notes 'Autoenrollment and renewal requests need a CA that publishes the template. A template is often unpublished during a clean-up or a migration while certificates from it are still in use.')
+}
+
 function Invoke-MspkiLocalEvidenceAnalysis {
     <#
     .SYNOPSIS
@@ -175,6 +195,8 @@ function Invoke-MspkiLocalEvidenceAnalysis {
     $templates = @($Inventory.Templates | Where-Object { $null -ne $_ })
     $tByOid = @{}; $tByName = @{}
     foreach ($t in $templates) { if ($t.Oid) { $tByOid[[string]$t.Oid] = $t }; $tByName[([string]$t.Name).ToLowerInvariant()] = $t }
+    $casRead = @($Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count
+    $publishedNames = @($Inventory.EnterpriseCAs | Where-Object { $null -ne $_ } | ForEach-Object { @($_.Templates) } | Where-Object { $_ } | ForEach-Object { [string]$_ } | Select-Object -Unique)
 
     # Known CA keys: SKI of every CA certificate generation in the graph.
     $skiToCert = @{}
@@ -246,6 +268,8 @@ function Invoke-MspkiLocalEvidenceAnalysis {
             [void]$out.Add((& $mk @{ Target = ('{0} [{1}]' -f $i.Subject, $i.Thumbprint); Status = 'Information'; StatusCode = 'OK'; Confidence = $o.Confidence
                 Sources = @(('Local:CertStore:{0}' -f $sp), 'Local:EventLog:Lifecycle', 'Certificate:TemplateExtension')
                 Message = ('How {0} ({1}) got here: {2}.' -f $i.Subject, $sp, $o.How); Evidence = $evd; EntityIds = @(@($id, $issuerId) | Where-Object { $_ }) }))
+            $unpub = Test-MspkiLocalTemplateUnpublished -Info $i -Template $tpl -PublishedNames $publishedNames -CAsRead $casRead
+            if ($null -ne $unpub) { $unpub.EntityIds = @(@($id) | Where-Object { $_ }); [void]$out.Add($unpub) }
         }
         if ($other -gt 0) { Write-MspkiLog -Message ('{0}: {1} certificate(s) from issuers outside this forest''s PKI (not analysed)' -f $sp, $other) }
     }

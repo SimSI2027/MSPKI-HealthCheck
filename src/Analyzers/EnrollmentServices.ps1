@@ -483,8 +483,9 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
                 continue
             }
             foreach ($f in $r.Findings) { [void]$findings.Add($f) }
-            # BUILD-3 C3-13: the plain-HTTP variant of a published https address (never with -SkipNetwork, never for constructed candidates).
-            if (-not $SkipNetwork -and $r.Origin -ne 'ConstructedCandidate' -and $r.State -ne 'Unreachable' -and ([string]$url).StartsWith('https://', [System.StringComparison]::OrdinalIgnoreCase)) {
+            # BUILD-3 C3-13: the plain-HTTP variant of a published https address (never with -SkipNetwork, never for constructed candidates;
+            # only when HTTPS itself answered at the HTTP level, so a host whose TLS fails is not asked twice).
+            if (-not $SkipNetwork -and $r.Origin -ne 'ConstructedCandidate' -and @('ConfirmedResponding', 'AuthRequired', 'Redirected', 'Failing') -contains [string]$r.State -and ([string]$url).StartsWith('https://', [System.StringComparison]::OrdinalIgnoreCase)) {
                 foreach ($f in @(Test-MspkiEnrollmentPlainHttp -Lead $lead -Url $url -Inventory $inv -TimeoutSeconds $TimeoutSeconds)) { [void]$findings.Add($f) }
             }
             if ($r.Origin -eq 'ConstructedCandidate') {
