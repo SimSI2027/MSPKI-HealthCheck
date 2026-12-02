@@ -603,6 +603,31 @@ what it read at its start (recycle it). A pool that is still stopping refuses a 
 Catalog: before 26 entries (all offerable; RP-27 is a disproven candidate outside the catalog); after 35 entries, all offerable. Coverage
 (FIX-MODE §11): before the session 144 topics, 32 offerable; after 152 topics, 38 offerable, 70 guided, 10 nothing yet, 34 nothing to repair.
 
+### 3.8 BUILD-3 Part E (2026-12-02): the product on other machines
+
+**E1.** Release-style package from the release builder (`tools/dev/New-MspkiRelease.ps1`, into `out\` only, no tag, no publication, the
+module version unchanged): 131 files, about 930 KB, its own checks (names, hygiene patterns, no private key) passed.
+
+**E2, on the sub CA server `sub-ca02`** (Windows Server 2025, Windows PowerShell 5.1, the AD CS management tools present). The package
+(hash checked on the server) ran as `CORP\pki-admin`, elevated, with `-IncludeIssuedCertificates`: 57 to 59 seconds, exit 3. The
+issued-certificate inventory read all three Enterprise CAs and matched an independent `certutil -view` count on each CA host exactly
+(`Example-Root-CA` 11 rows: 3 issued, 8 revoked; `Example-Sub-CA` 22: 18 / 4; `Example-Sub-CA2` 18: 10 / 8). The copy, the run folder and
+the temporary task were removed afterwards.
+
+**E3, a clean Windows 11 client: not done.** No lab client answered remote management: five client objects have stale DNS records in
+another subnet and do not answer; the one recently active client answers neither WinRM nor SMB and its role is not known. The owner's
+steps are written down (private); Part G (client-side faults) waits for that client.
+
+**E4, the views compared** (dev VM as administrator, dev VM as normal user, CA server as administrator). Every difference is explained:
+
+| Difference | Why | Defect? |
+|---|---|---|
+| Issued certificates and NDES database evidence only on the CA server | The CA database reader exists only there; on the dev VM the inventory is "not read: the reader is not installed" (no longer exit 5, C3-06) | No |
+| "Local evidence" (this computer's certificates, enrolment events, policy, Intune connector) differs | Each run describes its own computer | No |
+| CA-side settings: Pass for the administrator on both computers, "needs rights" for the normal user | Remote management rights on the CA hosts (D19) | No |
+| NDES evidence on the CA server said "0 issued certificates from the NDES templates" for the legacy sub CA | Only the standard RA templates were queried; the lab's valid RA certificates come from copies | **C3-19**, fixed and confirmed live (2 found) |
+| Everything else (CAs, CRLs, AIA/CDP, templates, matrix, enrolment web services, OCSP, identities) | Read from the same directory and the same servers | Equal |
+
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 
 All AD injects: export the object first (`ldifde` or a saved copy of the attribute). "Std" = also a standard-user run by the owner.

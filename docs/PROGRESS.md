@@ -1233,3 +1233,9 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   CA's renew-on-behalf-of flag: was missed). Open: C3-10, C3-18.
 - Nine new offerable fix scripts RP-28 to RP-36 (catalog 26 -> 35; coverage 152 topics, 38 offerable), each proven by inject, detect,
   fix, verify and undo with its final text. Lab back to the build state (verified). Full suite: 2846/2846, 22 min 50 s. Next: Part E.
+## BUILD-3 Part E (2026-12-02): the product on other machines
+- E1: release-style package (131 files) into `out\` only; no tag, no version change. E2: on the sub CA server the package ran as an
+  administrator with the issued-certificate option in under a minute; the inventory equals an independent count on all three CAs.
+- E3: no Windows 11 client answered remote management (stale DNS, one unknown machine); owner steps written; Part G skipped.
+- E4: the dev VM and CA server views differ only where expected (SCENARIOS §3.8); one defect found and fixed: C3-19 (NDES evidence missed
+  copies of the RA templates), confirmed live. Next: Part F (migration readiness).
