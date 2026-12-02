@@ -128,7 +128,10 @@ function Get-MspkiLdapObject {
     }
     $srv = ([string]$Server).ToLowerInvariant()
     if ($srv -and @($d.Servers) -notcontains $srv) {
-        Assert-MspkiSimKnown ($d.Unreachable -contains $srv) ('a directory bind to {0}' -f $srv)
+        # BUILD-4 E4: a domain controller that the world names (a server object with this host name in its Configuration partition)
+        # but whose own directory it does not model answers like a domain controller that is down. Any other host is still a gap.
+        $namedDc = @($d.Objects | Where-Object { $_.Dn -match '^CN=[^,]+,CN=Servers,CN=[^,]+,CN=Sites,' -and @($_.Attrs['dnshostname']) -contains $srv }).Count -gt 0
+        Assert-MspkiSimKnown (($d.Unreachable -contains $srv) -or $namedDc) ('a directory bind to {0}' -f $srv)
         throw (New-Object System.Runtime.InteropServices.COMException('The server is not operational.', -2147016646))
     }
     $base = $BaseDN.Trim()

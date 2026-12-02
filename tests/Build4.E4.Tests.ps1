@@ -42,6 +42,62 @@ Describe 'B4-08: an account of another domain of the forest is read from a domai
     }
 }
 
+Describe 'B4-12: an Enterprise CA missing from the Cert Publishers group of a domain of the forest' {
+    BeforeAll {
+        $script:caDn = 'CN=SUB-CA03,CN=Computers,DC=branch,DC=example,DC=test'
+        $script:cas = @([pscustomobject]@{ Name = 'Example-Sub-CA3'; Host = 'sub-ca03.branch.example.test'; ComputerDN = $script:caDn; Error = '' })
+        $script:grp = { param($dom, $members) [pscustomobject]@{ Domain = $dom; Status = 'Found'; GroupDN = ('CN=Cert Publishers,CN=Users,DC={0}' -f ($dom -replace '\.', ',DC=')); Name = 'Cert Publishers'; Members = @($members); Error = '' } }
+    }
+    It 'warns for each domain whose group does not hold the CA, with a topic that explains it and the RP-42 fix script' {
+        $g = @((& $script:grp 'branch.example.test' @($script:caDn)), (& $script:grp 'corp.example.test' @('CN=SUB-CA01,OU=PKI,DC=corp,DC=example,DC=test')))
+        $ds = @([pscustomobject]@{ Name = 'Example-Sub-CA3'; Host = 'sub-ca03.branch.example.test'; ComputerDN = $script:caDn; Error = ''; PublishToDs = @('Example-UserAuth') })
+        $f = InModuleScope MspkiHealthCheck -Parameters @{ C = $ds; G = $g } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G }
+        $w = @($f | Where-Object { $_.Status -eq 'Warning' })
+        $w.Count | Should -Be 1
+        $w[0].StatusCode | Should -Be 'CONFIG_MISMATCH'
+        $w[0].Confidence | Should -Be 'Inferred'
+        $w[0].Message | Should -Be 'Example-Sub-CA3 is not a member of the Cert Publishers group of corp.example.test: it cannot publish the certificates it issues to the user and computer objects of corp.example.test. It publishes 1 template(s) that store certificates in AD (Example-UserAuth); users or computers of corp.example.test that enrol on them get no directory copy.'
+        @($f | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 0
+        # No template that stores certificates in AD: the gap is shown, but nothing is lost yet.
+        $i = @(InModuleScope MspkiHealthCheck -Parameters @{ C = $script:cas; G = $g } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G } | Where-Object { $_.StatusCode -eq 'CONFIG_MISMATCH' })
+        $i[0].Status | Should -Be 'Information'
+        $i[0].Message | Should -Match 'nothing is lost yet'
+        # Its own domain: setup adds it there, so missing is always a Warning.
+        $own = @(InModuleScope MspkiHealthCheck -Parameters @{ C = $script:cas; G = @((& $script:grp 'branch.example.test' @())) } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G })
+        $own[0].Status | Should -Be 'Warning'
+        $own[0].Message | Should -Match 'own domain'
+        $d = InModuleScope MspkiHealthCheck -Parameters @{ F = $w[0] } { param($F) Get-MspkiFindingDiagnosis -Finding $F }
+        $d.Topic | Should -Be 'CA_NOT_CERT_PUBLISHER'
+        $ids = @(InModuleScope MspkiHealthCheck -Parameters @{ F = $w[0]; D = $d } { param($F, $D) $F | Add-Member -NotePropertyName Diagnosis -NotePropertyValue $D -Force; Get-MspkiFixScriptMatch -Finding $F | ForEach-Object { $_.Id } })
+        $ids | Should -Contain 'RP-42'
+    }
+    It 'passes when every group read holds the CA, and says what was not checked' {
+        $g = @((& $script:grp 'branch.example.test' @($script:caDn)), (& $script:grp 'corp.example.test' @($script:caDn)),
+               [pscustomobject]@{ Domain = 'child.corp.example.test'; Status = 'Error'; GroupDN = ''; Name = ''; Members = @(); Error = 'no domain controller of child.corp.example.test is known in this forest''s configuration' })
+        $f = InModuleScope MspkiHealthCheck -Parameters @{ C = $script:cas; G = $g } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G }
+        @($f | Where-Object { $_.Status -eq 'Pass' })[0].Message | Should -Match 'member of the Cert Publishers group of 2 domain\(s\)'
+        @($f | Where-Object { $_.StatusCode -eq 'NOT_TESTED' })[0].Message | Should -Match 'child\.corp\.example\.test was not checked: no domain controller'
+        @($f | Where-Object { $_.Status -eq 'Warning' }).Count | Should -Be 0
+    }
+    It 'reads the group by its relative ID 517 from the domain SID (the name may be localised)' {
+        $sid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-21-1-2-3')
+        $b = New-Object byte[] $sid.BinaryLength; $sid.GetBinaryForm($b, 0)
+        $script:domSidBytes = $b
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLdapObject -ParameterFilter { $Scope -eq 'Base' } { @{ objectsid = @(, $script:domSidBytes) } }
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLdapObject -ParameterFilter { $Scope -eq 'Subtree' } {
+            if ($Filter -ne '(objectSid=\01\05\00\00\00\00\00\05\15\00\00\00\01\00\00\00\02\00\00\00\03\00\00\00\05\02\00\00)') { throw ('unexpected filter ' + $Filter) }
+            @{ distinguishedname = @('CN=Zertifikatherausgeber,CN=Users,DC=corp,DC=example,DC=test'); samaccountname = @('Zertifikatherausgeber'); member = @('CN=SUB-CA01,OU=PKI,DC=corp,DC=example,DC=test') } }
+        $g = InModuleScope MspkiHealthCheck { Read-MspkiCertPublishersGroup -Domain 'corp.example.test' -Server 'dc01.corp.example.test' }
+        $g.Status | Should -Be 'Found'
+        $g.Name | Should -Be 'Zertifikatherausgeber'
+        @($g.Members) | Should -Be @('CN=SUB-CA01,OU=PKI,DC=corp,DC=example,DC=test')
+    }
+    It 'is wired into the run (an analysis stage calls the review)' {
+        $src = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Start-MspkiHealthCheck.ps1'))
+        $src | Should -Match 'Invoke-MspkiCertPublishersReview'
+    }
+}
+
 Describe 'B4-09: a refused CIM read is a permission refusal, and the local service list does not decide the exit code' {
     It 'classifies a CIM "access denied" (generic HResult 0x80131500) as PermissionDenied, not Error' {
         $cim = [pscustomobject]@{ PSTypeName = 'Microsoft.Management.Infrastructure.CimException'; Message = 'Access denied'; HResult = -2146233088; NativeErrorCode = 'AccessDenied'; InnerException = $null }

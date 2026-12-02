@@ -454,6 +454,22 @@
                    Fix = @('Complete the metadata cleanup of the removed domain controller (the AD owner does this).') }
             ) }
 
+        'CA_NOT_CERT_PUBLISHER' = @{
+            Title = 'An Enterprise CA is not in the Cert Publishers group of a domain of the forest'
+            What = 'The Cert Publishers group of each domain may write certificates to that domain''s users and computers. Setup adds a CA only to the group of its own domain, so a CA that issues certificates to another domain of the forest cannot store them there: the CA still issues them, but logs event 80 and the directory copy is missing.'
+            Sources = @('S38')
+            Causes = @(
+                @{ Id = 'other-domain-never-added'; Cause = 'The CA serves a domain other than its own, and its computer account was never added to that domain''s Cert Publishers group (setup only does its own domain).'
+                   Confirm = @('In the domain named in the finding: Get-ADGroupMember -Identity "Cert Publishers" -Server <a domain controller of that domain> (or Active Directory Users and Computers, Users container, Cert Publishers, Members).', 'On the CA host: look for event 80 (Microsoft-Windows-CertificationAuthority) when it issues a certificate to a user or computer of that domain.')
+                   Fix = @('Add the CA''s computer account to the Cert Publishers group of that domain (a Domain Admin of that domain), then restart Certificate Services on the CA so it uses the new membership.') }
+                @{ Id = 'removed-by-cleanup'; Cause = 'The CA was a member, and a group clean-up or a restricted-groups policy removed it.'
+                   Confirm = @('Look at the group''s change history (directory service changes audit, event 5136 or 4729/4757 on a domain controller) and at any Group Policy "Restricted Groups" setting for Cert Publishers (gpresult /h on a domain controller).')
+                   Fix = @('Add the CA again, and add it to the restricted-groups list so policy keeps it.') }
+                @{ Id = 'nested-membership'; Cause = 'The CA is a member through a nested group, which this check does not expand (it reads direct members only).'
+                   Confirm = @('Look at the groups that are members of Cert Publishers in that domain and whether one of them holds the CA.')
+                   Fix = @('Nothing to fix if a nested group holds the CA; adding it directly makes the setting plain to read.') }
+            ) }
+
         'STALE_CA_OBJECT' = @{
             Title = 'An Enterprise CA is registered in AD, but its host does not answer'
             What = 'The Enrollment Services object of a CA exists, but the host does not answer and every CA certificate has expired or cannot be confirmed. The CA is probably decommissioned without cleanup.'

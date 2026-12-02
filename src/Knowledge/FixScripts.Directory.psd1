@@ -1059,17 +1059,17 @@ Write-Output 'Result: fixed - NTAuth no longer trusts the retired CA for logon. 
             Id             = 'RP-42'
             Title          = 'Add an Enterprise CA to the Cert Publishers group of another domain of the forest'
             ScriptName     = 'Add-CaToCertPublishers.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'The product does not detect this fault yet (docs/SCENARIOS.md section 2.3, B4-12); the script is offered once a check names a CA that is missing from a domain''s Cert Publishers group and the cycle is proven again.'
-            AppliesTo      = @()
+            Offerable      = $true
+            NotOfferableWhy = ''
+            AppliesTo      = @(@{ Category = 'CA'; StatusCode = 'CONFIG_MISMATCH'; Topic = 'CA_NOT_CERT_PUBLISHER' })
             WhyItHappens   = 'Setup adds the CA''s computer account only to the Cert Publishers group of its own domain; the group of every other domain of the forest is changed by hand, or a clean-up removed the CA from it.'
             WhyTheFixWorks = 'Cert Publishers (a domain local group) holds the write right on the userCertificate attribute of that domain''s users and computers; members can come from any domain of the forest.'
             Safety         = 'It adds only the one CA computer account, found by the CA''s host name in its Enrollment Services object and in the global catalog, and writes the current member list to a file first.'
             RightsNeeded   = 'A Domain Admin of the domain whose group changes (or an account delegated to manage that group).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account.'
             Parameters     = @(
-                @{ Default = ''; Description = 'The CA''s name (its Enrollment Services object), for example Example-Sub-CA3.'; Name = 'CAName'; Required = $true },
-                @{ Default = ''; Description = 'The DNS name of the domain whose Cert Publishers group should hold the CA, for example corp.example.test.'; Name = 'Domain'; Required = $true },
+                @{ Default = ''; Description = 'The CA''s name (its Enrollment Services object), from the finding, for example Example-Sub-CA3.'; FillFrom = @{ Field = 'Target'; Pattern = '^(.+)$' }; Name = 'CAName'; Required = $true },
+                @{ Default = ''; Description = 'The DNS name of the domain whose Cert Publishers group should hold the CA, from the finding, for example corp.example.test.'; FillFrom = @{ Field = 'Message'; Pattern = 'Cert Publishers group of ([A-Za-z0-9.-]+?):' }; Name = 'Domain'; Required = $true },
                 @{ Default = '(Join-Path $env:TEMP (''CertPublishersFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the member list written before the change (created when needed).'; Name = 'BackupFolder'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the CA is a member; a second run says "Result: nothing to do". The CA uses the membership after a restart of Certificate Services (or within about 10 hours); then a certificate it issues to a user or computer of that domain is published to the object (no event 80 on the CA).'
@@ -1077,7 +1077,7 @@ Write-Output 'Result: fixed - NTAuth no longer trusts the retired CA for logon. 
             RiskLevel      = 'Low: the CA gets only the publishing right that every Enterprise CA is meant to have in each domain of the forest.'
             RestartImpact  = 'None: nothing restarts; the CA uses the membership at its next sign-in to the directory (a restart of Certificate Services applies it at once).'
             ProvenOn       = '2026-12-02 (BUILD-4)'
-            Proof          = @{ Detected = ''; Fixed = '2026-12-02'; Injected = '2026-12-02'; Session = 'BUILD-4'; UndoHow = 'removing the member again (the injection) is the undo; the script then added it back'; Undone = '2026-12-02'; Verified = '2026-12-02' }
+            Proof          = @{ Detected = '2026-12-02'; Fixed = '2026-12-02'; Injected = '2026-12-02'; Session = 'BUILD-4'; UndoHow = 'removing the member again (the injection) is the undo; the script then added it back'; Undone = '2026-12-02'; Verified = '2026-12-02' }
             Script         = @'
 <#
 Fix: the computer account of an Enterprise CA is not a member of the Cert Publishers group of a domain of the forest, so the CA cannot

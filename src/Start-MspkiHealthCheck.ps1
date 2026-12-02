@@ -160,6 +160,18 @@ function Start-MspkiHealthCheck {
                     -Target 'ADContainerObjects' -Sources 'Run' -Action 'reviewing the template, KRA and OID containers' -Stage 'Run'))
             }
             Add-MspkiStageTiming -Stage 'Analysis:ADContainerObjects' -Stopwatch $sw
+            # BUILD-4 E4 (B4-12): each Enterprise CA in the Cert Publishers group of every domain of the forest.
+            $sw = Start-MspkiStageTimer -Stage 'Analysis:CertPublishers'
+            try {
+                foreach ($f in @(Invoke-MspkiCertPublishersReview -Inventory $d.Inventory -SkipNetwork:$SkipNetwork -TimeoutSeconds $TimeoutSeconds)) { [void]$findings.Add($f) }
+            }
+            catch [System.OperationCanceledException] { throw }
+            catch {
+                Write-MspkiLog -Level Error -Message ('Cert Publishers review stopped: {0}' -f $_.Exception.Message)
+                [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' `
+                    -Target 'CertPublishers' -Sources 'Run' -Action 'reviewing the Cert Publishers groups' -Stage 'Run'))
+            }
+            Add-MspkiStageTiming -Stage 'Analysis:CertPublishers' -Stopwatch $sw
             $sw = Start-MspkiStageTimer -Stage 'Analysis:Templates'
             try {
                 foreach ($f in (Test-MspkiTemplateEnrollmentRisk -Inventory $d.Inventory)) { [void]$findings.Add($f) }

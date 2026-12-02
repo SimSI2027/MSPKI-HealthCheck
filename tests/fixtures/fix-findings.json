@@ -1294,5 +1294,29 @@
         "Topic":  "DNS_NO_ANSWER",
         "Target":  "pki.corp.example.test",
         "Message":  "pki.corp.example.test does not resolve in DNS. It is the host of 8 addresses of this run (AIA and CDP), and each of them fails the same way; all are listed in the evidence."
+    },
+    {
+        "Entry":  "RP-42",
+        "Session":  "BUILD-4",
+        "Run":  "e4-1-inj2-admin",
+        "Account":  "administrator",
+        "Status":  "Information",
+        "StatusCode":  "CONFIG_MISMATCH",
+        "Category":  "CA",
+        "Topic":  "CA_NOT_CERT_PUBLISHER",
+        "Target":  "Example-Sub-CA3",
+        "Message":  "Example-Sub-CA3 is not a member of the Cert Publishers group of corp.example.test: it cannot publish the certificates it issues to the user and computer objects of corp.example.test. None of its published templates stores certificates in AD today, so nothing is lost yet; add it before such a template is published."
+    },
+    {
+        "Entry":  "RP-42",
+        "Session":  "BUILD-4",
+        "Run":  "e4-1-inj2-std",
+        "Account":  "normal user",
+        "Status":  "Information",
+        "StatusCode":  "CONFIG_MISMATCH",
+        "Category":  "CA",
+        "Topic":  "CA_NOT_CERT_PUBLISHER",
+        "Target":  "Example-Sub-CA3",
+        "Message":  "Example-Sub-CA3 is not a member of the Cert Publishers group of corp.example.test: it cannot publish the certificates it issues to the user and computer objects of corp.example.test. None of its published templates stores certificates in AD today, so nothing is lost yet; add it before such a template is published."
     }
 ]

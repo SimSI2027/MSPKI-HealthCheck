@@ -3438,22 +3438,22 @@ a member of the second tree `branch.example.test`; NDES on `ndes01` now uses it)
 check on the server, product runs as `CORP\std-user` and `CORP\pki-admin`, the script, the script again ("nothing to do"), the undo, the
 script again, a final run equal to the baseline. Results per scenario: `docs/SCENARIOS.md` section 3.12. Three earlier scripts were proven
 again on the new CA across the two trees, unchanged: RP-01 (its service stopped), RP-15 (the NDES pool stopped) and RP-35 (the NDES
-device template unpublished). RP-42 and RP-45 are not offered yet: the product did not detect their faults (defects B4-12 and B4-17).
+device template unpublished). RP-45 is not offered yet: the product does not detect its fault (defect B4-17). RP-42 is offered since E4 added the Cert Publishers check (B4-12), proven live the same day.
 
 ### RP-42: Add an Enterprise CA to the Cert Publishers group of another domain of the forest (`Add-CaToCertPublishers.ps1`)
-- Offered by the product: no: The product does not detect this fault yet (docs/SCENARIOS.md section 2.3, B4-12); the script is offered once a check names a CA that is missing from a domain's Cert Publishers group and the cycle is proven again.
-- Applies to:        nothing yet (see "Offered by the product").
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `CONFIG_MISMATCH`, topic `CA_NOT_CERT_PUBLISHER`, category CA (BUILD-4 E4 added the check, B4-12).
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
 - Rights needed:     A Domain Admin of the domain whose group changes (or an account delegated to manage that group).
 - Why it happens:    Setup adds the CA's computer account only to the Cert Publishers group of its own domain; the group of every other domain of the forest is changed by hand, or a clean-up removed the CA from it.
 - Why the fix works: Cert Publishers (a domain local group) holds the write right on the userCertificate attribute of that domain's users and computers; members can come from any domain of the forest.
 - Safety:            It adds only the one CA computer account, found by the CA's host name in its Enrollment Services object and in the global catalog, and writes the current member list to a file first.
-- Parameters:        `-CAName` (required): The CA's name (its Enrollment Services object), for example Example-Sub-CA3. · `-Domain` (required): The DNS name of the domain whose Cert Publishers group should hold the CA, for example corp.example.test. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CertPublishersFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the member list written before the change (created when needed).
+- Parameters:        `-CAName` (required): The CA's name (its Enrollment Services object), from the finding, for example Example-Sub-CA3. · `-Domain` (required): The DNS name of the domain whose Cert Publishers group should hold the CA, from the finding, for example corp.example.test. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CertPublishersFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the member list written before the change (created when needed).
 - How to verify:     The script ends with "Result: fixed" only when the CA is a member; a second run says "Result: nothing to do". The CA uses the membership after a restart of Certificate Services (or within about 10 hours); then a certificate it issues to a user or computer of that domain is published to the object (no event 80 on the CA).
 - How to undo:       Remove the CA computer account from that domain's Cert Publishers group again (Active Directory Users and Computers); only for a test.
 - Risk:              Low: the CA gets only the publishing right that every Enterprise CA is meant to have in each domain of the forest.
 - Restart impact:    None: nothing restarts; the CA uses the membership at its next sign-in to the directory (a restart of Certificate Services applies it at once).
-- Proven in lab (BUILD-4): inject 2026-12-02 · detect: not detected by the product (B4-12; both accounts) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (removing the member again is the injection; the script added it back; a second run said nothing to do; an unknown CA name is refused)
+- Proven in lab (BUILD-4): inject 2026-12-02 · detect 2026-12-02 (Information `CONFIG_MISMATCH`, topic `CA_NOT_CERT_PUBLISHER` (administrator and normal user), after E4 added the check; E3 had missed it, B4-12) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (removing the member again is the injection; the script added it back; a second run said nothing to do; an unknown CA name is refused)
 
 ```powershell
 <#

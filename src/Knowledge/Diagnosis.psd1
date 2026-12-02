@@ -97,6 +97,7 @@
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA-side settings of .* could not be read'; Topic = 'CA_SETTINGS_NOT_READ' }
         @{ Category = 'CA'; StatusCode = 'NOT_CONFIGURED'; Match = '^CA auditing'; Topic = 'CA_AUDIT_OFF' }
+        @{ Category = 'CA'; StatusCode = 'CONFIG_MISMATCH'; Match = 'is not a member of the Cert Publishers group of'; Topic = 'CA_NOT_CERT_PUBLISHER' }
         @{ Category = 'CA'; StatusCode = 'CONFIG_MISMATCH'; Match = 'published for key-based renewal, but the CA does not accept renewals'; Topic = 'CA_KBR_FLAG_MISSING' }
         @{ Category = 'CA'; Match = 'review pattern ESC6\.'; Topic = 'ESC6' }
         @{ Category = 'CA'; Match = 'review pattern ESC7'; Topic = 'ESC7' }
