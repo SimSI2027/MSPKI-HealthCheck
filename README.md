@@ -6,11 +6,22 @@ Run it on any domain-joined Windows computer with Windows PowerShell 5.1 in Full
 no installation and no external modules. It discovers the PKI by itself from Active Directory, the CAs,
 certificates, CRLs and local policy, then checks:
 
-- Certification Authorities, CA certificates (every generation) and the hierarchy
-- CRLs (base and delta) and the AIA / CDP / OCSP locations they publish
-- Certificate templates (defensive configuration review)
-- Certificate Enrollment Policy / Enrollment Web Services (CEP/CES), NDES/SCEP
-- The Intune Certificate Connector (local computer only)
+- Certification Authorities, CA certificates (every generation) and the hierarchy (two or more hierarchies are shown each under its root)
+- CRLs (base and delta) and the AIA / CDP / OCSP locations they publish, with one anonymous OCSP request per responder address
+- Certificate templates (defensive configuration review, including ESC1 to ESC4, ESC9, ESC13, ESC15) and which CA publishes which template
+- With the rights to read them, the CA-side settings: auditing and the flags and permissions behind ESC6, ESC7, ESC11 and ESC16
+- Certificate Enrollment Policy / Enrollment Web Services (CEP/CES) with their service account, SPN and delegation, NDES/SCEP, Web Enrollment, and relay risk (ESC8: Windows sign-in offered over plain HTTP)
+- The certificates this computer holds from the company PKI, and the Intune Certificate Connector (local computer only)
+- Leftovers of retired CAs, and what still depends on each CA before it can be retired (decommission readiness)
+- Optionally, the certificates each CA issued (read-only, see `-IncludeIssuedCertificates`)
+
+## Requirements
+
+- A Windows computer joined to the domain (Windows 10/11 or Windows Server), with the Windows PowerShell 5.1 that comes with Windows.
+- A **normal domain user account** is enough. Administrator rights on the CA hosts unlock more (the CA-side settings, the CA database);
+  they are never required, and what they would add is reported as **needs rights**, never as a pass.
+- Nothing to install, no internet access, no external modules. The optional issued-certificate inventory needs the CA administration
+  view component (part of the AD CS management tools) on the computer that runs it; without it the tool says so.
 
 Every result states where it came from and how sure the tool is: **Confirmed**, **Referenced**,
 **Inferred** or **Unknown**. An inferred result is never shown as confirmed.
@@ -33,6 +44,8 @@ world, and the site never contacts anything but itself.
 .\Invoke-MspkiHealthCheck.ps1 -OutputPath D:\Reports -TimeoutSeconds 10
 .\Invoke-MspkiHealthCheck.ps1 -SkipNetwork            # read AD only, contact no other host
 .\Invoke-MspkiHealthCheck.ps1 -NoOpen                 # do not open report.html at the end (it opens by default in an interactive session, never in a scheduled task)
+.\Invoke-MspkiHealthCheck.ps1 -IncludeIssuedCertificates   # also read what each CA issued (needs rights to read the CA; off by default)
+.\Invoke-MspkiHealthCheck.ps1 -DecommissionCA Example-Old-CA   # decommission readiness for this CA only (default: every CA)
 ```
 
 Two opt-in switches are off by default: `-UseSystemProxy` (the web checks use the system proxy settings, without
@@ -46,8 +59,11 @@ Thresholds are parameters with defaults: `-RootCaWarningDays 730`, `-RootCaCriti
 behind (STALE_DATA) from one where publication failed (PUBLICATION_FAIL).
 
 Output goes to `out\<yyyyMMdd-HHmmss>\`: `results.json`, `findings.csv` (opens in Excel), a single offline
-`report.html` (summary, Discovery Map, filterable findings with source, confidence and evidence, run details) and
-`run.log`.
+`report.html` (summary, Discovery Map, every CA under its root, the template matrix, filterable findings with source, confidence,
+evidence and proven fix scripts, the addresses of the run, this computer's certificates, decommission readiness, which right unlocks which
+check, run details) and `run.log`; also `template-matrix.csv`, `endpoints.csv`, `local-certificates.csv`,
+`decommission-readiness.csv`, `issued-certificates.csv` (with the option) and the CA certificates the run read as public `.cer` files.
+`docs/USER-GUIDE.md` explains every page and report section.
 
 To see what the report looks like without a domain, run the demo (it uses sanitised `example.test` data only):
 
@@ -56,8 +72,9 @@ To see what the report looks like without a domain, run the demo (it uses saniti
 ```
 
 Exit codes: `0` passed · `2` informational · `3` warnings · `4` failures · `5` incomplete (a check could not be
-completed: unsupported here, an error, a CA or service that could not be asked) · `6` incomplete (permissions).
-A check that is not applicable or skipped by design does not make a run incomplete (`docs/REQUIREMENTS.md` §2).
+completed: unsupported here, an error, a CA or service that could not be asked) · `6` incomplete (permissions). When several apply,
+the order is 4, 6, 5, 3, 2, 0. A check that is not applicable or skipped by design does not make a run incomplete, and neither does a
+check that only an administrator can complete (it says **needs rights** instead; `docs/REQUIREMENTS.md` §2).
 
 ## Using the window
 
@@ -110,6 +127,11 @@ The window has ten pages, each one key away (Ctrl+1 to Ctrl+9 follow the navigat
   company PKI, each with its chain checked from this computer's own stores (nothing is downloaded), the roots copied from AD earlier, the
   enrollment history and the autoenrollment errors.
 
+- **Copy fix script.** When a proven repair script exists for a finding, its details show a **Proven fix script** card. The script screen
+  says what is wrong, why the fix works, the risk, the rights needed and where to run it, the values filled from the finding (anything
+  uncertain stays `<REPLACE-ME:...>`), how to verify and how to undo, and how it was proven in the lab. The window **never runs it**: you
+  copy or save it, read it and run it yourself (`docs/USER-GUIDE.md`, "Copy fix script").
+
 The window only shows and filters what the engine found; it checks nothing itself, and it changes nothing on any server.
 
 ### Known limitations
@@ -129,7 +151,9 @@ The window only shows and filters what the engine found; it checks nothing itsel
 ## Safety
 
 - Read-only. It never enrolls, requests, revokes, publishes, restarts or changes anything. It writes only
-  to its output folder.
+  to its output folder. Fix scripts are shown and copied, never run by the tool.
+- It never sends credentials to an enrollment endpoint: CES, CEP and Web Enrollment are asked anonymously, and an answer of "sign-in
+  required" is reported as found and answering.
 - It probes only hosts and URLs it found in authoritative sources. No network or port scans.
 - When the read of a CA fails, one read-only query of the state of the one service `CertSvc` is made on that CA host (a host named
   by Active Directory), with the in-box `Get-Service`. Nothing is started, stopped or changed. For hosts without a reverse DNS record
@@ -163,8 +187,9 @@ files to send back (they contain real names and must never be committed or poste
 
 ## Status
 
-The tool has been run against real AD CS many times and passed its fourth audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)). The conditions are now met: the last one, the owner's keyboard-focus session, was done on 2026-11-29; the real high-contrast check was accepted in writing for the test round. It is going into a
-round of human testing. The plan of record is [docs/ROADMAP.md](docs/ROADMAP.md);
+The tool passed its fourth audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)); the conditions are now met (the owner's keyboard-focus session on 2026-11-29; the real high-contrast check was accepted in writing for the test round). The pre-release **v0.1.0-test1** (2026-11-29) is in human test round 1 ([docs/TEST-ROUND-1.md](docs/TEST-ROUND-1.md)). Everything
+built since then is listed in [docs/CHANGELOG.md](docs/CHANGELOG.md); it was proven in a lab of two hierarchies with enrolment web
+services and awaits the next release audit ([docs/AUDIT-6-SCOPE.md](docs/AUDIT-6-SCOPE.md)). The plan of record is [docs/ROADMAP.md](docs/ROADMAP.md);
 history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
 ## Development
