@@ -1276,3 +1276,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Learned: `-Credential` on the setup cmdlet needs the Enterprise Admin to be a local admin too (temporary, removed); `certreq -accept`
   refuses a CA certificate (`certutil -installcert` in a task works); the responder's app pool needs one recycle (again). No code changed.
 - Next: Part D (NDES onto the new CA).
+## BUILD-4 Part D (2026-12-02): NDES onto the new hierarchy (migration stage 1; LAB-BUILD section 12, SCENARIOS section 10)
+- `ndes01` re-pointed to `Example-Sub-CA3` (documented uninstall/install, same account and HTTPS address, new RA certificates, device
+  template `Example-SCEPDevice`); 6 minutes without SCEP. Two setup traps recorded (leftover IIS metabase key; admin on the remote CA host).
+- Proven: anonymous GetCACaps/GetCACert return the new chain (HTTP and HTTPS), the admin page works on the host, NDES events clean.
+- Product before/after (both accounts, exit 3): sees the new chain; defects B4-01 (NDES not tied to its CA in findings or readiness),
+  B4-02 (unused legacy RA templates not named), B4-03 (a service's TLS certificate is not a readiness item); B4-04 a limit. No code changed.
+- Next: Part E (the product against the bigger forest; E4 fixes B4-01..03 with C3-07, C3-10, C3-18).
