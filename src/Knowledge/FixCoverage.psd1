@@ -24,16 +24,16 @@
         CDP_LDAP_ONLY = @{ Coverage = 'Guided'; Why = 'A design change (a web location, the CA''s extension list, a CA restart) that applies only to new certificates.' }
         CEP_NOT_CONFIGURED = @{ Coverage = 'NothingToRepair'; Why = 'Nothing configured is not a fault.' }
         CES_CEP_CANDIDATES_SILENT = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
-        CES_CEP_ENDPOINT_FAIL = @{ Coverage = 'Guided'; Why = 'IIS, application pools, certificates, or removing a role: several repairs.' }
+        CES_CEP_ENDPOINT_FAIL = @{ Coverage = 'Offerable'; When = 'For a stopped CES/CEP application pool or web site (HTTP 503, or no connection on TCP 443) and a TLS binding to a missing certificate or one without the alias; other causes are guided.' }
         CES_CEP_NOT_A_SERVICE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         CES_CEP_SIGNIN_REQUIRED = @{ Coverage = 'NothingToRepair'; Why = 'Found and answering; not tested further by design (owner decision D12).' }
         CES_CEP_SIGNIN_EXPECTED = @{ Coverage = 'NothingToRepair'; Why = 'The normal answer of a working Kerberos or client-certificate endpoint (BUILD-3 C3-01).' }
-        CES_SPN_MISSING = @{ Coverage = 'NothingYet'; Why = 'Registering one SPN on the account that runs the pools is safe and additive; to be proven in BUILD-3 Part D (D5).' }
-        CES_SPN_DUPLICATE = @{ Coverage = 'NothingYet'; Why = 'Removing the SPN from the account that does not run the service is deterministic; to be proven in BUILD-3 Part D (D5).' }
-        CES_ACCOUNT_DISABLED = @{ Coverage = 'NothingYet'; Why = 'Enable the account and start the pools; to be proven in BUILD-3 Part D (D7).' }
-        CES_DELEGATION_MISSING = @{ Coverage = 'NothingYet'; Why = 'Writing the two delegation entries back is deterministic; to be proven in BUILD-3 Part D (D6).' }
-        LOCAL_CERT_TEMPLATE_UNPUBLISHED = @{ Coverage = 'NothingYet'; Why = 'Publishing a template on the CA is deterministic; to be proven in BUILD-3 Part D (D10).' }
-        CA_KBR_FLAG_MISSING = @{ Coverage = 'NothingYet'; Why = 'Setting one policy flag and restarting the CA is deterministic; to be proven in BUILD-3 Part D (D12).' }
+        CES_SPN_MISSING = @{ Coverage = 'Offerable'; When = '' }
+        CES_SPN_DUPLICATE = @{ Coverage = 'NothingYet'; Why = 'RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be injected in the lab.' }
+        CES_ACCOUNT_DISABLED = @{ Coverage = 'Offerable'; When = 'With RP-28 afterwards on the CES server.' }
+        CES_DELEGATION_MISSING = @{ Coverage = 'Offerable'; When = '' }
+        LOCAL_CERT_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
+        CA_KBR_FLAG_MISSING = @{ Coverage = 'Offerable'; When = 'With RP-28 -Recycle afterwards on the CES server.' }
         CES_DELEGATION_UNCONSTRAINED = @{ Coverage = 'Guided'; Why = 'Changing the kind of delegation needs a test enrolment and a decision about which services stay.' }
         CES_NOT_PUBLISHED = @{ Coverage = 'NothingToRepair'; Why = 'A note; publishing CES is a design decision.' }
         CHAIN_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong or missing certificate somewhere: the product shows which, a person decides.' }
@@ -54,7 +54,7 @@
         DC_NOT_FOUND = @{ Coverage = 'Guided'; Why = 'A directory or network outage outside the PKI.' }
         DIRECTORY_ERROR = @{ Coverage = 'Guided'; Why = 'A directory error outside the PKI.' }
         DIRECTORY_UNAVAILABLE = @{ Coverage = 'Guided'; Why = 'A directory outage outside the PKI.' }
-        DNS_NO_ANSWER = @{ Coverage = 'Offerable'; When = 'For a missing alias of a CRL or CA certificate address; a host that is really gone is guided.' }
+        DNS_NO_ANSWER = @{ Coverage = 'Offerable'; When = 'For a missing alias of a CRL or CA certificate address and a stale CES address on a retired host; a host that is really gone elsewhere is guided.' }
         ENROLLMENT_FAIL = @{ Coverage = 'Guided'; Why = 'Enrollment creates keys: never a script.' }
         ENROLLMENT_OBJECT_CERT_MISMATCH = @{ Coverage = 'NothingYet'; Why = '' }
         ESC1 = @{ Coverage = 'Offerable'; When = '' }
@@ -71,7 +71,7 @@
         ESC5 = @{ Coverage = 'Guided'; Why = 'Permissions on PKI containers in AD: whom to remove is a decision; never a wholesale write.' }
         ESC6 = @{ Coverage = 'Offerable'; When = '' }
         ESC7 = @{ Coverage = 'Offerable'; When = '' }
-        ESC8 = @{ Coverage = 'Offerable'; When = '' }
+        ESC8 = @{ Coverage = 'Offerable'; When = 'For Web Enrollment and the enrollment web services (CES/CEP).' }
         ESC9 = @{ Coverage = 'Offerable'; When = '' }
         EXPECTED_OFFLINE = @{ Coverage = 'NothingToRepair'; Why = 'An offline root is meant to be off.' }
         HTTP_AUTH_REFUSED = @{ Coverage = 'Guided'; Why = 'IIS authentication settings: removing sign-in from an address can expose it; a decision.' }

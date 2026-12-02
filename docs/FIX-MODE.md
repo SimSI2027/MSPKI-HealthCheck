@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 152 topics; offerable fix script 32; guided steps only 71; nothing yet 15; nothing to repair 34.
+Counts: 152 topics; offerable fix script 38; guided steps only 70; nothing yet 10; nothing to repair 34.
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
@@ -574,7 +574,7 @@ Counts: 152 topics; offerable fix script 32; guided steps only 71; nothing yet 1
 | `CA_AUDIT_OFF` | Offerable fix script | RP-06 |
 | `CA_SERVICE_STOPPED` | Offerable fix script | RP-01 |
 | `CRL_STALE` | Offerable fix script | RP-13, RP-23 (For a stale AD copy (RP-13) and a stale web copy because the CA cannot write to its share (RP-23); other causes are guided.) |
-| `DNS_NO_ANSWER` | Offerable fix script | RP-03 (For a missing alias of a CRL or CA certificate address (RP-03, proven in FIX-4 C2); a host that is really gone is guided.) |
+| `DNS_NO_ANSWER` | Offerable fix script | RP-03, RP-33 (For a missing alias of a CRL or CA certificate address (RP-03, proven in FIX-4 C2) and a stale CES address on a retired host (RP-33); a host that is really gone elsewhere is guided.) |
 | `ESC1` | Offerable fix script | RP-14 |
 | `ESC11` | Offerable fix script | RP-08 |
 | `ESC13` | Offerable fix script | RP-14 |
@@ -585,7 +585,7 @@ Counts: 152 topics; offerable fix script 32; guided steps only 71; nothing yet 1
 | `ESC4` | Offerable fix script | RP-14 |
 | `ESC6` | Offerable fix script | RP-07 |
 | `ESC7` | Offerable fix script | RP-09 |
-| `ESC8` | Offerable fix script | RP-16 |
+| `ESC8` | Offerable fix script | RP-16, RP-34 (For Web Enrollment (RP-16) and the enrollment web services CES/CEP (RP-34).) |
 | `ESC9` | Offerable fix script | RP-14 |
 | `HTTP_CONTENT_LABEL` | Offerable fix script | RP-21 |
 | `HTTP_NOT_FOUND` | Offerable fix script | RP-20, RP-22 (For a CRL file missing from the web folder (RP-20) and a delta CRL refused by IIS double escaping (RP-22); a missing CA certificate file is guided.) |
@@ -602,18 +602,18 @@ Counts: 152 topics; offerable fix script 32; guided steps only 71; nothing yet 1
 | `SAN_NO_DNS` | Offerable fix script | RP-03 |
 | `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server (RP-24); a firewall or a switched-off host is guided.) |
 | `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
-| `CA_KBR_FLAG_MISSING` | Nothing yet | Setting one policy flag and restarting the CA is deterministic; to be proven in BUILD-3 Part D (D12). |
-| `CES_ACCOUNT_DISABLED` | Nothing yet | Enable the account and start the pools; to be proven in BUILD-3 Part D (D7). |
-| `CES_DELEGATION_MISSING` | Nothing yet | Writing the two delegation entries back is deterministic; to be proven in BUILD-3 Part D (D6). |
-| `CES_SPN_DUPLICATE` | Nothing yet | Removing the SPN from the account that does not run the service is deterministic; to be proven in BUILD-3 Part D (D5). |
-| `CES_SPN_MISSING` | Nothing yet | Registering one SPN on the account that runs the pools is safe and additive; to be proven in BUILD-3 Part D (D5). |
+| `CA_KBR_FLAG_MISSING` | Offerable fix script | RP-36 (Recycle the CES pools afterwards with the pool script.) |
+| `CES_ACCOUNT_DISABLED` | Offerable fix script | RP-31 (Start the pools afterwards with the pool script on the CES server.) |
+| `CES_DELEGATION_MISSING` | Offerable fix script | RP-30 |
+| `CES_SPN_DUPLICATE` | Nothing yet | RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be injected in the lab. |
+| `CES_SPN_MISSING` | Offerable fix script | RP-29 |
 | `CRL_EXPIRED` | Nothing yet | For an online CA that runs, "publish a CRL now" (the core of RP-20) is the first aid; not proven for this finding yet. |
 | `CRL_EXPIRING` | Nothing yet | As for CRL_EXPIRED: "publish a CRL now" on a running online CA; not proven for this finding yet. |
 | `CRL_NUMBER_MISMATCH` | Nothing yet | RP-13 writes the CA's own CRL into AD; not proven for this finding yet. |
 | `CRL_PUBLICATION_FAIL` | Nothing yet | RP-13 (AD) or RP-23 (share) are the likely repairs; not proven for this finding yet. |
 | `CRL_PUBLICATION_OVERDUE` | Nothing yet | Usually the CA service is stopped (RP-01 starts it and the CA publishes); not proven for this finding yet (it needs the CA to stay down past a publication time). |
 | `ENROLLMENT_OBJECT_CERT_MISMATCH` | Nothing yet | The same mechanism as RP-11 on the Enrollment Services object; not built yet. |
-| `LOCAL_CERT_TEMPLATE_UNPUBLISHED` | Nothing yet | Publishing a template on the CA is deterministic; to be proven in BUILD-3 Part D (D10). |
+| `LOCAL_CERT_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-35 |
 | `LOCAL_STORE_MISSING` | Nothing yet | Tested in FIX-4 and not proven: certutil -pulse did not bring back a certificate removed from this computer's store while the AD object was unchanged (Windows downloads only changes); a safe, proven repair is still to find. |
 | `PTR_MISSING` | Nothing yet | Adding a PTR record in an existing zone is safe and additive; not built yet (RP-02 creates a missing zone only). |
 | `PTR_OTHER_HOST` | Nothing yet | Correcting a PTR record from the host's own A record is deterministic; not built yet. |
@@ -627,7 +627,7 @@ Counts: 152 topics; offerable fix script 32; guided steps only 71; nothing yet 1
 | `CA_NO_HOSTNAME` | Guided steps only | An AD object without its host name: which host is meant is a decision. |
 | `CA_NO_TEMPLATES` | Guided steps only | Which templates a CA should publish is a decision. |
 | `CDP_LDAP_ONLY` | Guided steps only | A design change (a web location, the CA's extension list, a CA restart) that applies only to new certificates. |
-| `CES_CEP_ENDPOINT_FAIL` | Guided steps only | IIS, application pools, certificates, or removing a role: several repairs. |
+| `CES_CEP_ENDPOINT_FAIL` | Offerable fix script | RP-28, RP-32 (For a stopped CES/CEP application pool or web site (HTTP 503, or no connection on TCP 443) (RP-28) and a TLS binding to a missing certificate or one without the alias (RP-32); other causes are guided.) |
 | `CHAIN_INVALID` | Guided steps only | A wrong or missing certificate somewhere: the product shows which, a person decides. |
 | `CHAIN_PARTIAL` | Guided steps only | A missing CA certificate: the product shows which, a person decides. |
 | `CHAIN_UNTRUSTED_ROOT` | Guided steps only | Trusting a root is High risk: a decision. |

@@ -97,7 +97,7 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
             Offerable      = $true
             NotOfferableWhy = ''
             AppliesTo      = @(
-                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' }
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC8'; Category = 'WebEnrollment' }
             )
             WhyItHappens   = '"Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP.'
             WhyTheFixWorks = 'With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and over HTTPS Extended Protection binds the sign-in to the TLS channel, which a relay cannot reproduce. Microsoft''s guidance (KB5005413) is HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.'
