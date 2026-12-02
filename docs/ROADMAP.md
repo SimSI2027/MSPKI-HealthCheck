@@ -441,3 +441,10 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
 | Open defects | B4-02, B4-03, B4-06, B4-07, B4-10, B4-11 (Low or report-only); B4-15 (templates NDES uses: NDES registry), B4-17 (member time source): remote administrator reads; B4-16 (DNS view of this computer vs the domain DNS: a raw DNS probe) | B4-15/16/17 need an owner decision (new reads or probe); the rest TODO |
 | RP-45 | Member time-source fix script: proven in the lab but not offered until the product detects the fault (B4-17) | Waiting on B4-17 |
 | Lab | OCSP off the legacy root server, Windows 11 clients in both domains, the second forest's router rules, a SCEP test client (private LAB-NEEDS, BUILD-4 section) | Waiting on the owner |
+
+## RECOVER-1 follow-ups (2026-12-02): leave nothing running
+| Item | Scope | Status |
+|---|---|---|
+| Leftover check | `tests\Invoke-MspkiTestSuite.ps1 -CheckOnly` at the start and end of every session; the full suite only through the harness (time limit, ends the process tree); `tests\zzz-NoLeftovers.Tests.ps1` ends every suite (TESTING "Leave nothing running") | Done; standing rule (CLAUDE.md) |
+| Dialog seam | `Assert-MspkiGuiNoTestDialog` in front of the message box, the open-file dialog and the shell hand-off; window tests through `Invoke-TestStaWindow` | Done |
+| Developer tools | `tools\dev\` renderers and the private run harness still start their own processes outside the suite harness: give each the same time limit and tree end when next touched | Open (Low) |

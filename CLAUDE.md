@@ -213,4 +213,9 @@ ref/             # old toolkit (git-ignored, read-only)
   safety rule would have to bend.
 - One phase per session: plan, then implement, then test, then update PROGRESS, then stop.
 - Use `grep` and line ranges instead of reading whole large files. Don't re-read files you just wrote.
+- **Leave nothing running** (RECOVER-1, 2026-12-02; the owner shares this desktop). Run the full suite only through
+  `tests\Invoke-MspkiTestSuite.ps1` (own process, time limit, ends the tree on timeout or interruption). Never hand a file to the shell
+  (`Invoke-Item`, a browser) or open a window outside a test that closes it. Verify with
+  `powershell.exe -NoProfile -File .\tests\Invoke-MspkiTestSuite.ps1 -CheckOnly` at the start and at the end of every session; a session
+  is not finished until it says "clean". Closing leftovers by hand: `docs/TESTING.md`, "Leave nothing running".
 - Keep replies short. Don't recap; finish with what changed and what's next.

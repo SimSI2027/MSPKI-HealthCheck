@@ -306,6 +306,38 @@ of the developer tool `Render-MspkiReviewSet.ps1` renders it (it lives in the re
 The frames go to `out\review-set\<time>\` with an index (`review-set.txt`: each set, its frame count and time). The lab runs hold real
 names: the frames stay under `out\` and are never committed. A round whose report does not say it looked at this set is incomplete.
 
+## For developers and sessions: leave nothing running (RECOVER-1)
+
+Sessions run unattended on a desktop the owner also uses. On 2026-12-02 the owner found about 25 windows left there that answered every
+click with a beep, and had to restart the computer. Since then every session ends with nothing of the product or its tests running:
+
+- **Run the suite with the harness**, not with `Invoke-Pester` in your own window:
+  `powershell.exe -NoProfile -File .\tests\Invoke-MspkiTestSuite.ps1` (optional `-Path tests\A.Tests.ps1,tests\B.Tests.ps1`,
+  `-TimeoutMinutes 90`, `-ResultFile <file>`). It runs Pester in its own process, so every window a test makes belongs to that process;
+  past the time limit, or when the run is interrupted, that process and everything it started are ended. Then it runs the leftover check.
+- **The leftover check** (`-CheckOnly`) lists every process and window of the product or its tests that is still there: a PowerShell
+  process running a test, an entry script or a developer tool; a message box or WPF window of any PowerShell process; and any window whose
+  title shows product content (the product window, a report, an executive summary, the demo site in a browser). Exit code 0 means clean.
+  The full suite runs the same check as its last test file (`tests\zzz-NoLeftovers.Tests.ps1`), which also fails if any test tried to show
+  a dialog or hand a file to the shell, or if a window test ran over its time limit.
+- **At the start and at the end of every session**: `powershell.exe -NoProfile -File .\tests\Invoke-MspkiTestSuite.ps1 -CheckOnly`.
+  A session is not finished until it reports "clean".
+- In tests, the GUI never shows a Windows message box or the open-file dialog and never hands a file to the shell: the one seam
+  `Assert-MspkiGuiNoTestDialog` refuses it and the test fails at once (tests\TestHelpers.ps1 turns the guard on). Window tests run their
+  window through `Invoke-TestStaWindow` (a time limit that closes the window and stops the script) and `Close-TestStaRunspace` in `finally`.
+
+**Closing leftover windows by hand** (if the check is not clean, or a window will not respond):
+
+1. `powershell.exe -NoProfile -File .\tests\Invoke-MspkiTestSuite.ps1 -CheckOnly -CloseLeftovers` asks each leftover PowerShell window to
+   close (like its X button) and ends leftover test processes. It never closes another program's window (a browser showing a report): close
+   those yourself.
+2. If a window still beeps when clicked, a hidden dialog owns it. Press **Alt+Tab** and look for a small window titled "MSPKI Health
+   Check" or with a warning icon: answer it with **Enter** or **Esc**.
+3. Still stuck: **Ctrl+Shift+Esc** (Task Manager) > **Processes** > end **Windows PowerShell** entries whose command line (right-click >
+   Properties, or the "Command line" column) names `tests\`, `Start-MspkiHealthCheckGui.ps1` or `Invoke-MspkiHealthCheck.ps1`. Their
+   windows close with them. Never end the PowerShell window that runs the Claude Code session itself.
+4. If even Task Manager does not respond, sign out and in again (**Ctrl+Alt+Del** > **Sign out**) before restarting the computer.
+
 ## What to report
 
 Start every report with the version text from **Ctrl+K, About** (see "Which version you have"). For each step that did not behave as
