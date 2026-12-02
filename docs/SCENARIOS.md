@@ -832,6 +832,8 @@ Checkpoints of **all** PKI servers and `dc01`, taken together with the servers s
 | 5 | DNS, network, time, clients (S-80 to S-88) | Low to Medium | A test client exists |
 | 6 | Not reversible without a checkpoint (S-90 to S-94) | High | Full checkpoints; the owner present |
 
+**BUILD-4 end state (G1, 2026-12-02).** Every E3/E4 injection restored; the plain user of the second tree and its batch right removed; the offline root off. Final runs: administrator 219 findings, normal user 214 (not an administrator), exit 3 both, no Fail. Against the A2 baseline only intended changes: the issued-certificate option was off; `Example-Sub-CA3` appears (CA-side settings "needs rights" from the other tree, no CA database reader here); and the new Cert Publishers check finds a real gap in the lab, `Example-Sub-CA` is not in the Cert Publishers group of `branch.example.test` while it publishes templates that store certificates in AD (left as found).
+
 ## 10. Staged plan: migrate the legacy hierarchy and decommission it (owner decision D21; written in BUILD-3 F2, 2026-12-02; stage 1 in part done in BUILD-4)
 
 A recorded scenario; each further stage needs its own approved plan (D2). Generic names: the legacy hierarchy is `Example-Root-CA`

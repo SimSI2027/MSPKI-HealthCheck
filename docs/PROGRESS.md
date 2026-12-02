@@ -1293,3 +1293,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Full suite: first 2905 run, 4 failed (tests behind the intended changes: Cert Publishers count, two scripts for a DNS finding); fixed;
   second 2905/2905 in 27 min 38 s. A debug write once overwrote Pester's own Pester.ps1 (restored from the identical package copy).
 - Next: Part F (LAB-NEEDS done; AUDIT-6-SCOPE, USER-GUIDE, CHANGELOG), then Part G.
+
+## BUILD-4 Parts F and G (2026-12-02): documents, clean-up, wrap-up
+- F1 lab needs (private); F2 `docs/AUDIT-6-SCOPE.md` area 11 with the BUILD-4 commits and the claims that most need independent proof;
+  F3 CHANGELOG (43 offerable scripts, the new checks and fixes, 76 defects in total) and USER-GUIDE (key-based renewal, NDES in readiness,
+  the CES Read check in the rights table). ROADMAP: BUILD-4 follow-ups (B4-V verification, open defects, RP-45, lab needs).
+- G1: nothing injected, the test user of the second tree removed, offline root off; final runs vs the A2 baseline show only intended
+  changes (SCENARIOS section 10 note). G2: full suite 2905/2905 in 27 min 12 s.
+- Next: independent verification of BUILD-4 (B4-V); owner decisions for B4-15/16/17; GUI polish session; lab needs in private LAB-NEEDS.
