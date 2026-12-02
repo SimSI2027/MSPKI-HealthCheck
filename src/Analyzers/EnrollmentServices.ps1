@@ -405,6 +405,47 @@ function Test-MspkiEnrollmentEndpoint {
     return $out
 }
 
+function Test-MspkiEnrollmentPlainHttp {
+    <#
+    .SYNOPSIS
+    BUILD-3 C3-13: asks the plain-HTTP variant of one published HTTPS CES/CEP address (same host and path, port 80; anonymous GET after a
+    TCP check). A Windows sign-in challenge or a service answer over HTTP is the relay exposure behind ESC8 (KB5005413): Warning
+    CONFIG_RISK. A closed port, "SSL required" (403) or no such path returns nothing. Extended Protection itself cannot be seen anonymously.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Lead, [Parameter(Mandatory = $true)][string]$Url, [AllowNull()]$Inventory = $null, [int]$TimeoutSeconds = 5)
+    $n = ConvertTo-MspkiNormalizedUrl -Url $Url
+    if (-not $n.Valid -or $n.Scheme -ne 'https' -or -not $n.Host) { return @() }
+    $ms = [Math]::Max(1000, $TimeoutSeconds * 1000)
+    $tcp = Test-MspkiTcpPort -HostName $n.Host -Port 80 -TimeoutMs $ms
+    if ($tcp.Status -ne 'Pass') { return @() }
+    $u = [Uri]$Url
+    $plain = 'http://{0}{1}' -f $n.Host, $u.PathAndQuery
+    $http = Invoke-MspkiHttpGet -Url $plain -TimeoutMs $ms -MaxRedirects 0 -DiscardBody
+    $st = [int]$http.HttpStatus
+    $schemes = @(); if ($null -ne $http.PSObject.Properties['AuthSchemes']) { $schemes = @($http.AuthSchemes | Where-Object { $_ }) }
+    $signIn = ($st -eq 401 -and @($schemes | Where-Object { $_ -match '^(Negotiate|NTLM|Kerberos)$' }).Count -gt 0)
+    $serviceAnswer = @(200, 400, 405) -contains $st
+    if (-not $signIn -and -not $serviceAnswer) { return @() }
+    $info = Get-MspkiEnrollmentAuthInfo -Inventory $Inventory -Url $Url
+    $auth = $(if ($null -ne $info) { Get-MspkiEnrollmentAuthText -AuthName ([string]$info.AuthName) } else { 'unknown' })
+    $kind = $Lead.Kind
+    $sev = 'Medium'; $sta = 'Warning'
+    if ($auth -eq 'user name and password' -and $serviceAnswer) { $sev = 'High'; $sta = 'Fail' }
+    $ev = @(('Published address: {0}' -f $Url), ('Plain-HTTP variant asked: {0} -> HTTP {1}' -f $plain, $st), ('Authentication type: {0}' -f $auth))
+    if ($schemes.Count -gt 0) { $ev += ('Sign-in offered over HTTP (WWW-Authenticate): {0}' -f ($schemes -join ', ')) }
+    $ev += 'Extended Protection for Authentication cannot be seen by an anonymous request; over plain HTTP it cannot protect anything (there is no TLS channel to bind the sign-in to).'
+    $rs = Resolve-MspkiScopeStatus -Status $sta -Scope $Lead.Scope
+    if ($rs.Capped) { $sta = $rs.Status; $sev = $rs.Severity; $ev += $rs.Evidence }
+    $what = $(if ($signIn) { 'offers Windows sign-in ({0})' -f ($schemes -join ', ') } else { 'answers (HTTP {0})' -f $st })
+    return @(New-MspkiFinding -Stage 'Probe' -Category $kind -Role $(if ($kind -eq 'CEP') { 'CEPEndpoint' } else { 'CESEndpoint' }) -Target $n.Host -Endpoint $plain -RelatedCA (@($Lead.RelatedCAs) -join ', ') `
+        -Status $sta -StatusCode 'CONFIG_RISK' -Severity $sev -Confidence 'Confirmed' -Sources @(@($Lead.Sources) + 'HTTP:PlainVariant') -Scope $Lead.Scope `
+        -Layers @{ DiscoveryStatus = 'Pass'; TcpStatus = 'Pass'; TlsStatus = 'NotApplicable'; HttpStatus = 'Pass' } `
+        -Message ('The {0} endpoint {1} is served over HTTP, not HTTPS, as well: the plain-HTTP variant of its published address {2} without TLS, so a Windows sign-in captured elsewhere can be relayed to it (ESC8) and requests travel unprotected.' -f $kind, $n.Host, $what) `
+        -Evidence $ev -Remediation 'Review only: no change is made or suggested automatically.' `
+        -Notes 'Microsoft (KB5005413): HTTPS only with "Require SSL", Extended Protection "Required" in IIS and policyEnforcement="Always" in the service''s web.config, and no HTTP binding.')
+}
+
 function Invoke-MspkiEnrollmentServiceAnalysis {
     <#
     .SYNOPSIS
@@ -442,6 +483,10 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
                 continue
             }
             foreach ($f in $r.Findings) { [void]$findings.Add($f) }
+            # BUILD-3 C3-13: the plain-HTTP variant of a published https address (never with -SkipNetwork, never for constructed candidates).
+            if (-not $SkipNetwork -and $r.Origin -ne 'ConstructedCandidate' -and $r.State -ne 'Unreachable' -and ([string]$url).StartsWith('https://', [System.StringComparison]::OrdinalIgnoreCase)) {
+                foreach ($f in @(Test-MspkiEnrollmentPlainHttp -Lead $lead -Url $url -Inventory $inv -TimeoutSeconds $TimeoutSeconds)) { [void]$findings.Add($f) }
+            }
             if ($r.Origin -eq 'ConstructedCandidate') {
                 if ($r.Responding) { $responding++ }
                 elseif ($r.State -eq 'NotConfirmed' -and [string]$r.Summary -like 'TLS *') {
