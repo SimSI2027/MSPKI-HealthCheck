@@ -68,6 +68,8 @@ table above.
 | Working folder on the enrolment web services host (BUILD-3) | `C:\CEP_CES\` (a generic name, not mapped) |
 | Domain administrator of the second tree (BUILD-4) | `BRANCH\branch-admin` (NetBIOS name of the second tree: `BRANCH`) |
 | The third sub CA (BUILD-4; host `sub-ca03`) | `Example-Sub-CA3` |
+| Templates of the third sub CA (BUILD-4) | `Example-DeviceAuth` (computers of both domains), `Example-SCEPDevice` (NDES) |
+| The NDES device template in use before BUILD-4 Part D | `Example-NDES-DeviceClient` |
 
 Microsoft's own names (`SubCA`, `CA`, `WebServer`, `User`, `Machine`, `EnrollmentAgent`, `MSCEP-RA`, container names such as
 `Public Key Services`) are not lab names and stay as they are.

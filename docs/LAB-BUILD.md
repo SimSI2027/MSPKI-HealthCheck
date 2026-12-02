@@ -632,7 +632,7 @@ certificates and NDES (it takes over NDES from the legacy `Example-Sub-CA` in mi
 
 | Topic | What changes | Design |
 |---|---|---|
-| Who installs it | The CA's objects live in the forest-wide Configuration partition, so setup needs **Enterprise Admins** (or the delegation above) **and** local administrator rights on the host. The forest's Enterprise Admin is not a local administrator of a member server of the other tree | `BRANCH\branch-admin` (a Domain Admin of the second tree, so a local administrator) runs setup and hands the Enterprise Admin credential to the cmdlet's own `-Credential` parameter. No change to the host's local groups |
+| Who installs it | The CA's objects live in the forest-wide Configuration partition, so setup needs **Enterprise Admins** (or the delegation above) **and** local administrator rights on the host. The forest's Enterprise Admin is not a local administrator of a member server of the other tree | `BRANCH\branch-admin` (a Domain Admin of the second tree, so a local administrator) runs setup and hands the Enterprise Admin credential to the cmdlet's own `-Credential` parameter. No change to the host's local groups. **The build showed this does not work; see 11.5, item 1** |
 | Cert Publishers | Setup joins `BRANCH\Cert Publishers` only. Without `CORP\Cert Publishers` the CA can issue to users of `corp` but cannot publish their certificates to their user objects (event 80 on the CA, "access denied" for the user object) | Add `BRANCH\sub-ca03$` to `CORP\Cert Publishers`, nothing wider (no Enterprise group, no other group) |
 | Template permissions | Templates are forest-wide objects, but `Domain Computers` and `Domain Users` exist once **per domain**. A template that grants only `CORP\Domain Computers` silently refuses every computer of `branch` | The device template grants Enroll/Autoenroll to **both** domains' `Domain Computers` explicitly; the NDES templates grant only the NDES service account |
 | Publication to the directory | CRL and CA certificate objects go to the Configuration partition, replicated to every DC of both trees; the CA's computer account gets rights on its own CDP container at setup | LDAP entries as for the first sub CA (second in the list, after HTTP) |
@@ -649,3 +649,93 @@ Enterprise Subordinate CA, RSA 4096 in the Software KSP, SHA-256, PKCS#1 v1.5, c
 2 years, `AuditFilter` 127 plus the "Certification Services" audit subcategory, CDP and AIA HTTP first on `pki.corp.example.test`, then
 LDAP. Templates (C6): copies made for this CA only, never a change to an existing template; the built-in templates NDES needs (the
 registration-authority pair) published as they are.
+
+### 11.4 How it was built (2026-12-02; every step was run and verified, write-ahead ledger kept privately)
+
+1. **Ground first** (section 10): DNS forwarder, DNS client order, time hierarchy, subnets. Without them the request to the root would have
+   been signed with the wrong clock and the CA would not have found its domain controller reliably.
+2. **CAPolicy.inf** on `sub-ca03` (as section 7.2: `LoadDefaultTemplates=0`, path length 0 for anything it would sign, no renewal
+   settings), then the role (`Install-WindowsFeature ADCS-Cert-Authority`).
+3. **Setup** as an Enterprise Admin who is, for the duration of setup only, a local administrator of `sub-ca03` (see 11.5, item 1).
+   `Install-AdcsCertificationAuthority -CAType EnterpriseSubordinateCA` with RSA 4096, SHA-256, the CA name `Example-Sub-CA3`, and an
+   output request file. Setup ends "incomplete" by design: it waits for the certificate.
+4. **Ceremony** exactly as section 7.3: the request goes through `web01` to the offline root `root-ca02` (it has no gateway), is submitted,
+   approved by its administrator, retrieved, and carried back. Result: a 10-year certificate, RSA 4096, path length 0, with HTTP first and
+   LDAP second in its CDP and AIA.
+5. **Install the certificate** with `certutil -installcert` in a temporary scheduled task that runs as the Enterprise Admin (see 11.5,
+   item 2), then start Certificate Services. The CA starts without a revocation error, because the root's CRL is already on HTTP.
+6. **Remove the temporary local administrator** at once.
+7. **Publication** (section 7.4 pattern): `CRLPublicationURLs` and `CACertPublicationURLs` written as **multi-string** values (local
+   folder; `\\web01\PKI$`; `http://pki.corp.example.test/pki/` marked for the certificates; LDAP marked for the certificates); base CRL 1 week +
+   48 h overlap, delta 1 day + 12 h; issued certificates at most 2 years; `AuditFilter` 127 and the "Certification Services" audit
+   subcategory (success and failure). On `web01`: share `PKI$` Change and NTFS Modify for `BRANCH\sub-ca03$` only, and a firewall rule that
+   allows SMB from the CA's address only (same as `sub-ca02`). The CA then writes its base and delta CRL **across the router** into the web
+   folder; the DER CA certificate is copied there once.
+8. **Cert Publishers of the root domain**: `BRANCH\sub-ca03$` added to `CORP\Cert Publishers` (11.2).
+9. **Templates** (C6), both new copies; no existing template was changed:
+
+   | Template | Copy of | Subject | Who may enrol | Why |
+   |---|---|---|---|---|
+   | `Example-DeviceAuth` | Workstation Authentication | built from AD (DNS name in subject and SAN) | Enroll + Autoenroll: `Domain Computers` of **both** domains, granted by SID | device certificates for every computer of the forest |
+   | `Example-SCEPDevice` | IPSec (Offline request) | supplied in the request | Enroll: the NDES computer account only | the template NDES will use (Part D); NDES checks the one-time challenge, the CA cannot ask AD about a device |
+
+   Both: client authentication only, key usage critical, key not exportable, at least 2048 bits, 1 year, schema 2, no manager approval
+   (NDES cannot wait for one). Published on `Example-Sub-CA3` together with the built-in registration-authority templates NDES needs
+   (`EnrollmentAgentOffline`, `CEPEncryption`) **as they are**, and the existing `Example-OCSPResponseSigning` (section 8). Each template
+   also gets its OID object in `CN=OID`, as the console's "Duplicate Template" writes it.
+10. **Online Responder** (section 8 pattern): revocation configuration `Example-Sub-CA3` on `root-ca01` with the HTTP base and delta CRL
+    addresses, refresh 15 minutes; `32:http://root-ca01.corp.example.test/ocsp` added to the CA's AIA list. The responder enrolled its
+    signing certificate from the CA in the other tree by itself (as its computer account, over RPC across the router); one recycle of
+    `OCSPISAPIAppPool` was needed before the web proxy answered (section 8, item 2, again).
+11. **The offline root goes offline again** (section 7.9): no pending request, `Stop-Computer` from inside Windows.
+
+### 11.5 What surprised us (now in the record)
+
+1. **`-Credential` on `Install-AdcsCertificationAuthority` is not enough** when the Enterprise Admin is not a local administrator. Run by a
+   local administrator of the other tree with an Enterprise Admin credential, setup fails at once with `CCertSrvSetup::InitializeDefaults:
+   Access is denied 0x80070005`: the cmdlet runs setup **as** the credential, so that account needs local administrator rights too. The
+   documented way (Microsoft's own requirement: Enterprise Admin and local administrator) was used: the Enterprise Admin joined the local
+   Administrators group of `sub-ca03` for setup and the certificate install, then was removed. A company that keeps Enterprise Admins off
+   member servers would use the delegated installation (11.1) instead.
+2. **`certreq -accept` refused the CA certificate** (`CERTSRV_E_PROPERTY_EMPTY`, 0x80094004): it accepts end-entity responses, not the
+   certificate of a pending CA setup. `certutil -installcert` (the documented command for a subordinate CA certificate) worked. Over
+   PowerShell remoting it would have hit the second hop (it reads AD and the root's CRL as the user), so it ran in a temporary scheduled
+   task with the account's own credential, the method this lab uses instead of CredSSP or delegation.
+3. **Event 44 at the first start** ("Windows default policy module ... Cannot find object or property"): the CA had no template yet.
+   It stopped after the templates were published.
+4. **Event 128 for the responder's signing request** ("An Authority Key Identifier was passed as part of the certificate request ... not
+   enabled"): the Online Responder names the CA key it wants a signing certificate for. The CA ignores the hint and issues the
+   certificate under its current key, which is what the responder needs. Harmless while the CA has one key; nothing was changed.
+5. Remote `certutil -ping` from `root-ca01` failed ("RPC server is unavailable") while the same command run as the computer account (a
+   temporary task as SYSTEM) answered at once: the failure was the remoting second hop, not the network or the CA.
+
+### 11.6 How it was proven (2026-12-02)
+
+| Proof | Result |
+|---|---|
+| AD objects | `Example-Sub-CA3` in Enrollment Services, AIA, KRA and its CDP container; the CA certificate in NTAuth |
+| Web | `http://pki.corp.example.test/pki/` answers 200 for the CA certificate (`application/pkix-cert`) and the base and delta CRL (`application/pkix-crl`, also with `+` written as `%2B`); the AD CRL objects hold the same bytes as the files |
+| Enrolment from the root domain | `web01` (a computer of `corp`) received an `Example-DeviceAuth` certificate |
+| Enrolment from the second tree | `sub-ca03` itself (a computer of `branch`, as the computer account) received one |
+| Chain and revocation (`certutil -verify -urlfetch`, URL cache emptied first, on each computer) | AIA and CDP (base and delta) verified over HTTP, OCSP "Verified", the root's CRL verified, "Leaf certificate revocation check passed" |
+| Auditing | the security log records 4886 (request received) and 4887 (issued) for every request |
+| Event logs | no warning or error after the templates were published except event 128 (item 4 above) |
+
+Both test certificates are **kept** (the product's issued-certificate views and Part D need real data).
+
+### 11.7 How to verify it later
+
+- `certutil -config "sub-ca03.branch.example.test\Example-Sub-CA3" -ping` from any computer of either domain.
+- `certutil -verify -urlfetch` on any certificate it issued: every URL "Verified", OCSP "Verified".
+- The base CRL of `Example-Sub-CA3` on the web server is younger than a week; the delta younger than a day. If they stop changing, check
+  the SMB path from `sub-ca03` to `web01` first (section 10: it crosses the router).
+- `CORP\Cert Publishers` still lists `BRANCH\sub-ca03$`; both templates still grant both domains' `Domain Computers`.
+
+### 11.8 How to undo it
+
+In this order: remove the revocation configuration `Example-Sub-CA3` from the responder (section 8 undo) and recycle its application pool;
+unpublish the five templates from `Example-Sub-CA3` and delete the two new templates with their OID objects; uninstall the CA role
+(`Uninstall-AdcsCertificationAuthority`), then remove its objects from Enrollment Services, AIA, KRA, CDP and NTAuth (`certutil -dsdel`
+or ADSI Edit); remove `BRANCH\sub-ca03$` from `CORP\Cert Publishers`; on `web01` remove its share and NTFS entries, its firewall rule and
+its files in `C:\PKI`; revoke its certificate on `root-ca02` at the next ceremony and publish the root's CRL. Delete the kept test
+certificates with their keys.
