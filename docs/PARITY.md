@@ -58,3 +58,7 @@ session. All FIX-5 work is awaiting independent verification.
 
 Counts: before FIX-5: done 8, open 8 (rows 1, 4, 5, 7, 8, 10, 11, 13), not carried over by decision 1. After FIX-5: done 8, done except the
 screen 8, not carried over by decision 1, open 0.
+
+BUILD-3 (2026-12-02): no row changed. Beyond the old tool, the product now also reads the enrolment web services' accounts (SPN, state,
+delegation), names the leftovers of a retired CA, and reports decommission readiness per CA (report section and CSV; the window screen is
+GUI-DESIGN §15).

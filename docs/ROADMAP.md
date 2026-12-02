@@ -421,3 +421,14 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
 | GUI polish | Issued table names at the minimum size with the CA column; the five parity screens (GUI-DESIGN §14); the fix-script chooser (decision above) | TODO (GUI polish session) |
 | Owner decisions | The eight questions in "Open design decisions waiting on the owner" above | Waiting on the owner |
 | Lab plan | Migration and decommission of the legacy hierarchy (SCENARIOS §10, D21) | Plan stub; needs an approved plan |
+
+## BUILD-3 follow-ups (2026-12-02)
+| Item | Scope | Status |
+|---|---|---|
+| B3-V | Independent verification of BUILD-3: C3-01 to C3-22 (fixed ones), RP-28 to RP-41 (each re-run on the lab's recipe in SCENARIOS §3.7 and §3.9), decommission readiness (live: every Enterprise CA "Not ready" with its real dependencies), the CES/CEP claims in AUDIT-6-SCOPE §10 | TODO (release audit) |
+| Open defects | C3-07 (the matrix does not say a template allows key-based renewal), C3-10 (a published CES whose server closes every TLS handshake: weak first cause), C3-18 (a renewal-only CES caches CA settings until its pool recycles: not visible to the product) | TODO |
+| RP-29 duplicate | `-RemoveFrom` of the SPN script is unproven: the directory refuses a duplicate SPN (needs an attended scenario with uniqueness relaxed, or stays guided) | Owner decision |
+| GUI | The "Decommission readiness" screen (GUI-DESIGN §15) and the five parity screens (§14) | TODO (GUI polish session) |
+| Client scenarios | Part G (autoenrolment GPO on a test OU, client-side faults) needs a Windows 11 client that answers remote management | Waiting on the owner (private owner steps) |
+| Cross-forest | The second forest's side of the cross-forest enrolment (firewall, trust of the new root, the request) | Waiting on the owner (private owner steps) |
+| Lab plan | Migration and decommission of the legacy hierarchy: SCENARIOS §10 stages 0 to 8, each an attended or approved batch (D21) | Needs an approved plan per stage |

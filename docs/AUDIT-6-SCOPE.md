@@ -20,7 +20,8 @@ scope covers `509ae73..HEAD` at the end of FIX-5: 122 commits before the FIX-5 w
 | GUI-1 | `2ac59d6..358da3a` (6) | 2026-11-30 | Claude Fable 5.2 | "CAs and templates" page, hierarchy |
 | JUDGE-1 | `6f3a6a4` (1) | 2026-11-30 | Claude Opus 5.5 | independent rubric round on GUI-1 (`docs/REVIEW-GUI-1.md`) |
 | GUI-2 | `7f06de2..e0ed169` (10) | 2026-11-30 to 12-01 | Claude Fable 5.2 | layout, "Copy fix script" screen and report |
-| FIX-5 | `695de88..HEAD` | 2026-12-01 | Claude Opus 5.5 | this session (exit codes, stale OCSP, identities, 50 ms, parity, sample) |
+| FIX-5 | `695de88..` (to the FIX-5 wrap-up) | 2026-12-01 | Claude Opus 5.5 | this session (exit codes, stale OCSP, identities, 50 ms, parity, sample) |
+| BUILD-3 | `bca8dfe..HEAD` (34 with "BUILD-3" in the subject, plus PROGRESS and wrap-up commits) | 2026-12-01 to 12-02 | Claude Opus 5.5 | enrolment web services built and broken in the lab; CES/CEP checks; fix scripts RP-28 to RP-41; decommission readiness; leftovers of a retired CA; tester docs |
 
 Totals before FIX-5's wrap-up: Opus 5.5 69 commits, Fable 5.2 30, Sonnet 5.5 14, none recorded 9.
 
@@ -91,6 +92,24 @@ Totals before FIX-5's wrap-up: Opus 5.5 69 commits, Fable 5.2 30, Sonnet 5.5 14,
 - DESIGN-1, LAB-BATCH-1A (none recorded), JUDGE-1, and every session's docs: REQUIREMENTS (D19, D20 texts), DATA-MODEL (key rules 2, parity
   data), SCENARIOS (§2.3 statuses, §3.5, §10 plan stub), PARITY (status per feature), FIX-MODE §11, REMEDIATION-PLAYBOOK, CLAUDE.md D19-D21.
 
+### 10. BUILD-3 (2026-12-01 to 2026-12-02, Opus 5.5): enrolment web services, decommission readiness, leftovers
+- Engine: `8ca9061` (C3-06, a missing CA database reader is not "incomplete"), `d3bade5` and `bdb027d` (C3-02, C3-09: an alias is a second
+  name of its host), `99809cd`, `8387bcf` (C3-01/03/04: CES auth type and CA, "sign-in required" as the expected answer, CEP found on CES
+  hosts incl. the key-based-renewal path), `aca3c6c` and `5797d46` (C3-05, C3-12: the CES service account from AD, GC search for the SPN
+  owner), `b4a0586` (C3-13: plain-HTTP variant asked once, after HTTPS answered), `36c2703` (C3-14), `3399055` (C3-15 regression, C3-16),
+  `b9d32bb` (C3-17: renew-on-behalf-of flag), `4ca70e0` (C3-19), `a7d3eaa` and `6b18e61` (C3-08, C3-11: cause ranking), `cbd0028`
+  (C3-20 to C3-22: leftovers of a CA whose host is gone; the CA-settings note for a missing host).
+- New feature: `b6b55c2` decommission readiness (`src/Model/DecommissionReadiness.ps1`, `src/Knowledge/Decommission.psd1`, report
+  section, `decommission-readiness.csv`, `-DecommissionCA`; the issued-certificate summary gains `Valid`/`ValidByTemplate`).
+- Catalog: `b68f875` RP-28 to RP-36 (`src/Knowledge/FixScripts.Enrollment.psd1`), `cbd0028` RP-37 to RP-41 (in
+  `FixScripts.Directory.psd1`): each proven by inject, detect, fix, verify, undo (SCENARIOS §3.7, §3.9). Coverage 157 topics, 43 offerable.
+- Claims to prove: only anonymous requests reach CES/CEP (no credentials, D12/D16); the plain-HTTP probe is sent only after HTTPS answered
+  at HTTP level; the global-catalog search reads only `servicePrincipalName` owners; decommission readiness makes no new probe and never
+  says "Nothing found" without the issued-certificate inventory; the leftover findings are review only (Inferred) and appear only when the
+  CA host failed at DNS/TCP/timeout, never on a permission failure; RP-37 to RP-41 refuse a CA whose host answers.
+- Documents: README, `docs/USER-GUIDE.md` (new), `docs/CHANGELOG.md` (new), TEST-ROUND-1, TESTING steps 16 and 17, LAB-BUILD §9,
+  SCENARIOS §2.3 (C3-01 to C3-22), §3.6 to §3.9, §10 (staged plan), REMEDIATION-PLAYBOOK "BUILD-3", FIX-MODE §11, GUI-DESIGN §15.
+
 ## What could not be checked so far
 - Real Windows high contrast, a screen reader on the new screens, focus visibility by a person, DPI above 100 percent.
 - A normal user on a computer with the AD CS management tools installed (the CA database reader): the "permission denied" path of the
@@ -99,3 +118,4 @@ Totals before FIX-5's wrap-up: Opus 5.5 69 commits, Fable 5.2 30, Sonnet 5.5 14,
   non-domain client; no OCSP check from a non-Windows client.
 - The window was not opened by a person in FIX-5; the 50 ms numbers are from the suite's timed test on the development computer.
 - FIX-1 items exercised by tests only (no stopped CA, DCOM refusal, overdue CRL or missing reverse zone in the repaired lab since).
+- BUILD-3: no Windows 11 client answered remote management, so client-side scenarios (Part G) were not run; the cross-forest enrolment was proven only with explicit credentials from this forest (the second forest's side is written as owner steps); a duplicate SPN could not be injected (the directory refuses it), so RP-29 `-RemoveFrom` is unproven; C3-07, C3-10 and C3-18 are open.

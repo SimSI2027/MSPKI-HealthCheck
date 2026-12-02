@@ -568,6 +568,8 @@ Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, n
 
 Counts: 157 topics; offerable fix script 43; guided steps only 70; nothing yet 10; nothing to repair 34.
 
+BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP-28 to RP-36 for the enrolment web services (Part D) and RP-37 to RP-41 for the leftovers of a retired CA (Part F4), each proven in the lab; `CA_LEFTOVER_ROOT` stays guided (removing a trusted root is the last, attended step).
+
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
 | `AD_CA_CERT_NOT_PUBLISHED` | Offerable fix script | RP-11 |
