@@ -208,6 +208,10 @@ changes being `Example-Sub-CA3`'s sixth template (`IPSECIntermediateOffline`, pu
 | B4-05 | Every directory `whenChanged` time is shown shifted by the local UTC offset (5 hours late on an Eastern-time computer): `DirectorySearcher` returns UTC with no time kind and `ConvertTo-MspkiIsoTime` converts it as local time. The NTAuth finding then says "changed more than one policy cycle ago" for a change 27 minutes old and ranks "Group Policy has not applied" first (B2-03 undone outside UTC); template, CA object and container change times are wrong in every view | Medium (wrong time, wrong first cause) | Open |
 | B4-06 | With two domains in the forest, the matrix columns "May enroll" / "May auto-enroll" show "Domain Computers" for a template that grants the `Domain Computers` group of both domains (or of only one): the domain is never named, so the reader cannot tell whose computers may enrol | Low | Open |
 | B4-07 | The offline root `Example-Root-CA2` has no decommission-readiness entry: its CA certificate carries no CA name in the inventory, and the readiness lists CAs by name only (BUILD-3 F3 did not notice because the root was never a target) | Low | Open |
+| B4-08 | Found in E2 (run on a computer of the second tree): the CES service account, which lives in the root domain, is looked up on the computer's own domain controller; LDAP answers with a referral that is not followed, so the CES account check is `NOT_TESTED` for both accounts (exit 5) with the first cause "HTTPS on the host is broken" | Medium (every run from another domain is incomplete) | Open |
+| B4-09 | Found in E2: for a plain user on a server, the Intune connector check's CIM services query is refused ("Access denied") and becomes `Error/INTERNAL_ERROR`, so a normal user's run is incomplete (exit 5); a refusal is a "needs rights" outcome for an optional local check | Medium (D5, D19) | Open |
+| B4-10 | Found in E2: an administrator of the computer and of its own domain, refused on CA hosts of another domain, gets the first cause "the run was made by a normal user (the expected case)" for "needs rights" on CA-side settings | Low | Open |
+| B4-11 | Found in E2: a single-label name in a TLS certificate (Pass on a computer of the root domain) is a Warning "does not resolve" on a computer of the second tree, first cause "never added to DNS"; the finding does not say that a short name depends on the computer's DNS suffix search list | Low | Open |
 
 ## 3. Batch 1: repair the real lab faults (safest first)
 
@@ -688,6 +692,24 @@ exit 3 both, no Fail. What the product shows:
   converts it as local time, so the NTAuth finding said "changed more than one policy cycle ago" for a change made 27 minutes earlier and
   ranked "Group Policy has not applied" first, undoing B2-03); B4-06 (the matrix shows "Domain Computers" for a template that grants the
   `Domain Computers` group of **both** domains; with two domains the reader cannot tell which domain's computers may enrol).
+
+### 3.11 BUILD-4 Part E2 (2026-12-02): the product run from the second tree (on `sub-ca03`)
+A release-style package (release builder into `out\` only, no tag, version unchanged; 133 files) was copied to `sub-ca03`, its SHA-256
+checked there, and run twice through one-off scheduled tasks: as `BRANCH\branch-admin` (a Domain Admin of the second tree, local
+administrator) with `-IncludeIssuedCertificates`, 77 s; and as `BRANCH\std-user`, a plain user of the second tree created for this
+(no administrator anywhere; given only "log on as a batch job" on that server for the task), 67 s. Both exited **5** (incomplete). The
+copies were removed afterwards (results kept outside the repository).
+
+| Difference from the dev VM's views | Why | Defect? |
+|---|---|---|
+| The domain controller used is the second tree's own; its domain is the second tree | The run starts from the computer's own domain | No |
+| Issued certificates: `Example-Sub-CA3` read (5 rows: equal to `certutil -view` on the CA, templates right); the three CAs of the root domain "the CA refused to let this account read its database" | The second tree's administrator has rights on `Example-Sub-CA3` only | No |
+| CA-side settings: read on `Example-Sub-CA3` (auditing on, every check Pass); "needs rights" on the three root-domain CAs | Same reason; for the plain user "needs rights" everywhere, NDES database "permission denied" on all four CAs | No; but the first cause for the administrator is wrong (B4-10) |
+| The CES service account of `enroll` "could not be read: a referral was returned" (`NOT_TESTED`), both accounts; first cause "HTTPS on the host is broken" | The account lives in the root domain; it was looked up on the second tree's domain controller, which answers with a referral that is not followed | **B4-08** (makes every run from another domain incomplete, exit 5) |
+| Plain user only: `Error/INTERNAL_ERROR` "Unexpected error while reading the Windows services of this computer (Access denied)" (Intune connector check) | The CIM services query is refused for a non-administrator on this server; the error is classified as an internal error, not "needs rights" | **B4-09** (exit 5 for a normal user, against D5/D19) |
+| Warning `DNS_FAIL` for the short name `root-ca01` in the legacy root's TLS certificate (Pass on the dev VM), first cause "the name was never added to DNS" | A single-label name resolves only through the DNS suffix search list; the second tree's computers search their own suffix | **B4-11** (the vantage point is not explained) |
+| Local evidence (this computer's certificates, events, connector) differs | Each run describes its own computer | No |
+| NTAuth local-store Warning absent | The CA host had already received the NTAuth update | No |
 
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 

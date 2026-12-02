@@ -70,6 +70,7 @@ table above.
 | The third sub CA (BUILD-4; host `sub-ca03`) | `Example-Sub-CA3` |
 | Templates of the third sub CA (BUILD-4) | `Example-DeviceAuth` (computers of both domains), `Example-SCEPDevice` (NDES) |
 | The NDES device template in use before BUILD-4 Part D | `Example-NDES-DeviceClient` |
+| Plain user of the second tree, for normal-user runs there (BUILD-4) | `BRANCH\std-user` |
 
 Microsoft's own names (`SubCA`, `CA`, `WebServer`, `User`, `Machine`, `EnrollmentAgent`, `MSCEP-RA`, container names such as
 `Public Key Services`) are not lab names and stay as they are.
