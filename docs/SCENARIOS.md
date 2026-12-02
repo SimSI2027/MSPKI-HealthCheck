@@ -560,6 +560,48 @@ exit 3. After the build: administrator 180 (Warning 9), normal user 175 (Warning
 | Identity | Alias: false Warning "reverse DNS names another host" (C3-02) | Wrong |
 | Side effects of the build seen on this computer | Warning `ENROLLMENT_FAIL` for the two refused renewal attempts of B8 (correct: the CA refused them); Warning `SAN_NO_DNS` for the test certificate of an outside name (correct: that name has no DNS record here) | Right |
 
+### 3.7 BUILD-3 Part D (2026-12-01 to 2026-12-02, unattended, owner-approved): break and fix the enrolment web services
+
+NIGHT-1 procedure on the build of `docs/LAB-BUILD.md` §9: write-ahead ledger, one fault at a time, backup, inject, check on the server
+(and, where it is cheap, the real effect: a Kerberos enrolment or a key-based renewal), product runs as `CORP\std-user` (scheduled task,
+`IsAdmin` false) and `CORP\pki-admin`, the fix script, the script again ("nothing to do"), the undo (the inject again, then the script
+again), a final run equal to the baseline. Every proven script is an offerable catalog entry (RP-28 to RP-36, playbook section "BUILD-3").
+
+| Scenario | Fault | Detected (std / admin) | Status, confidence | First cause right? | Fix script (lab) | Undo proven |
+|---|---|---|---|---|---|---|
+| D1a | CES application pool stopped | yes / yes | Fail `HTTP_500` x3, Referenced | **No** ("TLS certificate"): C3-08, fixed live | RP-28, 8.8 s | yes (D1b) |
+| D1b | CEP application pool stopped | yes / yes | Warning `HTTP_500`, Inferred (C3-03) | Yes (pool stopped) | RP-28, 8.9 s | yes |
+| D2 | Web site stopped | yes / yes | Fail `TIMEOUT` x3 (TCP 443), Referenced | Yes; the alias's reverse-DNS Warning came back (C3-09, fixed) | RP-28, 32 s | yes |
+| D3 | TLS binding names a deleted certificate (after the server restarted) | yes / yes | Warning `TLS_HANDSHAKE_FAIL` x3 + host TLS Warning "closes every handshake" | Yes (host finding: "the selected certificate was deleted") | RP-32, 7.6 s | yes |
+| D4 | TLS certificate names only the server, not the alias | yes / yes | Warning `TLS_NAME_MISMATCH` x3, Referenced | Yes | RP-32, 6.1 s (final text 5.9 s) | yes |
+| D5a | SPN `HTTP/<alias>` removed from the service account | yes / yes (only after C3-05) | Warning `NOT_CONFIGURED`, Confirmed | Yes | RP-29, 5.1 s | yes |
+| D5b | Duplicate SPN on a test account | **not injectable**: the directory refuses a second owner (SPN uniqueness) | - | - | RP-29 `-RemoveFrom` (not proven) | - |
+| D6 | Constrained delegation removed | yes / yes (only after C3-05) | Warning `NOT_CONFIGURED`, Inferred | Yes | RP-30 0.1 s + RP-28 `-PurgeKerberosTickets` 8.7 s | yes |
+| D7a | Service account disabled | yes / yes (only after C3-05) | Fail `SERVICE_FAILING`, Inferred + CES 503 Fails | Yes | RP-31 0.1 s + RP-28 8.5 s | yes |
+| D7b | Service account password out of step with the pools | yes / yes | CES 503 Fails, CEP Warning | Yes ("identity cannot sign in (password out of step)") | RP-28 `-PoolCredential`, 6.6 s | yes (back to the lab password) |
+| D8 | Published CES address on a retired host (no DNS) | yes / yes | Fail `DNS_FAIL`, Referenced (+ a misleading SPN Warning: C3-12, fixed) | Yes ("decommissioned server") | RP-33, 0.1 s; refuses a live address | yes |
+| D9 | Extended Protection off, Require SSL off, HTTP binding and firewall rule (relay exposure) | **missed / missed** (C3-13, fixed live: Warning `CONFIG_RISK`, Confirmed, topic ESC8) | - | Yes after the fix | RP-34, 17.8 s | yes |
+| D10 | Cross-forest template unpublished from its CA | **weak** (only the "published by no CA" count) (C3-14, fixed live: Warning "cannot be renewed", Confirmed) | - | Yes after the fix | RP-35; refuses an unknown template | yes |
+| D11 | CA behind the CES stopped | yes / yes | Fail `SERVICE_STOPPED`, Confirmed | **No** (start-up revocation; regression C3-15 of FIX-5 B4, fixed live); CES side silent (C3-16, fixed) | RP-01 (catalog), 3.3 s | = inject |
+| D12 | Key-based renewal: the CA's renew-on-behalf-of flag removed (renewals fail) | **missed** by the administrator (C3-17, fixed live: Warning `CONFIG_MISMATCH`, Confirmed) / normal user: CA-side settings "need rights" | - | Yes after the fix | RP-36 2.0 s + RP-28 `-Recycle` | yes |
+
+**What surprised us (now in the scripts and in `docs/LAB-BUILD.md` §9).** A deleted TLS certificate keeps being served from memory until
+the server restarts; a disabled or out-of-step pool identity keeps working until IIS signs in again (the logon is cached); after a
+delegation change the pool identity keeps Kerberos tickets issued before it (purge them); after a CA-side change a renewal-only CES keeps
+what it read at its start (recycle it). A pool that is still stopping refuses a start for a few seconds (the script waits).
+
+**Scoreboard (BUILD-3 Part D, 13 scenarios run, 1 not injectable)**
+
+| | Before the Part D fixes | After (live) |
+|---|---|---|
+| Detected by both accounts (admin-only where only an administrator can see it) | 8 of 13 | 13 of 13 |
+| Missed or weak | 3 (D9, D10, D12) plus 3 that C3-05 made visible in Part C (D5a, D6, D7a) | 0 |
+| First cause right | 10 of 13 | 13 of 13 |
+| Fix script proven (offerable) | - | 9 new entries (RP-28 to RP-36) + RP-01 re-used |
+
+Catalog: before 26 entries (all offerable; RP-27 is a disproven candidate outside the catalog); after 35 entries, all offerable. Coverage
+(FIX-MODE §11): before the session 144 topics, 32 offerable; after 152 topics, 38 offerable, 70 guided, 10 nothing yet, 34 nothing to repair.
+
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 
 All AD injects: export the object first (`ldifde` or a saved copy of the attribute). "Std" = also a standard-user run by the owner.
