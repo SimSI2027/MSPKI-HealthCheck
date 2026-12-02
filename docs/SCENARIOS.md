@@ -205,6 +205,9 @@ changes being `Example-Sub-CA3`'s sixth template (`IPSECIntermediateOffline`, pu
 | B4-02 | Leftover RA templates are not named as such. After the move, the NDES host's RA certificates come from the standard templates on `Example-Sub-CA3`, but the copies `Example-NDES-01`/`-02` are still published on `Example-Sub-CA` with Enroll for `svc-ndes`, and the product still uses them as the discovery evidence for this host ("Enroll on the NDES RA template(s) ... is held by svc-ndes") without saying that the host no longer serves certificates from them | Low | Open |
 | B4-03 | The HTTPS certificate of a PKI service (here NDES on `ndes01`, issued by `Example-Sub-CA`, read in the TLS evidence of the same run) is not an item of the issuing CA's decommission readiness; only certificates in this computer's stores are. The same applies to every PKI web endpoint whose TLS certificate the run reads | Medium | Open |
 | B4-04 | (a limit, not a defect) The old RA certificates still in the NDES host's store, the template names NDES requests (`MSCEP` registry) and the old device template `Example-NDES-DeviceClient`, still published on `Example-Sub-CA` but no longer used, cannot be seen: the product reads no remote store or registry of a non-CA host (bounded discovery), and the issued-certificate inventory needs the CA database reader, which is not installed on the dev VM (D14). Stated in the run's Skipped findings | - | Recorded |
+| B4-05 | Every directory `whenChanged` time is shown shifted by the local UTC offset (5 hours late on an Eastern-time computer): `DirectorySearcher` returns UTC with no time kind and `ConvertTo-MspkiIsoTime` converts it as local time. The NTAuth finding then says "changed more than one policy cycle ago" for a change 27 minutes old and ranks "Group Policy has not applied" first (B2-03 undone outside UTC); template, CA object and container change times are wrong in every view | Medium (wrong time, wrong first cause) | Open |
+| B4-06 | With two domains in the forest, the matrix columns "May enroll" / "May auto-enroll" show "Domain Computers" for a template that grants the `Domain Computers` group of both domains (or of only one): the domain is never named, so the reader cannot tell whose computers may enrol | Low | Open |
+| B4-07 | The offline root `Example-Root-CA2` has no decommission-readiness entry: its CA certificate carries no CA name in the inventory, and the readiness lists CAs by name only (BUILD-3 F3 did not notice because the root was never a target) | Low | Open |
 
 ## 3. Batch 1: repair the real lab faults (safest first)
 
@@ -663,6 +666,28 @@ steps are written down (private); Part G (client-side faults) waits for that cli
   until `-NoValidCertificateLeft` was given.
 - **Directory as before:** a snapshot of Public Key Services (every object, class, certificates, templates, CES addresses, host) taken
   before the test equals the snapshot after it, and NTAuth holds exactly its three original values.
+
+### 3.10 BUILD-4 Part E1 (2026-12-02): the product against the bigger forest (dev VM, both accounts)
+Runs after migration stage 1 (`d4-after`, administrator with `-IncludeIssuedCertificates`): administrator 219 findings, normal user 214,
+exit 3 both, no Fail. What the product shows:
+- **Two domains, one forest:** `Inventory.AdContext` lists both domains, both domain controllers and the trusts (the tree-root trust to
+  `branch.example.test`, two-way, and the inbound forest trust from `partner.example.test`).
+- **Four Enterprise CAs, two hierarchies:** `Example-Root-CA` with `Example-Sub-CA` (online, legacy), and the offline root `Example-Root-CA2`
+  (2 Enterprise CAs under it: `Example-Sub-CA2` and `Example-Sub-CA3`, the latter on a host of the other tree). Each issuer is confirmed by
+  certificate; the hierarchy data, the discovery tree and the CA cards follow it.
+- **Template and CA matrix:** four columns; `Example-DeviceAuth` and `Example-SCEPDevice` "Published (the CA confirms)" on `Example-Sub-CA3`
+  only; the built-in NDES templates on both `Example-Sub-CA` and `Example-Sub-CA3`; 0 template review findings.
+- **The new CA:** HTTP-first AIA and CDP Pass, base and delta CRL on the web match the CA, OCSP for it Pass, its CA certificate in NTAuth.
+  The administrator gets "needs rights" for its CA-side settings: an Enterprise Admin is not a local administrator of a member server in the
+  other tree (true; reported honestly, not as a failure).
+- **Enrolment web services:** unchanged from BUILD-3 (published CES for `Example-Sub-CA2`, its CEP, the unpublished pair on the legacy
+  root's host).
+- **Decommission readiness:** all four Enterprise CAs "Not ready" with real dependencies; NDES is missing from every list (B4-01). The
+  offline root has no readiness entry (its certificate carries no CA name in the inventory): B4-07.
+- **Defects found here:** B4-05 (every `whenChanged` shown 5 hours late: the directory gives UTC time without a kind and the product
+  converts it as local time, so the NTAuth finding said "changed more than one policy cycle ago" for a change made 27 minutes earlier and
+  ranked "Group Policy has not applied" first, undoing B2-03); B4-06 (the matrix shows "Domain Computers" for a template that grants the
+  `Domain Computers` group of **both** domains; with two domains the reader cannot tell which domain's computers may enrol).
 
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 
