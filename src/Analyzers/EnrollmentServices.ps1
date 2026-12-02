@@ -268,8 +268,17 @@ function Test-MspkiEnrollmentEndpoint {
         if ($tls.Code -ne 'OK') {
             $out.State = 'NotConfirmed'; $out.Summary = ('TLS {0}' -f $tls.Code)
             if (-not $constructed) {
-                [void]$out.Findings.Add((& $mk 'Warning' $tls.Code ('{0} endpoint {1} accepts connections, but TLS to it failed ({2}); no HTTP request was sent, so the service is not confirmed to respond.' -f $label, $n.Host, $tls.Code) @(('TLS error: {0}' -f $tls.Error)) ))
-                $out.Findings[$out.Findings.Count - 1].Notes = 'A TLS trust or name problem seen from this computer is not the same as the service being down; other computers may trust the certificate.'
+                if ($tls.Code -eq 'TLS_HANDSHAKE_FAIL' -and -not $tls.Subject) {
+                    # BUILD-4 E4 (C3-10): the server ended the handshake before it presented any certificate (no usable certificate
+                    # bound, or a protocol it refuses): no client can connect, whatever it trusts.
+                    $out.State = 'Failing'
+                    [void]$out.Findings.Add((& $mk 'Fail' $tls.Code ('{0} endpoint {1} accepts connections, but the server ends every TLS handshake before it presents a certificate: no client can connect (Failing).' -f $label, $n.Host) @(('TLS error: {0}' -f $tls.Error), 'The server presented no certificate, so this is not a trust question of this computer.') ))
+                    $out.Findings[$out.Findings.Count - 1].Notes = 'The TLS finding of this host (Identity) names what the handshake showed; the usual cause is an HTTPS binding without a usable certificate.'
+                }
+                else {
+                    [void]$out.Findings.Add((& $mk 'Warning' $tls.Code ('{0} endpoint {1} accepts connections, but TLS to it failed ({2}); no HTTP request was sent, so the service is not confirmed to respond.' -f $label, $n.Host, $tls.Code) @(('TLS error: {0}' -f $tls.Error)) ))
+                    $out.Findings[$out.Findings.Count - 1].Notes = 'A TLS trust or name problem seen from this computer is not the same as the service being down; other computers may trust the certificate.'
+                }
             }
             return $out
         }

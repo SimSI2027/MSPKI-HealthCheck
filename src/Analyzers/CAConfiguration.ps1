@@ -159,6 +159,10 @@ function Test-MspkiCaConfiguration {
                     -Notes 'In key-based renewal mode the CES submits the renewal itself, signed with the client''s existing key, in the client''s name (MS-WCCE: renewal on behalf of another subject). Without the flag the CA refuses those requests; new enrolments through other endpoints are not affected.'))
             }
         }
+        else {
+            # BUILD-4 E4 (C3-07): the flag is shown even when no key-based-renewal CES is published for the CA.
+            [void]$cleanEv.Add(('EDITF_ENABLERENEWONBEHALFOF (key-based renewal): {0}; no CES for key-based renewal is published for this CA' -f $(if ($ef -band $script:MspkiEditfRenewOnBehalf) { 'set' } else { 'not set' })))
+        }
     }
     # ESC11.
     if ($c.InterfaceFlagsRead) {

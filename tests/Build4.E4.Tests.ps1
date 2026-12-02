@@ -98,6 +98,33 @@ Describe 'B4-12: an Enterprise CA missing from the Cert Publishers group of a do
     }
 }
 
+Describe 'C3-10: a published CES whose server closes every TLS handshake is a failure, not a warning' {
+    BeforeAll {
+        $script:cesProbe = {
+            param($Tls)
+            Mock -ModuleName MspkiHealthCheck Resolve-MspkiDnsName { [pscustomobject]@{ Status = 'Pass'; StatusCode = 'OK'; Addresses = @('192.0.2.30'); Error = '' } }
+            Mock -ModuleName MspkiHealthCheck Test-MspkiTcpPort { [pscustomobject]@{ Status = 'Pass'; StatusCode = 'OK'; Error = '' } }
+            $script:tlsAnswer = $Tls
+            Mock -ModuleName MspkiHealthCheck Test-MspkiTlsEndpoint { $script:tlsAnswer }
+            InModuleScope MspkiHealthCheck {
+                [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry -LocalDomains @('corp.example.test'); Reset-MspkiProbeCache; Set-MspkiWebProbeOption
+                $lead = Add-MspkiLead -Url 'https://enroll.corp.example.test/Example-Sub-CA2_CES_Kerberos/service.svc' -Kind 'CES' -Source 'AD:EnrollmentServices:msPKI-Enrollment-Servers' -Origin 'test fixture' -Confidence 'Referenced'
+                (Test-MspkiEnrollmentEndpoint -Lead $lead -Url $lead.Url -Inventory $null -TimeoutSeconds 3).Findings
+            }
+        }
+    }
+    It 'fails when the handshake ends before the server presents any certificate' {
+        $f = @(& $script:cesProbe ([pscustomobject]@{ Code = 'TLS_HANDSHAKE_FAIL'; Error = 'Authentication failed because the remote party has closed the transport stream.'; ChainErrors = @(); NameMatch = $null; Subject = ''; Issuer = ''; NotAfter = ''; Protocol = '' }))
+        $f.Count | Should -Be 1
+        $f[0].Status | Should -Be 'Fail'
+        $f[0].Message | Should -Match 'no client can connect'
+    }
+    It 'stays a warning when the server presents a certificate that this computer does not trust' {
+        $f = @(& $script:cesProbe ([pscustomobject]@{ Code = 'TLS_UNTRUSTED_ROOT'; Error = 'chain'; ChainErrors = @('UntrustedRoot'); NameMatch = $true; Subject = 'CN=enroll.corp.example.test'; Issuer = 'CN=Example-Sub-CA2'; NotAfter = '2027-01-01'; Protocol = 'Tls12' }))
+        $f[0].Status | Should -Be 'Warning'
+    }
+}
+
 Describe 'B4-09: a refused CIM read is a permission refusal, and the local service list does not decide the exit code' {
     It 'classifies a CIM "access denied" (generic HResult 0x80131500) as PermissionDenied, not Error' {
         $cim = [pscustomobject]@{ PSTypeName = 'Microsoft.Management.Infrastructure.CimException'; Message = 'Access denied'; HResult = -2146233088; NativeErrorCode = 'AccessDenied'; InnerException = $null }
@@ -110,5 +137,41 @@ Describe 'B4-09: a refused CIM read is a permission refusal, and the local servi
         $f = InModuleScope MspkiHealthCheck { New-MspkiFinding -Category 'IntuneConnector' -Target 'ws01' -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Sources 'Local:Win32_Service' -Message 'Permission denied while reading the Windows services of this computer.' }
         InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) Test-MspkiAdminOnlyFinding -Finding $F } | Should -BeTrue
         InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) Test-MspkiUserRefusedFinding -Finding $F } | Should -BeFalse
+    }
+}
+
+Describe 'C3-07: key-based renewal is shown in the template matrix and in the CA-side settings' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+        $script:kbrTpl = {
+            param([string]$Name, [int]$Flag)
+            [pscustomobject][ordered]@{ Name = $Name; DisplayName = $Name; DistinguishedName = ('CN={0},CN=Certificate Templates' -f $Name); Oid = '1.3.6.1.4.1.311.21.8.1.9'
+                SchemaVersion = 2; NameFlag = 0; EnrollmentFlag = $Flag; RaSignature = 0; Eku = @('1.3.6.1.5.5.7.3.2'); ApplicationPolicies = @(); RaApplicationPolicies = @(); RaPolicies = @(); IssuancePolicies = @()
+                OwnerSid = ''; Owner = ''; Acl = @(); AclError = ''; AclErrorClass = ''; WhenChanged = ''; ValidityText = '1 year'; ValidityDays = 365; RenewalText = '6 weeks'; MinimalKeySize = 2048 }
+        }
+    }
+    It 'says that a template lets a valid existing certificate approve re-enrolment (msPKI-Enrollment-Flag 0x10000)' {
+        $inv = [pscustomobject]@{ TemplatesRead = $true; Templates = @((& $script:kbrTpl 'Example-Kbr' 0x10000), (& $script:kbrTpl 'Example-Plain' 0)); EnterpriseCAs = @(); KraRead = $false; OidRead = $false; Kra = @(); OidObjects = @() }
+        $m = InModuleScope MspkiHealthCheck -Parameters @{ I = $inv } { param($I) Get-MspkiTemplateMatrix -Inventory $I -Findings @() }
+        $k = @($m.Templates | Where-Object { $_.Name -eq 'Example-Kbr' })[0]
+        $k.KeyBasedRenewal | Should -Be $true
+        $k.Renewal | Should -Match 'key-based renewal allowed'
+        $p = @($m.Templates | Where-Object { $_.Name -eq 'Example-Plain' })[0]
+        $p.KeyBasedRenewal | Should -Be $false
+        $p.Renewal | Should -Be '6 weeks'
+    }
+    It 'lists the renew-on-behalf-of flag among the CA-side settings even when no key-based-renewal CES is published' {
+        $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor -ArgumentList 'O:BAG:BAD:(A;;0x200;;;AU)(A;;0x3;;;BA)'; $b = New-Object byte[] ($sd.BinaryLength); $sd.GetBinaryForm($b, 0)
+        $ca = [pscustomobject]@{ Name = 'Example-Sub-CA2'; DnsHostName = 'sub-ca02.corp.example.test'; Config = 'sub-ca02.corp.example.test\Example-Sub-CA2'; Properties = $null; EnrollmentServers = @() }
+        foreach ($case in @(@([int64]0x11014e, 'not set'), @([int64]0x411014e, 'set'))) {
+            $cfg = [pscustomobject][ordered]@{ CA = 'Example-Sub-CA2'; HostName = 'sub-ca02.corp.example.test'; Outcome = 'Read'; Detail = ''; ActiveCa = 'Example-Sub-CA2'
+                AuditFilter = [int64]127; AuditFilterRead = $true; AuditFilterMissing = $false; InterfaceFlags = [int64]0x641; InterfaceFlagsRead = $true
+                PolicyModule = 'CertificateAuthority_MicrosoftDefault.Policy'; EditFlags = $case[0]; EditFlagsRead = $true
+                DisableExtensionList = @(); DisableExtensionListRead = $true; Security = $b; SecurityRead = $true; ElapsedMs = 10 }
+            $f = @(InModuleScope MspkiHealthCheck -Parameters @{ CA = $ca; C = $cfg } { param($CA, $C) Test-MspkiCaConfiguration -CA $CA -Configuration $C })
+            $pass = @($f | Where-Object { $_.Status -eq 'Pass' })
+            $pass.Count | Should -Be 1
+            ($pass[0].Evidence -join "`n") | Should -Match ('EDITF_ENABLERENEWONBEHALFOF \(key-based renewal\): {0}; no CES for key-based renewal is published for this CA' -f $case[1])
+        }
     }
 }

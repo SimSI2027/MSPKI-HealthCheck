@@ -129,7 +129,7 @@ function Get-MspkiTemplateMatrix {
             [void]$cells.Add([pscustomobject][ordered]@{ CA = [string]$ca.Name; State = $state; Text = $script:MspkiMatrixCellText[$state] })
         }
         $row = [ordered]@{ Name = [string]$names[$k]; ObjectFound = $null; DisplayName = ''; SchemaVersion = $null; Oid = ''; Purposes = ''; Validity = ''; Renewal = ''
-            SubjectFrom = ''; ManagerApproval = $null; RaSignatures = $null; MinimalKeySize = $null; Enroll = ''; AutoEnroll = ''; AclRead = $null
+            SubjectFrom = ''; ManagerApproval = $null; RaSignatures = $null; MinimalKeySize = $null; Enroll = ''; AutoEnroll = ''; AclRead = $null; KeyBasedRenewal = $null
             PublishedOn = $on; Cells = @($cells); Risks = @() }
         if ($out.TemplatesRead) { $row.ObjectFound = ($null -ne $t) }
         if ($null -ne $t) {
@@ -139,6 +139,10 @@ function Get-MspkiTemplateMatrix {
             $row.Oid = [string]$t.Oid
             $row.Purposes = $(if ($fact.NoEku) { 'any purpose (the template has no EKU)' } else { $fact.EkuText })
             if ($null -ne $t.PSObject.Properties['ValidityText']) { $row.Validity = [string]$t.ValidityText; $row.Renewal = [string]$t.RenewalText }
+            # BUILD-4 E4 (C3-07): CT_FLAG_ALLOW_PREVIOUS_APPROVAL_KEYBASEDRENEWAL_VALIDATE_REENROLLMENT (msPKI-Enrollment-Flag 0x10000):
+            # a valid existing certificate of this template approves a re-enrolment (key-based renewal, for example through a CES).
+            $row.KeyBasedRenewal = ((([int64](0 + $t.EnrollmentFlag)) -band 0x10000) -ne 0)
+            if ($row.KeyBasedRenewal) { $row.Renewal = (@(@($row.Renewal) + 'key-based renewal allowed (a valid existing certificate approves re-enrolment)') | Where-Object { $_ }) -join '; ' }
             if (@($fact.Supplies).Count -gt 0) { $row.SubjectFrom = ('the request (the enrollee supplies the {0})' -f (@($fact.Supplies | ForEach-Object { ($_ -split ' \(')[0] }) -join ' and ')) }
             else { $row.SubjectFrom = 'built from Active Directory' }
             $row.ManagerApproval = [bool]$fact.ManagerApproval
