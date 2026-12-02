@@ -226,16 +226,38 @@ This checks what the tool says when it cannot reach the domain, for example at h
 5. Nothing is downloaded in this mode. Reconnect to the office network afterwards and run again: the full check comes back.
 
 ### 15. Run as an administrator (5 minutes)
-Some checks need more rights than a normal user has (for example reading the list of certificates a CA issued). For a normal user they
-say "permission denied": that is expected and is not a fault.
+Some checks need more rights than a normal user has (the CA-side settings such as auditing, or the list of certificates a CA issued).
+For a normal user they say **needs rights**: that is expected, it is not a fault and not a pass, and it does not make the run
+"incomplete". The report section **Which right unlocks which check** says which right each one needs.
 1. Close the window. Open Windows PowerShell with **Run as administrator** (with an account that can read the CAs, if you have one),
    start the window again and run.
-2. **You should see:** the badge in the title bar says Administrator, and fewer checks say "permission denied".
+2. **You should see:** the badge in the title bar says Administrator, and fewer checks say "needs rights".
 3. History (Ctrl+8) shows both runs; **What changed** lists what the extra rights revealed.
+
+### 16. Copy fix script (5 minutes; read only, run nothing)
+1. On the Findings page (Ctrl+2) turn on the **Fix script** chip: only findings with a proven repair script remain. If the chip is not
+   there or nothing remains, your PKI has none of the faults the catalog covers: say so in your report and go to step 17.
+2. Select one and press **Open fix script**. **You should see**, in this order: what is wrong, why it happens, why the fix works, risk
+   and restart, rights and where to run it, the values, the script, how to verify, how to undo, and the lab proof with dates.
+3. Values the tool is not sure of read `<REPLACE-ME:Name>`, and the screen counts them. **Copy** and **Save** work; nothing runs.
+4. **Do not run the script** on a production system as part of this test. Tell us whether you understood what it would do, whether
+   you would trust it, and anything that worried you.
+
+**Good means:** you could explain to a colleague what the script changes, how to check it worked and how to undo it.
+
+### 17. The report (5 minutes)
+1. Open `report.html` from the run folder (it opens by default after a command-line run). It works offline.
+2. Look at **CAs and templates** (every CA under its root), **Addresses the run found**, **This computer's certificates**,
+   **Decommission readiness** and **Which right unlocks which check**.
+3. **Decommission readiness**: for each CA, does the list of what still depends on it match what you know? The verdict should be
+   **Not ready** for a CA that is in use. Without the issued-certificate option, it must say that the certificates it issued were not
+   checked, never "Nothing found".
+
+**Good means:** each section agrees with the window and with what you know about your PKI.
 
 ## For the project owner: the keyboard-focus check (REVIEW-FINAL F-43, about 15 minutes)
 
-**Done on 2026-11-29**: light theme, all 15 steps OK; dark theme, steps 1, 6 and 12 OK (recorded in docs/REVIEW-FINAL.md Â§12). Kept here so it can be repeated after changes to the window.
+**Done on 2026-11-29**: light theme, all 15 steps OK; dark theme, steps 1, 6 and 12 OK (recorded in docs/REVIEW-FINAL.md §12). Kept here so it can be repeated after changes to the window.
 
 The developer snapshots cannot show keyboard focus (they are drawn without a keyboard). This check needs a person with a real keyboard.
 **What focus looks like:** a 2-pixel rounded outline in the focus colour around the control (inside the edge on list rows and cards). At

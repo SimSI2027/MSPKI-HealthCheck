@@ -141,7 +141,7 @@ Describe 'Test round 1 plan and the tester feedback issue template' {
         $first | Should -Match 'Never post them publicly'
         $first | Should -Match 'privately with the project owner'
         foreach ($w in @('v0.1.0-test1', 'PKI administrator', 'security reviewer', 'manager', 'away from the office', 'step 15', 'Get-FileHash',
-                'Unblock', 'Tell your security team', '1, 3, 4, 5, 9 and 13', '25 minutes', 'false alarm', 'Looks', 'Ease', 'Usefulness',
+                'Unblock', 'Tell your security team', '1, 3, 4, 4b, 9, 13 and 16', '30 minutes', 'false alarm', 'Looks', 'Ease', 'Usefulness',
                 'use this weekly', 'one thing', 'Blocker', 'High', 'Medium', 'Low', 'Polish', 'Timeline', 'No Blocker and no High',
                 'average ease score is 4 or higher', 'false positive is explained or fixed')) {
             $script:round | Should -Match ([regex]::Escape($w)) -Because "the plan must cover $w"

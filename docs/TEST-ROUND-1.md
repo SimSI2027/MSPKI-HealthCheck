@@ -23,7 +23,9 @@ changes nothing anywhere, needs no installation, and runs from a folder with the
 This round asks real people on real company networks three questions: **Does it tell the truth? Is it easy to understand? Would you use
 it?**
 
-**Version under test: v0.1.0-test1** (GitHub Release "v0.1.0-test1 (test round 1)"). Check yours with **Ctrl+K, `about`** in the
+**Version under test:** the next 0.1.x test release, published by the project owner with its own GitHub Release (until then,
+**v0.1.0-test1**, GitHub Release "v0.1.0-test1 (test round 1)"). What changed since v0.1.0-test1 is in [CHANGELOG.md](CHANGELOG.md);
+how every page and report section works is in [USER-GUIDE.md](USER-GUIDE.md). Check your version with **Ctrl+K, `about`** in the
 window; paste that text at the top of every report.
 
 ## Who (3 to 5 testers)
@@ -62,13 +64,17 @@ bypass the policy.
 
 ## Tasks
 
-Everything is in [TESTING.md](TESTING.md), steps 1 to 15, each with "You should see" and "Good means".
+Everything is in [TESTING.md](TESTING.md), steps 1 to 17, each with "You should see" and "Good means". Steps new since v0.1.0-test1:
+**4b** (the "CAs and templates" page), **16** ("Copy fix script": read it, never run it as part of the test) and **17** (the report's
+newer sections, including decommission readiness). Step **15** now expects **needs rights** (not "permission denied") for the checks
+only an administrator can complete.
 
-**Recommended order (about 1 hour):** 1 (first run) → 2 (tour) → 3 (what to do about a problem) → 4 (Findings) → 5 (Discovery map) →
-6 (Timeline) → 7 (Objects and PKI services) → 10 (Explain and Learn) → 9 (Executive summary) → 12 (keyboard only) → 11 (themes) →
-13 (cancel, close, open) → 8 (History: needs a second run) → 15 (as administrator) → 14 (away from the office, later at home).
+**Recommended order (about 1 hour 15 minutes):** 1 (first run) → 2 (tour) → 3 (what to do about a problem) → 4 (Findings) → 4b (CAs
+and templates) → 16 (Copy fix script) → 5 (Discovery map) → 6 (Timeline) → 7 (Objects and PKI services) → 17 (the report) → 10 (Explain
+and Learn) → 9 (Executive summary) → 12 (keyboard only) → 11 (themes) → 13 (cancel, close, open) → 8 (History: needs a second run) →
+15 (as administrator) → 14 (away from the office, later at home).
 
-**Short version for busy testers (about 25 minutes):** steps **1, 3, 4, 5, 9 and 13**. If you have five more minutes on a laptop at
+**Short version for busy testers (about 30 minutes):** steps **1, 3, 4, 4b, 9, 13 and 16**. If you have five more minutes on a laptop at
 home, add step 14.
 
 ## What to report
@@ -79,7 +85,8 @@ no files). Every report starts with the **version text** from Ctrl+K, About.
 Most valuable first:
 
 1. **Wrong or doubtful findings.** A false alarm (a Fail or Warning about something you know is fine) or a miss (a real problem the tool
-   did not mention). These matter most. Say what the tool said, what is true, and how you know.
+   did not mention). These matter most. Say what the tool said, what is true, and how you know. A **fix script** offered for a finding
+   it does not fit, or a script you would not trust, counts here too.
 2. **Confusion.** Any word, sentence or screen you did not understand, or advice you could not follow.
 3. **Anything broken.** A step that did not do what TESTING.md says, a freeze, an error, anything marked `INTERNAL_ERROR`.
 4. **Your scores**, 1 (poor) to 5 (excellent):
@@ -94,7 +101,7 @@ The project owner assigns a severity to each report:
 
 | Severity | Meaning | Example |
 |---|---|---|
-| **Blocker** | Unsafe or untrue in a way that could cause harm; testing cannot go on | The tool changes something; it says "healthy" about an expired CA |
+| **Blocker** | Unsafe or untrue in a way that could cause harm; testing cannot go on | The tool changes something or runs a script; it says "healthy" about an expired CA; a fix script would damage a healthy system |
 | **High** | A main task fails, or a finding is wrong in a way that misleads | A false Fail on a working web address; the run never finishes |
 | **Medium** | Works, but confusing or wrong in a way a careful user would notice | Advice that does not fit the situation; a misleading count |
 | **Low** | A small fault with an easy workaround | A label cut off at one window size |
@@ -116,5 +123,9 @@ The project owner assigns a severity to each report:
 - The **high-contrast check (F-44)** has been done by at least one tester, and anything it found is sorted by severity like any other report.
 - **Every reported false positive is explained or fixed** (explained means: the tool was right and the tester agrees, or the wording now
   makes it clear).
+- **No fix script was offered for a finding it does not fit**, and at least two testers (one a PKI administrator) read a fix script
+  (step 16) and could say what it changes, how to verify it and how to undo it.
+- At least one normal-user run and one administrator run were compared (step 15), and every "needs rights" was understood as "not
+  checked with this account", not as a fault or a pass.
 
 Then the fixes go into the next release, and the next round (if any) widens the group.

@@ -376,8 +376,8 @@ scenario, mobile and desktop.
 | F-28 | Fixed | 19b4e62 | Groups, Expired CRL first as "Start here", "Open →" |
 | F-37 | Fixed | d6e4915 | One observed action for "no domain controller" when AD was not read |
 | F-38 | Fixed | d6e4915 | Glossary: Observed, not scored, Discovery coverage, domain controller, autoenrollment (CRL existed) |
-| F-43 | **Done (2026-11-29)** | | The owner's keyboard-focus session (TESTING.md checklist, example data): light theme, all 15 steps OK; dark theme repeat of steps 1, 6 and 12, all OK. No step failed, so there is nothing to fix. See Â§12 |
-| F-44 | **Pending (accepted for test round 1)** | | Not yet checked. The owner accepted in writing (2026-11-29) that the real high-contrast check (Night sky) is done during test round 1. See Â§12 |
+| F-43 | **Done (2026-11-29)** | | The owner's keyboard-focus session (TESTING.md checklist, example data): light theme, all 15 steps OK; dark theme repeat of steps 1, 6 and 12, all OK. No step failed, so there is nothing to fix. See §12 |
+| F-44 | **Pending (accepted for test round 1)** | | Not yet checked. The owner accepted in writing (2026-11-29) that the real high-contrast check (Night sky) is done during test round 1. See §12 |
 | F-23 | Fixed | d6e4915 | Executive summary link disabled while a run is busy |
 | F-24 | Fixed | aaf8f78 | Live "did not answer" is Info with a dashed ring |
 | F-25 | Fixed | d6e4915 | Error-state checks get the session's DNS domain |
