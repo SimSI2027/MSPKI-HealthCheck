@@ -1239,3 +1239,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - E3: no Windows 11 client answered remote management (stale DNS, one unknown machine); owner steps written; Part G skipped.
 - E4: the dev VM and CA server views differ only where expected (SCENARIOS §3.8); one defect found and fixed: C3-19 (NDES evidence missed
   copies of the RA templates), confirmed live. Next: Part F (migration readiness).
+## BUILD-3 Part F (2026-12-02): migration readiness
+- F1: a private inventory of what depends on the legacy hierarchy (real names, outside the repository): 3 valid certificates from the
+  legacy root (one a cloud PKI issuing CA, to 2028-11), 17 from the legacy sub CA (RDP, NDES RA and HTTPS, OCSP signing, a domain
+  controller, IIS, lab applications), an RDP policy naming a template only that CA publishes, 24 templates only on the legacy CAs, the
+  Online Responder on `root-ca01` that also serves `Example-Sub-CA2`, NDES, Web Enrollment. F2: SCENARIOS §10 is the staged plan (0 to 8).
+- F3 `b6b55c2`: decommission readiness per CA (results.json, `decommission-readiness.csv`, report section, `-DecommissionCA`, GUI backlog
+  §15); live: the three Enterprise CAs are "Not ready" with their real dependencies. F4 `cbd0028`: stale-object test with a throwaway CA;
+  C3-20 to C3-22 fixed red then green; RP-37 to RP-41 proven (catalog 35 -> 40; coverage 157 topics, 43 offerable); directory as before.
+- Full suite: first run 2874, 2872 passed (a README doc test hit by the Part H draft already in the working tree; a matrix timing test at
+  59.5 ms under load, 28.7 ms alone); second run clean, 2874/2874, 23 min 43 s. Part G skipped (no client, E3). Next: Part H.
