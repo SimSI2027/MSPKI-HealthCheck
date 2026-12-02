@@ -539,3 +539,69 @@ template). A domain-joined client always prefers its own forest's direct path; t
 3. On `sub-ca02`: `certutil -setreg policy\EditFlags -EDITF_ENABLERENEWONBEHALFOF`, remove `svc-cepces` from the CA's security, restart
    Certificate Services.
 4. DNS: remove the `enroll` A record.
+
+## 10. The ground under a CA in the second tree: DNS, time, DHCP, sites (session BUILD-4, 2026-12-02)
+
+Owner-approved repair before the third sub CA was built (BUILD-4 Part B). Generic names: the forest root domain `corp.example.test` with
+its domain controller `dc01` (the forest root's PDC emulator, the time master) on `192.0.2.0/24`; the **second tree** of the same forest,
+`branch.example.test` (NetBIOS `BRANCH`), with `branch-dc01` (`198.51.100.100`, domain controller, DNS and DHCP server) and the new member
+server `sub-ca03` (`198.51.100.105`, Windows only, no roles) on `198.51.100.0/24`, behind a router; the trusted outside forest
+`partner.example.test` (`partner-dc01`, `203.0.113.100`), never touched. Every fault below was **silent**: the server joined the domain,
+policy applied and a quick check looked fine. Each one would have surfaced later as a CA that cannot fetch a CRL, a request refused
+for clock skew, or a client that cannot find its CA. That is why the ground is checked before AD CS is installed.
+
+### 10.1 How the faults were found (read only first)
+
+1. **A connectivity map** from four machines (the computer the tool runs on, both domain controllers, the new server): name resolution of
+   both domains, the PKI alias and an internet name; TCP connects to the ports a domain member and a CA need (53, 88, 135, 389, 445, 464,
+   636, 3268, 5985, 80/443 of the PKI web server and the enrolment hosts). A port that does not answer from the **same** subnet is the
+   server's own Windows Firewall; one that answers on the same subnet but not across it is the router.
+2. **Ask each DNS server directly** (`Resolve-DnsName <name> -Server <IP>`) instead of trusting a client: a client with two DNS servers
+   hides a broken first server by falling back to the second.
+3. **Ask each machine where its time comes from** (`w32tm /query /source`, `/status`, `/configuration`) and measure the offsets
+   (`w32tm /stripchart /computer:<DC> /dataonly`). Compare clocks in UTC, never on the taskbar.
+4. **Read the DHCP server's own audit log** (`%windir%\System32\dhcp\DhcpSrvLog-*.log`): it shows every offer, lease and release.
+5. **Replication and sites**: `repadmin /replsummary` and `/showrepl` from a workstation (inside a remoting session they fail with
+   "access denied": that is the second hop, not a replication fault), and the subnet objects under `CN=Subnets,CN=Sites`.
+
+### 10.2 What was wrong, why, and the fix
+
+| Fault | How it showed | Cause | Fix (and why it is the right one) |
+|---|---|---|---|
+| Members of the second tree could not resolve internet names through their own DC | The owner had to point `sub-ca03` at the forest root DC to reach the internet; a query sent to `branch-dc01` timed out after about 11 s | `branch-dc01`'s DNS server had **one global forwarder: the forest root DC's address from an earlier addressing plan**, which no longer exists. Each query waited for it, and the root-hint fallback did not finish inside the client's time-out | Forwarders replaced with the resolvers the forest root DC uses, root hints kept as the fallback, cache cleared. Fixing the **server** is right: every member of that domain uses it (through DHCP too); pointing members at another domain's DC only hides the fault and makes them depend on the router |
+| `sub-ca03` used only the other tree's DC for DNS | Its own domain resolved through a router hop | The owner's workaround above | DNS client: its own DC first, the forest root DC second. A member asks its own domain's DC first (its zone, its SRV records); the second server covers an outage |
+| Clock "did not adjust to the DC after joining" | Taskbar clock 3 hours behind the DC | `sub-ca03` was in **another time zone**. In UTC it agreed with the DC to the millisecond | Time zone set to the lab's. A time zone is display only: Kerberos, CRL validity and certificate dates are all UTC |
+| Every machine took its time from the **Hyper-V host**, not from the domain | `w32tm /query /source` said "VM IC Time Synchronization Provider" on both DCs, the new server and every member | The Hyper-V time provider was enabled everywhere and wins over the domain hierarchy. It hides drift while the host is right, but a DC restored from a checkpoint or a host with a wrong clock moves every machine at once, and the forest has no reliable time source of its own | As Microsoft documents for virtualised domain controllers: the forest root PDC takes **external NTP servers and is marked reliable** (`w32tm /config /manualpeerlist:"<NTP servers>" /syncfromflags:manual /reliable:yes /update`); every other DC and member follows the domain hierarchy (`/syncfromflags:domhier`); the host provider is **partially disabled** in each guest (`HKLM\SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\VMICTimeProvider`, `Enabled` = 0, then restart Windows Time). The partial disable keeps the host's correction when a VM resumes from a saved state. One machine at a time, each verified. The offline root (workgroup, no gateway) keeps host time: it can reach nothing else |
+| "DHCP does not work on that subnet" | New machines had no internet | Not DHCP: the audit log shows the server handed out leases with router, DNS server and domain name. The lease named `branch-dc01` as the only DNS server, whose forwarder was dead (first row) | Fixed by the first row. Two real DHCP faults were found on the way: the **pool contained the static address of `sub-ca03`** (only the DC's address was excluded; a client could have been given the CA's address) and only one DNS server was handed out. Exclusion for the whole server block, and both DNS servers in option 006 |
+| No AD subnets at all | Nothing failed yet | With a single site every client lands in it anyway | Both subnets created and assigned to the existing site (no new site, no link, no replication change). A second site added later would otherwise send clients of the second tree to any domain controller in the forest. The change reached `branch-dc01` within 20 s, which also proved that the Configuration partition replicates between the trees |
+| Members of this forest cannot use the forest trust to `partner.example.test` | `nltest /dsgetdc:partner.example.test` fails everywhere except on `dc01`; names of the partner forest resolve from the second tree only after a 1-2 s fallback | The router lets only `dc01` reach `partner-dc01`. A forest trust is used by clients: after a referral from its own DC, a client talks to a KDC of the other forest itself | Router rules (owner). The forest-wide conditional forwarder for the partner zone stays as it is: both DCs share it and it is right for the root |
+
+### 10.3 How to verify (what the lab measured after the fix)
+
+| Check | Result |
+|---|---|
+| `Resolve-DnsName` on `sub-ca03`: its own domain, the forest root domain, the PKI alias, an internet name; SRV `_ldap._tcp.dc._msdcs` of both trees, `_gc`, `_kerberos` | all answered by `branch-dc01` |
+| `w32tm /query /source` | root PDC: the external NTP server (reliable, AnnounceFlags 5); `branch-dc01`: `dc01`; `sub-ca03`: `branch-dc01` (offset 7 ms some minutes later); members of the root: `dc01` |
+| One **DHCPINFORM** from `sub-ca03` (RFC 2131: a computer with a static address asks only for options; nothing is leased) | DHCPACK: mask /24, router, both DNS servers, the domain name; 0 leases afterwards; the server kept its static address |
+| `repadmin /replsummary`, `/showrepl` | 0 failures; Configuration, Schema, the forest DNS partition and each other's global catalogue data replicate both ways |
+| `nltest /sc_verify:<domain>`, `Test-ComputerSecureChannel`, `gpresult /r` on `sub-ca03` | secure channel to `branch-dc01` (Kerberos), Default Domain Policy applied, site resolved |
+| HTTP GET of the offline root's CRL through the PKI alias from `sub-ca03` | 200 |
+
+### 10.4 How to undo it
+
+Every change has its "before" exported (DNS server objects, Windows Time registry exports, the DHCP export with leases): forwarders back
+with `Set-DnsServerForwarder`, the DNS client order with `Set-DnsClientServerAddress`, `VMICTimeProvider` `Enabled` = 1 plus
+`w32tm /config /syncfromflags:domhier /reliable:no /update` and a Windows Time restart on the root PDC, the time zone with `Set-TimeZone`,
+the DHCP exclusion with `Remove-DhcpServerv4ExclusionRange` and option 006 with `Set-DhcpServerv4OptionValue`, the two subnet objects
+deleted. Nothing here restarts a domain controller or changes FSMO roles, the schema, the replication topology or the trust.
+
+### 10.5 Sources (read 2026-12-02; paraphrased)
+
+- Microsoft Learn, "Virtualizing domain controllers using Hyper-V": a virtual DC should not take its time from the host; it follows the
+  domain hierarchy (https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/virtual-dc/virtualized-domain-controllers-hyper-v).
+- Microsoft Learn, "Windows Time service tools and settings" and the Windows Time technical reference: `w32tm /config` options, the
+  partial disable of the Hyper-V provider, a PDC in a VM configured like a physical one
+  (https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-time-service-tools-and-settings).
+- Microsoft Learn, "Time accuracy improvements for Windows Server 2016" (how a guest chooses between the host provider and NTP)
+  (https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-server-2016-improvements).
+- RFC 2131 (DHCP), the DHCPINFORM message.
