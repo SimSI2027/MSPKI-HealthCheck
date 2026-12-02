@@ -20,6 +20,7 @@ $script:MspkiIfEnforceEncrypt = 0x00000200    # IF_ENFORCEENCRYPTICERTREQUEST
 $script:MspkiSidExtensionOid = '1.3.6.1.4.1.311.25.2'
 $script:MspkiCaRightManage = 0x1              # CA_ACCESS_ADMIN (Manage CA)
 $script:MspkiCaRightOfficer = 0x2             # CA_ACCESS_OFFICER (Issue and Manage Certificates)
+$script:MspkiCaRightRead = 0x100               # CA_ACCESS_READ (Read; a renewal-only CES reads the CA configuration with it, BUILD-4 C3-18)
 
 function Test-MspkiCaDefaultManager {
     # The principals that hold CA management rights on a default Enterprise CA: Administrators, Domain Admins, Enterprise Admins, SYSTEM.
@@ -51,6 +52,25 @@ function Get-MspkiCaPermissionEntry {
         $type = $(if ([string]$ace.AceType -like 'AccessDenied*') { 'Deny' } else { 'Allow' })
         [void]$out.Add([pscustomobject][ordered]@{ Sid = $sid; Name = (Resolve-MspkiSid -Sid $sid); Type = $type; Rights = ($r -join ', '); Mask = $mask
                 Broad = [bool](Get-MspkiBroadPrincipal -Sid $sid); Default = (Test-MspkiCaDefaultManager -Sid $sid) })
+    }
+    return @($out)
+}
+
+function Get-MspkiCaReadEntry {
+    <#
+    .SYNOPSIS
+    The Allow and Deny entries of a CA's own security descriptor that carry the Read right (CA_ACCESS_READ): { Sid; Type }. Empty for
+    unreadable data. BUILD-4 E4 (C3-18).
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][byte[]]$Bytes)
+    $out = New-Object System.Collections.ArrayList
+    if ($null -eq $Bytes -or $Bytes.Length -lt 20) { return @() }
+    try { $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor -ArgumentList @($Bytes, 0) } catch { return @() }
+    if ($null -eq $sd.DiscretionaryAcl) { return @() }
+    foreach ($ace in $sd.DiscretionaryAcl) {
+        if ($null -eq $ace.SecurityIdentifier -or -not (([int64]$ace.AccessMask) -band $script:MspkiCaRightRead)) { continue }
+        [void]$out.Add([pscustomobject][ordered]@{ Sid = [string]$ace.SecurityIdentifier.Value; Type = $(if ([string]$ace.AceType -like 'AccessDenied*') { 'Deny' } else { 'Allow' }) })
     }
     return @($out)
 }
@@ -239,9 +259,12 @@ function Invoke-MspkiCaConfigurationAnalysis {
         Assert-MspkiNotCancelled
         $cfg = Get-MspkiCaConfiguration -CA $ca -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
         foreach ($f in @(Test-MspkiCaConfiguration -CA $ca -Configuration $cfg)) { [void]$findings.Add($f) }
+        # Not $(if ...): a subexpression would turn an empty list into nothing. $null = not read.
+        $readGrants = $null; if ($cfg.SecurityRead) { $readGrants = @(Get-MspkiCaReadEntry -Bytes $cfg.Security) }
         [void]$sum.Add([pscustomobject][ordered]@{ CA = [string]$ca.Name; Host = [string]$cfg.HostName; Outcome = [string]$cfg.Outcome
                 AuditFilter = $cfg.AuditFilter; EditFlags = $cfg.EditFlags; InterfaceFlags = $cfg.InterfaceFlags; PolicyModule = [string]$cfg.PolicyModule
-                DisableExtensionList = @($cfg.DisableExtensionList); ElapsedMs = $cfg.ElapsedMs })
+                DisableExtensionList = @($cfg.DisableExtensionList); ElapsedMs = $cfg.ElapsedMs
+                ReadGrants = $readGrants })
     }
     return [pscustomobject][ordered]@{ Findings = @($findings); Summary = @($sum) }
 }

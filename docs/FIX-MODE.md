@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 158 topics; offerable fix script 45; guided steps only 69; nothing yet 10; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42.)
+Counts: 159 topics; offerable fix script 45; guided steps only 69; nothing yet 11; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42; the new topic `CES_ACCOUNT_NO_CA_READ` (C3-18) has nothing yet.)
 
 BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP-28 to RP-36 for the enrolment web services (Part D) and RP-37 to RP-41 for the leftovers of a retired CA (Part F4), each proven in the lab; `CA_LEFTOVER_ROOT` stays guided (removing a trusted root is the last, attended step).
 
@@ -613,6 +613,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `CA_LEFTOVER_NTAUTH` | Offerable fix script | RP-41 (After users have logon certificates from the CA that stays.) |
 | `CES_ACCOUNT_DISABLED` | Offerable fix script | RP-31 (Start the pools afterwards with the pool script on the CES server.) |
 | `CES_DELEGATION_MISSING` | Offerable fix script | RP-30 |
+| `CES_ACCOUNT_NO_CA_READ` | Nothing yet | A script that changes the CA security is possible (read, add one Read entry, write back, recycle the CES pool) but is not built and proven. |
 | `CES_SPN_DUPLICATE` | Nothing yet | RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be injected in the lab. |
 | `CES_SPN_MISSING` | Offerable fix script | RP-29 |
 | `CRL_EXPIRED` | Nothing yet | For an online CA that runs, "publish a CRL now" (the core of RP-20) is the first aid; not proven for this finding yet. |

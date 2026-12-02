@@ -161,6 +161,7 @@
         @{ Category = 'CES'; StatusCode = 'NOT_CONFIGURED'; Match = 'No account in Active Directory holds the service name'; Topic = 'CES_SPN_MISSING' }
         @{ Category = 'CES'; StatusCode = 'SERVICE_FAILING'; Match = 'that holds .* is (disabled|locked out)'; Topic = 'CES_ACCOUNT_DISABLED' }
         @{ Category = 'CES'; StatusCode = 'NOT_CONFIGURED'; Match = 'may not act for clients at the CA'; Topic = 'CES_DELEGATION_MISSING' }
+        @{ Category = 'CES'; StatusCode = 'NOT_CONFIGURED'; Match = 'that runs the renewal-only CES on .+ has no Read right on'; Topic = 'CES_ACCOUNT_NO_CA_READ' }
         @{ Category = 'CES'; StatusCode = 'CONFIG_RISK'; Match = 'trusted for unconstrained delegation'; Topic = 'CES_DELEGATION_UNCONSTRAINED' }
         @{ Category = @('CES', 'CEP'); StatusCode = 'HTTP_401_403'; Match = 'found answering on the CA host .* ask for sign-in'; Topic = 'CES_CEP_SIGNIN_REQUIRED' }
         @{ Category = @('CES', 'CEP'); Match = 'constructed CEP/CES candidate'; Topic = 'CES_CEP_CANDIDATES_SILENT' }

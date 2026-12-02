@@ -175,3 +175,65 @@ Describe 'C3-07: key-based renewal is shown in the template matrix and in the CA
         }
     }
 }
+Describe 'C3-18: a renewal-only CES needs the Read right on its CA' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+        $script:readRun = {
+            param([object[]]$Grants, [string]$Outcome = 'Read', [object[]]$TokenGroups = @())
+            $eps = @([pscustomobject]@{ Url = 'https://kbr.corp.example.test/Example-Sub-CA2_CES_Certificate/service.svc/CES'; AuthName = 'Certificate'; AuthType = 8; Priority = 1; RenewalOnly = $true; KeyBasedRenewal = $true })
+            $inv = [pscustomobject]@{ CepPolicies = @(); AdContext = [pscustomobject]@{ DomainController = 'dc01.corp.example.test'; DefaultNC = 'DC=corp,DC=example,DC=test' }
+                EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA2'; DnsHostName = 'sub-ca02.corp.example.test'; EnrollmentServers = $eps })
+                CaSettings = @([pscustomobject]@{ CA = 'Example-Sub-CA2'; Host = 'sub-ca02.corp.example.test'; Outcome = $Outcome; ReadGrants = @($Grants) }) }
+            InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; T = $TokenGroups } {
+                param($I, $T)
+                $script:tg = $T
+                Mock Resolve-MspkiDnsName { [pscustomobject]@{ Status = 'Pass'; StatusCode = 'OK'; Addresses = @('192.0.2.106'); Error = '' } }
+                Mock Find-MspkiServicePrincipalOwner { [pscustomobject]@{ Status = 'Found'; Owners = @([pscustomobject]@{ DN = 'CN=svc-kbr,CN=Users,DC=corp,DC=example,DC=test'; Sam = 'svc-kbr'; Classes = @('user'); Spns = @('HTTP/kbr.corp.example.test') }); Scope = 'the forest'; Error = '' } }
+                Mock Read-MspkiDirectoryAccount { [pscustomobject]@{ Status = 'Found'; Error = ''; DN = $DistinguishedName; Sam = 'svc-kbr'; Classes = @('top', 'person', 'user'); Uac = 0x10200; UacComputed = 0
+                        DelegateTo = @(); Sid = 'S-1-5-21-1-2-3-1170'; PwdLastSet = ''; DnsHostName = ''; Rbcd = $null; ReadFrom = 'dc01.corp.example.test' } }
+                Mock Read-MspkiTokenGroup { [pscustomobject]@{ Status = $(if (@($script:tg).Count) { 'Found' } else { 'Error' }); Sids = @($script:tg); Error = 'not read' } }
+                $f = @(Test-MspkiCesServiceAccount -Inventory $I -TimeoutSeconds 2)
+                foreach ($x in $f) { $x | Add-Member -NotePropertyName Topic -NotePropertyValue ((Get-MspkiFindingDiagnosis -Finding $x).Topic) -Force }
+                $f
+            }
+        }
+    }
+    It 'warns when no entry of the CA security gives the account (or a group it belongs to) Read' {
+        $f = @(& $script:readRun @([pscustomobject]@{ Sid = 'S-1-5-11'; Type = 'Deny' }, [pscustomobject]@{ Sid = 'S-1-5-32-544'; Type = 'Allow' }) 'Read' @('S-1-5-21-1-2-3-513'))
+        $w = @($f | Where-Object { $_.Status -eq 'Warning' -and $_.Message -match 'Read right' })
+        $w.Count | Should -Be 1
+        $w[0].StatusCode | Should -Be 'NOT_CONFIGURED'
+        $w[0].Message | Should -Match 'svc-kbr'
+        $w[0].Message | Should -Match 'Example-Sub-CA2'
+        $w[0].Topic | Should -Be 'CES_ACCOUNT_NO_CA_READ'
+    }
+    It 'is quiet when a group in the account''s token has Read, and names it in the evidence' {
+        $f = @(& $script:readRun @([pscustomobject]@{ Sid = 'S-1-5-21-1-2-3-4400'; Type = 'Allow' }) 'Read' @('S-1-5-21-1-2-3-513', 'S-1-5-21-1-2-3-4400'))
+        @($f | Where-Object { $_.Message -match 'Read right' }).Count | Should -Be 0
+        (@($f | ForEach-Object { $_.Evidence }) -join "`n") | Should -Match 'Read on Example-Sub-CA2: granted through S-1-5-21-1-2-3-4400'
+    }
+    It 'counts Authenticated Users even when the token groups cannot be read' {
+        $f = @(& $script:readRun @([pscustomobject]@{ Sid = 'S-1-5-11'; Type = 'Allow' }) 'Read' @())
+        @($f | Where-Object { $_.Message -match 'Read right' }).Count | Should -Be 0
+    }
+    It 'only notes it when the CA-side settings were not read (an administrator-only read, D19)' {
+        $f = @(& $script:readRun @() 'NeedsRights' @('S-1-5-21-1-2-3-513'))
+        @($f | Where-Object { $_.Message -match 'Read right' }).Count | Should -Be 0
+        (@($f | ForEach-Object { $_.Evidence }) -join "`n") | Should -Match 'Read on Example-Sub-CA2: not checked'
+    }
+    It 'collects the entries with the Read right from the CA security descriptor' {
+        $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor -ArgumentList 'O:BAG:BAD:(A;;0x300;;;AU)(A;;0x3;;;BA)(D;;0x100;;;S-1-5-21-1-2-3-1170)'; $b = New-Object byte[] ($sd.BinaryLength); $sd.GetBinaryForm($b, 0)
+        $g = @(InModuleScope MspkiHealthCheck -Parameters @{ B = $b } { param($B) Get-MspkiCaReadEntry -Bytes $B })
+        @($g | ForEach-Object { '{0} {1}' -f $_.Type, $_.Sid }) | Should -Be @('Allow S-1-5-11', 'Deny S-1-5-21-1-2-3-1170')
+    }
+}
+Describe 'C3-18 (found live): the directory account reader returns the account SID' {
+    It 'keeps objectSid as one byte array (a script block would unroll it), so the SID is read' {
+        $sid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-21-1-2-3-1161')
+        $b = New-Object byte[] $sid.BinaryLength; $sid.GetBinaryForm($b, 0)
+        $script:acctSid = $b
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLdapObject { @{ objectsid = @(, $script:acctSid); samaccountname = @('svc-kbr'); objectclass = @('top', 'user'); useraccountcontrol = @(512) } }
+        $a = InModuleScope MspkiHealthCheck { Read-MspkiDirectoryAccount -DistinguishedName 'CN=svc-kbr,CN=Users,DC=corp,DC=example,DC=test' -Server 'dc01.corp.example.test' }
+        $a.Sid | Should -Be 'S-1-5-21-1-2-3-1161'
+    }
+}

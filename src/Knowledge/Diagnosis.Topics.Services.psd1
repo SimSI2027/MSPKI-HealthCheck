@@ -377,6 +377,24 @@
                    Fix = @('Select "Use any authentication protocol" (protocol transition); keep the same two services.') }
             ) }
 
+        'CES_ACCOUNT_NO_CA_READ' = @{
+            Title = 'A renewal-only enrollment web service may not read its CA'
+            Verdict = 'Fix now'
+            VerdictWhy = 'Every key-based renewal through this CES fails; enrolments through other endpoints are not affected.'
+            What = 'A CES in key-based renewal mode does not pass the request on in the client''s name: it reads the CA''s configuration and submits the renewal itself, as the account that runs its application pool. That account therefore needs the Read right in the CA''s own security (Certification Authority console > CA properties > Security). Without it the CES logs that it cannot read the CA configuration and every renewal through it fails, although its address answers. The CES keeps what it read until its application pool is recycled, so a change on the CA shows only after a recycle.'
+            Sources = @('S11', 'S12')
+            Causes = @(
+                @{ Id = 'never-granted'; Cause = 'The CES runs as a dedicated service account that was never given Read on the CA (the default CA security gives Read to administrators and enrolment to Authenticated Users, but a hardened CA may have removed broader entries).'
+                   Confirm = @('On the CA (view only): certutil -getreg CA\Security lists every entry of the CA security with its rights; look for Read for the service account or a group it belongs to.', 'On the CES server (owner, view only): Event Viewer > Applications and Services Logs > Microsoft > Windows > EnrollmentWebService > Admin shows the CA configuration read failing.')
+                   Fix = @('Certification Authority console > CA properties > Security > Add the service account (or a group that holds it) > allow Read; then recycle the CES application pool (an action for the PKI owner).') }
+                @{ Id = 'denied'; Cause = 'A Deny entry for Read (on the account, a group in its token, or Everyone) overrides the allow.'
+                   Confirm = @('certutil -getreg CA\Security (view): an entry "Deny" with Read that names the account or one of its groups.')
+                   Fix = @('Remove the Deny entry or the account from that group; then recycle the CES application pool.') }
+                @{ Id = 'not-recycled'; Cause = 'The right was given recently, but the CES has not been recycled since and still uses what it read before.'
+                   Confirm = @('Compare the time of the last CA security change (Security audit event 4882 on the CA when auditing is on) with the last start of the CES application pool.')
+                   Fix = @('Recycle the CES application pool on the CES server (Internet Information Services Manager > Application Pools > the CES pool > Recycle).') }
+            ) }
+
         'CES_DELEGATION_UNCONSTRAINED' = @{
             Title = 'The enrollment web service account is trusted for unconstrained delegation'
             Verdict = 'Plan a fix'

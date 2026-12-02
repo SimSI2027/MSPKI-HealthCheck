@@ -32,6 +32,7 @@
         CES_SPN_DUPLICATE = @{ Coverage = 'NothingYet'; Why = 'RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be injected in the lab.' }
         CES_ACCOUNT_DISABLED = @{ Coverage = 'Offerable'; When = 'With RP-28 afterwards on the CES server.' }
         CES_DELEGATION_MISSING = @{ Coverage = 'Offerable'; When = '' }
+        CES_ACCOUNT_NO_CA_READ = @{ Coverage = 'NothingYet'; Why = 'A script that changes the CA security is possible (read, add one Read entry, write back, recycle the CES pool) but is not built and proven.' }
         LOCAL_CERT_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
         CA_KBR_FLAG_MISSING = @{ Coverage = 'Offerable'; When = 'With RP-28 -Recycle afterwards on the CES server.' }
         CA_NOT_CERT_PUBLISHER = @{ Coverage = 'Offerable'; When = '' }

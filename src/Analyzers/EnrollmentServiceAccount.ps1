@@ -48,7 +48,8 @@ function Read-MspkiDirectoryAccount {
         $r = @(Get-MspkiLdapObject -Server $Server -BaseDN $DistinguishedName -Scope Base -Properties $props -TimeoutSeconds $TimeoutSeconds)
         if ($r.Count -eq 0) { return [pscustomobject]@{ Status = 'NotFound'; Error = 'No object returned.' } }
         $x = $r[0]
-        $one = { param($n) $v = @($x[$n]); if ($v.Count) { $v[0] } else { $null } }
+        # The unary comma keeps a byte array (objectSid, the RBCD descriptor) whole; without it the script block unrolls it (BUILD-4 C3-18).
+        $one = { param($n) $v = @($x[$n]); if ($v.Count) { , $v[0] } else { $null } }
         $sid = ''; $sb = & $one 'objectsid'; if ($sb -is [byte[]]) { try { $sid = (New-Object System.Security.Principal.SecurityIdentifier($sb, 0)).Value } catch { $sid = '' } }
         $pls = ''; $p = & $one 'pwdlastset'; if ($null -ne $p) { try { $pls = [DateTime]::FromFileTimeUtc([long]$p).ToString('yyyy-MM-ddTHH:mm:ssZ') } catch { $pls = '' } }
         return [pscustomobject]@{ Status = 'Found'; Error = ''; DN = $DistinguishedName; ReadFrom = $Server; Sam = [string](& $one 'samaccountname'); Classes = @($x['objectclass'] | ForEach-Object { [string]$_ })
@@ -71,6 +72,38 @@ function Read-MspkiDirectoryAccount {
         }
         return [pscustomobject]@{ Status = 'Error'; Error = (Get-MspkiErrorInfo $_).Message }
     }
+}
+
+function Read-MspkiTokenGroup {
+    <#
+    .SYNOPSIS
+    The security groups of one account, nested ones included (constructed attribute tokenGroups, base read on the domain controller that
+    holds the account): { Status (Found / Error); Sids; Error }. BUILD-4 E4 (C3-18).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$DistinguishedName, [string]$Server = '', [int]$TimeoutSeconds = 10)
+    try {
+        $r = @(Get-MspkiLdapObject -Server $Server -BaseDN $DistinguishedName -Scope Base -Properties @('tokenGroups') -TimeoutSeconds $TimeoutSeconds)
+        if ($r.Count -eq 0) { return [pscustomobject]@{ Status = 'Error'; Sids = @(); Error = 'No object returned.' } }
+        $sids = New-Object System.Collections.ArrayList
+        foreach ($b in @($r[0]['tokengroups'])) { if ($b -is [byte[]]) { try { [void]$sids.Add((New-Object System.Security.Principal.SecurityIdentifier($b, 0)).Value) } catch { } } }
+        if ($sids.Count -eq 0) { return [pscustomobject]@{ Status = 'Error'; Sids = @(); Error = 'The domain controller returned no token groups (this account may not read them).' } }
+        return [pscustomobject]@{ Status = 'Found'; Sids = @($sids); Error = '' }
+    }
+    catch { return [pscustomobject]@{ Status = 'Error'; Sids = @(); Error = (Get-MspkiErrorInfo $_).Message } }
+}
+
+function Test-MspkiCaReadRight {
+    <#
+    .SYNOPSIS
+    Whether the CA security entries with the Read right (Get-MspkiCaReadEntry) give it to an account: { Granted; Via; Denied }.
+    A Deny for any SID of the account wins. BUILD-4 E4 (C3-18).
+    #>
+    [CmdletBinding()]
+    param([object[]]$Grants = @(), [string[]]$Sids = @())
+    $deny = @($Grants | Where-Object { $_ -and $_.Type -eq 'Deny' -and $Sids -contains [string]$_.Sid } | ForEach-Object { [string]$_.Sid })
+    $allow = @($Grants | Where-Object { $_ -and $_.Type -eq 'Allow' -and $Sids -contains [string]$_.Sid } | ForEach-Object { [string]$_.Sid })
+    return [pscustomobject]@{ Granted = ($allow.Count -gt 0 -and $deny.Count -eq 0); Via = @($allow); Denied = @($deny) }
 }
 
 function Test-MspkiRbcdGrant {
@@ -208,6 +241,35 @@ function Test-MspkiCesServiceAccount {
         }
         foreach ($g in $good) { [void]$ev.Add(('Delegation: {0}' -f $g)) }
         foreach ($p in $problems) { [void]$ev.Add(('Delegation: {0}' -f $p)) }
+        # BUILD-4 E4 (C3-18): a renewal-only CES reads the CA's configuration as its own account, so that account needs the CA's Read
+        # right. The CA security comes from the CA-side settings (an administrator-only read, D11/D19): without it, only a note.
+        $noRead = New-Object System.Collections.ArrayList
+        $roCas = @($eps | Where-Object { $_.RenewalOnly } | ForEach-Object { [string]$_.CA } | Sort-Object -Unique)
+        if ($roCas.Count -gt 0) {
+            $settings = @(); if ($null -ne $Inventory.PSObject.Properties['CaSettings']) { $settings = @($Inventory.CaSettings) }
+            $tok = $null
+            foreach ($cn in $roCas) {
+                $s = @($settings | Where-Object { $null -ne $_ -and [string]$_.CA -eq $cn }) | Select-Object -First 1
+                if ($null -eq $s -or [string]$s.Outcome -ne 'Read' -or $null -eq $s.PSObject.Properties['ReadGrants'] -or $null -eq $s.ReadGrants) {
+                    [void]$ev.Add(('Read on {0}: not checked (the CA security is read with the CA-side settings, which need administrator rights on the CA)' -f $cn)); continue
+                }
+                if ($null -eq $tok) {
+                    $tokServer = $server; if ($acct.ReadFrom) { $tokServer = [string]$acct.ReadFrom }
+                    $tok = Read-MspkiTokenGroup -DistinguishedName $owner.DN -Server $tokServer -TimeoutSeconds $t
+                    if ($tok.Status -ne 'Found') { [void]$ev.Add(('Groups of {0} (tokenGroups): not read ({1}); only the account itself, Everyone and Authenticated Users were compared' -f $acct.Sam, $tok.Error)) }
+                }
+                $r = Test-MspkiCaReadRight -Grants @($s.ReadGrants) -Sids (@($acct.Sid, 'S-1-1-0', 'S-1-5-11') + @($tok.Sids))
+                if ($r.Granted) { [void]$ev.Add(('Read on {0}: granted through {1}' -f $cn, (@($r.Via) -join ', '))) }
+                else {
+                    $why = $(if (@($r.Denied).Count) { 'denied through ' + (@($r.Denied) -join ', ') } else { 'no entry of the CA security gives it to the account or a group in its token' })
+                    [void]$ev.Add(('Read on {0}: missing ({1}); entries with Read: {2}' -f $cn, $why, $(if (@($s.ReadGrants).Count) { (@($s.ReadGrants | ForEach-Object { '{0} {1}' -f $_.Type, $_.Sid }) -join ', ') } else { 'none' })))
+                    [void]$noRead.Add(('{0} ({1})' -f $cn, $why))
+                }
+            }
+        }
+        if ($noRead.Count -gt 0) {
+            [void]$out.Add((& $mk 'Warning' 'NOT_CONFIGURED' 'Inferred' ('The account {0} that runs the renewal-only CES on {1} has no Read right on {2}: the CES reads the CA''s configuration as this account, so it cannot serve key-based renewals for that CA.' -f $acct.Sam, $h, ($noRead -join '; ')) 'Seen in the lab (BUILD-3 B8 and D12): without Read the CES logs an error that it cannot read the CA configuration and every renewal through it fails. After the right is given, the CES keeps what it read until its application pool is recycled. That this account runs the service is inferred from the SPN it holds.' 'Medium'))
+        }
         if ($risks -contains 'unconstrained') {
             [void]$out.Add((& $mk 'Warning' 'CONFIG_RISK' 'Confirmed' ('The account {0} that runs the CES for {1} is trusted for unconstrained delegation: anyone who controls it can act as any user who signs in to it, anywhere in the forest.' -f $acct.Sam, $caNames) 'Microsoft documents constrained delegation to HOST and rpcss of the CA host for CES. Unconstrained delegation works too, but turns a web-facing service account into a forest-wide impersonation risk.' 'High'))
         }
