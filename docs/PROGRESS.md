@@ -1301,3 +1301,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - G1: nothing injected, the test user of the second tree removed, offline root off; final runs vs the A2 baseline show only intended
   changes (SCENARIOS section 10 note). G2: full suite 2905/2905 in 27 min 12 s.
 - Next: independent verification of BUILD-4 (B4-V); owner decisions for B4-15/16/17; GUI polish session; lab needs in private LAB-NEEDS.
+
+## RECOVER-1 (2026-12-02): state check after an unplanned reboot; leave nothing running
+- State (read-only, no lab change): repo in sync; dev VM PKI files current and fetchable anonymously; lab CAs, NDES and the enrolment server
+  answer, offline root off, nothing injected. Admin and normal-user runs equal BUILD-4's final runs (219 / 214 findings, exit 3); only
+  elapsed-time wording differs.
+- Cause of the ~25 stuck windows: the shared desktop collected report tabs handed to the shell, an unbounded wait in every window test, and a
+  real modal message box the GUI can show (proven red). The product's own close is clean (idle 0.5 s, mid-run 7.2 s, nothing left).
+- Fixed: dialog seam `Assert-MspkiGuiNoTestDialog`; window tests through `Invoke-TestStaWindow` (time limit); `tests\Invoke-MspkiTestSuite.ps1`
+  (own process, tree ended on timeout, leftover check, `-CheckOnly`); `zzz-NoLeftovers` ends every suite. TESTING + CLAUDE.md rule.
+- Full suite through the harness 2919/2919 in 28 min 15 s, leftover check clean (two earlier runs: git not on PATH; then an inherited
+  'Stop' preference in the harness, fixed). Next: as BUILD-4; RECOVER-1 follow-up for the `tools\dev\` process starters (ROADMAP).
