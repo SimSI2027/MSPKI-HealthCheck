@@ -1246,5 +1246,53 @@
         "Topic":  "CA_LEFTOVER_NTAUTH",
         "Target":  "CN=NTAuthCertificates,CN=Public Key Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test",
         "Message":  "The NTAuth store still trusts the CA certificate C7E4DE2F5AF6A15D449DACF3909AB4B6D3D7617B of Example-Ghost-CA for smart card and certificate logon, but the CA\u0027s host does not answer."
+    },
+    {
+        "Entry":  "RP-43",
+        "Session":  "BUILD-4",
+        "Run":  "e3-3-inj-admin",
+        "Account":  "administrator",
+        "Status":  "Fail",
+        "StatusCode":  "TIMEOUT",
+        "Category":  "CA",
+        "Topic":  "NETWORK_TIMEOUT",
+        "Target":  "Example-Sub-CA3",
+        "Message":  "The CA host sub-ca03.branch.example.test does not accept RPC connections (TCP 135) from this computer."
+    },
+    {
+        "Entry":  "RP-43",
+        "Session":  "BUILD-4",
+        "Run":  "e3-3-inj-std",
+        "Account":  "normal user",
+        "Status":  "Fail",
+        "StatusCode":  "TIMEOUT",
+        "Category":  "CA",
+        "Topic":  "NETWORK_TIMEOUT",
+        "Target":  "Example-Sub-CA3",
+        "Message":  "The CA host sub-ca03.branch.example.test does not accept RPC connections (TCP 135) from this computer."
+    },
+    {
+        "Entry":  "RP-44",
+        "Session":  "BUILD-4",
+        "Run":  "e3-6-inj-admin",
+        "Account":  "administrator",
+        "Status":  "Fail",
+        "StatusCode":  "DNS_FAIL",
+        "Category":  "CDP",
+        "Topic":  "DNS_NO_ANSWER",
+        "Target":  "pki.corp.example.test",
+        "Message":  "pki.corp.example.test does not resolve in DNS. It is the host of 8 addresses of this run (AIA and CDP), and each of them fails the same way; all are listed in the evidence."
+    },
+    {
+        "Entry":  "RP-44",
+        "Session":  "BUILD-4",
+        "Run":  "e3-6-inj-std",
+        "Account":  "normal user",
+        "Status":  "Fail",
+        "StatusCode":  "DNS_FAIL",
+        "Category":  "CDP",
+        "Topic":  "DNS_NO_ANSWER",
+        "Target":  "pki.corp.example.test",
+        "Message":  "pki.corp.example.test does not resolve in DNS. It is the host of 8 addresses of this run (AIA and CDP), and each of them fails the same way; all are listed in the evidence."
     }
 ]

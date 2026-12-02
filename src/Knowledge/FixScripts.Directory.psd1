@@ -1055,5 +1055,177 @@ Write-Output 'Result: fixed - NTAuth no longer trusts the retired CA for logon. 
 '@
         }
         # BUILD-3 F4 end
+        @{
+            Id             = 'RP-42'
+            Title          = 'Add an Enterprise CA to the Cert Publishers group of another domain of the forest'
+            ScriptName     = 'Add-CaToCertPublishers.ps1'
+            Offerable      = $false
+            NotOfferableWhy = 'The product does not detect this fault yet (docs/SCENARIOS.md section 2.3, B4-12); the script is offered once a check names a CA that is missing from a domain''s Cert Publishers group and the cycle is proven again.'
+            AppliesTo      = @()
+            WhyItHappens   = 'Setup adds the CA''s computer account only to the Cert Publishers group of its own domain; the group of every other domain of the forest is changed by hand, or a clean-up removed the CA from it.'
+            WhyTheFixWorks = 'Cert Publishers (a domain local group) holds the write right on the userCertificate attribute of that domain''s users and computers; members can come from any domain of the forest.'
+            Safety         = 'It adds only the one CA computer account, found by the CA''s host name in its Enrollment Services object and in the global catalog, and writes the current member list to a file first.'
+            RightsNeeded   = 'A Domain Admin of the domain whose group changes (or an account delegated to manage that group).'
+            WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account.'
+            Parameters     = @(
+                @{ Default = ''; Description = 'The CA''s name (its Enrollment Services object), for example Example-Sub-CA3.'; Name = 'CAName'; Required = $true },
+                @{ Default = ''; Description = 'The DNS name of the domain whose Cert Publishers group should hold the CA, for example corp.example.test.'; Name = 'Domain'; Required = $true },
+                @{ Default = '(Join-Path $env:TEMP (''CertPublishersFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the member list written before the change (created when needed).'; Name = 'BackupFolder'; Required = $false }
+            )
+            HowToVerify    = 'The script ends with "Result: fixed" only when the CA is a member; a second run says "Result: nothing to do". The CA uses the membership after a restart of Certificate Services (or within about 10 hours); then a certificate it issues to a user or computer of that domain is published to the object (no event 80 on the CA).'
+            HowToUndo      = 'Remove the CA computer account from that domain''s Cert Publishers group again (Active Directory Users and Computers); only for a test.'
+            RiskLevel      = 'Low: the CA gets only the publishing right that every Enterprise CA is meant to have in each domain of the forest.'
+            RestartImpact  = 'None: nothing restarts; the CA uses the membership at its next sign-in to the directory (a restart of Certificate Services applies it at once).'
+            ProvenOn       = '2026-12-02 (BUILD-4)'
+            Proof          = @{ Detected = ''; Fixed = '2026-12-02'; Injected = '2026-12-02'; Session = 'BUILD-4'; UndoHow = 'removing the member again (the injection) is the undo; the script then added it back'; Undone = '2026-12-02'; Verified = '2026-12-02' }
+            Script         = @'
+<#
+Fix: the computer account of an Enterprise CA is not a member of the Cert Publishers group of a domain of the forest, so the CA cannot
+publish certificates to the user and computer objects of that domain (it issues them, but the directory copy is missing; event 80 on
+the CA) (playbook RP-42). Setup adds the CA only to the Cert Publishers group of its own domain.
+Run on a domain-joined management computer in Windows PowerShell 5.1, as an account that may change the group in the target domain
+(a Domain Admin of that domain).
+Example: .\Add-CaToCertPublishers.ps1 -CAName Example-Sub-CA3 -Domain corp.example.test
+
+Why the fault happens: setup joins the CA's own domain only; the group of another domain was never changed, or a clean-up removed it.
+Why the fix works: Cert Publishers (a domain local group) holds the write right on userCertificate of that domain's users and computers
+(AdminSDHolder and the default schema security); its members may publish there. Members can come from any domain of the forest.
+Safety: it adds only the one CA computer account, found by the CA's host name in the Enrollment Services object and the global catalog;
+it writes the current member list to a file first. The CA uses the new membership after its next logon to the directory (restart of
+Certificate Services, or the next ticket renewal within about 10 hours).
+Undo: remove the computer account from the group again (Active Directory Users and Computers, or the same ADSI call with Remove).
+#>
+[CmdletBinding()]
+param(
+    # The CA's name (its Enrollment Services object), from the finding.
+    [Parameter(Mandatory = $true)][string]$CAName,
+    # The DNS name of the domain whose Cert Publishers group should hold the CA, from the finding.
+    [Parameter(Mandatory = $true)][string]$Domain,
+    # Folder for the member list written before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CertPublishersFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+# 1. Precheck (read-only): the CA, its host, its computer account, the group.
+$caPath = 'LDAP://CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CAName, $cfg
+if (-not [ADSI]::Exists($caPath)) { throw ('Result: not fixed - no Enterprise CA named {0} in this forest.' -f $CAName) }
+$caHost = [string]([ADSI]$caPath).Properties['dNSHostName'].Value
+if (-not $caHost) { throw 'Result: not fixed - the CA object names no host.' }
+# The whole global catalog (every tree of the forest, not only the forest root domain's subtree).
+$gc = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().FindGlobalCatalog().GetDirectorySearcher()
+$gc.Filter = '(&(objectCategory=computer)(dNSHostName={0}))' -f $caHost
+[void]$gc.PropertiesToLoad.AddRange(@('distinguishedName', 'objectSid'))
+$hits = @($gc.FindAll())
+if ($hits.Count -ne 1) { throw ('Result: not fixed - {0} computer account(s) found for {1} in the global catalog (expected 1).' -f $hits.Count, $caHost) }
+$caDn = [string]$hits[0].Properties['distinguishedname'][0]
+$caSid = (New-Object Security.Principal.SecurityIdentifier([byte[]]$hits[0].Properties['objectsid'][0], 0)).Value
+$dom = [ADSI]('LDAP://{0}' -f $Domain)
+$domSid = (New-Object Security.Principal.SecurityIdentifier([byte[]]$dom.Properties['objectSid'].Value, 0)).Value
+$group = [ADSI]('LDAP://{0}/<SID={1}-517>' -f $Domain, $domSid)
+$members = @($group.Properties['member'] | ForEach-Object { [string]$_ })
+Write-Output ('Before: CA {0} on {1} = {2}; {3}\Cert Publishers has {4} member(s); the CA is a member: {5}' -f $CAName, $caHost, $caDn, $Domain, $members.Count, ($members -contains $caDn))
+if ($members -contains $caDn) { Write-Output 'Result: nothing to do - the CA is already a member.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$file = Join-Path $BackupFolder ('CertPublishers-{0}-before.txt' -f $Domain)
+Set-Content -Path $file -Value $members -Encoding UTF8
+Write-Output ('Backup: {0}' -f $file)
+# 3. Change.
+$group.Add(('LDAP://<SID={0}>' -f $caSid))
+# 4. Verify.
+$group.RefreshCache(@('member'))
+$after = @($group.Properties['member'] | ForEach-Object { [string]$_ })
+Write-Output ('After: {0}\Cert Publishers has {1} member(s)' -f $Domain, $after.Count)
+if ($after -notcontains $caDn) { throw 'Result: not fixed - the CA is still not a member.' }
+Write-Output ('Result: fixed - {0} may publish certificates to the objects of {1}. It uses the membership after a restart of Certificate Services on {2} (or within about 10 hours).' -f $CAName, $Domain, $caHost)
+'@
+        },
+        @{
+            Id             = 'RP-45'
+            Title          = 'Make a domain member take its time from the domain hierarchy again'
+            ScriptName     = 'Fix-MemberTimeSource.ps1'
+            Offerable      = $false
+            NotOfferableWhy = 'The product does not check time sources yet (docs/SCENARIOS.md section 2.3, B4-17); the script is offered once a check finds a member that follows a manual time source and the cycle is proven again.'
+            AppliesTo      = @()
+            WhyItHappens   = 'Someone ran "w32tm /config /manualpeerlist:... /syncfromflags:manual" on the member (copied from the steps for the forest root PDC emulator, or to work around a time problem), or an image carried that setting.'
+            WhyTheFixWorks = 'With /syncfromflags:DOMHIER the Windows Time service (type NT5DS) takes its time from a domain controller of its domain, which follows the forest''s time hierarchy, as Microsoft documents for every domain member.'
+            Safety         = 'It changes only the local Windows Time configuration of this member, after exporting the W32Time registry key; it refuses on a domain controller and when Group Policy sets the time source; it never sets the clock by hand.'
+            RightsNeeded   = 'Local administrator on the member.'
+            WhereToRun     = 'On the member named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.'
+            Parameters     = @(
+                @{ Default = '(Join-Path $env:TEMP (''TimeSourceFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the export of the W32Time registry key (created when needed).'; Name = 'BackupFolder'; Required = $false },
+                @{ Default = '60'; Description = 'How long to wait for the first synchronisation with a domain controller, in seconds.'; Name = 'TimeoutSeconds'; Required = $false }
+            )
+            HowToVerify    = 'The script ends with "Result: fixed" only when the time source is a domain controller of the computer''s domain; a second run says "Result: nothing to do". Also: w32tm /query /source, and w32tm /stripchart /computer:<domain controller> /samples:3.'
+            HowToUndo      = 'reg import "<exported .reg file>", then w32tm /config /update and w32tm /resync; only for a test.'
+            RiskLevel      = 'Low: the member follows the time of its domain controllers, as Microsoft documents for every member; the clock is never set by hand.'
+            RestartImpact  = 'None: the Windows Time service reads the new setting at once (w32tm /config /update); nothing restarts.'
+            ProvenOn       = '2026-12-02 (BUILD-4)'
+            Proof          = @{ Detected = ''; Fixed = '2026-12-02'; Injected = '2026-12-02'; Session = 'BUILD-4'; UndoHow = 'reg import of the script''s own backup brought the manual source back; the script fixed it again'; Undone = '2026-12-02'; Verified = '2026-12-02' }
+            Script         = @'
+<#
+Fix: a domain member (here a CA host or another PKI server) takes its time from a manually set NTP server instead of the domain
+hierarchy, so its clock can drift away from the domain controllers': Kerberos fails beyond 5 minutes, and a CA stamps certificates and
+CRLs with a wrong time (playbook RP-45).
+Run on the member computer named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.
+Example: .\Fix-MemberTimeSource.ps1
+
+Why the fault happens: someone ran "w32tm /config /manualpeerlist:... /syncfromflags:manual" on the member (copied from the steps for
+the forest root PDC emulator, or to work around a time problem), or an image carried that setting.
+Why the fix works: with /syncfromflags:DOMHIER the Windows Time service (type NT5DS) takes its time from a domain controller of its
+domain, which follows the forest's time hierarchy, as Microsoft documents for every domain member.
+Safety: it changes only the local Windows Time configuration of this member, after exporting the W32Time registry key; it refuses on a
+domain controller and when Group Policy sets the time source (then fix the GPO). It never sets the clock by hand.
+Undo: reg import "<exported .reg file>", then w32tm /config /update and w32tm /resync.
+#>
+[CmdletBinding()]
+param(
+    # Folder for the export of the W32Time registry key (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('TimeSourceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # How long to wait for the first synchronisation with a domain controller, in seconds.
+    [int]$TimeoutSeconds = 60
+)
+$ErrorActionPreference = 'Stop'
+# 1. Precheck (read-only).
+$cs = Get-CimInstance Win32_ComputerSystem
+$role = $cs.DomainRole
+if ($role -ge 4) { throw 'Result: not fixed - this computer is a domain controller; this script is for members only (the DC time hierarchy has its own steps).' }
+if ($role -notin 1, 3) { throw 'Result: not fixed - this computer is not a domain member.' }
+$pol = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\W32Time\Parameters' -ErrorAction SilentlyContinue
+if ($pol -and $pol.Type) { throw ('Result: not fixed - Group Policy sets the time source of this computer (Type={0}, NtpServer={1}); change the GPO (gpresult /h shows which one).' -f $pol.Type, $pol.NtpServer) }
+$par = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'
+# The domain controllers of this computer's domain, from their DNS locator records (no directory sign-in needed).
+$dcs = @(Resolve-DnsName -Name ('_ldap._tcp.dc._msdcs.{0}' -f $cs.Domain) -Type SRV -DnsOnly -ErrorAction Stop | Where-Object { $_.Type -eq 'SRV' } | ForEach-Object { ([string]$_.NameTarget).TrimEnd('.').ToLowerInvariant() } | Sort-Object -Unique)
+if ($dcs.Count -eq 0) { throw ('Result: not fixed - no domain controller of {0} found in DNS.' -f $cs.Domain) }
+function Get-Source { ([string](& w32tm.exe /query /source)).Trim() }
+$src = Get-Source
+$srcHost = ($src -split ',')[0].Trim().ToLowerInvariant()
+$fromDc = ($dcs -contains $srcHost) -or (@($dcs | Where-Object { $_.Split('.')[0] -eq $srcHost }).Count -gt 0)
+Write-Output ('Before: Type={0}; NtpServer={1}; source now: {2} (a domain controller of this domain: {3})' -f $par.Type, $par.NtpServer, $src, $fromDc)
+if ($par.Type -eq 'NT5DS' -and $fromDc) { Write-Output 'Result: nothing to do - this member follows the domain hierarchy.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$file = Join-Path $BackupFolder 'W32Time-before.reg'
+& reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\W32Time' $file /y | Out-Null
+if (-not (Test-Path -LiteralPath $file)) { throw 'Result: not fixed - the registry export failed.' }
+Write-Output ('Backup: {0}' -f $file)
+# 3. Change.
+& w32tm.exe /config /syncfromflags:DOMHIER /update | Out-Null
+& w32tm.exe /resync /rediscover | Out-Null
+# 4. Verify.
+$deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+do {
+    Start-Sleep -Seconds 3
+    $src = Get-Source; $srcHost = ($src -split ',')[0].Trim().ToLowerInvariant()
+    $fromDc = ($dcs -contains $srcHost) -or (@($dcs | Where-Object { $_.Split('.')[0] -eq $srcHost }).Count -gt 0)
+} until ($fromDc -or (Get-Date) -gt $deadline)
+$type = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters').Type
+Write-Output ('After: Type={0}; source now: {1}' -f $type, $src)
+if ($type -ne 'NT5DS' -or -not $fromDc) { throw 'Result: not fixed - the member does not take its time from a domain controller yet (check that UDP 123 to the domain controllers is open: w32tm /stripchart /computer:<DC> /samples:3).' }
+$off = @(& w32tm.exe /stripchart /computer:$srcHost /samples:1 /dataonly 2>$null | Where-Object { $_ -match ',\s*[+-]' } | Select-Object -Last 1)
+if ($off.Count) { Write-Output ('Offset to {0}: {1}' -f $srcHost, ($off[0] -split ',')[1].Trim()) }
+Write-Output ('Result: fixed - this member takes its time from the domain controller {0}.' -f $srcHost)
+'@
+        }
     )
 }

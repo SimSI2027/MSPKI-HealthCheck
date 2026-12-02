@@ -212,6 +212,12 @@ changes being `Example-Sub-CA3`'s sixth template (`IPSECIntermediateOffline`, pu
 | B4-09 | Found in E2: for a plain user on a server, the Intune connector check's CIM services query is refused ("Access denied") and becomes `Error/INTERNAL_ERROR`, so a normal user's run is incomplete (exit 5); a refusal is a "needs rights" outcome for an optional local check | Medium (D5, D19) | Open |
 | B4-10 | Found in E2: an administrator of the computer and of its own domain, refused on CA hosts of another domain, gets the first cause "the run was made by a normal user (the expected case)" for "needs rights" on CA-side settings | Low | Open |
 | B4-11 | Found in E2: a single-label name in a TLS certificate (Pass on a computer of the root domain) is a Warning "does not resolve" on a computer of the second tree, first cause "never added to DNS"; the finding does not say that a short name depends on the computer's DNS suffix search list | Low | Open |
+| B4-12 | Found in E3 #1: an Enterprise CA missing from the Cert Publishers group of a domain of the forest is not detected (it cannot publish certificates to that domain's users and computers) | Medium | Open |
+| B4-13 | Found in E3 #2: NDES is Pass "answers SCEP requests" while the CA it uses is stopped; nothing ties the NDES host to its CA (GetCACert returns the CA certificate, so the link is available) | Medium | Open |
+| B4-14 | Found in E3 #3: a live CA whose RPC ports are blocked by a firewall (its host resolves and answers on other ports) is treated as retired: `STALE_CA_OBJECT`, leftover AIA/CDP/KRA objects and a Warning `CA_LEFTOVER_NTAUTH`, which offer the removal scripts RP-37 to RP-41 for a CA that is in use | High | Open |
+| B4-15 | Found in E3 #5: the template NDES asks for is unpublished from its CA and nothing is reported; the product never reads which templates NDES uses | Medium | Open |
+| B4-16 | Found in E3 #6: a name that this computer cannot resolve but the domain's DNS server answers gets the first cause "the record was never created"; the product does not compare with the domain's DNS server | Medium | Open |
+| B4-17 | Found in E3 #7: a member (here a CA host) that follows a manual time source instead of the domain hierarchy is not detected; the product has no time-source check | Low (until the clock drifts) | Open |
 
 ## 3. Batch 1: repair the real lab faults (safest first)
 
@@ -710,6 +716,23 @@ copies were removed afterwards (results kept outside the repository).
 | Warning `DNS_FAIL` for the short name `root-ca01` in the legacy root's TLS certificate (Pass on the dev VM), first cause "the name was never added to DNS" | A single-label name resolves only through the DNS suffix search list; the second tree's computers search their own suffix | **B4-11** (the vantage point is not explained) |
 | Local evidence (this computer's certificates, events, connector) differs | Each run describes its own computer | No |
 | NTAuth local-store Warning absent | The CA host had already received the NTAuth update | No |
+
+### 3.12 BUILD-4 Part E3 (2026-12-02): seven scenarios on the third sub CA, across the two trees
+NIGHT-1 procedure for each (ledger first, inject, check on the server, product runs as `CORP\std-user` and `CORP\pki-admin`, the fix
+script, the script again, the undo where it differs, a final administrator run equal to the baseline: 219 findings, same counts each
+time). Fix scripts: `docs/REMEDIATION-PLAYBOOK.md`, BUILD-4 section.
+
+| # | Fault (on what) | Detected? (both accounts) | First cause right? | Fix (time) | Defect |
+|---|---|---|---|---|---|
+| 1 | `sub-ca03`'s computer account removed from the root domain's Cert Publishers group | **No**: nothing names the group | - | RP-42 `Add-CaToCertPublishers.ps1` (0.1 s) | B4-12 |
+| 2 | Certificate Services stopped on `sub-ca03` (NDES on `ndes01` uses it, across the trees) | Yes: Fail `SERVICE_STOPPED`, Confirmed | Yes | RP-01 (3 s), unchanged | B4-13: NDES stays Pass "answers SCEP requests" (it serves stored certificates; enrolments would fail): NDES is not tied to the CA it uses |
+| 3 | Windows Firewall block rule on `sub-ca03` for TCP 135 and the RPC range from the root domain's subnet | Yes: Fail `TIMEOUT` "does not accept RPC connections (TCP 135)" | Yes (firewall) | RP-43 `Fix-CaFirewallBlock.ps1` (2 s); also proven: a CA allow rule turned off | **B4-14 (High)**: the same run calls the live CA retired (`STALE_CA_OBJECT`, leftover AIA/CDP/KRA, Warning `CA_LEFTOVER_NTAUTH`) and so points at the removal scripts RP-37 to RP-41 |
+| 4 | NDES application pool stopped on `ndes01` | Yes: Fail `SERVICE_FAILING` (HTTP 503) | Yes | RP-15 (5 s), unchanged | - |
+| 5 | The device template NDES uses unpublished from `sub-ca03` | **No**: only "20 of 50 templates published by no CA" (was 19) | - | RP-35 (0.1 s), unchanged | B4-15 |
+| 6 | One NRPT rule on the dev VM (a member) sends `pki.corp.example.test` to a public resolver; the domain's DNS is untouched | Yes: Fail `DNS_FAIL` (8 addresses) | **No**: "the record was never created" | RP-44 `Fix-DnsClientView.ps1` (0.2 s) | B4-16 |
+| 7 | `sub-ca03` set to a manual outside time source (`w32tm /syncfromflags:manual`) | **No**: the product has no time-source check | - | RP-45 `Fix-MemberTimeSource.ps1` (4 s; refuses on a domain controller) | B4-17 |
+
+Learned: `Resolve-DnsName -Server` obeys an NRPT rule too, so RP-44 asks the domain's DNS server with one plain UDP query of its own.
 
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 

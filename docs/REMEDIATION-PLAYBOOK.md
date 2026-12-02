@@ -3431,6 +3431,410 @@ if ($left.Count -gt 0) { throw 'Result: not fixed - the certificate is still in 
 Write-Output 'Result: fixed - NTAuth no longer trusts the retired CA for logon. Clients drop it at their next autoenrolment refresh (certutil -pulse on a client starts one).'
 ```
 
+## BUILD-4 (2026-12-02): fix scripts for the third sub CA across two trees, its firewall, a computer's DNS view and a member's time source
+
+Proven in session BUILD-4 Part E3 on the build of `docs/LAB-BUILD.md` sections 11 and 12 (`Example-Sub-CA3` on `sub-ca03.branch.example.test`,
+a member of the second tree `branch.example.test`; NDES on `ndes01` now uses it), with the NIGHT-1 procedure: write-ahead ledger, inject,
+check on the server, product runs as `CORP\std-user` and `CORP\pki-admin`, the script, the script again ("nothing to do"), the undo, the
+script again, a final run equal to the baseline. Results per scenario: `docs/SCENARIOS.md` section 3.12. Three earlier scripts were proven
+again on the new CA across the two trees, unchanged: RP-01 (its service stopped), RP-15 (the NDES pool stopped) and RP-35 (the NDES
+device template unpublished). RP-42 and RP-45 are not offered yet: the product did not detect their faults (defects B4-12 and B4-17).
+
+### RP-42: Add an Enterprise CA to the Cert Publishers group of another domain of the forest (`Add-CaToCertPublishers.ps1`)
+- Offered by the product: no: The product does not detect this fault yet (docs/SCENARIOS.md section 2.3, B4-12); the script is offered once a check names a CA that is missing from a domain's Cert Publishers group and the cycle is proven again.
+- Applies to:        nothing yet (see "Offered by the product").
+- Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
+- Rights needed:     A Domain Admin of the domain whose group changes (or an account delegated to manage that group).
+- Why it happens:    Setup adds the CA's computer account only to the Cert Publishers group of its own domain; the group of every other domain of the forest is changed by hand, or a clean-up removed the CA from it.
+- Why the fix works: Cert Publishers (a domain local group) holds the write right on the userCertificate attribute of that domain's users and computers; members can come from any domain of the forest.
+- Safety:            It adds only the one CA computer account, found by the CA's host name in its Enrollment Services object and in the global catalog, and writes the current member list to a file first.
+- Parameters:        `-CAName` (required): The CA's name (its Enrollment Services object), for example Example-Sub-CA3. · `-Domain` (required): The DNS name of the domain whose Cert Publishers group should hold the CA, for example corp.example.test. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CertPublishersFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the member list written before the change (created when needed).
+- How to verify:     The script ends with "Result: fixed" only when the CA is a member; a second run says "Result: nothing to do". The CA uses the membership after a restart of Certificate Services (or within about 10 hours); then a certificate it issues to a user or computer of that domain is published to the object (no event 80 on the CA).
+- How to undo:       Remove the CA computer account from that domain's Cert Publishers group again (Active Directory Users and Computers); only for a test.
+- Risk:              Low: the CA gets only the publishing right that every Enterprise CA is meant to have in each domain of the forest.
+- Restart impact:    None: nothing restarts; the CA uses the membership at its next sign-in to the directory (a restart of Certificate Services applies it at once).
+- Proven in lab (BUILD-4): inject 2026-12-02 · detect: not detected by the product (B4-12; both accounts) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (removing the member again is the injection; the script added it back; a second run said nothing to do; an unknown CA name is refused)
+
+```powershell
+<#
+Fix: the computer account of an Enterprise CA is not a member of the Cert Publishers group of a domain of the forest, so the CA cannot
+publish certificates to the user and computer objects of that domain (it issues them, but the directory copy is missing; event 80 on
+the CA) (playbook RP-42). Setup adds the CA only to the Cert Publishers group of its own domain.
+Run on a domain-joined management computer in Windows PowerShell 5.1, as an account that may change the group in the target domain
+(a Domain Admin of that domain).
+Example: .\Add-CaToCertPublishers.ps1 -CAName Example-Sub-CA3 -Domain corp.example.test
+
+Why the fault happens: setup joins the CA's own domain only; the group of another domain was never changed, or a clean-up removed it.
+Why the fix works: Cert Publishers (a domain local group) holds the write right on userCertificate of that domain's users and computers
+(AdminSDHolder and the default schema security); its members may publish there. Members can come from any domain of the forest.
+Safety: it adds only the one CA computer account, found by the CA's host name in the Enrollment Services object and the global catalog;
+it writes the current member list to a file first. The CA uses the new membership after its next logon to the directory (restart of
+Certificate Services, or the next ticket renewal within about 10 hours).
+Undo: remove the computer account from the group again (Active Directory Users and Computers, or the same ADSI call with Remove).
+#>
+[CmdletBinding()]
+param(
+    # The CA's name (its Enrollment Services object), from the finding.
+    [Parameter(Mandatory = $true)][string]$CAName,
+    # The DNS name of the domain whose Cert Publishers group should hold the CA, from the finding.
+    [Parameter(Mandatory = $true)][string]$Domain,
+    # Folder for the member list written before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CertPublishersFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+# 1. Precheck (read-only): the CA, its host, its computer account, the group.
+$caPath = 'LDAP://CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CAName, $cfg
+if (-not [ADSI]::Exists($caPath)) { throw ('Result: not fixed - no Enterprise CA named {0} in this forest.' -f $CAName) }
+$caHost = [string]([ADSI]$caPath).Properties['dNSHostName'].Value
+if (-not $caHost) { throw 'Result: not fixed - the CA object names no host.' }
+# The whole global catalog (every tree of the forest, not only the forest root domain's subtree).
+$gc = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().FindGlobalCatalog().GetDirectorySearcher()
+$gc.Filter = '(&(objectCategory=computer)(dNSHostName={0}))' -f $caHost
+[void]$gc.PropertiesToLoad.AddRange(@('distinguishedName', 'objectSid'))
+$hits = @($gc.FindAll())
+if ($hits.Count -ne 1) { throw ('Result: not fixed - {0} computer account(s) found for {1} in the global catalog (expected 1).' -f $hits.Count, $caHost) }
+$caDn = [string]$hits[0].Properties['distinguishedname'][0]
+$caSid = (New-Object Security.Principal.SecurityIdentifier([byte[]]$hits[0].Properties['objectsid'][0], 0)).Value
+$dom = [ADSI]('LDAP://{0}' -f $Domain)
+$domSid = (New-Object Security.Principal.SecurityIdentifier([byte[]]$dom.Properties['objectSid'].Value, 0)).Value
+$group = [ADSI]('LDAP://{0}/<SID={1}-517>' -f $Domain, $domSid)
+$members = @($group.Properties['member'] | ForEach-Object { [string]$_ })
+Write-Output ('Before: CA {0} on {1} = {2}; {3}\Cert Publishers has {4} member(s); the CA is a member: {5}' -f $CAName, $caHost, $caDn, $Domain, $members.Count, ($members -contains $caDn))
+if ($members -contains $caDn) { Write-Output 'Result: nothing to do - the CA is already a member.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$file = Join-Path $BackupFolder ('CertPublishers-{0}-before.txt' -f $Domain)
+Set-Content -Path $file -Value $members -Encoding UTF8
+Write-Output ('Backup: {0}' -f $file)
+# 3. Change.
+$group.Add(('LDAP://<SID={0}>' -f $caSid))
+# 4. Verify.
+$group.RefreshCache(@('member'))
+$after = @($group.Properties['member'] | ForEach-Object { [string]$_ })
+Write-Output ('After: {0}\Cert Publishers has {1} member(s)' -f $Domain, $after.Count)
+if ($after -notcontains $caDn) { throw 'Result: not fixed - the CA is still not a member.' }
+Write-Output ('Result: fixed - {0} may publish certificates to the objects of {1}. It uses the membership after a restart of Certificate Services on {2} (or within about 10 hours).' -f $CAName, $Domain, $caHost)
+```
+
+### RP-43: Remove a Windows Firewall block on the CA host's RPC ports for the computers that cannot reach it (`Fix-CaFirewallBlock.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `TIMEOUT`, topic `NETWORK_TIMEOUT`, category CA, message like "*does not accept RPC connections*"
+- Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window. When nothing on the CA host blocks the address, the block is in a network firewall between the two computers.
+- Rights needed:     Local administrator on the CA host.
+- Why it happens:    A block rule added by hand or by a hardening script (often for a whole subnet) also covers the ports that AD CS setup opened with its own allow rules (group "Certification Authority"); in Windows Firewall a block rule wins over an allow rule. Or the CA's own allow rules were turned off.
+- Why the fix works: With no block rule covering TCP 135 and the CA's RPC ports for that address, and the CA's allow rules on, the endpoint mapper and certsrv.exe accept the connection again.
+- Safety:            It changes only local rules that block inbound TCP to the endpoint mapper, the dynamic RPC ports or certsrv.exe for the given address, and the CA's own allow rules; it disables block rules (never deletes them) and exports the whole firewall policy first. Group Policy rules are named, never changed.
+- Parameters:        `-FromAddress` (required): The IPv4 address of a computer that cannot reach the CA, for example the computer the health check ran on (ipconfig shows it). · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CaFirewallFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the firewall policy export (created when needed).
+- How to verify:     The script ends with "Result: fixed" only when no local block rule covers that address and the CA's allow rules are on; a second run says "Result: nothing to do". Then, on the computer that failed: certutil -config "<host>\<CA name>" -ping, and run the health check: the CA is read again.
+- How to undo:       netsh advfirewall import "<exported .wfw file>", or Enable-NetFirewallRule -Name <rule name> for each disabled rule; only for a test.
+- Risk:              Medium: a block rule may have been meant for other ports or other computers; the script only disables rules that cover the CA's RPC ports for that address, so they can be narrowed and turned on again.
+- Restart impact:    None: firewall rules apply at once; nothing restarts.
+- Proven in lab (BUILD-4): inject 2026-12-02 · detect 2026-12-02 (Fail `TIMEOUT`, topic `NETWORK_TIMEOUT`, "does not accept RPC connections (TCP 135)" (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (turning the block rule on again brought the fault back; a disabled CA allow rule was turned on by the script; an address the rule does not cover gives "nothing to do")
+
+```powershell
+<#
+Fix: a Windows Firewall rule on the CA host blocks the CA's RPC/DCOM ports (TCP 135 and the dynamic RPC ports) for some computers, so
+they cannot enrol, ping or manage the CA ("The RPC server is unavailable"), while computers elsewhere still can (playbook RP-43).
+Run on the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
+Example: .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25
+
+Why the fault happens: a block rule added by hand or by a hardening script (often for a whole subnet) also covers the ports that AD CS
+setup opened with its own allow rules (group "Certification Authority"); in Windows Firewall a block rule wins over an allow rule.
+Or the CA's own allow rules were disabled.
+Why the fix works: with no block rule covering TCP 135 and the CA's RPC ports for that address, and the CA's allow rules on, the
+endpoint mapper and certsrv.exe accept the connection again.
+Safety: it changes only local rules that block inbound TCP to the endpoint mapper, the dynamic RPC ports or certsrv.exe for the given
+address, and the CA's own built-in allow rules; it DISABLES block rules (it never deletes them) and exports the whole firewall
+policy first. Rules from Group Policy are not changed: it names them so they can be fixed in the GPO.
+Undo: netsh advfirewall import "<exported .wfw file>" (or Enable-NetFirewallRule -Name <rule name> for each disabled rule).
+#>
+[CmdletBinding()]
+param(
+    # The IPv4 address of a computer that cannot reach the CA (for example the computer the health check ran on).
+    [Parameter(Mandatory = $true)][string]$FromAddress,
+    # Folder for the firewall policy export (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('CaFirewallFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
+$ErrorActionPreference = 'Stop'
+$from = [Net.IPAddress]::Parse($FromAddress)
+if ($from.AddressFamily -ne 'InterNetwork') { throw 'Result: not fixed - give an IPv4 address.' }
+function ConvertTo-UInt32([Net.IPAddress]$A) { $b = $A.GetAddressBytes(); [Array]::Reverse($b); [BitConverter]::ToUInt32($b, 0) }
+$f = ConvertTo-UInt32 $from
+# $true: the rule's remote address covers -FromAddress; $false: it does not; $null: a keyword this script does not judge.
+function Test-Covers([string[]]$Remote) {
+    foreach ($r in $Remote) {
+        if ($r -eq 'Any') { return $true }
+        if ($r -match '^\d+\.\d+\.\d+\.\d+$') { if ((ConvertTo-UInt32 ([Net.IPAddress]::Parse($r))) -eq $f) { return $true }; continue }
+        if ($r -match '^(\d+\.\d+\.\d+\.\d+)/(\d+\.\d+\.\d+\.\d+)$') {
+            $m = ConvertTo-UInt32 ([Net.IPAddress]::Parse($Matches[2])); if (((ConvertTo-UInt32 ([Net.IPAddress]::Parse($Matches[1]))) -band $m) -eq ($f -band $m)) { return $true }; continue }
+        if ($r -match '^(\d+\.\d+\.\d+\.\d+)/(\d+)$') {
+            $m = if ([int]$Matches[2] -eq 0) { [uint32]0 } else { [uint32]([uint64]0xFFFFFFFF -shl (32 - [int]$Matches[2]) -band 0xFFFFFFFF) }
+            if (((ConvertTo-UInt32 ([Net.IPAddress]::Parse($Matches[1]))) -band $m) -eq ($f -band $m)) { return $true }; continue }
+        if ($r -match '^(\d+\.\d+\.\d+\.\d+)-(\d+\.\d+\.\d+\.\d+)$') {
+            if ($f -ge (ConvertTo-UInt32 ([Net.IPAddress]::Parse($Matches[1]))) -and $f -le (ConvertTo-UInt32 ([Net.IPAddress]::Parse($Matches[2])))) { return $true }; continue }
+        if ($r -match ':') { continue }
+        return $null
+    }
+    return $false
+}
+# $true when the port filter reaches the endpoint mapper (135), the dynamic RPC ports or every port.
+function Test-RpcPorts($Pf) {
+    if ($Pf.Protocol -notin @('TCP', 'Any', '6')) { return $false }
+    foreach ($p in @($Pf.LocalPort)) {
+        if ($p -in @('Any', 'RPC', 'RPCEPMap', '135')) { return $true }
+        if ($p -match '^(\d+)-(\d+)$' -and (([int]$Matches[1] -le 135 -and [int]$Matches[2] -ge 135) -or ([int]$Matches[2] -ge 49152 -and [int]$Matches[1] -le 65535))) { return $true }
+        if ($p -match '^\d+$' -and [int]$p -ge 49152) { return $true }
+    }
+    return $false
+}
+# 1. Precheck (read-only).
+if (-not (Get-Service CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - Certificate Services is not installed on this computer; run the script on the CA host.' }
+$allow = @(Get-NetFirewallRule -Name 'Microsoft-Windows-CertificateServices-CertSvc-*' -ErrorAction SilentlyContinue)
+$allowOff = @($allow | Where-Object { $_.Enabled -ne 'True' })
+$blocks = New-Object System.Collections.ArrayList; $unjudged = New-Object System.Collections.ArrayList; $gpo = New-Object System.Collections.ArrayList
+foreach ($r in @(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Inbound -Action Block -Enabled True -ErrorAction SilentlyContinue)) {
+    $pf = $r | Get-NetFirewallPortFilter; $ap = $r | Get-NetFirewallApplicationFilter
+    $hitsPort = (Test-RpcPorts $pf) -or ($ap.Program -match 'certsrv\.exe$' -and $pf.Protocol -in @('TCP', 'Any'))
+    if (-not $hitsPort) { continue }
+    $cov = Test-Covers @(($r | Get-NetFirewallAddressFilter).RemoteAddress)
+    if ($cov -eq $false) { continue }
+    $line = '{0} ("{1}"; ports {2}; from {3}; source {4})' -f $r.Name, $r.DisplayName, (@($pf.LocalPort) -join ','), (@(($r | Get-NetFirewallAddressFilter).RemoteAddress) -join ','), $r.PolicyStoreSourceType
+    if ($null -eq $cov) { [void]$unjudged.Add($line); continue }
+    if ([string]$r.PolicyStoreSourceType -ne 'Local') { [void]$gpo.Add(('{0}; GPO {1}' -f $line, $r.PolicyStoreSource)); continue }
+    [void]$blocks.Add([pscustomobject]@{ Name = $r.Name; Line = $line })
+}
+Write-Output ('Before: CA allow rules {0} ({1} off); block rules covering {2} on the CA ports: {3} local, {4} from Group Policy, {5} not judged' -f $allow.Count, $allowOff.Count, $FromAddress, $blocks.Count, $gpo.Count, $unjudged.Count)
+foreach ($b in $blocks) { Write-Output ('  local block rule: {0}' -f $b.Line) }
+foreach ($g in $gpo) { Write-Output ('  Group Policy block rule (change it in that GPO): {0}' -f $g) }
+foreach ($u in $unjudged) { Write-Output ('  block rule with an address keyword this script does not judge: {0}' -f $u) }
+if ($allow.Count -eq 0) { throw 'Result: not fixed - the CA''s built-in allow rules (group "Certification Authority") are missing; they come back when AD CS is reinstalled, or add allow rules for certsrv.exe and the endpoint mapper.' }
+if ($blocks.Count -eq 0 -and $allowOff.Count -eq 0) {
+    if ($gpo.Count -gt 0) { throw 'Result: not fixed - only Group Policy rules block the CA ports; change them in the GPO named above.' }
+    Write-Output 'Result: nothing to do - no local firewall rule on this CA host blocks that address (look at network firewalls between the two computers).'; return
+}
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$file = Join-Path $BackupFolder 'firewall-before.wfw'
+$out = & netsh.exe advfirewall export $file
+if (-not (Test-Path -LiteralPath $file)) { throw ('Result: not fixed - the firewall export failed: {0}' -f ($out -join ' ')) }
+Write-Output ('Backup: {0}' -f $file)
+# 3. Change.
+foreach ($b in $blocks) { Disable-NetFirewallRule -Name $b.Name; Write-Output ('Disabled block rule {0}' -f $b.Name) }
+foreach ($a in $allowOff) { Enable-NetFirewallRule -Name $a.Name; Write-Output ('Enabled CA allow rule {0}' -f $a.Name) }
+# 4. Verify.
+$still = @($blocks | Where-Object { (Get-NetFirewallRule -Name $_.Name).Enabled -eq 'True' })
+$off = @(Get-NetFirewallRule -Name 'Microsoft-Windows-CertificateServices-CertSvc-*' | Where-Object { $_.Enabled -ne 'True' })
+$listen = @(Get-NetTCPConnection -LocalPort 135 -State Listen -ErrorAction SilentlyContinue).Count -gt 0
+Write-Output ('After: {0} of those block rules still on; {1} CA allow rule(s) off; endpoint mapper listening: {2}' -f $still.Count, $off.Count, $listen)
+if ($still.Count -gt 0 -or $off.Count -gt 0 -or -not $listen) { throw 'Result: not fixed - see the After line.' }
+if ($gpo.Count -gt 0) { Write-Output 'Result: partly fixed - local rules are fixed; Group Policy rules named above still block the CA ports.'; return }
+Write-Output ('Result: fixed - this CA host no longer blocks {0} on the CA ports. Check from that computer: certutil -config "<host>\<CA name>" -ping' -f $FromAddress)
+```
+
+### RP-44: Make this computer resolve a PKI name as the domain's DNS server does (a local rule sends the name elsewhere) (`Fix-DnsClientView.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `DNS_FAIL`, topic `DNS_NO_ANSWER`, category CDP; `DNS_FAIL`, topic `DNS_NO_ANSWER`, category AIA
+- Where to run:      On the computer where the name fails (the one the health check ran on), in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the computer where the name fails.
+- Why it happens:    A local Name Resolution Policy Table rule (often left from a VPN or DirectAccess test), a DNS server on a network adapter that forwards elsewhere, or a hosts file entry overrides the domain's DNS on this one computer; other computers are fine, so it looks like a missing record.
+- Why the fix works: With no local rule that sends the name elsewhere, Windows asks the adapter's DNS servers, which answer as the domain's DNS server does.
+- Safety:            It first proves with a direct query that the domain's DNS server answers the name (otherwise the record is really missing and it changes nothing); it removes only local NRPT rules whose namespace covers the name, after saving them; Group Policy rules, adapter DNS servers and hosts entries are named, never changed.
+- Parameters:        `-Name` (required): The DNS name that fails on this computer, from the finding, for example pki.corp.example.test. · `-DnsServer` (optional; default `''`): A DNS server that answers for the domain; empty means a domain controller of this computer's domain, found by the DC locator. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('DnsClientViewFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the copy of the removed rules (created when needed).
+- How to verify:     The script ends with "Result: fixed" only when the name resolves as the domain's DNS server answers it; a second run says "Result: nothing to do". Then run the health check again on this computer: the addresses on that host answer.
+- How to undo:       Add-DnsClientNrptRule -Namespace <namespace> -NameServers <servers> for each rule in the backup file; only for a test.
+- Risk:              Low: it removes only local name-resolution rules for this one name on this one computer, after saving them.
+- Restart impact:    None: the DNS client uses the change at once (the script clears its cache); nothing restarts.
+- Proven in lab (BUILD-4): inject 2026-12-02 · detect 2026-12-02 (Fail `DNS_FAIL`, topic `DNS_NO_ANSWER` (administrator and normal user); its first cause was wrong, B4-16) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the rule added back from the backup file; the script fixed it again; a name the DNS server does not know is refused)
+
+```powershell
+<#
+Fix: a PKI name (a CDP/AIA alias, a CA host) does not resolve, or resolves differently, on THIS computer, while the domain's DNS server
+answers it correctly: this computer asks the wrong DNS server for it (a Name Resolution Policy Table rule that sends the name or its
+domain to another server, a DNS server on a network adapter that forwards elsewhere, or a hosts file entry) (playbook RP-44).
+Run on the computer where the name fails, in an elevated Windows PowerShell 5.1 window.
+Example: .\Fix-DnsClientView.ps1 -Name pki.corp.example.test
+
+Why the fault happens: a local NRPT rule (often left from a VPN or DirectAccess test), a static DNS server on an adapter, or a hosts
+entry overrides the domain's DNS for this one computer; other computers are fine, so it looks like a missing record.
+Why the fix works: with no local rule that sends the name elsewhere, Windows asks the adapter's DNS servers, which answer as the
+domain's DNS server does.
+Safety: it first proves that the domain's DNS server answers the name (otherwise the record is really missing and it changes
+nothing). It removes only LOCAL NRPT rules whose namespace covers the name, after writing them to a file; rules from Group Policy, adapter
+DNS servers and hosts entries are named, never changed. It ends by clearing the DNS client cache.
+Undo: Add-DnsClientNrptRule -Namespace <namespace> -NameServers <servers> for each rule in the backup file.
+#>
+[CmdletBinding()]
+param(
+    # The DNS name that fails on this computer, from the finding.
+    [Parameter(Mandatory = $true)][string]$Name,
+    # A DNS server that answers for the domain (default: a domain controller of this computer's domain, found by the DC locator).
+    [string]$DnsServer = '',
+    # Folder for the copy of the removed rules (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('DnsClientViewFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+)
+$ErrorActionPreference = 'Stop'
+$Name = $Name.Trim().TrimEnd('.').ToLowerInvariant()
+function Skip-DnsName([byte[]]$R, [int]$I) {
+    # The index after a (possibly compressed) DNS name that starts at $I.
+    while ($I -lt $R.Length) {
+        $l = $R[$I]
+        if ($l -eq 0) { return $I + 1 }
+        if (($l -band 0xC0) -eq 0xC0) { return $I + 2 }
+        $I += $l + 1
+    }
+    return $I
+}
+function Get-Answer([string]$Server) {
+    # The IPv4 addresses for the name (CNAMEs followed), sorted; empty when there is no answer.
+    # Without -Server: this computer's resolver (NRPT, hosts file and adapter DNS servers apply).
+    # With -Server: one plain DNS query (UDP 53, type A) straight to that server. Resolve-DnsName -Server is not used for this because
+    # an NRPT rule overrides even an explicit server.
+    if (-not $Server) {
+        try { return @(Resolve-DnsName -Name $Name -Type A -DnsOnly -QuickTimeout -ErrorAction Stop | Where-Object { $_.Type -eq 'A' } | ForEach-Object { [string]$_.IPAddress } | Sort-Object -Unique) } catch { return @() }
+    }
+    $q = New-Object System.Collections.Generic.List[byte]
+    $q.AddRange([byte[]](0x4D, 0x53, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0))
+    foreach ($label in $Name.Split('.')) { $b = [Text.Encoding]::ASCII.GetBytes($label); $q.Add([byte]$b.Length); $q.AddRange($b) }
+    $q.AddRange([byte[]](0, 0, 1, 0, 1))
+    $u = New-Object Net.Sockets.UdpClient
+    try {
+        $u.Client.ReceiveTimeout = 3000; $u.Connect($Server, 53); [void]$u.Send($q.ToArray(), $q.Count)
+        $ep = New-Object Net.IPEndPoint([Net.IPAddress]::Any, 0); $r = $u.Receive([ref]$ep)
+    } catch { return @() } finally { $u.Close() }
+    if ($r.Length -lt 12 -or ($r[3] -band 0x0F) -ne 0) { return @() }
+    $an = $r[6] * 256 + $r[7]
+    $i = (Skip-DnsName $r 12) + 4
+    $out = @()
+    for ($n = 0; $n -lt $an -and $i + 10 -le $r.Length; $n++) {
+        $i = Skip-DnsName $r $i
+        $type = $r[$i] * 256 + $r[$i + 1]; $len = $r[$i + 8] * 256 + $r[$i + 9]; $i += 10
+        if ($type -eq 1 -and $len -eq 4) { $out += ('{0}.{1}.{2}.{3}' -f $r[$i], $r[$i + 1], $r[$i + 2], $r[$i + 3]) }
+        $i += $len
+    }
+    return @($out | Sort-Object -Unique)
+}
+function Test-Covers([string]$Namespace) {
+    $ns = $Namespace.Trim().TrimEnd('.').ToLowerInvariant()
+    if ($ns.StartsWith('.')) { return ($Name.EndsWith($ns) -or $Name -eq $ns.TrimStart('.')) }
+    return ($Name -eq $ns)
+}
+# 1. Precheck (read-only).
+if (-not $DnsServer) { $DnsServer = [string]([DirectoryServices.ActiveDirectory.Domain]::GetComputerDomain().FindDomainController().IPAddress) }
+$want = @(Get-Answer $DnsServer)
+Clear-DnsClientCache
+$have = @(Get-Answer '')
+Write-Output ('Before: {0} answers {1}; this computer answers {2}' -f $DnsServer, $(if ($want.Count) { $want -join ',' } else { 'nothing' }), $(if ($have.Count) { $have -join ',' } else { 'nothing' }))
+if ($want.Count -eq 0) { throw ('Result: not fixed - the domain''s DNS server {0} does not answer {1} either: the record is missing (add it, see RP-03), this script changes nothing.' -f $DnsServer, $Name) }
+if (($have -join ',') -eq ($want -join ',')) { Write-Output 'Result: nothing to do - this computer resolves the name as the domain''s DNS server does.'; return }
+$local = @(Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { @($_.Namespace | Where-Object { Test-Covers $_ }).Count -gt 0 })
+$effective = @(Get-DnsClientNrptPolicy -ErrorAction SilentlyContinue | Where-Object { Test-Covers $_.Namespace })
+$localNs = @($local | ForEach-Object { $_.Namespace })
+$policy = @($effective | Where-Object { $localNs -notcontains $_.Namespace })
+foreach ($r in $local) { Write-Output ('  local NRPT rule {0}: {1} -> {2} ({3})' -f $r.Name, (@($r.Namespace) -join ','), (@($r.NameServers) -join ','), $r.Comment) }
+foreach ($p in $policy) { Write-Output ('  NRPT rule from Group Policy: {0} -> {1} (change it in the GPO)' -f $p.Namespace, (@($p.NameServers) -join ',')) }
+$hostsFile = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+$hostsHits = @(Get-Content -LiteralPath $hostsFile -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^\s*#' -and (" $_ " -match ('\s' + [regex]::Escape($Name) + '\s')) })
+foreach ($h in $hostsHits) { Write-Output ('  hosts file entry (remove it by hand if it is wrong): {0}' -f $h.Trim()) }
+foreach ($a in @(Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.ServerAddresses })) {
+    foreach ($s in $a.ServerAddresses) { $ans = @(Get-Answer $s); if (($ans -join ',') -ne ($want -join ',')) { Write-Output ('  adapter {0}: DNS server {1} answers {2} (set the adapter to the domain''s DNS servers)' -f $a.InterfaceAlias, $s, $(if ($ans.Count) { $ans -join ',' } else { 'nothing' })) } }
+}
+if ($local.Count -eq 0) { throw 'Result: not fixed - no local NRPT rule sends the name elsewhere; fix the item(s) listed above.' }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$file = Join-Path $BackupFolder 'nrpt-rules-removed.csv'
+$local | Select-Object Name, @{ n = 'Namespace'; e = { @($_.Namespace) -join ';' } }, @{ n = 'NameServers'; e = { @($_.NameServers) -join ';' } }, Comment | Export-Csv -LiteralPath $file -NoTypeInformation -Encoding UTF8
+Write-Output ('Backup: {0}' -f $file)
+# 3. Change.
+foreach ($r in $local) { Remove-DnsClientNrptRule -Name $r.Name -Force; Write-Output ('Removed local NRPT rule {0}' -f $r.Name) }
+Clear-DnsClientCache
+# 4. Verify.
+$after = @(Get-Answer '')
+Write-Output ('After: this computer answers {0}' -f $(if ($after.Count) { $after -join ',' } else { 'nothing' }))
+if (($after -join ',') -ne ($want -join ',')) { throw 'Result: not fixed - the name still resolves differently; fix the other item(s) listed above.' }
+Write-Output ('Result: fixed - {0} resolves on this computer as the domain''s DNS server answers it.' -f $Name)
+```
+
+### RP-45: Make a domain member take its time from the domain hierarchy again (`Fix-MemberTimeSource.ps1`)
+- Offered by the product: no: The product does not check time sources yet (docs/SCENARIOS.md section 2.3, B4-17); the script is offered once a check finds a member that follows a manual time source and the cycle is proven again.
+- Applies to:        nothing yet (see "Offered by the product").
+- Where to run:      On the member named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.
+- Rights needed:     Local administrator on the member.
+- Why it happens:    Someone ran "w32tm /config /manualpeerlist:... /syncfromflags:manual" on the member (copied from the steps for the forest root PDC emulator, or to work around a time problem), or an image carried that setting.
+- Why the fix works: With /syncfromflags:DOMHIER the Windows Time service (type NT5DS) takes its time from a domain controller of its domain, which follows the forest's time hierarchy, as Microsoft documents for every domain member.
+- Safety:            It changes only the local Windows Time configuration of this member, after exporting the W32Time registry key; it refuses on a domain controller and when Group Policy sets the time source; it never sets the clock by hand.
+- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('TimeSourceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the W32Time registry key (created when needed). · `-TimeoutSeconds` (optional; default `60`): How long to wait for the first synchronisation with a domain controller, in seconds.
+- How to verify:     The script ends with "Result: fixed" only when the time source is a domain controller of the computer's domain; a second run says "Result: nothing to do". Also: w32tm /query /source, and w32tm /stripchart /computer:<domain controller> /samples:3.
+- How to undo:       reg import "<exported .reg file>", then w32tm /config /update and w32tm /resync; only for a test.
+- Risk:              Low: the member follows the time of its domain controllers, as Microsoft documents for every member; the clock is never set by hand.
+- Restart impact:    None: the Windows Time service reads the new setting at once (w32tm /config /update); nothing restarts.
+- Proven in lab (BUILD-4): inject 2026-12-02 · detect: not detected by the product (B4-17; both accounts) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (reg import of the script's own backup brought the manual source back; the script fixed it again; it refused on a domain controller before changing anything)
+
+```powershell
+<#
+Fix: a domain member (here a CA host or another PKI server) takes its time from a manually set NTP server instead of the domain
+hierarchy, so its clock can drift away from the domain controllers': Kerberos fails beyond 5 minutes, and a CA stamps certificates and
+CRLs with a wrong time (playbook RP-45).
+Run on the member computer named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.
+Example: .\Fix-MemberTimeSource.ps1
+
+Why the fault happens: someone ran "w32tm /config /manualpeerlist:... /syncfromflags:manual" on the member (copied from the steps for
+the forest root PDC emulator, or to work around a time problem), or an image carried that setting.
+Why the fix works: with /syncfromflags:DOMHIER the Windows Time service (type NT5DS) takes its time from a domain controller of its
+domain, which follows the forest's time hierarchy, as Microsoft documents for every domain member.
+Safety: it changes only the local Windows Time configuration of this member, after exporting the W32Time registry key; it refuses on a
+domain controller and when Group Policy sets the time source (then fix the GPO). It never sets the clock by hand.
+Undo: reg import "<exported .reg file>", then w32tm /config /update and w32tm /resync.
+#>
+[CmdletBinding()]
+param(
+    # Folder for the export of the W32Time registry key (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('TimeSourceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # How long to wait for the first synchronisation with a domain controller, in seconds.
+    [int]$TimeoutSeconds = 60
+)
+$ErrorActionPreference = 'Stop'
+# 1. Precheck (read-only).
+$cs = Get-CimInstance Win32_ComputerSystem
+$role = $cs.DomainRole
+if ($role -ge 4) { throw 'Result: not fixed - this computer is a domain controller; this script is for members only (the DC time hierarchy has its own steps).' }
+if ($role -notin 1, 3) { throw 'Result: not fixed - this computer is not a domain member.' }
+$pol = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\W32Time\Parameters' -ErrorAction SilentlyContinue
+if ($pol -and $pol.Type) { throw ('Result: not fixed - Group Policy sets the time source of this computer (Type={0}, NtpServer={1}); change the GPO (gpresult /h shows which one).' -f $pol.Type, $pol.NtpServer) }
+$par = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'
+# The domain controllers of this computer's domain, from their DNS locator records (no directory sign-in needed).
+$dcs = @(Resolve-DnsName -Name ('_ldap._tcp.dc._msdcs.{0}' -f $cs.Domain) -Type SRV -DnsOnly -ErrorAction Stop | Where-Object { $_.Type -eq 'SRV' } | ForEach-Object { ([string]$_.NameTarget).TrimEnd('.').ToLowerInvariant() } | Sort-Object -Unique)
+if ($dcs.Count -eq 0) { throw ('Result: not fixed - no domain controller of {0} found in DNS.' -f $cs.Domain) }
+function Get-Source { ([string](& w32tm.exe /query /source)).Trim() }
+$src = Get-Source
+$srcHost = ($src -split ',')[0].Trim().ToLowerInvariant()
+$fromDc = ($dcs -contains $srcHost) -or (@($dcs | Where-Object { $_.Split('.')[0] -eq $srcHost }).Count -gt 0)
+Write-Output ('Before: Type={0}; NtpServer={1}; source now: {2} (a domain controller of this domain: {3})' -f $par.Type, $par.NtpServer, $src, $fromDc)
+if ($par.Type -eq 'NT5DS' -and $fromDc) { Write-Output 'Result: nothing to do - this member follows the domain hierarchy.'; return }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$file = Join-Path $BackupFolder 'W32Time-before.reg'
+& reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\W32Time' $file /y | Out-Null
+if (-not (Test-Path -LiteralPath $file)) { throw 'Result: not fixed - the registry export failed.' }
+Write-Output ('Backup: {0}' -f $file)
+# 3. Change.
+& w32tm.exe /config /syncfromflags:DOMHIER /update | Out-Null
+& w32tm.exe /resync /rediscover | Out-Null
+# 4. Verify.
+$deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+do {
+    Start-Sleep -Seconds 3
+    $src = Get-Source; $srcHost = ($src -split ',')[0].Trim().ToLowerInvariant()
+    $fromDc = ($dcs -contains $srcHost) -or (@($dcs | Where-Object { $_.Split('.')[0] -eq $srcHost }).Count -gt 0)
+} until ($fromDc -or (Get-Date) -gt $deadline)
+$type = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters').Type
+Write-Output ('After: Type={0}; source now: {1}' -f $type, $src)
+if ($type -ne 'NT5DS' -or -not $fromDc) { throw 'Result: not fixed - the member does not take its time from a domain controller yet (check that UDP 123 to the domain controllers is open: w32tm /stripchart /computer:<DC> /samples:3).' }
+$off = @(& w32tm.exe /stripchart /computer:$srcHost /samples:1 /dataonly 2>$null | Where-Object { $_ -match ',\s*[+-]' } | Select-Object -Last 1)
+if ($off.Count) { Write-Output ('Offset to {0}: {1}' -f $srcHost, ($off[0] -split ',')[1].Trim()) }
+Write-Output ('Result: fixed - this member takes its time from the domain controller {0}.' -f $srcHost)
+```
+
 ## Candidates (not proven; do not present as proven)
 
 - RP-27 `Fix-LocalPkiStores.ps1` (FIX-4, **disproven** 2026-12-01): "run certutil -pulse to copy what AD publishes into this computer's Root, CA and NTAuth stores" for `LOCAL_STORE_MISSING`. In the lab a certificate removed from the computer's Enterprise NTAuth store did not come back after three pulses (20 seconds each): Windows downloads the enterprise stores only when the AD object changed. The draft is kept privately; the topic stays "nothing yet" (FIX-MODE section 11).
