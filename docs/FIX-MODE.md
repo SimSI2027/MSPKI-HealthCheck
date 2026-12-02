@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 151 topics; offerable fix script 32; guided steps only 71; nothing yet 14; nothing to repair 34.
+Counts: 152 topics; offerable fix script 32; guided steps only 71; nothing yet 15; nothing to repair 34.
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
@@ -602,6 +602,7 @@ Counts: 151 topics; offerable fix script 32; guided steps only 71; nothing yet 1
 | `SAN_NO_DNS` | Offerable fix script | RP-03 |
 | `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server (RP-24); a firewall or a switched-off host is guided.) |
 | `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
+| `CA_KBR_FLAG_MISSING` | Nothing yet | Setting one policy flag and restarting the CA is deterministic; to be proven in BUILD-3 Part D (D12). |
 | `CES_ACCOUNT_DISABLED` | Nothing yet | Enable the account and start the pools; to be proven in BUILD-3 Part D (D7). |
 | `CES_DELEGATION_MISSING` | Nothing yet | Writing the two delegation entries back is deterministic; to be proven in BUILD-3 Part D (D6). |
 | `CES_SPN_DUPLICATE` | Nothing yet | Removing the SPN from the account that does not run the service is deterministic; to be proven in BUILD-3 Part D (D5). |

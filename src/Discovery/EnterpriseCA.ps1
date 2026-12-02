@@ -15,7 +15,7 @@ function ConvertFrom-MspkiEnrollmentServerValue {
     [CmdletBinding()]
     param([AllowEmptyString()][string]$Value)
     $lines = @($Value -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
-    $out = [ordered]@{ Priority = $null; AuthType = $null; AuthName = 'Unknown'; RenewalOnly = $null; Url = ''; Parsed = $false; Raw = $Value }
+    $out = [ordered]@{ Priority = $null; AuthType = $null; AuthName = 'Unknown'; RenewalOnly = $null; KeyBasedRenewal = $null; Url = ''; Parsed = $false; Raw = $Value }
     if ($lines.Count -ge 4 -and $lines[3] -match '^(?i)https?://') {
         $p = 0; $a = 0
         if ([int]::TryParse($lines[0], [ref]$p)) { $out.Priority = $p }
@@ -26,6 +26,8 @@ function ConvertFrom-MspkiEnrollmentServerValue {
         }
         $out.RenewalOnly = ($lines[2] -eq '1' -or $lines[2] -eq 'true')
         $out.Url = $lines[3]
+        # BUILD-3 C3-17: an optional fifth line says whether the CES accepts key-based renewal.
+        if ($lines.Count -ge 5) { $out.KeyBasedRenewal = ($lines[4] -eq '1' -or $lines[4] -eq 'true') }
         $out.Parsed = ($null -ne $out.Priority -and $null -ne $out.AuthType)
     }
     else {

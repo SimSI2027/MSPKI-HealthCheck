@@ -15,6 +15,7 @@ $script:MspkiCaAuditBits = @(
     @(64, 'changes to CA configuration')
 )
 $script:MspkiEditfSan2 = 0x00040000           # EDITF_ATTRIBUTESUBJECTALTNAME2
+$script:MspkiEditfRenewOnBehalf = 0x04000000   # EDITF_ENABLERENEWONBEHALFOF (BUILD-3 C3-17: key-based renewal through CES)
 $script:MspkiIfEnforceEncrypt = 0x00000200    # IF_ENFORCEENCRYPTICERTREQUEST
 $script:MspkiSidExtensionOid = '1.3.6.1.4.1.311.25.2'
 $script:MspkiCaRightManage = 0x1              # CA_ACCESS_ADMIN (Manage CA)
@@ -138,6 +139,18 @@ function Test-MspkiCaConfiguration {
                 -Notes 'With this flag any requester can name any identity in a request for any template that allows enrollment and client authentication. Since the May 2022 updates (KB5014754) strong certificate mapping limits sign-in abuse on domain controllers in Full Enforcement mode, but the flag still lets certificates carry names the template does not allow.'))
         }
         else { [void]$clean.Add('ESC6: the CA does not accept subject alternative names from request attributes (EDITF_ATTRIBUTESUBJECTALTNAME2 is not set)'); [void]$cleanEv.Add(('Policy module: {0}; EditFlags: 0x{1:X}' -f $c.PolicyModule, $ef)) }
+        # BUILD-3 C3-17: a CES published for key-based renewal needs the CA to accept renewals on behalf of another subject.
+        $kbrUrls = @()
+        if ($null -ne $CA.PSObject.Properties['EnrollmentServers']) { $kbrUrls = @($CA.EnrollmentServers | Where-Object { $null -ne $_ -and $null -ne $_.PSObject.Properties['KeyBasedRenewal'] -and $_.KeyBasedRenewal -eq $true } | ForEach-Object { [string]$_.Url }) }
+        if ($kbrUrls.Count -gt 0) {
+            if ($ef -band $script:MspkiEditfRenewOnBehalf) { [void]$clean.Add('key-based renewal: the CA accepts renewals on behalf of another subject (EDITF_ENABLERENEWONBEHALFOF), which the published key-based-renewal CES needs') }
+            else {
+                [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Confidence 'Confirmed' -Severity 'Medium' -Layers @{ DiscoveryStatus = 'Pass' } `
+                    -Message ('{0} has a CES published for key-based renewal, but the CA does not accept renewals on behalf of another subject (policy flag EDITF_ENABLERENEWONBEHALFOF is not set): every key-based renewal through it fails.' -f $name) `
+                    -Evidence @(@($readEv, ('Policy module: {0}; EditFlags: 0x{1:X} (EDITF_ENABLERENEWONBEHALFOF = 0x4000000 not set)' -f $c.PolicyModule, $ef)) + @($kbrUrls | ForEach-Object { 'Key-based renewal CES published on the CA''s Enrollment Services object: ' + $_ })) `
+                    -Notes 'In key-based renewal mode the CES submits the renewal itself, signed with the client''s existing key, in the client''s name (MS-WCCE: renewal on behalf of another subject). Without the flag the CA refuses those requests; new enrolments through other endpoints are not affected.'))
+            }
+        }
     }
     # ESC11.
     if ($c.InterfaceFlagsRead) {

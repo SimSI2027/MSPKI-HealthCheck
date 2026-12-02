@@ -240,6 +240,20 @@
                    Confirm = @('The finding names the last request id read.')
                    Fix = @('Run again with a higher -IssuedCertificateMaxRows if the full list is needed; the time limits still apply.') }
             ) }
+        'CA_KBR_FLAG_MISSING' = @{
+            Title = 'Key-based renewal is published but the CA refuses renewals on behalf of others'
+            Verdict = 'Fix now'
+            VerdictWhy = 'Every key-based renewal of the clients outside the forest fails; their certificates expire unless someone renews them by hand.'
+            What = 'A renewal-only CES with key-based renewal is published for this CA. In that mode CES submits each renewal itself, in the name of the client whose existing key signed it, and the CA accepts such requests only when its policy module flag EDITF_ENABLERENEWONBEHALFOF is set. The flag is not set, so these renewals are refused. New enrolments through the other endpoints are not affected.'
+            Sources = @('S12')
+            Causes = @(
+                @{ Id = 'flag-reset'; Cause = 'The flag was never set when key-based renewal was built, or it was lost: the policy module settings were reset, the CA was restored or rebuilt from an older configuration, or someone removed it while cleaning up edit flags.'
+                   Confirm = @('On the CA host (owner, read only): certutil -getreg policy\EditFlags lists EDITF_ENABLERENEWONBEHALFOF when it is set.')
+                   Fix = @('On the CA host (owner): certutil -setreg policy\EditFlags +EDITF_ENABLERENEWONBEHALFOF, then restart Certificate Services (back up the policy module registry key first).') }
+                @{ Id = 'kbr-retired'; Cause = 'Key-based renewal was retired on purpose but its CES address is still published.'
+                   Confirm = @('Ask the PKI owner; check whether the CES certificate application still exists on the CES server.')
+                   Fix = @('Remove the key-based-renewal CES address from the CA''s Enrollment Services object (and the CES role instance), so clients stop trying it.') }
+            ) }
         'CA_AUDIT_OFF' = @{
             Title = 'CA auditing is off or covers only part of the CA events'
             What = 'A CA records who requested, issued, revoked and changed what only when its audit filter selects those event categories AND the Windows audit policy "Audit Certification Services" is on for the CA host. Without it, a certificate issued through a misused template or a changed CA setting leaves no trace in the Security log. Microsoft''s hardening guidance turns every category on (audit filter 127). The tool reads the audit filter from the CA host when the account may; it cannot read the Windows audit policy from here.'

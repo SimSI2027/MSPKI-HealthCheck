@@ -33,6 +33,7 @@
         CES_ACCOUNT_DISABLED = @{ Coverage = 'NothingYet'; Why = 'Enable the account and start the pools; to be proven in BUILD-3 Part D (D7).' }
         CES_DELEGATION_MISSING = @{ Coverage = 'NothingYet'; Why = 'Writing the two delegation entries back is deterministic; to be proven in BUILD-3 Part D (D6).' }
         LOCAL_CERT_TEMPLATE_UNPUBLISHED = @{ Coverage = 'NothingYet'; Why = 'Publishing a template on the CA is deterministic; to be proven in BUILD-3 Part D (D10).' }
+        CA_KBR_FLAG_MISSING = @{ Coverage = 'NothingYet'; Why = 'Setting one policy flag and restarting the CA is deterministic; to be proven in BUILD-3 Part D (D12).' }
         CES_DELEGATION_UNCONSTRAINED = @{ Coverage = 'Guided'; Why = 'Changing the kind of delegation needs a test enrolment and a decision about which services stay.' }
         CES_NOT_PUBLISHED = @{ Coverage = 'NothingToRepair'; Why = 'A note; publishing CES is a design decision.' }
         CHAIN_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong or missing certificate somewhere: the product shows which, a person decides.' }
