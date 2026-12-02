@@ -605,3 +605,47 @@ deleted. Nothing here restarts a domain controller or changes FSMO roles, the sc
 - Microsoft Learn, "Time accuracy improvements for Windows Server 2016" (how a guest chooses between the host provider and NTP)
   (https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-server-2016-improvements).
 - RFC 2131 (DHCP), the DHCPINFORM message.
+
+## 11. A sub CA in the second tree, for devices and NDES (session BUILD-4, 2026-12-02)
+
+Owner-approved build (BUILD-4 Part C). `Example-Sub-CA3` on `sub-ca03.branch.example.test`: the second sub CA under the offline root
+`Example-Root-CA2`, and the first CA whose computer account lives in the **other tree** of the forest. Purpose in the design: device
+certificates and NDES (it takes over NDES from the legacy `Example-Sub-CA` in migration stage 1, Part D). This section was written
+**before** the installation (the design, 11.1 to 11.3), then completed with what the build showed.
+
+### 11.1 Sources (read 2026-12-02; paraphrased, not copied)
+
+- Microsoft Learn (troubleshooting), "CA doesn't publish certificates in trusted domain"
+  (https://learn.microsoft.com/en-us/troubleshoot/windows-server/certificates-and-public-key-infrastructure-pki/cannot-publish-certificate-trusted-domain):
+  setup adds the CA's computer account to the Cert Publishers group **of its own domain only**; to publish certificates to user objects of
+  another domain, add the CA's computer account to that domain's Cert Publishers group (a domain local group, which may hold computers from
+  any domain of the forest).
+- Microsoft Learn, "Securing PKI: Appendix C: Delegating Active Directory PKI Permissions" (each domain has its own Cert Publishers; the
+  write permission on user certificates must be granted per domain) and "Delegated Installation for an Enterprise Certification
+  Authority" (an Enterprise CA writes to the forest's Configuration partition: Enrollment Services, AIA, NTAuth, its CDP container;
+  Enterprise Admins, or a delegation on exactly those containers, is needed for setup).
+- Microsoft Learn, "Active Directory security groups" (Cert Publishers: domain local; Domain Computers / Domain Users: global, one per
+  domain).
+- The first sub CA's sources in section 7 (two-tier hierarchy test lab guide, CAPolicy.inf, path length, CRL publication).
+
+### 11.2 What is different when the CA lives in another domain of the forest
+
+| Topic | What changes | Design |
+|---|---|---|
+| Who installs it | The CA's objects live in the forest-wide Configuration partition, so setup needs **Enterprise Admins** (or the delegation above) **and** local administrator rights on the host. The forest's Enterprise Admin is not a local administrator of a member server of the other tree | `BRANCH\branch-admin` (a Domain Admin of the second tree, so a local administrator) runs setup and hands the Enterprise Admin credential to the cmdlet's own `-Credential` parameter. No change to the host's local groups |
+| Cert Publishers | Setup joins `BRANCH\Cert Publishers` only. Without `CORP\Cert Publishers` the CA can issue to users of `corp` but cannot publish their certificates to their user objects (event 80 on the CA, "access denied" for the user object) | Add `BRANCH\sub-ca03$` to `CORP\Cert Publishers`, nothing wider (no Enterprise group, no other group) |
+| Template permissions | Templates are forest-wide objects, but `Domain Computers` and `Domain Users` exist once **per domain**. A template that grants only `CORP\Domain Computers` silently refuses every computer of `branch` | The device template grants Enroll/Autoenroll to **both** domains' `Domain Computers` explicitly; the NDES templates grant only the NDES service account |
+| Publication to the directory | CRL and CA certificate objects go to the Configuration partition, replicated to every DC of both trees; the CA's computer account gets rights on its own CDP container at setup | LDAP entries as for the first sub CA (second in the list, after HTTP) |
+| Publication to the web (HTTP) | The PKI web server is on the other subnet, behind the router. The connectivity map (section 10) shows SMB (TCP 445) from `sub-ca03` to `web01` open | Same as `sub-ca02`: the CA writes its CRLs to the hidden share `PKI$` on `web01`, share and NTFS write **only** for `BRANCH\sub-ca03$`. A production design would rather put a publication web server (or a DFS-replicated folder) next to each CA, or let the web servers pull, so that CRL publication does not depend on a routed SMB path |
+| Enrolment from both domains | Clients find every Enterprise CA in Enrollment Services (forest-wide) and talk DCOM/RPC to the CA host; Kerberos works across the two trees (two-way, transitive within the forest). The CA role opens its own firewall rules (RPC endpoint mapper and the CA's dynamic port) | Proof from one computer of each domain (C8). Normal users of both domains reach the CA through the "Certificate Service DCOM Access" group (Authenticated Users) |
+| Trust of the chain | `Example-Root-CA2` is already in Certification Authorities (forest-wide) and every computer of both trees trusts it; NTAuth is forest-wide | Nothing to add; setup adds `Example-Sub-CA3` to AIA and NTAuth |
+| The offline root | It has no default gateway: it cannot answer the second subnet. The request and the certificate travel through `web01` (in a real company: removable media) | Ceremony exactly as in section 7.3 |
+| OCSP | The responder on `root-ca01` (root domain) must enrol its signing certificate from a CA in the other tree, over RPC across the router | Revocation configuration added as in section 8 if it works across the domains (C7) |
+
+### 11.3 The CA (same choices as `Example-Sub-CA2`, section 7.2, and why they still hold)
+
+Enterprise Subordinate CA, RSA 4096 in the Software KSP, SHA-256, PKCS#1 v1.5, certificate 10 years from `Example-Root-CA2` with
+**path length 0** (CAPolicy.inf), `LoadDefaultTemplates=0`, base CRL weekly + 48 h overlap, delta daily + 12 h, issued certificates at most
+2 years, `AuditFilter` 127 plus the "Certification Services" audit subcategory, CDP and AIA HTTP first on `pki.corp.example.test`, then
+LDAP. Templates (C6): copies made for this CA only, never a change to an existing template; the built-in templates NDES needs (the
+registration-authority pair) published as they are.
