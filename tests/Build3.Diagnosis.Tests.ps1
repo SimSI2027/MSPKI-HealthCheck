@@ -9,6 +9,30 @@ BeforeAll {
     $script:Ev = @('Classification: Discovered', 'TLS trust: trusted by this computer', 'TLS name match: matches the host name', 'TLS server certificate: CN=enroll.corp.example.test (issuer CN=Example-Sub-CA2); protocol Tls13', 'HTTP hop: https://enroll.corp.example.test/x/service.svc/CES -> 503', 'Reachability (HTTP): the host answered with HTTP 503. A web server is there, but the service behind it is failing.')
 }
 
+Describe 'C3-15: a stopped sub CA whose issuer''s CRL is current (CRL findings name the CA since FIX-5 B4)' {
+    It 'links the current base CRL of the issuer, so "stopped by hand" ranks above "stopped itself at start-up"' {
+        $issuerDn = 'CN=Example-Root-CA2'
+        $stopped = New-MspkiFinding -Category 'CA' -Target 'Example-Sub-CA2' -Status 'Fail' -StatusCode 'SERVICE_STOPPED' -Confidence 'Confirmed' -Sources @('AD:EnrollmentServices', 'CA:GetCAProperty', 'CAHost:ServiceState') `
+            -Message 'Certificate Services on the CA host sub-ca02.corp.example.test is not running (service state: Stopped), so the CA Example-Sub-CA2 was not read.' `
+            -Evidence @('Certificate Services service state on the CA host sub-ca02.corp.example.test: Stopped (read from the host''s service manager in this run).', ('This CA''s certificate is issued by {0}: at start-up the CA checks the revocation of its own certificate against that CA''s CRL.' -f $issuerDn))
+        $crl = New-MspkiFinding -Category 'CRL' -Target 'Example-Root-CA2' -Status 'Pass' -StatusCode 'OK' -Confidence 'Confirmed' -Sources @('LDAP') -Message 'base CRL of Example-Root-CA2 at ldap:///CN=Example-Root-CA2,CN=root-ca02,CN=CDP: 1% of its lifetime used, 4338 h left.'
+        $d = InModuleScope MspkiHealthCheck -Parameters @{ Fs = @($stopped, $crl) } { param($Fs) $null = Add-MspkiFindingCorrelation -Findings $Fs; Get-MspkiFindingDiagnosis -Finding $Fs[0] -Recompute }
+        ($stopped.Evidence -join ' ') | Should -Match 'Linked: the base CRL of the issuing CA'
+        @($d.Causes)[0].Id | Should -Be 'stopped-by-hand'
+    }
+}
+
+Describe 'C3-16: a CES in front of a CA that is not running says so' {
+    It 'adds a Linked line to the CES service finding and to the CA finding' {
+        $ca = New-MspkiFinding -Category 'CA' -Target 'Example-Sub-CA2' -Status 'Fail' -StatusCode 'SERVICE_STOPPED' -Confidence 'Confirmed' -Sources @('AD:EnrollmentServices', 'CA:GetCAProperty', 'CAHost:ServiceState') -Message 'Certificate Services on the CA host sub-ca02.corp.example.test is not running (service state: Stopped), so the CA Example-Sub-CA2 was not read.'
+        $ces = New-MspkiFinding -Stage 'Analysis' -Category 'CES' -Target 'enroll.corp.example.test' -RelatedCA 'Example-Sub-CA2' -Status 'Pass' -StatusCode 'OK' -Confidence 'Inferred' -Sources @('AD:GC:servicePrincipalName') -Message 'The CES on enroll.corp.example.test (Kerberos) runs as svc-cepces ...'
+        $n = InModuleScope MspkiHealthCheck -Parameters @{ Fs = @($ca, $ces) } { param($Fs) Add-MspkiFindingCorrelation -Findings $Fs }
+        $n | Should -BeGreaterThan 1
+        ($ces.Evidence -join ' ') | Should -Match 'Linked: the CA that this CES fronts, Example-Sub-CA2, .*not running'
+        ($ca.Evidence -join ' ') | Should -Match 'Linked: .*enroll\.corp\.example\.test.*cannot issue'
+    }
+}
+
 Describe 'C3-11: a local enrolment that failed at an enrollment web service' {
     It 'ranks the enrollment web service first, not RPC to the CA' {
         $f = New-MspkiFinding -Category 'LocalEvidence' -Target 'Microsoft-Windows-CertificateServicesClient-CertEnroll event 13' -Status 'Warning' -StatusCode 'ENROLLMENT_FAIL' -Sources 'Local:EventLog' -Confidence 'Confirmed' `

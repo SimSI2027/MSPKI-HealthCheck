@@ -64,6 +64,18 @@ function Add-MspkiFindingCorrelation {
                 if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: a service that enrolls through this CA is failing in this run: NDES on {0} answers every SCEP request with a server error (finding {1}).' -f [string]$f.Target, [string]$f.Id)) { $added++ }
             }
         }
+        elseif ($cat -eq 'CES' -and [string]$f.Stage -eq 'Analysis') {
+            # BUILD-3 C3-16: the service-account finding of a CES in front of a CA that is not running (or did not answer).
+            foreach ($n in (& $namesOf $f)) {
+                if (-not $caRead.ContainsKey($n)) { continue }
+                $c = $caRead[$n]
+                if ([string]$c.StatusCode -notin @('SERVICE_STOPPED', 'CA_NO_ANSWER')) { continue }
+                if (Add-MspkiFindingEvidenceLine -Finding $f -Line ('Linked: the CA that this CES fronts, {0}, {1} (finding {2}): requests through this CES fail until the CA runs again.' -f $n, (Get-MspkiCaReadStateText -CaFinding $c), [string]$c.Id)) { $added++ }
+                if ([string]$c.StatusCode -eq 'SERVICE_STOPPED') {
+                    if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: the enrollment web service (CES) on {0} fronts this CA and cannot issue while it is stopped (finding {1}).' -f [string]$f.Target, [string]$f.Id)) { $added++ }
+                }
+            }
+        }
         elseif ($cat -eq 'CRL' -and $code -in @('PUBLICATION_OVERDUE', 'OBJECT_EXPIRED')) {
             foreach ($n in (& $namesOf $f)) {
                 if (-not $caRead.ContainsKey($n)) { continue }
@@ -82,7 +94,9 @@ function Add-MspkiFindingCorrelation {
         $m = [regex]::Match((@($c.Evidence) -join "`n"), 'certificate is issued by (.+?): at start-up')
         if (-not $m.Success) { continue }
         $issuer = $m.Groups[1].Value
-        $crls = @($all | Where-Object { [string]$_.Category -eq 'CRL' -and [string]$_.Target -eq $issuer })
+        # BUILD-3 C3-15: since FIX-5 B4 a CRL finding names its CA by name ("Example-Root-CA2"), older results by the full subject.
+        $cn = [regex]::Match($issuer, '(?i)(?:^|,)\s*CN=([^,]+)'); $issuerName = $(if ($cn.Success) { $cn.Groups[1].Value.Trim() } else { $issuer })
+        $crls = @($all | Where-Object { [string]$_.Category -eq 'CRL' -and ([string]$_.Target -eq $issuer -or [string]$_.Target -eq $issuerName) })
         $bad = @($crls | Where-Object { [string]$_.StatusCode -in @('OBJECT_EXPIRED', 'PUBLICATION_OVERDUE') -or [string]$_.Status -in @('Fail', 'Critical') })
         $good = @($crls | Where-Object { [string]$_.Status -eq 'Pass' -and [string]$_.Message -like 'base CRL of *' })
         if ($bad.Count -gt 0) {
