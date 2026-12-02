@@ -1223,3 +1223,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Live: both accounts now show the CEP, "runs as `svc-cepces` ... may act for clients at the CA" (Pass, Inferred), exit 3 each. Only
   anonymous requests are sent. Full suite: first run 7 failures (simulator boundary, a test reading this computer's event log, one
   timing flake), fixed; second run clean, 2822/2822, 22 min 52 s. Next: Part D (break and fix the new services).
+## BUILD-3 Part D (2026-12-01 to 2026-12-02): break and fix the enrolment web services (owner-approved lab scenarios)
+- 13 scenarios run with the NIGHT-1 procedure (SCENARIOS §3.7), one not injectable (a duplicate SPN: the directory refuses it). Before
+  the Part D fixes 8 of 13 were detected by both accounts with 10 first causes right; after them 13 of 13 and 13 of 13 (live).
+- Product fixes, red then green, all "fixed, awaiting independent verification": C3-08 (503 ranks the pool, not TLS), C3-09 (alias while
+  HTTPS is down), C3-11 (local CES enrolment failure), C3-12 (no SPN verdict for a retired host), C3-13 (Windows sign-in over plain HTTP on
+  a published CES/CEP: was missed), C3-14 (a local certificate whose template no CA publishes: "cannot be renewed"), C3-15 (regression of
+  FIX-5 B4: stopped sub CA ranked "start-up revocation" first), C3-16 (CES linked to its stopped CA), C3-17 (key-based renewal without the
+  CA's renew-on-behalf-of flag: was missed). Open: C3-10, C3-18.
+- Nine new offerable fix scripts RP-28 to RP-36 (catalog 26 -> 35; coverage 152 topics, 38 offerable), each proven by inject, detect,
+  fix, verify and undo with its final text. Lab back to the build state (verified). Full suite: 2846/2846, 22 min 50 s. Next: Part E.
