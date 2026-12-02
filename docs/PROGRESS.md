@@ -1268,3 +1268,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   every machine followed the Hyper-V host clock -> root PDC on external NTP (reliable), all others on the domain hierarchy; the new
   server's "wrong clock" was its time zone; DHCP worked (the symptom was DNS) but its pool held the CA's static address -> excluded;
   no AD subnets -> both created. The router lets only the root DC reach the partner forest (owner steps). Gate passed. Next: Part C.
+## BUILD-4 Part C (2026-12-02): the third sub CA, in the second tree (owner-approved build; LAB-BUILD section 11)
+- `Example-Sub-CA3` on `sub-ca03.branch.example.test` under the offline root (ceremony through `web01`, path length 0, HTTP-first CDP/AIA),
+  publishing its CRLs across the router to the `PKI$` share; `CORP\Cert Publishers` membership; templates `Example-DeviceAuth` (computers
+  of both domains) and `Example-SCEPDevice` (NDES) as new copies; on the Online Responder. Proven: one enrolment from each domain,
+  `-urlfetch` all Verified incl. OCSP; offline root shut down again.
+- Learned: `-Credential` on the setup cmdlet needs the Enterprise Admin to be a local admin too (temporary, removed); `certreq -accept`
+  refuses a CA certificate (`certutil -installcert` in a task works); the responder's app pool needs one recycle (again). No code changed.
+- Next: Part D (NDES onto the new CA).
