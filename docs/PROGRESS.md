@@ -1283,3 +1283,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Product before/after (both accounts, exit 3): sees the new chain; defects B4-01 (NDES not tied to its CA in findings or readiness),
   B4-02 (unused legacy RA templates not named), B4-03 (a service's TLS certificate is not a readiness item); B4-04 a limit. No code changed.
 - Next: Part E (the product against the bigger forest; E4 fixes B4-01..03 with C3-07, C3-10, C3-18).
+## BUILD-4 Part E (2026-12-02): the product against the bigger forest, seven scenarios, fixes
+- E1/E2: runs from both domains (SCENARIOS 3.10, 3.11), defects B4-05..B4-11. E3: seven scenarios on `Example-Sub-CA3` (3.12): 4 detected,
+  3 missed (B4-12, B4-15, B4-17), one wrong first cause (B4-16), a firewalled CA called retired (B4-14, High), NDES not tied to its CA (B4-13);
+  all restored to the baseline. New proven scripts RP-42..RP-45 (RP-42, RP-43, RP-44 offered; RP-45 not, B4-17).
+- E4 fixed (red then green, "awaiting independent verification"): C3-07, C3-10, C3-18, B4-01, B4-05, B4-08, B4-09, B4-12 (new Cert Publishers
+  check, proven live with RP-42), B4-13 (proven live, CA stopped), B4-14. Found on the way: the CES account reader lost objectSid (fixed).
+  Open with reasons: B4-02/03/06/07/10/11/15/16/17 (SCENARIOS 2.3). E5: matrix timings robust (warm-up, GC, median of 7), budgets unchanged.
+- Full suite: first 2905 run, 4 failed (tests behind the intended changes: Cert Publishers count, two scripts for a DNS finding); fixed;
+  second 2905/2905 in 27 min 38 s. A debug write once overwrote Pester's own Pester.ps1 (restored from the identical package copy).
+- Next: Part F (LAB-NEEDS done; AUDIT-6-SCOPE, USER-GUIDE, CHANGELOG), then Part G.

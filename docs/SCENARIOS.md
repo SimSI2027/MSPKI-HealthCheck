@@ -219,6 +219,8 @@ changes being `Example-Sub-CA3`'s sixth template (`IPSECIntermediateOffline`, pu
 | B4-16 | Found in E3 #6: a name that this computer cannot resolve but the domain's DNS server answers gets the first cause "the record was never created"; the product does not compare with the domain's DNS server | Medium | Open |
 | B4-17 | Found in E3 #7: a member (here a CA host) that follows a manual time source instead of the domain hierarchy is not detected; the product has no time-source check | Low (until the clock drifts) | Open |
 
+**BUILD-4 E4: why the other BUILD-4 defects stay Open.** B4-16 needs a DNS question sent straight to the domain's DNS server; `Resolve-DnsName -Server` obeys the computer's name-resolution policy (NRPT), so it would see the same wrong answer, and a raw DNS query is a new kind of network probe (owner decision). B4-15 needs the NDES registry on the NDES host and B4-17 the time settings of each CA host: remote reads with administrator rights that the product does not make yet (a D11-style owner decision). B4-02, B4-03, B4-06, B4-07, B4-10 and B4-11 are Low or report-only and were left for the next build to keep E4 to the defects that change a verdict.
+
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
