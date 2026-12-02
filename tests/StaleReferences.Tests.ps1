@@ -217,6 +217,25 @@ Describe 'Enterprise CA objects' {
         (& $script:cls $noCerts 'StaleReferenceCandidate').Count | Should -Be 0
     }
 
+    It 'B4-14: a CA whose host name resolves but whose RPC port does not answer is not called retired (no leftovers, no "host does not answer")' {
+        # BUILD-4 E3 #3: a Windows Firewall rule on a live CA host; the run called the CA retired and pointed at the removal scripts.
+        $certs = @((& $script:entry 'C001' 'Current' '2099-01-01T00:00:00Z'))
+        foreach ($c in $certs) { $c | Add-Member -NotePropertyName InAIA -NotePropertyValue $true; $c | Add-Member -NotePropertyName InNTAuth -NotePropertyValue $true }
+        foreach ($code in 'TIMEOUT', 'TCP_FAIL') {
+            $f = & $script:run (& $script:inv $certs @((& $script:ca $null))) @() @((& $script:caFail $code @{ DnsStatus = 'Pass'; TcpStatus = 'Fail' }))
+            @($f | Where-Object { @($_.Evidence) -match '^Leftover kind:' }).Count | Should -Be 0 -Because $code
+            $u = @($f | Where-Object { $_.Category -eq 'StaleRef' -and $_.Target -eq 'Example Issuing CA' })
+            $u.Count | Should -Be 1 -Because $code
+            $u[0].Status | Should -Be 'Information' -Because $code
+            $u[0].Message | Should -Match 'host name resolves'
+            $u[0].Message | Should -Not -Match 'its host does not answer'
+            (& $script:cls $f 'UnreachableReference').Count | Should -Be 1
+        }
+        # A host name that no longer resolves still gets the leftover review (BUILD-3 F4).
+        $gone = & $script:run (& $script:inv $certs @((& $script:ca $null))) @() @((& $script:caFail))
+        @($gone | Where-Object { @($_.Evidence) -match '^Leftover kind:' }).Count | Should -BeGreaterThan 0
+    }
+
     It 'does not treat a permission problem as an unreachable host' {
         $perm = InModuleScope MspkiHealthCheck { New-MspkiFinding -Category 'CA' -Target 'Example Issuing CA' -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Sources 'test' -Message 'Permission denied' }
         $f = & $script:run (& $script:inv $null @((& $script:ca $null))) @() @($perm)

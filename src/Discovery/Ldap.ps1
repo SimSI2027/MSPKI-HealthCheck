@@ -169,6 +169,12 @@ function ConvertTo-MspkiIsoTime {
     [CmdletBinding()]
     param([AllowNull()]$Value)
     if ($null -eq $Value) { return '' }
-    if ($Value -is [DateTime]) { return $Value.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+    if ($Value -is [DateTime]) {
+        # BUILD-4 B4-05: DirectorySearcher and DirectoryEntry return directory times (whenChanged, whenCreated) in UTC with no time
+        # kind; ToUniversalTime() would treat them as local time and shift them by this computer's UTC offset.
+        $d = [DateTime]$Value
+        if ($d.Kind -eq [DateTimeKind]::Unspecified) { $d = [DateTime]::SpecifyKind($d, [DateTimeKind]::Utc) }
+        return $d.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    }
     return [string]$Value
 }

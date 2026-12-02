@@ -32,7 +32,10 @@ $script:MspkiIncompleteCodes = @('UNSUPPORTED', 'CA_NO_ANSWER', 'NOT_TESTED')
 
 # Sources of the checks that only an administrator can complete (D19): the CA-side settings (registry of the CA host over WinRM) and
 # the CA database (CertificateAuthority.View: Read on the CA is for CA administrators and certificate managers).
-$script:MspkiAdminOnlySources = @('CAHost:WMI:StdRegProv', 'CA:CertificateAuthority.View')
+# BUILD-4 B4-09: 'Local:Win32_Service' too. Windows lets interactive and service sign-ins and administrators list the services
+# (Service Control Manager security: enumerate for IU, SU, BA); a normal user's batch sign-in (a scheduled task) is refused. In an
+# interactive session the read succeeds, so the refusal only appears where a normal user cannot complete it.
+$script:MspkiAdminOnlySources = @('CAHost:WMI:StdRegProv', 'CA:CertificateAuthority.View', 'Local:Win32_Service')
 
 function Test-MspkiAdminOnlyFinding {
     <#

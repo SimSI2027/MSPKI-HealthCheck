@@ -78,6 +78,8 @@ function Get-MspkiErrorInfo {
     if ($class -eq 'Error') {
         foreach ($c in $chain) {
             if ($c -is [System.UnauthorizedAccessException] -or $c -is [System.Security.SecurityException]) { $class = 'PermissionDenied'; break }
+            # BUILD-4 B4-09: a CIM refusal carries the generic HResult 0x80131500; the refusal is in its NativeErrorCode.
+            if (@($c.PSObject.TypeNames) -contains 'Microsoft.Management.Infrastructure.CimException' -and [string]$c.NativeErrorCode -eq 'AccessDenied') { $class = 'PermissionDenied'; break }
             if ($c -is [System.OperationCanceledException]) { $class = 'Cancelled'; break }
             if ($c -is [System.TimeoutException]) { $class = 'Timeout'; break }
             if ($c -is [System.NotSupportedException] -or $c -is [System.PlatformNotSupportedException]) {

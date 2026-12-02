@@ -256,11 +256,15 @@ function Test-MspkiStaleReference {
         foreach ($f in $cf) { $lines += ('CA probe {0}: {1}/{2} (DNS {3}, TCP {4}) - {5}' -f $f.Id, $f.Status, $f.StatusCode, $f.DnsStatus, $f.TcpStatus, $f.Message) }
         foreach ($f in $perm) { $lines += ('CA probe {0}: {1}/{2} - {3}' -f $f.Id, $f.Status, $f.StatusCode, $f.Message) }
         $answered = ($null -ne $ca.Properties)
-        $hostGone = ($cf.Count -gt 0 -and -not $answered)
-        $layer = ''; if ($hostGone) { $layer = switch ($cf[0].StatusCode) { 'DNS_FAIL' { 'DNS' } 'TCP_FAIL' { 'TCP 135' } default { 'timeout' } } }
+        $noAnswer = ($cf.Count -gt 0 -and -not $answered)
+        # BUILD-4 B4-14: only a host name that no longer resolves says the host is gone. A name that resolves while the CA's RPC port
+        # does not answer is also what a firewall rule, a stopped server or a network fault looks like: such a CA is unreachable from
+        # here, never called retired (no leftover review, no "its host does not answer"), unless every CA certificate has expired.
+        $hostGone = ($noAnswer -and $cf[0].StatusCode -eq 'DNS_FAIL')
+        $layer = ''; if ($noAnswer) { $layer = switch ($cf[0].StatusCode) { 'DNS_FAIL' { 'DNS' } 'TCP_FAIL' { 'TCP 135' } default { 'timeout' } } }
         $lines += ('The CA answered with its properties: {0}' -f $(if ($answered) { 'yes' } else { 'no' }))
         $tgt = @{ Role = 'Unknown'; Target = $ca.Name; Endpoint = $ca.Config; RelatedCA = $ca.Name; Scope = 'Local'; Sources = @('AD:EnrollmentServices', 'CA:GetCAProperty') }
-        if ($hostGone -and $expiredAll) {
+        if ($noAnswer -and $expiredAll) {
             $counts['StaleReferenceCandidate']++
             [void]$out.Add((New-MspkiFinding @common @tgt -Status 'Information' -StatusCode 'STALE_REFERENCE' -Severity 'ReviewRequired' -Confidence 'Inferred' -Layers @{ DiscoveryStatus = 'Pass' } `
                 -Message ('The Enterprise CA object {0} is a stale-reference candidate: every CA certificate for it has expired and its host does not answer ({1}).' -f $ca.Name, $layer) `
@@ -274,13 +278,21 @@ function Test-MspkiStaleReference {
                 -Evidence (@('Classification: UnreachableReference', 'Rule: registered Enterprise CA object whose host does not answer; at least one CA certificate has not expired') + $lines) `
                 -Notes 'Review only. A permission problem is a different finding and is not treated as unreachable.'))
         }
-        # BUILD-3 F4 (C3-20): every other directory entry of a CA whose host is gone, each named for what it is (review only).
-        if ($hostGone) { foreach ($f in @(Get-MspkiCaLeftoverFinding -CA $ca -Inventory $Inventory -Layer $layer -Now $Now)) { [void]$out.Add($f) } }
+        elseif ($noAnswer) {
+            $counts['UnreachableReference']++
+            [void]$out.Add((New-MspkiFinding @common @tgt -Status 'Information' -StatusCode $cf[0].StatusCode -Confidence 'Referenced' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('The Enterprise CA object {0} is registered in AD and its host name resolves, but the CA did not answer from this computer ({1}): see the CA finding. A firewall, a stopped server and a retired CA whose DNS record was left look the same, so it is not judged a leftover.' -f $ca.Name, $layer) `
+                -Evidence (@('Classification: UnreachableReference', 'Rule: registered Enterprise CA object whose host name resolves but whose CA does not answer; at least one CA certificate has not expired; not judged retired') + $lines) `
+                -Notes 'Review only. Check from another computer and on the CA host before treating the CA as retired.'))
+        }
+        # BUILD-3 F4 (C3-20): every other directory entry of a CA whose host is gone (or whose every CA certificate expired), each named
+        # for what it is (review only). B4-14: not for a live-looking host that only does not answer here.
+        if ($hostGone -or ($noAnswer -and $expiredAll)) { foreach ($f in @(Get-MspkiCaLeftoverFinding -CA $ca -Inventory $Inventory -Layer $layer -Now $Now)) { [void]$out.Add($f) } }
         elseif ($answered) {
             $counts['ActiveConfirmed']++
             [void]$active.Add(('Enterprise CA {0} - the CA answered with its properties' -f $ca.Name))
         }
-        else {
+        elseif (-not $noAnswer) {
             $counts['CurrentReference']++
             $why = 'its properties were not read'
             [void]$out.Add((New-MspkiFinding @common @tgt -Status 'Information' -StatusCode 'OK' -Confidence 'Referenced' -Layers @{ DiscoveryStatus = 'Pass' } `
