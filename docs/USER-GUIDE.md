@@ -29,6 +29,7 @@ A few checks need more, and say so instead of guessing:
 | CA-side settings (auditing; the flags and permissions behind ESC6, ESC7, ESC11, ESC16) | Remote management rights on the CA host (its local administrators; Domain Admins are by default) | **Needs rights**: the settings were not read and not judged |
 | Whether Certificate Services is running on a CA that does not answer | Rights to query services on the CA host | "Cause not known", with the likely causes ranked |
 | The certificates a CA issued (the issued-certificate inventory, an option) | The CA administration view component on this computer, and Read on the CA | "Component not present" or "needs rights" for that CA |
+| Whether the account of a key-based-renewal CES may read its CA | The same rights as the CA-side settings (the CA security is read with them) | A note in the CES finding: "not checked" |
 
 **What "needs rights" means.** The check could not be done with the account that ran the tool. It is **not** a pass and **not** a fault:
 nothing was judged. The report section **Which right unlocks which check** lists, for each such check, the right it needs and what
@@ -122,7 +123,8 @@ Three views of the estate:
   templates it serves and, when known, of certificates it issued. An offline root is "expected to be off", never a fault.
 - **Templates.** Which CA publishes which certificate template, and whether Active Directory (the CA's list in AD) and the CA itself agree:
   *published* (the CA confirms it), *AD says so* (the CA could not be asked), *disagree*, *not published*. Search, filters, a details pane
-  per template, CSV export (`template-matrix.csv`).
+  per template, CSV export (`template-matrix.csv`). The *Renewal* value also says "key-based renewal allowed" when a valid certificate of
+  the template may approve its own re-enrolment (needed for key-based renewal through a CES).
 - **Issued certificates** (only when the run option *Also read what each CA has issued* was on). For each CA: totals by status, what
   expires within 30, 60 and 90 days, the templates and requesters with the most certificates, certificates from templates the CA no longer
   publishes, and a searchable table (also `issued-certificates.csv`). It reads request id, template, requester, common name, validity,
@@ -160,7 +162,8 @@ Before a CA is retired, everything that still depends on it must move or end. Fo
 
 - **Blocks retirement:** valid certificates it issued, by template with the last expiry date (from the issued-certificate inventory);
   CA certificates it issued (subordinate CAs); templates that only it publishes; certificates on this computer from it; services that
-  depend on it or run on its host (CES addresses, an Online Responder for it or on its host serving other CAs, Web Enrollment).
+  depend on it or run on its host (CES addresses, an Online Responder for it or on its host serving other CAs, Web Enrollment, and an
+  NDES whose registration-authority certificates it issued, so NDES enrols through it).
 - **Clean-up after retirement:** its directory entries (Enrollment Services, AIA, CDP, KRA, NTAuth, Certification Authorities). AIA and
   CDP must stay until the last certificate it issued has expired, so that clients can still build chains and check revocation.
 - **What could not be checked**, with how to close each gap.

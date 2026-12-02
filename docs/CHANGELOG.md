@@ -11,7 +11,7 @@ and the lab proofs in `docs/SCENARIOS.md`.
   and in `report.html`. The script opens on one screen in a fixed order: what is wrong, why it happens, why the fix works, risk and
   restart, rights and where to run, the values (filled only from the finding; anything uncertain stays `<REPLACE-ME:...>`), the script,
   how to verify, how to undo, and the lab proof. The tool **never runs a script**: you copy or save it, read it, and run it yourself.
-  The catalog has **40 offerable scripts** (RP-01 to RP-41; RP-27 was disproven in the lab and is not in it), each proven in the lab by
+  The catalog has **43 offerable scripts** (RP-01 to RP-44; RP-27 was disproven in the lab and is not in it, RP-45 is not offered yet because the tool does not detect its fault), each proven in the lab by
   inject, detect, fix, verify and undo. See `docs/USER-GUIDE.md` "Copy fix script".
 - **The "CAs and templates" page** (Ctrl+3): every CA under the CA that signed it (an offline root shows as "expected to be off", never as
   a fault); which CA publishes which template and whether AD and the CA agree; and, when the run option is on, the certificates each CA
@@ -42,6 +42,16 @@ and the lab proofs in `docs/SCENARIOS.md`.
   it issued, CA certificates it issued, templates only it publishes, this computer's certificates, services, directory entries) and a
   plain verdict: "Not ready", "Ready except for the listed items" or "Nothing found", with what could not be checked.
 - **Two hierarchies** are shown as two hierarchies, each under its own root.
+- **Cert Publishers** (BUILD-4): every Enterprise CA must be in the Cert Publishers group of each domain of the forest to put the
+  certificates it issues into the user and computer objects there. Missing from its own domain is a Warning; missing from another domain
+  is a Warning when the CA publishes a template that stores certificates in AD, otherwise a note that nothing is lost yet. A proven fix
+  script (RP-42) adds it.
+- **NDES and its CA**: the NDES finding names the CA it issues from (the issuer of its RA certificates); when that CA does not answer,
+  a Warning says that NDES answers but devices get no certificate; the CA's decommission readiness lists the NDES that depends on it.
+- **A renewal-only CES needs Read on its CA**: with administrator rights on the CA, the tool checks that the account behind a key-based
+  renewal CES (or a group it belongs to) holds the CA's Read right.
+- **Key-based renewal** is shown in the template matrix ("Renewal": key-based renewal allowed), and the CA-side settings say whether the
+  CA accepts renewals on behalf of another subject.
 
 ## New output
 
@@ -71,9 +81,17 @@ and the lab proofs in `docs/SCENARIOS.md`.
 
 ## Fixed
 
-59 product defects were found in lab scenarios since the pre-release; 56 are fixed, each test first, and 3 are open (C3-07, C3-10,
-C3-18). The full list with their status is in `docs/SCENARIOS.md` section 2.3 (N1-xx, F2-xx, B2-xx, F4-xx, C3-xx); defects from the
-reviews are in `docs/REVIEW-GUI-1.md` and `docs/AUDIT-5.md`.
+76 product defects were found in lab scenarios since the pre-release (59 up to BUILD-3, 17 in BUILD-4); 66 are fixed, each test
+first (the BUILD-4 fixes below with C3-07, C3-10 and C3-18), 9 of BUILD-4 are open with their reasons, and one (B4-04) is a recorded limit. The full list with their status is in `docs/SCENARIOS.md` section 2.3 (N1-xx, F2-xx, B2-xx, F4-xx, C3-xx, B4-xx); defects from the
+reviews are in `docs/REVIEW-GUI-1.md` and `docs/AUDIT-5.md`. BUILD-4 fixed:
+
+- A CA whose host name resolves but which does not answer (for example behind a firewall) is no longer called "retired": no leftover
+  clean-up is suggested for it; a proven script (RP-43) removes a local firewall block on a CA host.
+- A CES whose server ends every TLS handshake without a certificate is a failure ("no client can connect"), not a warning.
+- Run from a computer of a second domain: the account behind an enrolment web service of the other domain is now read (it was a
+  "referral" error); a refused read of the local service list is "needs rights", not an internal error; times read from the directory
+  are UTC.
+- A name that only this computer cannot resolve (a local name-resolution rule) now has a proven fix script (RP-44).
 
 ## Unchanged
 

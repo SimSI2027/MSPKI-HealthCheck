@@ -22,6 +22,7 @@ scope covers `509ae73..HEAD` at the end of FIX-5: 122 commits before the FIX-5 w
 | GUI-2 | `7f06de2..e0ed169` (10) | 2026-11-30 to 12-01 | Claude Fable 5.2 | layout, "Copy fix script" screen and report |
 | FIX-5 | `695de88..` (to the FIX-5 wrap-up) | 2026-12-01 | Claude Opus 5.5 | this session (exit codes, stale OCSP, identities, 50 ms, parity, sample) |
 | BUILD-3 | `bca8dfe..HEAD` (34 with "BUILD-3" in the subject, plus PROGRESS and wrap-up commits) | 2026-12-01 to 12-02 | Claude Opus 5.5 | enrolment web services built and broken in the lab; CES/CEP checks; fix scripts RP-28 to RP-41; decommission readiness; leftovers of a retired CA; tester docs |
+| BUILD-4 | `c7b4b45..HEAD` (22 with "BUILD-4" in the subject, plus PROGRESS and wrap-up commits) | 2026-12-01 to 12-02 | Claude Opus 5.5 | a sub CA in the second tree, NDES moved, seven scenarios; Cert Publishers, NDES-to-CA, CES Read on the CA; RP-42 to RP-45 |
 
 Totals before FIX-5's wrap-up: Opus 5.5 69 commits, Fable 5.2 30, Sonnet 5.5 14, none recorded 9.
 
@@ -110,6 +111,35 @@ Totals before FIX-5's wrap-up: Opus 5.5 69 commits, Fable 5.2 30, Sonnet 5.5 14,
 - Documents: README, `docs/USER-GUIDE.md` (new), `docs/CHANGELOG.md` (new), TEST-ROUND-1, TESTING steps 16 and 17, LAB-BUILD §9,
   SCENARIOS §2.3 (C3-01 to C3-22), §3.6 to §3.9, §10 (staged plan), REMEDIATION-PLAYBOOK "BUILD-3", FIX-MODE §11, GUI-DESIGN §15.
 
+### 11. BUILD-4 (2026-12-01 to 2026-12-02, Opus 5.5): the bigger forest (a sub CA in the second tree), NDES moved, E3 scenarios
+- Lab only (no product code): Parts A to D built a third sub CA `Example-Sub-CA3` on `sub-ca03.branch.example.test` under the offline root
+  and moved NDES to it (LAB-BUILD sections 10 to 12, SCENARIOS section 10 stage 1). E1/E2 ran the product against the bigger forest from
+  both domains (SCENARIOS section 3.10, 3.11); E3 ran seven scenarios on the new CA (section 3.12).
+- Engine: `4cc0030` (B4-14: a CA whose host resolves but does not answer is never judged a leftover; B4-05: directory times read as UTC;
+  B4-09: a refused CIM read is a permission refusal, and the local service list is an administrator-only source), `c5ee35e` (B4-08: an
+  account of another domain of the forest is read from a known DC of that domain, never by chasing the referral), `d52b29f` (B4-12: new
+  check, every Enterprise CA in the Cert Publishers group of each domain of the forest, graded by the templates that store certificates in
+  AD), `bc1dbc3` (C3-10: a CES whose server ends every handshake before a certificate is a Fail; C3-07: key-based renewal in the template
+  matrix and the renew-on-behalf-of flag in the CA-side settings evidence), `0e021eb` (C3-18: the account of a renewal-only CES needs Read
+  on its CA, from the CA security and the account's token groups; the account reader no longer loses objectSid), `81506c2` (B4-01/B4-13:
+  each answering NDES is tied to the CA that issued its RA certificates: named in its finding, a Warning when that CA does not answer,
+  and a service in that CA's decommission readiness).
+- Knowledge and catalog: `9345efd` RP-42 to RP-45 (`FixScripts.CA/Dns/Directory.psd1`); RP-43 (local firewall block on a CA host) and
+  RP-44 (a computer-only DNS view: NRPT rule) offered; RP-42 (Cert Publishers) offered after the new check proved it live (`d52b29f`);
+  RP-45 (member time source) not offered (B4-17). New topics `CA_NOT_CERT_PUBLISHER`, `CES_ACCOUNT_NO_CA_READ`, `NDES_CA_NO_ANSWER`;
+  coverage repaired in `defeb0f` (160 topics, 45 offerable).
+- Tests: `634cfae` (E5) the matrix timing tests take one warm-up, a full garbage collection before each sample and the median of 7 (the
+  50 ms and 25 ms budgets are unchanged). Developer simulator: a named domain controller the world does not model answers as down. Full suite at the end of Part E: 2905/2905.
+- Claims that most need independent proof: (1) the Cert Publishers check reads only `objectSid` and `member` (group found by RID 517, the
+  CA computer by a global catalog search for its dNSHostName) and says "nothing is lost yet" when no published template stores
+  certificates in AD; (2) a CA that answers DNS but not RPC is never a leftover, so RP-37 to RP-41 are never offered for it (their own
+  safety check still tests TCP 135 only); (3) B4-08 never contacts a host named only by a referral; (4) the CA Read check of a
+  renewal-only CES uses data read with the CA-side settings and reads `tokenGroups` with a base search only; without administrator rights
+  it is a note, never a finding (D19); (5) the NDES-to-CA tie uses only the key identifiers of the GetCACert answer and the CA's own
+  discovery finding: no new request; (6) RP-42 to RP-44 change only what their four numbered steps say, and refuse where they say.
+- Documents: LAB-BUILD sections 10 to 12, NAMING (second-tree roles), SCENARIOS 2.3 (B4-01 to B4-17), 3.10 to 3.12, 10,
+  REMEDIATION-PLAYBOOK "BUILD-4", FIX-MODE section 11, USER-GUIDE, CHANGELOG.
+
 ## What could not be checked so far
 - Real Windows high contrast, a screen reader on the new screens, focus visibility by a person, DPI above 100 percent.
 - A normal user on a computer with the AD CS management tools installed (the CA database reader): the "permission denied" path of the
@@ -119,3 +149,4 @@ Totals before FIX-5's wrap-up: Opus 5.5 69 commits, Fable 5.2 30, Sonnet 5.5 14,
 - The window was not opened by a person in FIX-5; the 50 ms numbers are from the suite's timed test on the development computer.
 - FIX-1 items exercised by tests only (no stopped CA, DCOM refusal, overdue CRL or missing reverse zone in the repaired lab since).
 - BUILD-3: no Windows 11 client answered remote management, so client-side scenarios (Part G) were not run; the cross-forest enrolment was proven only with explicit credentials from this forest (the second forest's side is written as owner steps); a duplicate SPN could not be injected (the directory refuses it), so RP-29 `-RemoveFrom` is unproven; C3-07, C3-10 and C3-18 are open.
+- BUILD-4: B4-08 and B4-09 (the run from a computer of the second domain) are unit-tested only: no client of that domain is reachable, and the E2 run was made on the CA server; the C3-18 Read check was proven live only in its passing form (the fault was not injected); C3-10 (a CES without a certificate) was not re-injected; no SCEP device has ever enrolled through NDES; the second forest's side cannot be tested (the router lets only the forest root DC reach it).
