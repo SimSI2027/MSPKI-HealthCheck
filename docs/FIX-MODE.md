@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 157 topics; offerable fix script 43; guided steps only 70; nothing yet 10; nothing to repair 34.
+Counts: 158 topics; offerable fix script 45; guided steps only 69; nothing yet 10; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42.)
 
 BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP-28 to RP-36 for the enrolment web services (Part D) and RP-37 to RP-41 for the leftovers of a retired CA (Part F4), each proven in the lab; `CA_LEFTOVER_ROOT` stays guided (removing a trusted root is the last, attended step).
 
@@ -605,6 +605,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server (RP-24); a firewall or a switched-off host is guided.) |
 | `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
 | `CA_KBR_FLAG_MISSING` | Offerable fix script | RP-36 (Recycle the CES pools afterwards with the pool script.) |
+| `CA_NOT_CERT_PUBLISHER` | Offerable fix script | RP-42 |
 | `STALE_CA_OBJECT` | Offerable fix script | RP-37 (Only after the PKI owner confirms that the CA is retired; the script refuses a host that answers.) |
 | `CA_LEFTOVER_AIA` | Offerable fix script | RP-38 (After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).) |
 | `CA_LEFTOVER_CDP` | Offerable fix script | RP-39 (After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).) |
@@ -666,7 +667,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `NDES_RA_EXPIRED` | Guided steps only | RA certificates hold keys: renewal is never a script. |
 | `NDES_RA_TEMPLATE_MISSING` | Guided steps only | Creating templates is a design decision. |
 | `NETWORK_PATH_FAIL` | Guided steps only | A network path outside the PKI. |
-| `NETWORK_TIMEOUT` | Guided steps only | A firewall or a switched-off host. |
+| `NETWORK_TIMEOUT` | Offerable fix script | RP-43 (For a local firewall block on a CA host (RP-43); a network firewall or a switched-off host is guided.) |
 | `OBJECT_EXPIRED` | Guided steps only | Renewal creates keys: never a script. |
 | `OBJECT_EXPIRING` | Guided steps only | Renewal creates keys: never a script. |
 | `OCSP_ENDPOINT_FAIL` | Guided steps only | Several causes on the responder host. |

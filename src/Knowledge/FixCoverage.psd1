@@ -34,6 +34,7 @@
         CES_DELEGATION_MISSING = @{ Coverage = 'Offerable'; When = '' }
         LOCAL_CERT_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
         CA_KBR_FLAG_MISSING = @{ Coverage = 'Offerable'; When = 'With RP-28 -Recycle afterwards on the CES server.' }
+        CA_NOT_CERT_PUBLISHER = @{ Coverage = 'Offerable'; When = '' }
         CES_DELEGATION_UNCONSTRAINED = @{ Coverage = 'Guided'; Why = 'Changing the kind of delegation needs a test enrolment and a decision about which services stay.' }
         CES_NOT_PUBLISHED = @{ Coverage = 'NothingToRepair'; Why = 'A note; publishing CES is a design decision.' }
         CHAIN_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong or missing certificate somewhere: the product shows which, a person decides.' }
@@ -103,7 +104,7 @@
         NDES_SERVER_ERROR = @{ Coverage = 'Offerable'; When = 'For a stopped NDES application pool (HTTP 503); other server errors are guided.' }
         NDES_UNREACHABLE = @{ Coverage = 'Offerable'; When = 'For a stopped NDES web site or pool; a firewall or a switched-off host is guided.' }
         NETWORK_PATH_FAIL = @{ Coverage = 'Guided'; Why = 'A network path outside the PKI.' }
-        NETWORK_TIMEOUT = @{ Coverage = 'Guided'; Why = 'A firewall or a switched-off host.' }
+        NETWORK_TIMEOUT = @{ Coverage = 'Offerable'; When = 'For a local firewall block on a CA host (RP-43); a network firewall or a switched-off host is guided.' }
         NO_ENTERPRISE_CA = @{ Coverage = 'NothingToRepair'; Why = 'Nothing to repair: there is no Enterprise CA.' }
         NOT_APPLICABLE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing to check.' }
         NOT_CONFIGURED = @{ Coverage = 'NothingToRepair'; Why = 'The generic "not configured" note; specific topics carry the repairs.' }
