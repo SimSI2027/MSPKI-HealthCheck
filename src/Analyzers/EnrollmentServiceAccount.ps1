@@ -106,6 +106,9 @@ function Test-MspkiCesServiceAccount {
     }
     foreach ($h in $byHost.Keys) {
         if (Test-MspkiCancelled) { break }
+        # C3-12: a host that does not resolve is reported by its address finding (a retired host); its service account is not judged.
+        $dns = Resolve-MspkiDnsName -HostName $h -TimeoutMs ([Math]::Max(1000, $TimeoutSeconds * 1000))
+        if ($dns.Status -ne 'Pass') { continue }
         $eps = @($byHost[$h].Endpoints)
         $cas = @($byHost[$h].CAs)
         $caNames = (@($cas | ForEach-Object { $_.Name }) -join ', ')

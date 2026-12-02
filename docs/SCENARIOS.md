@@ -181,6 +181,7 @@ section 3.6). Status "Open" unless noted.
 | C3-09 | Found in Part D (D2): with the web site stopped the alias's reverse-DNS Warning (C3-02) came back: the host name the PTR record gives was known to the run only from the TLS certificate, which could no longer be read | Low | Fixed in BUILD-3 D2, awaiting independent verification: a PTR name the run does not know is looked up in DNS only (`Add-MspkiPtrHostIdentity`); live: no Warning with the site stopped |
 | C3-10 | Found in Part D (D3): a published CES whose server closes every TLS handshake (no usable certificate) is a Warning per address, although no client can connect; the TLS-layer finding of the host names the cause | Low (status) | Open (recorded) |
 | C3-11 | Found in Part D (D6): this computer's own enrolment that failed at a CES ("a fault was received from the remote endpoint") ranked "the CA could not be reached over RPC" first | Low | Fixed in BUILD-3 D6, awaiting independent verification (`tests/Build3.Diagnosis.Tests.ps1`) |
+| C3-12 | Found in Part D (D8): a published CES address on a retired host (no DNS record) also got "No account holds HTTP/<host>" (Warning, SPN topic), which sends an engineer to register an SPN for a host that is gone | Low | Fixed in BUILD-3 D8, awaiting independent verification: no account verdict for a host that does not resolve (`tests/Build3.CesAccount.Tests.ps1`) |
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.

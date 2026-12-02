@@ -24,6 +24,7 @@ BeforeAll {
             param($I, $O, $A)
             Reset-MspkiLeadRegistry; Reset-MspkiProbeCache
             Mock Test-MspkiEnrollmentEndpoint { [pscustomobject]@{ Findings = (New-Object System.Collections.ArrayList); Origin = 'Discovered'; State = 'AuthRequired'; Responding = $false; Url = $Url; Summary = 'HTTP 401' } }
+            Mock Resolve-MspkiDnsName { [pscustomobject]@{ Status = 'Pass'; StatusCode = 'OK'; Addresses = @('192.0.2.105'); Error = '' } }
             Mock Find-MspkiServicePrincipalOwner { [pscustomobject]@{ Status = 'Found'; Owners = @($O | Where-Object { $o = $_; @($Spn | Where-Object { $s = $_; @($o.Spns | Where-Object { $_ -ieq $s }).Count -gt 0 }).Count -gt 0 }); Scope = 'the forest (global catalog)'; Error = '' } }
             Mock Read-MspkiDirectoryAccount { $x = [pscustomobject]@{ Status = 'Found'; Error = ''; DN = $DistinguishedName; Sam = 'svc-cepces'; Classes = @('top', 'person', 'user'); Uac = 0x1010200; UacComputed = 0
                     DelegateTo = @('HOST/sub-ca02', 'HOST/sub-ca02.corp.example.test', 'rpcss/sub-ca02', 'rpcss/sub-ca02.corp.example.test'); Sid = 'S-1-5-21-1-2-3-1161'; PwdLastSet = '2026-12-01T22:00:00Z'; DnsHostName = ''; Rbcd = $null }
@@ -93,6 +94,22 @@ Describe 'C3-05: the account behind a published CES' {
     It 'unconstrained delegation is a Warning (risk) of its own' {
         $f = @(& $script:Run @($script:Svc) @{ DelegateTo = @(); Uac = 0x90200 })
         @($f | Where-Object { $_.StatusCode -eq 'CONFIG_RISK' -and $_.Topic -eq 'CES_DELEGATION_UNCONSTRAINED' }).Count | Should -Be 1
+    }
+}
+
+Describe 'C3-12: no account verdict for a CES host that does not resolve' {
+    It 'a published address on a retired host gets its own DNS Fail only, not "no account holds the SPN"' {
+        $eps = @([pscustomobject]@{ Url = 'https://ces-old.corp.example.test/Example-Sub-CA2_CES_Kerberos/service.svc/CES'; AuthName = 'Kerberos'; AuthType = 2; Priority = 1; RenewalOnly = $false })
+        $inv = & $script:Inv $eps
+        $f = InModuleScope MspkiHealthCheck -Parameters @{ I = $inv } {
+            param($I)
+            Reset-MspkiLeadRegistry; Reset-MspkiProbeCache
+            Mock Test-MspkiEnrollmentEndpoint { [pscustomobject]@{ Findings = (New-Object System.Collections.ArrayList); Origin = 'Discovered'; State = 'Unreachable'; Responding = $false; Url = $Url; Summary = 'DNS DNS_FAIL' } }
+            Mock Resolve-MspkiDnsName { [pscustomobject]@{ Status = 'Fail'; StatusCode = 'DNS_FAIL'; Addresses = @(); Error = 'name does not exist' } }
+            Mock Find-MspkiServicePrincipalOwner { [pscustomobject]@{ Status = 'Found'; Owners = @(); Scope = 'the forest (global catalog)'; Error = '' } }
+            @(@(Invoke-MspkiEnrollmentServiceAnalysis -Discovery ([pscustomobject]@{ Inventory = $I }) -TimeoutSeconds 2) | ForEach-Object { $_ } | Where-Object { $_.Stage -eq 'Analysis' -and $_.Category -eq 'CES' })
+        }
+        @($f).Count | Should -Be 0
     }
 }
 
