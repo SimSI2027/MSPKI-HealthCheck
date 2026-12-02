@@ -739,3 +739,63 @@ unpublish the five templates from `Example-Sub-CA3` and delete the two new templ
 or ADSI Edit); remove `BRANCH\sub-ca03$` from `CORP\Cert Publishers`; on `web01` remove its share and NTFS entries, its firewall rule and
 its files in `C:\PKI`; revoke its certificate on `root-ca02` at the next ceremony and publish the root's CRL. Delete the kept test
 certificates with their keys.
+
+## 12. NDES moved onto the new hierarchy (migration stage 1; session BUILD-4 Part D, 2026-12-02; owner-approved)
+
+The existing NDES server `ndes01` (root domain) now enrols devices from `Example-Sub-CA3` in the second tree instead of the legacy
+`Example-Sub-CA`. Same host, same service account (`svc-ndes`, an ordinary user account with the HTTP SPNs of the host), same HTTPS
+certificate and binding. Downtime of the SCEP service: 6 minutes.
+
+### 12.1 Sources (read 2026-12-02; paraphrased)
+- Microsoft Learn, `Install-AdcsNetworkDeviceEnrollmentService` and `Uninstall-AdcsNetworkDeviceEnrollmentService` (ADCSDeployment):
+  `-CAConfig "<host>\<CA name>"` for a CA on another computer; a service account or the application pool identity.
+- Microsoft Learn, "Configure Network Device Enrollment Service to use a domain user account", and the Intune SCEP infrastructure page:
+  the account's rights (IIS_IUSRS, Enroll on the device template, Request Certificates on the CA); after a change to NDES or to its
+  templates, restart IIS (and the CA if its template list changed).
+- Microsoft Learn (Intune troubleshooting), "SCEP deployment fails after CA renewal": the RA certificates are bound to the CA that issued
+  them; reinstalling the role issues new ones. RA keys must use a CryptoAPI provider (CNG is not supported).
+- Microsoft Learn, "Use certificates to enable SSO for Microsoft Entra join devices": NDES may run as a gMSA, but the Intune connector is
+  not supported with one (reason to keep the existing user account here).
+
+### 12.2 Steps (each verified; write-ahead ledger kept privately)
+1. **Before**: product runs as both accounts; full backup on the NDES host's own disk: the `MSCEP` registry key, an IIS configuration
+   backup and a copy of `applicationHost.config`, the certificate list with public certificates (no private keys), the private-key ACLs,
+   the user-rights export, `IIS_IUSRS`, the installed features. The service account's password was checked by a directory bind.
+2. **Remove the role configuration** (`Uninstall-AdcsNetworkDeviceEnrollmentService`). The old RA certificates stay in the store.
+3. **Install it against the new CA**: `Install-AdcsNetworkDeviceEnrollmentService -CAConfig "sub-ca03.branch.example.test\Example-Sub-CA3"`
+   with the same service account, the same RA name, company and country, Microsoft Strong Cryptographic Provider 2048 bits for both RA keys,
+   run **on the NDES host** as an Enterprise Admin (see 12.3 for why each condition matters).
+4. **Templates**: `SignatureTemplate`, `EncryptionTemplate` and `GeneralPurposeTemplate` under `HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP`
+   set to `Example-SCEPDevice` (section 11.4, item 9); `iisreset`.
+
+### 12.3 What went wrong on the way, and the fix (all three are now in the record)
+1. **`Failed to add the web virtual directory ... 0x80070003`** (`CMSCEPSetup::Install`, path `/LM/W3svc/1/ROOT/CertSrv/mscep_admin`). The
+   uninstall had left an **empty IIS 6 metabase key `LM/W3SVC/1/ROOT/CertSrv`** and the two `<location>` sections of the old virtual
+   directories in `applicationHost.config` (the original install had no `CertSrv` key at all). Setup cannot create a virtual directory under
+   a key without a type. Running setup locally instead of over remoting changed nothing. Fix: back up the file, remove the empty key and the
+   two orphaned sections, uninstall once more (a failed install leaves the role marked as installed), install.
+2. **`Access is denied 0x80070005`** after the virtual directories were created. No request reached the CA; its security log showed network
+   logons of the installing account at that second. Setup works on the **CA host** as the installing account, so that account needs local
+   administrator rights there too (for a CA in the same domain an Enterprise Admin usually has them through Domain Admins; across trees it
+   does not). Fix: the Enterprise Admin joined the CA host's local Administrators for the setup run only and was removed at once.
+3. **Setup published `IPSECIntermediateOffline`** (its default device template) on `Example-Sub-CA3` by itself. It was kept (a built-in
+   template, unchanged); NDES does not use it after step 4.
+
+### 12.4 How it was proven (2026-12-02)
+- Anonymous `GetCACaps` (HTTP and HTTPS): 200, `POSTPKIOperation, Renewal, SHA-512, SHA-256, SHA-1, DES3` (as before).
+- Anonymous `GetCACert` (HTTP and HTTPS): 200, `application/x-x509-ca-ra-cert`, four certificates: the **new** RA pair issued by
+  `Example-Sub-CA3`, `Example-Sub-CA3`, and `Example-Root-CA2`.
+- The administration page, opened on the NDES host by an administrator: 200, one challenge password (never used; it expires after
+  60 minutes), and the MD5 thumbprint of `Example-Root-CA2` (NDES shows the top of the chain it serves). From another computer, a .NET
+  client gets only the first 401 challenge and does not retry with credentials (the page requires Extended Protection; unchanged since
+  before the move): use a browser on a management computer or on the host.
+- Event logs: NDES events 1, 47 and 48 (service started, RA certificates loaded), Information only; no error or warning from NDES or IIS.
+- Not proven here: a real SCEP enrolment (`PKIOperation`). Windows has no in-box SCEP client; a network device or an MDM service is needed
+  (open item in `private\LAB-NEEDS.md`).
+
+### 12.5 How to undo it
+On `ndes01`: `Uninstall-AdcsNetworkDeviceEnrollmentService`; check `applicationHost.config` for the leftovers of 12.3 item 1 and remove
+them; import the saved `MSCEP` key and restore the saved IIS backup; `iisreset`. The old RA certificates are still in the store and valid
+until 2028. If the application pool is missing, install the role against `Example-Sub-CA` with the same account instead and import the
+saved key afterwards. Delete the new RA certificates from the computer store, and remove `IPSECIntermediateOffline` from the template list
+of `Example-Sub-CA3` if it is not wanted.

@@ -192,6 +192,20 @@ section 3.6). Status "Open" unless noted.
 | C3-20 | Found in Part F4 (stale-object test): the AIA, CDP, KRA and NTAuth entries of a CA whose host does not resolve were not named as leftovers of that CA (the KRA object even showed Pass, the NTAuth entry only as "missing from the local store", the CDP object as a healthy CRL) | Medium | Fixed in BUILD-3 F4, awaiting independent verification: one review finding per leftover entry ("Leftover kind" in the evidence; topics `CA_LEFTOVER_AIA`, `_CDP`, `_KRA`, `_NTAUTH`, `_ROOT`; NTAuth is a Warning), with owner-run clean-up scripts RP-37 to RP-41 (`tests/Build3.Leftover.Tests.ps1`) |
 | C3-21 | Found in Part F4: the Enterprise CA object whose host does not answer got the generic "DNS name does not answer" advice instead of the stale-CA topic | Low | Fixed in BUILD-3 F4, awaiting independent verification: mapped to `STALE_CA_OBJECT` (same test) |
 | C3-22 | Found in Part F4: the CA-side settings note for a CA whose host name does not exist blamed remote management (WinRM) | Low | Fixed in BUILD-3 F4, awaiting independent verification: it says the host was not found (same test) |
+
+**Found in BUILD-4 (2026-12-02)**, from the runs before and after NDES moved from `Example-Sub-CA` to `Example-Sub-CA3` (migration stage 1,
+`docs/LAB-BUILD.md` §12; both accounts, the administrator with `-IncludeIssuedCertificates`). What the product shows after the move: the
+NDES host answers (Pass, both accounts) and its `GetCACert` evidence lists the **new** chain (two RA certificates issued by
+`Example-Sub-CA3` from the standard templates, `Example-Sub-CA3`, `Example-Root-CA2`); 219 / 214 findings, exit 3 both, the only other
+changes being `Example-Sub-CA3`'s sixth template (`IPSECIntermediateOffline`, published by NDES setup). Status "Open" unless noted.
+
+| Id | Defect | Severity | Status |
+|---|---|---|---|
+| B4-01 | NDES is never tied to the CA it enrols from. The RA certificates that `GetCACert` returns name their issuer, and that issuer is an Enterprise CA of the run (matched by certificate), yet no finding says "NDES on `ndes01` issues from `Example-Sub-CA3`", and the decommission readiness lists NDES as a dependent service of neither CA: before the move `Example-Sub-CA` was "not ready" without NDES among its reasons, after it `Example-Sub-CA3` is "not ready" without NDES. Retiring a CA that NDES uses is therefore not flagged | Medium (a missing dependency in a retirement verdict) | Open |
+| B4-02 | Leftover RA templates are not named as such. After the move, the NDES host's RA certificates come from the standard templates on `Example-Sub-CA3`, but the copies `Example-NDES-01`/`-02` are still published on `Example-Sub-CA` with Enroll for `svc-ndes`, and the product still uses them as the discovery evidence for this host ("Enroll on the NDES RA template(s) ... is held by svc-ndes") without saying that the host no longer serves certificates from them | Low | Open |
+| B4-03 | The HTTPS certificate of a PKI service (here NDES on `ndes01`, issued by `Example-Sub-CA`, read in the TLS evidence of the same run) is not an item of the issuing CA's decommission readiness; only certificates in this computer's stores are. The same applies to every PKI web endpoint whose TLS certificate the run reads | Medium | Open |
+| B4-04 | (a limit, not a defect) The old RA certificates still in the NDES host's store, the template names NDES requests (`MSCEP` registry) and the old device template `Example-NDES-DeviceClient`, still published on `Example-Sub-CA` but no longer used, cannot be seen: the product reads no remote store or registry of a non-CA host (bounded discovery), and the issued-certificate inventory needs the CA database reader, which is not installed on the dev VM (D14). Stated in the run's Skipped findings | - | Recorded |
+
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
@@ -746,13 +760,31 @@ Checkpoints of **all** PKI servers and `dc01`, taken together with the servers s
 | 5 | DNS, network, time, clients (S-80 to S-88) | Low to Medium | A test client exists |
 | 6 | Not reversible without a checkpoint (S-90 to S-94) | High | Full checkpoints; the owner present |
 
-## 10. Staged plan: migrate the legacy hierarchy and decommission it (owner decision D21; written in BUILD-3 F2, 2026-12-02; not acted on yet)
+## 10. Staged plan: migrate the legacy hierarchy and decommission it (owner decision D21; written in BUILD-3 F2, 2026-12-02; stage 1 in part done in BUILD-4)
 
-A recorded scenario for a later, attended session with its own approved plan (D2). Nothing in this section has been done. Generic
-names: the legacy hierarchy is `Example-Root-CA` (online Enterprise root on `root-ca01`) with `Example-Sub-CA` (`sub-ca01`); the new one is
-the offline root `Example-Root-CA2` (`root-ca02`) with `Example-Sub-CA2` (`sub-ca02`) and its enrolment web services (`cepces01`, alias
-`enroll`). A second sub CA under the offline root, in the child domain, will be `Example-Sub-CA3` on `sub-ca03.child.corp.example.test` for
-devices and NDES (`ndes02`). The old CA virtual machines are exported, never destroyed. At every stage the tool runs twice (normal user
+A recorded scenario; each further stage needs its own approved plan (D2). Generic names: the legacy hierarchy is `Example-Root-CA`
+(online Enterprise root on `root-ca01`) with `Example-Sub-CA` (`sub-ca01`); the new one is the offline root `Example-Root-CA2`
+(`root-ca02`) with `Example-Sub-CA2` (`sub-ca02`) and its enrolment web services (`cepces01`, alias `enroll`), and since BUILD-4
+`Example-Sub-CA3` on `sub-ca03.branch.example.test` for devices and NDES. **Changed against the first draft:** the forest's second domain
+turned out to be a second tree (`branch.example.test`), not a child of `corp`; and NDES was moved by re-pointing the existing `ndes01`
+(same host, account and HTTPS address, so no device profile had to change) instead of building `ndes02`. The old CA virtual machines are
+exported, never destroyed.
+
+**Stage 1 as done in BUILD-4 (2026-12-02).** Done: 1(b) `Example-Sub-CA3` (`docs/LAB-BUILD.md` §11), 1(c) in part (the device template
+`Example-DeviceAuth` for the computers of both domains and the NDES device template `Example-SCEPDevice`), 1(d) and 2(e) together: NDES on
+`ndes01` now issues from `Example-Sub-CA3` with new RA certificates (`docs/LAB-BUILD.md` §12). Not done: 1(a) (the second responder),
+the Remote Desktop, domain controller and Kerberos replacement templates of 1(c). What was learned, for the remaining stages:
+- Re-pointing NDES is an uninstall and install of the role configuration; plan for its two traps (leftover IIS metabase key, and the
+  installing account needing local administrator rights on a CA host in another domain) and for about 10 minutes without SCEP.
+- The old RA certificates stay in the NDES host's store and the old RA and device templates stay published on `Example-Sub-CA`; they are
+  removed in stage 3 (unpublish) and stage 5 (delete the RA certificates when `ndes01`'s old configuration is no longer a fallback). The
+  product does not yet name them as leftovers or tie NDES to its CA in the readiness (defects B4-01 to B4-03): fix before stage 3, so that
+  stage 3's "before" run shows the dependency.
+- The NDES host's HTTPS certificate still comes from `Example-Sub-CA` (template `Example-NDES-04`): it needs a new certificate from
+  `Example-TLSWebServer` in stage 2(c) before `Example-Sub-CA` can retire.
+- A CA in the second tree needs `CORP\Cert Publishers`, both domains' `Domain Computers` on its templates, and an SMB path across the router
+  for HTTP publication; the same will hold for any later CA there.
+- Still unproven: a real SCEP enrolment through the moved NDES (no in-box SCEP client; `private\LAB-NEEDS.md`). At every stage the tool runs twice (normal user
 and administrator; the administrator also with `-IncludeIssuedCertificates` on a computer with the CA database reader) and the results are
 kept as that stage's baseline; the product's "Decommission readiness" section (F3) is read for `Example-Sub-CA` and `Example-Root-CA`.
 
@@ -776,5 +808,6 @@ server certificates and 2 lab application certificates. 24 templates are publish
 | 7. Export the old machines | Shut down `sub-ca01` (and `ndes01`), export the virtual machines to the agreed storage, keep the CA backup offline | Space on the host; the export must be tested once | Import the export | Unreachable references for the old host names in still-valid certificates (expected while they live); DNS A and PTR records of the removed hosts reported until removed |
 | 8. Retire the legacy root (later, attended) | Once nothing valid chains to `Example-Root-CA` (the cloud PKI anchor moved, `Example-Sub-CA`'s certificate and all its children expired or revoked): final root CRL, remove the root from Certification Authorities, AIA, CDP and NTAuth (export first), uninstall, export `root-ca01` | Anything still chaining to the root fails at once on every computer | Re-publish the root certificate (`certutil -dspublish`) | One hierarchy left; readiness of `Example-Root-CA` "nothing found"; any certificate in a local store that still chains to it reported as an orphan |
 
-Open before an attended session: the child domain's DNS names for `sub-ca03` and `ndes02` (`docs/NAMING.md`), the target host of the new
-responder, the cloud PKI service's own re-anchoring procedure, and export space on the Hyper-V host (`private\LAB-NEEDS.md` item 14).
+Open before the next attended stage: the target host of the new responder (1a), the replacement templates of 1(c), the cloud PKI
+service's own re-anchoring procedure, a SCEP test client, the product defects B4-01 to B4-03, and export space on the Hyper-V host
+(`private\LAB-NEEDS.md` item 14). (The DNS names for `sub-ca03` are settled; `ndes02` is no longer needed.)
