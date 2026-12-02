@@ -93,8 +93,10 @@ function Get-MspkiIssuedCertificateSummary {
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Rows = @(), [DateTime]$Now = (Get-MspkiUtcNow), [AllowEmptyCollection()][string[]]$PublishedTemplates = @())
     $pub = @{}; foreach ($p in @($PublishedTemplates | Where-Object { $_ })) { $pub[$p.ToLowerInvariant()] = $true }
-    $s = [ordered]@{ Total = 0; Issued = 0; Revoked = 0; Expired = 0; Expiring30 = 0; Expiring60 = 0; Expiring90 = 0; ByTemplate = @(); TopRequesters = @(); FromUnpublishedTemplates = $null }
-    $byT = @{}; $byR = @{}; $unpub = @{}; $unpubCount = 0
+    $s = [ordered]@{ Total = 0; Issued = 0; Revoked = 0; Expired = 0; Expiring30 = 0; Expiring60 = 0; Expiring90 = 0; ByTemplate = @(); TopRequesters = @(); FromUnpublishedTemplates = $null
+        # BUILD-3 F3: certificates still valid now (issued, not revoked, not expired), by template with the latest expiry (decommission readiness).
+        Valid = 0; LatestValidNotAfter = ''; ValidByTemplate = @() }
+    $byT = @{}; $byR = @{}; $unpub = @{}; $unpubCount = 0; $vByT = @{}; $vLast = @{}; $vMax = [datetime]::MinValue
     foreach ($r in @($Rows | Where-Object { $null -ne $_ })) {
         $s.Total++
         if ($r.Status -eq 'Revoked') { $s.Revoked++ } else { $s.Issued++ }
@@ -106,6 +108,9 @@ function Get-MspkiIssuedCertificateSummary {
         if ([datetime]::TryParse([string]$r.NotAfter, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$na)) {
             if ($na -le $Now) { $s.Expired++ }
             elseif ($r.Status -ne 'Revoked') {
+                $s.Valid++
+                if (-not $vByT.ContainsKey($t)) { $vByT[$t] = 0; $vLast[$t] = [datetime]::MinValue }
+                $vByT[$t]++; if ($na -gt $vLast[$t]) { $vLast[$t] = $na }; if ($na -gt $vMax) { $vMax = $na }
                 $days = ($na - $Now).TotalDays
                 if ($days -le 30) { $s.Expiring30++ }
                 if ($days -le 60) { $s.Expiring60++ }
@@ -116,6 +121,8 @@ function Get-MspkiIssuedCertificateSummary {
     $s.ByTemplate = @($byT.Keys | Sort-Object @{ Expression = { $byT[$_] }; Descending = $true }, @{ Expression = { $_ } } | ForEach-Object { [pscustomobject][ordered]@{ Template = $_; Count = $byT[$_] } })
     $s.TopRequesters = @($byR.Keys | Sort-Object @{ Expression = { $byR[$_] }; Descending = $true }, @{ Expression = { $_ } } | Select-Object -First 10 | ForEach-Object { [pscustomobject][ordered]@{ Requester = $_; Count = $byR[$_] } })
     $s.FromUnpublishedTemplates = [pscustomobject][ordered]@{ Count = $unpubCount; Templates = @($unpub.Keys | Sort-Object) }
+    $s.ValidByTemplate = @($vByT.Keys | Sort-Object @{ Expression = { $vByT[$_] }; Descending = $true }, @{ Expression = { $_ } } | ForEach-Object { [pscustomobject][ordered]@{ Template = $_; Count = $vByT[$_]; LatestNotAfter = $vLast[$_].ToString('yyyy-MM-ddTHH:mm:ssZ') } })
+    if ($vMax -gt [datetime]::MinValue) { $s.LatestValidNotAfter = $vMax.ToString('yyyy-MM-ddTHH:mm:ssZ') }
     return [pscustomobject]$s
 }
 

@@ -98,3 +98,43 @@ function New-MspkiHtmlRights {
     [void]$sb.Append('</tbody></table></div></section>')
     return $sb.ToString()
 }
+
+function New-MspkiHtmlDecommission {
+    <#
+    .SYNOPSIS
+    BUILD-3 F3: section "Decommission readiness": per CA the verdict, the reasons, every item (what blocks retirement and what is clean-up),
+    the advice per kind (src/Knowledge/Decommission.psd1) and what could not be checked (Inventory.DecommissionReadiness).
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Inventory)
+    $e = { param($v) ConvertTo-MspkiHtmlText $v }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('<section id="decommission"><h2>Decommission readiness</h2>')
+    $d = $null
+    if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['DecommissionReadiness']) { $d = $Inventory.DecommissionReadiness }
+    if ($null -eq $d) { [void]$sb.Append('<div class="card muted">Not in this result: it was written by an older version, or the run stopped before it was built.</div></section>'); return $sb.ToString() }
+    $kb = Get-MspkiDecommissionKnowledge
+    [void]$sb.AppendFormat('<p class="muted">What still depends on each CA before it can be retired ({0}), from what this run read. Read-only: nothing is changed. Items marked "blocks retirement" break when the CA goes; the others are clean-up. The same rows are in decommission-readiness.csv.</p>', (& $e $d.Requested))
+    if (@($d.CAs).Count -eq 0) { [void]$sb.Append('<div class="card muted">No CA of this run matches the names asked for.</div></section>'); return $sb.ToString() }
+    $badge = @{ NotReady = 'Fail'; ReadyExcept = 'Warning'; NothingFound = 'Pass' }
+    foreach ($c in @($d.CAs)) {
+        [void]$sb.AppendFormat('<div class="card"><h3>{0} <span class="badge st-{1}">{2}</span></h3><p class="small muted">{3}{4}</p>', (& $e $c.CA), $badge[[string]$c.Verdict], (& $e $c.VerdictText), (& $e $c.Meaning), $(if ($c.Host) { ' Host: ' + (& $e $c.Host) + '.' } else { '' }))
+        if (@($c.Items).Count -gt 0) {
+            [void]$sb.Append('<div style="overflow-x:auto"><table><thead><tr><th>Kind</th><th>Item</th><th>Detail</th><th>Blocks retirement</th></tr></thead><tbody>')
+            foreach ($i in @($c.Items)) { [void]$sb.AppendFormat('<tr><td>{0}</td><td>{1}</td><td class="small">{2}</td><td>{3}</td></tr>', (& $e $kb.Kinds[$i.Kind].Title), (& $e $i.Name), (& $e $i.Detail), $(if ($i.Blocking) { 'yes' } else { 'no' })) }
+            [void]$sb.Append('</tbody></table></div>')
+            [void]$sb.Append('<p class="small"><b>What to do</b></p><ul class="small">')
+            foreach ($k in @($c.Items | ForEach-Object { $_.Kind } | Select-Object -Unique)) { [void]$sb.AppendFormat('<li><b>{0}:</b> {1}</li>', (& $e $kb.Kinds[$k].Title), (& $e $kb.Kinds[$k].Advice)) }
+            [void]$sb.Append('</ul>')
+        }
+        else { [void]$sb.Append('<p class="small">Nothing found that depends on this CA.</p>') }
+        if (@($c.NotChecked).Count -gt 0) {
+            [void]$sb.AppendFormat('<p class="small"><b>{0}</b></p><ul class="small muted">', (& $e $kb.Kinds['NotChecked'].Title))
+            foreach ($x in @($c.NotChecked)) { [void]$sb.AppendFormat('<li>{0}</li>', (& $e $x)) }
+            [void]$sb.Append('</ul>')
+        }
+        [void]$sb.Append('</div>')
+    }
+    [void]$sb.Append('<p class="small muted">The staged plan for retiring a hierarchy (replacement services, re-issue, stop issuing, final CRL, remove the roles, clean the directory, export the machines) is in the product documentation.</p></section>')
+    return $sb.ToString()
+}

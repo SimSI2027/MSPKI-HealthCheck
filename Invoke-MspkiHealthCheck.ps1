@@ -55,6 +55,10 @@ permission on the CA; otherwise each CA gets a status that says which one is mis
 .PARAMETER IssuedCertificateMaxRows
 The most rows read per CA with -IncludeIssuedCertificates (default 50000). The result says when a CA held more.
 
+.PARAMETER DecommissionCA
+"Decommission readiness" (report section and decommission-readiness.csv) for these CA names only (default: every CA of the run). It
+ lists what still depends on a CA before it is retired; read-only, from the data the run collects anyway.
+
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1
 
@@ -79,7 +83,8 @@ param(
     [ValidateRange(1, 100)][int]$IssuingCrlCriticalPercent = 95,
     [ValidateRange(1, 1440)][int]$CrlPublicationGraceMinutes = 60,
     [switch]$IncludeIssuedCertificates,
-    [ValidateRange(1, 1000000)][int]$IssuedCertificateMaxRows = 50000
+    [ValidateRange(1, 1000000)][int]$IssuedCertificateMaxRows = 50000,
+    [string[]]$DecommissionCA = @()
 )
 
 # Constrained Language Mode (AppLocker or WDAC) blocks COM objects, System.DirectoryServices, sockets and WPF. Say so now and stop,
@@ -107,6 +112,7 @@ $run = @{
     IssuingCrlWarningPercent = $IssuingCrlWarningPercent; IssuingCrlCriticalPercent = $IssuingCrlCriticalPercent
         CrlPublicationGraceMinutes = $CrlPublicationGraceMinutes
     IncludeIssuedCertificates = $IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
+    DecommissionCA = $DecommissionCA
 }
 try { $result = Start-MspkiHealthCheck @run }
 catch {

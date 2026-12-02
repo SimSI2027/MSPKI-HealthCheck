@@ -992,3 +992,14 @@ the whole text is its tooltip and its accessible name. `tests/Gui2.Window.Tests.
   used are in `RunInfo.Parameters` and are shown read-only for a loaded run.
 - **Which right unlocks which check (parity PW-8, row 13).** A Learn topic built from `src/Knowledge/Rights.psd1` and the run's coverage:
   check, what it needs, who has it by default, whether a normal user is expected to complete it, and what happened in the run on show.
+
+## 15. Backlog: the "Decommission readiness" screen (BUILD-3 F3, 2026-12-02; data ready, not built)
+- **Where:** a view on the "CAs and templates" page, opened from a CA (its card or hierarchy node: "Can I retire this CA?") and from the
+  palette. **What it shows:** the CA's verdict as the headline (the three verdicts with their meaning, the same words as the report), then
+  the blocking items grouped by kind (valid certificates by template with the last expiry date; CA certificates it issued; templates only it
+  publishes; this computer's certificates; services), then the clean-up items (directory entries, with "keep until <date>" for AIA and
+  CDP), then "what could not be checked" with the one action that closes each gap (for example: run with the issued-certificate inventory
+  on a computer with the CA database reader). Each item links to its evidence: the template in the matrix, the certificate in "Issued
+  certificates", the service's finding. **Not:** no action buttons that change anything; no "decommission" wizard. A link to the staged
+  plan (docs/SCENARIOS.md section 10 in the user guide's words). **Accessibility:** verdict as text, not colour only; items as a list a
+  screen reader reads in order. Data: `Inventory.DecommissionReadiness` (DATA-MODEL).

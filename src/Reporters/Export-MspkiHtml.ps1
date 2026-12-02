@@ -444,6 +444,8 @@ function Get-MspkiReportHtml {
     catch { Write-MspkiLog -Level Warning -Message ('Report section "Addresses" not built: {0}' -f $_.Exception.Message) }
     try { [void]$sb.Append((New-MspkiHtmlLocalCertificates -Inventory $Inventory)) }
     catch { Write-MspkiLog -Level Warning -Message ('Report section "This computer" not built: {0}' -f $_.Exception.Message) }
+    try { [void]$sb.Append((New-MspkiHtmlDecommission -Inventory $Inventory)) }
+    catch { Write-MspkiLog -Level Warning -Message ('Report section "Decommission readiness" not built: {0}' -f $_.Exception.Message) }
     try { [void]$sb.Append((New-MspkiHtmlRights -Findings $all -RunInfo $RunInfo -Inventory $Inventory)) }
     catch { Write-MspkiLog -Level Warning -Message ('Report section "Rights" not built: {0}' -f $_.Exception.Message) }
 

@@ -182,3 +182,12 @@ written by earlier builds still open, and History and compare still pair their f
 - `Inventory.CaCertificateFiles[] { Thumbprint; CAName; File }`: the CA certificates the run read, written as public DER `.cer` files beside
   results.json (`Write-MspkiOutputCertificate`: only `.cer`, only inside the output folder, only certificate-shaped bytes).
 - report.html "Which right unlocks which check": `src/Knowledge/Rights.psd1` (data only) joined with the run's coverage states.
+
+## Decommission readiness (BUILD-3 F3)
+- `Inventory.DecommissionReadiness { SchemaVersion = 1; Requested; CAs[] { CA; Host; Enterprise; Verdict (NotReady / ReadyExcept /
+  NothingFound); VerdictText; Meaning; Reasons[]; Items[] { Kind; Name; Detail; Blocking }; NotChecked[] } }`. Kinds: ValidCertificates,
+  IssuedCA, TemplatesOnlyHere, LocalCertificates, Services (blocking) and DirectoryEntries (clean-up); texts in
+  `src/Knowledge/Decommission.psd1`. Built by `Get-MspkiDecommissionReadiness` (`src/Model/DecommissionReadiness.ps1`), pure.
+- The issued-certificate summary per CA (`Inventory.IssuedCertificates.CAs[].Summary`) gains `Valid`, `LatestValidNotAfter` and
+  `ValidByTemplate[] { Template; Count; LatestNotAfter }` (issued, not revoked, not expired). Older results lack them; readiness then says so.
+- `decommission-readiness.csv`: CA, Verdict, Kind, Item, Detail, Blocks retirement.

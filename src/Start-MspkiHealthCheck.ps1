@@ -51,6 +51,8 @@ function Start-MspkiHealthCheck {
         [ValidateRange(1, 1440)][int]$CrlPublicationGraceMinutes = 60,
         [switch]$IncludeIssuedCertificates,
         [ValidateRange(1, 1000000)][int]$IssuedCertificateMaxRows = 50000,
+        # BUILD-3 F3: limit "Decommission readiness" to these CA names (default: every CA of the run).
+        [string[]]$DecommissionCA = @(),
         [hashtable]$Control = $null
     )
     # The tool needs Full Language mode (audit 2 M13); stop before anything is written.
@@ -74,6 +76,7 @@ function Start-MspkiHealthCheck {
         IssuingCrlWarningPercent = $IssuingCrlWarningPercent; IssuingCrlCriticalPercent = $IssuingCrlCriticalPercent
         CrlPublicationGraceMinutes = $CrlPublicationGraceMinutes
         IncludeIssuedCertificates = [bool]$IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
+        DecommissionCA = (@($DecommissionCA) -join ', ')
     }
     $folder = New-MspkiOutputFolder -Root $OutputPath
     Start-MspkiLogFile -Path (Join-Path $folder 'run.log')
@@ -367,6 +370,13 @@ function Start-MspkiHealthCheck {
                 Write-MspkiLog -Message ('This computer: {0} certificate(s) from the forest''s PKI, {1} expired, {2} expiring within 30 days.' -f $lcl.Counts.Certificates, $lcl.Counts.Expired, $lcl.Counts.Expiring30)
             }
             catch { Write-MspkiLog -Level Warning -Message ('Local certificate list not built: {0}' -f $_.Exception.Message) }
+            # BUILD-3 F3: decommission readiness of the CAs of the run (read-only, from the data above).
+            try {
+                $dr = Get-MspkiDecommissionReadiness -Inventory $inventory -Findings @($findings) -CAName @($DecommissionCA)
+                $inventory | Add-Member -NotePropertyName 'DecommissionReadiness' -NotePropertyValue $dr -Force
+                Write-MspkiLog -Message ('Decommission readiness: {0}' -f ((@($dr.CAs) | ForEach-Object { '{0} {1}' -f $_.CA, $_.Verdict }) -join '; '))
+            }
+            catch { Write-MspkiLog -Level Warning -Message ('Decommission readiness not built: {0}' -f $_.Exception.Message) }
             # PW-1: the CA certificates this run read (public part only) as .cer files beside results.json, listed in Inventory.CaCertificateFiles.
             try {
                 $cf = New-Object System.Collections.ArrayList

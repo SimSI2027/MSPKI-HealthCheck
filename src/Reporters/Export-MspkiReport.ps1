@@ -54,6 +54,15 @@ function Write-MspkiRunReport {
             [void]$result.Errors.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' -Target $x.Name -Sources 'Run' -Action ('writing ' + $x.Name) -Stage 'Report'))
         }
     }
+    # BUILD-3 F3: decommission-readiness.csv, when the run built the readiness.
+    if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['DecommissionReadiness'] -and $null -ne $Inventory.DecommissionReadiness) {
+        $p = Join-Path $Folder 'decommission-readiness.csv'
+        try { Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiDecommissionCsv -Readiness $Inventory.DecommissionReadiness) -Bom; Write-MspkiLog -Message ('Wrote {0}' -f $p) }
+        catch {
+            Write-MspkiLog -Level Error -Message ('Could not write decommission-readiness.csv: {0}' -f $_.Exception.Message)
+            [void]$result.Errors.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' -Target 'decommission-readiness.csv' -Sources 'Run' -Action 'writing decommission-readiness.csv' -Stage 'Report'))
+        }
+    }
     try {
         $result.HtmlPath = Export-MspkiHtml -Path $html -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode
         Write-MspkiLog -Message ('Wrote {0}' -f $html)
