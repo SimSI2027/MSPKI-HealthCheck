@@ -426,10 +426,18 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
 | Item | Scope | Status |
 |---|---|---|
 | B3-V | Independent verification of BUILD-3: C3-01 to C3-22 (fixed ones), RP-28 to RP-41 (each re-run on the lab's recipe in SCENARIOS §3.7 and §3.9), decommission readiness (live: every Enterprise CA "Not ready" with its real dependencies), the CES/CEP claims in AUDIT-6-SCOPE §10 | TODO (release audit) |
-| Open defects | C3-07 (the matrix does not say a template allows key-based renewal), C3-10 (a published CES whose server closes every TLS handshake: weak first cause), C3-18 (a renewal-only CES caches CA settings until its pool recycles: not visible to the product) | TODO |
+| Open defects | C3-07 (the matrix does not say a template allows key-based renewal), C3-10 (a published CES whose server closes every TLS handshake: weak first cause), C3-18 (a renewal-only CES caches CA settings until its pool recycles: not visible to the product) | Fixed in BUILD-4 E4 (awaiting independent verification) |
 | RP-29 duplicate | `-RemoveFrom` of the SPN script is unproven: the directory refuses a duplicate SPN (needs an attended scenario with uniqueness relaxed, or stays guided) | Owner decision |
 | GUI | The "Decommission readiness" screen (GUI-DESIGN §15) and the five parity screens (§14) | TODO (GUI polish session) |
 | Client scenarios | Part G (autoenrolment GPO on a test OU, client-side faults) needs a Windows 11 client that answers remote management | Waiting on the owner (private owner steps) |
 | Cross-forest | The second forest's side of the cross-forest enrolment (firewall, trust of the new root, the request) | Waiting on the owner (private owner steps) |
 | Lab plan | Migration and decommission of the legacy hierarchy: SCENARIOS §10 stages 0 to 8, each an attended or approved batch (D21) | Needs an approved plan per stage |
-| Timing test under load | `tests/Gui1.PkiWindow.Tests.ps1` "keeps every action on the matrix under 50 ms" failed twice in full suites in BUILD-3 (59.5 ms and 53.1 ms on different steps) and passes alone (about 29 ms): measure on an idle window thread or take the best of more samples | TODO |
+| Timing test under load | `tests/Gui1.PkiWindow.Tests.ps1` "keeps every action on the matrix under 50 ms" failed twice in full suites in BUILD-3 (59.5 ms and 53.1 ms on different steps) and passes alone (about 29 ms): measure on an idle window thread or take the best of more samples | Done in BUILD-4 E5: warm-up, full GC before each sample, median of 7; budget unchanged; full suite clean |
+
+## BUILD-4 follow-ups (2026-12-02)
+| Item | Scope | Status |
+|---|---|---|
+| B4-V | Independent verification of BUILD-4: C3-07, C3-10, C3-18, B4-01, B4-05, B4-08, B4-09, B4-12, B4-13, B4-14 (SCENARIOS 2.3); RP-42 to RP-45 on their recipes (SCENARIOS 3.12); the claims in AUDIT-6-SCOPE area 11 | TODO (audit) |
+| Open defects | B4-02, B4-03, B4-06, B4-07, B4-10, B4-11 (Low or report-only); B4-15 (templates NDES uses: NDES registry), B4-17 (member time source): remote administrator reads; B4-16 (DNS view of this computer vs the domain DNS: a raw DNS probe) | B4-15/16/17 need an owner decision (new reads or probe); the rest TODO |
+| RP-45 | Member time-source fix script: proven in the lab but not offered until the product detects the fault (B4-17) | Waiting on B4-17 |
+| Lab | OCSP off the legacy root server, Windows 11 clients in both domains, the second forest's router rules, a SCEP test client (private LAB-NEEDS, BUILD-4 section) | Waiting on the owner |
