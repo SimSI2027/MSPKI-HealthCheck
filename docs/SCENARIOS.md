@@ -189,6 +189,9 @@ section 3.6). Status "Open" unless noted.
 | C3-17 | Found in Part D (D12): a CES published for key-based renewal while the CA lacks the renew-on-behalf-of flag (every key-based renewal fails) was **missed**, also with administrator rights (the CA's edit flags are read for ESC6) | Medium | Fixed in BUILD-3 D12, awaiting independent verification: the fifth line of `msPKI-Enrollment-Servers` (key-based renewal) is parsed; with the CA-side settings read, the missing flag is a Warning (topic `CA_KBR_FLAG_MISSING`); live: administrator (a normal user gets "needs rights" for CA-side settings) |
 | C3-18 | Found in B8 and D12: a renewal-only CES reads the CA's configuration as its own account and needs Read on the CA (event 8 otherwise); the product does not check that right, and after a CA-side change the CES keeps what it read until its pool restarts | Low (requirement) | Open (recorded) |
 | C3-19 | Found in Part E (E2/E4, the run on the CA server): the NDES evidence from the CA database asked only for the two standard RA templates and said "0 issued certificates from the NDES templates" on the legacy sub CA, whose valid RA certificates come from copies of them that the same run counts as NDES RA templates | Medium | Fixed in BUILD-3 E4, awaiting independent verification: the copies' OIDs are queried too (`tests/Build3.NdesEvidence.Tests.ps1`) |
+| C3-20 | Found in Part F4 (stale-object test): the AIA, CDP, KRA and NTAuth entries of a CA whose host does not resolve were not named as leftovers of that CA (the KRA object even showed Pass, the NTAuth entry only as "missing from the local store", the CDP object as a healthy CRL) | Medium | Fixed in BUILD-3 F4, awaiting independent verification: one review finding per leftover entry ("Leftover kind" in the evidence; topics `CA_LEFTOVER_AIA`, `_CDP`, `_KRA`, `_NTAUTH`, `_ROOT`; NTAuth is a Warning), with owner-run clean-up scripts RP-37 to RP-41 (`tests/Build3.Leftover.Tests.ps1`) |
+| C3-21 | Found in Part F4: the Enterprise CA object whose host does not answer got the generic "DNS name does not answer" advice instead of the stale-CA topic | Low | Fixed in BUILD-3 F4, awaiting independent verification: mapped to `STALE_CA_OBJECT` (same test) |
+| C3-22 | Found in Part F4: the CA-side settings note for a CA whose host name does not exist blamed remote management (WinRM) | Low | Fixed in BUILD-3 F4, awaiting independent verification: it says the host was not found (same test) |
 ## 3. Batch 1: repair the real lab faults (safest first)
 
 Order and exact commands: the private plan. Each scenario lists the re-inject recipe that brings the fault back afterwards.
@@ -627,6 +630,25 @@ steps are written down (private); Part G (client-side faults) waits for that cli
 | CA-side settings: Pass for the administrator on both computers, "needs rights" for the normal user | Remote management rights on the CA hosts (D19) | No |
 | NDES evidence on the CA server said "0 issued certificates from the NDES templates" for the legacy sub CA | Only the standard RA templates were queried; the lab's valid RA certificates come from copies | **C3-19**, fixed and confirmed live (2 found) |
 | Everything else (CAs, CRLs, AIA/CDP, templates, matrix, enrolment web services, OCSP, identities) | Read from the same directory and the same servers | Equal |
+
+### 3.9 BUILD-3 Part F (2026-12-02): decommission readiness and the stale-object test
+- **F3, decommission readiness (live, as the administrator):** every Enterprise CA of the lab is "Not ready" with its real dependencies: the
+  legacy root (the sub CA it issued, the templates only it publishes, the Online Responder on its host that serves the two sub CAs, Web
+  Enrollment and unpublished CES on its host); the legacy sub CA (21 templates only there, this computer's RDP certificate, the responder);
+  the new sub CA (4 templates, the three CES addresses, the responder). Directory entries are listed as clean-up, never as blockers.
+- **F4, stale-object test (owner-approved, write-ahead ledger):** a throwaway CA `Example-Ghost-CA` (self-signed certificate and CRL made
+  in memory for the test; the key was discarded) was registered with an Enrollment Services object (host `ghost-ca01`, no DNS record; a CES
+  address on `ghost-ces01`, no DNS record; a template name that does not exist), an AIA object, a CDP object under `CN=ghost-ca01`, a KRA
+  object and one more NTAuth value. It was NOT added to Certification Authorities (it would make every computer trust a new root).
+- **Before the fixes:** found and named: the CA object (host does not resolve), the CES address, both DNS names. Not named as leftovers:
+  AIA, CDP, KRA (Pass), NTAuth (only "not in the local store"). Defects C3-20 to C3-22.
+- **After the fixes (both accounts, identical):** every entry is a review finding named for its kind, with its own topic and an offered
+  clean-up script: RP-37 Enrollment Services object, RP-38 AIA, RP-39 CDP (and its empty host container), RP-40 KRA, RP-41 NTAuth value;
+  the CES address keeps RP-33. Each script was proven: fixed, again ("nothing to do"), undone (re-created from its own export, or
+  `certutil -dspublish`), fixed again; RP-37 and RP-41 refused a live CA, RP-38 and RP-39 refused while the CA certificate was valid
+  until `-NoValidCertificateLeft` was given.
+- **Directory as before:** a snapshot of Public Key Services (every object, class, certificates, templates, CES addresses, host) taken
+  before the test equals the snapshot after it, and NTAuth holds exactly its three original values.
 
 ## 4. Batch 2: CA service, CRL and AIA publication, NTAuth and containers (Low to Medium)
 

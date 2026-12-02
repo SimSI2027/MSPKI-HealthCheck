@@ -73,6 +73,7 @@
         'S52' = @{ Title = 'RFC 5280: Internet X.509 Public Key Infrastructure Certificate and CRL Profile (CRL distribution points, authority information access)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc5280' }
         'S53' = @{ Title = 'RFC 2585: Internet X.509 Public Key Infrastructure Operational Protocols: FTP and HTTP (application/pkix-cert, application/pkix-crl)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc2585' }
         'S54' = @{ Title = 'RFC 6960: X.509 Internet Public Key Infrastructure Online Certificate Status Protocol (OCSP)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc6960' }
+        'S55' = @{ Title = 'How to decommission a Windows enterprise certification authority and remove all related objects'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/certificates-and-public-key-infrastructure-pki/decommission-enterprise-certification-authority-and-remove-objects' }
     }
 
     Codes = @{
@@ -195,6 +196,13 @@
         @{ Category = 'LocalEvidence'; StatusCode = 'PUBLICATION_FAIL'; Topic = 'LOCAL_STORE_MISSING' }
         @{ Category = 'LocalEvidence'; StatusCode = @('OBJECT_EXPIRING', 'OBJECT_EXPIRED'); Topic = 'LOCAL_CERT_EXPIRING' }
         @{ Category = 'LocalEvidence'; StatusCode = @('SIGNATURE_INVALID', 'CHAIN_UNTRUSTED_ROOT', 'CHAIN_PARTIAL', 'CHAIN_INVALID'); Topic = 'LOCAL_CERT_CHAIN' }
+        # BUILD-3 F4 (C3-20, C3-21): the directory entries a retired CA leaves behind, and its Enrollment Services object when its host is gone.
+        @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = '^The AIA object of'; Topic = 'CA_LEFTOVER_AIA' }
+        @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = '^The CDP object of'; Topic = 'CA_LEFTOVER_CDP' }
+        @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = '^The KRA object of'; Topic = 'CA_LEFTOVER_KRA' }
+        @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = '^The NTAuth store still trusts'; Topic = 'CA_LEFTOVER_NTAUTH' }
+        @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = '^The Certification Authorities entry'; Topic = 'CA_LEFTOVER_ROOT' }
+        @{ Category = 'StaleRef'; StatusCode = @('DNS_FAIL', 'TCP_FAIL', 'TIMEOUT'); Match = '^The Enterprise CA object .* is registered in AD, but its host does not answer'; Topic = 'STALE_CA_OBJECT' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = 'Enterprise CA object'; Topic = 'STALE_CA_OBJECT' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'STALE_URL_REFERENCE' }
         @{ StatusCode = 'STALE_REFERENCE'; Match = 'server object|NTDS'; Topic = 'STALE_DC_OBJECT' }

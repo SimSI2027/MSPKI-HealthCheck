@@ -477,4 +477,74 @@
                    Confirm = @('Check which certificates carry the URL (the CA database, or a sample).')
                    Fix = @('If valid certificates still carry it, restore a working endpoint for it; otherwise nothing to do, and keep it off new certificates.') }
             ) }
+
+        # BUILD-3 F4 (C3-20): the directory entries a retired CA leaves behind. Uninstalling a CA removes only its Enrollment Services object
+        # (S55); the rest stays until someone removes it. Each topic: what the entry is for, when it may go, and how.
+        'CA_LEFTOVER_AIA' = @{
+            Title = 'The AIA object of a CA whose host does not answer'
+            What = 'CN=<CA>,CN=AIA holds the CA certificate that clients download (through ldap:// AIA addresses) to build chains. It belongs to a CA whose host does not answer. While certificates that CA issued can still be valid it is needed; after that it is a leftover.'
+            Sources = @('S55', 'S33')
+            Causes = @(
+                @{ Id = 'ca-retired-aia-kept'; Cause = 'The CA was retired (or its server removed) and its AIA object was left on purpose, for the certificates it issued, or forgotten.'
+                   Confirm = @('Confirm with the PKI owner that the CA is retired.', 'Check the date in the evidence: until when certificates it issued can be valid (the issued-certificate inventory of the CA, if its database still exists, gives the real date).')
+                   Fix = @('Keep it while certificates of the CA can still be valid. After that, export it and remove it: catalog fix script "Remove a leftover AIA object of a retired CA".')
+                   Signals = @(@{ When = 'Every CA certificate of'; Weight = 20; Because = 'every CA certificate of the CA has expired' }) }
+                @{ Id = 'host-temporarily-down'; Cause = 'The CA host is down for a reason that is not permanent, or this computer cannot reach it.'
+                   Confirm = @('Test-NetConnection <CA host> -Port 135 from a computer on the CA''s network.')
+                   Fix = @('Bring the host back; nothing in the directory needs to change.') }
+            ) }
+
+        'CA_LEFTOVER_CDP' = @{
+            Title = 'The CDP object of a CA whose host does not answer'
+            What = 'CN=<CA>,CN=<host>,CN=CDP holds the CRL that clients read through ldap:// CDP addresses. Its CA does not answer, so nobody publishes a new CRL there: when the CRL passes its next update, revocation checks of the CA''s certificates fail.'
+            Sources = @('S55', 'S33')
+            Causes = @(
+                @{ Id = 'ca-retired-cdp-kept'; Cause = 'The CA was retired and its CDP object was left for the certificates it issued (correct while they are valid), or forgotten.'
+                   Confirm = @('Confirm with the PKI owner that the CA is retired.', 'Read the CRL''s next update in the CRL finding of this CA, and compare it with the date until which its certificates can be valid (evidence).')
+                   Fix = @('While its certificates can still be valid: make sure a final CRL with a long validity is published there (before the CA is removed). After that: export and remove the object, and its host container when it is empty (catalog fix script "Remove a leftover CDP object of a retired CA").')
+                   Signals = @(@{ When = 'Every CA certificate of'; Weight = 20; Because = 'every CA certificate of the CA has expired' }) }
+                @{ Id = 'host-temporarily-down'; Cause = 'The CA host is down for a reason that is not permanent, or this computer cannot reach it.'
+                   Confirm = @('Test-NetConnection <CA host> -Port 135 from a computer on the CA''s network.')
+                   Fix = @('Bring the host back; nothing in the directory needs to change.') }
+            ) }
+
+        'CA_LEFTOVER_KRA' = @{
+            Title = 'The KRA object of a CA whose host does not answer'
+            What = 'CN=<CA>,CN=KRA lists the key recovery agent certificates. Its CA does not answer, so there is no CA to recover keys from: the object is a leftover. Keys archived by that CA are in its database or backup, not in this object.'
+            Sources = @('S55')
+            Causes = @(
+                @{ Id = 'ca-retired-kra-kept'; Cause = 'The CA was retired and its KRA object was not removed (uninstalling a CA does not remove it).'
+                   Confirm = @('Confirm with the PKI owner that the CA is retired and that its database backup (with any archived keys) is kept where the key recovery policy says.')
+                   Fix = @('Export and remove the object: catalog fix script "Remove a leftover KRA object of a retired CA".') }
+                @{ Id = 'host-temporarily-down'; Cause = 'The CA host is down for a reason that is not permanent, or this computer cannot reach it.'
+                   Confirm = @('Test-NetConnection <CA host> -Port 135 from a computer on the CA''s network.')
+                   Fix = @('Bring the host back; nothing in the directory needs to change.') }
+            ) }
+
+        'CA_LEFTOVER_NTAUTH' = @{
+            Title = 'NTAuth still trusts a CA whose host does not answer'
+            What = 'Domain controllers accept smart card and certificate logon only from CAs in NTAuthCertificates. A CA whose host is gone is still trusted for logon there: anyone with a copy of its key (an old backup, a disk of a removed server) could issue logon certificates.'
+            Sources = @('S55', 'S41', 'S24')
+            Causes = @(
+                @{ Id = 'ca-retired-ntauth-kept'; Cause = 'The CA was retired and its certificate was not removed from NTAuth (uninstalling a CA does not remove it).'
+                   Confirm = @('Confirm with the PKI owner that the CA is retired and that nobody still signs in with certificates it issued (smart cards, Windows Hello for Business certificate trust, 802.1X).', 'certutil -viewstore -enterprise NTAuth lists what NTAuth trusts (read-only).')
+                   Fix = @('Move users to logon certificates from the CA that stays, then remove only this certificate from NTAuth (export first): catalog fix script "Remove a retired CA''s certificate from NTAuth".')
+                   Signals = @(@{ When = 'Every CA certificate of'; Weight = 10; Because = 'every CA certificate of the CA has expired' }) }
+                @{ Id = 'host-temporarily-down'; Cause = 'The CA host is down for a reason that is not permanent, or this computer cannot reach it.'
+                   Confirm = @('Test-NetConnection <CA host> -Port 135 from a computer on the CA''s network.')
+                   Fix = @('Bring the host back; nothing in the directory needs to change.') }
+            ) }
+
+        'CA_LEFTOVER_ROOT' = @{
+            Title = 'A root of a CA whose host does not answer is still trusted through AD'
+            What = 'CN=<CA>,CN=Certification Authorities makes every computer of the forest trust the root. Its CA does not answer. Removing it is the last step of retiring a hierarchy, after every certificate under the root has expired or been replaced.'
+            Sources = @('S55', 'S33')
+            Causes = @(
+                @{ Id = 'ca-retired-root-kept'; Cause = 'The root CA was retired (or its server removed) and its trusted-root entry was kept, on purpose for the certificates under it, or forgotten.'
+                   Confirm = @('Confirm with the PKI owner that the root and every CA under it are retired, and that no valid certificate chains to it.', 'An offline root does not answer on purpose: in that case it is not a leftover.')
+                   Fix = @('Remove it last, after every certificate under it has expired or been replaced (export the certificate first; the clean-up is the PKI owner''s guided step: certutil -dspublish removal is not offered as a script, because removing a root changes the trust of every computer of the forest).') }
+                @{ Id = 'host-temporarily-down'; Cause = 'The CA host is down for a reason that is not permanent, or this computer cannot reach it.'
+                   Confirm = @('Test-NetConnection <CA host> -Port 135 from a computer on the CA''s network.')
+                   Fix = @('Bring the host back; nothing in the directory needs to change.') }
+            ) }
 }

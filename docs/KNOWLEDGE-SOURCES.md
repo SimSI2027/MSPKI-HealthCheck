@@ -68,6 +68,7 @@ and a date, and that every source is used by at least one topic.
 | S52 | RFC 5280: Internet X.509 PKI Certificate and CRL Profile | IETF | `https://www.rfc-editor.org/rfc/rfc5280` | Read 2026-11-30 (session BUILD-2), the sections on CRL distribution points and authority information access: an HTTP CRL server SHOULD label CRLs application/pkix-crl; an HTTP AIA address serves a single DER certificate or a certs-only CMS bundle |
 | S53 | RFC 2585: PKI Operational Protocols: FTP and HTTP | IETF | `https://www.rfc-editor.org/rfc/rfc2585` | Read 2026-11-30 (BUILD-2): registers application/pkix-cert and application/pkix-crl |
 | S54 | RFC 6960: X.509 Internet PKI Online Certificate Status Protocol (OCSP) | IETF | `https://www.rfc-editor.org/rfc/rfc6960` | Read 2026-11-30 (BUILD-2): request and response syntax (4.1, 4.2), GET form (Appendix A.1), responseStatus values (malformedRequest, internalError, tryLater, sigRequired, unauthorized), CertID with SHA-1 hashes of the issuer name and key |
+| S55 | How to decommission a Windows enterprise certification authority and remove all related objects | Microsoft Learn | `https://learn.microsoft.com/en-us/troubleshoot/windows-server/certificates-and-public-key-infrastructure-pki/decommission-enterprise-certification-authority-and-remove-objects` | Search summary only (the page itself was not read): uninstalling removes only the Enrollment Services object; AIA, CDP, Certification Authorities, KRA and NTAuth entries stay; keep AIA and CDP while issued certificates are still processed | 5 | 2026-12-02 |
 | S51 | EKUwu: not just another AD CS ESC (ESC15) | TrustedSec | `https://trustedsec.com/blog/ekuwu-not-just-another-ad-cs-esc` | Search summary (session FIX-2, via several write-ups that cite it): a requester can add an Application Policies extension to a request for a schema version 1 template that takes the subject from the request; an unpatched CA copies it into the certificate, and Windows prefers application policies over the EKU | 2 | 2026-11-30 |
 
 ### Lab evidence behind the FIX-1 changes (2026-11-29)
@@ -102,7 +103,7 @@ RP-05), in addition to the sources above. It is marked as lab-proven in the text
 | TLS problems | TLS_* | S34, S06, S41 |
 | NTAuth and AD containers | NTAUTH_*, AD_CA_CERT_NOT_PUBLISHED, CA_GENERATION_UNKNOWN, TEMPLATE_LIST_MISMATCH | S24, S41, S33 |
 | Template security, ESC1 to ESC16 | ESC1 to ESC16, TEMPLATE_*, KRA_*, OID_LINK_BROKEN | S18, S19, S20, S21, S22, S28, S29, S31, S50, S51 |
-| CA certificate renewal and decommissioning | CA_CERT_EXPIRED, CA_CERT_EXPIRING, CA_CERT_WEAK, CHAIN_*, STALE_CA_OBJECT | S26, S33, S12 |
+| CA certificate renewal and decommissioning | CA_CERT_EXPIRED, CA_CERT_EXPIRING, CA_CERT_WEAK, CHAIN_*, STALE_CA_OBJECT, CA_LEFTOVER_* | S26, S33, S12, S55 |
 | Time skew | CLOCK_SKEW | S23, S35 |
 | CA-side settings read on the CA hosts (FIX-2) | CA_AUDIT_OFF, CA_SETTINGS_NEEDS_RIGHTS, CA_SETTINGS_NOT_READ, CA_URLS_NOT_JUDGED (ESC6, ESC7, ESC11, ESC16 above) | S47, S48, S49, S15, S14, S42 |
 | Enrollment services found by their answer (FIX-2) | CES_CEP_SIGNIN_REQUIRED, NDES_UNREACHABLE | S11, S12, S30, S04, S06 |

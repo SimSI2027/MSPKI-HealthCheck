@@ -32,6 +32,7 @@ Names say the role, then a two-digit number. A new host gets the next number (`s
 | NDES / SCEP server | `ndes01.pki.example.test` |
 | Certificate Enrollment Web Service / Policy Web Service | `ces01.pki.example.test`, `cep01.pki.example.test` |
 | Both enrolment web services on one host (the lab's BUILD-3 server) | `cepces01.corp.example.test`, reached through the alias `enroll.corp.example.test` |
+| The throwaway CA of the stale-object test (BUILD-3 F4; its objects were removed again, its host names never resolved) | CA `Example-Ghost-CA`, host `ghost-ca01.corp.example.test`, CES host `ghost-ces01.corp.example.test` |
 | Online Responder (OCSP) | `ocsp01.pki.example.test` |
 | CDP / AIA web server | `crl01.pki.example.test` (or `pki.example.test` for a shared alias) |
 | Ordinary web server or the computer the tool runs on | `web01.corp.example.test`, `ws01.corp.example.test` |

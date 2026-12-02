@@ -329,6 +329,7 @@ Rules:
 - Classifications: ActiveConfirmed · CurrentReference · HistoricalReference · UnreachableReference · StaleReferenceCandidate.
 - Never classify by host name, OS, age or reachability alone. An old URL may still be needed by certificates that haven't
   expired; say so in the Evidence.
+- BUILD-3 F4 (C3-20): when an Enterprise CA object's host does not answer, each other directory entry of that CA (AIA, CDP, KRA, NTAuth value, Certification Authorities for a root) is its own review finding (`STALE_REFERENCE`, "Leftover kind" in the evidence, Inferred), saying why it matters and when it may go (AIA and CDP: while certificates it issued can be valid, keep them). The product never deletes; owner-run clean-up scripts (RP-37 to RP-41) refuse a CA whose host answers.
 
 ### 5.10 Focused AD dependencies
 - Selected DC, site, DNS, LDAP/LDAPS bind and latency, time offset to the DC, and Configuration-partition replication health

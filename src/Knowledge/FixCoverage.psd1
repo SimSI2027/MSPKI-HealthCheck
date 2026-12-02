@@ -138,7 +138,13 @@
         SERVICE_NOT_TESTED = @{ Coverage = 'NothingToRepair'; Why = 'Could not be tested; the finding names what blocked it.' }
         SIGNATURE_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong file or a wrong key: a person must find which.' }
         SIZE_LIMIT = @{ Coverage = 'Guided'; Why = 'A large CRL is a revocation or partitioning decision.' }
-        STALE_CA_OBJECT = @{ Coverage = 'Guided'; Why = 'Deleting a CA''s AD objects cannot be undone by a script and needs the owner''s decision.' }
+        STALE_CA_OBJECT = @{ Coverage = 'Offerable'; When = 'Only after the PKI owner confirms that the CA is retired; the script refuses a host that answers.' }
+        # BUILD-3 F4: the directory entries a retired CA leaves behind.
+        CA_LEFTOVER_AIA = @{ Coverage = 'Offerable'; When = 'After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).' }
+        CA_LEFTOVER_CDP = @{ Coverage = 'Offerable'; When = 'After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).' }
+        CA_LEFTOVER_KRA = @{ Coverage = 'Offerable'; When = '' }
+        CA_LEFTOVER_NTAUTH = @{ Coverage = 'Offerable'; When = 'After users have logon certificates from the CA that stays.' }
+        CA_LEFTOVER_ROOT = @{ Coverage = 'Guided'; Why = 'Removing a trusted root changes the trust of every computer of the forest; it is the last, attended step of retiring a hierarchy.' }
         STALE_DC_OBJECT = @{ Coverage = 'Guided'; Why = 'Server objects of the Configuration partition belong to the directory team; deletion is never automated.' }
         STALE_REFERENCE = @{ Coverage = 'Guided'; Why = 'Removing a reference changes CA, policy or template settings: which reference is still needed is a decision.' }
         STALE_URL_REFERENCE = @{ Coverage = 'Guided'; Why = 'A URL in a CA extension changes only for new certificates; editing the list is a design decision.' }

@@ -427,7 +427,7 @@ Classes: **Button** (a candidate: it becomes a real button only after lab proof)
 | `PERMISSION_DENIED` (other reads), `CA_DB_NOT_READ`, `TEMPLATE_ACL_UNREADABLE` | No fix | Granting rights is the owner's decision; the product says what to ask for. |
 | `CA_COM_CLASS_MISSING`, `UNSUPPORTED`, `NOT_APPLICABLE`, `INTERNAL_ERROR` | No fix | A limit of this computer or of the tool. |
 | `CLOCK_SKEW` | Guided | Time service configuration; the cause (which clock is wrong) needs a person. |
-| `CA_NAME_NOT_ON_HOST`, `STALE_CA_OBJECT`, `STALE_DC_OBJECT`, `STALE_REFERENCE`, `STALE_URL_REFERENCE` | Guided | The repair is deleting AD objects; the product never deletes and never recommends deletion (REQUIREMENTS §5.4, §5.9). |
+| `CA_NAME_NOT_ON_HOST`, `STALE_DC_OBJECT`, `STALE_REFERENCE`, `STALE_URL_REFERENCE`, `CA_LEFTOVER_ROOT` (BUILD-3 F4: `STALE_CA_OBJECT` and `CA_LEFTOVER_AIA/CDP/KRA/NTAUTH` of a CA whose host is gone now have owner-run clean-up scripts that refuse a CA that answers; the product itself still never deletes) | Guided | The repair is deleting AD objects; the product never deletes and never recommends deletion (REQUIREMENTS §5.4, §5.9). |
 
 ### 7.2 CRLs, AIA, CDP, OCSP
 
@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 152 topics; offerable fix script 38; guided steps only 70; nothing yet 10; nothing to repair 34.
+Counts: 157 topics; offerable fix script 43; guided steps only 70; nothing yet 10; nothing to repair 34.
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
@@ -603,6 +603,11 @@ Counts: 152 topics; offerable fix script 38; guided steps only 70; nothing yet 1
 | `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server (RP-24); a firewall or a switched-off host is guided.) |
 | `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
 | `CA_KBR_FLAG_MISSING` | Offerable fix script | RP-36 (Recycle the CES pools afterwards with the pool script.) |
+| `STALE_CA_OBJECT` | Offerable fix script | RP-37 (Only after the PKI owner confirms that the CA is retired; the script refuses a host that answers.) |
+| `CA_LEFTOVER_AIA` | Offerable fix script | RP-38 (After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).) |
+| `CA_LEFTOVER_CDP` | Offerable fix script | RP-39 (After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).) |
+| `CA_LEFTOVER_KRA` | Offerable fix script | RP-40 |
+| `CA_LEFTOVER_NTAUTH` | Offerable fix script | RP-41 (After users have logon certificates from the CA that stays.) |
 | `CES_ACCOUNT_DISABLED` | Offerable fix script | RP-31 (Start the pools afterwards with the pool script on the CES server.) |
 | `CES_DELEGATION_MISSING` | Offerable fix script | RP-30 |
 | `CES_SPN_DUPLICATE` | Nothing yet | RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be injected in the lab. |
@@ -676,7 +681,7 @@ Counts: 152 topics; offerable fix script 38; guided steps only 70; nothing yet 1
 | `RPC_NO_ANSWER` | Guided steps only | Dynamic RPC ports or a firewall between the hosts: owned by the network or server team. |
 | `SIGNATURE_INVALID` | Guided steps only | A wrong file or a wrong key: a person must find which. |
 | `SIZE_LIMIT` | Guided steps only | A large CRL is a revocation or partitioning decision. |
-| `STALE_CA_OBJECT` | Guided steps only | Deleting a CA's AD objects cannot be undone by a script and needs the owner's decision. |
+| `CA_LEFTOVER_ROOT` | Guided steps only | Removing a trusted root changes the trust of every computer of the forest; it is the last, attended step of retiring a hierarchy. |
 | `STALE_DC_OBJECT` | Guided steps only | Server objects of the Configuration partition belong to the directory team; deletion is never automated. |
 | `STALE_REFERENCE` | Guided steps only | Removing a reference changes CA, policy or template settings: which reference is still needed is a decision. |
 | `STALE_URL_REFERENCE` | Guided steps only | A URL in a CA extension changes only for new certificates; editing the list is a design decision. |

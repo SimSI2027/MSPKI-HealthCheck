@@ -3046,6 +3046,391 @@ if (($ef2 -band $flag) -eq 0 -or -not $ok) { throw 'Result: not fixed - the flag
 Write-Output 'Result: fixed - the CA accepts key-based renewals again. On the CES server run Fix-EnrollmentWebPools.ps1 -Recycle (a renewal-only CES keeps what it read from the CA at its start), then renew.'
 ```
 
+### RP-37: Remove the Enrollment Services object of a retired CA (`Remove-RetiredCaEnrollmentObject.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `DNS_FAIL`, topic `STALE_CA_OBJECT`, category StaleRef; or `TCP_FAIL`, topic `STALE_CA_OBJECT`, category StaleRef; or `TIMEOUT`, topic `STALE_CA_OBJECT`, category StaleRef; or `STALE_REFERENCE`, topic `STALE_CA_OBJECT`, category StaleRef.
+- Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Confirm with the PKI owner first that the CA is retired.
+- Rights needed:     Enterprise Admin (the object is in the Configuration partition).
+- Why it happens:    The CA's server was removed or rebuilt without uninstalling the role (uninstalling removes this object), or the object came back from an old backup.
+- Why the fix works: Clients and the enrollment policy service list Enterprise CAs from CN=Enrollment Services; without the object nobody is sent to the dead host, and its template list and CES addresses go with it.
+- Safety:            It refuses while the host named in the object resolves and accepts connections on port 135 (then the CA is not gone), and exports every value (text, and the CA certificate as a .cer file) before it deletes the one object.
+- Parameters:        `-CAName` (required): The CA's name (the Enrollment Services object's name), from the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('RetiredCaObjectFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the object (created when needed). · `-TimeoutSeconds` (optional; default `5`): Time limit in seconds for the reachability check.
+- How to verify:     The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the CA and its "registered in AD, but its host does not answer" finding are gone.
+- How to undo:       Re-create the object from the export (ADSI: class pKIEnrollmentService with the exported values and certificate), or reinstall the CA; only for a test.
+- Risk:              Low: it refuses a host that answers, so it removes only the object of a CA that is gone; clients that still list the CA in a cached policy drop it at their next refresh.
+- Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
+- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `DNS_FAIL`, topic `STALE_CA_OBJECT` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again; it refused a live Enterprise CA)
+
+```powershell
+<#
+Fix: the Enrollment Services object of a CA whose host no longer exists or answers is still in Active Directory, so clients, the enrollment
+policy service and tools still offer that CA (playbook RP-37).
+Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
+Example: .\Remove-RetiredCaEnrollmentObject.ps1 -CAName Example-Old-CA
+
+Why the fault happens: the CA's server was removed or rebuilt without uninstalling the role (uninstalling removes this object), or the
+object was restored from an old backup.
+Why the fix works: clients and the policy service list Enterprise CAs from CN=Enrollment Services; without the object nobody is sent to
+the dead host, and its templates and CES addresses go with it.
+Safety: it refuses while the host named in the object resolves and accepts connections on port 135 (then the CA is not gone); it exports
+every value (text, and the CA certificate as a .cer file) before it deletes the one object.
+Undo: re-create the object from the export (ADSI, the same attributes), or re-run "certutil -dspublish" of the CA certificate on a
+reinstalled CA; only for a test.
+#>
+[CmdletBinding()]
+param(
+    # The CA's name (the Enrollment Services object's name), from the finding.
+    [Parameter(Mandatory = $true)][string]$CAName,
+    # Folder for the export of the object (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('RetiredCaObjectFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for the reachability check.
+    [int]$TimeoutSeconds = 5
+)
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+function Test-CaHostAnswers([string]$HostName, [int]$Seconds) {
+    if (-not $HostName) { return $false }
+    try { [void][Net.Dns]::GetHostEntry($HostName) } catch { return $false }
+    $t = New-Object Net.Sockets.TcpClient
+    try { $a = $t.BeginConnect($HostName, 135, $null, $null); return ($a.AsyncWaitHandle.WaitOne($Seconds * 1000) -and $t.Connected) } catch { return $false } finally { $t.Close() }
+}
+$dn = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
+# 1. Precheck (read-only).
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no Enrollment Services object {0}.' -f $CAName); return }
+$o = [ADSI]('LDAP://' + $dn)
+$h = [string]$o.Properties['dNSHostName'].Value
+Write-Output ('Before: {0} is registered on host {1}' -f $CAName, $h)
+if (Test-CaHostAnswers $h $TimeoutSeconds) { throw ('Result: not fixed - {0} resolves and accepts connections on port 135: the CA is not gone. Uninstall the role on it instead.' -f $h) }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, ([string]$v -replace "`n", ' | ') } } }
+$lines | Out-File (Join-Path $BackupFolder ('EnrollmentServices-{0}.txt' -f $CAName))
+$i = 0; foreach ($v in @($o.Properties['cACertificate'])) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('EnrollmentServices-{0}-{1}.cer' -f $CAName, $i)), [byte[]]$v) }
+Write-Output ('Backup: {0}' -f $BackupFolder)
+# 3. Change.
+$o.DeleteTree()
+# 4. Verify.
+if ([ADSI]::Exists('LDAP://' + $dn)) { throw 'Result: not fixed - the object is still there.' }
+Write-Output 'After: the object is gone'
+Write-Output 'Result: fixed - the Enrollment Services object of the retired CA is removed.'
+```
+
+### RP-38: Remove a leftover AIA object of a retired CA (`Remove-RetiredCaAiaObject.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `STALE_REFERENCE`, topic `CA_LEFTOVER_AIA`, category StaleRef.
+- Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the CDP object first (its check reads the CA certificate here).
+- Rights needed:     Enterprise Admin (the object is in the Configuration partition).
+- Why it happens:    Uninstalling a CA removes only its Enrollment Services object; the AIA object stays (on purpose: clients still need the CA certificate for the certificates it issued) until someone removes it.
+- Why the fix works: Once no certificate of the CA can be valid, nothing needs its CA certificate in AD; removing the object ends the leftover.
+- Safety:            It refuses while the CA's registered host answers, and while a CA certificate of the CA has not expired unless you confirm with -NoValidCertificateLeft that no certificate it issued is still valid; it exports the object and its certificates first.
+- Parameters:        `-CAName` (required): The CA's name (the AIA object's name), from the finding. · `-NoValidCertificateLeft` (optional): Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired). · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('RetiredCaAiaFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the object (created when needed). · `-TimeoutSeconds` (optional; default `5`): Time limit in seconds for the reachability check of the CA host.
+- How to verify:     The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover AIA finding is gone.
+- How to undo:       certutil -dspublish -f <exported .cer> SubCA (RootCA for a root); only for a test.
+- Risk:              Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, clients could fail to build their chains).
+- Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
+- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_AIA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported certificate, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
+
+```powershell
+<#
+Fix: the AIA object of a retired CA (its host no longer exists or answers) is still in Active Directory (playbook RP-38).
+Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
+Example: .\Remove-RetiredCaAiaObject.ps1 -CAName Example-Old-CA
+
+Why the fault happens: uninstalling a CA removes only its Enrollment Services object; the AIA object stays (on purpose: clients still
+need it for the certificates the CA issued) until someone removes it.
+Why the fix works: once no certificate of the CA can be valid, nothing needs its CA certificate any more; removing the object ends the
+leftover and its findings.
+Safety: it refuses while the CA's registered host answers, and while a CA certificate of the CA has not expired unless you confirm with
+-NoValidCertificateLeft that no certificate it issued is still valid; it exports the object and its certificates first.
+Undo: publish the exported certificate again: certutil -dspublish -f <file.cer> SubCA (or RootCA for a root); only for a test.
+#>
+[CmdletBinding()]
+param(
+    # The CA's name (the object's name), from the finding.
+    [Parameter(Mandatory = $true)][string]$CAName,
+    # Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).
+    [switch]$NoValidCertificateLeft,
+    # Folder for the export of the object (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('RetiredCaAiaFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for the reachability check of the CA host.
+    [int]$TimeoutSeconds = 5
+)
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+function Test-CaHostAnswers([string]$HostName, [int]$Seconds) {
+    if (-not $HostName) { return $false }
+    try { [void][Net.Dns]::GetHostEntry($HostName) } catch { return $false }
+    $t = New-Object Net.Sockets.TcpClient
+    try { $a = $t.BeginConnect($HostName, 135, $null, $null); return ($a.AsyncWaitHandle.WaitOne($Seconds * 1000) -and $t.Connected) } catch { return $false } finally { $t.Close() }
+}
+$parent = 'CN=AIA,{0}' -f $pks
+$dn = 'CN={0},{1}' -f $CAName, $parent
+# 1. Precheck (read-only).
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no AIA object {0}.' -f $dn); return }
+$o = [ADSI]('LDAP://' + $dn)
+$es = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
+$aia = @(); $esCerts = @()
+if ([ADSI]::Exists('LDAP://' + $es)) {
+    $eo = [ADSI]('LDAP://' + $es); $h = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
+    if (Test-CaHostAnswers $h $TimeoutSeconds) { throw ('Result: not fixed - the CA {0} is registered on {1}, which answers: the CA is not gone.' -f $CAName, $h) }
+    Write-Output ('Before: {0} is registered on {1}, which does not answer' -f $CAName, $h)
+}
+else { Write-Output ('Before: {0} has no Enterprise CA object (retired, or a standalone CA)' -f $CAName) }
+if ([ADSI]::Exists(('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks))) { $aia = @(([ADSI]('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks)).Properties['cACertificate']) }
+$live = @(@($o.Properties['cACertificate']) + @($aia) + @($esCerts) | Where-Object { $_ } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) })
+if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need this entry. Run again with -NoValidCertificateLeft only when you know none is.' -f $CAName, ($live | Sort-Object NotAfter | Select-Object -Last 1).NotAfter) }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupFolder ('AIA-{0}.txt' -f $CAName))
+$i = 0; foreach ($v in @($o.Properties['cACertificate'])) { if ($v -is [byte[]] -and $v.Length -gt 1) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('AIA-{0}-{1}.cer' -f $CAName, $i)), [byte[]]$v) } }
+Write-Output ('Backup: {0} ({1} file(s))' -f $BackupFolder, $i)
+# 3. Change.
+$o.DeleteTree()
+
+# 4. Verify.
+if ([ADSI]::Exists('LDAP://' + $dn)) { throw 'Result: not fixed - the object is still there.' }
+Write-Output 'After: the object is gone'
+Write-Output 'Result: fixed - the AIA object of the retired CA is removed.'
+```
+
+### RP-39: Remove a leftover CDP object of a retired CA (`Remove-RetiredCaCdpObject.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `STALE_REFERENCE`, topic `CA_LEFTOVER_CDP`, category StaleRef.
+- Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Run it before the AIA clean-up.
+- Rights needed:     Enterprise Admin (the object is in the Configuration partition).
+- Why it happens:    Uninstalling a CA leaves its CDP objects (on purpose: clients still check revocation of the certificates it issued) until someone removes them.
+- Why the fix works: Once no certificate of the CA can be valid, nobody reads its CRL; removing the object (and its host container when it is empty) ends the leftover.
+- Safety:            It refuses while the CA's registered host answers, and while a CA certificate of the CA (Enrollment Services or AIA object) has not expired unless you confirm with -NoValidCertificateLeft; it exports the object and its CRLs first and removes the host container only when it is empty.
+- Parameters:        `-CAName` (required): The CA's name (the CDP object's name), from the finding. · `-HostName` (required): The CDP host container the object is in (the CA host's short name), from the finding. · `-NoValidCertificateLeft` (optional): Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired). · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('RetiredCaCdpFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the object (created when needed). · `-TimeoutSeconds` (optional; default `5`): Time limit in seconds for the reachability check of the CA host.
+- How to verify:     The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover CDP finding and the CRL findings of that object are gone.
+- How to undo:       certutil -dspublish -f <exported .crl> <HostName>; only for a test.
+- Risk:              Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, revocation checks through LDAP could fail).
+- Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
+- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_CDP` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported CRL, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
+
+```powershell
+<#
+Fix: the CDP object of a retired CA (its host no longer exists or answers) is still in Active Directory; nobody publishes a new CRL there
+(playbook RP-39).
+Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
+Example: .\Remove-RetiredCaCdpObject.ps1 -CAName Example-Old-CA -HostName OLD-CA01
+
+Why the fault happens: uninstalling a CA leaves its CDP objects (on purpose: clients still check revocation of the certificates it issued)
+until someone removes them.
+Why the fix works: once no certificate of the CA can be valid, nobody reads its CRL; removing the object (and its host container when it
+is empty) ends the leftover.
+Safety: it refuses while the CA's registered host answers, and while a CA certificate of the CA has not expired unless you confirm with
+-NoValidCertificateLeft that no certificate it issued is still valid; it exports the object and its CRLs first and removes the host
+container only when it is empty.
+Undo: publish the exported CRL again: certutil -dspublish -f <file.crl> <HostName>; only for a test.
+#>
+[CmdletBinding()]
+param(
+    # The CA's name (the object's name), from the finding.
+    [Parameter(Mandatory = $true)][string]$CAName,
+    # The CDP host container the object is in (the CA host's short name), from the finding.
+    [Parameter(Mandatory = $true)][string]$HostName,
+    # Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).
+    [switch]$NoValidCertificateLeft,
+    # Folder for the export of the object (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('RetiredCaCdpFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for the reachability check of the CA host.
+    [int]$TimeoutSeconds = 5
+)
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+function Test-CaHostAnswers([string]$HostName, [int]$Seconds) {
+    if (-not $HostName) { return $false }
+    try { [void][Net.Dns]::GetHostEntry($HostName) } catch { return $false }
+    $t = New-Object Net.Sockets.TcpClient
+    try { $a = $t.BeginConnect($HostName, 135, $null, $null); return ($a.AsyncWaitHandle.WaitOne($Seconds * 1000) -and $t.Connected) } catch { return $false } finally { $t.Close() }
+}
+$parent = 'CN={0},CN=CDP,{1}' -f $HostName, $pks
+$dn = 'CN={0},{1}' -f $CAName, $parent
+# 1. Precheck (read-only).
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no CDP object {0}.' -f $dn); return }
+$o = [ADSI]('LDAP://' + $dn)
+$es = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
+$aia = @(); $esCerts = @()
+if ([ADSI]::Exists('LDAP://' + $es)) {
+    $eo = [ADSI]('LDAP://' + $es); $h = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
+    if (Test-CaHostAnswers $h $TimeoutSeconds) { throw ('Result: not fixed - the CA {0} is registered on {1}, which answers: the CA is not gone.' -f $CAName, $h) }
+    Write-Output ('Before: {0} is registered on {1}, which does not answer' -f $CAName, $h)
+}
+else { Write-Output ('Before: {0} has no Enterprise CA object (retired, or a standalone CA)' -f $CAName) }
+if ([ADSI]::Exists(('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks))) { $aia = @(([ADSI]('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks)).Properties['cACertificate']) }
+$live = @(@($o.Properties['cACertificate']) + @($aia) + @($esCerts) | Where-Object { $_ } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) })
+if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need this entry. Run again with -NoValidCertificateLeft only when you know none is.' -f $CAName, ($live | Sort-Object NotAfter | Select-Object -Last 1).NotAfter) }
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupFolder ('CDP-{0}.txt' -f $CAName))
+$i = 0; foreach ($v in @($o.Properties['certificateRevocationList'])) { if ($v -is [byte[]] -and $v.Length -gt 1) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('CDP-{0}-{1}.crl' -f $CAName, $i)), [byte[]]$v) } }
+Write-Output ('Backup: {0} ({1} file(s))' -f $BackupFolder, $i)
+# 3. Change.
+$o.DeleteTree()
+$p = [ADSI]('LDAP://' + $parent); if (@($p.Children).Count -eq 0) { $p.DeleteTree(); Write-Output ('Removed the empty container {0}' -f $HostName) }
+# 4. Verify.
+if ([ADSI]::Exists('LDAP://' + $dn)) { throw 'Result: not fixed - the object is still there.' }
+Write-Output 'After: the object is gone'
+Write-Output 'Result: fixed - the CDP object of the retired CA is removed.'
+```
+
+### RP-40: Remove a leftover KRA object of a retired CA (`Remove-RetiredCaKraObject.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `STALE_REFERENCE`, topic `CA_LEFTOVER_KRA`, category StaleRef.
+- Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Keep the old CA's database backup as the key recovery policy says.
+- Rights needed:     Enterprise Admin (the object is in the Configuration partition).
+- Why it happens:    Uninstalling a CA does not remove its KRA object.
+- Why the fix works: Without a CA there is nothing to recover keys from; keys the CA archived stay in its database or backup, not in this object. Removing it ends the leftover.
+- Safety:            It refuses while the CA's registered host answers, and exports the object and its certificates first.
+- Parameters:        `-CAName` (required): The CA's name (the KRA object's name), from the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('RetiredCaKraFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the object (created when needed). · `-TimeoutSeconds` (optional; default `5`): Time limit in seconds for the reachability check of the CA host.
+- How to verify:     The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover KRA finding is gone.
+- How to undo:       Re-create the object from the export (ADSI: the same object class as the other objects under CN=KRA, with the exported userCertificate values); only for a test.
+- Risk:              Low: a retired CA cannot use it.
+- Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
+- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_KRA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again)
+
+```powershell
+<#
+Fix: the KRA object of a retired CA (its host no longer exists or answers) is still in Active Directory (playbook RP-40).
+Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
+Example: .\Remove-RetiredCaKraObject.ps1 -CAName Example-Old-CA
+
+Why the fault happens: uninstalling a CA does not remove its KRA object.
+Why the fix works: without a CA there is nothing to recover keys from; keys the CA archived stay in its database or backup, not in this
+object. Removing it ends the leftover.
+Safety: it refuses while the CA's registered host answers; it exports the object and its certificates first.
+Undo: re-create the object from the export (ADSI: the same object class as the other objects under CN=KRA, with the exported userCertificate values); only for a test.
+#>
+[CmdletBinding()]
+param(
+    # The CA's name (the object's name), from the finding.
+    [Parameter(Mandatory = $true)][string]$CAName,
+
+    # Folder for the export of the object (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('RetiredCaKraFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for the reachability check of the CA host.
+    [int]$TimeoutSeconds = 5
+)
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+function Test-CaHostAnswers([string]$HostName, [int]$Seconds) {
+    if (-not $HostName) { return $false }
+    try { [void][Net.Dns]::GetHostEntry($HostName) } catch { return $false }
+    $t = New-Object Net.Sockets.TcpClient
+    try { $a = $t.BeginConnect($HostName, 135, $null, $null); return ($a.AsyncWaitHandle.WaitOne($Seconds * 1000) -and $t.Connected) } catch { return $false } finally { $t.Close() }
+}
+$parent = 'CN=KRA,{0}' -f $pks
+$dn = 'CN={0},{1}' -f $CAName, $parent
+# 1. Precheck (read-only).
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no KRA object {0}.' -f $dn); return }
+$o = [ADSI]('LDAP://' + $dn)
+$es = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
+$aia = @(); $esCerts = @()
+if ([ADSI]::Exists('LDAP://' + $es)) {
+    $eo = [ADSI]('LDAP://' + $es); $h = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
+    if (Test-CaHostAnswers $h $TimeoutSeconds) { throw ('Result: not fixed - the CA {0} is registered on {1}, which answers: the CA is not gone.' -f $CAName, $h) }
+    Write-Output ('Before: {0} is registered on {1}, which does not answer' -f $CAName, $h)
+}
+else { Write-Output ('Before: {0} has no Enterprise CA object (retired, or a standalone CA)' -f $CAName) }
+if ([ADSI]::Exists(('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks))) { $aia = @(([ADSI]('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks)).Properties['cACertificate']) }
+
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupFolder ('KRA-{0}.txt' -f $CAName))
+$i = 0; foreach ($v in @($o.Properties['userCertificate'])) { if ($v -is [byte[]] -and $v.Length -gt 1) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('KRA-{0}-{1}.cer' -f $CAName, $i)), [byte[]]$v) } }
+Write-Output ('Backup: {0} ({1} file(s))' -f $BackupFolder, $i)
+# 3. Change.
+$o.DeleteTree()
+
+# 4. Verify.
+if ([ADSI]::Exists('LDAP://' + $dn)) { throw 'Result: not fixed - the object is still there.' }
+Write-Output 'After: the object is gone'
+Write-Output 'Result: fixed - the KRA object of the retired CA is removed.'
+```
+
+### RP-41: Remove a retired CA's certificate from NTAuth (`Remove-RetiredCaNtAuthCertificate.ps1`)
+- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Applies to:        `STALE_REFERENCE`, topic `CA_LEFTOVER_NTAUTH`, category StaleRef.
+- Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first.
+- Rights needed:     Enterprise Admin (the object is in the Configuration partition).
+- Why it happens:    Uninstalling a CA does not remove its certificate from NTAuth.
+- Why the fix works: Domain controllers and clients read NTAuth from this object (clients copy it at their next autoenrolment refresh); without the value the retired CA is no longer trusted for smart card and certificate logon.
+- Safety:            It removes only the one value with this thumbprint, refuses while an Enterprise CA object that holds the certificate is registered on a host that answers, and exports every NTAuth value as a .cer file first.
+- Parameters:        `-Thumbprint` (required): The thumbprint of the CA certificate to remove from NTAuth, from the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('RetiredCaNtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the NTAuth values (created when needed). · `-TimeoutSeconds` (optional; default `5`): Time limit in seconds for the reachability check of the CA host.
+- How to verify:     The script ends with "Result: fixed" only when the value is gone; a second run says "Result: nothing to do". Then run the health check: the leftover NTAuth finding is gone (a client's local NTAuth copy follows at its next autoenrolment refresh).
+- How to undo:       certutil -dspublish -f <exported .cer> NTAuthCA; only for a test.
+- Risk:              Medium: logon with certificates the retired CA issued stops working; low when nobody still uses them.
+- Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
+- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `STALE_REFERENCE`, topic `CA_LEFTOVER_NTAUTH` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported certificate, then the script again; it refused the certificate of a live CA)
+
+```powershell
+<#
+Fix: NTAuthCertificates still holds the CA certificate of a retired CA (its host no longer exists or answers), so domain controllers still
+accept smart card and certificate logon with certificates that CA issued, or that anyone with a copy of its key could issue (playbook RP-41).
+Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
+Example: .\Remove-RetiredCaNtAuthCertificate.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
+
+Why the fault happens: uninstalling a CA does not remove its certificate from NTAuth.
+Why the fix works: domain controllers and clients read NTAuth from this object (clients copy it at their next Group Policy autoenrolment
+refresh); without the value the retired CA is no longer trusted for logon.
+Safety: it removes only the one value with this thumbprint; it refuses while an Enterprise CA object that holds this certificate is
+registered on a host that answers; it exports every NTAuth value as a .cer file first.
+Undo: certutil -dspublish -f <exported file.cer> NTAuthCA; only for a test.
+#>
+[CmdletBinding()]
+param(
+    # The thumbprint of the CA certificate to remove from NTAuth, from the finding.
+    [Parameter(Mandatory = $true)][string]$Thumbprint,
+    # Folder for the export of the NTAuth values (created when needed).
+    [string]$BackupFolder = (Join-Path $env:TEMP ('RetiredCaNtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    # Time limit in seconds for the reachability check of the CA host.
+    [int]$TimeoutSeconds = 5
+)
+$ErrorActionPreference = 'Stop'
+$cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+function Test-CaHostAnswers([string]$HostName, [int]$Seconds) {
+    if (-not $HostName) { return $false }
+    try { [void][Net.Dns]::GetHostEntry($HostName) } catch { return $false }
+    $t = New-Object Net.Sockets.TcpClient
+    try { $a = $t.BeginConnect($HostName, 135, $null, $null); return ($a.AsyncWaitHandle.WaitOne($Seconds * 1000) -and $t.Connected) } catch { return $false } finally { $t.Close() }
+}
+function Get-Thumb([byte[]]$Der) { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,$Der)).Thumbprint }
+$want = ($Thumbprint -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
+$nt = [ADSI]('LDAP://CN=NTAuthCertificates,{0}' -f $pks)
+# 1. Precheck (read-only).
+$vals = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 })
+$match = @($vals | Where-Object { (Get-Thumb $_) -eq $want })
+Write-Output ('Before: NTAuth holds {0} certificate(s); matching {1}' -f $vals.Count, $match.Count)
+if ($match.Count -eq 0) { Write-Output 'Result: nothing to do - the certificate is not in NTAuth (any more).'; return }
+$es = [ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)
+foreach ($c in @($es.Children)) {
+    $mine = @($c.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and (Get-Thumb $_) -eq $want })
+    if ($mine.Count -gt 0 -and (Test-CaHostAnswers ([string]$c.Properties['dNSHostName'].Value) $TimeoutSeconds)) { throw ('Result: not fixed - the CA {0} that holds this certificate answers on {1}: it is not retired.' -f $c.Properties['cn'].Value, $c.Properties['dNSHostName'].Value) }
+}
+# 2. Backup.
+New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+$i = 0; foreach ($v in $vals) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('NTAuth-{0}-{1}.cer' -f $i, (Get-Thumb $v))), [byte[]]$v) }
+Write-Output ('Backup: {0} ({1} file(s))' -f $BackupFolder, $i)
+# 3. Change.
+foreach ($m in $match) { [void]$nt.PutEx(4, 'cACertificate', @(, [byte[]]$m)) }
+[void]$nt.SetInfo()
+# 4. Verify.
+$nt.RefreshCache(@('cACertificate'))
+$left = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 -and (Get-Thumb $_) -eq $want })
+Write-Output ('After: NTAuth holds {0} certificate(s)' -f @($nt.Properties['cACertificate']).Count)
+if ($left.Count -gt 0) { throw 'Result: not fixed - the certificate is still in NTAuth.' }
+Write-Output 'Result: fixed - NTAuth no longer trusts the retired CA for logon. Clients drop it at their next autoenrolment refresh (certutil -pulse on a client starts one).'
+```
+
 ## Candidates (not proven; do not present as proven)
 
 - RP-27 `Fix-LocalPkiStores.ps1` (FIX-4, **disproven** 2026-12-01): "run certutil -pulse to copy what AD publishes into this computer's Root, CA and NTAuth stores" for `LOCAL_STORE_MISSING`. In the lab a certificate removed from the computer's Enterprise NTAuth store did not come back after three pulses (20 seconds each): Windows downloads the enterprise stores only when the AD object changed. The draft is kept privately; the topic stays "nothing yet" (FIX-MODE section 11).

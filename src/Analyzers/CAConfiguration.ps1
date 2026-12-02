@@ -90,6 +90,14 @@ function Test-MspkiCaConfiguration {
             return @($findings)
         }
         'NoAnswer' {
+            # BUILD-3 F4 (C3-22): a host whose name does not exist is not a WinRM problem; the CA finding reports the DNS failure.
+            if ([string]$c.Detail -match 'Cannot find the computer|No such host is known|could not be resolved') {
+                [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Timeout' } `
+                    -Message ('The CA-side settings of {0} ({1}) could not be read: the CA host {2} was not found: its name does not resolve.' -f $name, $what, $hostName) `
+                    -Evidence @(('Read tried: WMI registry provider (StdRegProv) on {0}; answer: {1}' -f $hostName, ([string]$c.Detail).TrimEnd('.'))) `
+                    -Notes 'These settings were not judged. The finding for this CA reports that its host does not resolve.'))
+                return @($findings)
+            }
             [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Timeout' } `
                 -Message ('The CA-side settings of {0} ({1}) could not be read: remote management (WinRM) on the CA host {2} did not answer.' -f $name, $what, $hostName) `
                 -Evidence @(('Read tried: WMI registry provider (StdRegProv) over WinRM on {0}; answer: {1}' -f $hostName, ([string]$c.Detail).TrimEnd('.'))) `
