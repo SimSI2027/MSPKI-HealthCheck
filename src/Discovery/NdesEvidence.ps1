@@ -182,6 +182,10 @@ function Get-MspkiNdesTemplateKey {
             foreach ($t in $script:MspkiNdesTemplateNames) {
                 if (($tpl.Name -ieq $t.Name -or $tpl.DisplayName -ieq $t.Display) -and $tpl.Oid -and -not $keys.Contains([string]$tpl.Oid)) { [void]$keys.Add([string]$tpl.Oid) }
             }
+            # BUILD-3 C3-19: copies with the same purpose (Certificate Request Agent EKU, subject from the request), which the run
+            # already counts as NDES RA templates; the CA database names a version 2 template by its OID.
+            $ra = $null; try { $ra = Test-MspkiNdesRaTemplate -Template $tpl } catch { $ra = $null }
+            if ($null -ne $ra -and $tpl.Oid -and -not $keys.Contains([string]$tpl.Oid)) { [void]$keys.Add([string]$tpl.Oid) }
         }
     }
     return , $keys.ToArray()
