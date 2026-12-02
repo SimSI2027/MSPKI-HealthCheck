@@ -342,6 +342,56 @@ function Add-MspkiNdesResultToGraph {
     }
 }
 
+function Get-MspkiNdesCaLink {
+    <#
+    .SYNOPSIS
+    The CA each answering NDES issues from, from the entity graph: { Host; CA }. The link is the CA certificate whose key identifier is
+    the authority key identifier of the RA certificates that GetCACert returned (Add-MspkiNdesResultToGraph). BUILD-4 E4 (B4-01, B4-13).
+    #>
+    [CmdletBinding()]
+    param()
+    $out = New-Object System.Collections.ArrayList
+    foreach ($r in @(Get-MspkiRelation -Type 'enrollsVia' | Where-Object { [string]$_.From -like 'service:ndes:*' -and @($_.Sources) -contains 'NDES:GetCACert:RA issuer' })) {
+        if (-not (Test-MspkiEntity -Id $r.To)) { continue }
+        $ca = Get-MspkiEntity -Id $r.To
+        $h = ([string]$r.From).Substring('service:ndes:'.Length)
+        if ($h -and $ca.Name) { [void]$out.Add([pscustomobject]@{ Host = $h; CA = [string]$ca.Name }) }
+    }
+    return @($out)
+}
+
+function Test-MspkiNdesCaDependency {
+    <#
+    .SYNOPSIS
+    Ties each answering NDES to the CA it issues from (B4-01): the NDES finding of the host names that CA, and when the CA's own
+    discovery failed (stopped, no answer) a Warning says that NDES answers but cannot issue (B4-13). Returns the new findings; the NDES
+    findings it names the CA in are changed in place.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Links = @(), [AllowEmptyCollection()][object[]]$Findings = @())
+    $out = New-Object System.Collections.ArrayList
+    $down = @('SERVICE_STOPPED', 'TIMEOUT', 'RPC_FAIL', 'TCP_FAIL', 'DNS_FAIL', 'CA_NO_ANSWER', 'SERVICE_FAILING')
+    foreach ($hostName in @($Links | ForEach-Object { [string]$_.Host } | Sort-Object -Unique)) {
+        $cas = @($Links | Where-Object { [string]$_.Host -eq $hostName } | ForEach-Object { [string]$_.CA } | Sort-Object -Unique)
+        $ndes = @($Findings | Where-Object { $null -ne $_ -and $_.Category -eq 'NDES' -and $_.Status -eq 'Pass' -and [string]$_.Target -ieq $hostName -and [string]$_.Message -like '*answers SCEP requests*' })
+        foreach ($f in $ndes) {
+            $f.Message = ('{0} It issues from {1} (the CA that issued its RA certificates).' -f ([string]$f.Message).TrimEnd(), ($cas -join ', '))
+            $f.RelatedCA = ($cas -join ', ')
+            $f.Evidence = @(@($f.Evidence) + ('Issues from: {0} (matched by key identifier: the RA certificates from GetCACert name it as their issuer)' -f ($cas -join ', ')))
+        }
+        foreach ($cn in $cas) {
+            $caFail = @($Findings | Where-Object { $null -ne $_ -and $_.Category -eq 'CA' -and $_.Stage -eq 'Discovery' -and $_.Status -eq 'Fail' -and [string]$_.Target -ieq $cn -and $down -contains [string]$_.StatusCode }) | Select-Object -First 1
+            if ($null -eq $caFail) { continue }
+            [void]$out.Add((New-MspkiFinding -Stage 'Analysis' -Category 'NDES' -Role 'NDESEndpoint' -Target $hostName -RelatedCA $cn -Status 'Warning' -StatusCode 'CA_NO_ANSWER' `
+                -Confidence 'Confirmed' -Severity 'High' -Sources @('NDES:GetCACert', 'CA:Discovery') -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('NDES on {0} answers SCEP requests, but the CA it issues from, {1}, did not answer ({2}): devices that enrol through it get no certificate until the CA is back.' -f $hostName, $cn, [string]$caFail.StatusCode) `
+                -Evidence @(('Issues from: {0} (the issuer of the RA certificates that GetCACert returned, matched by key identifier)' -f $cn), ('The CA''s own finding: {0}' -f [string]$caFail.Message)) `
+                -Notes 'NDES answers GetCACaps and GetCACert from its own configuration, so it looks healthy while its CA is down; every enrolment request it passes on fails. The fix is the CA''s: see its own finding.'))
+        }
+    }
+    return @($out)
+}
+
 function Get-MspkiNdesTemplateAccessFinding {
     <#
     .SYNOPSIS

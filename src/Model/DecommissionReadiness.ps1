@@ -83,6 +83,8 @@ function Get-MspkiDecommissionReadiness {
         # 5. Services that depend on it or run on its host.
         if ($null -ne $eca) { foreach ($e in @($eca.EnrollmentServers | Where-Object { $_ -and $_.Url })) { & $add 'Services' ('Enrollment web service (CES, {0})' -f $e.AuthName) ([string]$e.Url) } }
         foreach ($f in @($all | Where-Object { $_.Category -eq 'OCSP' -and $_.Status -in @('Pass', 'Warning', 'Fail') -and [string]$_.RelatedCA -match ('(^|,\s*)' + [regex]::Escape($n) + '(\s*,|$)') })) { & $add 'Services' 'Online Responder for this CA' ([string]$(if ($f.Endpoint) { $f.Endpoint } else { $f.Target })) }
+        # BUILD-4 E4 (B4-01): an NDES whose RA certificates this CA issued enrols through it (Test-MspkiNdesCaDependency names it).
+        foreach ($f in @($all | Where-Object { $_.Category -eq 'NDES' -and $_.Status -eq 'Pass' -and [string]$_.Message -match ('It issues from (.+, )?' + [regex]::Escape($n) + '(,| \()') })) { & $add 'Services' 'NDES (SCEP) that issues from this CA' ([string]$f.Target) }
         if ($caHost) {
             foreach ($f in @($all | Where-Object { $_.Category -eq 'OCSP' -and $_.Status -in @('Pass', 'Warning', 'Fail') -and [string]$_.Target -ieq $caHost -and [string]$_.RelatedCA -and [string]$_.RelatedCA -notmatch [regex]::Escape($n) })) { & $add 'Services' ('Online Responder on this CA''s host, serving {0}' -f [string]$f.RelatedCA) 'Keep it running (or move it first): the other CA''s certificates name this responder.' }
             foreach ($f in @($all | Where-Object { $_.Category -eq 'WebEnrollment' -and $_.StatusCode -ne 'NOT_DISCOVERED' -and [string]$_.Target -match [regex]::Escape($caHost) })) { & $add 'Services' 'Web Enrollment on this CA''s host' ([string]$f.Target) }

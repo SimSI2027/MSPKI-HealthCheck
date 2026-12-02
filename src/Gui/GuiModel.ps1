@@ -18,6 +18,7 @@ $script:MspkiGuiStages = @(
     @('Analysis:CACertificates', 'Checking CA certificates'),
     @('Analysis:ADContainers', 'Reviewing the AD PKI containers'),
     @('Analysis:ADContainerObjects', 'Reviewing template, KRA and OID containers'),
+    @('Analysis:CertPublishers', 'Checking each CA in the Cert Publishers groups'),
     @('Analysis:Templates', 'Reviewing certificate templates'),
     @('Discovery:CASettings', 'Reading the CA-side settings on the CA hosts'),
     @('Probe:Endpoints', 'Checking AIA, CDP and OCSP endpoints'),
@@ -29,7 +30,8 @@ $script:MspkiGuiStages = @(
     @('Analysis:StaleReferences', 'Reviewing stale references'),
     @('Analysis:Hierarchy', 'Reviewing the CA hierarchy'),
     @('Analysis:LocalEvidence', 'Reading this computer''s certificates, events and policy'),
-    @('Analysis:Identity', 'Recording endpoint identity and Web Enrollment')
+    @('Analysis:Identity', 'Recording endpoint identity and Web Enrollment'),
+    @('Analysis:NdesCa', 'Tying each NDES to the CA it issues from')
 )
 
 # Icon (Segoe MDL2 Assets code point) and tone for every status word the window shows. Icon + text, never colour alone.

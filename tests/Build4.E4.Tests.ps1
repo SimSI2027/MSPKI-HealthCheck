@@ -237,3 +237,45 @@ Describe 'C3-18 (found live): the directory account reader returns the account S
         $a.Sid | Should -Be 'S-1-5-21-1-2-3-1161'
     }
 }
+Describe 'B4-13 and B4-01: NDES is tied to the CA it issues from' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+        $script:ndesCase = {
+            param([string]$CaStatus, [string]$CaCode)
+            InModuleScope MspkiHealthCheck -Parameters @{ S = $CaStatus; C = $CaCode } {
+                param($S, $C)
+                $pass = New-MspkiFinding -Stage 'Probe' -Category 'NDES' -Role 'NDESEndpoint' -Target 'ndes01.corp.example.test' -Status 'Pass' -StatusCode 'OK' -Confidence 'Confirmed' -Sources @('AD:CertificateTemplates') -Scope 'Local' `
+                    -Message 'NDES host ndes01.corp.example.test answers SCEP requests (ConfirmedEndpoint).' -Evidence @('GetCACert: HTTP 200, 3 certificate(s)')
+                $ca = New-MspkiFinding -Stage 'Discovery' -Category 'CA' -Role 'Unknown' -Target 'Example-Sub-CA3' -RelatedCA 'Example-Sub-CA3' -Status $S -StatusCode $C -Confidence 'Confirmed' -Sources @('CA:COM') -Scope 'Local' `
+                    -Message 'Certificate Services on the CA host sub-ca03.branch.example.test is not running (service state: Stopped), so the CA Example-Sub-CA3 was not read.'
+                $links = @([pscustomobject]@{ Host = 'ndes01.corp.example.test'; CA = 'Example-Sub-CA3' })
+                $new = @(Test-MspkiNdesCaDependency -Links $links -Findings @($pass, $ca))
+                foreach ($x in $new) { $x | Add-Member -NotePropertyName Topic -NotePropertyValue ((Get-MspkiFindingDiagnosis -Finding $x).Topic) -Force }
+                [pscustomobject]@{ Pass = $pass; New = $new }
+            }
+        }
+    }
+    It 'names the CA in the NDES finding (the issuer of its RA certificates)' {
+        $r = & $script:ndesCase 'Pass' 'OK'
+        $r.Pass.Message | Should -Match 'It issues from Example-Sub-CA3'
+        $r.Pass.RelatedCA | Should -Be 'Example-Sub-CA3'
+        @($r.New).Count | Should -Be 0
+    }
+    It 'warns that NDES cannot issue while the CA it issues from does not answer' {
+        $r = & $script:ndesCase 'Fail' 'SERVICE_STOPPED'
+        @($r.New).Count | Should -Be 1
+        $r.New[0].Status | Should -Be 'Warning'
+        $r.New[0].StatusCode | Should -Be 'CA_NO_ANSWER'
+        $r.New[0].Category | Should -Be 'NDES'
+        $r.New[0].Message | Should -Match 'NDES on ndes01\.corp\.example\.test answers SCEP requests, but the CA it issues from, Example-Sub-CA3, did not answer'
+        $r.New[0].Topic | Should -Be 'NDES_CA_NO_ANSWER'
+    }
+    It 'lists NDES among the services that depend on the CA in the decommission readiness' {
+        $r = & $script:ndesCase 'Pass' 'OK'
+        $inv = [pscustomobject]@{ EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA3'; DnsHostName = 'sub-ca03.branch.example.test'; DistinguishedName = 'CN=Example-Sub-CA3,CN=Enrollment Services'; EnrollmentServers = @() }); CACertificates = @() }
+        $d = InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; F = @($r.Pass) } { param($I, $F) Get-MspkiDecommissionReadiness -Inventory $I -Findings $F }
+        $s = @($d.CAs[0].Items | Where-Object { $_.Kind -eq 'Services' -and $_.Name -match 'NDES' })
+        $s.Count | Should -Be 1
+        $s[0].Detail | Should -Be 'ndes01.corp.example.test'
+    }
+}

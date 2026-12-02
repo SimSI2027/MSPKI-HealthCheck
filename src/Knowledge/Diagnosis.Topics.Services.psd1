@@ -18,6 +18,21 @@
                    Fix = @('Run the check in that forest or against that product.') }
             ) }
 
+        'NDES_CA_NO_ANSWER' = @{
+            Title = 'NDES answers, but the CA it issues from does not'
+            Verdict = 'Fix now'
+            VerdictWhy = 'Devices that enrol through NDES get no certificate until the CA answers again.'
+            What = 'NDES answers the two anonymous SCEP requests (GetCACaps, GetCACert) from its own configuration and its RA certificates, so it looks healthy from outside. Every enrolment request, however, is passed on to the CA that issued its RA certificates. When that CA is stopped or does not answer this computer, the devices'' requests fail at NDES (Intune and other MDM report SCEP errors) although the SCEP address answers.'
+            Sources = @('S04', 'S06')
+            Causes = @(
+                @{ Id = 'ca-down'; Cause = 'The CA is stopped or its host is down: the CA''s own finding in this run says which.'
+                   Confirm = @('The CA finding of the same run (Certificate Services stopped, or no RPC answer).', 'On the NDES server (owner, view only): Event Viewer > Application shows NDES errors when a device enrols.')
+                   Fix = @('Fix the CA first (start Certificate Services; its own finding offers the proven script). NDES needs no change.') }
+                @{ Id = 'ca-blocked-for-this-computer'; Cause = 'The CA answers NDES but not this computer (a firewall between this computer and the CA): then NDES itself may be fine.'
+                   Confirm = @('From the NDES server (view only): certutil -config "<CA host>\<CA name>" -ping answers.')
+                   Fix = @('Nothing on NDES. Review the firewall between this computer and the CA if the check should see it.') }
+            ) }
+
         'NDES_RA_EXPIRED' = @{
             Title = 'A registration authority certificate returned by an NDES server has expired'
             What = 'NDES uses two registration authority certificates (an enrollment agent signing certificate and an encryption certificate). If one expires or fails its revocation check, NDES stops answering correctly, usually with HTTP 500 or event IDs 2 and 10 ("The parameter is incorrect"), and no device can enroll.'

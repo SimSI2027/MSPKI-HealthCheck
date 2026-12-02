@@ -145,6 +145,7 @@
         @{ Category = 'OCSP'; Match = 'to a valid OCSP request|a valid OCSP request for .* with the OCSP status'; Topic = 'OCSP_ERROR_STATUS' }
         @{ Category = 'OCSP'; StatusCode = 'STALE_DATA'; Match = 'answered from its response cache'; Topic = 'OCSP_CACHED_ANSWER' }
         @{ Category = 'NDES'; StatusCode = 'SERVICE_FAILING'; Topic = 'NDES_SERVER_ERROR' }
+        @{ Category = 'NDES'; StatusCode = 'CA_NO_ANSWER'; Topic = 'NDES_CA_NO_ANSWER' }
         @{ Category = 'NDES'; StatusCode = 'OBJECT_EXPIRED'; Topic = 'NDES_RA_EXPIRED' }
         @{ Category = 'NDES'; StatusCode = 'CONFIG_RISK'; Match = 'admin page'; Topic = 'NDES_ADMIN_OPEN' }
         @{ Category = 'NDES'; Match = 'no NDES / SCEP server'; Topic = 'NDES_NOT_DISCOVERED' }

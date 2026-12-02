@@ -566,7 +566,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 159 topics; offerable fix script 45; guided steps only 69; nothing yet 11; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42; the new topic `CES_ACCOUNT_NO_CA_READ` (C3-18) has nothing yet.)
+Counts: 160 topics; offerable fix script 45; guided steps only 70; nothing yet 11; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42; the new topic `CES_ACCOUNT_NO_CA_READ` (C3-18) has nothing yet; the new topic `NDES_CA_NO_ANSWER` (B4-13) is guided.)
 
 BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP-28 to RP-36 for the enrolment web services (Part D) and RP-37 to RP-41 for the leftovers of a retired CA (Part F4), each proven in the lab; `CA_LEFTOVER_ROOT` stays guided (removing a trusted root is the last, attended step).
 
@@ -664,6 +664,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `KRA_PARTIAL` | Guided steps only | Key archival is a sensitive decision. |
 | `LOCAL_CERT_CHAIN` | Guided steps only | A trust or chain problem on this computer: a policy refresh or a person. |
 | `LOCAL_CERT_EXPIRING` | Guided steps only | Renewal creates keys: never a script. |
+| `NDES_CA_NO_ANSWER` | Guided steps only | The fix is the CA's (its own finding offers the script); NDES needs no change. |
 | `NDES_ADMIN_OPEN` | Guided steps only | IIS authentication of the NDES admin page: a security setting a person must choose. |
 | `NDES_RA_EXPIRED` | Guided steps only | RA certificates hold keys: renewal is never a script. |
 | `NDES_RA_TEMPLATE_MISSING` | Guided steps only | Creating templates is a design decision. |

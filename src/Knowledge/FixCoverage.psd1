@@ -97,6 +97,7 @@
         LOCAL_CERT_EXPIRING = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
         LOCAL_STORE_MISSING = @{ Coverage = 'NothingYet'; Why = '' }
         NDES_ADMIN_OPEN = @{ Coverage = 'Guided'; Why = 'IIS authentication of the NDES admin page: a security setting a person must choose.' }
+        NDES_CA_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'The fix is the CA''s (its own finding offers the script); NDES needs no change.' }
         NDES_CANDIDATE_UNCONFIRMED = @{ Coverage = 'NothingToRepair'; Why = 'A note about weak evidence.' }
         NDES_NOT_DISCOVERED = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         NDES_RA_EXPIRED = @{ Coverage = 'Guided'; Why = 'RA certificates hold keys: renewal is never a script.' }

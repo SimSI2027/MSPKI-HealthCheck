@@ -319,6 +319,17 @@ function Start-MspkiHealthCheck {
                     -Target 'Identity' -Sources 'Run' -Action 'recording endpoint identity (DNS, reverse DNS, aliases, TLS names, Server header) and Web Enrollment' -Stage 'Run'))
             }
             Add-MspkiStageTiming -Stage 'Analysis:Identity' -Stopwatch $sw
+            # BUILD-4 E4 (B4-01, B4-13): each answering NDES is tied to the CA it issues from (graph link from GetCACert).
+            $sw = Start-MspkiStageTimer -Stage 'Analysis:NdesCa'
+            try {
+                foreach ($f in @(Test-MspkiNdesCaDependency -Links @(Get-MspkiNdesCaLink) -Findings @($findings))) { [void]$findings.Add($f) }
+            }
+            catch {
+                Write-MspkiLog -Level Error -Message ('NDES to CA review stopped: {0}' -f $_.Exception.Message)
+                [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'NDES' -Role 'NDESEndpoint' `
+                    -Target 'NDES to CA' -Sources 'Run' -Action 'tying each NDES to the CA it issues from' -Stage 'Run'))
+            }
+            Add-MspkiStageTiming -Stage 'Analysis:NdesCa' -Stopwatch $sw
             $inventory | Add-Member -NotePropertyName 'Leads'-NotePropertyValue @(Get-MspkiLead | ForEach-Object { ConvertTo-MspkiLeadExport -Lead $_ }) -Force
             $inventory | Add-Member -NotePropertyName 'LeadStatistics' -NotePropertyValue (Get-MspkiLeadStatistic) -Force
         }
