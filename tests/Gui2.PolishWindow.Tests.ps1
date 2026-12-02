@@ -167,7 +167,7 @@ BeforeAll {
             [pscustomobject]$r
         }).AddArgument($script:GuiFolder).AddArgument($script:ModulePath).AddArgument($script:OutRoot).AddArgument($script:Run)
     try {
-        $out = @($ps.Invoke())
+        $out = @((Invoke-TestStaWindow -PowerShell $ps))
         if ($ps.Streams.Error.Count -gt 0) { throw (($ps.Streams.Error | ForEach-Object { '{0} [line {1}]' -f $_.ToString(), $_.InvocationInfo.ScriptLineNumber }) -join '; ') }
     }
     finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }

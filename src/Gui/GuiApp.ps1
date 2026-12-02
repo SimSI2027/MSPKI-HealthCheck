@@ -71,6 +71,24 @@ function New-MspkiGuiWindow {
     return [pscustomobject]@{ Window = $window; Ui = $ui }
 }
 
+function Assert-MspkiGuiNoTestDialog {
+    <#
+    .SYNOPSIS
+    The one seam in front of everything that leaves the window: a Windows message box, the open-file dialog, a file handed to the shell.
+    .DESCRIPTION
+    For users it does nothing. The test suite puts a list into the AppDomain slot 'MspkiTestDialogGuard' (tests\TestHelpers.ps1): then the
+    attempt is recorded there and refused with an error, so a test fails at once instead of leaving a modal dialog that waits for a click
+    on the real desktop, or a browser or Explorer window that outlives the run (RECOVER-1, 2026-12-02).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$What)
+    $guard = [System.AppDomain]::CurrentDomain.GetData('MspkiTestDialogGuard')
+    if ($null -eq $guard) { return }
+    $line = '{0:u} {1}' -f [DateTime]::UtcNow, $What
+    try { [void]$guard.Add($line) } catch { $null = $_ }
+    throw ('Refused during a test run (nothing is shown on the desktop): {0}' -f $What)
+}
+
 function Show-MspkiGuiMessage {
     [CmdletBinding()]
     param([string]$Text, [string]$Title = 'MSPKI Health Check', [string]$Icon = 'Information')
@@ -82,6 +100,7 @@ function Show-MspkiGuiMessage {
         $head = $Title; if ($head -eq 'MSPKI Health Check') { $head = '' }
         if (Show-MspkiGuiToast -Text $Text -Title $head -Tone $tone) { return }
     }
+    Assert-MspkiGuiNoTestDialog -What ('a message box "{0}": {1}' -f $Title, $Text)
     [void][System.Windows.MessageBox]::Show($Text, $Title, 'OK', $Icon)
 }
 
@@ -1677,6 +1696,7 @@ function Open-MspkiGuiPath {
         Show-MspkiGuiMessage -Text ('The {0} does not exist yet.' -f $What) -Icon 'Information'
         return
     }
+    Assert-MspkiGuiNoTestDialog -What ('the {0} handed to the shell: {1}' -f $What, $Path)
     try { Invoke-Item -LiteralPath $Path -ErrorAction Stop }
     catch { Show-MspkiGuiMessage -Text ('Could not open the {0}: {1}' -f $What, $_.Exception.Message) -Icon 'Warning' }
 }
@@ -1823,6 +1843,7 @@ function Invoke-MspkiGuiOpenDialog {
     #>
     [CmdletBinding()]
     param()
+    Assert-MspkiGuiNoTestDialog -What 'the open-file dialog (Open an earlier results.json)'
     $dlg = New-Object Microsoft.Win32.OpenFileDialog
     $dlg.Title = 'Open an earlier results.json'
     $dlg.Filter = 'results.json|results.json|JSON files (*.json)|*.json'

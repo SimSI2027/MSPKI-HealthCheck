@@ -25,7 +25,7 @@ BeforeAll {
                 $win.Close()
             }.ToString())
         foreach ($a in @($script:GuiFolder, $script:ModulePath, $script:Results, (Join-Path $TestDrive 'out-windows'))) { [void]$ps.AddArgument($a) }
-        try { [void]$ps.Invoke() } finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
+        try { [void](Invoke-TestStaWindow -PowerShell $ps) } finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
     }
 }
 
@@ -110,7 +110,7 @@ Export-ModuleMember -Function Start-MspkiHealthCheck
             }.ToString())
         $files = @((Join-Path $script:RepoRoot 'tests\fixtures\demo-results.json'), $script:Results, (Join-Path $script:RepoRoot 'demo\world\alcyone-expired-crl-results.json'))
         foreach ($a in @($script:GuiFolder, $script:ModulePath, $stub, (Join-Path $TestDrive 'out-runs'), $files)) { [void]$ps.AddArgument($a) }
-        try { $o = @($ps.Invoke()); $errs = @($ps.Streams.Error | ForEach-Object { $_.ToString() }) } finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
+        try { $o = @((Invoke-TestStaWindow -PowerShell $ps)); $errs = @($ps.Streams.Error | ForEach-Object { $_.ToString() }) } finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
         $errs | Should -BeNullOrEmpty
         @($o | Where-Object { $_ -is [string] -and $_ -like 'MESSAGEBOX*' }) | Should -BeNullOrEmpty
         $m = @($o | Where-Object { $_ -isnot [string] })[0]

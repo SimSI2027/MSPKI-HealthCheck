@@ -16,7 +16,7 @@ BeforeAll {
         [void]$ps.AddScript($Script)
         foreach ($a in $Arguments) { [void]$ps.AddArgument($a) }
         try {
-            $out = @($ps.Invoke())
+            $out = @((Invoke-TestStaWindow -PowerShell $ps))
             if ($ps.Streams.Error.Count -gt 0) { throw ($ps.Streams.Error | ForEach-Object { $_.ToString() }) -join '; ' }
             return $out
         }

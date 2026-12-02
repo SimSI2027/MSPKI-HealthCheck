@@ -440,6 +440,116 @@ function Measure-TestMedian {
     return (@($v | Sort-Object)[1])
 }
 
+# RECOVER-1 (2026-12-02): no test may show a modal dialog on the real desktop or hand a file to the shell (a browser or Explorer window
+# that outlives the suite). The GUI's one seam for both (Assert-MspkiGuiNoTestDialog in src\Gui\GuiApp.ps1) reads this AppDomain slot:
+# while it holds a list, a message box, the open-file dialog and "open in the shell" are refused, recorded here, and the caller fails.
+# It is set for the whole test process the first time this file is dot-sourced; tests\zzz-NoLeftovers.Tests.ps1 fails if anything was
+# recorded. Window scripts that do not finish in time are recorded in the second slot.
+if ($null -eq [System.AppDomain]::CurrentDomain.GetData('MspkiTestDialogGuard')) {
+    [System.AppDomain]::CurrentDomain.SetData('MspkiTestDialogGuard', [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)))
+}
+if ($null -eq [System.AppDomain]::CurrentDomain.GetData('MspkiTestWindowTimeouts')) {
+    [System.AppDomain]::CurrentDomain.SetData('MspkiTestWindowTimeouts', [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)))
+}
+
+function Invoke-TestStaWindow {
+    # Window tests (RECOVER-1): runs a prepared STA PowerShell (its runspace must use ReuseThread) with a time limit instead of an
+    # unbounded Invoke(). Before the script starts, the runspace's own thread hands back its WPF dispatcher and a close action made on
+    # that thread. If the script has not finished in time (a nested message loop, a wait that never ends), the close action runs on the
+    # window thread: every WPF window of that thread is closed and its dispatcher shut down, which ends ShowDialog and any nested loop;
+    # then the pipeline is stopped. The timeout is recorded for tests\zzz-NoLeftovers.Tests.ps1 and the test fails with a clear message.
+    # The caller still runs Close-TestStaRunspace in its finally block.
+    param([Parameter(Mandatory = $true)]$PowerShell, [ValidateRange(1, 3600)][int]$TimeoutSeconds = 900)
+    $pre = [System.Management.Automation.PowerShell]::Create()
+    $pre.Runspace = $PowerShell.Runspace
+    [void]$pre.AddScript({
+            Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+            $close = [System.Action] {
+                foreach ($s in @([System.Windows.PresentationSource]::CurrentSources)) {
+                    try { if ($s.RootVisual -is [System.Windows.Window]) { $s.RootVisual.Close() } } catch { $null = $_ }
+                }
+                try { [System.Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown() } catch { $null = $_ }
+            }
+            [pscustomobject]@{ Dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher; Close = $close }
+        }.ToString())
+    try { $ctl = @($pre.Invoke())[0] } finally { $pre.Dispose() }
+    $handle = $PowerShell.BeginInvoke()
+    if ($handle.AsyncWaitHandle.WaitOne($TimeoutSeconds * 1000)) { return $PowerShell.EndInvoke($handle) }
+    $closed = $false
+    try { [void]$ctl.Dispatcher.BeginInvoke($ctl.Close); $closed = $handle.AsyncWaitHandle.WaitOne(20000) } catch { $null = $_ }
+    if (-not $closed) { try { [void]$PowerShell.BeginStop($null, $null); $closed = $handle.AsyncWaitHandle.WaitOne(10000) } catch { $null = $_ } }
+    $what = 'a window script did not finish within {0} s; its windows were closed and the script {1}' -f $TimeoutSeconds, $(if ($closed) { 'ended' } else { 'is STILL RUNNING' })
+    [void][System.AppDomain]::CurrentDomain.GetData('MspkiTestWindowTimeouts').Add($what)
+    throw ('Invoke-TestStaWindow: ' + $what)
+}
+
+function Get-TestLeftover {
+    # RECOVER-1: what the suite, a test or a session harness left on this desktop. Read only. Returns one object per leftover:
+    #  - Process: a powershell.exe/pwsh.exe whose command line runs this repository's tests, entry scripts or developer tools, or Pester,
+    #    or that is a child of -OwnerProcessId (the test process asking); the asking process and its ancestors are never listed.
+    #  - Window: a top-level window of such a process; a dialog or WPF window of any PowerShell process; or any window whose title shows
+    #    product content (the product window, a report, an executive summary, the demo site), e.g. a browser window a test opened.
+    # Windows are read with UI Automation (in-box UIAutomationClient), processes with CIM. Nothing is changed.
+    param([int]$OwnerProcessId = $PID, [int[]]$IgnoreProcessId = @(), [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot))
+    $found = New-Object System.Collections.ArrayList
+    $all = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue)
+    $byId = @{}; foreach ($p in $all) { $byId[[int]$p.ProcessId] = $p }
+    $ignore = New-Object System.Collections.ArrayList; foreach ($i in $IgnoreProcessId) { [void]$ignore.Add([int]$i) }
+    $id = $PID; $n = 0
+    while ($byId.ContainsKey($id) -and $n -lt 30) { [void]$ignore.Add($id); $id = [int]$byId[$id].ParentProcessId; $n++ }
+    $repoRx = [regex]::Escape($RepoRoot.TrimEnd('\'))
+    $runRx = '(?i)' + $repoRx + '\\(tests|tools\\dev|demo)\\|Start-MspkiHealthCheckGui\.ps1|Invoke-MspkiHealthCheck\.ps1|Invoke-Pester|\\std-run\\Run-StdUser\.ps1'
+    $procIds = @{}
+    foreach ($p in $all) {
+        $pid2 = [int]$p.ProcessId
+        if ($ignore -contains $pid2) { continue }
+        $isPs = @('powershell.exe', 'pwsh.exe') -contains [string]$p.Name
+        $why = ''
+        if ($isPs -and ([string]$p.CommandLine) -match $runRx) { $why = 'runs a test, product or harness script' }
+        elseif ([int]$p.ParentProcessId -eq $OwnerProcessId -and @('conhost.exe') -notcontains [string]$p.Name) { $why = 'child of the test process' }
+        if ($why) {
+            $procIds[$pid2] = $true
+            $cl = [string]$p.CommandLine; if ($cl.Length -gt 160) { $cl = $cl.Substring(0, 160) + '...' }
+            [void]$found.Add([pscustomobject]@{ Kind = 'Process'; ProcessId = $pid2; Process = [string]$p.Name; Title = ''; What = ('{0} ({1}): {2}' -f $why, $p.Name, $cl); Element = $null })
+        }
+    }
+    try {
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $root = [System.Windows.Automation.AutomationElement]::RootElement
+        $kids = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+        foreach ($k in $kids) {
+            try { $c = $k.Current } catch { continue }
+            $wp = [int]$c.ProcessId
+            if ($ignore -contains $wp -and -not $procIds.ContainsKey($wp)) { continue }
+            $pname = ''; if ($byId.ContainsKey($wp)) { $pname = [string]$byId[$wp].Name }
+            $isPs = @('powershell.exe', 'pwsh.exe') -contains $pname
+            $title = [string]$c.Name
+            $why = ''
+            if ($procIds.ContainsKey($wp)) { $why = 'window of a leftover process' }
+            elseif ($isPs -and ($c.ClassName -eq '#32770' -or ($c.ClassName -eq 'Window' -and $title))) { $why = 'dialog or WPF window of a PowerShell process' }
+            elseif ($title -match '(?i)MSPKI Health Check|PKI health summary') { $why = 'window shows product content (product window, report, summary or demo site)' }
+            if ($why) { [void]$found.Add([pscustomobject]@{ Kind = 'Window'; ProcessId = $wp; Process = $pname; Title = $title; What = ('{0}: [{1}] class {2}, {3} pid {4}' -f $why, $title, $c.ClassName, $pname, $wp); Element = $k }) }
+        }
+    }
+    catch { [void]$found.Add([pscustomobject]@{ Kind = 'Unknown'; ProcessId = 0; Process = ''; Title = ''; What = ('windows could not be read: ' + $_.Exception.Message); Element = $null }) }
+    return , $found.ToArray()
+}
+
+function Close-TestLeftover {
+    # RECOVER-1: closes what Get-TestLeftover found that belongs to tests or the product: windows of PowerShell processes are asked to
+    # close (UI Automation WindowPattern, like the title-bar X), then leftover test processes are stopped (their windows go with them).
+    # Windows of other programs (a browser showing a report) are never touched here: they are reported for the owner to close by hand.
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Leftover)
+    $done = New-Object System.Collections.ArrayList
+    foreach ($l in @($Leftover | Where-Object { $_.Kind -eq 'Window' -and @('powershell.exe', 'pwsh.exe') -contains $_.Process })) {
+        try { $l.Element.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); [void]$done.Add('closed window: ' + $l.What) } catch { $null = $_ }
+    }
+    foreach ($l in @($Leftover | Where-Object { $_.Kind -eq 'Process' })) {
+        try { $p = Get-Process -Id $l.ProcessId -ErrorAction Stop; if (-not $p.WaitForExit(3000)) { Stop-Process -Id $l.ProcessId -Force -ErrorAction Stop }; [void]$done.Add('ended process: ' + $l.What) } catch { $null = $_ }
+    }
+    return , $done.ToArray()
+}
+
 function Close-TestStaRunspace {
     # Window tests: closes every WPF window the STA runspace opened and shuts its dispatcher down, on the runspace's own thread, before
     # the runspace is disposed. Without it each window test left its window, timers, workers and loaded results alive in the test

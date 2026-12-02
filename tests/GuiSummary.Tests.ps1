@@ -122,7 +122,7 @@ Describe 'J6 in the real window: Executive summary from the Overview' {
             $win.Close()
             [pscustomobject]@{ Opened = [string]$script:Opened; Commands = $cmds }
         }).AddArgument($script:GuiFolder).AddArgument($script:ModulePath).AddArgument($results).AddArgument($outRoot)
-        try { $r = @($ps.Invoke() | Where-Object { $_ -isnot [string] })[0] } finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
+        try { $r = @((Invoke-TestStaWindow -PowerShell $ps) | Where-Object { $_ -isnot [string] })[0] } finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
         $r.Opened | Should -Not -BeNullOrEmpty
         $r.Opened | Should -BeLike ((Join-Path $outRoot '*') )
         Test-Path -LiteralPath $r.Opened | Should -BeTrue
