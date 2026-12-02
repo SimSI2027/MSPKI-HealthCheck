@@ -33,6 +33,9 @@ if ($Path.Count -eq 0) { $Path = @(Join-Path $repo 'tests') }
 if (-not $ResultFile) { $ResultFile = Join-Path $repo ('out\test-suite\suite-{0:yyyyMMdd-HHmmss}.txt' -f (Get-Date)) }
 
 if ($Child) {
+    # Tests run with PowerShell's default preference, as in an ordinary window: under 'Stop' a test that captures a native program's
+    # stderr (2>&1) gets a terminating error instead of the text (RECOVER-1 B5: two review-set tests failed that way).
+    $ErrorActionPreference = 'Continue'
     Set-Location -LiteralPath $repo
     Import-Module Pester -RequiredVersion 5.7.1
     $sw = [System.Diagnostics.Stopwatch]::StartNew()

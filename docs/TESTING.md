@@ -315,6 +315,8 @@ click with a beep, and had to restart the computer. Since then every session end
   `powershell.exe -NoProfile -File .\tests\Invoke-MspkiTestSuite.ps1` (optional `-Path tests\A.Tests.ps1,tests\B.Tests.ps1`,
   `-TimeoutMinutes 90`, `-ResultFile <file>`). It runs Pester in its own process, so every window a test makes belongs to that process;
   past the time limit, or when the run is interrupted, that process and everything it started are ended. Then it runs the leftover check.
+  The test process inherits your environment: put `git` on PATH first (the history checks, the release zip and the review-set renderer
+  need it; without it 12 tests fail and 15 are skipped) and set `MSPKI_PRIVATE_NAMES_FILE` for the private-name history check.
 - **The leftover check** (`-CheckOnly`) lists every process and window of the product or its tests that is still there: a PowerShell
   process running a test, an entry script or a developer tool; a message box or WPF window of any PowerShell process; and any window whose
   title shows product content (the product window, a report, an executive summary, the demo site in a browser). Exit code 0 means clean.
