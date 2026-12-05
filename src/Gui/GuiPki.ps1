@@ -100,6 +100,34 @@ function Get-MspkiGuiPkiValidity {
     return [pscustomobject]$r
 }
 
+function Get-MspkiGuiIssuedCaState {
+    <#
+    .SYNOPSIS
+    FINISH-1 B2 (AUDIT-6A A6A-06): the one table for a CA whose issued certificates were not (fully) read. { Word (the pill, one word
+    per state, the same in every list); Tone; Code; Text (the sentence); Short (two words for the hierarchy's Issued column) }. The
+    reason of "Not read" is the one the run recorded (-Reason: NetworkOff, CaNotRead); a results file written before the reason was
+    recorded points to the CA's finding and claims no cause. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Status = '', [AllowEmptyString()][string]$Reason = '')
+    $o = [ordered]@{ Word = 'Check failed'; Tone = 'Admin'; Code = 0xE783; Text = 'The read of the CA database did not finish'; Short = 'failed' }
+    switch ($Status) {
+        'Read' { $o.Word = 'Read'; $o.Tone = 'Good'; $o.Code = 0xE73E; $o.Text = ''; $o.Short = '' }
+        'Truncated' { $o.Word = 'Capped'; $o.Tone = 'Warn'; $o.Code = 0xE7BA; $o.Text = ''; $o.Short = '' }
+        'Cancelled' { $o.Word = 'Stopped'; $o.Tone = 'Neutral'; $o.Code = 0xE893; $o.Text = ''; $o.Short = '' }
+        'Unsupported' { $o.Word = 'Component missing'; $o.Tone = 'Neutral'; $o.Code = 0xE738; $o.Text = 'Not read: the component is not on this computer'; $o.Short = 'no component' }
+        'PermissionDenied' { $o.Word = 'Needs rights'; $o.Tone = 'Admin'; $o.Code = 0xE72E; $o.Text = 'The CA refused this account the read of its database'; $o.Short = 'refused' }
+        'Timeout' { $o.Word = 'Timed out'; $o.Tone = 'Warn'; $o.Code = 0xE916; $o.Text = 'The CA did not answer within the time limit'; $o.Short = 'timed out' }
+        'NotRead' {
+            $o.Word = 'Not read'; $o.Tone = 'Neutral'; $o.Code = 0xE738
+            if ($Reason -eq 'NetworkOff') { $o.Text = 'Not read: network checks were turned off for this run'; $o.Short = 'network off' }
+            elseif ($Reason -eq 'CaNotRead') { $o.Text = 'Not read: the CA did not answer this account earlier in the run (see the CA findings)'; $o.Short = 'CA not read' }
+            else { $o.Text = 'Not read: the reason is in the finding of this CA (Findings, search "issued")'; $o.Short = 'see finding' }
+        }
+    }
+    return [pscustomobject]$o
+}
+
 function Get-MspkiGuiIssuedCaFact {
     <#
     .SYNOPSIS
@@ -108,25 +136,32 @@ function Get-MspkiGuiIssuedCaFact {
     [CmdletBinding()]
     param([AllowNull()]$Inventory, [AllowEmptyString()][string]$CaName, [bool]$Enterprise = $true)
     $dash = $script:MspkiGuiPkiDash
-    if (-not $Enterprise) { return [pscustomobject]@{ Known = $false; Count = 0; Text = $dash; Tip = 'Not an Enterprise CA: this run does not contact it, so what it issued is not read.'; Status = 'NotEnterprise' } }
+    if (-not $Enterprise) { return [pscustomobject]@{ Known = $false; Count = 0; Text = $dash; Why = ''; Tip = 'Not an Enterprise CA: this run does not contact it, so what it issued is not read.'; Status = 'NotEnterprise' } }
     $ic = $null
     if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['IssuedCertificates']) { $ic = $Inventory.IssuedCertificates }
     if ($null -eq $ic -or ($null -ne $ic.PSObject.Properties['Requested'] -and -not (ConvertTo-MspkiGuiFlag -Value $ic.Requested))) {
-        return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'Issued certificates were not read in this run (the option is off by default). Turn it on in Run options.'; Status = 'NotRequested' }
+        return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Why = 'option off'; Tip = 'Issued certificates were not read in this run (the option is off by default). Turn it on in Run options.'; Status = 'NotRequested' }
     }
     $row = @($ic.CAs | Where-Object { $null -ne $_ -and [string]$_.CA -eq $CaName })[0]
-    if ($null -eq $row) { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'This run has no issued-certificate result for this CA.'; Status = 'NotRead' } }
+    if ($null -eq $row) { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Why = 'no result'; Tip = 'This run has no issued-certificate result for this CA.'; Status = 'NotRead' } }
     $n = 0; if ($null -ne $row.PSObject.Properties['Rows']) { $n = [int]$row.Rows }
     $num = $n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture)
     switch ([string]$row.Status) {
-        'Read' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num; Tip = ('{0} issued or revoked certificate{1} read from the CA database.' -f $num, $(if ($n -eq 1) { '' } else { 's' })); Status = 'Read' } }
-        'Truncated' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num + '+'; Tip = ('Capped: the first {0} rows were read and the CA holds more.' -f $num); Status = 'Truncated' } }
-        'Cancelled' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num + '+'; Tip = ('The run was cancelled after {0} rows; the CA may hold more.' -f $num); Status = 'Cancelled' } }
-        'Unsupported' { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'Not read: this computer does not have the CA administration component.'; Status = 'Unsupported' } }
-        'PermissionDenied' { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'Not read: the CA refused this account the read of its database.'; Status = 'PermissionDenied' } }
-        'Timeout' { return [pscustomobject]@{ Known = $false; Count = $n; Text = 'Not read'; Tip = 'Not read: the CA did not answer within the time limit.'; Status = 'Timeout' } }
-        default { return [pscustomobject]@{ Known = $false; Count = 0; Text = 'Not read'; Tip = 'Not read: the read of the CA database did not finish.'; Status = [string]$row.Status } }
+        'Read' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num; Why = ''; Tip = ('{0} issued or revoked certificate{1} read from the CA database.' -f $num, $(if ($n -eq 1) { '' } else { 's' })); Status = 'Read' } }
+        'Truncated' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num + '+'; Why = 'capped'; Tip = ('Capped: the first {0} rows were read and the CA holds more.' -f $num); Status = 'Truncated' } }
+        'Cancelled' { return [pscustomobject]@{ Known = $true; Count = $n; Text = $num + '+'; Why = 'stopped'; Tip = ('The run was cancelled after {0} rows; the CA may hold more.' -f $num); Status = 'Cancelled' } }
     }
+    # FINISH-1 B2 (AUDIT-6A A6A-06): "Not read" with its reason under it (two words), from the one state table.
+    $reason = ''; if ($null -ne $row.PSObject.Properties['Reason']) { $reason = [string]$row.Reason }
+    $s = Get-MspkiGuiIssuedCaState -Status ([string]$row.Status) -Reason $reason
+    $tip = switch ([string]$row.Status) {
+        'Unsupported' { 'Not read: this computer does not have the CA administration component.' }
+        'PermissionDenied' { 'Not read: the CA refused this account the read of its database.' }
+        'Timeout' { 'Not read: the CA did not answer within the time limit.' }
+        'NotRead' { [string]$s.Text + '.' }
+        default { 'Not read: the read of the CA database did not finish.' }
+    }
+    return [pscustomobject]@{ Known = $false; Count = $(if ([string]$row.Status -eq 'Timeout') { $n } else { 0 }); Text = 'Not read'; Why = [string]$s.Short; Tip = $tip; Status = [string]$row.Status }
 }
 
 function Get-MspkiGuiPkiHierarchyView {
@@ -210,7 +245,7 @@ function Get-MspkiGuiPkiHierarchyView {
                 Valid = $(if ($n.Kind -eq 'UnknownIssuer') { [pscustomobject]@{ Date = $script:MspkiGuiPkiDash; Left = ''; Tone = 'Neutral'; Glyph = '' } } else { $valid })
                 ValidDate = $(if ($n.Kind -eq 'UnknownIssuer') { $script:MspkiGuiPkiDash } else { [string]$valid.Date }); ValidLeft = $(if ($n.Kind -eq 'UnknownIssuer') { '' } else { [string]$valid.Left }); ValidTone = [string]$valid.Tone; ValidGlyph = [string]$valid.Glyph
                 CrlPill = $crlPill; CrlCell = (Get-MspkiGuiPkiCrlCell -Pill $crlPill); TemplatesText = $tplText; TemplatesTip = $tplTip; TemplateCount = $tplCount
-                IssuedText = [string]$issued.Text; IssuedTip = [string]$issued.Tip; IssuedKnown = [bool]$issued.Known
+                IssuedText = [string]$issued.Text; IssuedWhy = [string]$issued.Why; IssuedTip = [string]$issued.Tip; IssuedKnown = [bool]$issued.Known
                 KeyText = $(if ($n.KeyText) { [string]$n.KeyText } else { $script:MspkiGuiPkiDash }); Host = $(if ($n.Host) { [string]$n.Host } else { $script:MspkiGuiPkiDash })
                 Enterprise = [bool]$n.Enterprise; CAName = [string]$n.CAName; Say = $say; Node = $n
             })
@@ -778,11 +813,12 @@ function Get-MspkiGuiIssuedView {
                 [void]$notices.Add(('Capped: the first {0} rows of {1} (lowest request ids). The CA holds more; the counts and this table cover only these. The window reads at most this many rows per CA; the command line can read more.' -f (& $fmt $n), $c.CA))
             }
             'Cancelled' { $pill = New-MspkiGuiPill -Text 'Stopped' -Tone Neutral -Code 0xE893; $text = 'The run was cancelled after {0}; the CA may hold more' -f (Format-MspkiGuiCount -Count $n -Singular 'row'); [void]$notices.Add(('Stopped early: the run was cancelled while {0} was read. The counts and this table cover the {1} rows read until then.' -f $c.CA, (& $fmt $n))) }
-            'Unsupported' { $pill = New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE738; $text = 'Not read: the component is not on this computer' }
-            'PermissionDenied' { $pill = New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E; $text = 'The CA refused this account the read of its database' }
-            'Timeout' { $pill = New-MspkiGuiPill -Text 'Timed out' -Tone Warn -Code 0xE916; $text = 'The CA did not answer within the time limit' }
-            'NotRead' { $pill = New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE738; $text = 'Not read (network checks were off, or the CA has no usable address)' }
-            default { $pill = New-MspkiGuiPill -Text 'Check failed' -Tone Admin -Code 0xE783; $text = 'The read of the CA database did not finish' }
+            default {
+                # FINISH-1 B2 (AUDIT-6A A6A-06): one word per state and the reason the run recorded (Get-MspkiGuiIssuedCaState).
+                $reason = ''; if ($null -ne $c.PSObject.Properties['Reason']) { $reason = [string]$c.Reason }
+                $s = Get-MspkiGuiIssuedCaState -Status $st -Reason $reason
+                $pill = New-MspkiGuiPill -Text $s.Word -Tone $s.Tone -Code $s.Code; $text = [string]$s.Text
+            }
         }
         [void]$rows.Add([pscustomobject]@{ Name = [string]$c.CA; Status = $st; StatusPill = $pill; Text = $text; Rows = $n })
         if ($st -in @('Read', 'Truncated', 'Cancelled')) {
@@ -872,7 +908,7 @@ function Get-MspkiGuiIssuedSummaryPane {
     $sections = New-Object System.Collections.ArrayList
     $count = { param([int]$n) New-MspkiGuiPill -Text ($n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture)) -Tone Neutral }
     $cas = @(foreach ($c in @($v.CaRows)) {
-            [pscustomobject]@{ Tag = $(if ([int]$c.Rows -gt 0) { 'qc:' + [string]$c.Name } else { '' }); Glyph = [string][char]0xEB95; Name = $(if ($Labels.ContainsKey([string]$c.Name)) { [string]$Labels[[string]$c.Name] } else { [string]$c.Name }); Sub = [string]$c.Text; Pill = $(if ($null -ne $c.StatusPill -and [string]$c.StatusPill.Text -eq 'Could not check') { New-MspkiGuiPill -Text 'Not read' -Tone Admin -Code 0xE72E } else { $c.StatusPill })
+            [pscustomobject]@{ Tag = $(if ([int]$c.Rows -gt 0) { 'qc:' + [string]$c.Name } else { '' }); Glyph = [string][char]0xEB95; Name = $(if ($Labels.ContainsKey([string]$c.Name)) { [string]$Labels[[string]$c.Name] } else { [string]$c.Name }); Sub = [string]$c.Text; Pill = $c.StatusPill
                 Tip = $(if ([int]$c.Rows -gt 0) { 'Show the certificates of this CA in the table' } else { [string]$c.Text }) }
         })
     if ($cas.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title ('By CA ({0})' -f $cas.Count) -Links $cas)) }
@@ -1143,9 +1179,10 @@ function Get-MspkiGuiIssuedStatePane {
         }
         default {
             $pill = $(switch ([string]$v.State) {
-                    'ComponentMissing' { New-MspkiGuiPill -Text 'Not read' -Tone Neutral -Code 0xE738 }
-                    'NeedsRights' { New-MspkiGuiPill -Text 'Could not check' -Tone Admin -Code 0xE72E }
-                    'NotRead' { New-MspkiGuiPill -Text 'Not read' -Tone Warn -Code 0xE7BA }
+                    # The same word and tone as the per-CA list (Get-MspkiGuiIssuedCaState).
+                    'ComponentMissing' { $s = Get-MspkiGuiIssuedCaState -Status 'Unsupported'; New-MspkiGuiPill -Text $s.Word -Tone $s.Tone -Code $s.Code }
+                    'NeedsRights' { $s = Get-MspkiGuiIssuedCaState -Status 'PermissionDenied'; New-MspkiGuiPill -Text $s.Word -Tone $s.Tone -Code $s.Code }
+                    'NotRead' { $s = Get-MspkiGuiIssuedCaState -Status 'NotRead'; New-MspkiGuiPill -Text $s.Word -Tone $s.Tone -Code $s.Code }
                     default { New-MspkiGuiPill -Text 'No certificates' -Tone Neutral -Code 0xE738 }
                 })
             $why = ([string]$v.Why) -replace '^What to do:\s*', ''

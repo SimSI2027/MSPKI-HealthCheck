@@ -111,7 +111,8 @@ they ship. A results file without `ConfirmedCauses` (written before FINISH-1) of
   are written to `template-matrix.csv`; report.html has the section `#template-matrix`. Template objects gain `ValidityText`,
   `ValidityDays`, `RenewalText` (from `pKIExpirationPeriod` / `pKIOverlapPeriod`) and `MinimalKeySize`.
 - `Inventory.IssuedCertificates` (NIGHT-1 C2, only with `-IncludeIssuedCertificates`): `{ Requested; MaxRows; CAs[] { CA; Config;
-  Status (Read | Truncated | Cancelled | Unsupported | PermissionDenied | NotRead | Timeout | Error); Rows; Truncated; Pages; ElapsedMs;
+  Status (Read | Truncated | Cancelled | Unsupported | PermissionDenied | NotRead | Timeout | Error); Reason (FINISH-1 B2, A6A-06: why
+  the status is NotRead: NetworkOff | CaNotRead; empty otherwise and in older files); Rows; Truncated; Pages; ElapsedMs;
   Summary { Total; Issued; Revoked; Expired; Expiring30; Expiring60; Expiring90 (cumulative, issued and not expired); ByTemplate[]
   { Template; Count }; TopRequesters[] (10) { Requester; Count }; FromUnpublishedTemplates { Count; Templates[] } } } }`. No row is in
   results.json: the rows (CA, request id, template, requester, common name, valid from, valid to, serial number, status; never a blob) go

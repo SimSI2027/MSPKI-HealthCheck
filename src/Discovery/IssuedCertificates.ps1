@@ -146,14 +146,17 @@ function Get-MspkiIssuedCertificateInventory {
     )
     $src = @('CA:CertificateAuthority.View')
     $common = @{ Category = 'CA'; Target = [string]$CA.Name; Endpoint = [string]$CA.Config; RelatedCA = [string]$CA.Name; Scope = 'Local'; Sources = $src; Stage = 'Discovery' }
-    $out = [pscustomobject][ordered]@{ CA = [string]$CA.Name; Config = [string]$CA.Config; Status = 'NotRead'; Rows = @(); Truncated = $false; Pages = 0; ElapsedMs = 0; Findings = @() }
+    # Reason (FINISH-1 B2, AUDIT-6A A6A-06): why the status is NotRead (NetworkOff, CaNotRead), so the window never has to guess.
+    $out = [pscustomobject][ordered]@{ CA = [string]$CA.Name; Config = [string]$CA.Config; Status = 'NotRead'; Reason = ''; Rows = @(); Truncated = $false; Pages = 0; ElapsedMs = 0; Findings = @() }
     if ($SkipNetwork) {
+        $out.Reason = 'NetworkOff'
         Add-MspkiMethodOutcome -Method 'CA:CertificateAuthority.View:Issued' -Outcome 'Skipped' -Detail ('{0}: -SkipNetwork' -f $CA.Config)
         $out.Findings = @(New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_APPLICABLE' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
             -Message ('The certificates issued by {0} were not read because -SkipNetwork was used.' -f $CA.Name))
         return $out
     }
     if ($null -eq $CA.Properties) {
+        $out.Reason = 'CaNotRead'
         $out.Findings = @(New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_APPLICABLE' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
             -Message ('The certificates issued by {0} were not read: the CA did not answer this account earlier in the run (see the CA findings).' -f $CA.Name))
         return $out
@@ -264,7 +267,7 @@ function Invoke-MspkiIssuedCertificateAnalysis {
                 ('From templates that no CA publishes now: {0}{1}' -f $sum.FromUnpublishedTemplates.Count, $(if (@($sum.FromUnpublishedTemplates.Templates).Count) { ' (' + (@($sum.FromUnpublishedTemplates.Templates) -join ', ') + ')' } else { '' })))
             foreach ($f in @($r.Findings)) { $f.Evidence = [string[]](@($f.Evidence) + $ev) }
         }
-        [void]$cas.Add([pscustomobject][ordered]@{ CA = $r.CA; Config = $r.Config; Status = $r.Status; Rows = @($r.Rows).Count; Truncated = $r.Truncated; Pages = $r.Pages; ElapsedMs = $r.ElapsedMs; Summary = $sum })
+        [void]$cas.Add([pscustomobject][ordered]@{ CA = $r.CA; Config = $r.Config; Status = $r.Status; Reason = [string]$r.Reason; Rows = @($r.Rows).Count; Truncated = $r.Truncated; Pages = $r.Pages; ElapsedMs = $r.ElapsedMs; Summary = $sum })
     }
     return [pscustomobject][ordered]@{ Findings = @($findings); Rows = @($all); Summary = [pscustomobject][ordered]@{ Requested = $true; MaxRows = $MaxRows; CAs = @($cas) } }
 }

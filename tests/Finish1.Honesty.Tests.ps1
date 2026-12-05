@@ -151,3 +151,67 @@ Describe 'A6A-09: an enrolment that failed on this computer shows in "Enrollment
         Get-MspkiGuiServiceSummaryText -Found 2 -Total 6 -WithNotes 1 -EnrollmentProblems 1 | Should -Match '1 with findings that need attention.+this computer reported 1 enrollment problem \(listed in Findings\)\.$'
     }
 }
+
+Describe 'A6A-06: "issued certificates not read" gives the reason the run recorded, in one word per state' {
+    BeforeAll {
+        . (Join-Path $script:RepoRoot 'src\Gui\GuiPki.ps1')
+        $script:Ic = {
+            param([object[]]$Cas)
+            [pscustomobject]@{ IssuedCertificates = [pscustomobject]@{ Requested = $true; MaxRows = 50000; CAs = @($Cas) } }
+        }
+        $script:Ca = { param([string]$Name, [string]$Status, [string]$Reason = '', [int]$Rows = 0) $o = [pscustomobject]@{ CA = $Name; Status = $Status; Rows = $Rows; Summary = $null }; if ($Reason) { $o | Add-Member -NotePropertyName Reason -NotePropertyValue $Reason }; $o }
+    }
+    It 'does not give a cause the data rules out (the audit: network checks were on, the CA had an address)' {
+        $v = Get-MspkiGuiIssuedView -Inventory (& $script:Ic @((& $script:Ca 'Example-Sub-CA' 'NotRead' 'CaNotRead')))
+        $row = @($v.CaRows)[0]
+        $row.Text | Should -Not -Match 'network checks were off'
+        $row.Text | Should -Match 'did not answer this account earlier in the run'
+        $off = @((Get-MspkiGuiIssuedView -Inventory (& $script:Ic @((& $script:Ca 'Example-Sub-CA' 'NotRead' 'NetworkOff')))).CaRows)[0]
+        $off.Text | Should -Match 'network checks were turned off'
+        $off.Text | Should -Not -Match 'did not answer'
+        # A results file written before the reason was recorded claims neither.
+        $old = @((Get-MspkiGuiIssuedView -Inventory (& $script:Ic @((& $script:Ca 'Example-Sub-CA' 'NotRead')))).CaRows)[0]
+        $old.Text | Should -Not -Match 'network checks|did not answer'
+        $old.Text | Should -Match 'the finding of this CA'
+    }
+    It 'one word per state, the same in the list of the view, in the details pane and for the whole view' {
+        $want = [ordered]@{ Unsupported = 'Component missing'; PermissionDenied = 'Needs rights'; Timeout = 'Timed out'; NotRead = 'Not read'; Error = 'Check failed' }
+        foreach ($st in $want.Keys) {
+            # One CA was read, the other is in the state under test: the view lists both, and so does the pane beside the table.
+            $v = Get-MspkiGuiIssuedView -Inventory (& $script:Ic @((& $script:Ca 'Example-Root-CA' 'Read' '' 5), (& $script:Ca 'Example-Sub-CA' $st)))
+            $row = @($v.CaRows | Where-Object { $_.Name -eq 'Example-Sub-CA' })[0]
+            $row.StatusPill.Text | Should -Be $want[$st] -Because $st
+            (Get-MspkiGuiIssuedCaState -Status $st).Word | Should -Be $want[$st] -Because $st
+            $pane = Get-MspkiGuiIssuedSummaryPane -View $v
+            $byCa = @($pane.Sections | Where-Object { [string]$_.Title -like 'By CA*' })[0]
+            $link = @($byCa.Links | Where-Object { $_.Name -eq 'Example-Sub-CA' })[0]
+            $link.Pill.Text | Should -Be $want[$st] -Because ('pane, ' + $st)
+            $link.Pill.Tone | Should -Be $row.StatusPill.Tone -Because ('pane tone, ' + $st)
+        }
+        # The whole view: every CA refused, or the component is missing.
+        (Get-MspkiGuiIssuedStatePane -View (Get-MspkiGuiIssuedView -Inventory (& $script:Ic @((& $script:Ca 'A' 'PermissionDenied'), (& $script:Ca 'B' 'PermissionDenied'))))).Pills[0].Text | Should -Be 'Needs rights'
+        (Get-MspkiGuiIssuedStatePane -View (Get-MspkiGuiIssuedView -Inventory (& $script:Ic @((& $script:Ca 'A' 'Unsupported'))))).Pills[0].Text | Should -Be 'Component missing'
+    }
+    It 'the hierarchy''s Issued column says why under "Not read": refused and component missing do not read the same' {
+        $inv = & $script:Ic @((& $script:Ca 'A' 'PermissionDenied'), (& $script:Ca 'B' 'Unsupported'), (& $script:Ca 'C' 'NotRead' 'CaNotRead'), (& $script:Ca 'D' 'Read' '' 12), (& $script:Ca 'E' 'Timeout'))
+        $a = Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'A'
+        $b = Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'B'
+        $a.Text | Should -Be 'Not read'; $b.Text | Should -Be 'Not read'
+        $a.Why | Should -Be 'refused'
+        $b.Why | Should -Be 'no component'
+        (Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'C').Why | Should -Be 'CA not read'
+        (Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'C').Tip | Should -Match 'did not answer this account earlier in the run'
+        (Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'E').Why | Should -Be 'timed out'
+        (Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'D').Why | Should -Be ''
+        $xaml = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml'))
+        $xaml | Should -Match 'Text="\{Binding IssuedWhy\}"'
+    }
+    It 'the engine records why a CA''s database was not read' {
+        $r = InModuleScope MspkiHealthCheck {
+            $ca = [pscustomobject]@{ Name = 'Example-Sub-CA'; Config = 'ca01.corp.example.test\Example-Sub-CA'; Properties = $null }
+            @((Get-MspkiIssuedCertificateInventory -CA $ca -Inventory $null -SkipNetwork), (Get-MspkiIssuedCertificateInventory -CA $ca -Inventory $null))
+        }
+        $r[0].Status | Should -Be 'NotRead'; $r[0].Reason | Should -Be 'NetworkOff'
+        $r[1].Status | Should -Be 'NotRead'; $r[1].Reason | Should -Be 'CaNotRead'
+    }
+}

@@ -2565,11 +2565,19 @@
                   <ContentPresenter Grid.Column="3" Content="{Binding CrlCell}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{Binding CrlPill.Text}"/>
                   <TextBlock Grid.Column="4" Text="{Binding TemplatesText}" ToolTip="{Binding TemplatesTip}" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
                   <!-- Issued: the column is there only when the run read what at least one CA issued (the page code shows its header). -->
-                  <TextBlock Grid.Column="5" Text="{Binding IssuedText}" ToolTip="{Binding IssuedTip}" Width="60" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" Visibility="{Binding Visibility, ElementName=TxtPkiHierIssuedHead}">
-                    <TextBlock.Style>
-                      <Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding IssuedKnown}" Value="False"><Setter Property="Foreground" Value="{DynamicResource B.Muted}"/></DataTrigger></Style.Triggers></Style>
-                    </TextBlock.Style>
-                  </TextBlock>
+                  <!-- FINISH-1 B2 (AUDIT-6A A6A-06): the reason stands under "Not read" (refused, no component, timed out ...). -->
+                  <StackPanel Grid.Column="5" Width="84" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{Binding IssuedTip}" Visibility="{Binding Visibility, ElementName=TxtPkiHierIssuedHead}">
+                    <TextBlock Text="{Binding IssuedText}" TextTrimming="CharacterEllipsis">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding IssuedKnown}" Value="False"><Setter Property="Foreground" Value="{DynamicResource B.Muted}"/></DataTrigger></Style.Triggers></Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding IssuedWhy}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+                      <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource Small}"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style>
+                      </TextBlock.Style>
+                    </TextBlock>
+                  </StackPanel>
                   <!-- Wide layout only: the host and the key. -->
                   <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Host}" Width="280" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Host}" Visibility="{Binding Visibility, ElementName=TxtPkiHierHostHead}"/>
@@ -2647,7 +2655,7 @@
                           <TextBlock Grid.Column="2" Text="Valid until" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="The end of the CA's current certificate, and the time left as of the run"/>
                           <TextBlock Grid.Column="3" Text="CRL" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="The state of the CA's revocation lists, from their findings"/>
                           <TextBlock Grid.Column="4" Text="Templates" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="Certificate templates the CA serves"/>
-                          <TextBlock x:Name="TxtPkiHierIssuedHead" Grid.Column="5" Text="Issued" Width="60" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed" ToolTip="Certificates the CA has issued, as the run read them"/>
+                          <TextBlock x:Name="TxtPkiHierIssuedHead" Grid.Column="5" Text="Issued" Width="84" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed" ToolTip="Certificates the CA has issued, as the run read them"/>
                           <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="TxtPkiHierHostHead" Text="Host" Width="280" Margin="8,0,0,0" Visibility="Collapsed"/>
                             <TextBlock x:Name="TxtPkiHierKeyHead" Text="Key and signature" Width="150" Margin="8,0,0,0" Visibility="Collapsed"/>
