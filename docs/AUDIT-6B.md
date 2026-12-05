@@ -1,0 +1,193 @@
+# Audit 6B: independent release audit, second half (2026-12-04)
+
+Find and report only: no product code, test, tool, catalog entry, playbook entry or knowledge text was changed and nothing was fixed.
+Scope: the groups of `docs/AUDIT-6-SCOPE.md` whose commits carry the co-author line of Opus 5.5 (NIGHT-1 `cf32fca..e80e9b5`, FIX-2
+`6751742..f825c7a`, BUILD-2 `b1c91ac..88888d1`, FIX-4 `9551d9a..a6a4562`, JUDGE-1 `6f3a6a4`, FIX-5 `695de88..8c4958d`, BUILD-3
+`bca8dfe..a772a90`, BUILD-4 `c7b4b45..4decef0`) and every commit after that document was last updated (`4f05be6`, `4decef0`, RECOVER-1
+`24d08b3..812d905`, and the AUDIT-6A report commit `564d84b`). The Fable-built and Sonnet-built groups and the window were audited in
+`docs/AUDIT-6A.md` and are not repeated. Lab names are replaced with the generic names of `docs/NAMING.md`; the real-name tables are
+kept outside the repository.
+
+This report is written Part by Part. A Part that is not here yet was not finished when the session ended.
+
+## Verdict in one line
+
+(Written last, in Part H. Until then: read the findings table; it already holds one Blocker and several High findings on the
+fix-script catalog.)
+
+## Findings
+
+Severity: Blocker (must not reach a tester), High, Medium, Low. Fix type: engine, catalog or script, mechanical, documentation, design
+decision. Evidence is a file and line, a value in a results file, or something observed in the lab on 2026-12-04.
+
+| ID | Severity | Area | Evidence | Why it matters | Suggested fix | Fix type |
+|---|---|---|---|---|---|---|
+| A6B-01 | Blocker | Fix script RP-37 (remove the Enrollment Services object of a "retired" CA) | `src/Knowledge/FixScripts.Directory.psd1` entry at `:630`, script lines 28-33 and 40: the only test of "retired" is that the host name in the object does not resolve, or does not accept TCP 135 within 5 seconds, **from the computer that runs the script**; then `DeleteTree` (script line 48). The finding it is offered on is raised when this computer's DNS lookup of the CA host fails (`src/Analyzers/StaleReferences.ps1:263`, `:274-279`) and the certificate has not expired. The backup is a text list and the CA certificate; binary values are written as "<n bytes>" and the security descriptor (who may enroll at this CA) is not saved; "How to undo" has no command. Risk shown: "Low: it refuses a host that answers, so it removes only the object of a CA that is gone" | A CA that is switched off for patching, behind a firewall as seen from the admin workstation, or whose DNS record cannot be resolved on that workstation (a local DNS fault: the exact fault RP-44 exists for) is a live CA. The product then shows a Warning with a repair card, the script agrees with the finding because it repeats the same test from the same computer, and the CA disappears for every client of the forest. The statement under "Risk" is false | Do not offer. Make the topic guided. A script may come back only with proof that does not depend on this computer's view (no computer account for the host in the global catalog, every CA certificate expired, or a typed confirmation of the CA name), a full export (LDIF with the security descriptor) and an undo that is a command | catalog or script |
+| A6B-02 | High | Fix script RP-41 (remove a "retired" CA's certificate from NTAuth) | Entry at `FixScripts.Directory.psd1:975`, script lines 40-44: it refuses only when an Enrollment Services object that holds the certificate is on a host that answers TCP 135. When no such object holds the certificate (a third-party or standalone CA that was put into NTAuth on purpose) there is no check at all; RP-04 refuses exactly that case (`:10`, script line 43). Offered on a finding whose confidence is Inferred (`StaleReferences.ps1:349`, `:363-366`) | Removing a certificate from NTAuth stops smart card and certificate logon with every certificate of that CA, forest-wide. With the same "does not answer from here" proof as A6B-01, a live CA can lose its logon trust | Do not offer until the guard of A6B-01 exists; refuse a certificate that no Enterprise CA of the forest ever carried (as RP-04 does); keep the finding guided while it is Inferred | catalog or script |
+| A6B-03 | High | Fix script RP-33 (remove a "stale" enrolment service address) and its mapping | Mapping `{Category CES; DNS_FAIL; topic DNS_NO_ANSWER}` (`FixScripts.Enrollment.psd1`, RP-33 `AppliesTo`). The script treats the address as alive only when its host resolves **and** accepts a connection (script lines 40-41), from the computer that runs it. RP-03 (add the missing alias) is not mapped to Category CES. Risk shown: "Low" | The lab's own enrolment service is published under a DNS alias. If that alias record is deleted, or cannot be resolved on the admin workstation, the finding is the same DNS failure, and the only script offered removes the live service's address from the CA object: the opposite of the repair. The same happens when the server is down for an hour | Offer RP-33 only with proof that the host is gone (no computer account, or a typed confirmation); map RP-03 to the CES category; Risk Medium; an undo command built from the exported values | catalog or script |
+| A6B-04 | High | Fix script RP-11 (add a CA certificate to its AIA object) | Entry at `FixScripts.Directory.psd1:180`. The only check of the certificate file is "basic constraints say CA" (script lines 33-34). A self-signed file is published with `certutil -dspublish -f <file> RootCA` (lines 31, 47), which also writes it to `CN=Certification Authorities`. No check that the file is the CA named in the finding or a CA of this forest (RP-10 has that check, `:98`, script lines 36-40). Backup, verify and undo look at the AIA object only. Risk shown: "Low: it adds a CA certificate that is already public ... nothing is removed" | With a wrong file (any root certificate) the script makes every computer of the forest trust that root. Nothing in the output says so, and the undo does not remove it | Require that an Enterprise CA object or the finding's thumbprint matches the file (fill the thumbprint from the finding); never publish as RootCA from this script; Risk Medium | catalog or script |
+| A6B-05 | High | The rule that attaches a script to a finding | `src/Model/FixScripts.ps1:16`, `:123`: only Pass and Not applicable are excluded. `:92-111`: a rule reads status code, category, topic and message text only; never the confidence, the evidence or which cause the run supports. Run of 2026-12-04 as administrator: 8 findings carry a script; 5 of them have a first cause marked "Most common" with no supporting evidence, 1 is Inferred (RP-42 on a Warning), 2 are Information "nothing is lost yet" (RP-42). The card heading is "Proven fix script" (`src/Model/FixScriptView.ps1:199`) and the summary says "has a proven fix script" (`src/Gui/GuiSummary.ps1:129`) | "Proven" describes the script in a lab, not that this finding has the cause the script repairs. A user reads it as "this is the fix". AUDIT-6A A6A-07 and A6A-17 saw two cases; the rule itself is the cause | Offer only when the finding is Confirmed and the cause the script repairs is the one the run supports (a `Cause` id in the rule); otherwise show the script under "if you confirm this cause" with the confirm step first. See ruling G3 | design decision |
+| A6B-06 | High | Fix script RP-16 (Require SSL on Web Enrollment, "ESC8") | `FixScripts.Web.psd1`, RP-16: "Why the fix works" says that over HTTPS Extended Protection binds the sign-in to the TLS channel, but the script sets only `sslFlags` (script line 54) and never reads or sets Extended Protection. RP-34 does set it for the enrolment web services. The builder's own proof records that after the script the product's ESC8 warning is gone | Microsoft's guidance for this relay attack (KB5005413) needs HTTPS **and** Extended Protection. After the script the relay over HTTPS still works and the product shows nothing: comfort that the check does not support | Set and verify Extended Protection (Required) on `/CertSrv` as RP-34 does, or change the text and keep a finding that says "Extended Protection was not checked" | catalog or script |
+| A6B-07 | High | Fix script RP-09 (remove an unwanted CA manager, ESC7) | `FixScripts.CA.psd1:388`, script lines 441 and 458-461: every Allow entry of the principal whose mask has a manager bit is removed whole. The CA console writes one entry for all rights of a principal, so a group with Manage CA + Read + Enroll loses Read and Enroll too. "Why the fix works" says its Read and Request rights are left. The builder's proof used an entry with the Manage CA right only (private FIX-4 ledger) | A group that should keep enrolling (for example an operations group that was given Manage CA by mistake) can no longer request certificates after the "fix"; the text promises the opposite | Rewrite the entry without the two manager bits when other bits remain; prove it with a combined entry. To be proven live in Part E | catalog or script |
+| A6B-08 | High | Fix script RP-34 (HTTPS only and Extended Protection for CES/CEP) | `FixScripts.Enrollment.psd1`, RP-34 script lines 83-87: by default every HTTP binding of the web site is removed and the server-wide firewall rule "World Wide Web Services (HTTP Traffic-In)" is turned off; `-KeepHttpBinding` is opt-in. No check for other content on the site. Risk text names "very old clients" only; restart impact "None"; Safety says "of the one site" | On a server that also serves the CRL and CA certificate folder, OCSP or NDES over HTTP (a common small-estate layout), revocation checking for the whole PKI stops. The firewall rule is found by its English display name | Keep HTTP unless `-RemoveHttpBinding` is given; refuse it when the site has other applications or virtual directories; find the rule by its name, not its display name; say it under Risk | catalog or script |
+| A6B-09 | High | Fix script RP-43 (CA host firewall) and its mapping | `FixScripts.CA.psd1:548`: disables each local block rule that covers the caller's address on the RPC ports, whole (a rule for "any port, any program" included), and enables the CA allow rules. Offered on `{CA; TIMEOUT; NETWORK_TIMEOUT}`: the run knows only that TCP 135 timed out. Risk shown: "Medium". Proven with one named test rule only (private BUILD-4 ledger) | A block rule on a CA is often deliberate (tiering: only the management network may reach it). Disabling it opens everything that rule blocked, for every address it covered. The same table calls `CA_NO_ANSWER` guided because "the cause is not known from here" | List the rules and stop; act only on `-RuleName`; never disable a rule that covers more than the CA ports; Risk High | catalog or script |
+| A6B-10 | Medium | Mapping of RP-18 (start the Online Responder service) | `{OCSP; HTTP_500 or SERVICE_FAILING; OCSP_ERROR_STATUS}`. Run of 2026-12-04: the responder answers HTTP 500 for `Example-Sub-CA3` while its service is **running** (observed on the host, read-only); the finding F0074 carries RP-18, and its first cause reads "Most likely: the service is stopped" with supporting evidence marked true | The script would say "nothing to do"; no harm, but the product names a cause that is false tonight and calls it most likely (judged in Part D). The coverage table's "for a stopped service; other error states are guided" is not enforced by anything | Attach RP-18 only when the run has evidence of the stopped service; otherwise guided | catalog or script |
+| A6B-11 | Medium | Seven scripts restart Certificate Services without checking that it runs | `FixScripts.CA.psd1:155, 231, 306, 376, 464, 536` and `FixScripts.Enrollment.psd1:876` (RP-05, 06, 07, 08, 09, 26, 36): the precheck tests only that the service exists. RP-20 has the right check (`FixScripts.Web.psd1:411`). Live: RP-06 is offered for the legacy sub CA whose service is stopped tonight (F0059) | `Restart-Service` starts a stopped service: a CA stopped on purpose comes back; when it cannot start, the registry change is already made and the script ends "not fixed" with no rollback. "Restart impact" does not say it | Precheck: refuse or ask when the service is not running; say it in the entry | catalog or script |
+| A6B-12 | Medium | Scripts that read the text output of tools (language) | RP-06 compares `auditpol` output with "Success and Failure"; RP-13 reads "CRL Number=" and RP-25 "Serial Number:" from `certutil -dump`; RP-32 reads "test passed" / "Certificate is valid" from `certutil -verifystore` and "DNS Name=" from the SAN text; RP-34 finds a firewall rule by its English display name; RP-28 reads `klist sessions` | On a non-English server: RP-25 ends "'good' is the right answer" for a revoked certificate and RP-13 "AD does not hold an older CRL" (both false, nothing changed); RP-06 restarts the CA on every run and ends "not fixed"; RP-32 refuses every certificate. The entries do not say "English only" | Use structured sources (registry, .NET, `auditpol /r` with the GUID), or state the limit and refuse on another UI language | catalog or script |
+| A6B-13 | Medium | Fix script RP-44 (local DNS view) | `FixScripts.Dns.psd1`, RP-44: removes every local NRPT rule whose namespace covers the name (script lines 80, 99), DNSSEC or DirectAccess rules included; the backup keeps four columns only (line 96), so the undo cannot restore those; `Clear-DnsClientCache` runs inside the step named "Precheck (read-only)" (line 75) | A rule that exists for another reason is lost for good; a step labelled read-only changes state | Remove only rules that name DNS servers and nothing else; export the full rule; move the cache clear to the change step | catalog or script |
+| A6B-14 | Medium | Fix script RP-23 (let the CA write to the publication share) | `FixScripts.Web.psd1`, RP-23: the account is any name ending in `$` (`ValidatePattern`, script line 22); no check that it is a CA of this forest or that the CA's publication list names this share. Without `-CaHost` it ends "Result: fixed" without a publication. The "How to undo" field gives `icacls <folder> /restore`, which needs the parent folder (the script header has it right) | Write access to the folder all clients fetch CRLs from, for any computer account typed; an undo line that fails as shown | Take the account from the CA object; refuse others; fix the undo text | catalog or script |
+| A6B-15 | Medium | Risk labels that understate | RP-30 "Medium" although `-AnyProtocol` lets the service account act as any user at the CA host (protocol transition); RP-31 "Low" for enabling a disabled account (an account disabled by incident response looks the same); RP-35 "Low" for publishing a template again while RP-17 (the same action) is "Medium"; RP-33 and RP-37 "Low" (A6B-01, A6B-03); RP-11 "Low" (A6B-04) | The pill is green ("Low risk") on screen and in the report (`FixScriptView.ps1:168`): it is what a hurried reader sees | Re-rate with one written rule (who is affected if the target is wrong; reversible by command or not) | catalog or script |
+| A6B-16 | Medium | An unproven branch inside a "proven" script | RP-29 `-RemoveFrom` removes a service principal name from another account. The entry's own proof text and `src/Knowledge/FixCoverage.psd1:32` say the duplicate could not be injected, so that branch never ran in the lab; the entry is still marked proven and offerable as a whole | "Proven in a lab" is shown for text that was never run | Remove the branch, or mark it in the script as not proven | catalog or script |
+| A6B-17 | Medium | No entry explains how security software may see it | 0 hits for antivirus, EDR, Defender or "security product" in `src/Knowledge/FixScripts.*.psd1`, `src/Model/FixScriptView.ps1`, `src/Gui/GuiFixPage.ps1`. Scripts that change firewall rules and export the policy with `netsh` (RP-43), send a hand-built DNS query over UDP (RP-44), purge the Kerberos tickets of other logon sessions (RP-28), read a CA's files over the admin share (RP-13), write delegation and SPN attributes (RP-29, RP-30), rewrite the CA security value in the registry (RP-09), change NTAuth (RP-04, 10, 41) | Each is a pattern that endpoint protection reports as attacker behaviour on a tier-0 server. An operator who is not warned loses time with the security team, or the script is stopped half-way between "change" and "verify" | One sentence per entry ("what your security tooling may report, and why it is expected"); a general note on the fix screen | documentation |
+| A6B-18 | Medium | "Offerable" is a shape test, and the proofs cover the easy case | `src/Model/FixScripts.ps1:51-90` and `tests/Fix4.Offerable.Tests.ps1`: non-empty texts, the form of the risk and restart lines, the four step comments in order, five date strings, a recorded finding that matches. Nothing tests that a precheck refuses anything. The private ledgers hold the five steps for all ten sampled entries (Part B3), each on the simplest target: RP-37 to RP-41 on a made-up CA whose names never resolved; RP-09 on a one-right entry; RP-43 on one named test rule; RP-44 on one simple rule; RP-33 on a host name without a DNS record | The label "proven" is true for the case that was run and says nothing about the wrong target, which is where A6B-01 to A6B-09 are | Add to the definition: one recorded refusal of a wrong target and of a healthy system per entry; tests that run each precheck against recorded states (read-only functions) | engine |
+| A6B-19 | Medium | Coverage table classes four risky repairs as "offerable" against its own reasons | `src/Knowledge/FixCoverage.psd1:144, 149, 59, 109` (`STALE_CA_OBJECT`, `CA_LEFTOVER_NTAUTH`, `DNS_NO_ANSWER` for the CES case, `NETWORK_TIMEOUT`) against `:16` ("the product never deletes and never recommends deletion"), `:151` ("deletion is never automated"), `:17` ("the cause is not known from here"). The "When" texts ("only after the PKI owner confirms", "for a stopped service") are shown only when no script fits; the matcher does not enforce them | The table states the right principle and breaks it in the same file | Class these four as guided; make "When" a condition the matcher checks | catalog or script |
+| A6B-20 | Low | Smaller script and text faults | RP-22: Safety says "acts only on a URL that answers 404", the code tests only "not 200" (script line 36). RP-02: a forest-wide reverse zone is offered for an Information finding; PKI needs no PTR records, the entry does not say "optional". RP-39: the delta CRL is not in the backup. RP-40: lines 37-44 compute values that are never used. RP-37: its rules for `TCP_FAIL` and `TIMEOUT` can no longer match (`StaleReferences.ps1:263`). RP-07 and RP-26 hard-code the default policy module key; RP-36 reads the active one. RP-01: a failed start ends with a raw error, not a "Result:" line. RP-10: cannot know that a CA was kept out of NTAuth on purpose, and does not say so. RP-17: also offered when NDES was retired and only its templates remain. Nine BUILD-3/BUILD-4 entries word their fields differently from their script header (no contradiction found). `docs/REMEDIATION-PLAYBOOK.md:188` has a tab character in place of "t" in "tests/fixtures" | Each is small; together they show the texts were not read against the code | Fix with the entries above | catalog or script |
+
+## Part A: start
+
+- Leftover check at the start: clean. Ledger and prompt saved outside the repository.
+- Product code since AUDIT-6A's commit (`564d84b`): unchanged (the working tree was clean at that commit), so the full suite was not run.
+- A2, two runs on 2026-12-04, both of product 0.1.x at `564d84b`:
+
+| Account | Exit code | Findings | Fail | Warning | Information | Pass | Skipped | Not applicable |
+|---|---|---|---|---|---|---|---|---|
+| `CORP\pki-admin` (administrator, with the issued-certificate option) | 4 | 210 | 2 | 9 | 72 | 114 | 10 | 3 |
+| `CORP\std-user` (scheduled task, not an administrator) | 4 | 205 | 2 | 7 | 69 | 111 | 13 | 3 |
+
+- Both Fails are **real faults found in the lab, not injected by this audit**: after the owner's checkpoints all servers had restarted;
+  Certificate Services on the legacy sub CA (`Example-Sub-CA` on `sub-ca01`) had stopped itself at start-up (service control manager
+  event 7024, revocation server offline), and the Online Responder on `root-ca01` answers HTTP 500 for `Example-Sub-CA3` while its
+  service runs. AUDIT-6A's runs two days earlier ended with exit code 3. Both are used in Parts D and E and reported there.
+
+## Part B: the fix-script catalog
+
+Method: every catalog file read as data (`Import-PowerShellDataFile`, never run); each of the 44 script texts read line by line with
+its fields; the matcher and the view read in full; the catalog compared with the playbook by a script; the private session ledgers read
+for the proofs; the coverage data compared with section 11 of `docs/FIX-MODE.md` and with the findings of the A2 run. No script was run
+in this Part (six are run in Part E).
+
+### B1. The rule
+
+- **Can a script be offered when the run has not confirmed the cause? Yes** (A6B-05). The matcher looks at four fields and never at
+  confidence or causes. In the A2 run: RP-42 on an Inferred Warning and on two Information findings; RP-01, RP-03 and RP-42 on findings
+  whose first cause is "Most common" without evidence; only RP-06 (twice) and RP-18 sit on a first cause marked "Most likely", and for
+  RP-18 that mark is wrong tonight (A6B-10).
+- **Can one script be offered for several causes that share a status code? Yes.** RP-18 (any responder error), RP-43 (any timeout of a
+  CA's RPC port), RP-24 (any refusal on TCP 80: its rule has no category and no topic), RP-32 (any TLS name or handshake failure of a
+  CES address), RP-33 (any DNS failure of a CES address), RP-37 (any DNS failure of a CA host), RP-15 (any unreachable NDES), RP-03 and
+  RP-44 together on one DNS failure (opposite causes; here each script's precheck refuses the other's case, which is the right design).
+  RP-14 serves seven template patterns, which is sound, because the script works the condition out again by itself.
+- **Can a non-offerable entry reach the screen, the report or the saved file? No path found.** Screen (`src/Gui/GuiFix.ps1:48, 87,
+  109`), report (`src/Reporters/Export-MspkiHtml.ps1:159`) and the copied or saved text (`FixScriptView.ps1:160`) all come from
+  `Get-MspkiFixScriptView`, which takes its entries only from `Get-MspkiFixScriptMatch`; that function drops an entry unless it is
+  marked offerable **and** passes the definition (`FixScripts.ps1:127`). The window checks stored ids against the catalog as it is now
+  (`GuiFix.ps1:81-88`). RP-45 (not offerable) is named in no knowledge text. This gate is good and must not be weakened.
+- **Is the definition strong enough? No** (A6B-18): it proves the shape of an entry and that five dates exist.
+
+### B2. Every entry
+
+43 offerable entries and RP-45. "Refuses" lists what the precheck was read to refuse. Verdict: **A** safe to offer as is, **B** offer
+after the listed changes, **C** do not offer. A6B-17 (no word about security software) applies to every entry and is not repeated.
+
+| Entry | What it changes | Refuses (wrong target, healthy system, second run) | Backup and undo | Risk and restart shown, and are they honest | Mapped finding right? | Verdict |
+|---|---|---|---|---|---|---|
+| RP-01 start Certificate Services | starts the service | not a CA host; running: nothing to do; disabled: refuses | a record only (nothing to restore); undo is a stop | Low / none: honest | yes (`SERVICE_STOPPED`, Confirmed) | A |
+| RP-02 reverse zone and PTR records | new DNS zone, forest-wide by default, PTR records | zone exists here or on another server; address mismatch | list of zones; undo removes the zone | Low: honest, but the entry must say PKI does not need it | Information finding: optional work shown as a fix | A (word it as optional) |
+| RP-03 add a DNS alias | one CNAME | zone not here; record exists; name resolves; target does not resolve | state written down; undo removes the record | Low: honest | also attached to a name outside the forest's zones (A6A-17, seen again in A2) | A (narrow the rule) |
+| RP-04 leftover certificate in NTAuth | removes one NTAuth value | not same name as an Enterprise CA; an Enterprise CA or an AIA object still holds it; second run | every value as a file; undo is one command | High: honest | yes | A |
+| RP-05 DCOM limits of a CA host | registry flag, restarts the CA | not a CA host; limits already right; group lacks Authenticated Users | registry export; undo is `reg import` | High / restart: honest | several causes share the code; the precheck sorts them | B (A6B-11) |
+| RP-06 CA auditing | audit filter, audit policy, restarts the CA | not a CA host | filter value, audit policy file | Low / restart; overwrites a chosen subset with "all" without saying; the undo restores the whole audit policy | yes (setting read by the run) | B (A6B-11, A6B-12) |
+| RP-07 ESC6 flag | policy flag, restarts the CA | not a CA host; flag clear | registry export | honest | yes | B (A6B-11) |
+| RP-08 ESC11 request encryption | interface flag, restarts the CA | not a CA host; already set | value recorded | honest; non-Windows RPC clients not named | yes | B (A6B-11) |
+| RP-09 ESC7 CA manager | removes the principal's Allow entries, restarts the CA | built-in administrators; the last manager; second run | binary security value; undo writes it back | Medium: removes more than it says | yes | B (A6B-07, A6B-11) |
+| RP-10 add CA certificate to NTAuth | adds one NTAuth value | not carried by an Enterprise CA object; expired; already there | every value as a file | Medium: honest | yes; cannot know a deliberate exclusion | A |
+| RP-11 add CA certificate to AIA | AIA object, and Certification Authorities for a self-signed file | not a CA certificate; already there | AIA values only | Low: wrong for a root | yes, but the file is not tied to the finding | B (A6B-04) |
+| RP-12 template name without object | removes one name from a CA's list | no such CA; name not listed; object exists | the list as text | Low: honest | yes | A |
+| RP-13 stale CRL in AD | writes the CA's own CRL files to its CDP object | no CDP object; file missing; AD not older | the CRLs AD serves now; undo is one command | Low: honest | yes | A (English only, A6B-12) |
+| RP-14 broad rights on a risky template | removes Allow entries of broad groups | template missing; no broad write and no dangerous setting; second run | access rules as SDDL; undo is exact | Medium: honest | yes: the script works the pattern out itself | A |
+| RP-15 NDES pool or site | starts them | not there; running | a record | Low: honest | topic also covers a firewall or a host that is down: the precheck then says so | A |
+| RP-16 Require SSL on Web Enrollment | `sslFlags` on `/CertSrv` | no `/CertSrv`; already required; HTTPS not working | IIS backup | Medium; the text promises Extended Protection | yes | B (A6B-06) |
+| RP-17 publish service templates | adds names to a CA's list | no such CA; no template object; already listed | the list as text | Medium, with the right warning | also when NDES is retired | A |
+| RP-18 start the Online Responder | starts the service | not a responder; running; disabled | a record | Low: honest | no: any responder error (A6B-10) | B (mapping) |
+| RP-19 responder application pool | starts the pool | pool missing; running | IIS backup | honest | yes (503) | A |
+| RP-20 publish a missing CRL | new base and delta CRL | name not this CA's; no share target; CA not running; address answers 200 | CRL files | honest | yes | A |
+| RP-21 content types | IIS MIME map | already right | IIS backup | honest | yes | A |
+| RP-22 double escaping for a delta CRL | request filtering of one folder | address answers 200 | IIS backup | honest; Safety text and code differ | yes | B (one line, A6B-20) |
+| RP-23 CA write access to the share | share and NTFS rights | account without `$` | share rights, ACL file; undo line wrong | Medium; grants to any computer account | cannot tell "lost the right" from "never had it by design" | B (A6B-14) |
+| RP-24 start the web site | starts site and service | running | a record | honest | rule has no category or topic | A (narrow the rule) |
+| RP-25 stale "good" from the responder | recycles the responder's pool | proves the fault itself first | none needed | honest | yes (exact message) | B (A6B-12: a false sentence on non-English Windows) |
+| RP-26 ESC16 | registry list, restarts the CA | not a CA host; already right | registry export | honest | yes | B (A6B-11) |
+| RP-28 CES/CEP pools and site | starts; optional stored password; optional ticket purge | no site or pools; identity disabled or locked | IIS backup | Low: honest | yes | A |
+| RP-29 SPN of the enrolment service | adds an SPN; `-RemoveFrom` removes one elsewhere | a third owner | attribute values | Medium | yes | B (A6B-16) |
+| RP-30 constrained delegation | delegation list; `-AnyProtocol` adds protocol transition | unconstrained delegation | values as text; undo has no command | Medium: too low with `-AnyProtocol` | yes | B (A6B-15) |
+| RP-31 enable or unlock the service account | account flags | account without an HTTP SPN | values as text | Low: too low | yes | B (A6B-15) |
+| RP-32 TLS binding | removes and adds the 0.0.0.0 binding | no usable certificate | IIS backup | Medium; no rollback when the add fails; picks the certificate itself | rule has no topic | B (A6B-12; rollback) |
+| RP-33 stale enrolment address | removes one value of the CA object | host resolves and connects | values as text; undo by hand | Low: false | no (A6B-03) | **C** as mapped |
+| RP-34 HTTPS and Extended Protection | SSL flags, Extended Protection, web.config, HTTP bindings, a firewall rule | already right | IIS backup, web.config copy | Medium / none: understated | yes | B (A6B-08) |
+| RP-35 publish a template again | adds one name to a CA's list | no template object; no CA object | the list as text | Low: too low; no look at the template's own risk findings | the finding is a consequence, not a confirmed fault | B (A6B-15) |
+| RP-36 renewal-on-behalf flag | policy flag of the active module, restarts the CA | not a CA host; already set | registry export | honest | yes | B (A6B-11) |
+| RP-37 Enrollment Services object of a retired CA | deletes the object | host resolves and answers TCP 135 | text and certificate; not restorable by command | Low: false | raised on this computer's DNS failure | **C** (A6B-01) |
+| RP-38 AIA object of a retired CA | deletes the object | registered host answers; a CA certificate still valid unless `-NoValidCertificateLeft` | certificates as files; undo is one command | Low: acceptable with the switch | Inferred finding | B (same proof of "retired" as A6B-01) |
+| RP-39 CDP object of a retired CA | deletes the object and an empty container | as RP-38 | base CRL only (no delta) | as RP-38 | Inferred finding | B |
+| RP-40 KRA object of a retired CA | deletes the object | registered host answers | certificates as files; undo by hand | Low | Inferred finding | B |
+| RP-41 retired CA in NTAuth | removes one NTAuth value | a holder CA whose host answers | every value as a file; undo is one command | Medium | Inferred finding | **C** until A6B-02 is fixed |
+| RP-42 Cert Publishers of another domain | adds the CA's computer account to one group | unknown CA; not exactly one computer account; already a member | member list | Low: honest; "every CA is meant to have it" is not a Microsoft rule | offered on Information and Inferred findings | A (script); B (rule, A6B-05) |
+| RP-43 CA host firewall | disables block rules, enables allow rules | not a CA host; nothing blocks | firewall policy export | Medium: too low | cause unknown to the run | B (A6B-09) |
+| RP-44 local DNS view | removes local NRPT rules, clears the cache | the domain's DNS does not answer the name either | four columns of each rule | Low | shares its rule with RP-03 (right) | B (A6B-13) |
+| RP-45 member time source | time service settings | a domain controller; Group Policy sets the source | registry export | honest | not offerable: no check finds the fault yet | not offered (correct) |
+
+Count of the 43 offerable entries: **A 16** (RP-01, 02, 03, 04, 10, 12, 13, 14, 15, 17, 19, 20, 21, 24, 28, 42; four of them with a
+wording or rule note); **B 24**; **C 3** (RP-33, RP-37, RP-41).
+
+Technically correct and worth keeping: the flag values in RP-07, RP-08 and RP-36 are the documented ones; RP-04's three-part proof of a
+leftover; RP-10's "only a certificate an Enterprise CA object carries"; RP-13's "never an older CRL over a newer one"; RP-14 working the
+dangerous setting out again; RP-20's check that the file name belongs to this CA and that the CA runs; RP-34's use of the KB5005413
+settings; the uniform "Result: fixed / not fixed / nothing to do" lines; the header the product adds to a copied script ("A proof in a
+lab is not a guarantee for your environment", `FixScriptView.ps1:158`).
+
+### B3. Catalog against playbook, and the proofs
+
+- For all 44 entries the playbook section and the catalog entry are the same: script text identical (compared character by character
+  after line-ending normalisation), ten fields present word for word, session name and five dates equal. This is by construction (the
+  playbook block is generated from the catalog), so it is not independent evidence: an error in one is in both (A6B-06, A6B-14).
+- Proofs, sample of ten (RP-45, 44, 43, 42, 41, 37, 33, 29, 25, 09), read in the private ledgers of FIX-4, FIX-5, BUILD-3 and BUILD-4.
+  Each has write-ahead inject lines, run labels for both accounts, the fix, the verify run and the undo, with times that agree with the
+  catalog dates (UTC). What the ledgers also show: RP-42's fault was **missed** at its first injection and detected only after a check
+  was added in the same session (the recorded detection is the second one); RP-45's was missed and stays not offerable (consistent);
+  RP-29's remove branch was never run (A6B-16); RP-09, RP-33, RP-37 to RP-41, RP-43 and RP-44 were proven on the simplest target only
+  (A6B-18). The builder's ledger of BUILD-4 records that a firewall block made the product call a live CA retired and names RP-41 as
+  dangerous there; the fix that followed covers a timeout and a refused connection, not a DNS failure (A6B-01).
+
+### B4. The coverage table (section 11 of `docs/FIX-MODE.md`)
+
+The document and `src/Knowledge/FixCoverage.psd1` agree (160 topics: 45 offerable, 70 guided, 11 nothing yet, 34 nothing to repair).
+Sample of fifteen:
+
+| Topic | Class in the table | Right? |
+|---|---|---|
+| `CA_SERVICE_STOPPED` | offerable | yes: the run confirms the state the script repairs |
+| `CA_AUDIT_OFF` | offerable | yes: the run reads the setting (administrator) |
+| `STALE_CA_OBJECT` | offerable | **no: must be guided** (A6B-01, A6B-19) |
+| `CA_LEFTOVER_NTAUTH` | offerable | **no: must be guided** (A6B-02) |
+| `DNS_NO_ANSWER` | offerable (two scripts) | half: the alias case yes; the CES case **guided** (A6B-03) |
+| `NETWORK_TIMEOUT` | offerable | **no: guided**, or a list-only script (A6B-09) |
+| `OCSP_ERROR_STATUS` | offerable "for a stopped service" | the class is right, the condition is not enforced (A6B-10) |
+| `ESC8` | offerable | yes after A6B-06 and A6B-08 |
+| `CA_NO_ANSWER` | guided | yes ("the cause is not known from here") |
+| `CA_CERT_EXPIRING` | guided | yes: a key ceremony |
+| `CDP_LDAP_ONLY` | guided | yes: a design change that affects only new certificates |
+| `CA_LEFTOVER_ROOT` | guided | yes: forest-wide trust |
+| `EXPECTED_OFFLINE` | nothing to repair | yes |
+| `CA_SETTINGS_NEEDS_RIGHTS` | nothing to repair | yes |
+| `CRL_EXPIRED` (online CA) | nothing yet | yes, and it is the clearest case of "nobody wrote the script" (below) |
+
+- **Guided steps that should stay guided because automation is too risky:** CA certificate renewal (`CA_CERT_EXPIRED`,
+  `CA_CERT_EXPIRING`, `CA_CERT_WEAK`), everything on the offline root (`OFFLINE_ROOT_CRL_*`), `CA_LEFTOVER_ROOT`, `CHAIN_UNTRUSTED_ROOT`
+  and `TLS_UNTRUSTED` (trust changes), `ESC5`, `ESC14`, `OID_LINK_BROKEN` (identity decisions), `KRA_*` (key archival),
+  `CES_DELEGATION_UNCONSTRAINED`, `STALE_DC_OBJECT`; and, added by this audit, `STALE_CA_OBJECT`, `CA_LEFTOVER_NTAUTH`, the CES case of
+  `DNS_NO_ANSWER` and `NETWORK_TIMEOUT`.
+- **Classed below "offerable" only because nobody wrote or proved the script:** the eleven "nothing yet" topics, in order of value:
+  `CRL_EXPIRED`, `CRL_EXPIRING`, `CRL_PUBLICATION_OVERDUE`, `CRL_PUBLICATION_FAIL` and `CRL_NUMBER_MISMATCH` for an online CA (the
+  repair is the publication RP-20 already performs, with the same prechecks); `PTR_MISSING` and `PTR_OTHER_HOST` (optional);
+  `ENROLLMENT_OBJECT_CERT_MISMATCH`; `LOCAL_STORE_MISSING`; `CES_ACCOUNT_NO_CA_READ`; `CES_SPN_DUPLICATE`. Also `CLOCK_SKEW` for a
+  member's time source: the script exists (RP-45) and the check does not.
