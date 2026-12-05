@@ -1374,3 +1374,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   "What it serves"). Decisions: both views live inside the existing page; one selected address copies as the address alone.
 - Left, in ROADMAP "FINISH-1 follow-ups": this computer's certificates, the rights topic, the CA certificate dialog, run options,
   "Check again" for one address. Next: Part D (one quality loop), Part E (wrap-up).
+
+## FINISH-1 Part D (2026-12-05): one quality loop. Fixed, awaiting final verification; no rubric pass declared
+- Two rounds on the full review set (32 sets; 1,377 and 1,384 frames; 35 and 11 opened). The review tool was repaired first
+  (A6A-10). Round 1: seven visible faults fixed test first (ring caption, one "Showing" wording, cut section title, whole sentences
+  under the score, a pane showing a filtered-out address, Addresses frames for every run).
+- The real window by keyboard (tester harness, new steps FIXJOBS, RETIRE, ADDR): sample 23 pass and 1 information, administrator
+  lab run 21 pass and 1 information; clipboard and saved file equal the catalog text plus the header. It found two faults, fixed
+  test first: a removal script asked to confirm "the CA is retired" for a CA that runs (now "the earlier installation of <CA>",
+  from the cause data), and the readiness pane contradicted itself for a CA the run holds no data on.
+- Scores, rounds, timings and the defects still visible: GUI-DESIGN section 7 (FINISH-1). Open items of the keyboard run: ROADMAP
+  "FINISH-1 follow-ups". Next: Part E (one timed full suite, documents, summary).

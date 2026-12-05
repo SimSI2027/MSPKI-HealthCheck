@@ -208,7 +208,7 @@ function New-MspkiHtmlFixScript {
         [void]$sb.AppendFormat('<p class="fxrm"><b>Removal script.</b> {0}</p>', (ConvertTo-MspkiHtmlText $v.ConfirmWhy))
         [void]$sb.AppendFormat('<span class="dgk">Risk and impact</span><p><span class="fxp fxp-{0}">{1}</span> {2}</p><p><span class="fxp fxp-{3}">{4}</span> {5}</p>',
             (ConvertTo-MspkiHtmlText $v.RiskLevel), (ConvertTo-MspkiHtmlText $v.RiskPill), (ConvertTo-MspkiHtmlText $v.RiskWhy), (ConvertTo-MspkiHtmlText $v.RestartKind), (ConvertTo-MspkiHtmlText $v.RestartPill), (ConvertTo-MspkiHtmlText $v.RestartWhy))
-        [void]$sb.AppendFormat('<p class="dgb">This report does not print a removal script. Open this finding ({0}) in the window: there you confirm in words that {1} is retired, and only then can the script be copied or saved. The tool never runs it.</p></div>', (ConvertTo-MspkiHtmlText $v.FindingId), (ConvertTo-MspkiHtmlText $v.ConfirmName))
+        [void]$sb.AppendFormat('<p class="dgb">This report does not print a removal script. Open this finding ({0}) in the window: there you confirm in words that {1} is retired, and only then can the script be copied or saved. The tool never runs it.</p></div>', (ConvertTo-MspkiHtmlText $v.FindingId), (ConvertTo-MspkiHtmlText $v.RetiredWhat))
         return $sb.ToString()
     }
     [void]$sb.Append('<p class="dgb">This report shows the script as text. Nothing runs it: read it, then run it yourself where it belongs.</p>')

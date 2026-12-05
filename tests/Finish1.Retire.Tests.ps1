@@ -98,6 +98,21 @@ Describe 'Decommission readiness: the pane model (pure), every state' {
         $p.State | Should -Be 'NotAsked'
         $p.Note | Should -Match 'Example Root CA'
     }
+    It 'empty: a run that worked it out for all of its CAs says that this CA is not among them, never "asked about all CAs only" (FINISH-1 D3)' {
+        # Seen in the real window: "This run was asked about these CAs only: all CAs of the run. It did not work out whether <root> can be
+        # retired.", with the advice to run again, which changes nothing for a CA the run holds no data on.
+        $rd = & $script:Entry 'NothingFound'
+        $rd.CAs[0].CA = 'Another CA 01'; $rd.Requested = 'all CAs of the run'
+        $p = & $script:Pane $rd
+        $p.State | Should -Be 'NotCovered'
+        $p.Pills[0].Text | Should -Be 'Not worked out'
+        $p.Note | Should -Not -Match 'asked about these CAs only'
+        $p.Note | Should -Match 'worked the answer out for 1 CA: '
+        $p.Note | Should -Match 'is not one of them'
+        $p.Sections.Count | Should -Be 1
+        $p.Sections[0].Text | Should -Match 'Running the health check again will not change this'
+        $p.Sections[0].Text | Should -Not -Match 'Run the health check again from this window'
+    }
     It 'a CA has a palette entry "Can <name> be retired?"; an unknown issuer has none' {
         $view = [pscustomobject]@{ Rows = @($script:Row, [pscustomobject]@{ Key = 'unknown:x'; Name = 'X'; CAName = ''; Glyph = 'G'; Kind = 'UnknownIssuer'; KindText = 'Unknown issuer' }) }
         $items = @(Get-MspkiGuiPkiPaletteItem -View $view -Matrix $null)

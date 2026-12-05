@@ -456,13 +456,13 @@ persona ease 3.3. Every sweep is clean. Each item gets a test that fails first a
 
 | # | Group | Findings | Status |
 |---|---|---|---|
-| 1 | Mechanical, release-blocking | A6A-01 (escape U+2018 to U+201B in the script's command line, or leave the placeholder; a parse test per quote character), A6A-35 (apply the current search, CA and quick filter once the issued rows load; a window test that picks a tile before the rows arrive and checks the rows and the "Showing" line) | TODO |
-| 2 | Mechanical, honesty | A6A-04 (one area table for score, coverage and summary), A6A-06 (the "Not read" reason from the CA's own finding; one word per state), A6A-07 (no repair card on Information findings), A6A-08 (verdict from the finding), A6A-13 (one rule for a CA's state), A6A-14 (count the row, or "Notes"), A6A-20 (one status for "component not on this computer") | TODO |
-| 3 | Mechanical, tooling, tests and speed | A6A-10 (review-set renderer: explicit base, an end-to-end test), A6A-19 (ship the user guide and the changelog; check every relative link), A6A-34 (Findings, Services and Objects stages under 50 ms on a real-size file; the stage test on such a file), A6A-22 (history scan only for new commits), A6A-26, A6A-32 | TODO |
-| 4 | GUI polish session | A6A-03 (Overview map card: no edge without both ends), A6A-11 (eight Findings rows at the minimum size), A6A-12 (whole severity words), A6A-15 (map at the minimum size), A6A-16 (undo beside risk and restart), A6A-18 (a focus mark on read-only boxes), A6A-21 (the chosen CA's column first), A6A-29, A6A-30, A6A-31; then a fresh independent rubric round on the full review set (A6A-02) | TODO |
+| 1 | Mechanical, release-blocking | A6A-01 (escape U+2018 to U+201B in the script's command line, or leave the placeholder; a parse test per quote character), A6A-35 (apply the current search, CA and quick filter once the issued rows load; a window test that picks a tile before the rows arrive and checks the rows and the "Showing" line) | Fixed in FINISH-1 (2026-12-05), awaiting final verification |
+| 2 | Mechanical, honesty | A6A-04 (one area table for score, coverage and summary), A6A-06 (the "Not read" reason from the CA's own finding; one word per state), A6A-07 (no repair card on Information findings), A6A-08 (verdict from the finding), A6A-13 (one rule for a CA's state), A6A-14 (count the row, or "Notes"), A6A-20 (one status for "component not on this computer") | 
+| 3 | Mechanical, tooling, tests and speed | A6A-10 (review-set renderer: explicit base, an end-to-end test), A6A-19 (ship the user guide and the changelog; check every relative link), A6A-34 (Findings, Services and Objects stages under 50 ms on a real-size file; the stage test on such a file), A6A-22 (history scan only for new commits), A6A-26, A6A-32 | A6A-10 and A6A-34 (the three stages) 
+| 4 | GUI polish session | A6A-03 (Overview map card: no edge without both ends), A6A-11 (eight Findings rows at the minimum size), A6A-12 (whole severity words), A6A-15 (map at the minimum size), A6A-16 (undo beside risk and restart), A6A-18 (a focus mark on read-only boxes), A6A-21 (the chosen CA's column first), A6A-29, A6A-30, A6A-31; then a fresh independent rubric round on the full review set (A6A-02) | A6A-03, 11, 12, 16, 18, 21, 30 and the first half of A6A-15 
 | 5 | Engine | A6A-27 (a starting, stopping or paused service reported as read, Inferred, re-read once), A6A-33 (a severity for every Fail) | TODO |
-| 6 | Owner decisions | A6A-05 (call a root "offline root" only when a CA of this forest chains to it), A6A-09 (score enrolment failures seen on this computer in "Enrollment services"), A6A-17 (fit: "confirm the cause first" on every Inferred finding; RP-03 only for a name that is published) | Owner decision |
-| 7 | Low, mechanical | A6A-23, A6A-24, A6A-25, A6A-28, A6A-36, A6A-37 | TODO |
+| 6 | Owner decisions | A6A-05 (call a root "offline root" only when a CA of this forest chains to it), A6A-09 (score enrolment failures seen on this computer in "Enrollment services"), A6A-17 (fit: "confirm the cause first" on every Inferred finding; RP-03 only for a name that is published) | Decided (D22, D23) and built in FINISH-1, awaiting final verification |
+| 7 | Low, mechanical | A6A-23, A6A-24, A6A-25, A6A-28, A6A-36, A6A-37 | A6A-23, 28, 36, 37 fixed in FINISH-1, awaiting final verification; A6A-24, 25 TODO |
 | - | Needs a person | a screen reader on the fix-script screen and "CAs and templates"; real Windows high contrast (F-44); DPI above 100 %; the window as the normal user (E2: the scheduled task starts the command line only); a downloaded zip under RemoteSigned | Owner or testers |
 
 ## AUDIT-6B work package (2026-12-05): fixes from `docs/AUDIT-6B.md`
@@ -473,13 +473,13 @@ item gets a test that fails first and is verified by a session that did not writ
 
 | # | Group | Findings | Status |
 |---|---|---|---|
-| 1 | Release-blocking: a running CA called a leftover, and the scripts that remove its objects | A6B-01 (Blocker), A6B-02, A6B-22: a CA is a leftover only when the directory and the domain's own DNS agree (owner decision B4-16); RP-37 to RP-41 prove it from a second place and need a switch that states "this CA is retired"; a test with a name that only the local computer cannot resolve | TODO |
-| 2 | Release-blocking: catalog entries rated High | A6B-03, A6B-04, A6B-06, A6B-07, A6B-08, A6B-09 and the rule A6B-05: fix and prove again, or withdraw the entry from the offer (data only) | TODO |
+| 1 | Release-blocking: a running CA called a leftover, and the scripts that remove its objects | A6B-01 (Blocker), A6B-02, A6B-22: a CA is a leftover only when the directory and the domain's own DNS agree (owner decision B4-16); RP-37 to RP-41 prove it from a second place and need a switch that states "this CA is retired"; a test with a name that only the local computer cannot resolve | A6B-01 and A6B-22 
+| 2 | Release-blocking: catalog entries rated High | A6B-03, A6B-04, A6B-06, A6B-07, A6B-08, A6B-09 and the rule A6B-05: fix and prove again, or withdraw the entry from the offer (data only) | Offer closed in FINISH-1 (D23, D26: the rule A6B-05 is built; RP-33 withdrawn; the other entries under revision, not offered). Fix and prove again: TODO (next session) |
 | 3 | Release-blocking: the Online Responder | A6B-21, A6B-10 (HTTP 500 is not "service stopped"; RP-18 only for a stopped service; read the revocation configurations' error codes where rights allow), then A6B-28, A6B-37, A6B-46 (one request set per CA behind an address) | TODO |
 | 4 | Engine accuracy | A6B-23 to A6B-27, A6B-40, A6B-41, A6B-45 (name what depends on a stopped CA), A6B-47 (count checks per CA), A6B-48, A6B-49 | TODO |
-| 5 | Catalog and scripts, Medium | A6B-11 to A6B-19, A6B-50 | TODO |
+| 5 | Catalog and scripts, Medium | A6B-11 to A6B-19, A6B-50 | A6B-15 (pills), A6B-17 (security software note), A6B-19 (coverage table) fixed in FINISH-1, awaiting final verification; entries with the verdict "offer after changes" under revision, not offered; script repairs TODO |
 | 6 | Documents | A6B-51 (what security software sees; requester names), A6B-52 (after groups 1 to 3), A6B-53, A6B-54 | TODO |
-| 7 | Owner decisions | The rulings of Part G: G1 (thirteen, including A5-19, A5-24, A5-26, the chooser, B4-15, B4-16, B4-17), G2 (no administrator-only outcome raises the exit code; a partial score that names what was not read), G3 (the gate for "Copy fix script" and for Fix mode), G4 (the Online Responder on its own member server) | Owner decision |
+| 7 | Owner decisions | The rulings of Part G: G1 (thirteen, including A5-19, A5-24, A5-26, the chooser, B4-15, B4-16, B4-17), G2 (no administrator-only outcome raises the exit code; a partial score that names what was not read), G3 (the gate for "Copy fix script" and for Fix mode), G4 (the Online Responder on its own member server) | G1 to G3 decided (D22 to D27) and built in FINISH-1, awaiting final verification; the exit code part of G2 needs the engine (A6B-27, A6B-49): TODO; G4 open |
 | 8 | Low | A6B-20, A6B-29 to A6B-39, A6B-42 to A6B-44 | TODO |
 | - | Not checked, needs the lab or a person | The issued-certificate inventory live (the reader is not on the audit computer); the stale responder answer on the CA the product asks about; 33 offerable scripts not run by an auditor; the undo of RP-37 and RP-40; the window as the normal user | Owner or next audit |
 
@@ -533,4 +533,12 @@ From the AUDIT-6A judge, still open after FINISH-1 (page, why): Welcome at 1920 
 older files ("forest unknown", "not scored"); the issued-certificates table and the Timeline at the minimum size (A6A-29); the Learn
 card at 1920; the zoom bar and the mini-map over the lower right corner of the map at the minimum size (second half of A6A-15); the
 Addresses filters take two lines at the minimum size (six rows on show). Engine: a severity for every Fail (A6A-33), a service that
-is "starting" (A6A-27). Tooling and documents: A6A-10, 19, 22, 24, 25, 26, 32.
+is "starting" (A6A-27). Tooling and documents: A6A-19, 22, 24, 25, 26, 32 (A6A-10, the review-set tool, was repaired in Part D).
+
+From the keyboard run of Part D (real window, tester harness), still open:
+- **Removal script, after the name is typed:** 19 Tab presses from the confirmation box to "Copy script" (the screen's read-only
+  boxes lie between them). Enter in the box, once the name is right, should move the keyboard to "Copy script".
+- **After Esc from a fix-script screen that the palette opened on the Overview,** the keyboard is on the window, not on a control
+  (from the Findings page it returns to the table).
+- **Addresses pane:** the fact "Status code: OK" is a code; say the result in words there as the table does.
+- **Decommission readiness:** the fact label "Certificate" appears twice in the certificate section.

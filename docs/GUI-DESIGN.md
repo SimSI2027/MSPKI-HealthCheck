@@ -550,6 +550,100 @@ with its cards, in `docs/img/gui-2/`.
 | ![The fix card in a finding's details, dark theme](img/gui-2/fix-script-card-dark.png) | ![The fix-script screen: what is wrong, why, risk, rights, values](img/gui-2/fix-script-screen.png) |
 | ![The script block of the fix-script screen, dark theme](img/gui-2/fix-script-screen-script-dark.png) | ![After "Copy script" at the minimum window size: the confirmation and the lab proof](img/gui-2/fix-script-screen-copied-minimum-size.png) |
 | ![The hierarchy with its "At a glance" cards, dark theme](img/gui-2/cas-hierarchy-at-a-glance-dark.png) | |
+### FINISH-1 (2026-12-05): one quality loop after the fix-script gate and two new views. NOT declared a pass: awaiting final verification
+
+**Sets.** The full review set of `docs/TESTING.md`, rendered twice with `Render-MspkiReviewSet.ps1` (repaired first: it had not run
+since FIX-5, A6A-10): a normal-user lab run, an administrator lab run made in this session (read-only), the simulator's estate sample
+and the five other issued-certificate states; light and dark; the minimum size and 1920 x 1080. 32 sets; 1,377 frames in round 1 and
+1,384 in round 2, kept under `out\review-set\` (the lab sets hold real names and are never committed).
+
+**What the builder looked at (said plainly).** Not every frame. Round 1: 35 of 1,377 frames opened; round 2: 11 of 1,384; and 5 of
+the 28 screenshots the keyboard harness took of the real window. They cover every page that FINISH-1 changed or added (Overview,
+Findings, the fix-script screen, "CAs and templates" with its two new views, the Discovery map) at least once in each theme and at
+each size, but not every combination of file, theme and size: the final verification should open the rest. The starting point was
+the AUDIT-6A judge's scores, not the builder's; a score was raised only where the things that judge named were visibly gone in a
+frame the builder opened, and by one step only where some of them are still there.
+
+**Round 1** (after Parts A, B and C). Seen and fixed, each with a test that failed first (`a631bb0`): (1) the review tool itself did
+not start (a folder that an earlier change stopped creating). (2) Runs without issued rows had no frame of the Addresses view (the
+frames sat inside the issued-rows branch). (3) Decommission readiness, minimum size, both themes: a section title was cut at the
+pane's edge (it now wraps). (4) Overview, every size: the caption in the score ring ("or lower, out of 100") ran over the ring's
+edge (two centred lines). (5) Findings and Objects said "Showing 175 of 175" where the other tables say "Showing all 175" (one
+wording, one function). (6) Overview: the note under the ring joined two sentences without a full stop. (7) Addresses: the pane
+kept showing an address that a filter had just taken out of the table. Checked against the data and not defects: the "not
+contacted" rows are https and http addresses that the run did not probe, and a label that looked cut on the map card was whole.
+
+**Round 2** (the same sets, rendered again). The seven items are gone in the frames opened; the normal-user sets now hold the
+Addresses frames. Two more faults were found in this round, not in a frame but by driving the real window, and fixed test first
+(see the next paragraph); the second was fixed while round 2 was rendering and was then seen in a harness screenshot, not in the
+set. No third round was rendered.
+
+**The real window, driven from outside** (developer tester harness, keyboard only; steps FIXJOBS, RETIRE, ADDR in
+`tools/dev/tester/TesterSteps6.ps1`; the estate sample and the administrator lab run). Sample: 23 checks pass, 1 is information
+(no finding of the file is offered two scripts, so the list is covered by the window tests only). Administrator run: 21 pass, 1
+information. What they check: Ctrl+K "fix script" lists every offered script by name; Enter opens the screen; UI Automation reads the
+title, then "The cause this script repairs" and "Confirmed by this run" as plain sentences before anything else; "Copy the fix
+script" puts on the clipboard exactly the header (comment lines that name the finding, the cause and what the run confirmed) plus
+the catalog's script text, unchanged; "Save" writes one file under `fix-scripts` in the run folder that equals the clipboard, and
+the screen says it was not opened and not run; Esc closes. For the removal script of the sample: Copy and Save are off and the
+screen holds no script text until the CA's name is typed; another text keeps it locked and says so. "Can <CA> be retired?" answers
+in words with no code or engine word in any text read; Alt+Left goes back. Addresses: the palette entry opens the view with the
+keyboard in the table, a row is read as its address and result, Ctrl+C copies the address alone, Ctrl+F reaches the search and
+Esc clears it. Key presses from Ctrl+K: repair script to the saved file 18 to 19; removal script 79 (27 of them the CA's name, 19
+Tab presses from the box to "Copy script"); the retirement verdict 13; an address on the clipboard 21 to 25.
+**Found by the harness and fixed, test first:** (a) the removal script for a leftover certificate of an earlier installation asked
+the user to confirm that "the CA is retired", although that CA runs today (it is the run's own proof). The words now come from the
+cause: "confirm that the earlier installation of <CA> is retired" (section 12.9; FIX-MODE 12.6). (b) For a CA the run holds no
+data on (an offline root known only from a chain) the readiness pane said "This run was asked about these CAs only: all CAs of the
+run" and advised to run again. It now says how many CAs the answer was worked out for, that this one is not among them, and that
+running again will not change it. Three faults of the harness's own steps were corrected on the way (row names, the sheet's
+automation ids, two findings with one script title).
+
+**The 50 ms rule (window thread, measured in the suite on a results file of real size, every sample kept):** ten shows of 245
+findings and 300 objects: Findings 25 ms, Objects 9 ms, PKI services 19 ms, the map tree 17 ms, Timeline 10 ms, "CAs and
+templates" 3 ms (worst of each; the audit measured 112 to 158, 66 to 91 and 106 to 160 ms for the first three). Decommission
+readiness: median 11 ms, worst 34 ms. Addresses (view, filter, row, pane): median 13 ms, worst 35 ms, 50 ms once while the review
+set was rendering beside it. **Above the rule, open, found in this session:** the Overview itself is built on the window's thread
+when the results of a run appear, about 1.4 s for that file, once per run (section 13.1; ROADMAP).
+
+| # | Category | AUDIT-6A judge | Builder after FINISH-1 | Why (what is gone, what is still there) |
+|---|---|---|---|---|
+| A1 | Visual hierarchy | 8 | 8 | Findings at the minimum size: the filters are behind one button and eight rows show (gone). Addresses at the minimum size has two filter lines |
+| A2 | Alignment and spacing | 8 | 8 | No link leaves the Overview map card (gone). The Overview action text still wraps around its pill at the minimum size |
+| A3 | Typography | 7 | 7 | Severity is whole at 1920 and ends in an ellipsis with a tooltip at the minimum size; the matrix cell counts its row (gone). Issued names are still cut at the minimum size (A6A-29), so no step up |
+| A4 | Colour and contrast | 8 | 8 | Not worked on, not measured |
+| A5 | Information density | 6 | 7 | Eight Findings rows at the minimum size (gone). Still there: few issued rows at the minimum size, Welcome mostly empty at 1920. One step for the one part |
+| A6 | Control consistency | 8 | 8 | One word per "not read" state; one "Showing" wording in every table. "Critical" and "Failing" still share the Status column |
+| A7 | Iconography | 8 | 8 | No new icon meaning; the two new views use icons of the table in section 8 |
+| A8 | Empty, loading, error, partial states | 8 | 8 | The wrong reason of A6A-06 is gone (test, and the "not requested" frames). Both new views have every state; left for the final verification to raise |
+| A9 | Data readability | 6 | 8 | All three things the judge named are gone in the frames opened: the map card keeps both ends of every link, the map at the minimum size opens on the CAs, the chosen CA's column is first |
+| A10 | Polish | 6 | 7 | Links out of the card and cells cut without an ellipsis are gone. The zoom bar and the mini-map still lie over the lower right of the map at the minimum size |
+| B1 | First-run clarity | 8 | 8 | The partial score says in words what was not read. Not otherwise worked on |
+| B2 | Findability | 8 | 8 | The palette finds the template filters, the retirement question and the address filters (harness). Not visible in frames |
+| B3 | Task-completion speed | 8 | 8 | Repair script to a saved file in 18 key presses. The removal script needs 19 Tab presses between the box and Copy |
+| B4 | Error recovery | 8 | 8 | Not worked on |
+| B5 | Feedback and responsiveness | 8 (7 with A6A-34, A6A-35) | 7 | The two the judge named are gone (measured; rows and footer follow the chip). This session found a larger one: the Overview holds the window for about 1.4 s once per run |
+| C1 | Engagement | 7 | 7 | The map no longer looks empty at the minimum size. History still shows "unknown" rows for older files |
+| C2 | Moments of insight | 8 | 8 | "Can this CA be retired?" answers a real question in words; left at 8 for the final verification |
+| C3 | Motion quality | 8 | 8 | No motion was added or changed |
+| C4 | Would users show it to colleagues | 7 | 8 | The map card and the cut severity, the two the judge named, are gone in the frames opened |
+
+**Defects still visible (page, theme, size).** Discovery map, both themes, minimum size: the zoom bar and the mini-map lie over the
+lower right of the map. Issued certificates, both themes, minimum size: CA and template names end in an ellipsis (A6A-29).
+Addresses, both themes, minimum size: the filters take two lines (six rows on show). Findings, both themes, minimum size: "Review
+required" shows as "Review..." (tooltip has it whole). Findings, both themes, both sizes: some Failing rows have an empty Severity
+(A6A-33, engine). Overview, both themes, minimum size: the text of an action wraps around its pill, and the note under the ring
+breaks a long CA name at its hyphen. Objects, both themes, both sizes: "Forest mode: Unknown". Addresses pane, both themes, both
+sizes: "Status code: OK" (a code). Decommission readiness, both themes, both sizes: every row of the certificate list is labelled
+"Certificate". Fix-script screen (removal), both themes, both sizes: 19 Tab presses from the confirmation box to "Copy script";
+after Esc from a screen that the palette opened on the Overview the keyboard is on the window, not on a control. Not opened again
+in this session and so unchanged as far as the builder knows: Welcome and Learn at 1920, Timeline at the minimum size, History's
+"unknown" rows.
+
+**Not checked in this session:** focus visibility in frames, real Windows high contrast, DPI above 100 percent, a person with a
+screen reader on the new views, the removal chooser with two offerable scripts on real data (no finding has two today), and every
+frame the builder did not open.
+
 ## 8. Icon meanings (one table for the whole window; GX6 audit)
 One glyph means one thing everywhere: status pills, badges on map nodes and links, banners, toasts, the status bar and the palette. Icons
 are Segoe Fluent Icons with Segoe MDL2 Assets as the fallback; colour is never the only signal (the word or the tooltip is always there).
@@ -957,11 +1051,14 @@ Design and rules: `docs/FIX-MODE.md` section 12 (owner decisions D23 to D26). St
 - **The screen, in order.** The cause this script repairs; confirmed by this run; (a removal script: the confirmation box); what is
   wrong; why it happens; why the fix works; what the script refuses to do; risk and restart; how to undo; what your security
   software may report; rights; where to run; values; command line; the script; how to verify; lab proof.
-- **Removal scripts.** A warning panel with why, the prompt, a text box (accessible name "Name of the retired CA. Type <name> to
-  confirm that it is retired.") and a line that says in words what is missing (a polite live region). The keyboard starts in the
-  box. Until the name is typed: Copy script, Copy command line and Save are disabled and the script and command boxes are replaced
-  by one sentence; the screen model holds no script text. The foot answers "You confirmed that <name> is retired. Copy and Save now
-  work." Changing the text locks it again; closing the screen forgets it.
+- **Removal scripts.** A warning panel with why, the prompt, a text box and a line that says in words what is missing (a polite
+  live region). The panel names what is retired, from the cause: the CA, or only an earlier installation of a CA that runs today
+  (heading "Removal script: confirm that the earlier installation of the CA is retired"; box name "Name of the CA. Type <name> to
+  confirm that the earlier installation of <name> is retired."). It never asks anyone to confirm that a running CA is retired
+  (Part D, found with the keyboard harness). The keyboard starts in the box. Until the name is typed: Copy script, Copy command
+  line and Save are disabled and the script and command boxes are replaced by one sentence; the screen model holds no script text.
+  The foot answers "You confirmed that <what> is retired. Copy and Save now work." Changing the text locks it again; closing the
+  screen forgets it.
 - **Pills.** The risk pill is never green (Low is neutral, with the information mark); a removal script reads "Removal: High risk".
 - **Measured** (`tests/Gui2.FixWindow.Tests.ps1`): opening the screen and answering the confirmation box each stay under 50 ms on
   the window's thread (median of five, layout included).
@@ -1117,7 +1214,9 @@ changes nothing; it has no button that changes anything and no wizard.
   reader), "Not asked for" (turn on "Also read what each CA has issued"), "Not readable from here" (a CA that is not an Enterprise CA
   of this forest: look on the CA), "Stopped at the time limit", "Run was cancelled", "Not read"; and always "Outside this tool"
   (certificates on other computers, Group Policy). No parameter name is shown: users only use the window. Empty: a result without the
-  readiness, or a run that was asked about other CAs, gives "Not worked out", says why, and gives no verdict. Loading: none; the data
+  readiness, or a run that was asked about other CAs, gives "Not worked out", says why, and gives no verdict; so does a CA the
+  run holds no data on (an offline root known only from a chain): the pane says for how many CAs the answer was worked out, that
+  this one is not among them, and that running again will not change it (Part D). Loading: none; the data
   is in the result and the pane is built in one step (measured below).
 - **Keyboard.** F6 from the hierarchy into the pane, Tab to the link, Enter; Back (the pane's first control) returns; every link in
   the view is a button in the tab order. Ctrl+K, "retire", Enter does the same from anywhere.

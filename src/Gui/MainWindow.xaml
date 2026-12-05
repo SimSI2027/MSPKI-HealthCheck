@@ -3178,12 +3178,12 @@
                     <TextBlock Text="{Binding CauseNote}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                   </StackPanel>
                 </Border>
-                <!-- A removal script: confirm in words that the CA is retired. Until then the sheet holds no script text. -->
+                <!-- A removal script: confirm in words what is retired (the CA, or an earlier installation of it). Until then the sheet holds no script text. -->
                 <Border Visibility="{Binding NeedsConfirm, Converter={StaticResource BoolToVis}}" Background="{DynamicResource B.WarnBack}" BorderBrush="{DynamicResource B.WarnLine}" BorderThickness="1" CornerRadius="6" Padding="14,12" Margin="0,0,0,16">
                   <StackPanel>
                     <StackPanel Orientation="Horizontal">
                       <TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="13" Foreground="{DynamicResource B.WarnFore}" Margin="0,1,8,0" VerticalAlignment="Center"/>
-                      <TextBlock Text="Removal script: confirm that the CA is retired" FontWeight="SemiBold" Foreground="{DynamicResource B.WarnFore}" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding ConfirmHeading}" FontWeight="SemiBold" Foreground="{DynamicResource B.WarnFore}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </StackPanel>
                     <TextBlock Text="{Binding ConfirmWhy}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                     <TextBlock Text="{Binding ConfirmPrompt}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4"/>

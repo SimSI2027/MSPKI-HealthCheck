@@ -176,12 +176,42 @@ Describe 'D25: the screen model of a removal script' {
         $s.Locked | Should -BeFalse
         [string]$s.CopyScript | Should -Match 'REMOVAL SCRIPT'
         $s.ConfirmMark.Tone | Should -Be 'Good'
-        $s.ConfirmMark.Text | Should -Be 'You confirmed that Example-Sub-CA is retired. Copy and Save now work.'
+        $s.ConfirmMark.Text | Should -Be 'You confirmed that the earlier installation of Example-Sub-CA is retired. Copy and Save now work.'
     }
     It 'needs no confirmation for a repair script' {
         $s = Get-MspkiGuiFixSheet -Finding (& $script:Finding 'ca-service-stopped')
         $s.NeedsConfirm | Should -BeFalse
         $s.CanCopy | Should -BeTrue
         [string]$s.CauseNote | Should -Match 'guided steps'
+    }
+}
+
+Describe 'What the user confirms in words depends on the cause (FINISH-1 D3; owner decision D25)' {
+    # Found by driving the real window: the removal script for a leftover certificate of an EARLIER installation asked the user to
+    # confirm that "the CA is retired", although the CA of that name runs today (that is the very proof the run holds).
+    It 'names the earlier installation, not the CA, when only an earlier installation is retired' {
+        $m = Get-Module MspkiHealthCheck
+        (& $m { Get-MspkiFixRetiredPhrase -Cause 'ca-installation-retired' -Name 'Example-Sub-CA' }) | Should -Be 'the earlier installation of Example-Sub-CA'
+        (& $m { Get-MspkiFixRetiredPhrase -Cause 'ca-host-retired' -Name 'Example-Sub-CA' }) | Should -Be 'Example-Sub-CA'
+        (& $m { Get-MspkiFixRetiredPhrase -Cause 'ca-installation-retired' -Name '' }) | Should -Be 'the earlier installation of the CA'
+    }
+    It 'every retirement cause of the registry says what is retired, with the place for the name' {
+        $all = & (Get-Module MspkiHealthCheck) { Get-MspkiFixCause }
+        $n = 0
+        foreach ($k in $all.Keys) {
+            if ([string]$all[$k].Class -cne 'Retirement') { continue }
+            $n++
+            [string]$all[$k].Retired | Should -Match '\{0\}' -Because $k
+            [string]$all[$k].RemovalRisk | Should -Match '\{0\}' -Because $k
+            [string]$all[$k].RemovalRisk | Should -Match 'Copy and Save stay off until you confirm in words\.$' -Because $k
+        }
+        $n | Should -BeGreaterOrEqual 2
+    }
+    It 'the sheet asks for the right thing and never says that the running CA is retired' {
+        $s = Get-MspkiGuiFixSheet -Finding $script:Rm -EntryId 'RP-04'
+        $s.ConfirmHeading | Should -Be 'Removal script: confirm that the earlier installation of the CA is retired'
+        $s.ConfirmPrompt | Should -Be 'Type the name of the CA to confirm that the earlier installation of Example-Sub-CA is retired: Example-Sub-CA'
+        $s.ConfirmWhy | Should -Match 'the CA that runs under that name today is not touched'
+        foreach ($t in $s.ConfirmHeading, $s.ConfirmPrompt, $s.ConfirmWhy, $s.ConfirmBoxName, $s.LockedText) { $t | Should -Not -Match 'retired CA|that Example-Sub-CA is retired|that the CA is retired' -Because $t }
     }
 }

@@ -418,15 +418,15 @@ Describe 'B2: the card of a finding, the mark and the filter (window side, pure)
         $o = & $script:Offer 'RP-04' (& $script:AsFinding (& $script:Of 'RP-04'))
         $c = Get-MspkiGuiFixCard -Finding $o.Finding
         $c.Rows[0].IsRemoval | Should -BeTrue
-        $c.Rows[0].RemovalText | Should -Be 'Removal script: you confirm in words that the CA is retired before it can be copied.'
+        $c.Rows[0].RemovalText | Should -Be 'Removal script: you confirm in words that the earlier installation of the CA is retired before it can be copied.'
         $c.Rows[0].Repairs | Should -Be 'Repairs: The certificate belongs to an earlier installation of a CA that now runs under the same name with another certificate.'
         $s = Get-MspkiGuiFixSheet -Finding $o.Finding -EntryId 'RP-04'
         $s.NeedsConfirm | Should -BeTrue; $s.Confirmed | Should -BeFalse; $s.Locked | Should -BeTrue
         ([string]$s.Script + [string]$s.CopyScript + [string]$s.Command) | Should -BeNullOrEmpty
-        $s.LockedText | Should -Be 'The script is shown, and can be copied or saved, after you type the name of the retired CA above. Until then this screen holds no script text.'
-        $s.ConfirmPrompt | Should -Be 'Type the name of the retired CA to confirm that it is retired: Example-Sub-CA'
-        $s.ConfirmBoxName | Should -Be 'Name of the retired CA. Type Example-Sub-CA to confirm that it is retired.'
-        Get-MspkiGuiFixDoneText -What NeedsConfirm -View $s | Should -Be 'Nothing was copied or saved. This is a removal script: first type the name of the retired CA (Example-Sub-CA) in the box "Confirm that the CA is retired".'
+        $s.LockedText | Should -Be 'The script is shown, and can be copied or saved, after you type the name of the CA above. Until then this screen holds no script text.'
+        $s.ConfirmPrompt | Should -Be 'Type the name of the CA to confirm that the earlier installation of Example-Sub-CA is retired: Example-Sub-CA'
+        $s.ConfirmBoxName | Should -Be 'Name of the CA. Type Example-Sub-CA to confirm that the earlier installation of Example-Sub-CA is retired.'
+        Get-MspkiGuiFixDoneText -What NeedsConfirm -View $s | Should -Be 'Nothing was copied or saved. This is a removal script: first type the name of the CA (Example-Sub-CA) in the box that confirms the retirement.'
         foreach ($typed in '', ' ', 'yes', 'I confirm', 'Example-Sub-CA2', 'Example') {
             Test-MspkiGuiFixConfirm -View $s -Typed $typed | Should -BeFalse -Because ('typed "{0}"' -f $typed)
             (Get-MspkiGuiFixSheet -Finding $o.Finding -EntryId 'RP-04' -Typed $typed).Locked | Should -BeTrue -Because ('typed "{0}"' -f $typed)
@@ -435,8 +435,8 @@ Describe 'B2: the card of a finding, the mark and the filter (window side, pure)
         $open.Locked | Should -BeFalse; $open.Confirmed | Should -BeTrue
         $open.LeftPill.Text | Should -Be 'Nothing to fill'
         $open.Script | Should -Not -BeNullOrEmpty
-        $open.CopyScript | Should -BeLike '*# REMOVAL SCRIPT. The window released this text only after the name of the retired CA was typed: Example-Sub-CA. If that CA is not retired, do not run it.*'
-        Get-MspkiGuiFixDoneText -What Confirmed -View $open | Should -Be 'You confirmed that Example-Sub-CA is retired. Copy and Save now work.'
+        $open.CopyScript | Should -BeLike '*# REMOVAL SCRIPT. The window released this text only after the name of the CA was typed to confirm that the earlier installation of Example-Sub-CA is retired. If that is not so, do not run it.*'
+        Get-MspkiGuiFixDoneText -What Confirmed -View $open | Should -Be 'You confirmed that the earlier installation of Example-Sub-CA is retired. Copy and Save now work.'
         # Without a CA name on the finding a removal script is not offered at all: there is nothing to confirm in words.
         $noCa = & $script:Offer 'RP-04' (& $script:AsFinding (& $script:Of 'RP-04') @{ RelatedCA = '' })
         Get-MspkiGuiFixSheet -Finding $noCa.Finding -EntryId 'RP-04' | Should -BeNullOrEmpty

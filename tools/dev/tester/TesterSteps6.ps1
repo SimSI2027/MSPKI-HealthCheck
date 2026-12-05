@@ -66,9 +66,9 @@ function Invoke-TesterStepFIXJOBS {
     Add-TesterCheck -Id 'F.0-choose' -Expect 'A finding with more than one fitting script lists them, each naming the cause it repairs; the user chooses' -Result 'Info' -Seen $(if ($several.Count -gt 0) { '{0} finding(s) with several scripts' -f $several.Count } else { 'no finding of this file is offered more than one script (no two offerable catalog entries repair the same cause); the list is covered by the window tests' })
     Send-TesterKeys '^1' -AfterMs 600
 
-    # Find: the palette lists the fix scripts by name.
+    # Find: the palette lists the fix scripts by name (a row is read as "<kind>: <title>").
     $p = Invoke-TesterPalette -Query 'fix script' -NoEnter
-    $fixItems = @($p.Items | Where-Object { $_ -like 'Fix script:*' })
+    $fixItems = @($p.Items | Where-Object { $_ -like '*Fix script:*' })
     Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 400
     Add-TesterCheck -Id 'F.1-find' -Expect 'Ctrl+K, "fix script": every offered script is listed by name, first' -Result $(if ($fixItems.Count -ge [Math]::Min(1, $expect.Count) -and $fixItems.Count -eq @($expect | Select-Object -ExpandProperty FindingId -Unique).Count) { 'Pass' } else { 'Fail' }) -Seen ('{0} entries: {1}' -f $fixItems.Count, ($fixItems -join ' || ')) -Shot 'auto'
 
@@ -78,10 +78,13 @@ function Invoke-TesterStepFIXJOBS {
         $index = [Array]::IndexOf([string[]]@($p.Items), [string]$fixItems[$n])
         [void](Invoke-TesterPalette -Query 'fix script' -Down $index); Start-Sleep -Milliseconds 1200
         $keys += 2 + 10 + $index + 1   # Ctrl+K, the ten letters, Down, Enter
-        $title = Get-TesterIdName -Id 'TxtFixTitle'
-        $card = Find-TesterById -Id 'FixCard'
-        $blob = $(if ($card) { (Get-TesterTexts -Root $card -Max 600) -join "`n" } else { '' })
-        $want = @($expect | Where-Object { $_.Title -eq $title })[0]
+        $title = Get-TesterIdName -Id 'FixSheetTitle'
+        # The sheet's scrolling part holds the cause, the confirmation and the script; its buttons sit below it (the window is the root).
+        $card = $null; $scroll = Find-TesterById -Id 'FixScroll'
+        $blob = $(if ($scroll) { (Get-TesterTexts -Root $scroll -Max 600) -join "`n" } else { '' })
+        # Two findings may be offered the same catalog entry: the sheet names its finding ("For finding <id>: ..."), and that decides.
+        $forId = ''; foreach ($t in @(Get-TesterTexts -Max 6000)) { if ([string]$t -match '^For finding (\S+?):') { $forId = $Matches[1]; break } }
+        $want = @($expect | Where-Object { $_.Title -eq $title -and (-not $forId -or $_.FindingId -eq $forId) })[0]
         $causeAt = $blob.IndexOf('The cause this script repairs'); $scriptAt = $blob.IndexOf('Command line to run the script')
         Add-TesterCheck -Id "$tag-open" -Expect 'Enter opens the fix-script screen; UI Automation reads its title, and the cause it repairs and what the run confirmed come before anything else' -Result $(if ($title -and $want -and $causeAt -ge 0 -and $blob -match 'Confirmed by this run') { 'Pass' } else { 'Fail' }) -Seen ("title: '{0}'; in the catalog for this file: {1}; 'The cause this script repairs' read: {2}; 'Confirmed by this run' read: {3}" -f $title, [bool]$want, ($causeAt -ge 0), ($blob -match 'Confirmed by this run')) -Shot 'auto'
         if (-not $want) { Send-TesterKeys '{ESC}' -AfterMs 500; continue }
@@ -96,10 +99,10 @@ function Invoke-TesterStepFIXJOBS {
             $scriptBefore = Get-TesterElementValue -Id 'TxtFixScript'
             $copyBefore = Test-TesterEnabled -Id 'BtnFixCopy'; $saveBefore = Test-TesterEnabled -Id 'BtnFixSave'
             $locked = (-not $copyBefore -and -not $saveBefore -and ([string]$scriptBefore).IndexOf($want.Script.Substring(0, [Math]::Min(60, $want.Script.Length))) -lt 0)
-            Add-TesterCheck -Id "$tag-locked" -Expect 'A removal script: "confirm that the CA is retired" is read; Copy and Save are off and the screen holds no script text until the name is typed' -Result $(if ($blob -match 'Removal script: confirm that the CA is retired' -and $locked) { 'Pass' } else { 'Fail' }) -Seen ("prompt read: {0}; Copy enabled: {1}; Save enabled: {2}; script text on the screen: {3}" -f ($blob -match 'Removal script: confirm that the CA is retired'), $copyBefore, $saveBefore, $(if ($scriptBefore) { 'yes ({0} characters)' -f ([string]$scriptBefore).Length } else { 'none' })) -Shot 'auto'
-            $tabs = Move-TesterTabTo -Like 'Name of the retired CA*'
+            Add-TesterCheck -Id "$tag-locked" -Expect 'A removal script: "confirm that ... is retired" is read, naming what is retired; Copy and Save are off and the screen holds no script text until the name is typed' -Result $(if ($blob -match 'Removal script: confirm that .+ is retired' -and $locked) { 'Pass' } else { 'Fail' }) -Seen ("prompt read: {0}; Copy enabled: {1}; Save enabled: {2}; script text on the screen: {3}" -f $(if ($blob -match '(Removal script: confirm that .+ is retired)') { $Matches[1] } else { 'no' }), $copyBefore, $saveBefore, $(if ($scriptBefore) { 'yes ({0} characters)' -f ([string]$scriptBefore).Length } else { 'none' })) -Shot 'auto'
+            $tabs = Move-TesterTabTo -Like 'Name of the CA*'
             $boxName = ''; try { $boxName = [string]$script:AE::FocusedElement.Current.Name } catch { }
-            $caName = $(if ($boxName -match 'Type (.+) to confirm that it is retired\.$') { $Matches[1] } else { '' })
+            $caName = $(if ($boxName -match 'Type (.+?) to confirm that .+ is retired\.$') { $Matches[1] } else { '' })
             [System.Windows.Forms.SendKeys]::SendWait('not the name'); Start-Sleep -Milliseconds 700
             $stateWrong = Get-TesterIdName -Id 'TxtFixConfirmState'
             $copyWrong = Test-TesterEnabled -Id 'BtnFixCopy'
@@ -119,6 +122,10 @@ function Invoke-TesterStepFIXJOBS {
         $keys += [Math]::Max(0, $tabsCopy) + 1
         $status = Get-TesterIdName -Id 'TxtFixStatus'
         $clip = Get-TesterNormalText (Get-TesterClipboard)
+        # Several findings may be offered the same catalog entry (one title): the clipboard must equal the text for exactly one of them,
+        # and the saved file must then carry that finding's id in its name.
+        $hit = @($expect | Where-Object { $_.Title -eq $title -and (Get-TesterNormalText $_.Text) -ceq $clip })
+        if ($hit.Count -eq 1) { $want = $hit[0] }
         $wantText = Get-TesterNormalText $want.Text
         $wantScript = Get-TesterNormalText $want.Script
         $head = $(if ($clip.Length -ge $wantScript.Length) { $clip.Substring(0, $clip.Length - $wantScript.Length) } else { '' })
@@ -136,10 +143,10 @@ function Invoke-TesterStepFIXJOBS {
         $statusSave = Get-TesterIdName -Id 'TxtFixStatus'
         $new = @(Get-ChildItem -LiteralPath $folder -Filter '*.ps1' -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.FullName })
         $fileText = $(if ($new.Count -eq 1) { Get-TesterNormalText ([System.IO.File]::ReadAllText($new[0].FullName, [System.Text.Encoding]::UTF8)) } else { '' })
-        Add-TesterCheck -Id "$tag-save" -Expect 'Tab to "Save the fix script", Space: one new file in the run folder (fix-scripts); the screen names it and says it was not opened and not run; the file equals the clipboard text' -Result $(if ($tabsSave -ge 0 -and $new.Count -eq 1 -and $statusSave -like 'Saved to *It was not opened and not run.*' -and $fileText -ceq $wantText) { 'Pass' } else { 'Fail' }) -Seen ("Tab presses: {0}; new files: {1} ({2}); said: '{3}'; file equals the expected text: {4}" -f $tabsSave, $new.Count, $(if ($new.Count -eq 1) { $new[0].Name } else { '' }), ($statusSave -replace [regex]::Escape((Split-Path -Parent ([string]$script:TesterState.Shown))), '<run folder>'), ($fileText -ceq $wantText)) -Shot 'auto'
+        Add-TesterCheck -Id "$tag-save" -Expect 'Tab to "Save the fix script", Space: one new file in the run folder (fix-scripts); the screen names it and says it was not opened and not run; the file equals the clipboard text' -Result $(if ($tabsSave -ge 0 -and $new.Count -eq 1 -and $statusSave -like 'Saved to *It was not opened and not run.*' -and $fileText -ceq $wantText -and (-not $want.FileName -or $new[0].Name -eq $want.FileName)) { 'Pass' } else { 'Fail' }) -Seen ("Tab presses: {0}; new files: {1} ({2}); said: '{3}'; file equals the expected text: {4}" -f $tabsSave, $new.Count, $(if ($new.Count -eq 1) { $new[0].Name } else { '' }), ($statusSave -replace [regex]::Escape((Split-Path -Parent ([string]$script:TesterState.Shown))), '<run folder>'), ($fileText -ceq $wantText)) -Shot 'auto'
         Add-TesterTiming -What ('Fix-script job {0} ({1}): key presses from Ctrl+K to the saved file' -f ($n + 1), $(if ($want.IsRemoval) { 'removal' } else { 'repair' })) -Ms $keys
         Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 600
-        $closed = $true; $c2 = Find-TesterById -Id 'FixCard'; if ($c2) { try { $closed = [bool]$c2.Current.IsOffscreen } catch { $closed = $true } }
+        $closed = $true; $c2 = Find-TesterById -Id 'BtnFixCopy'; if ($c2) { try { $closed = [bool]$c2.Current.IsOffscreen } catch { $closed = $true } }
         Add-TesterCheck -Id "$tag-esc" -Expect 'Esc closes the fix-script screen' -Result $(if ($closed) { 'Pass' } else { 'Fail' }) -Seen ("screen gone: {0}; focus: {1}" -f $closed, (Get-TesterFocusName))
     }
     Send-TesterKeys '^1' -AfterMs 600
@@ -150,7 +157,7 @@ function Invoke-TesterStepRETIRE {
     Set-TesterStep 'retire-job'
     Send-TesterKeys '^1' -AfterMs 600
     $p = Invoke-TesterPalette -Query 'be retired' -NoEnter
-    $items = @($p.Items | Where-Object { $_ -like 'Can * be retired?*' })
+    $items = @($p.Items | Where-Object { $_ -like '*Can * be retired?*' })
     Add-TesterCheck -Id 'R.1-find' -Expect 'Ctrl+K, "be retired": one entry per CA, "Can <CA> be retired?"' -Result $(if ($items.Count -ge 1) { 'Pass' } else { 'Fail' }) -Seen ('{0} entries' -f $items.Count) -Shot 'auto'
     if ($items.Count -eq 0) { Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 400; return }
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 2000
@@ -177,10 +184,10 @@ function Invoke-TesterStepADDR {
     Set-TesterStep 'addresses-job'
     Send-TesterKeys '^1' -AfterMs 600
     $p = Invoke-TesterPalette -Query 'addresses' -NoEnter
-    $items = @($p.Items | Where-Object { $_ -like 'Addresses:*' })
-    $failing = @($items | Where-Object { $_ -like 'Addresses: failing*' }).Count -gt 0
+    $items = @($p.Items | Where-Object { $_ -like '*Addresses:*' })
+    $failing = @($items | Where-Object { $_ -like '*Addresses: failing*' }).Count -gt 0
     Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 400
-    Add-TesterCheck -Id 'A.1-find' -Expect 'Ctrl+K, "addresses": the view is in the palette ("Addresses: all N", and "failing" / "not contacted" when the run has such)' -Result $(if (@($items | Where-Object { $_ -like 'Addresses: all*' }).Count -eq 1) { 'Pass' } else { 'Fail' }) -Seen ('{0} entries; failing offered: {1}' -f $items.Count, $failing) -Shot 'auto'
+    Add-TesterCheck -Id 'A.1-find' -Expect 'Ctrl+K, "addresses": the view is in the palette ("Addresses: all N", and "failing" / "not contacted" when the run has such)' -Result $(if (@($items | Where-Object { $_ -like '*Addresses: all*' }).Count -eq 1) { 'Pass' } else { 'Fail' }) -Seen ('{0} entries; failing offered: {1}' -f $items.Count, $failing) -Shot 'auto'
     $query = $(if ($failing) { 'addresses: failing' } else { 'addresses: all' })
     [void](Invoke-TesterPalette -Query $query); Start-Sleep -Milliseconds 1500
     $nav = Get-TesterNavSelected

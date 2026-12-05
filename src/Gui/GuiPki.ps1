@@ -1309,7 +1309,7 @@ function Get-MspkiGuiRetirePane {
 
     .DESCRIPTION
     State: NotReady, ReadyExcept, NothingFound (the model's verdicts); NotInResult (the file has no readiness, or not for this CA);
-    NotAsked (the run was asked about other CAs only). Partial is true when a part that a user can close was not checked.
+    NotAsked (the run was asked about other CAs only); NotCovered (the run worked it out for all of its CAs and holds no data on this one). Partial is true when a part that a user can close was not checked.
     #>
     [CmdletBinding()]
     param(
@@ -1331,12 +1331,21 @@ function Get-MspkiGuiRetirePane {
     $state = 'NotInResult'; $note = ''; $partial = $false; $verdictText = ''
     if ($null -eq $entry) {
         [void]$pills.Add((New-MspkiGuiPill -Text 'Not worked out' -Tone Neutral -Code 0xE9CE))
-        if ($null -ne $Readiness -and $asked.Count -gt 0) {
+        $covered = @($(if ($null -ne $Readiness) { $Readiness.CAs } else { @() }) | Where-Object { $null -ne $_ }).Count
+        $runAgain = $true
+        if ($null -ne $Readiness -and ($asked.Count -eq 0 -or ($asked.Count -eq 1 -and [string]$asked[0] -ieq 'all CAs of the run'))) {
+            # The run worked it out for every CA it holds data on (the model's own words for "no names were given"), and this CA is
+            # not among them: say that, and do not send the user to run again (FINISH-1 D3, seen in the real window).
+            $state = 'NotCovered'; $runAgain = $false
+            $note = 'This run worked the answer out for {0}: the Enterprise CAs of the forest and the CAs whose certificates Active Directory publishes. {1} is not one of them, so the run holds nothing to answer from.' -f $(if ($covered -eq 1) { '1 CA' } else { '{0} CAs' -f $covered }), $name
+        }
+        elseif ($null -ne $Readiness -and $asked.Count -gt 0) {
             $state = 'NotAsked'
             $note = 'This run was asked about these CAs only: {0}. It did not work out whether {1} can be retired.' -f ($asked -join ', '), $name
         }
         else { $note = 'This results file does not say whether this CA can be retired: it was written by an older version of the tool, or the run stopped before this part.' }
-        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What to do' -Text 'Run the health check again from this window. The answer is worked out at the end of every run, from what the run read; nothing is changed by it.'))
+        if ($runAgain) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What to do' -Text 'Run the health check again from this window. The answer is worked out at the end of every run, from what the run read; nothing is changed by it.')) }
+        else { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What to do' -Text 'Running the health check again will not change this. Look on the CA itself: its own database says what it issued. A CA that signed other CAs cannot be retired while one of them is in use.')) }
     }
     else {
         $state = [string]$entry.Verdict

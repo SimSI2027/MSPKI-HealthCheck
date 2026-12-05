@@ -4,6 +4,9 @@
 # meet. Statement: the sentence shown first on the screen and in the report ("Repairs: ..."). Evidence: what the run must have observed.
 # Class: Repair, or Retirement (the positive proof that a CA or an earlier installation is retired; only Get-MspkiCaRetirementProof
 # can stamp it, and only a Retirement cause can unlock a removal script).
+# A Retirement cause also says WHAT is retired (Retired; {0} is the CA's name) and what removing its data does (RemovalRisk): the user
+# confirms exactly that in words before a removal script can be copied or saved (owner decision D25). The CA of an earlier installation
+# runs today, so the screen must never ask anyone to confirm that "the CA is retired" for it.
 # A cause is added here in the same change that makes the engine stamp it. A symptom (an HTTP status, a refused connection, a timeout,
 # a name this computer cannot resolve) is never a cause.
 @{
@@ -103,11 +106,15 @@
         'ca-host-retired'               = @{
             Class     = 'Retirement'
             Statement = 'The CA is retired: its host no longer exists.'
+            Retired     = '{0}'
+            RemovalRisk = 'This script removes directory data of {0}. A CA that is only switched off, behind a firewall or missing from DNS is not retired, and removing its data breaks it for every client. Copy and Save stay off until you confirm in words.'
             Evidence  = 'Two independent facts of this run agree: the DNS servers of the CA host''s own domain, asked directly, say the name does not exist, and the directory holds no computer account with that DNS host name. "This computer could not resolve or reach it" is not one of them.'
         }
         'ca-installation-retired'       = @{
             Class     = 'Retirement'
             Statement = 'The certificate belongs to an earlier installation of a CA that now runs under the same name with another certificate.'
+            Retired     = 'the earlier installation of {0}'
+            RemovalRisk = 'This script removes directory data of an earlier installation of {0}; the CA that runs under that name today is not touched. If certificates of the earlier installation are still in use, removing its data breaks them (for example sign-in with a certificate). Copy and Save stay off until you confirm in words.'
             Evidence  = 'The CA of that name answered in this run, its own list of CA certificates does not hold the certificate, and no AIA object carries it.'
         }
     }

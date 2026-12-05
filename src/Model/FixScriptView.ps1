@@ -76,6 +76,23 @@ function Get-MspkiFixScriptFill {
     return $v
 }
 
+function Get-MspkiFixRetiredPhrase {
+    <#
+    .SYNOPSIS
+    What a removal script's user confirms as retired, in words (owner decision D25): the CA itself, or only an earlier installation of a
+    CA that runs today. The words come from the cause registry (field Retired; {0} is the CA's name). Without a name: "the CA".
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Cause = '', [AllowEmptyString()][string]$Name = '')
+    $pattern = ''
+    $def = $(if ($Cause) { Get-MspkiFixCause -Id $Cause } else { $null })
+    if ($null -ne $def -and $def.ContainsKey('Retired')) { $pattern = ([string]$def['Retired']).Trim() }
+    if (-not $pattern.Contains('{0}')) { $pattern = '{0}' }
+    $n = $Name.Trim(); if (-not $n) { $n = 'the CA' }
+    return $pattern.Replace('{0}', $n)
+}
+
 function Get-MspkiFixScriptView {
     <#
     .SYNOPSIS
@@ -119,6 +136,15 @@ function Get-MspkiFixScriptView {
             $ca = $f.PSObject.Properties['RelatedCA']
             if ($null -ne $ca) { $confirmName = ([string]$ca.Value).Trim() }
             if (-not $confirmName -or $confirmName -match '[\r\n]') { continue }
+        }
+        # What exactly the user confirms as retired: the CA, or only an earlier installation of a CA that runs today (cause data).
+        $retiredWhat = $(if ($isRemoval) { Get-MspkiFixRetiredPhrase -Cause $causeId -Name $confirmName } else { '' })
+        $retiredKind = $(if ($isRemoval) { Get-MspkiFixRetiredPhrase -Cause $causeId -Name '' } else { '' })
+        $removalRisk = ''
+        if ($isRemoval) {
+            $removalRisk = ([string]$causeDef['RemovalRisk']).Trim()
+            if (-not $removalRisk) { $removalRisk = 'This script removes directory data of {0}. Removing data of a CA that is still in use breaks it for every client. Copy and Save stay off until you confirm in words.' }
+            $removalRisk = $removalRisk.Replace('{0}', $confirmName)
         }
         # An optional change: the catalog says so, or the finding is a note (nothing is failing).
         $optional = ([bool]$e['Optional'] -or $isNote)
@@ -194,7 +220,7 @@ function Get-MspkiFixScriptView {
         [void]$head.Add(('# Repairs this cause: {0}' -f ($statement -replace '[\r\n]+', ' ')))
         [void]$head.Add(('# Confirmed by this run: {0}' -f ($causeEvidence -replace '[\r\n]+', ' ')))
         if ($optional) { [void]$head.Add(('# {0}' -f $optionalText)) }
-        if ($isRemoval) { [void]$head.Add(('# REMOVAL SCRIPT. The window released this text only after the name of the retired CA was typed: {0}. If that CA is not retired, do not run it.' -f $confirmName)) }
+        if ($isRemoval) { [void]$head.Add(('# REMOVAL SCRIPT. The window released this text only after the name of the CA was typed to confirm that {0} is retired. If that is not so, do not run it.' -f $retiredWhat)) }
         [void]$head.Add(('# Catalog entry: {0} "{1}", proven in a lab on {2}.' -f [string]$e['Id'], [string]$e['Title'], [string]$e['ProvenOn']))
         [void]$head.Add(('# Risk: {0}. Restart impact: {1}' -f ([string]$e['RiskLevel'] -replace '[\r\n]+', ' ').Trim().TrimEnd('.'), ($restart -replace '[\r\n]+', ' ')))
         [void]$head.Add(('# Security software: {0}' -f $script:MspkiFixScriptSecurityNote))
@@ -216,8 +242,10 @@ function Get-MspkiFixScriptView {
                 Cause = $causeId; CauseStatement = $statement; CauseEvidence = $causeEvidence
                 RepairsLine = ('Repairs: {0}' -f $statement); ConfirmedLine = ('Confirmed by this run: {0}' -f $causeEvidence)
                 Class = [string]$e['Class']; IsRemoval = $isRemoval; ConfirmName = $confirmName
-                ConfirmPrompt = $(if ($isRemoval) { 'Type the name of the retired CA to confirm that it is retired: {0}' -f $confirmName } else { '' })
-                ConfirmWhy = $(if ($isRemoval) { 'This script removes directory data of {0}. A CA that is only switched off, behind a firewall or missing from DNS is not retired, and removing its data breaks it for every client. Copy and Save stay off until you confirm in words.' -f $confirmName } else { '' })
+                RetiredWhat = $retiredWhat; RetiredKind = $retiredKind
+                ConfirmHeading = $(if ($isRemoval) { 'Removal script: confirm that {0} is retired' -f $retiredKind } else { '' })
+                ConfirmPrompt = $(if ($isRemoval) { 'Type the name of the CA to confirm that {0} is retired: {1}' -f $retiredWhat, $confirmName } else { '' })
+                ConfirmWhy = $removalRisk
                 Optional = $optional; OptionalText = $optionalText
                 WhatIsWrong = $message; WhyItHappens = [string]$e['WhyItHappens']; WhyTheFixWorks = [string]$e['WhyTheFixWorks']; Safety = [string]$e['Safety']
                 RiskLevel = $riskLevel; RiskWhy = $riskWhy; RiskPill = $riskPill; RiskTone = $riskTone

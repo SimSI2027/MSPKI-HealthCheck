@@ -838,9 +838,12 @@ may move an entry **away** from `Offerable` on its own when it finds a danger, a
 - **Without the proof the product does not say "retired" or "leftover".** It says what it knows: "this computer cannot resolve the
   CA host", and what was and was not established (A6B-22; condition B4-16). As built: section 12.11.
 - **On screen the user confirms in words.** The fix-script screen of a removal script shows the retirement proof and a box: "Type
-  the name of the retired CA to confirm that it is retired". Copy and Save do nothing, and say why, until the typed name equals the
-  name on show. The copied header records that the user confirmed it. report.html, which cannot take a typed word, shows the cause,
-  the proof and the risk of a removal script and sends the reader to the window; it never prints the script.
+  the name of the CA to confirm that <what> is retired". **What is retired comes from the cause** (`Retired` and `RemovalRisk` in
+  `FixCauses.psd1`): the CA itself (`ca-host-retired`), or only "the earlier installation of" a CA that runs today
+  (`ca-installation-retired`). The screen never asks anyone to confirm that a running CA is retired (found by driving the real
+  window in FINISH-1 Part D: the first wording did). Copy and Save do nothing, and say why, until the typed name equals the name
+  on show. The copied header records what the user confirmed. report.html, which cannot take a typed word, shows the cause, the
+  proof and the risk of a removal script and sends the reader to the window; it never prints the script.
 - **Never a button.** `Test-MspkiFixScriptButtonEligible` returns false for every `Removal` entry, whatever else holds. Fix mode
   (section 3, FX-20) must call it.
 
@@ -907,7 +910,7 @@ Each was decided for the customer's production PKI first. Status of all of it: *
   `ntauth-missing-ca-certificate` only when the NTAuth object answered with another certificate; `ca-service-stopped` only for the
   state "Stopped" read on the host; `ca-installation-retired` needs the CA's current certificate confirmed by the CA's own list and
   an AIA container that was read.
-- **A locked removal sheet holds no script.** Until the name of the retired CA is typed, the screen model has an empty script, copy
+- **A locked removal sheet holds no script.** Until the name of the CA is typed, the screen model has an empty script, copy
   text and command line; Copy script, Copy command line and Save are off and refuse when called; the script and command boxes are
   not shown. One more character locks it again. A confirmation is never carried over to the next time the screen opens. The typed
   name is in the header of the copied text. Verify and undo steps stay readable.

@@ -446,13 +446,13 @@ Describe 'B3, B5: the fix-script screen, by keyboard alone' {
 Describe 'D25: a removal script in the window' {
     It 'says on the card that it is a removal script' {
         $script:W.Rid | Should -Be 'F9502'
-        $script:W.RmCardText | Should -Be 'Removal script: you confirm in words that the CA is retired before it can be copied.'
+        $script:W.RmCardText | Should -Be 'Removal script: you confirm in words that the earlier installation of the CA is retired before it can be copied.'
     }
     It 'opens locked, with the keyboard in the confirmation box, which has a plain-language name' {
         $script:W.RmOpen | Should -BeTrue
         $script:W.RmBoxShown | Should -BeTrue
         $script:W.RmFocusOnBox | Should -BeTrue
-        $script:W.RmBoxName | Should -Be ('Name of the retired CA. Type {0} to confirm that it is retired.' -f $script:W.RmName)
+        $script:W.RmBoxName | Should -Be ('Name of the CA. Type {0} to confirm that the earlier installation of {0} is retired.' -f $script:W.RmName)
         $script:W.RmName | Should -Be 'Example Issuing CA 01'
         $script:W.RmMark | Should -Be 'Not confirmed yet. Copy and Save are off.'
         $script:W.RmPill | Should -Be 'Removal: High risk'
@@ -469,7 +469,7 @@ Describe 'D25: a removal script in the window' {
     It 'refuses the three actions themselves while locked: nothing on the clipboard, no file, and it says why' {
         $script:W.RmClipLocked | Should -Be 'before-removal'
         $script:W.RmSavedLocked | Should -BeFalse
-        $script:W.RmStatusLocked | Should -Be ('Nothing was copied or saved. This is a removal script: first type the name of the retired CA ({0}) in the box "Confirm that the CA is retired".' -f $script:W.RmName)
+        $script:W.RmStatusLocked | Should -Be ('Nothing was copied or saved. This is a removal script: first type the name of the CA ({0}) in the box that confirms the retirement.' -f $script:W.RmName)
     }
     It 'stays locked for a name that is not the CA''s' {
         $script:W.RmWrongCopyOn | Should -BeFalse
@@ -480,10 +480,10 @@ Describe 'D25: a removal script in the window' {
         $script:W.RmOkCopyOn | Should -BeTrue; $script:W.RmOkSaveOn | Should -BeTrue
         $script:W.RmOkScriptShown | Should -BeTrue
         $script:W.RmOkFocusStays | Should -BeTrue
-        $script:W.RmOkMark | Should -Be ('You confirmed that {0} is retired. Copy and Save now work.' -f $script:W.RmName)
+        $script:W.RmOkMark | Should -Be ('You confirmed that the earlier installation of {0} is retired. Copy and Save now work.' -f $script:W.RmName)
         $script:W.RmOkStatus | Should -Be $script:W.RmOkMark
         $script:W.RmClipEquals | Should -BeTrue
-        $script:W.RmClipOk | Should -Match 'REMOVAL SCRIPT\. The window released this text only after the name of the retired CA was typed: Example Issuing CA 01\.'
+        $script:W.RmClipOk | Should -Match 'REMOVAL SCRIPT\. The window released this text only after the name of the CA was typed to confirm that the earlier installation of Example Issuing CA 01 is retired\.'
     }
     It 'locks again as soon as the text changes, and never carries a confirmation over to the next time the screen opens' {
         $script:W.RmAgainCopyOn | Should -BeFalse

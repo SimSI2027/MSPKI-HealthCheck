@@ -83,7 +83,7 @@ Describe 'B6: a proven fix script in report.html' {
         $h | Should -Match 'Repairs: The certificate belongs to an earlier installation of a CA that now runs under the same name with another certificate\.'
         $h | Should -Match 'Confirmed by this run: '
         $h | Should -Match '<b>Removal script\.</b>'
-        $h | Should -Match 'This report does not print a removal script\. Open this finding \(F-0042\) in the window: there you confirm in words that Example-Sub-CA is retired, and only then can the script be copied or saved\. The tool never runs it\.'
+        $h | Should -Match 'This report does not print a removal script\. Open this finding \(F-0042\) in the window: there you confirm in words that the earlier installation of Example-Sub-CA is retired, and only then can the script be copied or saved\. The tool never runs it\.'
         $h | Should -Not -Match '<pre class="fxs">|<pre class="fxr">|# 1\. Precheck|Fix-NtAuthLeftover\.ps1 -'
         $h | Should -Match 'data-fix="1"'
     }

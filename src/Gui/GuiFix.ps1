@@ -39,6 +39,24 @@ function Get-MspkiGuiFixPills {
     )
 }
 
+function Get-MspkiGuiFixRetiredWords {
+    <#
+    .SYNOPSIS
+    What the user of a removal script confirms as retired, as the view states it (the CA, or "the earlier installation of" a CA that
+    runs today). With -Kind: the same words without the CA's name ("the CA", "the earlier installation of the CA").
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param($View, [switch]$Kind)
+    $field = $(if ($Kind) { 'RetiredKind' } else { 'RetiredWhat' })
+    $p = $(if ($null -ne $View) { $View.PSObject.Properties[$field] } else { $null })
+    if ($null -ne $p -and ([string]$p.Value).Trim()) { return ([string]$p.Value).Trim() }
+    if ($Kind) { return 'the CA' }
+    $n = $(if ($null -ne $View -and $null -ne $View.PSObject.Properties['ConfirmName']) { ([string]$View.ConfirmName).Trim() } else { '' })
+    if ($n) { return $n }
+    return 'the CA'
+}
+
 function Get-MspkiGuiFixCard {
     <#
     .SYNOPSIS
@@ -59,7 +77,7 @@ function Get-MspkiGuiFixCard {
             [pscustomobject][ordered]@{
                 Id = [string]$v.Id; Title = [string]$v.Title; RiskPill = $pills[0]; RestartPill = $pills[1]
                 Repairs = [string]$v.RepairsLine; Confirmed = [string]$v.ConfirmedLine
-                IsRemoval = [bool]$v.IsRemoval; RemovalText = $(if ([bool]$v.IsRemoval) { 'Removal script: you confirm in words that the CA is retired before it can be copied.' } else { '' })
+                IsRemoval = [bool]$v.IsRemoval; RemovalText = $(if ([bool]$v.IsRemoval) { 'Removal script: you confirm in words that {0} is retired before it can be copied.' -f (Get-MspkiGuiFixRetiredWords -View $v -Kind) } else { '' })
                 Optional = [bool]$v.Optional; OptionalText = [string]$v.OptionalText
                 Proven = [string]$v.ProvenText
                 Left = $(if ([int]$v.LeftToFill -gt 0) { '{0} to fill' -f (Format-MspkiGuiCount -Count ([int]$v.LeftToFill) -Singular 'value') } else { '' }); HasLeft = ([int]$v.LeftToFill -gt 0)
@@ -150,7 +168,7 @@ function Get-MspkiGuiFixSheet {
     # A removal script: locked until the user types the CA's name (Test-MspkiGuiFixConfirm); a repair script is never locked.
     $h.NeedsConfirm = [bool]$v.IsRemoval
     $h.Confirmed = (Test-MspkiGuiFixConfirm -View $v -Typed $Typed)
-    $h.ConfirmBoxName = $(if ([bool]$v.IsRemoval) { 'Name of the retired CA. Type {0} to confirm that it is retired.' -f [string]$v.ConfirmName } else { '' })
+    $h.ConfirmBoxName = $(if ([bool]$v.IsRemoval) { 'Name of the CA. Type {0} to confirm that {1} is retired.' -f [string]$v.ConfirmName, (Get-MspkiGuiFixRetiredWords -View $v) } else { '' })
     $h.Locked = ([bool]$v.IsRemoval -and -not $h.Confirmed)
     $h.CanCopy = (-not $h.Locked)
     # Said under the cause on every sheet: the offer rests on the run's evidence, and the guided steps are the way to check it.
@@ -166,7 +184,7 @@ function Get-MspkiGuiFixSheet {
     if ($h.Locked) {
         # Withheld, not hidden: the locked sheet carries no script text at all.
         $h.Script = ''; $h.CopyScript = ''; $h.Command = ''
-        $h.LockedText = 'The script is shown, and can be copied or saved, after you type the name of the retired CA above. Until then this screen holds no script text.'
+        $h.LockedText = 'The script is shown, and can be copied or saved, after you type the name of the CA above. Until then this screen holds no script text.'
     }
     return [pscustomobject]$h
 }
@@ -278,8 +296,8 @@ function Get-MspkiGuiFixDoneText {
         'Command' { return ('Copied the command line.{0}' -f $left) }
         'Saved' { return ('Saved to {0}. It was not opened and not run.{1}' -f $Path, $left) }
         'NotCopied' { return 'Not copied: the clipboard is in use by another program. Try again.' }
-        'NeedsConfirm' { return ('Nothing was copied or saved. This is a removal script: first type the name of the retired CA ({0}) in the box "Confirm that the CA is retired".' -f [string]$View.ConfirmName) }
-        'Confirmed' { return ('You confirmed that {0} is retired. Copy and Save now work.' -f [string]$View.ConfirmName) }
+        'NeedsConfirm' { return ('Nothing was copied or saved. This is a removal script: first type the name of the CA ({0}) in the box that confirms the retirement.' -f [string]$View.ConfirmName) }
+        'Confirmed' { return ('You confirmed that {0} is retired. Copy and Save now work.' -f (Get-MspkiGuiFixRetiredWords -View $View)) }
         default { return ('Not saved: {0}' -f $Reason) }
     }
 }

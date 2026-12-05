@@ -292,7 +292,7 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
                     ([string]$sheet.Script + [string]$sheet.CopyScript + [string]$sheet.Command) | Should -BeNullOrEmpty
                     $no = Save-MspkiGuiFixScript -View $sheet -OutputRoot $outRoot -RunFolder $runFolder
                     $no.Path | Should -BeNullOrEmpty
-                    $no.Error | Should -Match 'name of the retired CA'
+                    $no.Error | Should -Match 'name of the CA has not been typed'
                     $null = Get-MspkiGuiFixDoneText -What NeedsConfirm -View $sheet
                     (& (Get-Module MspkiHealthCheck) { param($x) New-MspkiHtmlFixScript -View $x } $v) | Should -Not -Match 'WriteAllText'
                     foreach ($wrong in '', 'yes', 'retired', ([string]$v.ConfirmName + 'x')) { (Get-MspkiGuiFixSheet -Finding $st.Finding -EntryId ([string]$v.Id) -Views @($st.State.Views) -Typed $wrong).Locked | Should -BeTrue -Because ('typed "{0}"' -f $wrong) }
@@ -300,7 +300,7 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
                     # The name typed: the sheet now holds the text, and it is still only text.
                     $sheet = Get-MspkiGuiFixSheet -Finding $st.Finding -EntryId ([string]$v.Id) -Views @($st.State.Views) -Typed ([string]$v.ConfirmName)
                     $sheet.Locked | Should -BeFalse
-                    $sheet.CopyScript | Should -Match 'REMOVAL SCRIPT\. The window released this text only after the name of the retired CA was typed'
+                    $sheet.CopyScript | Should -Match 'REMOVAL SCRIPT\. The window released this text only after the name of the CA was typed to confirm that '
                     $unlocked++
                 }
                 $sheet.Script | Should -Match 'WriteAllText'
