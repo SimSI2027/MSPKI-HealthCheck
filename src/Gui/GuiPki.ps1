@@ -865,7 +865,7 @@ function Get-MspkiGuiIssuedView {
             # health of the CAs. The neutral "not available" mark, not the needs-rights lock.
             $out.State = 'ComponentMissing'; $out.Tone = 'Neutral'; $out.Glyph = [string][char]0xE738
             $out.Title = 'This computer cannot read what the CAs issued'
-            $out.Text = 'This view has no data: the option was on, but this computer does not have the CA administration component (the in-box certificate database view that comes with the AD CS management tools), so the run could not read what the CAs issued.'
+            $out.Text = 'This view has no data: the option was on, but this computer does not have the CA administration component (the CA database view of the AD CS management tools, which is not on this computer), so the run could not read what the CAs issued.'
             $out.Why = 'What to do: run the health check, with this option on, from a computer that has the AD CS management tools (a CA server, or an administration workstation with the Certification Authority console). This tool installs nothing.'
         }
         elseif (@($statuses | Where-Object { $_ -ne 'PermissionDenied' }).Count -eq 0) {
@@ -1277,6 +1277,18 @@ function Get-MspkiGuiPkiPaletteItem {
         foreach ($row in $Matrix.Table.Rows) {
             $i++
             [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Object -Title ('Template {0}' -f [string]$row['Title']) -Detail ('Certificate template{0}{1}' -f $script:MspkiGuiPkiSep, $(if ([int]$row['PublishedOn'] -gt 0) { 'published on {0}' -f (Format-MspkiGuiCount -Count ([int]$row['PublishedOn']) -Singular 'CA') } else { 'on no CA' })) -Glyph ([string][char]0xE8A5) -Action ('pki:tpl:' + [string]$row['Name']) -Extra ('template ' + ([string]$row['Name']).ToLowerInvariant() + ' ' + ([string]$row['Purposes']).ToLowerInvariant()) -Seq (200000 + $i) -MatchTitle ([string]$row['Title']) -MatchAlso @([string]$row['Name']) -Boost 0))
+        }
+    }
+    # FINISH-1 B3 (AUDIT-6A A6A-37): the chips of the template matrix, as the issued-certificate tiles below.
+    if ($null -ne $Matrix -and $null -ne $Matrix.Counts -and [int]$Matrix.Counts.Templates -gt 0) {
+        $chips = @(
+            @('Nowhere', 'Templates: on no CA', [int]$Matrix.Counts.Nowhere, 'published nowhere unused not published no ca'),
+            @('Disagree', 'Templates: AD and the CA disagree', [int]$Matrix.Counts.Disagree, 'mismatch differ active directory says'),
+            @('Risks', 'Templates: with findings', [int]$Matrix.Counts.WithRisks, 'risk review warning no object')
+        )
+        foreach ($c in $chips) {
+            $i++
+            [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Command -Title ([string]$c[1]) -Detail ('{0} {1}Show them in the template matrix' -f $c[2], $script:MspkiGuiPkiSep) -Glyph ([string][char]0xE8A5) -Action ('pki:c:' + [string]$c[0]) -Extra ('templates matrix chip filter ' + [string]$c[3]) -Seq (200000 + $i)))
         }
     }
     if ($null -ne $Issued -and [bool]$Issued.HasRows) {

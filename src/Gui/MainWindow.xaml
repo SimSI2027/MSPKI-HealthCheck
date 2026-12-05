@@ -672,6 +672,8 @@
       <!-- The pane host switches its template on the Kind of what it shows. -->
       <Style x:Key="PaneHost" TargetType="ContentControl">
         <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>
+        <!-- FINISH-1 B3 (AUDIT-6A A6A-36): the pane has a name when the focus does land on it. -->
+        <Setter Property="AutomationProperties.Name" Value="Details"/>
         <Setter Property="IsTabStop" Value="False"/>
         <Setter Property="ContentTemplate" Value="{StaticResource EmptyPane}"/>
         <Style.Triggers>
@@ -1543,6 +1545,8 @@
                           </DataGridTemplateColumn>
                           <!-- Narrow grids: confidence as its icon only, the word in the tooltip. -->
                           <DataGridTemplateColumn x:Name="ColConfidenceIcon" Header="Sure" SortMemberPath="ConfidenceRank" Width="56" MinWidth="52" Visibility="Collapsed" CellStyle="{StaticResource FindCellConfidence}">
+                            <!-- FINISH-1 B3 (AUDIT-6A A6A-30): the marks of this column are explained where they stand. -->
+                            <DataGridTemplateColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How sure the tool is of the finding. A check mark: confirmed by this run. A link: referenced by another object. A question mark: inferred, or not known. Point at a mark for its word."/></Style></DataGridTemplateColumn.HeaderStyle>
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate><TextBlock Style="{StaticResource Glyph}" Text="{Binding ConfidencePill.Glyph}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding ConfidencePill.Text}" AutomationProperties.Name="{Binding ConfidencePill.Text}"/></DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

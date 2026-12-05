@@ -2227,6 +2227,12 @@ function Invoke-MspkiGuiPaletteAction {    <#
     # GUI-1: a CA or a template of the "CAs and templates" page.
     if ($Action -match '^pki:(ca|tpl):(.+)$') { Close-MspkiGuiPalette -NoReturn; Open-MspkiGuiPkiItem -What ('{0}:{1}' -f $Matches[1], $Matches[2]); return }
     # FIX-3 B4: an issued-certificate summary tile: the issued view with that tile's filter, as selecting the tile does.
+    # FINISH-1 B3 (AUDIT-6A A6A-37): a chip of the template matrix ("On no CA", "AD and the CA disagree", "With findings").
+    if ($Action -match '^pki:c:(Nowhere|Disagree|Risks)$') {
+        $chip = $Matches[1]
+        Close-MspkiGuiPalette -NoReturn; Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Templates
+        Clear-MspkiGuiPkiMatrixFilter; Set-MspkiGuiPkiChip -Chip $chip; Set-MspkiGuiFocusLater -Element $ui.PkiGrid; return
+    }
     if ($Action -match '^pki:q:([a-z0-9]+)$') {
         $tag = 'q:' + $Matches[1]
         Close-MspkiGuiPalette -NoReturn; Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Issued
@@ -2272,7 +2278,10 @@ function Move-MspkiGuiRegionFocus {
     $next = $regions[((($cur + $step) % $n) + $n) % $n]
     # A list or a grid takes the focus on its selected row (a grid on a cell of it), so the arrow keys move from there at once.
     if (($next -is [System.Windows.Controls.ListBox] -or $next -is [System.Windows.Controls.DataGrid]) -and $next -ne $ui.NavList -and (Set-MspkiGuiItemFocus -Element $next)) { return }
-    if ($next.Focusable -and $next.IsEnabled) { [void][System.Windows.Input.Keyboard]::Focus($next) }
+    # FINISH-1 B3 (AUDIT-6A A6A-36): a details pane is a host with no name of its own. The focus goes to the first control inside it
+    # (a screen reader then announces that control); the host takes it only when the pane holds nothing that can.
+    $isHost = ($next -is [System.Windows.Controls.ContentControl] -and -not $next.IsTabStop -and $next -eq $details)
+    if (-not $isHost -and $next.Focusable -and $next.IsEnabled) { [void][System.Windows.Input.Keyboard]::Focus($next) }
     if (-not $next.IsKeyboardFocusWithin) { [void]$next.MoveFocus((New-Object System.Windows.Input.TraversalRequest([System.Windows.Input.FocusNavigationDirection]::First))) }
     if (-not $next.IsKeyboardFocusWithin) {
         $first = $null
@@ -2284,6 +2293,7 @@ function Move-MspkiGuiRegionFocus {
         }
         if ($null -ne $first) { [void][System.Windows.Input.Keyboard]::Focus($first) }
     }
+    if ($isHost -and -not $next.IsKeyboardFocusWithin -and $next.Focusable -and $next.IsEnabled) { [void][System.Windows.Input.Keyboard]::Focus($next) }
 }
 
 function Invoke-MspkiGuiShortcut {

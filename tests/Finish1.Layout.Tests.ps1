@@ -144,6 +144,31 @@ BeforeAll {
             $ui.FltPkiCa.SelectedIndex = 0; & $settle
             $r.OrderBack = (& $natural)
 
+            # --- A6A-37: the template chips are in the palette ----------------------------------------------------------------------
+            $r.PaletteChipActions = (@($g.PaletteItems | Where-Object { ([string]$_.Action).StartsWith('pki:c:') } | ForEach-Object { [string]$_.Action }) -join ',')
+            & $key 'D1' $true
+            Invoke-MspkiGuiPaletteAction -Action 'pki:c:Nowhere'; & $settle
+            $r.ChipTab = [string]$ui.Tabs.SelectedItem.Name
+            $r.ChipNoneOn = [bool]$ui.ChipPkiNone.IsChecked
+            $r.ChipShowing = [string]$ui.TxtPkiTplShowing.Text
+            $r.ChipRows = [int]$ui.PkiGrid.Items.Count
+            $r.ChipNoneCount = [string]$ui.RunPkiNone.Text
+            Set-MspkiGuiPkiChip -Chip 'All'; & $settle
+
+            # --- A6A-36: F6 from the Findings grid lands on a control of the details pane, not on its unnamed host -------------------
+            Clear-MspkiGuiSnapshotLayout -Window $win; & $settle
+            & $key 'D2' $true
+            $ui.FindingsGrid.SelectedIndex = 0; & $settle
+            [void](Set-MspkiGuiItemFocus -Element $ui.FindingsGrid); & $settle
+            $r.F6GridHadFocus = [bool]$ui.FindingsGrid.IsKeyboardFocusWithin
+            Move-MspkiGuiRegionFocus; & $settle
+            $fe = [System.Windows.Input.Keyboard]::FocusedElement
+            $r.F6InPane = [bool]$ui.FindingHost.IsKeyboardFocusWithin
+            $r.F6OnHost = ($fe -eq $ui.FindingHost)
+            $r.F6Type = $(if ($null -ne $fe) { $fe.GetType().Name } else { '' })
+            $r.F6Name = $(if ($fe -is [System.Windows.DependencyObject]) { [string][System.Windows.Automation.AutomationProperties]::GetName($fe) } else { '' })
+            $r.HostName = [string][System.Windows.Automation.AutomationProperties]::GetName($ui.FindingHost)
+
             $win.Close()
             [pscustomobject]$r
         }).AddArgument($script:GuiFolder).AddArgument($script:ModulePath).AddArgument((Join-Path $TestDrive 'out')).AddArgument($script:Run).AddArgument($script:LongId)
@@ -213,6 +238,27 @@ Describe 'A6A-12: the Severity column never cuts a word without saying so' {
         (Get-MspkiGuiGridColumnPlan -Width 920).Severity | Should -BeGreaterOrEqual 116
         $xaml = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml'))
         $xaml | Should -Match '(?s)x:Name="ColSeverity".{0,400}?TextTrimming" Value="CharacterEllipsis".{0,200}?ToolTip" Value="\{Binding SeverityText\}"'
+    }
+}
+
+Describe 'A6A-37: the template chips can be reached from the palette' {
+    It 'has an entry for "On no CA", "AD and the CA disagree" and "With findings"' {
+        $script:W.PaletteChipActions | Should -Be 'pki:c:Nowhere,pki:c:Disagree,pki:c:Risks'
+    }
+    It 'the entry opens the template matrix with that chip on, and the rows are filtered' {
+        $script:W.ChipTab | Should -Be 'TabPki'
+        $script:W.ChipNoneOn | Should -BeTrue
+        $script:W.ChipRows | Should -Be ([int]$script:W.ChipNoneCount)
+        $script:W.ChipShowing | Should -Match ('^Showing {0} of ' -f $script:W.ChipNoneCount)
+    }
+}
+
+Describe 'A6A-36: F6 from a grid row lands on something a screen reader can announce' {
+    It 'the focus is inside the details pane, on a control of it (or the pane has a name)' {
+        $script:W.F6GridHadFocus | Should -BeTrue
+        $script:W.F6InPane | Should -BeTrue
+        ((-not $script:W.F6OnHost) -or [bool]$script:W.F6Name) | Should -BeTrue
+        $script:W.HostName | Should -Be 'Details'
     }
 }
 

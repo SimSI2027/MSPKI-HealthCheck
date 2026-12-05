@@ -390,3 +390,12 @@ Describe 'A6A-20: "the CA database reader is not on this computer" is one status
         Test-MspkiGuiExpectedGap -Finding $script:Ndes20 | Should -BeTrue
     }
 }
+
+Describe 'A6A-28: "component missing" says one thing about where the component comes from' {
+    It 'does not call the component "in-box" and "part of the management tools" in one sentence' {
+        $issued = [pscustomobject]@{ Requested = $true; CAs = @([pscustomobject]@{ CA = 'Example-Sub-CA'; Status = 'Unsupported'; Rows = 0; Reason = '' }); Rows = 0 }
+        $src = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\GuiPki.ps1'))
+        $src | Should -Not -Match 'in-box certificate database view'
+        $src | Should -Match 'the CA database view of the AD CS management tools, which is not on this computer'
+    }
+}
