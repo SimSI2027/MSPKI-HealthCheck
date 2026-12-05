@@ -66,6 +66,12 @@ decision. Evidence is a file and line, a value in a results file, or something o
 | A6B-42 | Low | Coverage gives a wrong reason and drops the right one | `src/Model/Coverage.ps1:229`: with one unread CA and three CAs whose database reader is missing on this computer, the check says "not read on 4 CAs: the CA itself could not be read"; `:309` then leaves that reason out of the run's list. Live: both A2 runs | The user is not told that the management tools are missing, the one thing they could change | Give each reason with its own count | engine |
 | A6B-43 | Low | The same PKI scores higher for a normal user | Computed with the product's own helpers from both A2 runs (`src/Gui/GuiMission.ps1:36`, `:90`, `:195`): administrator 72, normal user 82, both "Needs attention", both "13 of 20 checks ran". The two auditing warnings cost points only when they can be seen; the CA-side check counts as one partly-run check for both accounts | The number looks comparable between accounts and is not. AUDIT-6A judged the case where the band differs; here the band is the same | Say next to the number that it rests on fewer checks ("4 CAs: settings not read"), or count the CA-side check per CA (ruling G2) | design decision |
 | A6B-44 | Low | Small accuracy points seen live | `src/Discovery/IssuedCertificates.ps1:158`: "the CA did not answer this account" for a CA whose service is stopped (reads as a rights problem). `src/Analyzers/Ndes.ps1:424`: an unresolvable account on the NDES templates is "deleted, or this account may not read it" even for a domain administrator. Enrolment events: one failed request gives two Warnings (events 13 and 82), and an event that carries 0x80094012 (template denied) ranks "template permission" third | Wording and ranking that send the reader the wrong way | Use the stopped-service wording; say "deleted" when the reader is an administrator; merge events of one request; rank by the error code in the event | engine |
+| A6B-45 | Medium | A stopped CA: the services that depend on it are not named | Live proof E1-3: with Certificate Services stopped on `sub-ca02` both accounts got one Fail (`SERVICE_STOPPED`, Confirmed). The three enrolment web service addresses that serve only this CA kept their normal Information ("asks for sign-in, the expected answer"), and no finding said that enrolment through them, or the responder's data for this CA, now fails. Only the decommission-readiness list ties the service to the CA | The engineer sees one red line and not the outage behind it; the web service looks healthy while every request through it fails | Name in the CA's Fail what depends on it (enrolment web services, NDES, responder), from the data the run already holds | engine |
+| A6B-46 | Medium | Online Responder: one CA is asked about per responder address | `src/Analyzers/EndpointHealth.ps1:571-579`: the request is built from the newest CA certificate among all CAs that name the address (`$c[0]`). Live: the lab responder serves three CAs under one address; every run of this audit sent its requests (test serial, cache test, revoked serial) for `Example-Sub-CA3` only (run evidence: "Found in" three CAs, one request). Asked directly (anonymous, the product's own request builder), the responder answered for all three; its data for `Example-Sub-CA` was four days old and nothing looked at it. Coverage says "Online Responders tested" | A responder whose configuration for one CA is broken (an expired signing certificate is the common case) passes when another CA on the same address works; the stale-answer check (D20) covers one CA of three | Send the request once per CA that names the address; say per CA what was tested | engine |
+| A6B-47 | Medium | One CA that cannot be reached takes five whole checks out of the count | Live proofs E1-5 and E-extra: one extra Enterprise CA object whose host does not resolve changed "18 of 20 checks ran" to "13 of 20" and the exit code from 3 to 4, although each of the five checks ran for the four other CAs. The same area text says both "each CA's own settings read" and "CA settings not read" (`Coverage.Areas[].Text` in results.json of that run) | A leftover object of a retired CA, which is common, makes the whole run look a third unchecked; the two halves of the sentence contradict each other | Count per CA ("ran for 4 of 5 CAs") and drop the first half of the sentence when the second applies | engine |
+| A6B-48 | Medium | A CA whose host is gone: side findings with causes that cannot apply | Same runs. Besides the right Warning (stale CA object) the unreachable CA got a Fail "host does not resolve", and Warnings "chain ends in a root this computer does not trust" (first cause: Group Policy has not delivered the root), "CA certificate not in the Certification Authorities container" and "publishes no template" (first cause: `LoadDefaultTemplates=0`). `src/Analyzers/CertPublishers.ps1:59` is `NOT_TESTED`, which `src/Knowledge/Diagnosis.psd1:92` maps to the topic `SERVICE_NOT_TESTED` (`Diagnosis.Topics.Services.psd1:86`): first cause "HTTPS on the host is broken for every site" on a finding about a group membership. The CA-side-settings finding says "its name does not resolve" and then gives "WinRM is turned off" as the first cause | Five lines, four wrong first causes, for one fact: the CA is gone (or unreachable from here) | When the stale-CA finding exists, fold the others into it or give them that cause; give `CertPublishers.ps1:59` its own topic | engine, knowledge base |
+| A6B-49 | Low | The same condition is "not tested" once and "unexpected error" once | Live: a CA host with no DNS record gave Skipped `NOT_TESTED` for the CA-side settings ("its name does not resolve"); a CA host whose lookup failed with a DNS error gave Error `INTERNAL_ERROR` "Unexpected error while reading the CA-side settings (The WinRM client cannot process the request because the server name cannot be resolved)", for both accounts | "Unexpected error" reads as a product fault | Treat every name-resolution failure of the remote read the same way | engine |
+| A6B-50 | Low | Fix scripts, seen while running them as offered | (a) RP-38 and RP-39 as offered refuse whenever the CA certificate is still valid and name the switch `-NoValidCertificateLeft`; the offer says "Nothing to fill" (safe, but the offer could say that the first run will refuse). (b) RP-28: `src/Knowledge/FixScripts.Enrollment.psd1:95`: when the directory cannot be read the identity check prints "account not checked" and the script goes on; in an administrator remoting session that is always the case, so its guard "refuses when the identity is disabled or locked out" does not act there. (c) RP-14: `FixScripts.Directory.psd1:531` says "broad enrollment is not dangerous here" on a template for which the line above lists ESC1 and ESC15. (d) One address, two first causes: the Fail of a stopped enrolment pool says "pool stopped" (right) and the stale-reference Information for the same address says "the pool identity cannot read what it needs" | Small, but each is a sentence a tester will read | Reword; make (b) stop when the check cannot be made, or say so in "Where to run" | catalog or script |
 
 ## Part A: start
 
@@ -449,3 +455,100 @@ responder on its host serves two other CAs, which is exactly right; the stopped 
 - **Not measured:** the issued-certificate inventory did not run for either account, because the CA database reader is not installed
   on the audit computer (owner decision D14). So "is a normal user refused the CA database?" and the inventory's live behaviour
   (paging, the cap, requester names) remain unchecked against the real lab.
+
+## Part E: live proofs (the lab was changed and put back)
+
+Night of 2026-12-04 to 2026-12-05. Each scenario followed the Night-1 procedure: ledger entry with the exact restore commands first,
+a backup that was read back, one fault at a time, the fault confirmed on the server, one run per account (the normal user through the
+scheduled task, never simulated), the fix, the restore check on the server, and one administrator run compared with the baseline.
+Scripts were taken from the file the product saves for the finding (`fix-scripts\<script>-<finding>.ps1` in the run folder) and run
+with the command line the product shows, on the computer its entry names. Where an entry says "elevated window on the host", an
+administrator remoting session on that host was used (same rights, no desktop). Private ledger, backups and run folders are outside
+the repository.
+
+**Before the proofs: the two real faults of that night (Part D) were used as the first two tests, then repaired.**
+- Responder on `root-ca01`, HTTP 500 with the service running. The product offered RP-18. Run as offered on the host it printed
+  "Before: OCSPSvc Running" and "Result: nothing to do - the service already runs." while all three revocation configurations were in
+  error. **The offered script does not repair the fault it is offered for** (A6B-10 and A6B-21 confirmed live). A restart of the
+  service cleared the three errors; the product then reported the responder as Pass.
+- Stopped legacy sub CA on `sub-ca01`. RP-01 as offered: "Result: fixed" (the CA answers); undo (`Stop-Service CertSvc`): stopped;
+  again: "fixed"; a further run: "nothing to do - CertSvc is already running"; on a computer without the role: "not fixed - this
+  computer has no Certificate Services". Good.
+- Baseline for everything below (both faults repaired): administrator 222 findings, 0 Fail, 11 Warning, 18 of 20 checks, exit code 3;
+  normal user 217 findings, 0 Fail, 9 Warning, exit code 3. With the legacy sub CA running, its two "LDAP only" Warnings appear, which
+  the A2 runs missed (A6B-40).
+
+### E1. Detection (eight fault families)
+
+| # | Fault injected | Administrator | Normal user | Status, code, confidence | First cause is the real one | Advice leads to the fix | Verdict |
+|---|---|---|---|---|---|---|---|
+| 1 | CA-side setting: auditing turned off on `Example-Sub-CA2` (audit filter value removed, audit subcategory off) | Detected | Not detected: "needs rights", unchanged, exit code unchanged | Warning, `NOT_CONFIGURED`, Confirmed | Partly: "never turned on" (the state is right; "never" cannot be known) | Yes, RP-06 | Good; the normal-user answer is honest |
+| 2 | Stale responder answer | not injected | not injected | - | - | - | **Blocked**, see below; found A6B-46 instead |
+| 3 | Certificate Services stopped on `Example-Sub-CA2`, which an enrolment web service and the responder depend on | Detected | Detected | Fail, `SERVICE_STOPPED`, Confirmed | Yes for this test ("stopped for maintenance or by hand") | Yes, RP-01 | Detected; the dependent services are not named (A6B-45); A6B-40 reproduced |
+| 4 | `Example-Sub-CA3` (other domain) removed from the Cert Publishers group of `corp.example.test` | Detected | Detected | Information, `CONFIG_MISMATCH`, Confirmed ("nothing is lost yet": no template of that CA publishes to AD) | Close: "never added"; "removed by a clean-up" is cause 2 | Yes, RP-42 | Good; the status is argued in the message and the argument is true |
+| 5 | Leftover objects of a CA that does not exist (test objects `TEST-A6B-GhostCA`: Enrollment Services, AIA, CDP, KRA; host name without a DNS record) | Detected | Detected | Warning, `DNS_FAIL`, Referenced (stale CA object); three Information, `STALE_REFERENCE`, Inferred (AIA, CDP, KRA) | Yes ("shut down without removing its AD objects") | Yes, RP-37 to RP-40 | Detected and well worded; much noise beside it (A6B-47, A6B-48) |
+| 6 | Enrolment web service: the CES application pool stopped on `cepces01` | Detected | Detected | Three Fails (one per address), `HTTP_500` "HTTP 503", Referenced | Yes ("the application pool behind the address is stopped"), supported by the run | Yes, RP-28 | Good |
+| 7 | Publication: the base CRL of `Example-Sub-CA2` moved out of the PKI web folder on `web01` | Detected | Detected | Fail, `HTTP_404`, Referenced; Warning, `RETRIEVAL_ORDER`, Confirmed | Close: "never copied, or the CA writes to another folder" (it was removed; the fix is the same) | Yes, RP-20 | Good |
+| 8 | Template pattern: new test template `TEST-A6B-Esc1` (requester supplies the subject, sign-in purpose, Domain Users may enrol, no approval), published on `Example-Sub-CA2` for the test only; no certificate was requested | Detected | Detected | Fail, `CONFIG_RISK` ESC1, Referenced; Warning ESC15, Inferred (true: a schema version 1 copy) | Yes | Yes, RP-14 | Good |
+
+Seven of seven injected faults were detected by the account that can see them, with the right status and a usable first cause in
+every case. This is the strongest part of the product and must not be weakened.
+
+**Fault 2 was not injected (declined, not worked around).** The product asks a shared responder about one CA only (A6B-46); in this
+lab that is `Example-Sub-CA3`. Repeating the builder's proof therefore needs a certificate revoked on that CA. The audit account is
+not an administrator of `sub-ca03` (remote management is refused), and the audit computer has no CA administration component (owner
+decision D14). Giving the account more rights was not part of the approved plan. What was measured instead, read-only: the responder
+answers a fresh serial number for each of the three CAs, and the product's runs asked for one. The builder's claim "stale answer
+detected" stands unrepeated; for two of the three CAs behind this responder it cannot be true.
+
+**One extra test: a DNS fault on the audit computer only, for the host name of a running CA** (a local name-resolution rule, removed
+after one run per account; nothing on a server was changed). Both accounts then reported the **running** legacy sub CA as: Fail "host
+does not resolve"; Warning "registered in AD, but its host does not answer" with RP-37 (remove its Enrollment Services object);
+Information "leftover" AIA, CDP and KRA objects with RP-38, RP-39, RP-40; Warning "NTAuth still trusts the CA certificate" with RP-41.
+First cause: "The CA was shut down without removing its AD objects" (most common); "not permanent" is cause 2. The scripts' own guard
+asks the same computer's DNS and port 135, so on that computer RP-37 and RP-40 would have passed their guard. They were **not run**.
+**A6B-01 (Blocker) and A6B-22 (High) are confirmed live up to the last step.** With healthy name resolution all four scripts refused
+the same CA ("answers: the CA is not gone"), which is good and is not enough.
+
+### E2. Fix scripts, as the product offers them
+
+"Filled" = every required parameter was filled from the finding and was right. "Newest ten" = RP-36 to RP-45.
+
+| Script | Offered on | Filled | Fix | Verify | Undo as the entry says | Fault back | Again | Healthy target | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| RP-01 start Certificate Services | real fault on `sub-ca01`; fault 3 on `sub-ca02` | yes (none needed) | "fixed" (twice) | the CA answers | `Stop-Service CertSvc` | yes | "fixed" | "nothing to do"; without the role "not fixed" | Good |
+| RP-06 CA auditing | fault 1 | yes (none needed) | "fixed" | audit filter 127, "Success and Failure", event 4880 logged | value removed, audit policy restored from the script's backup, service restarted | yes | "fixed" | "nothing to do - CA auditing is already complete" | Good |
+| RP-42 Cert Publishers (newest ten) | fault 4 | yes: CA name and domain | "fixed" | member list re-read | member removed | yes | "fixed" | "nothing to do"; unknown CA name refused | Good |
+| RP-39 remove CDP object (newest ten) | fault 5 | yes: CA name and host | as offered: refuses (CA certificate still valid); with `-NoValidCertificateLeft`: "fixed", empty container removed | object gone | `certutil -dspublish -f <exported .crl> <host>` | yes | "fixed" | "nothing to do"; **running CA: refused** | Good (A6B-50a) |
+| RP-38 remove AIA object (newest ten) | fault 5 | yes | as offered: refuses; with the switch: "fixed" | object gone | `certutil -dspublish -f <exported .cer> SubCA` | yes | "fixed" | "nothing to do"; running CA: refused | Good (A6B-50a) |
+| RP-40 remove KRA object (newest ten) | fault 5 | yes | "fixed" | object gone | not run (re-create by ADSI from the export) | - | - | "nothing to do"; running CA: refused | Works; no validity guard, so see A6B-01 |
+| RP-37 remove Enrollment Services object (newest ten) | fault 5 | yes | "fixed" | object gone | not run (same) | - | - | "nothing to do"; running CA: refused | Works on the test object; **Blocker A6B-01 stands** |
+| RP-20 publish the missing CRL | fault 7 | yes: the address | "fixed": 404 to 200 | the address answers 200 | file moved out again | yes | "fixed" | "nothing to do - answers 200, not 404" | Good |
+| RP-28 start the enrolment pools | fault 6 | yes: host name (the alias) | "fixed" | all six addresses answer 400, 401 or 403 | `Stop-WebAppPool` | yes | "fixed" | "nothing to do" | Good (A6B-50b) |
+| RP-14 remove broad rights from a template | fault 8 | yes: template name | "fixed": the Domain Users enrol right removed | access rules re-read; a run of the product: both findings gone | saved access rules written back | yes | "fixed" | "nothing to do"; unknown name refused | Good (A6B-50c) |
+| RP-18 start the Online Responder | real fault on `root-ca01` | yes | "nothing to do" while the fault persisted | - | - | - | - | - | **Wrong script for the finding** (A6B-10, A6B-21) |
+
+Ten offerable scripts ran on the real lab, four of them from the newest ten; eight complete cycles (fix, verify, undo, fault back,
+fix again, healthy target). Every script wrote its backup before the change, every second run on a repaired target changed nothing,
+every undo text worked as written, and every parameter the product filled in was right. **This quality is real and must be kept.**
+The two things that are wrong are not in how the scripts run but in when they are offered: RP-18 for a fault it cannot repair, and
+the four removal scripts for a CA that only this computer cannot reach.
+
+### E3. State after the proofs
+
+- Nothing is left injected. Test template: unpublished, deleted, lists equal the backups, 0 certificates issued through it. Test CA
+  objects: all five removed; the list of the Public Key Services container equals the snapshot (136 entries). Cert Publishers equals
+  its backup. No test account or group was created.
+- After every scenario the administrator run equalled the baseline, apart from one time-moving Information (the responder's cached
+  answer for the fixed test serial, which exists since the first run of the night).
+- Final run per account against A2: the only differences are the two repaired real faults (legacy sub CA running: its Fail is gone and
+  its two "LDAP only" Warnings are now seen; responder working: its Fail is gone).
+- **Left changed on servers:** (1) `sub-ca01`: Certificate Services started (was stopped by the boot accident). (2) `root-ca01`:
+  Online Responder service restarted once (was in error). (3) `sub-ca02`: Certificate Services stopped, started or restarted seven
+  times; two extra base and delta CRLs published (CRL number 11 to 13); auditing as before. (4) `web01`: the PKI web folder holds the
+  newer CRL files. (5) `cepces01`: an **empty** folder `C:\LabBackup` created by this audit remains (its removal was refused by the
+  session's safety guard for top-level folders); it can be deleted by hand. Everything else this audit put on a host (script copies,
+  backup folders, IIS configuration backups) was removed; folders of earlier sessions were not touched.
+- Seen and not judged: on `sub-ca02` the CA's registry value `CRLAttemptRepublish` stood at 5 before this audit touched the host and
+  rose by one with each service start (now 8). What it counts was not established; the product reported no publication fault for that
+  CA, and its CRLs were published correctly in fault 7. Worth one look by the owner.
