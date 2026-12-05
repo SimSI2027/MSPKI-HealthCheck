@@ -2287,6 +2287,8 @@ function Invoke-MspkiGuiPaletteAction {    <#
     if ($Action -match '^fix:(.+)$') { Close-MspkiGuiPalette -NoReturn; Show-MspkiGuiFinding -Id $Matches[1]; [void](Open-MspkiGuiFixFinding -FindingId $Matches[1]); return }
     if ($Action -match '^ent:(.+)$') { Close-MspkiGuiPalette -NoReturn; Show-MspkiGuiObject -Id $Matches[1]; Set-MspkiGuiFocusLater -Element $ui.ObjList; return }
     # GUI-1: a CA or a template of the "CAs and templates" page.
+    # FINISH-1 Part C: "Can <CA> be retired?" (the Decommission readiness view of the "CAs and templates" page).
+    if ($Action -match '^pki:retire:(.+)$') { $k = $Matches[1]; Close-MspkiGuiPalette -NoReturn; Open-MspkiGuiPkiRetire -Key $k; return }
     if ($Action -match '^pki:(ca|tpl):(.+)$') { Close-MspkiGuiPalette -NoReturn; Open-MspkiGuiPkiItem -What ('{0}:{1}' -f $Matches[1], $Matches[2]); return }
     # FIX-3 B4: an issued-certificate summary tile: the issued view with that tile's filter, as selecting the tile does.
     # FINISH-1 B3 (AUDIT-6A A6A-37): a chip of the template matrix ("On no CA", "AD and the CA disagree", "With findings").

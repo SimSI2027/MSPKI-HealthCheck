@@ -788,6 +788,8 @@ function Get-MspkiGuiPkiCaPane {
         EntityTag = $(if ($EntityId) { 'ent:' + $EntityId } else { '' }); HasEntity = [bool]$EntityId
         # GUI-2 C4: the same CA on the Discovery map (the window says so when the map of this run does not hold it).
         MapTag = $(if ($EntityId) { 'pkimap:' + $EntityId } else { '' }); HasMap = [bool]$EntityId
+        # FINISH-1 Part C: "Can I retire this CA?" opens the Decommission readiness view (not for a name that is only an unknown issuer).
+        RetireTag = $(if ($n.Kind -ne 'UnknownIssuer') { 'pkiretire:' + [string]$n.Key } else { '' }); HasRetire = ($n.Kind -ne 'UnknownIssuer')
     }
 }
 
@@ -1261,6 +1263,184 @@ function Get-MspkiGuiIssuedQuickLabel {
     return ''
 }
 
+function Get-MspkiGuiRetireGap {
+    <#
+    .SYNOPSIS
+    FINISH-1 Part C: one line of "what could not be checked" of the decommission readiness (src/Model/DecommissionReadiness.ps1) as the
+    window shows it: { State; What; Action }. State is a short plain word ("Needs rights", "Component missing", "Not asked for", ...);
+    Action is the one thing that closes the gap, in the window's words (never a parameter name: users only use the window).
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Line = '')
+    $state = 'Not checked'; $what = $Line; $action = ''
+    if ($Line -match 'was not read \((\w+)\)') {
+        $what = 'The certificates it issued: the list of issued certificates of this CA was not read.'
+        switch ($Matches[1]) {
+            'PermissionDenied' { $state = 'Needs rights'; $action = 'Run again as an account that may read this CA (the "Read" permission on the CA; CA administrators and certificate managers have it).' }
+            'Unsupported' { $state = 'Component missing'; $action = 'Run again on a computer that has the CA database reader (it comes with the AD CS management tools).' }
+            'Timeout' { $state = 'Stopped at the time limit'; $action = 'Run again; a large CA database needs a longer time limit for this read.' }
+            'Cancelled' { $state = 'Run was cancelled'; $action = 'Run again and let it finish.' }
+            default { $state = 'Not read'; $action = 'Run again; the Findings page says why the read failed.' }
+        }
+    }
+    elseif ($Line -match 'was not asked for') {
+        $state = 'Not asked for'
+        $what = 'The certificates it issued: this run did not read the list of issued certificates.'
+        $action = 'Run again with "Also read what each CA has issued" turned on, on a computer that has the CA database reader, as an account that may read the CA.'
+    }
+    elseif ($Line -match 'not an Enterprise CA') {
+        $state = 'Not readable from here'
+        $what = 'The certificates it issued: it is not an Enterprise CA of this forest, so its database cannot be read from here.'
+        $action = 'Look on the CA itself: its own console lists what it issued.'
+    }
+    elseif ($Line -match 'template matrix is not in this result') { $state = 'Not in this result'; $action = 'Run the health check again with this version of the tool.' }
+    elseif ($Line -match 'older version') { $state = 'Older result'; $action = 'Run the health check again with this version of the tool.' }
+    elseif ($Line -match '^Certificates held on other computers') { $state = 'Outside this tool' }
+    return [pscustomobject]@{ State = $state; What = $what; Action = $action }
+}
+
+function Get-MspkiGuiRetirePane {
+    <#
+    .SYNOPSIS
+    FINISH-1 Part C (docs/GUI-DESIGN.md section 15): the "Decommission readiness" view of one CA on the "CAs and templates" page:
+    "Can <CA> be retired?". The verdict in words (and as the first pill), what it means, the blocking items by kind with links to the
+    evidence, the clean-up, what could not be checked with the one action that closes each gap, and how a retirement goes. Pure: it
+    reads Inventory.DecommissionReadiness as the run wrote it. Nothing here changes anything, and the pane offers no action that does.
+
+    .DESCRIPTION
+    State: NotReady, ReadyExcept, NothingFound (the model's verdicts); NotInResult (the file has no readiness, or not for this CA);
+    NotAsked (the run was asked about other CAs only). Partial is true when a part that a user can close was not checked.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]$Row, [AllowNull()]$Readiness = $null, [AllowNull()]$View = $null, [hashtable]$TemplateByName = @{},
+        [hashtable]$RowById = @{}, [AllowNull()]$Knowledge = $null, [bool]$CanGoBack = $false, [string]$BackText = 'Back', [int]$MaxLinks = 25
+    )
+    $name = [string]$Row.Name
+    $caName = $(if ($null -ne $Row.PSObject.Properties['CAName'] -and [string]$Row.CAName) { [string]$Row.CAName } else { $name })
+    $fact = { param([string]$nm, $val) [pscustomobject]@{ Name = $nm; Value = [string]$val; Shown = (Format-MspkiGuiBreakText -Text ([string]$val)) } }
+    $kindOf = { param([string]$k, [string]$p) if ($null -ne $Knowledge -and $null -ne $Knowledge.Kinds -and $Knowledge.Kinds.ContainsKey($k)) { [string]$Knowledge.Kinds[$k][$p] } elseif ($p -eq 'Title') { $k } else { '' } }
+    $noPill = New-MspkiGuiPill -Text '' -Tone Neutral
+    $entry = $null; $asked = @()
+    if ($null -ne $Readiness) {
+        foreach ($c in @($Readiness.CAs)) { if ($null -ne $c -and [string]$c.CA -ieq $caName) { $entry = $c; break } }
+        if ($null -ne $Readiness.PSObject.Properties['Requested']) { $asked = @($Readiness.Requested | Where-Object { $_ }) }
+    }
+    $pills = New-Object System.Collections.ArrayList
+    $sections = New-Object System.Collections.ArrayList
+    $state = 'NotInResult'; $note = ''; $partial = $false; $verdictText = ''
+    if ($null -eq $entry) {
+        [void]$pills.Add((New-MspkiGuiPill -Text 'Not worked out' -Tone Neutral -Code 0xE9CE))
+        if ($null -ne $Readiness -and $asked.Count -gt 0) {
+            $state = 'NotAsked'
+            $note = 'This run was asked about these CAs only: {0}. It did not work out whether {1} can be retired.' -f ($asked -join ', '), $name
+        }
+        else { $note = 'This results file does not say whether this CA can be retired: it was written by an older version of the tool, or the run stopped before this part.' }
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What to do' -Text 'Run the health check again from this window. The answer is worked out at the end of every run, from what the run read; nothing is changed by it.'))
+    }
+    else {
+        $state = [string]$entry.Verdict
+        $verdictText = [string]$entry.VerdictText
+        $tone = $(switch ($state) { 'NotReady' { 'Warn' } 'ReadyExcept' { 'Info' } default { 'Good' } })
+        $code = $(switch ($state) { 'NotReady' { 0xE7BA } 'ReadyExcept' { 0xE946 } default { 0xE73E } })
+        [void]$pills.Add((New-MspkiGuiPill -Text $verdictText -Tone $tone -Code $code))
+        $gaps = @($entry.NotChecked | Where-Object { $_ } | ForEach-Object { Get-MspkiGuiRetireGap -Line ([string]$_) })
+        $closable = @($gaps | Where-Object { $_.State -ne 'Outside this tool' }).Count
+        $partial = ($closable -gt 0)
+        if ($partial) { [void]$pills.Add((New-MspkiGuiPill -Text (Format-MspkiGuiCount -Count $closable -Singular 'part not checked' -Plural 'parts not checked') -Tone Warn -Code 0xE9CE)) }
+        $note = '{0} This page changes nothing: it is the reading list for the people who plan the retirement.' -f [string]$entry.Meaning
+        $items = @($entry.Items | Where-Object { $null -ne $_ })
+        foreach ($kind in @('ValidCertificates', 'IssuedCA', 'TemplatesOnlyHere', 'LocalCertificates', 'Services', 'DirectoryEntries')) {
+            $mine = @($items | Where-Object { [string]$_.Kind -eq $kind })
+            if ($mine.Count -eq 0) { continue }
+            $title = '{0} ({1})' -f (& $kindOf $kind 'Title'), $(if ($kind -eq 'DirectoryEntries') { 'clean-up after the retirement' } else { 'blocks retirement' })
+            $facts = New-Object System.Collections.ArrayList
+            $links = New-Object System.Collections.ArrayList
+            $finds = New-Object System.Collections.ArrayList
+            $more = (& $kindOf $kind 'Advice')
+            foreach ($i in $mine) {
+                switch ($kind) {
+                    'ValidCertificates' {
+                        # The model's two sentences as a list a screen reader reads in order: the count, the last expiry, then one
+                        # line per template. A detail in another shape is shown as it is.
+                        $count = $(if ([string]$i.Name -match '^(\d+) valid') { Format-MspkiGuiCount -Count ([int]$Matches[1]) -Singular 'certificate' } else { [string]$i.Name })
+                        [void]$facts.Add((& $fact 'Valid now' $count))
+                        $d = [string]$i.Detail
+                        if ($d -match '^By template: (.+?)\. The last one expires on (\d{4}-\d{2}-\d{2})\.(.*)$') {
+                            $by = $Matches[1]; $last = $Matches[2]; $rest = ([string]$Matches[3]).Trim()
+                            [void]$facts.Add((& $fact 'Last expiry' $last))
+                            foreach ($part in ($by -split ';\s*')) {
+                                if ($part -match '^(.+) (\d+) \(until (\d{4}-\d{2}-\d{2})\)$') { [void]$facts.Add((& $fact ([string]$Matches[1]) ('{0}, the last until {1}' -f $Matches[2], $Matches[3]))) }
+                                elseif ($part) { [void]$facts.Add((& $fact 'Template' $part)) }
+                            }
+                            if ($rest) { [void]$facts.Add((& $fact 'Note' $rest)) }
+                        }
+                        else { [void]$facts.Add((& $fact 'Detail' $d)) }
+                        [void]$links.Add([pscustomobject]@{ Tag = 'pkiiss:' + $caName; Glyph = [string][char]0xEB95; Name = 'Show them in Issued certificates'; Sub = 'The table, filtered to this CA'; Pill = $noPill; Tip = 'Open the Issued certificates view with only what this CA issued' })
+                    }
+                    'IssuedCA' {
+                        $sub = @($(if ($null -ne $View) { $View.Rows } else { @() }) | Where-Object { $null -ne $_ -and [string]$_.CAName -ieq [string]$i.Name })[0]
+                        if ($null -ne $sub) { [void]$links.Add([pscustomobject]@{ Tag = 'pkica:' + [string]$sub.Key; Glyph = [string]$sub.Glyph; Name = [string]$i.Name; Sub = [string]$i.Detail; Pill = $noPill; Tip = 'Open this CA' }) }
+                        else { [void]$facts.Add((& $fact ([string]$i.Name) ([string]$i.Detail))) }
+                    }
+                    'TemplatesOnlyHere' {
+                        $names = @(([string]$i.Detail) -split ',\s*' | Where-Object { $_ })
+                        foreach ($t in ($names | Select-Object -First $MaxLinks)) {
+                            $shown = $t
+                            if ($TemplateByName.ContainsKey($t) -and $null -ne $TemplateByName[$t] -and $null -ne $TemplateByName[$t].PSObject.Properties['DisplayName'] -and [string]$TemplateByName[$t].DisplayName) { $shown = [string]$TemplateByName[$t].DisplayName }
+                            [void]$links.Add([pscustomobject]@{ Tag = 'tpl:' + $t; Glyph = [string][char]0xE8A5; Name = $shown; Sub = 'No other CA publishes it'; Pill = $noPill; Tip = 'Open this template' })
+                        }
+                        if ($names.Count -gt $MaxLinks) { $more = 'The first {0} of {1}, by name. {2}' -f $MaxLinks, $names.Count, $more }
+                    }
+                    'Services' {
+                        [void]$facts.Add((& $fact 'Service' ('{0}: {1}' -f [string]$i.Name, [string]$i.Detail)))
+                        # Its evidence: the finding that saw the service at that address or host.
+                        foreach ($findingRow in $RowById.Values) {
+                            $f = $(if ($null -ne $findingRow) { $findingRow.Finding } else { $null })
+                            if ($null -eq $f -or [string]$f.Category -notin @('OCSP', 'NDES', 'WebEnrollment', 'CES', 'CEP')) { continue }
+                            if (([string]$f.Endpoint -and [string]$f.Endpoint -ieq [string]$i.Detail) -or ([string]$f.Target -and [string]$f.Target -ieq [string]$i.Detail)) {
+                                if (@($finds | Where-Object { $_.Id -eq [string]$f.Id }).Count -eq 0) {
+                                    [void]$finds.Add([pscustomobject]@{ Id = [string]$f.Id; StatusPill = (Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $f)); Message = [string]$f.Message; CanOpen = $true })
+                                }
+                                break
+                            }
+                        }
+                    }
+                    'LocalCertificates' { [void]$facts.Add((& $fact 'Certificate' ('{0}: {1}' -f [string]$i.Name, [string]$i.Detail))) }
+                    default { [void]$facts.Add((& $fact ([string]$i.Name) ([string]$i.Detail))) }
+                }
+            }
+            [void]$sections.Add((New-MspkiGuiPkiSection -Title $title -Facts $facts.ToArray() -Links $links.ToArray() -Findings $finds.ToArray() -More $more))
+        }
+        if ($items.Count -eq 0) {
+            [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What this run found' -Text 'This run found nothing that depends on this CA and no directory entry that names it. The list below says what it could not see.'))
+        }
+        $gapFacts = @($gaps | ForEach-Object { & $fact ([string]$_.State) ($(if ($_.Action) { '{0} To close this gap: {1}' -f $_.What, $_.Action } else { [string]$_.What })) })
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What could not be checked' -Facts $gapFacts -More $(if ($partial) { 'The verdict above was reached without these parts; close the gaps before deciding.' } else { '' })))
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title 'How a retirement goes' -Text 'In stages, each one checked with a new run: first the CA that takes over publishes the templates and the services move to it; then this CA stops issuing; its valid certificates are replaced or left to expire; it publishes a last CRL with a long validity; it is backed up and removed; the directory entries are cleaned up last (AIA and CDP stay until the last certificate has expired).' -More 'The same list is in decommission-readiness.csv in the folder of this run, and in the report.'))
+    }
+    $copy = New-Object System.Collections.ArrayList
+    [void]$copy.Add(('Decommission readiness: {0}' -f $name))
+    [void]$copy.Add(('Verdict: {0}' -f $(if ($verdictText) { $verdictText } else { 'not worked out' })))
+    foreach ($p in ($pills | Select-Object -Skip 1)) { [void]$copy.Add([string]$p.Text) }
+    [void]$copy.Add($note)
+    foreach ($s in $sections) {
+        [void]$copy.Add(''); [void]$copy.Add([string]$s.Title)
+        foreach ($f in $s.Facts) { [void]$copy.Add(('  {0}: {1}' -f $f.Name, $f.Value)) }
+        foreach ($l in $s.Links) { [void]$copy.Add(('  {0}' -f $l.Name)) }
+        foreach ($f in $s.Findings) { [void]$copy.Add(('  {0} {1}: {2}' -f $f.Id, $f.StatusPill.Text, $f.Message)) }
+        if ($s.Text) { [void]$copy.Add('  ' + $s.Text) }
+        if ($s.More) { [void]$copy.Add('  ' + $s.More) }
+    }
+    return [pscustomobject][ordered]@{
+        Kind = 'Pki'; Sub = 'Retire'; Key = 'pkiretire:' + [string]$Row.Key; TypeGlyph = [string][char]0xE9D5; TypeText = 'Decommission readiness'
+        Title = ('Can {0} be retired?' -f $name); SubTitle = ''; SubTitleShown = ''; HasSubTitle = $false; Pills = $pills.ToArray()
+        Note = $note; HasNote = [bool]$note; Sections = $sections.ToArray(); CanGoBack = $CanGoBack; BackText = $BackText; CopyText = ($copy -join "`r`n")
+        EntityTag = ''; HasEntity = $false; MapTag = ''; HasMap = $false; RetireTag = ''; HasRetire = $false
+        State = $state; Partial = $partial; Verdict = $verdictText
+    }
+}
+
 function Get-MspkiGuiPkiPaletteItem {
     # The CAs and templates of the page as palette items ("pki:ca:<key>", "pki:tpl:<name>").
     # FIX-3 B4 (REVIEW-GUI-1 D16): ranked by the CA's or template's own name and before the generic object entries of the same name
@@ -1272,6 +1452,8 @@ function Get-MspkiGuiPkiPaletteItem {
         if ($null -eq $r -or $r.Kind -eq 'UnknownIssuer') { continue }
         $i++
         [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Object -Title ('{0}: what it serves' -f $r.Name) -Detail ('{0} on the CAs and templates page' -f $r.KindText) -Glyph ([string]$r.Glyph) -Action ('pki:ca:' + [string]$r.Key) -Extra ('ca hierarchy serves templates ' + ([string]$r.Name).ToLowerInvariant()) -Seq (100000 + $i) -MatchTitle ([string]$r.Name) -Boost 0))
+        # FINISH-1 Part C: "Can I retire this CA?" (the Decommission readiness view of the page).
+        [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Command -Title ('Can {0} be retired?' -f $r.Name) -Detail ('Decommission readiness{0}what still depends on this CA' -f $script:MspkiGuiPkiSep) -Glyph ([string][char]0xE9D5) -Action ('pki:retire:' + [string]$r.Key) -Extra ('decommission retire remove migrate readiness depends ' + ([string]$r.Name).ToLowerInvariant()) -Seq (150000 + $i)))
     }
     if ($null -ne $Matrix -and $null -ne $Matrix.Table) {
         foreach ($row in $Matrix.Table.Rows) {

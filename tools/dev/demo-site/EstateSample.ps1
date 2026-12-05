@@ -229,9 +229,18 @@ function Add-MspkiEstateSample {
         if ($null -ne $doc.Graph.PSObject.Properties['Counts'] -and $null -ne $doc.Graph.Counts) { & $set $doc.Graph.Counts 'Entities' @($ent).Count; & $set $doc.Graph.Counts 'Relations' @($rel).Count; & $set $doc.Graph.Counts 'Observations' @($obs).Count }
     }
 
+    # --- Decommission readiness (FINISH-1 Part C): worked out at the end, as a run does, from the sample's own inventory and findings ---------
+    $ready = {
+        try {
+            $dr = & (Get-Module MspkiHealthCheck) { param($i, $f, $now) Get-MspkiDecommissionReadiness -Inventory $i -Findings $f -Now $now } $inv @($doc.Findings | Where-Object { $null -ne $_ }) $clock
+            & $set $inv 'DecommissionReadiness' $dr
+        }
+        catch { $null = $_ }
+    }
+
     # --- Issued certificates ---------------------------------------------------------------------------------------------------------------
     if ($null -ne $doc.RunInfo.PSObject.Properties['Parameters'] -and $null -ne $doc.RunInfo.Parameters) { & $set $doc.RunInfo.Parameters 'IncludeIssuedCertificates' ($IssuedState -ne 'NotRequested'); & $set $doc.RunInfo.Parameters 'IssuedCertificateMaxRows' 50000 }
-    if ($IssuedState -eq 'NotRequested') { if ($null -ne $inv.PSObject.Properties['IssuedCertificates']) { $inv.PSObject.Properties.Remove('IssuedCertificates') }; return $doc }
+    if ($IssuedState -eq 'NotRequested') { if ($null -ne $inv.PSObject.Properties['IssuedCertificates']) { $inv.PSObject.Properties.Remove('IssuedCertificates') }; & $ready; return $doc }
     $published = @($sorted | Where-Object { $_.PublishedOn -gt 0 } | ForEach-Object { [string]$_.Name })
     $issuedCas = New-Object System.Collections.ArrayList
     $allRows = New-Object System.Collections.ArrayList
@@ -273,5 +282,6 @@ function Add-MspkiEstateSample {
         $csv = & (Get-Module MspkiHealthCheck) { param($r) ConvertTo-MspkiIssuedCertificateCsv -Rows $r } @($allRows.ToArray())
         [System.IO.File]::WriteAllText((Join-Path $Folder 'issued-certificates.csv'), $csv, (New-Object System.Text.UTF8Encoding($true)))
     }
+    & $ready
     return $doc
 }

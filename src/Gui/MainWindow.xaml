@@ -664,6 +664,10 @@
               <Button Tag="{Binding MapTag}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding HasMap, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" ToolTip="Open the Discovery map on this CA: what signed it, where it publishes and what depends on it (M in the hierarchy)" AutomationProperties.Name="Show this CA on the Discovery map">
                 <StackPanel Orientation="Horizontal"><TextBlock Text="Show on the map"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Margin="6,1,0,0"/></StackPanel>
               </Button>
+              <!-- FINISH-1 Part C (GUI-DESIGN section 15): the Decommission readiness view of this CA. It reads; it changes nothing. -->
+              <Button Tag="{Binding RetireTag}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding HasRetire, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" ToolTip="What still depends on this CA, what to clean up after it, and what this run could not check. Nothing is changed." AutomationProperties.Name="Can I retire this CA? Decommission readiness">
+                <StackPanel Orientation="Horizontal"><TextBlock Text="Can I retire this CA?"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Margin="6,1,0,0"/></StackPanel>
+              </Button>
             </StackPanel>
           </ScrollViewer>
         </DockPanel>

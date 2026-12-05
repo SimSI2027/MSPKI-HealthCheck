@@ -783,6 +783,16 @@ function Invoke-MspkiGuiSnapshot {
             if ($null -ne $g.Pki) {
                 $off = @($g.Pki.View.Rows | Where-Object { $_.ExpectedOff })[0]
                 if ($null -ne $off) { $ui.PkiHierList.SelectedItem = $off; Wait-MspkiGuiIdle -Rounds 2; & $shot '45a-pki-hierarchy-offline-root' }
+        # FINISH-1 Part C: the Decommission readiness view ("Can I retire this CA?") of the first Enterprise CA, top and bottom.
+        $ent = @($g.Pki.View.Rows | Where-Object { $_.Enterprise })[0]
+        if ($null -ne $ent) {
+            $ui.PkiHierList.SelectedItem = $ent; Wait-MspkiGuiIdle -Rounds 3
+            Show-MspkiGuiPkiPane -Tag ('pkiretire:' + [string]$ent.Key) -Push; Wait-MspkiGuiIdle -Rounds 4
+            & $shot '45b-pki-retire'
+            $psv = Find-MspkiGuiSnapshotVisual -Root $ui.PkiHost -Test { param($v) $v -is [System.Windows.Controls.ScrollViewer] }
+            if ($null -ne $psv -and $psv.ScrollableHeight -gt 0) { $psv.ScrollToEnd(); Wait-MspkiGuiIdle -Rounds 3; & $shot '45c-pki-retire-bottom'; $psv.ScrollToTop() }
+            Invoke-MspkiGuiPkiPaneCommand -Tag 'Back'; Wait-MspkiGuiIdle -Rounds 2
+        }
                 Set-MspkiGuiPkiView -Mode Templates; Wait-MspkiGuiIdle -Rounds 3
                 if ($ui.PkiGrid.Items.Count -gt 0) { $ui.PkiGrid.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 2 }
                 & $shot '46-pki-templates'

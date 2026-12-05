@@ -506,8 +506,54 @@ function Show-MspkiGuiPkiPane {
             $pane = Get-MspkiGuiPkiCaPane -Row $row -View $g.Pki.View -Matrix $matrix -Inventory $g.Data.Inventory -EntityId $ent -CanGoBack $canBack -BackText $backText -Table $g.Pki.Matrix.Table -ColumnIndex $ci
         }
     }
+    elseif ($Tag.StartsWith('pkiretire:')) {
+        # FINISH-1 Part C: "Can I retire this CA?" (the Decommission readiness view; pure model, from what the run wrote).
+        $key = $Tag.Substring(10)
+        $row = @($g.Pki.View.Rows | Where-Object { [string]$_.Key -eq $key })[0]
+        if ($null -ne $row -and [string]$row.Kind -ne 'UnknownIssuer') {
+            $rd = $null
+            if ($null -ne $g.Data -and $null -ne $g.Data.Inventory -and $null -ne $g.Data.Inventory.PSObject.Properties['DecommissionReadiness']) { $rd = $g.Data.Inventory.DecommissionReadiness }
+            $pane = Get-MspkiGuiRetirePane -Row $row -Readiness $rd -View $g.Pki.View -TemplateByName $g.Pki.Matrix.ByName -RowById $g.RowById -Knowledge (Get-MspkiGuiRetireKnowledge) -CanGoBack $canBack -BackText $backText
+        }
+    }
     if ($null -eq $pane) { if ($Push -and $g.PkiBack.Count -gt 0) { [void]$g.PkiBack.Pop() }; return }
     Set-MspkiGuiPkiPaneContent -Pane $pane
+}
+
+function Get-MspkiGuiRetireKnowledge {
+    # The titles and advice of the decommission readiness (src/Knowledge/Decommission.psd1: data only, read once, never run).
+    $g = $script:MspkiGui
+    if ($null -eq $g.RetireKnowledge) {
+        try { $g.RetireKnowledge = Import-PowerShellDataFile -LiteralPath (Join-Path (Split-Path -Parent ([string]$g.ModulePath)) 'Knowledge\Decommission.psd1') }
+        catch { $g.RetireKnowledge = @{ Kinds = @{}; Verdicts = @{} } }
+    }
+    return $g.RetireKnowledge
+}
+
+function Open-MspkiGuiPkiRetire {
+    <#
+    .SYNOPSIS
+    FINISH-1 Part C: opens the "CAs and templates" page on one CA and shows its Decommission readiness ("Can I retire this CA?"). From
+    the palette. Two short steps of the window's thread: the CA is selected in the hierarchy (its own pane follows), then the readiness
+    view is shown on top of it, so Back returns to the CA.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Key)
+    $g = $script:MspkiGui
+    Open-MspkiGuiPkiItem -What ('pkica:' + $Key)
+    if ($null -eq $g.Pki) { return }
+    $g.PkiRetireLater = $Key
+    [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{
+            try {
+                $q = $script:MspkiGui; $k = [string]$q.PkiRetireLater; $q.PkiRetireLater = ''
+                if (-not $k -or $null -eq $q.Pki) { return }
+                # The CA's own pane first when the selection did not change (it was already selected, or its pane was replaced).
+                $cur = $q.Ui.PkiHost.Content
+                if ($null -eq $cur -or [string]$cur.Kind -ne 'Pki' -or [string]$cur.Key -ne ('pkica:' + $k)) { Show-MspkiGuiPkiPane -Tag ('pkica:' + $k) }
+                Show-MspkiGuiPkiPane -Tag ('pkiretire:' + $k) -Push
+            }
+            catch { $null = $_ }
+        })
 }
 
 function Set-MspkiGuiPkiPaneContent {
@@ -525,7 +571,10 @@ function Set-MspkiGuiPkiPaneContent {
         if ($null -eq $s -or $null -eq $s.PSObject.Properties['Links']) { continue }
         $all = @($s.Links)
         if ($all.Count -le $First) { continue }
-        $oc = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
+        # FINISH-1 Part C: the collection is made without a PowerShell wrapper. A wrapped one (New-Object) reached the binding as an
+        # object that is not a list, so a list of more than ten links showed NO link at all (found with the Decommission readiness
+        # view; the CA pane's "What it serves" had the same fault for a CA with more than ten templates).
+        $oc = [System.Collections.ObjectModel.ObservableCollection[object]]::new()
         for ($i = 0; $i -lt $First; $i++) { $oc.Add($all[$i]) }
         $s.Links = $oc
         [void]$later.Add(@{ List = $oc; Rest = $all; At = $First })
@@ -585,7 +634,15 @@ function Invoke-MspkiGuiPkiPaneCommand {
     $ui = $g.Ui
     if (-not $Tag) { return }
     $c = $ui.PkiHost.Content
-    if ($Tag.StartsWith('tpl:') -or $Tag.StartsWith('pkica:')) { Show-MspkiGuiPkiPane -Tag $Tag -Push; return }
+    if ($Tag.StartsWith('tpl:') -or $Tag.StartsWith('pkica:') -or $Tag.StartsWith('pkiretire:')) { Show-MspkiGuiPkiPane -Tag $Tag -Push; return }
+    # FINISH-1 Part C: from the Decommission readiness view: the issued certificates of one CA (the table, filtered to it).
+    if ($Tag.StartsWith('pkiiss:')) {
+        Clear-MspkiGuiPkiIssuedFilter
+        Set-MspkiGuiPkiView -Mode Issued
+        $i = [array]::IndexOf(@($ui.FltPkiIssuedCa.ItemsSource), $Tag.Substring(7)); if ($i -ge 0) { $ui.FltPkiIssuedCa.SelectedIndex = $i }
+        Set-MspkiGuiFocusLater -Element $ui.PkiIssuedGrid
+        return
+    }
     # GUI-2 C4: "Show on the map".
     if ($Tag.StartsWith('pkimap:')) { [void](Show-MspkiGuiPkiOnMap -EntityId $Tag.Substring(7)); return }
     # "Show all N in the Templates view": the matrix filtered to one CA.

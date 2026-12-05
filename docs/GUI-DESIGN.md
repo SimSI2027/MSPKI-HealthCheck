@@ -1072,13 +1072,39 @@ Responsiveness:
 - **Which right unlocks which check (parity PW-8, row 13).** A Learn topic built from `src/Knowledge/Rights.psd1` and the run's coverage:
   check, what it needs, who has it by default, whether a normal user is expected to complete it, and what happened in the run on show.
 
-## 15. Backlog: the "Decommission readiness" screen (BUILD-3 F3, 2026-12-02; data ready, not built)
-- **Where:** a view on the "CAs and templates" page, opened from a CA (its card or hierarchy node: "Can I retire this CA?") and from the
-  palette. **What it shows:** the CA's verdict as the headline (the three verdicts with their meaning, the same words as the report), then
-  the blocking items grouped by kind (valid certificates by template with the last expiry date; CA certificates it issued; templates only it
-  publishes; this computer's certificates; services), then the clean-up items (directory entries, with "keep until <date>" for AIA and
-  CDP), then "what could not be checked" with the one action that closes each gap (for example: run with the issued-certificate inventory
-  on a computer with the CA database reader). Each item links to its evidence: the template in the matrix, the certificate in "Issued
-  certificates", the service's finding. **Not:** no action buttons that change anything; no "decommission" wizard. A link to the staged
-  plan (docs/SCENARIOS.md section 10 in the user guide's words). **Accessibility:** verdict as text, not colour only; items as a list a
-  screen reader reads in order. Data: `Inventory.DecommissionReadiness` (DATA-MODEL).
+## 15. The "Decommission readiness" view (BUILD-3 F3 data; built in FINISH-1 Part C, 2026-12-05). Fixed, awaiting final verification
+
+**The question it answers:** "Can I retire this CA?" It reads `Inventory.DecommissionReadiness` as the run wrote it (DATA-MODEL) and
+changes nothing; it has no button that changes anything and no wizard.
+
+- **Where it lives.** A view inside the details pane of the "CAs and templates" page (no new page, no new tab): the CA's pane has the
+  link "Can I retire this CA?" under "Open the CA object" and "Show on the map"; the palette has one entry per CA, "Can <CA> be
+  retired?" (words: retire, decommission, remove, migrate). The palette route selects the CA in the hierarchy first, so the list and
+  the pane agree and "Back to <CA>" returns to the CA. A name that is only an unknown issuer has no such link.
+- **What it shows, in this order.** The title "Can <CA> be retired?"; the verdict as words in a pill ("Not ready", "Ready except for
+  the listed items", "Nothing found": the report's words), with a second pill "N parts not checked" when a part a user can close is
+  missing; the meaning of the verdict in one sentence, ending "This page changes nothing". Then one section per kind that blocks
+  (valid certificates: count, last expiry, one line per template, and a link to the Issued certificates table filtered to this CA;
+  CA certificates it issued, each a link to that CA; templates only it publishes, each a link to the template; this computer's
+  certificates; services, with the finding that saw each one), each closed by the advice for that kind. Then the clean-up (directory
+  entries, with "keep it until <date>" on AIA and CDP). Then "What could not be checked". Then "How a retirement goes" (the staged
+  plan in six clauses) and where the same list is on disk (decommission-readiness.csv, the report).
+- **States.** Populated (the three verdicts). Partial: every unread part is one line with a plain state word and the one action that
+  closes it: "Needs rights" (run as an account that may read the CA), "Component missing" (run on a computer with the CA database
+  reader), "Not asked for" (turn on "Also read what each CA has issued"), "Not readable from here" (a CA that is not an Enterprise CA
+  of this forest: look on the CA), "Stopped at the time limit", "Run was cancelled", "Not read"; and always "Outside this tool"
+  (certificates on other computers, Group Policy). No parameter name is shown: users only use the window. Empty: a result without the
+  readiness, or a run that was asked about other CAs, gives "Not worked out", says why, and gives no verdict. Loading: none; the data
+  is in the result and the pane is built in one step (measured below).
+- **Keyboard.** F6 from the hierarchy into the pane, Tab to the link, Enter; Back (the pane's first control) returns; every link in
+  the view is a button in the tab order. Ctrl+K, "retire", Enter does the same from anywhere.
+- **Accessibility.** The verdict is text, never colour alone; the title has the automation id `PkiPaneTitle`; the link is named "Can
+  I retire this CA? Decommission readiness"; items are lists read in order; no button without a name (tested).
+- **Explain mode** underlines the PKI terms of the view (CRL, AIA, CDP, NTAuth, NDES, ...) as on every page. **Copy** (the pane's
+  Copy button) puts the whole view on the clipboard as text. **CSV:** the run writes decommission-readiness.csv; the view says so.
+- **The 50 ms rule, measured:** building the pane and laying it out, 60 samples over three CAs on the sample: median 11 ms, worst
+  34 ms (`tests/Finish1.Retire.Tests.ps1`).
+- **A fault found while building it.** A pane list of more than ten links (GUI-2 A1: ten at once, the rest in later steps) showed no
+  link at all, because the list reached the binding inside a PowerShell wrapper. A CA with more than ten templates therefore had an
+  empty "What it serves". Fixed for both panes, with a test that fails on the old behaviour.
+- **Not built:** a link from "this computer's certificates" to a view of this computer's certificates (that view is in section 14).
