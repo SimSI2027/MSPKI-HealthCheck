@@ -61,6 +61,11 @@ decision. Evidence is a file and line, a value in a results file, or something o
 | A6B-37 | Low | Online Responder: three requests where D15 says one; POST-only responders fail | `src/Analyzers/EndpointHealth.ps1:617` (a unique serial per run, which defeats the responder's cache), `:680`, `:733`. `:632-638`: a responder that accepts only POST or only SHA-256 is a Confirmed Fail | D15 allowed "one" request and "no nonce-driven state"; D20 added one. A unique serial makes the responder sign and cache one new answer per run. Third-party responders may be called faulty | Owner decision on the count; use a fixed serial; a second try with POST before a Fail | design decision |
 | A6B-38 | Low | Decommission advice against Microsoft's procedure | `src/Knowledge/Decommission.psd1:12-22` covers replace or expire, a last long CRL, moving services, and the directory clean-up order. Missing against Microsoft Learn ("Decommission a Windows enterprise CA"): denying pending requests, a backup of the CA key and database before removal, the domain controller certificate clean-up. The file names no source | The knowledge rule is "sourced" | Add the three steps and the source | documentation |
 | A6B-39 | Low | CA-side settings: two reading faults | `src/Analyzers/CAConfiguration.ps1:25-30`: the Domain Admins or Enterprise Admins group of **any** domain counts as a built-in manager. `:145-153`: any registry read error for the audit filter is reported as "not set" | A foreign domain's administrators as CA managers pass ESC7; a read error becomes a finding about auditing | Compare the domain SID with the forest's domains; separate "not set" from "not read" | engine |
+| A6B-40 | Medium | A CA that is down: its AIA and CDP design is "not judged" with a false sentence | `src/Analyzers/HierarchyHealth.ps1:538-546`: "a certificate it issued" means a CA certificate only; `:562-567` then says "no certificate it issued was found". Live (both A2 runs): the legacy sub CA is stopped, the finding says so, and the same run lists two certificates of that CA on this computer (`local-certificates.csv`, `decommission-readiness.csv`) and reads a third from the NDES host's port 443 | The legacy sub CA's LDAP-only AIA and CDP, a permanent known fault, is missed whenever the CA is down, which is when it matters (see Part D, row 10) | Take the addresses from any verified certificate the run saw that this CA issued; correct the sentence | engine |
+| A6B-41 | Medium | Stopped CA: a rule pushes the true cause down | `src/Knowledge/Diagnosis.Topics.Directory.psd1:123`: when the issuing CA's CRL is current in this run, the cause "stopped itself at start-up, revocation offline" loses 15 points. Live: the legacy sub CA stopped with service error 0x80092013 at boot (System log 7024, read on the host); the product ranks "stopped for maintenance" first and the true cause second, with the note "a start now would pass the check" | A CRL that is current now says nothing about the moment of the failed start. After a cold start of a whole site this is the usual cause, and the product argues against it | Remove the negative weight; with rights, read the service's exit code over the session already open for the CA-side settings and rank by it | engine |
+| A6B-42 | Low | Coverage gives a wrong reason and drops the right one | `src/Model/Coverage.ps1:229`: with one unread CA and three CAs whose database reader is missing on this computer, the check says "not read on 4 CAs: the CA itself could not be read"; `:309` then leaves that reason out of the run's list. Live: both A2 runs | The user is not told that the management tools are missing, the one thing they could change | Give each reason with its own count | engine |
+| A6B-43 | Low | The same PKI scores higher for a normal user | Computed with the product's own helpers from both A2 runs (`src/Gui/GuiMission.ps1:36`, `:90`, `:195`): administrator 72, normal user 82, both "Needs attention", both "13 of 20 checks ran". The two auditing warnings cost points only when they can be seen; the CA-side check counts as one partly-run check for both accounts | The number looks comparable between accounts and is not. AUDIT-6A judged the case where the band differs; here the band is the same | Say next to the number that it rests on fewer checks ("4 CAs: settings not read"), or count the CA-side check per CA (ruling G2) | design decision |
+| A6B-44 | Low | Small accuracy points seen live | `src/Discovery/IssuedCertificates.ps1:158`: "the CA did not answer this account" for a CA whose service is stopped (reads as a rights problem). `src/Analyzers/Ndes.ps1:424`: an unresolvable account on the NDES templates is "deleted, or this account may not read it" even for a domain administrator. Enrolment events: one failed request gives two Warnings (events 13 and 82), and an event that carries 0x80094012 (template denied) ranks "template permission" third | Wording and ranking that send the reader the wrong way | Use the stopped-service wording; say "deleted" when the reader is an administrator; merge events of one request; rank by the error code in the event | engine |
 
 ## Part A: start
 
@@ -347,3 +352,100 @@ dialog is now a failure, not a pass: good, do not break.** One gap: A6B-36 (targ
   code "was 6" after D19: right; the window perf test: right and stricter; the merged DNS failure (`tests/Fix5.Identity.Tests.ps1:79`): right.
 - **Rules with no test:** Kerberos for the remote session; the audit-policy caveat on a Pass; the responder's signing certificate;
   no delegation needed for user-name endpoints; formula protection in the three newer CSV files; ESC15 with a Deny entry or a nested group.
+
+## Part D: accuracy against the real lab (read-only)
+
+Sources: the two runs of A2 (administrator with the issued-certificate option: 210 findings; normal user through the scheduled task:
+205 findings), the private lab facts, and read-only observation of the CA hosts on the night of the runs (service state, service exit
+code, System and Application logs, the CA registry values, the audit policy, the responder's revocation configurations). Nothing was
+changed. The tables with real names are in the private audit folder; the names below are the generic ones of `docs/NAMING.md`.
+
+**What the lab really was that night.** Every virtual machine had been started together. Two real faults followed, and neither was
+injected by this audit:
+- The legacy sub CA `Example-Sub-CA` did not start: service error 0x80092013 (revocation server offline) three minutes after boot. Its
+  issuer publishes its CRL over LDAP only, and the domain controller was not ready.
+- The Online Responder on `root-ca01` started before a domain controller answered. All three of its revocation configurations stayed in
+  error 0x8007054B ("could not locate a signing certificate ... the domain could not be contacted"). The service and its web
+  application were **running**; every request got HTTP 500.
+
+### D1. Known faults and facts
+
+| # | Fact or fault | Detected | Status code | Confidence | First-ranked cause | Advice |
+|---|---|---|---|---|---|---|
+| 1 | Two hierarchies (legacy root and sub CA; offline root with two sub CAs) | yes | right | right; the offline root is "Referenced" (seen in AD only) | n/a | n/a |
+| 2 | Four enterprise CAs in two domains | yes | right | right; the stopped CA is "Referenced" | n/a | n/a |
+| 3 | Offline root and its long CRL | yes; "lasts 183 days, 178 left" | right | right | n/a | n/a |
+| 4a | Legacy root: AIA and CDP over LDAP only | yes, Warning | right | Confirmed, right | "deliberate or inherited choice" (most common): fair | fair; it does not connect the design with the stopped sub CA of the same run |
+| 4b | Legacy sub CA: AIA and CDP over LDAP only | **missed in both runs** | n/a | n/a | n/a | "not judged", with a false sentence (A6B-40) |
+| 5 | CA auditing off on both legacy CAs | administrator: yes, two Warnings. Normal user: "needs rights" | right | Confirmed, right (also for the stopped CA: a registry read) | "never enabled" (most likely, with evidence): right | right. Verified on the hosts: no audit filter, audit policy "No Auditing". The script offered would fail half way on the stopped CA (A6B-11) |
+| 6 | Cert Publishers gap toward the second tree | yes: Warning for the legacy sub CA (it publishes templates that store certificates in AD), Information for the two CAs that do not, Pass for `Example-Sub-CA3` | right | right ("Inferred": nobody is known to enrol from there) | "never added" (most common): right | right; a script is also offered on the two Information findings (A6B-05) |
+| 7a | NDES now issues from `Example-Sub-CA3` | yes, Pass; "issues from" by the key identifier of the RA certificates | right | Confirmed, right | n/a | n/a |
+| 7b | NDES leftovers: the unused template copies on the legacy sub CA, an entry for a deleted account on them, the NDES account's "Issue and Manage Certificates" on the legacy sub CA, the NDES HTTPS certificate from the legacy sub CA | **partly** | n/a | n/a | n/a | the delegated right is shown (administrator only, Information). Nothing is called a leftover; old and new templates are listed together; the legacy CA's readiness list does not hold the HTTPS certificate (B4-02 and B4-03, known and open) |
+| 8a | Enrolment web services on `enroll.corp.example.test` (three CES, CEP) | yes | right | right: "Referenced" or "Inferred" where the tool does not sign in | n/a | the service-account analysis matches the build exactly (constrained delegation with any protocol to HOST and rpcss, Read on the CA) |
+| 8b | Unpublished enrolment web services on `root-ca01` | yes, Information | right | Inferred, right | right | "so clients do not use them" is more than the run knows (A6B-32) |
+| 9 | Online Responder answers HTTP 500 | yes, Fail | right | Confirmed, right | **wrong**: "the service is stopped", marked "most likely" with evidence; the service ran (A6B-21, now confirmed live). The true cause is the product's third | the script offered starts a service that is running: it does nothing (A6B-10) |
+| 10 | Stopped legacy sub CA | yes, Fail; it also shows the root's CRL is current | right | Confirmed, right | wrong: "stopped for maintenance" (labelled "most common", which is honest); the true cause is second and argued against (A6B-41) | the script offered (start the service) would work |
+| 11 | Second forest: only the domain controller may reach it | the trust is listed (forest, inbound). The block is not seen: the tool never probes another forest (rule 4), which is right | n/a | n/a | n/a | the product does not say that cross-forest enrolment cannot be judged from here; a test certificate naming a host of that forest gets a Warning and a DNS script (A6A-17) |
+
+In numbers: 14 facts and faults; 11 detected, 1 detected in part, 1 missed, 1 out of reach by design. Status code and confidence right
+in every detected case. First-ranked cause: right or fair in 3 of the 5 faults that have one (rows 4a, 5, 6), wrong in both Fails.
+
+### D2. Is each statement true?
+
+**Every Warning and Fail (11 in the administrator's run, 9 in the normal user's):**
+
+| Finding | True? |
+|---|---|
+| Fail: Certificate Services stopped on the legacy sub CA | true; first cause wrong (A6B-41) |
+| Fail: the responder answers HTTP 500 | true; first cause false, script misfit (A6B-21, A6B-10); it names one of the three broken configurations |
+| Warning: legacy sub CA not in the second tree's Cert Publishers | true |
+| Warning x2: CA auditing off (administrator only) | true, verified on the hosts |
+| Warning x2: legacy root publishes AIA and CDP over LDAP only | true |
+| Warning: a certificate on this computer names a host with no DNS record | literally true, **not a fault**: a client test certificate for a machine of the other forest. False positive as a Warning, with a script that does not fit (A6A-17) |
+| Warning x3: enrolment problems in this computer's event log | true (the history of earlier build sessions); two of the three are one failed request (A6B-44) |
+
+9 of the 11 are real faults or real history, 1 is a duplicate, 1 is a false positive. No Warning or Fail states something untrue.
+
+**Forty-eight other findings of the administrator's run and the four "needs rights" of the normal user** (15 Pass, 26 Information,
+5 Skipped, 1 Not applicable, 5 needs rights): 48 are supported by their evidence. Checked against the hosts where possible: the Pass
+for auditing on `Example-Sub-CA2` (filter 127, policy "Success and Failure"), the ESC6 and ESC11 statements (flag values), the two
+SIDs named in the CES and NDES findings, "needs rights" on `sub-ca03` for an account that is not a local administrator there.
+
+Not supported by the evidence (4), and what is more reassuring than the facts:
+- **False sentence, missed fault:** "no certificate it issued was found" for the stopped CA (A6B-40).
+- **More than the run knows:** "so clients do not use them" for the unpublished web services on `root-ca01` (A6B-32).
+- **Leftovers not named:** the NDES template finding lists unused and used templates together and calls an entry for a deleted
+  account "deleted, or this account may not read it" for a domain administrator (A6B-44; B4-02).
+- **Wrong reason:** "the CA did not answer this account" for a stopped CA (A6B-44); coverage: "the CA itself could not be read" for
+  three CAs whose reader is simply not installed on this computer (A6B-42).
+- **False comfort, by number:** the normal user's 82 against the administrator's 72 (A6B-43).
+
+Good, and must not be broken: no finding claims a fault that is not there except the one certificate note; every "Pass" examined says
+only what was tested ("responds", "asks for sign-in, not confirmed"); the readiness list of the legacy root says "not ready" because the
+responder on its host serves two other CAs, which is exactly right; the stopped CA is still judged from what it publishes.
+
+### D3. The two accounts
+
+| | Administrator | Normal user |
+|---|---|---|
+| Findings | 210 | 205 |
+| Fail, Warning | 2, 9 | 2, 7 |
+| Pass, Information, Skipped, Not applicable | 114, 72, 10, 3 | 111, 69, 13, 3 |
+| Exit code | 4 | 4 |
+| Score and band | 72, Needs attention | 82, Needs attention |
+| Coverage | Partial, 13 of 20 checks | Partial, 13 of 20 checks |
+| Actions in the headline | 7 | 6 |
+
+- **Every difference is explained.** The administrator has the CA-side findings of three CAs (two Warnings, one Information, three
+  Pass); the normal user has three "needs rights" in their place. The fourth CA (`Example-Sub-CA3`) is "needs rights" for both, and
+  that is right: the audit account is not a local administrator on that host. Two notes about the administrator's own user store are
+  the other difference (another user's store, not a right).
+- **Headline:** honest for both. It names the stopped CA first, says what was still checked for it, and lists the CAs whose
+  settings were not read.
+- **Exit code:** 4 for both, right (a Fail).
+- **Coverage:** honest in state ("Partial"), wrong in one reason (A6B-42), and the same "13 of 20" for both accounts although the
+  normal user missed the CA-side settings of four CAs and the administrator of one.
+- **Score:** see A6B-43.
+- **Not measured:** the issued-certificate inventory did not run for either account, because the CA database reader is not installed
+  on the audit computer (owner decision D14). So "is a normal user refused the CA database?" and the inventory's live behaviour
+  (paging, the cap, requester names) remain unchecked against the real lab.
