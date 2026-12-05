@@ -289,12 +289,14 @@ Describe 'O3: the pane of a service says its kind in words and never "Usable: Ye
 
 Describe 'O1: the Overview map card never shows a node cut by its top edge' {
     It 'hides a node whose circle or label crosses the line under the captions, and only when the card scrolled the map' {
-        # The card scrolled the map by 100 px; the captions are 28 px high, so the edge is at 128.
-        Test-MspkiGuiMapNodeCut -Y 130 -Edge 128 -Offset 100 | Should -BeTrue     # half above, half below
-        Test-MspkiGuiMapNodeCut -Y 145 -Edge 128 -Offset 100 | Should -BeTrue     # its label starts 3 px above the edge
-        Test-MspkiGuiMapNodeCut -Y 151 -Edge 128 -Offset 100 | Should -BeFalse    # whole, just below the edge
-        Test-MspkiGuiMapNodeCut -Y 60 -Edge 128 -Offset 100 | Should -BeFalse     # far above: the card clips it anyway
-        Test-MspkiGuiMapNodeCut -Y 30 -Edge 28 -Offset 0 | Should -BeFalse        # a map that fits: nothing is hidden
+        # The card scrolled the map by 100 px; the captions are 28 px high, so the edge is at 128. (FINISH-1: the rule is part of
+        # Get-MspkiGuiMapCardPlan, which also leaves out what is above the card, and every link without both ends.)
+        $on = { param([double]$y, [double]$off) (Get-MspkiGuiMapCardPlan -Nodes @([pscustomobject]@{ Id = 'n'; Kind = 'Endpoint'; Y = $y }) -Top 0 -Offset $off -HeaderHeight 28).Shown['n'] }
+        & $on 130 100 | Should -BeFalse    # half above, half below
+        & $on 145 100 | Should -BeFalse    # its label starts 3 px above the edge
+        & $on 151 100 | Should -BeTrue     # whole, just below the edge
+        & $on 60 100 | Should -BeFalse     # far above: not on the card
+        & $on 30 0 | Should -BeTrue        # a map that fits: nothing is hidden
     }
     It 'no longer lays a fade over the first rows of the card' {
         $src = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\GuiMapPage.ps1'))

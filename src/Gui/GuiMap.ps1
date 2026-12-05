@@ -1095,17 +1095,71 @@ function Test-MspkiGuiMapRelayout {
     return ([math]::Abs($ViewWidth - $LaidOutFor) -gt 120)
 }
 
-function Test-MspkiGuiMapNodeCut {
+function Get-MspkiGuiMapCardPlan {
     <#
     .SYNOPSIS
-    GUI-2 A1 (REVIEW-GUI-1 O1): whether a node of the Overview map card would be cut by the top edge of the card. -Y is the node's centre
-    on the canvas, -Edge the line under the captions, -Offset how far the card scrolled the map (0 = nothing is above, nothing is cut).
-    A node takes 20 px above and below its centre (the circle, and a label of two lines). Pure.
+    FINISH-1 B2 (AUDIT-6A A6A-03; replaces the GUI-2 rule "a node cut by the top edge is not drawn, its links still are"): what the
+    Overview map card shows of a map that is larger than the card. A subset in which every link ends at two nodes on show. Pure.
+
+    .DESCRIPTION
+    A node is on the card when all of it (20 px above and below its centre: the circle, and a label of two lines) lies between the
+    line under the captions and the strip of "Open the whole map". A link is on the card only when both of its ends are. A node that
+    is not a CA and that lost every one of its links to the cut is left out too: alone on the card it would read as belonging to no CA.
+    A CA stays (its issuer may be above the card), and so does an object that never had a link.
+    Returns { Shown (id -> bool); Links (bool per link, in the order given); ShownCount; Total; Partial }.
+
+    .PARAMETER Top
+    Where the map starts on its canvas (the height of the captions): a node's centre on the canvas is its Y plus this.
+
+    .PARAMETER Offset
+    How far the card scrolled the map (Get-MspkiGuiMapCardOffset). 0: nothing is above the card.
+
+    .PARAMETER BottomReserve
+    The height of the strip of "Open the whole map" when it is on show (0 when the map ends inside the card).
     #>
     [CmdletBinding()]
-    param([double]$Y, [double]$Edge, [double]$Offset = 0, [double]$Half = 20)
-    if ($Offset -le 0) { return $false }
-    return (($Y - $Half) -lt ($Edge + 2) -and ($Y + $Half) -gt ($Edge - $Half))
+    param(
+        [AllowNull()][AllowEmptyCollection()][object[]]$Nodes = @(), [AllowNull()][AllowEmptyCollection()][object[]]$Links = @(),
+        [double]$Top = 28, [double]$Offset = 0, [double]$ViewHeight = 560, [double]$HeaderHeight = 28, [double]$BottomReserve = 0, [double]$Half = 20
+    )
+    $edge = $Offset + $HeaderHeight
+    $bottom = $Offset + $ViewHeight - $BottomReserve
+    $shown = @{}; $kind = @{}
+    foreach ($n in @($Nodes)) {
+        if ($null -eq $n) { continue }
+        $y = [double]$n.Y + $Top
+        $ok = $true
+        if ($Offset -gt 0 -and ($y - $Half) -lt ($edge + 2)) { $ok = $false }
+        if ($BottomReserve -gt 0 -and ($y + $Half) -gt $bottom) { $ok = $false }
+        $shown[[string]$n.Id] = $ok; $kind[[string]$n.Id] = [string]$n.Kind
+    }
+    # Links of each node: all of them, and those with both ends on the card.
+    $all = @{}; $kept = @{}
+    foreach ($l in @($Links)) {
+        if ($null -eq $l) { continue }
+        $f = [string]$l.From; $t = [string]$l.To
+        $both = ($shown.ContainsKey($f) -and $shown[$f] -and $shown.ContainsKey($t) -and $shown[$t])
+        foreach ($id in @($f, $t)) { $all[$id] = 1 + [int]$all[$id]; if ($both) { $kept[$id] = 1 + [int]$kept[$id] } }
+    }
+    foreach ($id in @($shown.Keys)) {
+        if ($shown[$id] -and $kind[$id] -notin @('CA', 'Unknown') -and [int]$all[$id] -gt 0 -and [int]$kept[$id] -eq 0) { $shown[$id] = $false }
+    }
+    $linkShown = New-Object 'System.Collections.Generic.List[bool]'
+    foreach ($l in @($Links)) {
+        if ($null -eq $l) { $linkShown.Add($false); continue }
+        $f = [string]$l.From; $t = [string]$l.To
+        $linkShown.Add(($shown.ContainsKey($f) -and $shown[$f] -and $shown.ContainsKey($t) -and $shown[$t]))
+    }
+    $count = @($shown.Keys | Where-Object { $shown[$_] }).Count
+    return [pscustomobject]@{ Shown = $shown; Links = $linkShown.ToArray(); ShownCount = [int]$count; Total = [int]$shown.Count; Partial = ($count -lt $shown.Count) }
+}
+
+function Get-MspkiGuiMapCardMoreText {
+    # The words of the card's button: how much of the map is on the card (-Total counts the objects of the map, grouped ones too).
+    [CmdletBinding()]
+    param([int]$Shown = 0, [int]$Total = 0)
+    if ($Shown -lt $Total) { return ('Open the whole map ({0} of {1} objects are on this card)' -f $Shown, $Total) }
+    return ('Open the whole map ({0})' -f $(if ($Total -eq 1) { '1 object' } else { '{0} objects' -f $Total }))
 }
 
 function Get-MspkiGuiMapCardOffset {
@@ -1123,7 +1177,9 @@ function Get-MspkiGuiMapCardOffset {
     $min = ($ys | Measure-Object -Minimum).Minimum
     $max = ($ys | Measure-Object -Maximum).Maximum
     $off = ($min + $max) / 2 + $HeaderHeight - $ViewHeight / 2
-    $off = [math]::Min($off, $min - 8)
+    # AUDIT-6A A6A-03: the first CA stays whole under the captions (20 px above its centre, and the 2 px of Get-MspkiGuiMapCardPlan).
+    # With 8 px it sat on the line and was hidden, and its links started from an empty point.
+    $off = [math]::Min($off, $min - 24)
     $off = [math]::Min($off, $total - $ViewHeight)
     return [double][math]::Max(0, [math]::Floor($off))
 }

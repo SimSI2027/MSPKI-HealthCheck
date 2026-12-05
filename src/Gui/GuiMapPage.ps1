@@ -293,20 +293,29 @@ function Set-MspkiGuiOverviewCanvas {
         [void]$Draw.Canvas.Children.Add($band)
     }
     $g.MapCardOffset = $off
-    # GUI-2 A1 (REVIEW-GUI-1 O1): no node is cut in half or faded at the top edge of the card. A node whose circle or label crosses the
-    # line under the captions is not drawn in the card at all (its links still run up and out of the card, so it is plain that the map
-    # goes on above); the whole map is one button away. The fade strip of GUI-1 is gone: what is on show is crisp.
-    $edge = $off + $script:MspkiGuiMapHeaderHeight
-    foreach ($v in @($Draw.Drawn.Nodes)) {
-        if ($null -eq $v -or $null -eq $v.Node) { continue }
-        $cut = (Test-MspkiGuiMapNodeCut -Y ([double]$v.Node.Y + [double]$Draw.Drawn.Top) -Edge $edge -Offset $off)
-        foreach ($el in @($v.Body, $v.Label, $v.Mark, $v.Pulse)) { if ($null -ne $el) { $el.Visibility = $(if ($cut) { 'Hidden' } else { 'Visible' }) } }
-    }
+    # FINISH-1 B2 (AUDIT-6A A6A-03; before it GUI-2 A1, REVIEW-GUI-1 O1): the card shows a subset of a larger map in which every link
+    # ends at two nodes on show (Get-MspkiGuiMapCardPlan). No node is cut at the line under the captions or under the strip of "Open
+    # the whole map", no link runs out of the card to an empty point, and the button says how much of the map is on the card.
     $ui.MapTopStrip.Visibility = 'Collapsed'
     $more = (([double]$Draw.Canvas.Height - $off -gt 560) -or $off -gt 0)
+    # The button and its strip lie over the last 72 px of the card whenever the map is larger than the card, above it or below it.
+    $plan = Get-MspkiGuiMapCardPlan -Nodes @($Draw.Model.Nodes) -Links @(foreach ($l in @($Draw.Drawn.Links)) { $l.Link }) -Top $script:MspkiGuiMapHeaderHeight -Offset $off `
+        -ViewHeight 560 -HeaderHeight $script:MspkiGuiMapHeaderHeight -BottomReserve $(if ($more) { 72 } else { 0 })
+    foreach ($v in @($Draw.Drawn.Nodes)) {
+        if ($null -eq $v -or $null -eq $v.Node) { continue }
+        $vis = $(if ($plan.Shown[[string]$v.Node.Id]) { 'Visible' } else { 'Hidden' })
+        foreach ($el in @($v.Body, $v.Label, $v.Mark, $v.Pulse)) { if ($null -ne $el) { $el.Visibility = $vis } }
+    }
+    $i = 0
+    foreach ($l in @($Draw.Drawn.Links)) {
+        $vis = $(if ($plan.Links[$i]) { 'Visible' } else { 'Hidden' }); $i++
+        foreach ($el in @($l.Path, $l.Hit, $l.Marker)) { if ($null -ne $el) { $el.Visibility = $vis } }
+    }
     $ui.MapMoreStrip.Visibility = $(if ($more) { 'Visible' } else { 'Collapsed' })
     $ui.BtnMapMore.Visibility = $(if ($more) { 'Visible' } else { 'Collapsed' })
-    $ui.TxtMapMore.Text = 'Open the whole map ({0})' -f (Format-MspkiGuiCount -Count ([int]$Draw.Model.Total) -Singular 'object')
+    # The map's total counts grouped objects too; what the card leaves out is taken off it.
+    $total = [int]$Draw.Model.Total
+    $ui.TxtMapMore.Text = Get-MspkiGuiMapCardMoreText -Shown ([math]::Max(0, $total - ($plan.Total - $plan.ShownCount))) -Total $total
     $g.MapDrawn = $Draw.Drawn
     $g.MapDrawnWidth = $Draw.Width
     $m = $Draw.Model
