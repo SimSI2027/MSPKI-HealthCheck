@@ -4,6 +4,9 @@
 # exports the user asks for (CSV files in the run's own folder). Loaded by GuiApp.ps1.
 
 $script:MspkiGuiPkiIssuedColumns = @('CA', 'RequestId', 'Template', 'Requester', 'CommonName', 'ValidFrom', 'ValidTo', 'Serial', 'Status')
+# FINISH-1 Part C: the columns of the Addresses table as Copy and Export CSV write them (the values as recorded, not the words on screen).
+$script:MspkiGuiPkiAddrColumns = @('Url', 'KindText', 'ResultText', 'Contacted', 'Dns', 'Tcp', 'Tls', 'Http', 'Content', 'StatusCode', 'FoundIn', 'CAs', 'FindingIds')
+$script:MspkiGuiPkiAddrHead = @('Address', 'Kind', 'Result', 'Contacted', 'DNS', 'TCP', 'TLS', 'HTTP', 'Content', 'Status code', 'Found in', 'CA', 'Findings')
 
 function Reset-MspkiGuiPkiPage {
     # Forgets what the page showed (a new run starts, or another results file is about to be shown) and shows the empty state.
@@ -20,6 +23,7 @@ function Reset-MspkiGuiPkiPage {
         $ui.PkiHierList.ItemsSource = $null
         $ui.PkiGrid.ItemsSource = $null
         $ui.PkiIssuedGrid.ItemsSource = $null
+        $ui.PkiAddrGrid.ItemsSource = $null; $ui.FltPkiAddr.Text = ''; $ui.ChipPkiAddrNot.IsChecked = $false; $ui.TxtPkiAddrSummary.Text = ''; $ui.TxtPkiAddrShowing.Text = ''
         while ($ui.PkiGrid.Columns.Count -gt 2) { $ui.PkiGrid.Columns.RemoveAt($ui.PkiGrid.Columns.Count - 1) }
         foreach ($n in 'PkiTileList', 'PkiNoticeList', 'PkiIssuedStateCaList') { $ui[$n].ItemsSource = $null }
         $ui.FltPki.Text = ''; $ui.FltPkiIssued.Text = ''
@@ -57,6 +61,7 @@ function Get-MspkiGuiPkiMode {
     $ui = $script:MspkiGui.Ui
     if ([bool]$ui.RbPkiTpl.IsChecked) { return 'Templates' }
     if ([bool]$ui.RbPkiIssued.IsChecked) { return 'Issued' }
+    if ([bool]$ui.RbPkiAddr.IsChecked) { return 'Addresses' }
     return 'Hierarchy'
 }
 
@@ -66,14 +71,15 @@ function Set-MspkiGuiPkiView {
     Shows one of the page's three views. The issued-certificate rows are read the first time their view is shown.
     #>
     [CmdletBinding()]
-    param([ValidateSet('Hierarchy', 'Templates', 'Issued', '')][string]$Mode = '')
+    param([ValidateSet('Hierarchy', 'Templates', 'Issued', 'Addresses', '')][string]$Mode = '')
     $g = $script:MspkiGui
     $ui = $g.Ui
-    if ($Mode -eq 'Hierarchy') { $ui.RbPkiHier.IsChecked = $true } elseif ($Mode -eq 'Templates') { $ui.RbPkiTpl.IsChecked = $true } elseif ($Mode -eq 'Issued') { $ui.RbPkiIssued.IsChecked = $true }
+    if ($Mode -eq 'Hierarchy') { $ui.RbPkiHier.IsChecked = $true } elseif ($Mode -eq 'Templates') { $ui.RbPkiTpl.IsChecked = $true } elseif ($Mode -eq 'Issued') { $ui.RbPkiIssued.IsChecked = $true } elseif ($Mode -eq 'Addresses') { $ui.RbPkiAddr.IsChecked = $true }
     $m = Get-MspkiGuiPkiMode
     $ui.PkiHierPanel.Visibility = $(if ($m -eq 'Hierarchy') { 'Visible' } else { 'Collapsed' })
     $ui.PkiTplPanel.Visibility = $(if ($m -eq 'Templates') { 'Visible' } else { 'Collapsed' })
     $ui.PkiIssuedPanel.Visibility = $(if ($m -eq 'Issued') { 'Visible' } else { 'Collapsed' })
+    $ui.PkiAddrPanel.Visibility = $(if ($m -eq 'Addresses') { 'Visible' } else { 'Collapsed' })
     if ($null -eq $g.Pki) { return }
     if ($m -eq 'Issued') { Request-MspkiGuiPkiIssuedLoad; Update-MspkiGuiPkiIssuedColumns }
     # The pane follows the view when the view changes; coming back to the page keeps what the pane showed.
@@ -113,7 +119,118 @@ function Update-MspkiGuiPkiPaneForView {
             # GUI-2 A3: a "no rows" state uses the pane: the result for each CA, what the option reads, what to do.
             else { $ui.PkiHost.Content = Get-MspkiGuiIssuedStatePane -View $g.Pki.Issued -Labels $g.Pki.View.Labels }
         }
+        'Addresses' {
+            $rv = $ui.PkiAddrGrid.SelectedItem
+            if ($rv -is [System.Data.DataRowView]) { Show-MspkiGuiPkiPane -Tag ('addr:' + [string]$rv['Url']) }
+            else { $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'Select an address to see where the run found it and what each check saw.' }
+        }
     }
+}
+
+function Set-MspkiGuiPkiAddressData {
+    <#
+    .SYNOPSIS
+    FINISH-1 Part C: hands the Addresses view of a run (Get-MspkiGuiAddressView, made by the background worker) to the page: the
+    table, the two filter lists, the summary line and the state when there is no row.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$View)
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $old = $g.PkiSilent; $g.PkiSilent = $true
+    try {
+        $ui.FltPkiAddr.Text = ''; $ui.ChipPkiAddrNot.IsChecked = $false
+        $ui.FltPkiAddrKind.ItemsSource = $(if ($null -ne $View) { @($View.Kinds) } else { @('All') }); $ui.FltPkiAddrKind.SelectedIndex = 0
+        $ui.FltPkiAddrResult.ItemsSource = $(if ($null -ne $View) { @($View.Results) } else { @('All') }); $ui.FltPkiAddrResult.SelectedIndex = 0
+        if ($null -ne $View) { $View.View.RowFilter = '' }
+        foreach ($c in $ui.PkiAddrGrid.Columns) { $c.SortDirection = $null }
+        # (Not through $( ): a subexpression would unroll the view into a fixed array of rows, and the filter would never reach the grid.)
+        if ($null -ne $View) { $ui.PkiAddrGrid.ItemsSource = $View.View } else { $ui.PkiAddrGrid.ItemsSource = $null }
+    }
+    finally { $g.PkiSilent = $old }
+    $ui.TxtPkiAddrSummary.Text = $(if ($null -ne $View -and [string]$View.State -eq 'Populated') { [string]$View.Summary } else { 'Addresses' })
+    Update-MspkiGuiPkiAddressFilter
+}
+
+function Update-MspkiGuiPkiAddressFilter {
+    <#
+    .SYNOPSIS
+    Applies the search, the two lists and the "Not contacted" chip to the Addresses table (a native row filter), and keeps the
+    "Showing" line, the buttons and the empty state true to the rows on show.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $v = $(if ($null -ne $g.Pki) { $g.Pki.Addresses } else { $null })
+    $populated = ($null -ne $v -and [string]$v.State -eq 'Populated')
+    $shown = 0; $filter = ''
+    if ($populated) {
+        $kind = $(if ([int]$ui.FltPkiAddrKind.SelectedIndex -gt 0) { [string]$ui.FltPkiAddrKind.SelectedItem } else { '' })
+        $res = $(if ([int]$ui.FltPkiAddrResult.SelectedIndex -gt 0) { [string]$ui.FltPkiAddrResult.SelectedItem } else { '' })
+        $filter = Get-MspkiGuiAddressFilter -Text ([string]$ui.FltPkiAddr.Text) -Kind $kind -Result $res -NotContacted ([bool]$ui.ChipPkiAddrNot.IsChecked)
+        if ([string]$v.View.RowFilter -ne $filter) { $v.View.RowFilter = $filter }
+        $shown = [int]$v.View.Count
+    }
+    $total = $(if ($populated) { [int]$v.Counts.Addresses } else { 0 })
+    $ui.TxtPkiAddrShowing.Text = $(if (-not $populated) { '' } elseif ($shown -eq $total) { 'Showing all {0}' -f (Format-MspkiGuiCount -Count $total -Singular 'address' -Plural 'addresses') } else { 'Showing {0} of {1}' -f $shown, (Format-MspkiGuiCount -Count $total -Singular 'address' -Plural 'addresses') })
+    foreach ($n in 'BtnPkiAddrExport', 'BtnPkiAddrCopy') { $ui[$n].IsEnabled = ($shown -gt 0) }
+    $ui.BtnPkiAddrClear.IsEnabled = [bool]$filter
+    $ui.PkiAddrFilters.Visibility = $(if ($populated) { 'Visible' } else { 'Collapsed' })
+    $ui.PkiAddrFooter.Visibility = $(if ($populated) { 'Visible' } else { 'Collapsed' })
+    if ($populated -and $shown -gt 0) { $ui.PkiAddrEmpty.Visibility = 'Collapsed' }
+    else {
+        if ($populated) { $ui.TxtPkiAddrEmptyTitle.Text = 'No address matches'; $ui.TxtPkiAddrEmptyText.Text = 'No address of this run matches the search and the filters.'; $ui.BtnPkiAddrEmptyClear.Visibility = 'Visible' }
+        else {
+            $ui.TxtPkiAddrEmptyTitle.Text = $(if ($null -ne $v) { [string]$v.EmptyTitle } else { 'There are no results yet' })
+            $ui.TxtPkiAddrEmptyText.Text = $(if ($null -ne $v) { [string]$v.EmptyText } else { 'Run a health check, or open an earlier results.json.' })
+            $ui.BtnPkiAddrEmptyClear.Visibility = 'Collapsed'
+        }
+        $ui.PkiAddrEmpty.Visibility = 'Visible'
+    }
+}
+
+function Update-MspkiGuiPkiAddressColumns {
+    # The Addresses table shows the columns that fit its width (Get-MspkiGuiAddressColumnPlan), so it never needs a horizontal scroll
+    # bar; what does not fit is in the row's details pane.
+    $ui = $script:MspkiGui.Ui
+    $w = [double]$ui.PkiAddrGrid.ActualWidth
+    if ($w -le 0) { return }
+    $plan = Get-MspkiGuiAddressColumnPlan -Width $w
+    $vis = { param([bool]$on) if ($on) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed } }
+    foreach ($n in 'ColAddrDns', 'ColAddrTcp', 'ColAddrTls', 'ColAddrHttp', 'ColAddrContent') { $v = (& $vis ([bool]$plan.Layers)); if ($ui[$n].Visibility -ne $v) { $ui[$n].Visibility = $v } }
+    $v = (& $vis ([bool]$plan.Found)); if ($ui.ColAddrFound.Visibility -ne $v) { $ui.ColAddrFound.Visibility = $v }
+    $kw = New-Object System.Windows.Controls.DataGridLength([double]$plan.KindWidth)
+    if ([double]$ui.ColAddrKind.Width.Value -ne [double]$plan.KindWidth) { $ui.ColAddrKind.Width = $kw }
+}
+
+function Clear-MspkiGuiPkiAddressFilter {
+    # Removes the search and the filters of the Addresses view (one refresh of the table).
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $g.PkiSilent = $true
+    try { $ui.FltPkiAddr.Text = ''; $ui.FltPkiAddrKind.SelectedIndex = 0; $ui.FltPkiAddrResult.SelectedIndex = 0; $ui.ChipPkiAddrNot.IsChecked = $false } finally { $g.PkiSilent = $false }
+    Update-MspkiGuiPkiAddressFilter
+}
+
+function Set-MspkiGuiPkiAddressQuick {
+    <#
+    .SYNOPSIS
+    The Addresses view with one quick filter: all, failing, or not contacted (from the palette).
+    #>
+    [CmdletBinding()]
+    param([ValidateSet('all', 'failing', 'notcontacted')][string]$What = 'all')
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    Set-MspkiGuiPkiView -Mode Addresses
+    if ($null -eq $g.Pki) { return }
+    $g.PkiSilent = $true
+    try {
+        $ui.FltPkiAddr.Text = ''; $ui.FltPkiAddrKind.SelectedIndex = 0; $ui.FltPkiAddrResult.SelectedIndex = 0; $ui.ChipPkiAddrNot.IsChecked = ($What -eq 'notcontacted')
+        if ($What -eq 'failing') { $i = [array]::IndexOf(@($ui.FltPkiAddrResult.ItemsSource), 'Failing'); if ($i -ge 0) { $ui.FltPkiAddrResult.SelectedIndex = $i } }
+    }
+    finally { $g.PkiSilent = $false }
+    Update-MspkiGuiPkiAddressFilter
 }
 
 function Show-MspkiGuiPkiIssuedRow {
@@ -255,6 +372,7 @@ function Complete-MspkiGuiPkiJob {
     $table = $Result.Matrix
     $g.Pki = @{ View = $view; Matrix = $table; HasMatrix = [bool]$Result.HasMatrix; Issued = $Result.Issued; MatrixView = $null; Chip = 'All'; Mode = ''; BuildMs = [int]$Result.Ms }
     $g.PkiBack = New-Object System.Collections.Stack
+    $g.Pki.Addresses = $(if ($null -ne $Result.PSObject.Properties['Addresses']) { $Result.Addresses } else { $null })
     $g.PkiSilent = $true
     try {
         # Hierarchy
@@ -296,6 +414,8 @@ function Complete-MspkiGuiPkiJob {
         else { $ui.PkiTplNote.Visibility = 'Collapsed' }
         # Issued certificates: the state of the run; the rows are read when the view is first shown.
         Show-MspkiGuiPkiIssuedState
+        # FINISH-1 Part C: the Addresses view (its table was made by the worker).
+        Set-MspkiGuiPkiAddressData -View $g.Pki.Addresses
     }
     finally { $g.PkiSilent = $false }
     Update-MspkiGuiPkiMatrixFilter
@@ -504,6 +624,14 @@ function Show-MspkiGuiPkiPane {
             $matrix = $null; if ($null -ne $g.Data -and $null -ne $g.Data.Inventory -and $null -ne $g.Data.Inventory.PSObject.Properties['TemplateMatrix']) { $matrix = $g.Data.Inventory.TemplateMatrix }
             $ci = -1; foreach ($c in @($g.Pki.Matrix.Columns)) { if ([string]$c.Name -eq [string]$row.CAName) { $ci = [int]$c.Index; break } }
             $pane = Get-MspkiGuiPkiCaPane -Row $row -View $g.Pki.View -Matrix $matrix -Inventory $g.Data.Inventory -EntityId $ent -CanGoBack $canBack -BackText $backText -Table $g.Pki.Matrix.Table -ColumnIndex $ci
+        }
+    }
+    elseif ($Tag.StartsWith('addr:')) {
+        # FINISH-1 Part C: one address of the Addresses view.
+        $v = $g.Pki.Addresses
+        if ($null -ne $v -and $null -ne $v.Table) {
+            $hit = @($v.Table.Select(("Url = '{0}'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $Tag.Substring(5)))))
+            if ($hit.Count -gt 0) { $pane = Get-MspkiGuiAddressPane -Row $hit[0] -RowById $g.RowById -CanGoBack $canBack -BackText $backText }
         }
     }
     elseif ($Tag.StartsWith('pkiretire:')) {
@@ -733,11 +861,20 @@ function Open-MspkiGuiPkiItem {
 
 function Get-MspkiGuiPkiSelectedText {
     # The selected rows of the grid on show as tab-separated text with a header line (what Copy and Ctrl+C put on the clipboard).
-    param([ValidateSet('Templates', 'Issued')][string]$Grid)
+    param([ValidateSet('Templates', 'Issued', 'Addresses')][string]$Grid)
     $g = $script:MspkiGui
     $ui = $g.Ui
     $clean = { param($v) ([string]$v) -replace '[\t\r\n]+', ' ' }
     $lines = New-Object System.Collections.ArrayList
+    if ($Grid -eq 'Addresses') {
+        # One row copies as the address alone ("Copy address"); several as a table with a header line.
+        $sel = @($ui.PkiAddrGrid.SelectedItems | Where-Object { $_ -is [System.Data.DataRowView] })
+        if ($sel.Count -eq 0) { return '' }
+        if ($sel.Count -eq 1) { return [string]$sel[0]['Url'] }
+        [void]$lines.Add(($script:MspkiGuiPkiAddrHead -join "`t"))
+        foreach ($r in $sel) { [void]$lines.Add((@($script:MspkiGuiPkiAddrColumns | ForEach-Object { & $clean $r[$_] }) -join "`t")) }
+        return ($lines -join "`r`n")
+    }
     if ($Grid -eq 'Templates') {
         if ($null -eq $g.Pki) { return '' }
         $sel = @($ui.PkiGrid.SelectedItems | Where-Object { $_ -is [System.Data.DataRowView] })
@@ -762,7 +899,7 @@ function Export-MspkiGuiPkiView {
     the same quoting and formula neutralising as findings.csv. Returns the path, or '' when nothing was written.
     #>
     [CmdletBinding()]
-    param([ValidateSet('Templates', 'Issued')][string]$Grid = 'Templates')
+    param([ValidateSet('Templates', 'Issued', 'Addresses')][string]$Grid = 'Templates')
     $g = $script:MspkiGui
     $ui = $g.Ui
     if ($null -eq $g.Pki) { return '' }
@@ -770,6 +907,13 @@ function Export-MspkiGuiPkiView {
     if ($Grid -eq 'Templates') {
         $x = Get-MspkiGuiPkiMatrixExport -Rows @($g.Pki.MatrixView) -Columns @($g.Pki.Matrix.Columns) -ByName $g.Pki.Matrix.ByName
         $head = @($x.Head); $rows = @($x.Rows)
+    }
+    elseif ($Grid -eq 'Addresses') {
+        $what = 'address'; $file = 'addresses-view'
+        $view = $ui.PkiAddrGrid.ItemsSource
+        if ($null -eq $view) { return '' }
+        $head = @($script:MspkiGuiPkiAddrHead)
+        $rows = @(foreach ($r in $view) { , @($script:MspkiGuiPkiAddrColumns | ForEach-Object { [string]$r[$_] }) })
     }
     else {
         $what = 'certificate'; $file = 'issued-certificates-view'
@@ -1034,7 +1178,7 @@ function Initialize-MspkiGuiPkiPage {
     # B1: the Overview's link to the hierarchy does what the palette command does.
     $ui.BtnOpenHierarchy.Add_Click({ Invoke-MspkiGuiCommand -Name 'pkihier' })
     $btnClick = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
-    foreach ($n in 'RbPkiHier', 'RbPkiTpl', 'RbPkiIssued') { $ui[$n].Add_Checked({ try { Set-MspkiGuiPkiView } catch { $null = $_ } }) }
+    foreach ($n in 'RbPkiHier', 'RbPkiTpl', 'RbPkiIssued', 'RbPkiAddr') { $ui[$n].Add_Checked({ try { Set-MspkiGuiPkiView } catch { $null = $_ } }) }
     $ui.BtnPkiRun.Add_Click({ Start-MspkiGuiRun })
 
     # Hierarchy: a row opens its CA in the pane; Enter moves the focus to the pane.
@@ -1138,6 +1282,28 @@ function Initialize-MspkiGuiPkiPage {
     $ui.BtnPkiIssuedCopy.Add_Click({ & $script:MspkiGuiPkiCopyIss })
     $ui.MenuPkiIssuedCopy.Add_Click({ & $script:MspkiGuiPkiCopyIss })
     $ui.BtnPkiIssuedExport.Add_Click({ [void](Export-MspkiGuiPkiView -Grid Issued) })
+    # FINISH-1 Part C: the Addresses view. The filter is native, so it is applied at once (no script runs per row).
+    $addrFilter = { $s = $script:MspkiGui; if ($s.PkiSilent) { return }; try { Update-MspkiGuiPkiAddressFilter } catch { $null = $_ } }
+    $ui.FltPkiAddr.Add_TextChanged($addrFilter)
+    $ui.FltPkiAddrKind.Add_SelectionChanged($addrFilter)
+    $ui.FltPkiAddrResult.Add_SelectionChanged($addrFilter)
+    foreach ($ev in 'Checked', 'Unchecked') { $ui.ChipPkiAddrNot."Add_$ev"($addrFilter) }
+    $ui.BtnPkiAddrClear.Add_Click({ Clear-MspkiGuiPkiAddressFilter })
+    $ui.PkiAddrGrid.Add_SizeChanged({ try { Update-MspkiGuiPkiAddressColumns } catch { $null = $_ } })
+    $ui.BtnPkiAddrEmptyClear.Add_Click({ Clear-MspkiGuiPkiAddressFilter; Set-MspkiGuiFocusLater -Element $script:MspkiGui.Ui.FltPkiAddr })
+    $ui.PkiAddrGrid.Add_SelectionChanged({
+            $s = $script:MspkiGui
+            if ($s.PkiSilent) { return }
+            $rv = $s.Ui.PkiAddrGrid.SelectedItem
+            if ($rv -is [System.Data.DataRowView]) { Request-MspkiGuiPkiPane -Tag ('addr:' + [string]$rv['Url']) }
+        })
+    $ui.PkiAddrGrid.Add_PreviewMouseRightButtonDown($rightSelect)
+    $copyAddr = { $t = Get-MspkiGuiPkiSelectedText -Grid Addresses; if ($t -and (Set-MspkiGuiClipboard -Text $t)) { [void](Show-MspkiGuiToast -Text $(if ($t.Contains("`n")) { 'The selected addresses are on the clipboard.' } else { 'The address is on the clipboard.' }) -Tone Good) } }
+    $script:MspkiGuiPkiCopyAddr = $copyAddr
+    $ui.PkiAddrGrid.Add_PreviewKeyDown({ param($sender, $e) if ($e.Key -eq [System.Windows.Input.Key]::C -and ([System.Windows.Input.Keyboard]::Modifiers -band [System.Windows.Input.ModifierKeys]::Control)) { & $script:MspkiGuiPkiCopyAddr; $e.Handled = $true } })
+    $ui.BtnPkiAddrCopy.Add_Click({ & $script:MspkiGuiPkiCopyAddr })
+    $ui.MenuPkiAddrCopy.Add_Click({ & $script:MspkiGuiPkiCopyAddr })
+    $ui.BtnPkiAddrExport.Add_Click({ [void](Export-MspkiGuiPkiView -Grid Addresses) })
     $ui.BtnPkiIssuedAction.Add_Click({ param($sender, $e) Invoke-MspkiGuiPkiIssuedAction -Tag ([string]$sender.Tag) })
     # GUI-2: the legend of the matrix (a popup at the minimum size) and the column chooser of the issued table. Both are in-window cards;
     # Esc or a click elsewhere closes them (Close-MspkiGuiPopup).

@@ -133,6 +133,8 @@ Describe 'Decommission readiness: the real window (keyboard routes, links, Copy,
                 $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = 1360; $win.Height = 860; $win.Show(); [void]$win.Activate()
                 $settle = { Wait-MspkiGuiIdle -Rounds 3; Wait-MspkiGuiMapIdle -TimeoutMs 60000; Wait-MspkiGuiIdle -Rounds 3 }
                 & $settle
+                # The clipboard is shared with the desktop: another program may hold it for a moment, so reading is tried a few times.
+                $clip = { $t = ''; foreach ($try in 1..20) { try { $t = [string][System.Windows.Clipboard]::GetText(); break } catch { $t = 'CLIPBOARD: ' + $_.Exception.Message; Start-Sleep -Milliseconds 100 } }; $t }
                 $r = [ordered]@{}
                 $paneOf = { $c = $ui.PkiHost.Content; if ($null -eq $c) { $null } else { [pscustomobject]@{ Sub = [string]$c.Sub; Key = [string]$c.Key; Title = [string]$c.Title; State = [string]$c.State; CanGoBack = [bool]$c.CanGoBack; BackText = [string]$c.BackText; Pills = (@($c.Pills | ForEach-Object { $_.Text }) -join ' | '); Sections = (@($c.Sections | ForEach-Object { $_.Title }) -join ' | ') } } }
                 $find = {
@@ -164,7 +166,7 @@ Describe 'Decommission readiness: the real window (keyboard routes, links, Copy,
                 # 2. Copy.
                 try { [System.Windows.Clipboard]::Clear() } catch { $null = $_ }
                 Invoke-MspkiGuiPkiPaneCommand -Tag 'Copy'; & $settle
-                $r.Clipboard = $(try { [string][System.Windows.Clipboard]::GetText() } catch { 'CLIPBOARD: ' + $_.Exception.Message })
+                $r.Clipboard = (& $clip)
                 # 3. Explain mode marks the PKI terms of the view.
                 Set-MspkiGuiExplainMode -On $true; & $settle
                 $inPane = 0

@@ -1052,17 +1052,40 @@ Responsiveness:
   the show returns, so the end of a run has to become a two-step hand-over. That is one change of its own, listed in ROADMAP; the
   test bounds the pause (4 s) so it cannot grow unseen. Typing in a filter still runs the predicate once per row (about 0.2 ms a
   row: 50 ms at 250 findings, more above).
-## 14. Backlog: screens whose data is ready (FIX-5 C2, 2026-12-01; not built, no design decided here)
+## 14. Views from the old tool: one built, four backlog (FIX-5 C2 data; FINISH-1 Part C, 2026-12-05)
+
+### 14.1 The "Addresses" view (parity PW-3 and PW-4, rows 4 and 5). Built in FINISH-1 Part C. Fixed, awaiting final verification
+
+**The question it answers:** "Which addresses does this PKI publish, did the run reach them, and at which layer did one fail?" It
+reads `Inventory.EndpointTable` (DATA-MODEL); the worker makes the table, so the window's thread only binds it.
+
+- **Where it lives.** The fourth view of the "CAs and templates" page (Hierarchy, Templates, Issued certificates, Addresses): the
+  addresses are what the CAs write into certificates and what Active Directory names for them. No new page.
+- **What it shows.** A summary line (addresses, contacted, failing, with a warning, not contacted). A table, the worst first: Address,
+  Kind, Result (icon and word), then DNS, TCP, TLS, HTTP and Content as "OK", "Failed", "Refused", "Warning" or a dash (not tested),
+  then "Found in". The table shows the columns that fit its width and never scrolls sideways: at the minimum size Address, Kind and
+  Result; the layers from about 940 px; "Found in" from about 1260 px. The details pane beside it always has everything: the host as
+  title, the whole address (selectable), the result, where the run found it, what each layer saw, and its findings as links.
+- **Filters.** Search (every word must be in the address, kind, where found, CA or status code), Kind, Result, and the chip "Not
+  contacted". A native row filter: no script runs per row. "Showing N of M addresses" is always true to the rows.
+- **States.** Populated; no match ("No address matches", with "Clear filters"); empty ("This run found no address"); older results
+  file ("This results file has no address table", what to do; the filters and the footer are hidden). Loading: none (the table
+  arrives with the page's data). Needs rights and component missing do not apply: the table is built from what the run already read.
+- **Keyboard.** The view is a segment of the page's switcher (arrow keys); Ctrl+F lands in its search; Esc clears the search; F6
+  walks table and pane; Ctrl+C copies; Ctrl+K has "Addresses: all", "Addresses: failing" and "Addresses: not contacted".
+- **Copy and CSV.** One selected row copies as the address alone ("Copy address"); several rows as tab-separated text with a header;
+  the pane's Copy starts with the address. "Export CSV" writes the rows on show into the run's folder (addresses-view-<time>.csv).
+- **Accessibility.** A row is read as "address, kind, result"; a cell as "column: value"; the result is a word, never colour alone.
+- **Explain mode** underlines AIA, CDP, CRL, OCSP, CES, CEP, NDES in the view. **The 50 ms rule, measured** (47 samples on the
+  sample: typing in the search, the lists, opening a row with its layout, switching the view): median 13 ms, worst 35 to 45 ms.
+- **Not built:** "Check again" for one address (it needs the engine in the window's worker for one bounded probe), and the list
+  filling live during a run ("what this run will contact"). Both are in ROADMAP.
+### 14.2 Still backlog: data ready, no screen (FIX-5 C2; order of use decided in FINISH-1: this computer, rights, CA certificate dialog, run options)
 
 - **CA certificate dialog (parity PW-1, rows 1, 7, 11).** A "Show certificate" action on a CA card, a hierarchy row and a CA certificate in
   Objects opens the Windows certificate dialog for the public `.cer` file the run saved beside results.json (`Inventory.CaCertificateFiles`:
   thumbprint, CA name, file name). Nothing is written by the window; "Save as" offers only the run folder. When the file is missing (an older
   run), the action says so instead of opening an empty dialog.
-- **Addresses (parity PW-3, PW-4, rows 4 and 5).** A view of `Inventory.EndpointTable` (also rebuilt from `Inventory.Leads` for older runs):
-  one row per address with its kind, where it was found, whether the run contacted it, the result of DNS, TCP, TLS, HTTP or LDAP and the
-  content, and the worst result with links to its findings; filters by kind, result and "not contacted"; "Copy address"; and later "Check
-  again" for one address (the same bounded probe, only for leads of the run). During a run the same list can fill from the live lead events
-  as "what this run will contact".
 - **This computer (parity PW-6, row 8).** A section of the Objects page (or its own view) over `Inventory.LocalCertificates`: subject, the CA
   that issued it, template, valid to and days left, store and how it got there, soonest expiry first; expired and "within 30 days" as chips;
   the certificate dialog for a row (public part only).

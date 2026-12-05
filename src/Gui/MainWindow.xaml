@@ -2637,6 +2637,9 @@
                       </RadioButton>
                       <RadioButton x:Name="RbPkiIssued" Style="{StaticResource Segment}" GroupName="PkiView" AutomationProperties.Name="View: Issued certificates" ToolTip="What each CA has issued, when the run read it">
                         <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xEB95;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Issued certificates"/></StackPanel>
+                      </RadioButton>                      <!-- FINISH-1 Part C (GUI-DESIGN section 14): every address the run found. -->
+                      <RadioButton x:Name="RbPkiAddr" Style="{StaticResource Segment}" GroupName="PkiView" AutomationProperties.Name="View: Addresses" ToolTip="Every address the run found (CA certificates, CRLs, OCSP, enrolment), where it was found and what each check saw">
+                        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE71B;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Addresses"/></StackPanel>
                       </RadioButton>
                     </StackPanel>
                   </Border>
@@ -2970,6 +2973,73 @@
                         </StackPanel>
                       </ScrollViewer>
                     </Grid>
+
+                    <!-- FINISH-1 Part C (GUI-DESIGN section 14, parity PW-3 and PW-4): the Addresses view. One row per address the run found;
+                         the filter is a native row filter of the table, so no script runs per row. -->
+                    <DockPanel x:Name="PkiAddrPanel" Visibility="Collapsed">
+                      <Border DockPanel.Dock="Top" Padding="16,12,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                        <TextBlock x:Name="TxtPkiAddrSummary" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                      </Border>
+                      <Border x:Name="PkiAddrFilters" DockPanel.Dock="Top" Padding="16,10,16,2" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                        <WrapPanel>
+                          <TextBox x:Name="FltPkiAddr" Style="{StaticResource SearchBox}" Width="216" Margin="0,0,12,8" Tag="Search addresses (Ctrl+F)" ToolTip="Type words; an address must contain every word in its address, kind, where it was found, CA or status code." AutomationProperties.Name="Search addresses"/>
+                          <ComboBox x:Name="FltPkiAddrKind" Style="{StaticResource FilterCombo}" Tag="Kind" Width="248" Margin="0,0,12,8" AutomationProperties.Name="Kind filter for addresses"/>
+                          <ComboBox x:Name="FltPkiAddrResult" Style="{StaticResource FilterCombo}" Tag="Result" Width="176" Margin="0,0,12,8" AutomationProperties.Name="Result filter for addresses"/>
+                          <ToggleButton x:Name="ChipPkiAddrNot" Style="{StaticResource ChipToggle}" Margin="0,0,12,8" ToolTip="Only the addresses this run listed but did not contact" AutomationProperties.Name="Only addresses that were not contacted"><TextBlock Text="Not contacted"/></ToggleButton>
+                        </WrapPanel>
+                      </Border>
+                      <Border x:Name="PkiAddrFooter" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
+                        <DockPanel>
+                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnPkiAddrClear" Style="{StaticResource SubtleButton}" ToolTip="Remove the search and the filters" AutomationProperties.Name="Clear the address search and filters"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE894;" FontSize="14"/><TextBlock Text="Clear filters"/></StackPanel></Button>
+                            <Button x:Name="BtnPkiAddrCopy" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" ToolTip="Copy the selected rows as tab-separated text (Ctrl+C); one selected row copies with its address first" AutomationProperties.Name="Copy the selected addresses"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy"/></StackPanel></Button>
+                            <Button x:Name="BtnPkiAddrExport" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" ToolTip="Write the addresses on show to a CSV file in the run's folder" AutomationProperties.Name="Export the addresses on show to CSV"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE896;" FontSize="14"/><TextBlock Text="Export CSV"/></StackPanel></Button>
+                          </StackPanel>
+                          <TextBlock x:Name="TxtPkiAddrShowing" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                      </Border>
+                      <Grid>
+                        <DataGrid x:Name="PkiAddrGrid" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiIssuedCell}" RowStyle="{StaticResource PkiIssuedRow}" ToolTipService.ShowDuration="20000" AutomationProperties.Name="Addresses the run found">
+                          <DataGrid.ContextMenu>
+                            <ContextMenu><MenuItem x:Name="MenuPkiAddrCopy" Header="Copy the selected rows"/></ContextMenu>
+                          </DataGrid.ContextMenu>
+                          <DataGrid.Columns>
+                            <DataGridTextColumn x:Name="ColAddrUrl" Header="Address" Binding="{Binding [Url]}" SortMemberPath="Url" Width="*" MinWidth="220"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Url]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                            <DataGridTextColumn x:Name="ColAddrKind" Header="Kind" Binding="{Binding [KindText]}" SortMemberPath="KindText" Width="168" MinWidth="110"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [KindText]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                            <DataGridTemplateColumn x:Name="ColAddrResult" Header="Result" SortMemberPath="Rank" Width="128" MinWidth="112">
+                              <DataGridTemplateColumn.CellStyle>
+                                <Style TargetType="DataGridCell" BasedOn="{StaticResource PkiCell}"><Setter Property="AutomationProperties.Name" Value="{Binding [ResultText], StringFormat='Result: {0}'}"/></Style>
+                              </DataGridTemplateColumn.CellStyle>
+                              <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                  <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource PkiCellGlyph}" Text="{Binding [Glyph]}" Tag="{Binding [Tone]}"/>
+                                    <TextBlock Text="{Binding [ResultText]}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                  </StackPanel>
+                                </DataTemplate>
+                              </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn x:Name="ColAddrDns" Header="DNS" Binding="{Binding [DnsText]}" SortMemberPath="Dns" Width="72" MinWidth="64"/>
+                            <DataGridTextColumn x:Name="ColAddrTcp" Header="TCP" Binding="{Binding [TcpText]}" SortMemberPath="Tcp" Width="72" MinWidth="64"/>
+                            <DataGridTextColumn x:Name="ColAddrTls" Header="TLS" Binding="{Binding [TlsText]}" SortMemberPath="Tls" Width="72" MinWidth="64"/>
+                            <DataGridTextColumn x:Name="ColAddrHttp" Header="HTTP" Binding="{Binding [HttpText]}" SortMemberPath="Http" Width="76" MinWidth="64"/>
+                            <DataGridTextColumn x:Name="ColAddrContent" Header="Content" Binding="{Binding [ContentText]}" SortMemberPath="Content" Width="84" MinWidth="72"/>
+                            <DataGridTextColumn x:Name="ColAddrFound" Header="Found in" Binding="{Binding [FoundIn]}" SortMemberPath="FoundIn" Width="260" MinWidth="120"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [FoundIn]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                          </DataGrid.Columns>
+                        </DataGrid>
+                        <!-- No row: an older results file, a run without an address, or a filter that matches nothing. -->
+                        <Border x:Name="PkiAddrEmpty" Visibility="Collapsed" Background="{DynamicResource B.Card}">
+                          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="32,28">
+                            <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,14">
+                              <TextBlock Style="{StaticResource Glyph}" Text="&#xE71B;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
+                            </Border>
+                            <TextBlock x:Name="TxtPkiAddrEmptyTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="TxtPkiAddrEmptyText" TextAlignment="Center" TextWrapping="Wrap"/>
+                            <Button x:Name="BtnPkiAddrEmptyClear" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="12,0" Visibility="Collapsed" AutomationProperties.Name="Clear the address search and filters"><TextBlock Text="Clear filters"/></Button>
+                          </StackPanel>
+                        </Border>
+                      </Grid>
+                    </DockPanel>
 
                     <!-- No run yet, a run in progress, or no CA: one sentence and what to do. -->
                     <Border x:Name="PkiEmptyPanel" Background="{DynamicResource B.Card}">

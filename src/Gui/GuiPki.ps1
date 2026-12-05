@@ -1441,6 +1441,166 @@ function Get-MspkiGuiRetirePane {
     }
 }
 
+function Get-MspkiGuiAddressView {
+    <#
+    .SYNOPSIS
+    FINISH-1 Part C (docs/GUI-DESIGN.md section 14, parity PW-3 and PW-4): the "Addresses" view of the "CAs and templates" page as
+    data: one table row per address the run found (Inventory.EndpointTable), the worst first, with plain words for the result and for
+    each layer of the check. Pure; made in the background worker. State: Populated, Empty (the run found no address), NotInResult (an
+    older results file without the table).
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Inventory)
+    $dash = $script:MspkiGuiPkiDash
+    $t = New-Object System.Data.DataTable 'Addresses'
+    foreach ($c in 'Url', 'Host', 'Kind', 'KindText', 'Scope', 'FoundIn', 'CAs', 'Dns', 'Tcp', 'Tls', 'Http', 'Content', 'DnsText', 'TcpText', 'TlsText', 'HttpText', 'ContentText', 'Result', 'ResultText', 'Tone', 'Glyph', 'StatusCode', 'FindingIds', 'Search', 'Say') { [void]$t.Columns.Add($c, [string]) }
+    [void]$t.Columns.Add('Contacted', [bool]); [void]$t.Columns.Add('Rank', [int]); [void]$t.Columns.Add('Findings', [int])
+    $et = $null
+    if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['EndpointTable']) { $et = $Inventory.EndpointTable }
+    $state = 'NotInResult'
+    $word = @{ Fail = 'Failed'; Refused = 'Refused'; Warning = 'Warning'; Pass = 'OK' }
+    $rank = @{ Critical = 6; Fail = 5; Error = 4; Warning = 3; Skipped = 2; Information = 1; Pass = 1 }
+    $counts = [ordered]@{ Addresses = 0; Contacted = 0; NotContacted = 0; Failing = 0; Warning = 0 }
+    $kinds = @{}; $results = @{}
+    if ($null -ne $et) {
+        $state = 'Empty'
+        foreach ($e in @($et.Rows | Where-Object { $null -ne $_ -and [string]$_.Url })) {
+            $state = 'Populated'
+            $row = $t.NewRow()
+            $contacted = [bool]$e.Contacted
+            $result = [string]$e.Result
+            $pill = $(if (-not $contacted -and $result -notin @('Critical', 'Fail', 'Error', 'Warning')) { New-MspkiGuiPill -Text 'Not contacted' -Tone Neutral -Code 0xE9CE } else { Get-MspkiGuiStatusPill -Value $result })
+            $row['Url'] = [string]$e.Url; $row['Host'] = [string]$e.Host; $row['Kind'] = [string]$e.Kind; $row['KindText'] = [string]$e.KindText
+            $row['Scope'] = [string]$e.Scope; $row['FoundIn'] = [string]$e.FoundIn; $row['CAs'] = [string]$e.RelatedCAs
+            foreach ($l in 'Dns', 'Tcp', 'Tls', 'Http', 'Content') { $v = [string]$e.$l; $row[$l] = $v; $row[$l + 'Text'] = $(if ($word.ContainsKey($v)) { $word[$v] } else { $dash }) }
+            $row['Result'] = $result; $row['ResultText'] = [string]$pill.Text; $row['Tone'] = [string]$pill.Tone; $row['Glyph'] = [string]$pill.Glyph
+            $row['StatusCode'] = [string]$e.StatusCode
+            $ids = @($e.FindingIds | Where-Object { $_ })
+            $row['FindingIds'] = ($ids -join '|'); $row['Findings'] = $ids.Count
+            $row['Contacted'] = $contacted
+            $row['Rank'] = $(if ($pill.Text -eq 'Not contacted') { 0 } elseif ($rank.ContainsKey($result)) { [int]$rank[$result] } else { 1 })
+            $row['Search'] = ('{0} {1} {2} {3} {4} {5} {6}' -f $e.Url, $e.KindText, $e.Kind, $e.FoundIn, $e.RelatedCAs, $e.StatusCode, $pill.Text).ToLowerInvariant()
+            $row['Say'] = '{0}, {1}, {2}' -f [string]$e.Url, [string]$e.KindText, [string]$pill.Text
+            $t.Rows.Add($row)
+            $counts.Addresses++
+            if ($contacted) { $counts.Contacted++ } else { $counts.NotContacted++ }
+            if ($result -in @('Fail', 'Critical', 'Error')) { $counts.Failing++ } elseif ($result -eq 'Warning') { $counts.Warning++ }
+            $kinds[[string]$e.KindText] = $true
+            if (-not $results.ContainsKey([string]$pill.Text) -or [int]$row['Rank'] -gt $results[[string]$pill.Text]) { $results[[string]$pill.Text] = [int]$row['Rank'] }
+        }
+    }
+    $t.AcceptChanges()
+    $view = New-Object System.Data.DataView($t, '', 'Rank DESC, KindText ASC, Url ASC', [System.Data.DataViewRowState]::CurrentRows)
+    $parts = @((Format-MspkiGuiCount -Count $counts.Addresses -Singular 'address' -Plural 'addresses'), ('{0} contacted' -f $counts.Contacted))
+    if ($counts.Failing -gt 0) { $parts += ('{0} failing' -f $counts.Failing) }
+    if ($counts.Warning -gt 0) { $parts += ('{0} with a warning' -f $counts.Warning) }
+    if ($counts.NotContacted -gt 0) { $parts += ('{0} not contacted' -f $counts.NotContacted) }
+    $title = ''; $text = ''
+    if ($state -eq 'NotInResult') { $title = 'This results file has no address table'; $text = 'It was written by an older version of the tool. Run the health check again to see every address the run found, where it was found and what each check saw.' }
+    elseif ($state -eq 'Empty') { $title = 'This run found no address'; $text = 'No CA certificate, CRL, OCSP or enrolment address was found: Active Directory named none and no certificate the run read carries one. The Findings page says what the run could read.' }
+    return [pscustomobject][ordered]@{
+        State = $state; Table = $t; View = $view; Counts = [pscustomobject]$counts
+        Kinds = @('All') + @($kinds.Keys | Sort-Object); Results = @('All') + @($results.GetEnumerator() | Sort-Object @{ Expression = { $_.Value }; Descending = $true }, Name | ForEach-Object { [string]$_.Key })
+        Summary = ($parts -join $script:MspkiGuiPkiSep); EmptyTitle = $title; EmptyText = $text
+    }
+}
+
+function Get-MspkiGuiAddressColumnPlan {
+    <#
+    .SYNOPSIS
+    The columns of the Addresses table that fit a table of -Width pixels without a horizontal scroll bar (pure). Address, Kind and
+    Result always show; the five layers of the check (DNS, TCP, TLS, HTTP, Content) show together or not at all; "Found in" needs the
+    most room. What does not fit is in the details pane of the row, which is beside the table.
+    #>
+    [CmdletBinding()]
+    param([double]$Width = 0)
+    $plan = [ordered]@{ Url = $true; Kind = $true; Result = $true; Layers = $false; Found = $false; KindWidth = 168 }
+    # Address at least 240, Kind 168, Result 128, the layers 72 + 72 + 72 + 76 + 84, "Found in" 260, plus the scroll bar and borders.
+    if ($Width -ge 240 + 168 + 128 + 376 + 28) { $plan.Layers = $true }
+    if ($Width -ge 300 + 168 + 128 + 376 + 260 + 28) { $plan.Found = $true }
+    if ($Width -lt 240 + 168 + 128 + 28) { $plan.KindWidth = 132 }
+    return [pscustomobject]$plan
+}
+
+function Get-MspkiGuiAddressFilter {
+    <#
+    .SYNOPSIS
+    The row filter of the Addresses table (a native data-view filter: no script runs per row). Every search word must be in the row's
+    address, kind, where it was found, CA or status code; text never becomes filter syntax.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Text = '', [AllowEmptyString()][string]$Kind = '', [AllowEmptyString()][string]$Result = '', [bool]$NotContacted = $false)
+    $parts = New-Object System.Collections.ArrayList
+    foreach ($w in @(([string]$Text).ToLowerInvariant() -split '\s+' | Where-Object { $_ })) { [void]$parts.Add(("Search LIKE '%{0}%'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $w -Like))) }
+    if ($Kind -and $Kind -ne 'All') { [void]$parts.Add(("KindText = '{0}'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $Kind))) }
+    if ($Result -and $Result -ne 'All') { [void]$parts.Add(("ResultText = '{0}'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $Result))) }
+    if ($NotContacted) { [void]$parts.Add('Contacted = false') }
+    return ($parts -join ' AND ')
+}
+
+function Get-MspkiGuiAddressPane {
+    <#
+    .SYNOPSIS
+    The details pane of one address of the Addresses view: the host as the title and the whole address under it (selectable), the result
+    as a pill in words, where the run found it, what each layer of the check saw, and its findings as links. Copy starts with the address.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Row, [hashtable]$RowById = @{}, [bool]$CanGoBack = $false, [string]$BackText = 'Back')
+    $fact = { param([string]$nm, $val) [pscustomobject]@{ Name = $nm; Value = [string]$val; Shown = (Format-MspkiGuiBreakText -Text ([string]$val)) } }
+    $url = [string]$Row['Url']
+    $contacted = [bool]$Row['Contacted']
+    $pill = [pscustomobject][ordered]@{ Text = [string]$Row['ResultText']; Tone = [string]$Row['Tone']; Glyph = [string]$Row['Glyph'] }
+    $sections = New-Object System.Collections.ArrayList
+    $found = New-Object System.Collections.ArrayList
+    if ([string]$Row['FoundIn']) { [void]$found.Add((& $fact 'Found in' ([string]$Row['FoundIn']))) }
+    if ([string]$Row['CAs']) { [void]$found.Add((& $fact 'CA' ([string]$Row['CAs']))) }
+    [void]$found.Add((& $fact 'Kind' ([string]$Row['KindText'])))
+    [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Where the run found it' -Facts $found.ToArray()))
+    $saw = New-Object System.Collections.ArrayList
+    [void]$saw.Add((& $fact 'Contacted' $(if ($contacted) { 'Yes' } else { 'No' })))
+    $names = [ordered]@{ Dns = 'Name (DNS)'; Tcp = 'Connection (TCP)'; Tls = 'Encryption (TLS)'; Http = 'Web answer (HTTP)'; Content = 'Content' }
+    foreach ($l in $names.Keys) { if ([string]$Row[$l]) { [void]$saw.Add((& $fact $names[$l] ([string]$Row[$l + 'Text']))) } }
+    if ([string]$Row['StatusCode']) { [void]$saw.Add((& $fact 'Status code' ([string]$Row['StatusCode']))) }
+    [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What the run saw' -Facts $saw.ToArray()))
+    $ids = @(([string]$Row['FindingIds']) -split '\|' | Where-Object { $_ })
+    if ($ids.Count -gt 0) {
+        $links = @(foreach ($id in $ids) {
+                $f = $(if ($RowById.ContainsKey($id) -and $null -ne $RowById[$id]) { $RowById[$id].Finding } else { $null })
+                if ($null -ne $f) { [pscustomobject]@{ Id = $id; StatusPill = (Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $f)); Message = [string]$f.Message; CanOpen = $true } }
+                else { [pscustomobject]@{ Id = $id; StatusPill = (New-MspkiGuiPill -Text '' -Tone Neutral); Message = 'This finding is not in the results on show.'; CanOpen = $false } }
+            })
+        [void]$sections.Add((New-MspkiGuiPkiSection -Title ('Findings on this address ({0})' -f $ids.Count) -Findings $links))
+    }
+    $note = ''
+    if (-not $contacted) { $note = 'This run did not contact this address: it only lists it. An address is contacted when it belongs to this forest''s PKI and network checks are on; the Findings page says what was left out and why.' }
+    $copy = New-Object System.Collections.ArrayList
+    [void]$copy.Add($url)
+    [void]$copy.Add(('{0}: {1}' -f [string]$Row['KindText'], [string]$pill.Text))
+    foreach ($s in $sections) {
+        [void]$copy.Add(''); [void]$copy.Add([string]$s.Title)
+        foreach ($f in $s.Facts) { [void]$copy.Add(('  {0}: {1}' -f $f.Name, $f.Value)) }
+        foreach ($f in $s.Findings) { [void]$copy.Add(('  {0} {1}: {2}' -f $f.Id, $f.StatusPill.Text, $f.Message)) }
+    }
+    return [pscustomobject][ordered]@{
+        Kind = 'Pki'; Sub = 'Address'; Key = 'addr:' + $url; TypeGlyph = [string][char]0xE71B; TypeText = [string]$Row['KindText']
+        Title = $(if ([string]$Row['Host']) { [string]$Row['Host'] } else { $url }); SubTitle = $url; SubTitleShown = (Format-MspkiGuiBreakText -Text $url); HasSubTitle = $true
+        Pills = @($pill); Note = $note; HasNote = [bool]$note; Sections = $sections.ToArray(); CanGoBack = $CanGoBack; BackText = $BackText; CopyText = ($copy -join "`r`n")
+        EntityTag = ''; HasEntity = $false; MapTag = ''; HasMap = $false; RetireTag = ''; HasRetire = $false
+    }
+}
+
+function Get-MspkiGuiAddressPaletteItem {
+    # The Addresses view in the palette: all, the failing ones, the ones the run did not contact ("pki:a:<what>").
+    param($View)
+    if ($null -eq $View -or [string]$View.State -ne 'Populated') { return @() }
+    $list = New-Object System.Collections.ArrayList
+    $g = [string][char]0xE71B
+    [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Command -Title ('Addresses: all {0}' -f $View.Counts.Addresses) -Detail ('AIA, CDP, OCSP and enrolment addresses{0}where found and what each check saw' -f $script:MspkiGuiPkiSep) -Glyph $g -Action 'pki:a:all' -Extra 'addresses urls endpoints aia cdp crl ocsp ces cep ndes links published' -Seq 250000))
+    if ([int]$View.Counts.Failing -gt 0) { [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Command -Title 'Addresses: failing' -Detail ('{0} {1}Show them in the Addresses table' -f $View.Counts.Failing, $script:MspkiGuiPkiSep) -Glyph $g -Action 'pki:a:failing' -Extra 'addresses urls endpoints broken unreachable failed' -Seq 250001)) }
+    if ([int]$View.Counts.NotContacted -gt 0) { [void]$list.Add((New-MspkiGuiPaletteEntry -Kind Command -Title 'Addresses: not contacted' -Detail ('{0} {1}Show them in the Addresses table' -f $View.Counts.NotContacted, $script:MspkiGuiPkiSep) -Glyph $g -Action 'pki:a:notcontacted' -Extra 'addresses urls endpoints skipped not checked not tested' -Seq 250002)) }
+    return $list.ToArray()
+}
+
 function Get-MspkiGuiPkiPaletteItem {
     # The CAs and templates of the page as palette items ("pki:ca:<key>", "pki:tpl:<name>").
     # FIX-3 B4 (REVIEW-GUI-1 D16): ranked by the CA's or template's own name and before the generic object entries of the same name
@@ -1504,10 +1664,12 @@ function Invoke-MspkiGuiPkiJob {
         if ($null -ne $inv -and $null -ne $inv.PSObject.Properties['TemplateMatrix']) { $matrix = $inv.TemplateMatrix }
         $table = New-MspkiGuiPkiMatrixTable -Matrix $matrix -Hierarchy $view.Model
         $issued = Get-MspkiGuiIssuedView -Inventory $inv -OutputFolder ([string]$o.OutputFolder)
+        # FINISH-1 Part C: the Addresses view (its table and sorted view are made here, off the window's thread).
+        $addr = Get-MspkiGuiAddressView -Inventory $inv
         # Made here, off the window's thread: the matrix rows as a sorted view (published first, then by name) and the palette items.
         $mv = New-Object System.Data.DataView($table.Table, '', 'Order ASC, Title ASC', [System.Data.DataViewRowState]::CurrentRows)
-        $pal = @(); if (Get-Command -Name New-MspkiGuiPaletteEntry -ErrorAction SilentlyContinue) { $pal = @(Get-MspkiGuiPkiPaletteItem -View $view -Matrix $table -Issued $issued) }
-        return [pscustomobject]@{ Kind = 'Pki'; Gen = $Request.Gen; View = $view; Matrix = $table; MatrixView = $mv; Palette = $pal; HasMatrix = ($null -ne $matrix); Issued = $issued; Ms = [int]$sw.ElapsedMilliseconds }
+        $pal = @(); if (Get-Command -Name New-MspkiGuiPaletteEntry -ErrorAction SilentlyContinue) { $pal = @(Get-MspkiGuiPkiPaletteItem -View $view -Matrix $table -Issued $issued) + @(Get-MspkiGuiAddressPaletteItem -View $addr) }
+        return [pscustomobject]@{ Kind = 'Pki'; Gen = $Request.Gen; View = $view; Matrix = $table; MatrixView = $mv; Palette = $pal; HasMatrix = ($null -ne $matrix); Issued = $issued; Addresses = $addr; Ms = [int]$sw.ElapsedMilliseconds }
     }
     $path = [string]$o.Path
     $key = ''

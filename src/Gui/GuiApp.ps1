@@ -2297,6 +2297,12 @@ function Invoke-MspkiGuiPaletteAction {    <#
         Close-MspkiGuiPalette -NoReturn; Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Templates
         Clear-MspkiGuiPkiMatrixFilter; Set-MspkiGuiPkiChip -Chip $chip; Set-MspkiGuiFocusLater -Element $ui.PkiGrid; return
     }
+    # FINISH-1 Part C: the Addresses view (all, failing, not contacted).
+    if ($Action -match '^pki:a:(all|failing|notcontacted)$') {
+        $what = $Matches[1]
+        Close-MspkiGuiPalette -NoReturn; Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiAddressQuick -What $what
+        Set-MspkiGuiFocusLater -Element $ui.PkiAddrGrid; return
+    }
     if ($Action -match '^pki:q:([a-z0-9]+)$') {
         $tag = 'q:' + $Matches[1]
         Close-MspkiGuiPalette -NoReturn; Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Issued
@@ -2329,6 +2335,7 @@ function Move-MspkiGuiRegionFocus {
         if ($ui.PkiEmptyPanel.IsVisible) { $content = $ui.BtnPkiRun; $details = $null }
         elseif ($ui.PkiTplPanel.IsVisible) { $content = $ui.PkiGrid }
         elseif ($ui.PkiIssuedPanel.IsVisible) { $content = $(if ($ui.PkiIssuedData.IsVisible) { $ui.PkiIssuedGrid } else { $ui.PkiIssuedState }) }
+        elseif ($ui.PkiAddrPanel.IsVisible) { $content = $ui.PkiAddrGrid }
         else { $content = $ui.PkiHierList }
     }
     $bar = $ui.BtnRun; if (-not $bar.IsEnabled) { $bar = $ui.BtnOpenResults }
@@ -2397,7 +2404,7 @@ function Invoke-MspkiGuiShortcut {
         if (Close-MspkiGuiPopup -FocusButton) { return $true }
         $f = [System.Windows.Input.Keyboard]::FocusedElement
         # A5-22: Esc clears the search box that has the focus on every page (Learn and the two of "CAs and templates" included).
-        foreach ($box in @($u.FltText, $u.FltLog, $u.FltObj, $u.FltMap, $u.FltLearn, $u.FltPki, $u.FltPkiIssued)) { if ($null -ne $box -and $f -eq $box -and $box.Text) { $box.Text = ''; return $true } }
+        foreach ($box in @($u.FltText, $u.FltLog, $u.FltObj, $u.FltMap, $u.FltLearn, $u.FltPki, $u.FltPkiIssued, $u.FltPkiAddr)) { if ($null -ne $box -and $f -eq $box -and $box.Text) { $box.Text = ''; return $true } }
         # On the map: Esc first clears the search, then the filters (the focus stays where it is).
         if ($u.Tabs.SelectedItem -eq $u.TabMap -and $null -eq $s.Run -and $null -ne $s.MapPageModel -and ($u.FltMap.Text -or $s.MapPageModel.Filtered)) { if ($u.FltMap.Text) { $u.FltMap.Text = '' } else { Clear-MspkiGuiMapFilter }; return $true }
         if ($null -ne $s.Run) { Request-MspkiGuiCancel; return $true }
@@ -2428,6 +2435,7 @@ function Invoke-MspkiGuiShortcut {
                 elseif ($u.Tabs.SelectedItem -eq $u.TabPki) {
                     # The search of the view on show; the Hierarchy has none, so the Templates view opens with its search.
                     if ($u.PkiIssuedPanel.IsVisible) { if ($u.PkiIssuedData.IsVisible) { [void]$u.FltPkiIssued.Focus() } }
+                    elseif ($u.PkiAddrPanel.IsVisible) { if ($u.PkiAddrFilters.IsVisible) { [void]$u.FltPkiAddr.Focus() } }
                     else { if (-not $u.PkiTplPanel.IsVisible) { Set-MspkiGuiPkiView -Mode Templates; $u.PkiTplPanel.UpdateLayout() }; [void]$u.FltPki.Focus() }
                     return $true
                 }

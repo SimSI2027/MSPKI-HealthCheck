@@ -236,6 +236,14 @@ function Add-MspkiEstateSample {
             & $set $inv 'DecommissionReadiness' $dr
         }
         catch { $null = $_ }
+        # The address table (FINISH-1 Part C), when the base results do not carry it: rebuilt from the leads, as the model does.
+        try {
+            if ($null -eq $inv.PSObject.Properties['EndpointTable'] -or $null -eq $inv.EndpointTable) {
+                $et = & (Get-Module MspkiHealthCheck) { param($i, $f) Get-MspkiEndpointTable -Inventory $i -Findings $f } $inv @($doc.Findings | Where-Object { $null -ne $_ })
+                & $set $inv 'EndpointTable' $et
+            }
+        }
+        catch { $null = $_ }
     }
 
     # --- Issued certificates ---------------------------------------------------------------------------------------------------------------

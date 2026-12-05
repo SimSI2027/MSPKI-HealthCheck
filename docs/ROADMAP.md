@@ -509,3 +509,28 @@ Narrower than the cause could be, on purpose (each can widen in an engine sessio
   The engine now proves it (FINISH-1 A4: `Get-MspkiDomainDnsAnswer` and `Get-MspkiHostComputerAccount`, FIX-MODE section 12.11).
 - The direct DNS question is built for CA hosts only. The same question for the host of a failing CDP, AIA or SAN address
   (`dns-alias-missing`, RP-03) is the next use of it; a CA host below a sub-zone that does not exist ends as "not proven".
+
+## FINISH-1 follow-ups (2026-12-05): screens left, the Overview on the window's thread, the judge's open items
+
+Screens (docs/GUI-DESIGN.md section 14.2; data ready; in this order):
+1. **This computer's certificates** (PW-6): a view over `Inventory.LocalCertificates`, soonest expiry first, with "expired" and "within
+   30 days" chips; the Decommission readiness view then links its "certificates on this computer" to it.
+2. **Which right unlocks which check** (PW-8): a Learn topic from `src/Knowledge/Rights.psd1` and the run's coverage.
+3. **CA certificate dialog** (PW-1): "Show certificate" on a CA; needs a decision on opening the Windows certificate dialog from the
+   window (a second window that the tests must be able to close; RECOVER-1 rule).
+4. **Run options for the thresholds** (PW-7): session only; read-only for a loaded run.
+5. **Addresses, second part** (PW-3, PW-4): "Check again" for one address, and the list filling live during a run.
+
+Responsiveness:
+- **The Overview is built on the window's thread** when the results of a run appear: about 1.4 s for 245 findings (graph index,
+  summary, score, actions). Move the four pure computations to the background worker and make the end of a run a two-step
+  hand-over (the status line, the toast and the tests read the summary the moment the show returns). Measured and bounded by
+  `tests/Finish1.StageTimes.Tests.ps1`; described in GUI-DESIGN 13.1.
+- Typing in the Findings or Objects search runs a script per row (about 0.2 ms a row); a native filter, as the Addresses view has,
+  removes it.
+
+From the AUDIT-6A judge, still open after FINISH-1 (page, why): Welcome at 1920 x 1080 (large empty area, A6A-31); History rows of
+older files ("forest unknown", "not scored"); the issued-certificates table and the Timeline at the minimum size (A6A-29); the Learn
+card at 1920; the zoom bar and the mini-map over the lower right corner of the map at the minimum size (second half of A6A-15); the
+Addresses filters take two lines at the minimum size (six rows on show). Engine: a severity for every Fail (A6A-33), a service that
+is "starting" (A6A-27). Tooling and documents: A6A-10, 19, 22, 24, 25, 26, 32.

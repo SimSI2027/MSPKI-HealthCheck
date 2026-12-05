@@ -89,7 +89,7 @@ foreach ($s in $sets) {
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
             $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $a -Wait -PassThru -NoNewWindow -RedirectStandardOutput ($dest + '.out.txt') -RedirectStandardError ($dest + '.err.txt')
             # An issued-state set keeps only the frames of the "CAs and templates" page (the rest equals the populated sample).
-            if ($s.PkiOnly -and (Test-Path -LiteralPath $dest)) { Get-ChildItem -LiteralPath $dest -Filter '*.png' | Where-Object { $_.Name -notmatch '^4[5-7]' } | Remove-Item -Force }
+            if ($s.PkiOnly -and (Test-Path -LiteralPath $dest)) { Get-ChildItem -LiteralPath $dest -Filter '*.png' | Where-Object { $_.Name -notmatch '^4[5-8]' } | Remove-Item -Force }
             $count = @(Get-ChildItem -LiteralPath $dest -Filter '*.png' -ErrorAction SilentlyContinue).Count
             if ($count -eq 0 -or $p.ExitCode -ne 0) { $failed++ }
             [void]$index.Add(('{0,-26} {1,-5} {2,-3}  exit {3}  {4,3} frames  {5,4:N0} s{6}' -f $s.Name, $theme, $size, $p.ExitCode, $count, $sw.Elapsed.TotalSeconds, $(if ($count -eq 0) { '  NO FRAMES' } else { '' })))

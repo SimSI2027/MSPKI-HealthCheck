@@ -1364,3 +1364,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   Open from the judge's list: issued grid and Timeline at the minimum size, Welcome and Learn at 1920, History's "unknown" rows,
   zoom bar over the map corner, A6A-33 (a severity for every Fail), A6A-27; tooling A6A-10, 19, 22, 24, 25, 32; exit code A6B-27, 49.
 - Next: Part C (Decommission readiness, then the section 14 views), Part D (one quality loop), Part E (wrap-up).
+
+## FINISH-1 Part C (2026-12-05): two new views on "CAs and templates". Fixed, awaiting final verification
+- "Can I retire this CA?" (Decommission readiness, GUI-DESIGN 15): from a CA's pane and the palette; verdict in words, what blocks by
+  kind with links to the evidence, clean-up, what could not be checked with the one action that closes each gap; changes nothing.
+- "Addresses" (GUI-DESIGN 14.1, PW-3 and PW-4): the page's fourth view; every address with what each layer saw, native filters,
+  copy address, CSV export, palette entries; columns follow the width (no sideways scroll). Both views: every state, 50 ms measured.
+- Found and fixed on the way: a pane list of more than ten links showed no link at all (a CA with more than ten templates had an empty
+  "What it serves"). Decisions: both views live inside the existing page; one selected address copies as the address alone.
+- Left, in ROADMAP "FINISH-1 follow-ups": this computer's certificates, the rights topic, the CA certificate dialog, run options,
+  "Check again" for one address. Next: Part D (one quality loop), Part E (wrap-up).
