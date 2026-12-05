@@ -1032,6 +1032,26 @@ Layout:
   page gets its size (it opened at 100 %, top left). Still open: at the minimum size the view is about 310 px high, so the zoom
   bar and the mini-map still lie over the lower right corner of the map.
 - **Fix-script screen (A6A-16).** Closed by Part A: "How to undo" follows "Risk and impact", before the script.
+- **Small things (B3: A6A-28, 30, 36, 37).** One sentence for "component missing"; the "Sure" header explains its marks; F6 from a
+  grid lands on the first control of the details pane (the pane is named "Details"); the three template chips are palette entries.
+
+Responsiveness:
+- **The 50 ms rule on every show (B4, A6A-34).** `tests/Finish1.StageTimes.Tests.ps1` shows an estate of real size (245 findings,
+  300 objects) ten times and keeps every sample of every step on the window's thread. Before: Findings 157 to 175 ms, Objects 137 to
+  142 ms, Services 143 to 168 ms on every show (the audit's numbers). Cause: the Findings and Objects views were given a PowerShell
+  row predicate and then refreshed three times (filter, two sort or group lines), each a call per row; the service cards were worked
+  out on the window's thread. Now: the views carry a predicate only while a filter is on and are set up in one refresh; the cards
+  and the three filter lists come from the background worker; the chips are counted in one pass. Worst of ten shows: Findings
+  25 ms, Objects 9 ms, Services 19 ms, Tree 17 ms, Timeline 10 ms, Pki 3 ms.
+- **Still above the rule, and said so (found with B4, not in the audit).** The Overview itself is built on the window's thread when
+  the results of a run appear: the graph index (about 120 ms), the summary (about 590 ms), the score (about 100 ms) and the actions
+  (about 470 ms) for that estate, about 1.4 s in all, once per run; a live run also reads the object graph back from results.json
+  first. What a user notices: at the moment the results appear the window does not answer for that long (keys and clicks are kept
+  and handled afterwards; the progress bar stands still). Why it is not fixed here: the four computations are pure and belong in the
+  background worker, but the code that follows the show (status line, toast, celebration) and the tests read the summary the moment
+  the show returns, so the end of a run has to become a two-step hand-over. That is one change of its own, listed in ROADMAP; the
+  test bounds the pause (4 s) so it cannot grow unseen. Typing in a filter still runs the predicate once per row (about 0.2 ms a
+  row: 50 ms at 250 findings, more above).
 ## 14. Backlog: screens whose data is ready (FIX-5 C2, 2026-12-01; not built, no design decided here)
 
 - **CA certificate dialog (parity PW-1, rows 1, 7, 11).** A "Show certificate" action on a CA card, a hierarchy row and a CA certificate in

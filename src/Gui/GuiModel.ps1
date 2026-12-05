@@ -541,6 +541,26 @@ function Test-MspkiGuiRowFilter {
     return $true
 }
 
+function Test-MspkiGuiRowFilterActive {
+    <#
+    .SYNOPSIS
+    FINISH-1 B4 (AUDIT-6A A6A-34): true when at least one filter of the Findings page narrows the rows (the same rules as
+    Test-MspkiGuiRowFilter: an empty value or "All" is no filter). While none does, the grid's view carries no row predicate: a
+    predicate is a PowerShell call per row on the window's thread, three passes of it held that thread 157 ms for 245 findings.
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()][string]$Text = '', [AllowNull()][string[]]$Status = @(), [AllowEmptyString()][string]$Category = '',
+        [AllowEmptyString()][string]$Confidence = '', [AllowEmptyString()][string]$Severity = '', [bool]$FixOnly = $false, [bool]$Area = $false
+    )
+    $all = $script:MspkiGuiAllChoice
+    if ($FixOnly -or $Area) { return $true }
+    if (([string]$Text).Trim()) { return $true }
+    if (@($Status | Where-Object { $_ -and $_ -ne $all }).Count -gt 0) { return $true }
+    foreach ($v in @($Category, $Confidence, $Severity)) { if ($v -and $v -ne $all) { return $true } }
+    return $false
+}
+
 function Get-MspkiGuiFilteredRow {
     <#
     .SYNOPSIS

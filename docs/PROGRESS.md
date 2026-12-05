@@ -1353,3 +1353,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   DNS servers, asked directly, have no record AND the directory holds no computer account (FIX-MODE 12.11; topic `CA_HOST_NOT_RESOLVED_HERE`).
 - Open: seven causes the engine cannot confirm yet and 25 entries under revision (ROADMAP); no script uses `ca-host-retired` today (D26).
 - Next: Part B (honest score D27, AUDIT-6A Highs and Mediums, the 50 ms rule), then the new screens.
+
+## FINISH-1 Part B (2026-12-05): honest score and the audit's UI findings. Fixed, awaiting final verification
+- B1 (D27): a score without the administrator-only checks is partial and names what was not read. B2: every High and the on-screen
+  Mediums of AUDIT-6A (A6A-35, 03, 04, 08, 09, 06, 05, 13, 14, 20, 11, 12, 18, 21, 15; 16 was closed by Part A; 07 and 17 by D23).
+- Decisions: missing CA database reader = `UNSUPPORTED` in both reads (exit code unchanged); a failed local enrolment scores in
+  "Enrollment services" with the verdict "Plan a fix"; Findings filters go behind one "Filters" button below 520 px of panel height.
+- B3: A6A-28, 30, 36, 37. B4 (A6A-34): the three slow stages hold the 50 ms rule on every one of ten shows of a 245-finding estate.
+- Open, measured: the Overview itself is built on the window's thread when results appear (about 1.4 s at that size; GUI-DESIGN 13.1).
+  Open from the judge's list: issued grid and Timeline at the minimum size, Welcome and Learn at 1920, History's "unknown" rows,
+  zoom bar over the map corner, A6A-33 (a severity for every Fail), A6A-27; tooling A6A-10, 19, 22, 24, 25, 32; exit code A6B-27, 49.
+- Next: Part C (Decommission readiness, then the section 14 views), Part D (one quality loop), Part E (wrap-up).

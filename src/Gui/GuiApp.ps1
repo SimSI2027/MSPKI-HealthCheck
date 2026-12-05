@@ -459,8 +459,13 @@ function Update-MspkiGuiFilter {
     $g.Filter.Confidence = [string]$ui.FltConfidence.SelectedItem
     $g.Filter.Severity = [string]$ui.FltSeverity.SelectedItem
     $g.Filter.FixOnly = [bool]$ui.ChipFix.IsChecked
-    $g.View.Refresh()
-    $shown = @($ui.FindingsGrid.Items).Count
+    # FINISH-1 B4 (AUDIT-6A A6A-34): the row predicate is on the view only while a filter narrows the rows. Giving the view its
+    # predicate (or taking it away) refreshes it once; with the predicate already there the rows are filtered again.
+    $f = $g.Filter
+    $active = Test-MspkiGuiRowFilterActive -Text ([string]$f.Text) -Status $f.Status -Category ([string]$f.Category) -Confidence ([string]$f.Confidence) -Severity ([string]$f.Severity) -FixOnly ([bool]$f.FixOnly) -Area ($null -ne $f.Area)
+    if ($active) { if ($null -eq $g.View.Filter) { $g.View.Filter = $g.FindingsPredicate } else { $g.View.Refresh() } }
+    elseif ($null -ne $g.View.Filter) { $g.View.Filter = $null }
+    $shown = [int]$ui.FindingsGrid.Items.Count
     $ui.TxtShowing.Text = 'Showing {0} of {1}' -f $shown, (Format-MspkiGuiCount -Count $g.Rows.Count -Singular 'finding')
     if ($g.Filter.FixOnly) { $ui.TxtShowing.Text += ('{0}with a fix script for a confirmed cause' -f $script:MspkiGuiDot) }
     if ($null -ne $g.Filter.Area) { $ui.TxtShowing.Text += ('{0}{1}' -f $script:MspkiGuiDot, (Get-MspkiGuiAreaFilterText -AreaKey ([string]$g.Filter.Area.Key) -Score $g.Score)) }
@@ -813,7 +818,10 @@ function Update-MspkiGuiObjectFilter {
     $g.ObjFilter.Text = [string]$ui.FltObj.Text
     $g.ObjFilter.Type = [string]$ui.FltObjType.SelectedItem
     $g.ObjFilter.Attention = [bool]$ui.ChkObjAttention.IsChecked
-    $g.ObjView.Refresh()
+    $of = $g.ObjFilter
+    $active = ([bool]$of.Attention -or [bool](([string]$of.Text).Trim()) -or ([string]$of.Type -and [string]$of.Type -ne 'All'))
+    if ($active) { if ($null -eq $g.ObjView.Filter) { $g.ObjView.Filter = $g.ObjPredicate } else { $g.ObjView.Refresh() } }
+    elseif ($null -ne $g.ObjView.Filter) { $g.ObjView.Filter = $null }
     $shown = $ui.ObjList.Items.Count
     $total = @($g.ObjRows).Count
     $ui.TxtObjShowing.Text = 'Showing {0} of {1}' -f $shown, (Format-MspkiGuiCount -Count $total -Singular 'object')
@@ -1113,19 +1121,8 @@ function Invoke-MspkiGuiResultStage {
             $adRead = Test-MspkiGuiAdRead -Data $Data
             $adIssue = Get-MspkiGuiAdReadIssue -Data $Data
             $svc = @(Get-MspkiGuiServiceSection -Index $g.Index -Rows @($g.Rows | Where-Object { $null -ne $_ }) -AdRead $adRead -AdIssue $adIssue)
-            $g.SvcCards = $svc
-            Set-MspkiGuiServiceColumn -Force
-            $found = @($svc | Where-Object { $_.Found }).Count
-            $notes = @($svc | Where-Object { $_.RiskCount -gt 0 }).Count
-            $enrol = @($g.Rows | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'LocalEvidence' -and [string]$_.StatusCode -eq 'ENROLLMENT_FAIL' }).Count
-            $ui.TxtSvcSummary.Text = Get-MspkiGuiServiceSummaryText -Found $found -Total $svc.Count -WithNotes $notes -EnrollmentProblems $enrol
-            # F-08: without Active Directory nothing could have a finding; say why instead of "no service has a finding".
-            if (-not $adRead) { $ui.TxtSvcSummary.Text = $(if ($adIssue -eq 'Refused') { 'Services are listed in Active Directory, which refused this account the read (permission denied). Only what this computer holds was checked.' } else { 'Services are listed in Active Directory, which this run could not read. Only what this computer holds was checked.' }) }
-            if ($null -eq $g.Index) { $ui.TxtSvcSummary.Text += ' These results have no object graph (older version), so only the findings are shown.' }
-            $ui.TxtSvcEmpty.Visibility = 'Collapsed'
-            # GUI-1 (review R14): the details pane opens on the service that most needs a look, not on "nothing selected".
-            $first = Get-MspkiGuiServiceDefaultTag -Sections $svc
-            if ($first) { try { Open-MspkiGuiServiceItem -Tag $first } catch { $null = $_ } }
+            Set-MspkiGuiServiceCards -Sections $svc
+            Open-MspkiGuiServiceDefault
         }
         'Timeline' {
             # Timeline and chains (GX7): computed by the map worker after the Overview asked for its map (a new results generation starts there).
@@ -1139,6 +1136,42 @@ function Invoke-MspkiGuiResultStage {
         }
     }
     $g.StageMs[$Stage] = [double]$stageSw.Elapsed.TotalMilliseconds
+}
+
+function Set-MspkiGuiServiceCards {
+    <#
+    .SYNOPSIS
+    PKI services page, step 1 of 2 (FINISH-1 B4): the cards (Get-MspkiGuiServiceSection, worked out by the background worker after a
+    deferred show) and the summary line.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Sections = @())
+    $g = $script:MspkiGui; $ui = $g.Ui
+    $Data = $g.Data
+    $adRead = Test-MspkiGuiAdRead -Data $Data
+    $adIssue = Get-MspkiGuiAdReadIssue -Data $Data
+    $svc = @($Sections)
+    $g.SvcCards = $svc
+    Set-MspkiGuiServiceColumn -Force
+    $found = 0; $notes = 0
+    foreach ($c in $svc) { if ($c.Found) { $found++ }; if ($c.RiskCount -gt 0) { $notes++ } }
+    $enrol = 0
+    foreach ($row in $g.Rows) { if ($null -ne $row -and [string]$row.Category -eq 'LocalEvidence' -and [string]$row.StatusCode -eq 'ENROLLMENT_FAIL') { $enrol++ } }
+    $ui.TxtSvcSummary.Text = Get-MspkiGuiServiceSummaryText -Found $found -Total $svc.Count -WithNotes $notes -EnrollmentProblems $enrol
+    # F-08: without Active Directory nothing could have a finding; say why instead of "no service has a finding".
+    if (-not $adRead) { $ui.TxtSvcSummary.Text = $(if ($adIssue -eq 'Refused') { 'Services are listed in Active Directory, which refused this account the read (permission denied). Only what this computer holds was checked.' } else { 'Services are listed in Active Directory, which this run could not read. Only what this computer holds was checked.' }) }
+    if ($null -eq $g.Index) { $ui.TxtSvcSummary.Text += ' These results have no object graph (older version), so only the findings are shown.' }
+    $ui.TxtSvcEmpty.Visibility = 'Collapsed'
+}
+
+function Open-MspkiGuiServiceDefault {
+    # PKI services page, step 2 of 2 (FINISH-1 B4; GUI-1 review R14): the details pane opens on the service that most needs a look,
+    # not on "nothing selected".
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    $first = Get-MspkiGuiServiceDefaultTag -Sections @($g.SvcCards)
+    if ($first) { try { Open-MspkiGuiServiceItem -Tag $first } catch { $null = $_ } }
 }
 
 function Set-MspkiGuiFindingsRows {
@@ -1161,28 +1194,40 @@ function Set-MspkiGuiFindingsRows {
     $ui.ChipFix.Visibility = $(if ($g.FixMap.Count -gt 0) { 'Visible' } else { 'Collapsed' })
     $ui.FindingsGrid.ItemsSource = $g.Rows
     $g.View = [System.Windows.Data.CollectionViewSource]::GetDefaultView($g.Rows)
-    $g.View.Filter = [System.Predicate[object]]{
+    # FINISH-1 B4 (AUDIT-6A A6A-34): the predicate is kept and given to the view by Update-MspkiGuiFilter only while a filter is on;
+    # the sort order is set in one refresh, not one per line (three passes of a PowerShell predicate held the thread 157 ms).
+    $g.FindingsPredicate = [System.Predicate[object]]{
         param($row)
         $f = $script:MspkiGui.Filter
         if ($null -ne $f.Area -and -not (Test-MspkiGuiAreaMember -Area $f.Area -Category ([string]$row.Category) -StatusCode ([string]$row.StatusCode))) { return $false }
         return (Test-MspkiGuiRowFilter -Row $row -Text $f.Text -Status $f.Status -Category $f.Category -Confidence $f.Confidence -Severity $f.Severity -FixOnly ([bool]$f.FixOnly))
     }
-    [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('StatusRank', [System.ComponentModel.ListSortDirection]::Descending)))
-    [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('Id', [System.ComponentModel.ListSortDirection]::Ascending)))
+    $hold = $g.View.DeferRefresh()
+    try {
+        $g.View.Filter = $null
+        [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('StatusRank', [System.ComponentModel.ListSortDirection]::Descending)))
+        [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('Id', [System.ComponentModel.ListSortDirection]::Ascending)))
+    }
+    finally { $hold.Dispose() }
 }
 
 function Set-MspkiGuiFindingsFilters {
     # Findings page, step 2 of 3 (FIX-5 B5): the filter choices, the status chips and the counts.
     [CmdletBinding()]
-    param()
+    # -Choices (FINISH-1 B4): the three lists' choices when the background worker has worked them out ({ Severity; Category; Confidence }).
+    param([AllowNull()]$Choices = $null)
     $g = $script:MspkiGui; $ui = $g.Ui
-    $ui.FltSeverity.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Severity)
-    $ui.FltCategory.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Category)
-    $ui.FltConfidence.ItemsSource = @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field Confidence)
+    foreach ($field in 'Severity', 'Category', 'Confidence') {
+        $list = $(if ($null -ne $Choices -and $null -ne $Choices[$field]) { @($Choices[$field]) } else { @(Get-MspkiGuiFilterChoice -Rows $g.Rows -Field $field) })
+        $ui['Flt' + $field].ItemsSource = $list
+    }
     foreach ($n in @('FltSeverity', 'FltCategory', 'FltConfidence')) { $ui[$n].SelectedIndex = 0 }
+    # One pass over the rows for the chips' counts (it was one pipeline per status: nine passes).
+    $byStatus = @{}
+    foreach ($row in $g.Rows) { $k = [string]$row.StatusKey; if ($byStatus.ContainsKey($k)) { $byStatus[$k]++ } else { $byStatus[$k] = 1 } }
     $chips = New-Object 'System.Collections.Generic.List[object]'
     foreach ($st in (Get-MspkiGuiStatusOrder)) {
-        $n = @($g.Rows | Where-Object { $_.StatusKey -eq $st }).Count
+        $n = 0; if ($byStatus.ContainsKey([string]$st)) { $n = [int]$byStatus[[string]$st] }
         if ($n -gt 0) { $chips.Add((New-MspkiGuiChip -Status $st -Count $n)) }
     }
     $g.Chips = $chips.ToArray()
@@ -1228,14 +1273,21 @@ function Set-MspkiGuiObjectsData {
     Add-MspkiGuiPkiPalette
     $ui.ObjList.ItemsSource = $g.ObjRows
     $g.ObjView = [System.Windows.Data.CollectionViewSource]::GetDefaultView($ui.ObjList.ItemsSource)
+    # FINISH-1 B4 (AUDIT-6A A6A-34): as on the Findings page: the predicate is on the view only while a filter is on
+    # (Update-MspkiGuiObjectFilter), and the grouping is set in one refresh.
+    $g.ObjPredicate = [System.Predicate[object]]{
+        param($row)
+        $f = $script:MspkiGui.ObjFilter
+        return (Test-MspkiGuiObjectFilter -Row $row -Text $f.Text -Type $f.Type -AttentionOnly:([bool]$f.Attention))
+    }
     if ($null -ne $g.ObjView) {
-        $g.ObjView.Filter = [System.Predicate[object]]{
-            param($row)
-            $f = $script:MspkiGui.ObjFilter
-            return (Test-MspkiGuiObjectFilter -Row $row -Text $f.Text -Type $f.Type -AttentionOnly:([bool]$f.Attention))
+        $hold = $g.ObjView.DeferRefresh()
+        try {
+            $g.ObjView.Filter = $null
+            $g.ObjView.GroupDescriptions.Clear()
+            [void]$g.ObjView.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('TypeText')))
         }
-        $g.ObjView.GroupDescriptions.Clear()
-        [void]$g.ObjView.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('TypeText')))
+        finally { $hold.Dispose() }
     }
 }
 
@@ -1262,10 +1314,13 @@ function Add-MspkiGuiStageStep {
     first). The step is skipped when a newer result was shown since. Its time counts toward its stage: StageMs keeps the longest step.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Stage, [int]$Generation, [Parameter(Mandatory = $true)][scriptblock]$Step, $Argument = $null)
+    param([Parameter(Mandatory = $true)][string]$Stage, [int]$Generation, [Parameter(Mandatory = $true)][scriptblock]$Step, $Argument = $null, [string]$Name = '')
     $g = $script:MspkiGui
+    # FINISH-1 B4: a step may carry a name ("Objects/select"), so that a slow step can be told from its stage in StageSteps.
+    if ($Name) { $Stage = '{0}/{1}' -f $Stage, $Name }
     $act = [System.Action[string, int, scriptblock, object]]{
-        param($st, $gn, $sb, $arg)
+        param($stFull, $gn, $sb, $arg)
+        $st = ([string]$stFull -split '/', 2)[0]
         $gg = $script:MspkiGui
         if ($null -eq $gg -or $null -eq $gg.Data -or [int]$gg.ShowGeneration -ne $gn) { return }
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -1274,7 +1329,7 @@ function Add-MspkiGuiStageStep {
         if ($null -eq $gg.StageMs) { $gg.StageMs = @{} }
         if (-not $gg.StageMs.ContainsKey($st) -or $ms -gt [double]$gg.StageMs[$st]) { $gg.StageMs[$st] = $ms }
         if ($null -eq $gg.StageSteps) { $gg.StageSteps = New-Object System.Collections.ArrayList }
-        [void]$gg.StageSteps.Add(('{0}:{1:N1}' -f $st, $ms))
+        [void]$gg.StageSteps.Add(('{0}:{1}' -f $stFull, $ms.ToString('0.0', [System.Globalization.CultureInfo]::InvariantCulture)))
     }
     [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, $act, $Stage, $Generation, $Step, $Argument)
 }
@@ -1287,11 +1342,11 @@ function Start-MspkiGuiDeferredStage {
     thread (Complete-MspkiGuiStageJob). Then Services, Timeline and Pki follow, one short step each. A newer result drops the rest.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][ValidateSet('Findings', 'Tree', 'Objects', 'Rest')][string]$Stage, [int]$Generation)
+    param([Parameter(Mandatory = $true)][ValidateSet('Findings', 'Tree', 'Objects', 'Services', 'Rest')][string]$Stage, [int]$Generation)
     $g = $script:MspkiGui
     if ($null -eq $g.Data -or [int]$g.ShowGeneration -ne $Generation) { return }
     if ($Stage -eq 'Rest') {
-        foreach ($st in @('Services', 'Timeline', 'Pki')) {
+        foreach ($st in @('Timeline', 'Pki')) {
             Add-MspkiGuiStageStep -Stage $st -Generation $Generation -Argument @($st, $Generation) -Step { param($a) Invoke-MspkiGuiResultStage -Stage $a[0] -Generation $a[1] }
         }
         Add-MspkiGuiStageStep -Stage 'Done' -Generation $Generation -Argument $Generation -Step { param($gn) $script:MspkiGui.ShowDone = $gn; Request-MspkiGuiExplainUpdate }
@@ -1303,6 +1358,7 @@ function Start-MspkiGuiDeferredStage {
         'Findings' { $opt.Findings = $findings }
         'Tree' { $opt.Findings = $findings; $opt.Inventory = $g.Data.Inventory; $opt.RunInfo = $g.Data.RunInfo }
         'Objects' { $opt.Index = $g.Index; $opt.RowById = $g.RowById; $opt.Rows = @($g.Rows | Where-Object { $null -ne $_ }) }
+        'Services' { $opt.Index = $g.Index; $opt.Rows = $g.Rows.ToArray(); $opt.AdRead = (Test-MspkiGuiAdRead -Data $g.Data); $opt.AdIssue = (Get-MspkiGuiAdReadIssue -Data $g.Data) }
     }
     Request-MspkiGuiMapJob -Kind Stage -Options $opt
 }
@@ -1316,10 +1372,10 @@ function Complete-MspkiGuiStageJob {
     if ($null -eq $g.Data -or [int]$g.ShowGeneration -ne $gen) { return }
     switch ([string]$Result.Stage) {
         'Findings' {
-            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Argument $Result.Rows -Step { param($rows) Set-MspkiGuiFindingsRows -Rows $rows }
-            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Step { Set-MspkiGuiFindingsFilters }
-            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Step { Update-MspkiGuiFilter }
-            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Step { if ($script:MspkiGui.Rows.Count -gt 0) { $script:MspkiGui.Ui.FindingsGrid.SelectedIndex = 0 } }
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Name rows -Argument $Result.Rows -Step { param($rows) Set-MspkiGuiFindingsRows -Rows $rows }
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Name filters -Argument $Result -Step { param($r) Set-MspkiGuiFindingsFilters -Choices $r.Choices }
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Name apply -Step { Update-MspkiGuiFilter }
+            Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Name select -Step { if ($script:MspkiGui.Rows.Count -gt 0) { $script:MspkiGui.Ui.FindingsGrid.SelectedIndex = 0 } }
             Add-MspkiGuiStageStep -Stage 'Findings' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Tree' -Generation $gn }
         }
         'Tree' {
@@ -1327,9 +1383,15 @@ function Complete-MspkiGuiStageJob {
             Add-MspkiGuiStageStep -Stage 'Tree' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Objects' -Generation $gn }
         }
         'Objects' {
-            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Argument $Result -Step { param($r) Set-MspkiGuiObjectsData -ObjRows @($r.ObjRows) -PaletteItems $r.PaletteItems }
-            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Argument $Result -Step { param($r) Complete-MspkiGuiObjectsPage -TypeChoice @($r.TypeChoice) }
-            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Rest' -Generation $gn }
+            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Name data -Argument $Result -Step { param($r) Set-MspkiGuiObjectsData -ObjRows @($r.ObjRows) -PaletteItems $r.PaletteItems }
+            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Name complete -Argument $Result -Step { param($r) Complete-MspkiGuiObjectsPage -TypeChoice @($r.TypeChoice) }
+            Add-MspkiGuiStageStep -Stage 'Objects' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Services' -Generation $gn }
+        }
+        'Services' {
+            # FINISH-1 B4 (AUDIT-6A A6A-34): the cards arrive from the worker; two short steps put them on the page.
+            Add-MspkiGuiStageStep -Stage 'Services' -Generation $gen -Name cards -Argument $Result -Step { param($r) Set-MspkiGuiServiceCards -Sections @($r.Sections) }
+            Add-MspkiGuiStageStep -Stage 'Services' -Generation $gen -Name open -Step { Open-MspkiGuiServiceDefault }
+            Add-MspkiGuiStageStep -Stage 'Services' -Generation $gen -Argument $gen -Step { param($gn) Start-MspkiGuiDeferredStage -Stage 'Rest' -Generation $gn }
         }
     }
 }

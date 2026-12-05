@@ -1,0 +1,112 @@
+# FINISH-1 B4 (AUDIT-6A A6A-34): the 50 ms rule on a results file of real size, on every show. The older stage test
+# (tests/TestRound0.Window.Tests.ps1, B-9) uses a small fixture (about 60 findings) and keeps the best of three shows, so it could not
+# see what the audit measured on real files: Findings 112 to 158 ms, Services 106 to 160 ms, Objects 66 to 91 ms, on every show.
+# This test shows a generated estate of real size (more than 200 findings, several hundred objects; example.test only) ten times after
+# a warm-up and keeps EVERY sample of every step that ran on the window's thread: the rule is judged on the worst one.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    Import-Module $script:ModulePath -Force
+    $script:GuiFolder = Join-Path $script:RepoRoot 'src\Gui'
+    . (Join-Path $PSScriptRoot 'GuiMapFixture.ps1')
+    $folder = Join-Path $TestDrive 'out\large'
+    [void][System.IO.Directory]::CreateDirectory($folder)
+    $script:Run = Join-Path $folder 'results.json'
+    [System.IO.File]::WriteAllText($script:Run, ((New-MspkiTestLargeResults -CaCount 6 -EndpointCount 240 -ObjectCount 300 -WithUnreadCa) | ConvertTo-Json -Depth 12), (New-Object System.Text.UTF8Encoding($false)))
+
+    $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+    $rs.ApartmentState = [System.Threading.ApartmentState]::STA
+    $rs.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+    $rs.Open()
+    $ps = [System.Management.Automation.PowerShell]::Create(); $ps.Runspace = $rs
+    [void]$ps.AddScript({
+        param($folder, $module, $results, $outRoot)
+        Import-Module $module -Force
+        . (Join-Path $folder 'GuiModel.ps1'); . (Join-Path $folder 'GuiView.ps1'); . (Join-Path $folder 'GuiEntity.ps1'); . (Join-Path $folder 'GuiApp.ps1'); . (Join-Path $folder 'GuiSnapshot.ps1')
+        Import-MspkiGuiAssembly
+        $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot
+        $g = $script:MspkiGui; $ui = $g.Ui
+        $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = 1360; $win.Height = 860; $win.Show()
+        Wait-MspkiGuiIdle -Rounds 4
+        $d = Read-MspkiGuiResults -Path $results
+        $r = [ordered]@{}
+        # Warm up twice (first use of every template and style), then ten deferred shows; every step of every show is kept.
+        foreach ($i in 1..2) { Show-MspkiGuiResult -Data $d -Defer; [void](Wait-MspkiGuiResultShown); Wait-MspkiGuiIdle -Rounds 3 }
+        $all = New-Object System.Collections.ArrayList
+        $sync = New-Object System.Collections.ArrayList
+        foreach ($i in 1..10) {
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            Show-MspkiGuiResult -Data $d -Defer
+            [void]$sync.Add([double]$sw.Elapsed.TotalMilliseconds)
+            [void](Wait-MspkiGuiResultShown); Wait-MspkiGuiIdle -Rounds 3
+            foreach ($s in @($g.StageSteps)) { [void]$all.Add([string]$s) }
+        }
+        $r.Rows = [int]$g.Rows.Count; $r.Obj = @($g.ObjRows).Count; $r.Svc = @($ui.SvcList.ItemsSource).Count
+        $r.Steps = $all.ToArray()
+        $r.SyncMs = $sync.ToArray()
+        $win.Close(); Wait-MspkiGuiIdle -Rounds 2
+        [pscustomobject]$r
+    }).AddArgument($script:GuiFolder).AddArgument($script:ModulePath).AddArgument($script:Run).AddArgument((Join-Path $TestDrive 'out-stage'))
+    try {
+        $out = @((Invoke-TestStaWindow -PowerShell $ps))
+        if ($ps.Streams.Error.Count -gt 0) { throw (($ps.Streams.Error | ForEach-Object { '{0} [line {1}]' -f $_.ToString(), $_.InvocationInfo.ScriptLineNumber }) -join '; ') }
+    }
+    finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
+    $script:T = @($out | Where-Object { $_ -isnot [string] })[-1]
+    # Worst, median and count per stage, from every sample.
+    $script:Worst = @{}; $script:Samples = @{}; $script:BySteps = @{}
+    foreach ($s in @($script:T.Steps)) {
+        $i = $s.LastIndexOf(':'); $step = $s.Substring(0, $i); $ms = [double]::Parse($s.Substring($i + 1), [System.Globalization.CultureInfo]::InvariantCulture)
+        # "Objects/select" is a named step of the stage "Objects": the rule is per stage (its worst step), the report per step.
+        $name = ($step -split '/', 2)[0]
+        if (-not $script:Samples.ContainsKey($name)) { $script:Samples[$name] = New-Object System.Collections.ArrayList }
+        [void]$script:Samples[$name].Add($ms)
+        if (-not $script:Worst.ContainsKey($name) -or $ms -gt $script:Worst[$name]) { $script:Worst[$name] = $ms }
+        if (-not $script:BySteps.ContainsKey($step)) { $script:BySteps[$step] = New-Object System.Collections.ArrayList }
+        [void]$script:BySteps[$step].Add($ms)
+    }
+    foreach ($k in ($script:BySteps.Keys | Sort-Object)) {
+        $v = @($script:BySteps[$k] | Sort-Object)
+        ('step {0}: {1} samples, median {2:N0} ms, worst {3:N0} ms' -f $k, $v.Count, $v[[int][math]::Floor($v.Count / 2)], $v[-1]) | Write-Host
+    }
+    ('rows {0}, objects {1}, services {2}' -f $script:T.Rows, $script:T.Obj, $script:T.Svc) | Write-Host
+    foreach ($k in ($script:Samples.Keys | Sort-Object)) {
+        $v = @($script:Samples[$k] | Sort-Object)
+        ('stage {0}: {1} samples, median {2:N0} ms, worst {3:N0} ms' -f $k, $v.Count, $v[[int][math]::Floor($v.Count / 2)], $v[-1]) | Write-Host
+    }
+    ('show (synchronous part): worst {0:N0} ms' -f (($script:T.SyncMs | Measure-Object -Maximum).Maximum)) | Write-Host
+}
+
+Describe 'A6A-34: the 50 ms rule on a results file of real size, on every show' {
+    It 'the file is of real size and every page was filled' {
+        $script:T.Rows | Should -BeGreaterThan 200
+        $script:T.Obj | Should -BeGreaterThan 200
+        $script:T.Svc | Should -Be 6
+    }
+    It 'every stage ran on each of the ten shows' {
+        foreach ($s in 'Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki') { $script:Samples.ContainsKey($s) | Should -BeTrue -Because $s; @($script:Samples[$s]).Count | Should -BeGreaterOrEqual 10 -Because $s }
+        @($script:T.SyncMs).Count | Should -Be 10
+    }
+    It 'no step of <_> held the window''s thread for more than 50 ms on any of the ten shows' -Tag 'Perf' -ForEach @('Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki') {
+        [double]$script:Worst[$_] | Should -BeLessThan (Get-TestPerfBudget 50) -Because ('{0}: worst of {1} samples' -f $_, @($script:Samples[$_]).Count)
+    }
+    It 'OPEN, measured and bounded, NOT under the 50 ms rule: the Overview itself is still built on the window''s thread' -Tag 'Perf' {
+        # Found while measuring A6A-34 (the audit timed the pages after the Overview, not the Overview). When the results of a run
+        # appear, the graph index, the summary, the score and the actions are worked out on the window's thread before anything is
+        # shown: about 1.4 s for this estate (245 findings, 300 objects) on the development computer, once per run. What a user
+        # notices: the window does not answer for that long at the moment the results appear (keys and clicks are kept and handled
+        # afterwards). docs/GUI-DESIGN.md section 13.1 says why it is not fixed here. This test only keeps it from growing unseen.
+        $worst = ($script:T.SyncMs | Measure-Object -Maximum).Maximum
+        $worst | Should -BeLessThan (Get-TestPerfBudget 4000)
+    }
+    It 'the Findings and Objects views carry no row predicate while no filter is on (pure rule)' {
+        . (Join-Path $script:GuiFolder 'GuiModel.ps1')
+        Test-MspkiGuiRowFilterActive | Should -BeFalse
+        Test-MspkiGuiRowFilterActive -Text '  ' -Status @() -Category 'All' -Confidence '' -Severity 'All' | Should -BeFalse
+        Test-MspkiGuiRowFilterActive -Text 'crl' | Should -BeTrue
+        Test-MspkiGuiRowFilterActive -Status @('Warning') | Should -BeTrue
+        Test-MspkiGuiRowFilterActive -Severity 'High' | Should -BeTrue
+        Test-MspkiGuiRowFilterActive -FixOnly $true | Should -BeTrue
+        Test-MspkiGuiRowFilterActive -Area $true | Should -BeTrue
+    }
+}

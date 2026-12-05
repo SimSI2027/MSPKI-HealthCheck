@@ -36,7 +36,12 @@ function Invoke-MspkiGuiStageJob {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $out = [ordered]@{ Kind = 'Stage'; Gen = $Request.Gen; ShowGen = [int]$o.ShowGen; Stage = [string]$o.Stage }
     switch ([string]$o.Stage) {
-        'Findings' { $out.Rows = (ConvertTo-MspkiGuiRowList -Findings @($o.Findings)) }
+        'Findings' {
+            $out.Rows = (ConvertTo-MspkiGuiRowList -Findings @($o.Findings))
+            # FINISH-1 B4: the choices of the three filter lists are pure data too (they were worked out on the window's thread).
+            $out.Choices = @{}
+            foreach ($field in 'Severity', 'Category', 'Confidence') { $out.Choices[$field] = @(Get-MspkiGuiFilterChoice -Rows $out.Rows -Field $field) }
+        }
         'Tree' {
             $tree = Get-MspkiDiscoveryTree -Inventory $o.Inventory -Findings @($o.Findings) -RunInfo $o.RunInfo
             $root = ConvertTo-MspkiGuiTreeNode -Node $tree
@@ -48,6 +53,10 @@ function Invoke-MspkiGuiStageJob {
             $out.ObjRows = $objRows
             $out.PaletteItems = Get-MspkiGuiPaletteIndex -Rows @($o.Rows) -ObjRows $objRows
             $out.TypeChoice = @(Get-MspkiGuiObjectTypeChoice -Rows $objRows)
+        }
+        'Services' {
+            # FINISH-1 B4 (AUDIT-6A A6A-34): the cards of the PKI services page (pure data) are worked out here, not on the window's thread.
+            $out.Sections = @(Get-MspkiGuiServiceSection -Index $o.Index -Rows @($o.Rows) -AdRead ([bool]$o.AdRead) -AdIssue ([string]$o.AdIssue))
         }
     }
     $out.Ms = [double]$sw.Elapsed.TotalMilliseconds
