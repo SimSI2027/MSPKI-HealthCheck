@@ -598,3 +598,15 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
 | DR-01 | For every CA of the run (or the names given with `-DecommissionCA`), the product lists what still depends on it, from the data the run already has and without any new probe: valid certificates it issued by template with the latest expiry (from the issued-certificate inventory when it was read), CA certificates it issued (subordinate CAs in the directory), templates that only it publishes, this computer's certificates from it, services that depend on it or run on its host (published CES addresses, an Online Responder for it or on its host serving other CAs, Web Enrollment, unpublished CES/CEP on its host), and the directory entries that name it (Enrollment Services, Certification Authorities, AIA, CDP, KRA, NTAuth; AIA and CDP "keep until" the last valid certificate expires). | `tests/Build3.Decommission.Tests.ps1` |
 | DR-02 | A plain verdict per CA: "Not ready" (an item blocks retirement), "Ready except for the listed items" (only clean-up, or a part could not be checked), "Nothing found" (with what could not be checked). Without the issued-certificate inventory the verdict is never "Nothing found", and the list says how to get it. | as above |
 | DR-03 | Data in `Inventory.DecommissionReadiness` (results.json), `decommission-readiness.csv` (one row per item and per not-checked line), a report.html section "Decommission readiness" in the existing style with the advice per kind (`src/Knowledge/Decommission.psd1`, data only). Read-only; nothing is ever changed. The window screen is in the GUI backlog (`docs/GUI-DESIGN.md` section 15). | as above; live: three legacy and new CAs "Not ready" with their dependencies (SCENARIOS §3.9) |
+
+### 11.10 Status (FINISH-1, 2026-12-05): fixed, awaiting final verification
+- FS-07 to FS-10 (owner decisions D23 to D26): built. A script is offered only for a cause the run confirmed on a Confirmed finding;
+  several are chosen by cause; a removal script needs proof of retirement and the CA's name typed, and is never in report.html; every
+  entry has a state (16 offerable, 25 under revision, 3 withdrawn). Design and "as built": `docs/FIX-MODE.md` section 12. No script
+  was repaired in this session; seven causes cannot be confirmed by the engine yet (`docs/ROADMAP.md`, "FINISH-1: engine gaps").
+- D27: a score computed without the administrator-only checks is shown as partial and names what was not read; no such check
+  changes the exit code (section 2).
+- DR-01 to DR-03 gain their screen: "Can I retire this CA?" in the details pane of "CAs and templates" (`docs/GUI-DESIGN.md` section 15).
+- PW-3 and PW-4 gain their screen: the "Addresses" view of "CAs and templates" (`docs/GUI-DESIGN.md` section 14.1). Not built: "Check
+  again" for one address and the list filling live during a run; the other four views of section 14.2 (`docs/ROADMAP.md`).
+- Tests: `tests/Finish1.*.Tests.ps1`. Rubric scores of the builder's round: `docs/GUI-DESIGN.md` section 7, not a declared pass.

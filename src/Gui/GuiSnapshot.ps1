@@ -815,14 +815,15 @@ function Invoke-MspkiGuiSnapshot {
                     & $shot '47a-pki-issued-expiring'
                     Set-MspkiGuiPkiIssuedQuick -Tag 'q:all'; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
                     if ($ui.PkiIssuedGrid.Items.Count -gt 0) { $ui.PkiIssuedGrid.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 3; & $shot '47b-pki-issued-certificate'; Invoke-MspkiGuiPkiPaneCommand -Tag 'Back' }
-                # FINISH-1 Part C: the Addresses view: all, one row with its pane, the ones the run did not contact.
+                }
+                # FINISH-1 Part C: the Addresses view: all, one row with its pane, the ones the run did not contact. (Outside the
+                # issued-rows block: a run that read no issued certificate has addresses all the same.)
                 Set-MspkiGuiPkiView -Mode Addresses; Wait-MspkiGuiIdle -Rounds 3
                 & $shot '48-pki-addresses'
                 if ($ui.PkiAddrGrid.Items.Count -gt 0) {
                     $ui.PkiAddrGrid.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 3; & $shot '48a-pki-addresses-row'
                     Set-MspkiGuiPkiAddressQuick -What notcontacted; Wait-MspkiGuiIdle -Rounds 3; & $shot '48b-pki-addresses-not-contacted'
                     Clear-MspkiGuiPkiAddressFilter; Wait-MspkiGuiIdle -Rounds 2
-                }
                 }
                 Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
             }

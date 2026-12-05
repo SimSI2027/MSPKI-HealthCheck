@@ -66,13 +66,23 @@ $sets = New-Object System.Collections.ArrayList
 [void]$sets.Add([pscustomobject]@{ Name = 'user'; File = (Resolve-Path -LiteralPath $UserResults).Path; PkiOnly = $false })
 [void]$sets.Add([pscustomobject]@{ Name = 'admin'; File = (Resolve-Path -LiteralPath $AdminResults).Path; PkiOnly = $false })
 $first = @(& $estate -Output $samples -Name 'sample' -IssuedState Read)
-[void]$sets.Add([pscustomobject]@{ Name = 'sample'; File = [string]$first[-1]; PkiOnly = $false })
-$base = @(Get-ChildItem -LiteralPath (Join-Path $samples 'base') -Recurse -Filter 'results.json' | Select-Object -First 1)[0].FullName
+# (FINISH-1: since FIX-5 D1 the populated sample is an engine run and the generator prints a sentence, not a path; it writes
+# <samples>\sample\results.json. The base run for the issued states is made by the first state's call, then reused.)
+$sampleFile = Join-Path (Join-Path $samples 'sample') 'results.json'
+if (-not (Test-Path -LiteralPath $sampleFile -PathType Leaf)) { throw ('The estate sample was not written: {0}' -f $sampleFile) }
+[void]$sets.Add([pscustomobject]@{ Name = 'sample'; File = $sampleFile; PkiOnly = $false })
+$base = ''
 foreach ($st in 'NotRequested', 'ComponentMissing', 'Denied', 'Capped', 'Partial') {
     $n = 'issued-' + $st.ToLowerInvariant()
     $rows = $(if ($st -eq 'Capped') { 200 } else { 1800 })
-    $o = @(& $estate -Output $samples -Name $n -BaseResults $base -IssuedState $st -IssuedRows $rows)
-    [void]$sets.Add([pscustomobject]@{ Name = $n; File = [string]$o[-1]; PkiOnly = $true })
+    if ($base) { $null = @(& $estate -Output $samples -Name $n -BaseResults $base -IssuedState $st -IssuedRows $rows) }
+    else {
+        $null = @(& $estate -Output $samples -Name $n -IssuedState $st -IssuedRows $rows)
+        $base = @(Get-ChildItem -LiteralPath (Join-Path $samples 'base') -Recurse -Filter 'results.json' | Select-Object -First 1)[0].FullName
+    }
+    $stateFile = Join-Path (Join-Path $samples $n) 'results.json'
+    if (-not (Test-Path -LiteralPath $stateFile -PathType Leaf)) { throw ('The sample {0} was not written: {1}' -f $n, $stateFile) }
+    [void]$sets.Add([pscustomobject]@{ Name = $n; File = $stateFile; PkiOnly = $true })
 }
 
 $themes = $(if ($Quick) { @('Light') } else { @('Light', 'Dark') })

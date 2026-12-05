@@ -767,7 +767,7 @@ Describe 'GUI window (single-threaded runspace)' {
         $r = $out[0]
         $r.Objects | Should -BeGreaterThan 20
         $r.Listed | Should -Be $r.Objects
-        $r.Showing | Should -Be ('Showing {0} of {0} objects' -f $r.Objects)
+        $r.Showing | Should -Be ('Showing all {0} objects' -f $r.Objects)
         $r.Types | Should -BeGreaterThan 5
         $r.FirstPane | Should -Be 'Entity'
         $r.KpiTab | Should -BeTrue

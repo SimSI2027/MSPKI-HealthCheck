@@ -201,8 +201,14 @@ Describe 'Addresses: the real window (view, filters, pane, copy, CSV, palette, k
                 $r.KindWanted = [string]$ui.FltPkiAddrKind.SelectedItem
                 $r.KindOther = @($ui.PkiAddrGrid.Items | Where-Object { [string]$_['KindText'] -ne [string]$ui.FltPkiAddrKind.SelectedItem }).Count
                 & $timed { Clear-MspkiGuiPkiAddressFilter }
+                # A row is selected and its pane is on show; the chip then takes that row out of the table.
+                $ui.PkiAddrGrid.SelectedIndex = 0; & $settle
+                $r.NotBeforeKey = [string]$ui.PkiHost.Content.Key
+                $r.NotBeforeContacted = [bool]$ui.PkiAddrGrid.SelectedItem['Contacted']
                 & $timed { $ui.ChipPkiAddrNot.IsChecked = $true }; & $settle
                 $r.Not = & $state
+                $r.NotSelected = ($null -ne $ui.PkiAddrGrid.SelectedItem)
+                $r.NotPaneKey = $(if ($null -ne $ui.PkiHost.Content -and $null -ne $ui.PkiHost.Content.PSObject.Properties['Key']) { [string]$ui.PkiHost.Content.Key } else { '' })
                 & $timed { Clear-MspkiGuiPkiAddressFilter }; & $settle
                 foreach ($i in 1..10) { & $timed { $ui.FltPkiAddr.Text = ('pki', 'crl', 'ocsp', 'example', 'http')[$i % 5] }; & $timed { $ui.FltPkiAddr.Text = '' } }
                 foreach ($i in 1..10) { & $timed { $ui.PkiAddrGrid.SelectedIndex = ($i % [Math]::Max(1, $ui.PkiAddrGrid.Items.Count)); Show-MspkiGuiPkiPane -Tag ('addr:' + [string]$ui.PkiAddrGrid.SelectedItem['Url']) } }
@@ -298,6 +304,12 @@ Describe 'Addresses: the real window (view, filters, pane, copy, CSV, palette, k
         $script:W.Kind.Rows | Should -BeGreaterThan 0
         $script:W.KindOther | Should -Be 0
         $script:W.Not.Rows | Should -Be $script:W.NotContacted
+    }
+    It 'the details pane never shows an address that the filters took out of the table' {
+        $script:W.NotBeforeKey | Should -BeLike 'addr:*'
+        $script:W.NotBeforeContacted | Should -BeTrue
+        $script:W.NotSelected | Should -BeFalse
+        $script:W.NotPaneKey | Should -Not -BeLike 'addr:*'
     }
     It 'Export CSV writes the rows on show into the output folder, with a header' {
         $script:W.Export | Should -Not -BeNullOrEmpty

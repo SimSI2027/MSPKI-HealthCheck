@@ -286,6 +286,8 @@ function Get-MspkiGuiScoreReasonLine {
     # FINISH-1 B1 (D27): what the number rests on less: the administrator-only checks that were not read, by name.
     if ($null -ne $Score.PSObject.Properties['OrLower'] -and [bool]$Score.OrLower -and $null -ne $Score.AdminGap) { $parts += $(if ($Short) { [string]$Score.AdminGap.Short } else { [string]$Score.AdminGap.Text }) }
     if ($null -ne $Score.PSObject.Properties['CoverageState'] -and [string]$Score.CoverageState -and [string]$Score.CoverageState -ne 'Full' -and [string]$Score.CoverageText) { $parts += [string]$Score.CoverageText }
+    # Whole sentences: a part that another part follows ends with a full stop ("Held down by Revocation (20). Not read: ...").
+    for ($i = 0; $i -lt $parts.Count - 1; $i++) { if ([string]$parts[$i] -notmatch '[.!?:;]$') { $parts[$i] = [string]$parts[$i] + '.' } }
     return ($parts -join ' ')
 }
 

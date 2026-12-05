@@ -751,3 +751,28 @@ Fix mode: not before the gate of G3. Nothing in this audit argues against the sc
 5. **The two real faults found at the start were repaired** (the stopped legacy sub CA, the responder in error), which is a lab
    change outside the eight sampled proofs. It was done inside Part E, with the offered scripts as the test, because both were boot
    accidents and not the legacy hierarchy's permanent faults; the permanent faults were left as they are.
+
+## Status after FINISH-1 (2026-12-05): fixed, awaiting final verification
+
+The session that built the fixes wrote this table; none of it is verified by a second session yet. FINISH-1 changed **how a script
+is offered** (owner decisions D22 to D27, `docs/FIX-MODE.md` section 12). It repaired **no script**: the entries the audit marked
+"offer after changes" are in the state "under revision" and reach no screen, report, copied text, saved file or count until a later
+session repairs and proves each one. Findings not in the table were not touched.
+
+| ID | Status | What changed, or why it is left |
+|---|---|---|
+| A6B-01 (Blocker) | Fixed | A CA whose host only this computer cannot resolve is a note (`CA_HOST_NOT_RESOLVED_HERE`), never a leftover. "Host gone" needs both: the forest's own DNS servers, asked directly, say the name does not exist, and the directory holds no computer account (FIX-MODE 12.11; `tests/Finish1.Retirement.Tests.ps1`) |
+| A6B-02 | Offer closed | RP-37 and RP-41 are withdrawn; RP-38 to RP-40 are under revision. A removal script is offered only with positive proof of retirement, stays locked until the CA's name is typed, is never printed in the report and never a one-click fix (D25). The scripts themselves are not repaired |
+| A6B-03 | Offer closed | RP-33 is withdrawn (D26) |
+| A6B-05 | Fixed | The rule itself: a script is attached by a cause the run confirmed on a Confirmed finding, never by status code, category, topic or message text (D23; `tests/Finish1.FixCause.Tests.ps1`) |
+| A6B-04, 06 to 14, 16, 21 | Offer closed where the audit's verdict was "offer after changes"; scripts open | Every entry with that verdict in the audit's table B2 is under revision and not offered (the state and its reason are data: `State`, `StateWhy`; pinned by `tests/Finish1.FixStates.Tests.ps1`). Entries with verdict A stay offerable as they are, with the point the audit noted still open (for example RP-13 and RP-28 read English tool output, A6B-12). Repair and new proof: next session |
+| A6B-15 | Fixed on screen; entries open | No green risk pill; a removal script reads "Removal: High risk". RP-30, RP-31 and RP-35 are under revision |
+| A6B-17 | Fixed | One note about security software on the screen, in the report and in the copied header |
+| A6B-19 | Fixed | The coverage table classes a topic as offerable only when it has an entry in the state Offerable |
+| A6B-22 | Fixed | The proof of "this CA is retired" is designed, built and documented (FIX-MODE 12.6 and 12.11) |
+| A6B-43 | Fixed | A score computed without the administrator-only checks is shown as partial ("or lower"), names what was not read, and is not compared with a full score in History (D27; `tests/Finish1.PartialScore.Tests.ps1`) |
+| A6B-50 (a) | Noted | RP-38 and RP-39 are under revision; their `StateWhy` carries the point |
+| A6B-18, 20, 23 to 42, 44 to 49, 50 (b), 51 to 54 | Open | Engine accuracy, the Online Responder, script repairs and documents: the next session (script repair and engine). A6B-27 and A6B-49 (exit code) need the engine |
+
+Counts after FINISH-1: 16 entries offerable, 25 under revision, 3 withdrawn (RP-33, RP-37, RP-41). Seven causes that an offerable
+script repairs cannot be confirmed by the engine yet (`docs/ROADMAP.md`, "FINISH-1: engine gaps"); their findings show guided steps.

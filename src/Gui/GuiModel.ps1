@@ -541,6 +541,19 @@ function Test-MspkiGuiRowFilter {
     return $true
 }
 
+function Get-MspkiGuiShowingText {
+    <#
+    .SYNOPSIS
+    The line under a list that says how many of its rows are on show (pure): "Showing all N things" when nothing is filtered out,
+    "Showing n of N things" otherwise. One wording for every list of the window.
+    #>
+    [CmdletBinding()]
+    param([int]$Shown = 0, [int]$Total = 0, [Parameter(Mandatory = $true)][string]$Singular, [string]$Plural = '')
+    $what = $(if ($Plural) { Format-MspkiGuiCount -Count $Total -Singular $Singular -Plural $Plural } else { Format-MspkiGuiCount -Count $Total -Singular $Singular })
+    if ($Total -gt 0 -and $Shown -eq $Total) { return ('Showing all {0}' -f $what) }
+    return ('Showing {0} of {1}' -f $Shown, $what)
+}
+
 function Test-MspkiGuiRowFilterActive {
     <#
     .SYNOPSIS

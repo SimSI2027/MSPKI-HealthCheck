@@ -188,6 +188,12 @@ function Update-MspkiGuiPkiAddressFilter {
         }
         $ui.PkiAddrEmpty.Visibility = 'Visible'
     }
+    # The pane never shows an address that the table does not show: when the filters took the selected row away, the pane goes back
+    # to the hint of the view (found from the frames, FINISH-1 D2).
+    if ((Get-MspkiGuiPkiMode) -eq 'Addresses' -and $null -eq $ui.PkiAddrGrid.SelectedItem) {
+        $c = $ui.PkiHost.Content
+        if ($null -ne $c -and $null -ne $c.PSObject.Properties['Sub'] -and [string]$c.Sub -eq 'Address') { Update-MspkiGuiPkiPaneForView }
+    }
 }
 
 function Update-MspkiGuiPkiAddressColumns {

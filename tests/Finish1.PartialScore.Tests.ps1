@@ -221,3 +221,14 @@ Describe 'The executive summary and report.html say the same' {
         (InModuleScope MspkiHealthCheck -Parameters @{ C = $covA } { param($C) New-MspkiHtmlCoverage -Coverage $C }) | Should -Not -Match 'Administrator-only checks not read'
     }
 }
+
+Describe 'The note under the score ring is made of whole sentences (FINISH-1 D2)' {
+    It 'ends "Held down by ..." with a full stop before the next sentence' {
+        . (Join-Path $script:RepoRoot 'src\Gui\GuiModel.ps1'); . (Join-Path $script:RepoRoot 'src\Gui\GuiMission.ps1')
+        $s = [pscustomobject]@{ HasScore = $true; Reason = ''; BandReason = ''; HeldText = 'Held down by Revocation (20)'; OrLower = $true
+            AdminGap = [pscustomobject]@{ Short = 'Not read: the CA database of 2 CAs. 12 of 20 checks ran.'; Text = 'Not read: the CA database of 2 CAs. 12 of 20 checks ran.' }; CoverageState = 'Full'; CoverageText = '' }
+        Get-MspkiGuiScoreReasonLine -Score $s -Short | Should -Be 'Held down by Revocation (20). Not read: the CA database of 2 CAs. 12 of 20 checks ran.'
+        $alone = [pscustomobject]@{ HasScore = $true; Reason = ''; BandReason = ''; HeldText = 'Held down by Revocation (20)'; OrLower = $false; AdminGap = $null; CoverageState = 'Full'; CoverageText = '' }
+        Get-MspkiGuiScoreReasonLine -Score $alone | Should -Be 'Held down by Revocation (20)'
+    }
+}

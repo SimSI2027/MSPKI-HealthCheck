@@ -95,7 +95,8 @@ function Update-MspkiGuiScoreView {
     $ring.Visibility = $(if ($Score.HasScore) { 'Visible' } else { 'Hidden' })
     $ui.TxtScore.Text = $Score.OverallText
     # FINISH-1 B1 (D27): "or lower, out of 100" when administrator-only checks were not read (the number is an upper limit then).
-    $ui.TxtScoreOf.Text = $(if ($null -ne $Score.PSObject.Properties['OfText'] -and [string]$Score.OfText) { [string]$Score.OfText } elseif ($Score.HasScore) { 'out of 100' } else { 'no score' })
+    # In the ring the caption of a partial score takes two lines ("or lower," / "out of 100"): on one line it touched the ring.
+    $ui.TxtScoreOf.Text = $(if ($null -ne $Score.PSObject.Properties['OfText'] -and [string]$Score.OfText) { ([string]$Score.OfText).Replace(', ', ",`n") } elseif ($Score.HasScore) { 'out of 100' } else { 'no score' })
     $band = $(if ($Score.HasScore) { New-MspkiGuiPill -Text $Score.Band -Tone $Score.Tone -Code ([int][char]$Score.Glyph) } else { New-MspkiGuiPill -Text 'Not scored' -Tone Neutral -Code 0xE738 })
     $ui.ScoreBand.Content = $band
     $ui.ScoreRing.ToolTip = $(if ($Score.HasScore) { $Score.HowText } else { $Score.Reason })

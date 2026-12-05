@@ -636,7 +636,7 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <StackPanel Margin="0,0,0,18">
-                      <TextBlock Text="{Binding Title}" Style="{StaticResource Label}" Margin="0,0,0,6"/>
+                      <TextBlock Text="{Binding Title}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                       <ItemsControl ItemsSource="{Binding Facts}" Focusable="False" Visibility="{Binding HasFacts, Converter={StaticResource BoolToVis}}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate>
@@ -1219,7 +1219,7 @@
                           </Ellipse>
                           <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                             <TextBlock x:Name="TxtScore" FontSize="40" FontWeight="SemiBold" HorizontalAlignment="Center" LineHeight="44" LineStackingStrategy="BlockLineHeight"/>
-                            <TextBlock x:Name="TxtScoreOf" Text="out of 100" Style="{StaticResource Small}" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TxtScoreOf" Text="out of 100" Style="{StaticResource Small}" HorizontalAlignment="Center" TextAlignment="Center"/>
                           </StackPanel>
                         </Grid>
                         </Button>

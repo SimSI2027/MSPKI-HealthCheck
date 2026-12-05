@@ -466,7 +466,7 @@ function Update-MspkiGuiFilter {
     if ($active) { if ($null -eq $g.View.Filter) { $g.View.Filter = $g.FindingsPredicate } else { $g.View.Refresh() } }
     elseif ($null -ne $g.View.Filter) { $g.View.Filter = $null }
     $shown = [int]$ui.FindingsGrid.Items.Count
-    $ui.TxtShowing.Text = 'Showing {0} of {1}' -f $shown, (Format-MspkiGuiCount -Count $g.Rows.Count -Singular 'finding')
+    $ui.TxtShowing.Text = Get-MspkiGuiShowingText -Shown $shown -Total $g.Rows.Count -Singular 'finding'
     if ($g.Filter.FixOnly) { $ui.TxtShowing.Text += ('{0}with a fix script for a confirmed cause' -f $script:MspkiGuiDot) }
     if ($null -ne $g.Filter.Area) { $ui.TxtShowing.Text += ('{0}{1}' -f $script:MspkiGuiDot, (Get-MspkiGuiAreaFilterText -AreaKey ([string]$g.Filter.Area.Key) -Score $g.Score)) }
     $ui.TxtGridEmpty.Visibility = 'Collapsed'
@@ -824,7 +824,7 @@ function Update-MspkiGuiObjectFilter {
     elseif ($null -ne $g.ObjView.Filter) { $g.ObjView.Filter = $null }
     $shown = $ui.ObjList.Items.Count
     $total = @($g.ObjRows).Count
-    $ui.TxtObjShowing.Text = 'Showing {0} of {1}' -f $shown, (Format-MspkiGuiCount -Count $total -Singular 'object')
+    $ui.TxtObjShowing.Text = Get-MspkiGuiShowingText -Shown $shown -Total $total -Singular 'object'
     if ($shown -eq 0 -and $total -gt 0) { $ui.TxtObjEmpty.Text = 'No object matches the search and filters. Clear the filters to see every object.'; $ui.TxtObjEmpty.Visibility = 'Visible' }
     elseif ($total -gt 0) { $ui.TxtObjEmpty.Visibility = 'Collapsed' }
 }

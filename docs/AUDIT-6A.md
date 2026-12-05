@@ -406,3 +406,30 @@ the security reviewer drops a point because the fix-script screen is new surface
 - Contrast ratios measured with a tool (A4 was judged by eye).
 - About 1,070 of 1,244 rendered frames were not opened (D2).
 - The Opus groups' design and correctness (audited later); only what was seen is reported here.
+
+## Status after FINISH-1 (2026-12-05): fixed, awaiting final verification
+
+The session that built the fixes wrote this table; none of it is verified by a second session yet. "Fixed" means: a test that failed
+on the old behaviour passes now (named in `docs/PROGRESS.md`, FINISH-1 Parts A to C, and in the commit of that ID). Findings not in the
+table were not touched.
+
+| ID | Status | What changed, or why it is left |
+|---|---|---|
+| A6A-01 | Fixed | A filled value is one literal for every quote character PowerShell honours (`tests/Finish1.FixShown.Tests.ps1`) |
+| A6A-02 | Open | The gate is not declared by the builder. Scores of the builder's round are in `docs/GUI-DESIGN.md` section 7, "awaiting final verification" |
+| A6A-03 | Fixed | The Overview map card draws no link without both of its ends (`tests/Finish1.MapCard.Tests.ps1`) |
+| A6A-04, 08, 09 | Fixed | Area lines, verdicts and the services line say what the run found (`tests/Finish1.Honesty.Tests.ps1`) |
+| A6A-05 | Fixed | A root with no CA of this forest under it is a "published root", not "your offline root, expected off" |
+| A6A-06 | Fixed | "Issued certificates not read" gives the reason the run recorded |
+| A6A-07, 17 | Fixed | By owner decision D23: only a Confirmed finding with a confirmed cause is offered a script; a note gets no fix card |
+| A6A-10 | Fixed | `Render-MspkiReviewSet.ps1` reads the sample where the generator writes it; the full set renders again (32 sets) |
+| A6A-11, 12, 18, 21 | Fixed | Findings at the minimum size (filters behind one button, eight rows); Severity whole; focus ring on read-only values; the chosen CA's column first (`tests/Finish1.Layout.Tests.ps1`) |
+| A6A-13, 14, 20 | Fixed | One state per CA on Objects and in the hierarchy; the matrix chip counts "No object in AD"; one code for the missing database reader |
+| A6A-15 | Partly | The map opens on the CAs at the minimum size. Open: the zoom bar and the mini-map still lie over the lower right corner |
+| A6A-16, 23 | Fixed | Undo and verify stand before the script; a switch reads "Off unless you add -Name" |
+| A6A-28, 30, 36, 37 | Fixed | Issued-state wording; the "Observed" chip and the "Sure" column are explained; F6 lands on a named element; palette entries for the template chips |
+| A6A-34 | Fixed for the stages | Findings, Objects and Services hold the 50 ms rule on every one of ten shows of a 245-finding estate (`tests/Finish1.StageTimes.Tests.ps1`). Found on the way and open: the Overview itself is built on the window's thread (about 1.4 s once per run; ROADMAP) |
+| A6A-35 | Fixed | A quick filter chosen before or during the load of the issued rows filters the rows (`tests/Finish1.IssuedFilter.Tests.ps1`) |
+| A6A-19, 22, 24, 25, 26, 32 | Open | Release package, suite duration, documents, frames in the documents, test names, identical frames: not in this session's scope (tooling and documents) |
+| A6A-27, 33 | Open | Engine (a service that is starting; a severity for every Fail): next engine session |
+| A6A-29, 31 | Open | Issued names cut at the minimum size; Welcome at 1920, Timeline at the minimum size, History's "unknown" rows |

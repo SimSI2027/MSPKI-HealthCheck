@@ -110,3 +110,14 @@ Describe 'A6A-34: the 50 ms rule on a results file of real size, on every show' 
         Test-MspkiGuiRowFilterActive -Area $true | Should -BeTrue
     }
 }
+
+Describe 'One wording for "how many rows are on show" (FINISH-1 D2, control consistency)' {
+    It 'says "Showing all N" when nothing is filtered out and "Showing n of N" otherwise' {
+        . (Join-Path $script:RepoRoot 'src\Gui\GuiModel.ps1')
+        Get-MspkiGuiShowingText -Shown 223 -Total 223 -Singular 'finding' | Should -Be 'Showing all 223 findings'
+        Get-MspkiGuiShowingText -Shown 6 -Total 30 -Singular 'finding' | Should -Be 'Showing 6 of 30 findings'
+        Get-MspkiGuiShowingText -Shown 0 -Total 30 -Singular 'object' | Should -Be 'Showing 0 of 30 objects'
+        Get-MspkiGuiShowingText -Shown 1 -Total 1 -Singular 'address' -Plural 'addresses' | Should -Be 'Showing all 1 address'
+        Get-MspkiGuiShowingText -Shown 0 -Total 0 -Singular 'finding' | Should -Be 'Showing 0 of 0 findings'
+    }
+}

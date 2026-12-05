@@ -204,3 +204,7 @@ written by earlier builds still open, and History and compare still pair their f
 - The issued-certificate summary per CA (`Inventory.IssuedCertificates.CAs[].Summary`) gains `Valid`, `LatestValidNotAfter` and
   `ValidByTemplate[] { Template; Count; LatestNotAfter }` (issued, not revoked, not expired). Older results lack them; readiness then says so.
 - `decommission-readiness.csv`: CA, Verdict, Kind, Item, Detail, Blocks retirement.
+- The window reads both tables as they are (FINISH-1 Part C): `Inventory.EndpointTable` is the "Addresses" view of "CAs and templates"
+  (`Get-MspkiGuiAddressView`; a results file without the table shows a designed empty state: the window does not rebuild it), and
+  `Inventory.DecommissionReadiness` is the "Can I retire this CA?" view (`Get-MspkiGuiRetirePane`; without it the view says "Not worked
+  out" and gives no verdict). The developer estate sample writes both.
