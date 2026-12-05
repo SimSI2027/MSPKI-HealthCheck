@@ -475,6 +475,36 @@ function Update-MspkiGuiFilter {
         $ui.TxtGridEmpty.Text = 'There are no findings yet. Run a health check, or open an earlier results.json.'
         $ui.TxtGridEmpty.Visibility = 'Visible'
     }
+    Update-MspkiGuiFindingsFilterMode
+}
+
+function Update-MspkiGuiFindingsFilterMode {
+    <#
+    .SYNOPSIS
+    FINISH-1 B2 (AUDIT-6A A6A-11): on a short window the filters of the Findings page are behind the "Filters" button, so that the grid
+    shows eight findings or more; the button says how many filters are on. On a taller window the filters are on the page as before.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    if ($null -eq $g) { return }
+    $ui = $g.Ui
+    if ($null -eq $ui.BtnFilters -or $null -eq $ui.FilterBlock -or $null -eq $ui.FindPanel) { return }
+    $compact = Test-MspkiGuiFindingsCompact -PanelHeight ([double]$ui.FindPanel.ActualHeight)
+    $btn = $(if ($compact) { 'Visible' } else { 'Collapsed' })
+    $block = $(if (-not $compact -or [bool]$ui.BtnFilters.IsChecked) { 'Visible' } else { 'Collapsed' })
+    if ([string]$ui.BtnFilters.Visibility -ne $btn) { $ui.BtnFilters.Visibility = $btn }
+    if ([string]$ui.FilterBlock.Visibility -ne $block) { $ui.FilterBlock.Visibility = $block }
+    $n = 0
+    if ($null -ne $g.Chips) { $n += @($g.Chips | Where-Object { $_.IsChecked }).Count }
+    foreach ($c in @('FltSeverity', 'FltCategory', 'FltConfidence')) { if ([int]$ui[$c].SelectedIndex -gt 0) { $n++ } }
+    if ([bool]$ui.ChipFix.IsChecked) { $n++ }
+    if ($null -ne $g.Filter -and $null -ne $g.Filter.Area) { $n++ }
+    $t = Get-MspkiGuiFilterButtonText -Count $n
+    if ([string]$ui.TxtFiltersBtn.Text -ne [string]$t.Text) {
+        $ui.TxtFiltersBtn.Text = [string]$t.Text
+        [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnFilters, [string]$t.Name)
+    }
 }
 
 function Clear-MspkiGuiFilter {
@@ -2451,6 +2481,8 @@ function Initialize-MspkiGuiApplication {
     $ui.FltText.Add_TextChanged({ Update-MspkiGuiFilter })
     foreach ($n in @('FltSeverity', 'FltCategory', 'FltConfidence')) { $ui[$n].Add_SelectionChanged({ Update-MspkiGuiFilter }) }
     $ui.BtnClearFilters.Add_Click({ Clear-MspkiGuiFilter })
+    foreach ($ev in 'Checked', 'Unchecked') { $ui.BtnFilters."Add_$ev"({ try { Update-MspkiGuiFindingsFilterMode } catch { $null = $_ } }) }
+    $ui.FindPanel.Add_SizeChanged({ param($s, $e) if ($e.HeightChanged) { try { Update-MspkiGuiFindingsFilterMode } catch { $null = $_ } } })
     $ui.BtnExport.Add_Click({ Export-MspkiGuiFilteredView })
     $groupOn = {
         $s = $script:MspkiGui

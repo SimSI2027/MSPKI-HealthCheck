@@ -403,6 +403,10 @@ function Update-MspkiGuiPkiMatrixFilter {
     if ($g.PkiSilent -or $null -eq $g.Pki -or $null -eq $g.Pki.MatrixView) { return }
     $dv = $g.Pki.MatrixView
     $caIndex = [int]$ui.FltPkiCa.SelectedIndex - 1
+    # FINISH-1 B2 (AUDIT-6A A6A-21): the chosen CA's column is the first CA column (it was the fourth, off-screen at the minimum size).
+    $caCols = $ui.PkiGrid.Columns
+    $order = Get-MspkiGuiPkiColumnOrder -Count ($caCols.Count - 2) -First $caIndex
+    for ($k = 0; $k -lt $order.Length; $k++) { $col = $caCols[2 + [int]$order[$k]]; if ([int]$col.DisplayIndex -ne (2 + $k)) { $col.DisplayIndex = 2 + $k } }
     $purpose = ''; if ([int]$ui.FltPkiPurpose.SelectedIndex -gt 0) { $purpose = [string]$ui.FltPkiPurpose.SelectedItem }
     $filter = Get-MspkiGuiPkiMatrixFilter -Text ([string]$ui.FltPki.Text) -Chip ([string]$g.Pki.Chip) -CaIndex $caIndex -Purpose $purpose
     if ([string]$dv.RowFilter -ne $filter) { $dv.RowFilter = $filter }

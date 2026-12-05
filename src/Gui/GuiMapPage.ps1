@@ -530,13 +530,16 @@ function Set-MspkiGuiMapFit {
     $cv = $g.MapPageCanvas
     if ($null -eq $cv) { return }
     $vw = $ui.MapViewport.ActualWidth; $vh = [math]::Max(120.0, $ui.MapViewport.ActualHeight - 52)
+    # FINISH-1 B2 (found with A6A-15): a map that was drawn before its page was ever shown has no view to fit yet. It was "fitted"
+    # to a view of no size (100 %, top left) and the request was dropped; now it is fitted when the page gets its size.
+    if ($Readable -and $vw -le 0) { $g.MapFitPending = $true; return }
     $f = Get-MspkiGuiMapFit -ContentWidth $cv.Width -ContentHeight $cv.Height -ViewWidth $vw -ViewHeight $vh
     if ($Readable -and $f.Scale -lt 0.84) {
         $s = 0.84
-        # GUI-2 (A5-31): a map taller than the view opens at its top (the first objects whole, the rest below: the minimap shows where),
-        # not centred with both its top and its bottom cut.
+        # GUI-2 (A5-31): a map taller than the view is not centred with both its top and its bottom cut. FINISH-1 B2 (AUDIT-6A A6A-15):
+        # it opens on its CAs (Get-MspkiGuiMapOpenY): at its top while they are on show from there, else centred on them.
         $y = ($vh - $cv.Height * $s) / 2.0
-        if ($y -lt 8) { $y = 8.0 }
+        if ($y -lt 8) { $y = Get-MspkiGuiMapOpenY -Model $g.MapPageModel -Scale $s -ViewHeight $vh -ContentHeight ([double]$cv.Height) -Top 36 }
         Set-MspkiGuiMapTransform -Scale $s -X ([math]::Max(16.0, ($vw - $cv.Width * $s) / 2.0)) -Y $y
         return
     }

@@ -1430,7 +1430,7 @@
                   <ColumnDefinition Width="16"/>
                   <ColumnDefinition Width="3*" MinWidth="300" MaxWidth="640"/>
                 </Grid.ColumnDefinitions>
-                <Border Style="{StaticResource Panel}" ClipToBounds="True">
+                <Border x:Name="FindPanel" Style="{StaticResource Panel}" ClipToBounds="True">
                   <DockPanel>
                     <Border DockPanel.Dock="Top" Padding="16,14,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                       <StackPanel>
@@ -1441,8 +1441,10 @@
                           <CheckBox x:Name="ChkGroup" DockPanel.Dock="Right" Content="Group by category" Margin="16,0,0,0" VerticalAlignment="Center"/>
                           <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="640"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <TextBox x:Name="FltText" Style="{StaticResource SearchBox}" Tag="Search findings (Ctrl+F)" ToolTip="Type words; a finding must contain every word somewhere." AutomationProperties.Name="Search findings"/>
+                            <!-- FINISH-1 B2 (AUDIT-6A A6A-11): on a short window the filters are behind this button, so that the grid shows eight findings or more. --><ToggleButton x:Name="BtnFilters" Grid.Column="1" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show or hide the filters: status, fix script, severity, category and confidence" AutomationProperties.Name="Show the filters"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE71C;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtFiltersBtn" Text="Filters"/></StackPanel></ToggleButton>
                           </Grid>
                         </DockPanel>
+                        <StackPanel x:Name="FilterBlock">
                         <ItemsControl x:Name="ChipList" IsTabStop="False" Focusable="False">
                           <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                           <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="HorizontalAlignment" Value="Left"/></Style></ItemsControl.ItemContainerStyle>
@@ -1454,6 +1456,7 @@
                           <ComboBox x:Name="FltCategory" Style="{StaticResource FilterCombo}" Tag="Category" Width="176" Margin="0,0,8,8" AutomationProperties.Name="Category filter"/>
                           <ComboBox x:Name="FltConfidence" Style="{StaticResource FilterCombo}" Tag="Confidence" Width="184" Margin="0,0,8,8" AutomationProperties.Name="Confidence filter"/>
                         </WrapPanel>
+                        </StackPanel>
                       </StackPanel>
                     </Border>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
@@ -1529,7 +1532,10 @@
                           <DataGridTextColumn x:Name="ColCategory" Header="Category" Binding="{Binding CategoryText}" SortMemberPath="CategoryText" Width="90" MinWidth="80" CellStyle="{StaticResource FindCellCategory}">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding CategoryText}"/></Style></DataGridTextColumn.ElementStyle>
                           </DataGridTextColumn>
-                          <DataGridTextColumn x:Name="ColSeverity" Header="Severity" Binding="{Binding SeverityText}" SortMemberPath="SeverityRank" Width="80" MinWidth="72" CellStyle="{StaticResource FindCellSeverity}"/>
+                          <DataGridTextColumn x:Name="ColSeverity" Header="Severity" Binding="{Binding SeverityText}" SortMemberPath="SeverityRank" Width="118" MinWidth="72" CellStyle="{StaticResource FindCellSeverity}">
+                            <!-- FINISH-1 B2 (AUDIT-6A A6A-12): "Review required" was cut with no ellipsis and no tooltip. -->
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding SeverityText}"/></Style></DataGridTextColumn.ElementStyle>
+                          </DataGridTextColumn>
                           <DataGridTemplateColumn x:Name="ColConfidence" Header="Confidence" SortMemberPath="ConfidenceRank" Width="124" MinWidth="120" CellStyle="{StaticResource FindCellConfidence}">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate><ContentPresenter Content="{Binding ConfidencePill}" ContentTemplate="{StaticResource PillTemplate}"/></DataTemplate>

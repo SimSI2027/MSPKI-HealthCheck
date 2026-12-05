@@ -62,6 +62,22 @@ BeforeAll {
             $firstCa = @($d.Nodes | Where-Object { [string]$_.Node.Kind -in @('CA', 'Unknown') } | Sort-Object { [double]$_.Node.Y })[0]
             $r.FirstCaShown = $(if ($null -ne $firstCa) { (& $on $firstCa.Body) } else { $true })
             $r.Shown = $shown; $r.LinksShown = $linksShown; $r.Dangling = $dangling; $r.CutTop = $cutTop; $r.CutBottom = $cutBottom; $r.CasInBandHidden = $casInBandHidden
+
+            # --- A6A-15: the Discovery map page at the minimum size opens on the CAs, not on empty CA columns ---------------------
+            $min = Get-MspkiGuiSnapshotMinimumSize -Window $win
+            Set-MspkiGuiSnapshotLayout -Window $win -Width $min.Width -Height $min.Height
+            & $settle
+            $ui.Tabs.SelectedItem = $ui.TabMap
+            & $settle
+            $pm = $g.MapPageModel
+            $zoom = [double]$g.MapZoom; $oy = [double]$g.MapOffY
+            $vh = [double]$ui.MapViewport.ActualHeight - 52
+            $cas = @($pm.Nodes | Where-Object { [string]$_.Kind -in @('CA', 'Unknown') } | Sort-Object { [double]$_.Y })
+            $inView = 0
+            foreach ($n in $cas) { $cy = $oy + ([double]$n.Y + 36) * $zoom; if (($cy - 20 * $zoom) -ge 0 -and ($cy + 20 * $zoom) -le $vh) { $inView++ } }
+            $r.PageZoom = $zoom; $r.PageOffY = $oy; $r.PageViewHeight = $vh; $r.PageMapHeight = [double]$g.MapPageCanvas.Height * $zoom
+            $r.PageCas = $cas.Count; $r.PageCasInView = $inView
+            $r.PageFirstCaY = $(if ($cas.Count -gt 0) { $oy + ([double]$cas[0].Y + 36) * $zoom } else { -1 })
             $win.Close()
             [pscustomobject]$r
         }).AddArgument($script:GuiFolder).AddArgument($script:ModulePath).AddArgument((Join-Path $TestDrive 'out')).AddArgument($script:Run)
@@ -100,6 +116,33 @@ Describe 'A6A-03: the Overview map card draws no link without both of its ends (
     It 'the button says how much of the map is on the card' {
         $script:W.Shown | Should -BeLessThan $script:W.Total
         $script:W.MoreText | Should -Be ('Open the whole map ({0} of {1} objects are on this card)' -f $script:W.Shown, $script:W.Total)
+    }
+}
+
+Describe 'A6A-15: the Discovery map at the minimum size opens on the CAs' {
+    It 'the map is taller than the view, and the first CA is whole inside it (window)' {
+        $script:W.PageMapHeight | Should -BeGreaterThan $script:W.PageViewHeight
+        $script:W.PageCas | Should -BeGreaterThan 0
+        $script:W.PageFirstCaY | Should -BeGreaterOrEqual 20
+        $script:W.PageFirstCaY | Should -BeLessOrEqual ($script:W.PageViewHeight - 20)
+        $script:W.PageCasInView | Should -BeGreaterThan 0
+    }
+    It 'a map that is taller than the view stays at its top while every CA is on show from there (pure)' {
+        $m = [pscustomobject]@{ Nodes = @((& $script:N 'ca1' 'CA' 100), (& $script:N 'ca2' 'CA' 300), (& $script:N 'a' 'Endpoint' 1800)) }
+        Get-MspkiGuiMapOpenY -Model $m -Scale 0.84 -ViewHeight 480 -ContentHeight 2000 -Top 36 | Should -Be 8
+    }
+    It 'otherwise it opens centred on the CAs, never with the first CA above the view and never past the end of the map (pure)' {
+        $m = [pscustomobject]@{ Nodes = @((& $script:N 'ca1' 'CA' 900), (& $script:N 'ca2' 'CA' 1100), (& $script:N 'a' 'Endpoint' 40), (& $script:N 'b' 'Endpoint' 1900)) }
+        $y = Get-MspkiGuiMapOpenY -Model $m -Scale 0.84 -ViewHeight 480 -ContentHeight 2000 -Top 36
+        # The middle of the CAs (1000 + 36) at 84 % is in the middle of the view.
+        [math]::Abs(($y + 1036 * 0.84) - 240) | Should -BeLessThan 2
+        # CAs that span more than the view: the first one is at the top, whole.
+        $tall = [pscustomobject]@{ Nodes = @((& $script:N 'ca1' 'CA' 600), (& $script:N 'ca2' 'CA' 1900)) }
+        $y2 = Get-MspkiGuiMapOpenY -Model $tall -Scale 0.84 -ViewHeight 480 -ContentHeight 2000 -Top 36
+        ($y2 + (636 - 30) * 0.84) | Should -BeGreaterOrEqual 7
+        ($y2 + (636 + 30) * 0.84) | Should -BeLessOrEqual 480
+        # No CA at all: the top.
+        Get-MspkiGuiMapOpenY -Model ([pscustomobject]@{ Nodes = @((& $script:N 'a' 'Endpoint' 900)) }) -Scale 0.84 -ViewHeight 480 -ContentHeight 2000 -Top 36 | Should -Be 8
     }
 }
 

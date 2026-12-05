@@ -233,12 +233,40 @@ function Get-MspkiGuiGridColumnPlan {
         $t = [math]::Round([math]::Min(320, [math]::Max(170, $avail * 0.22)))
         # A5-14: at full HD nothing in the grid is cut: the widest status ("Could not check") and category ("Intune connector") fit.
         $c = $(if ($avail -ge 1000) { 138 } else { 118 })
-        return [pscustomobject]@{ Status = 156; Target = $t; Category = $c; Severity = 84; Confidence = 124; ConfidenceIcon = 0 }
+        # FINISH-1 B2 (AUDIT-6A A6A-12): the longest severity word ("Review required") is whole here. On the narrower plans below it
+        # ends in an ellipsis and the whole word is in the cell's tooltip: there the message needs the room.
+        return [pscustomobject]@{ Status = 156; Target = $t; Category = $c; Severity = 118; Confidence = 124; ConfidenceIcon = 0 }
     }
     if ($avail -ge 680) { return [pscustomobject]@{ Status = 152; Target = 160; Category = 104; Severity = 80; Confidence = 0; ConfidenceIcon = 56 } }
     # GUI-1 round 1: at the minimum size the message keeps at least 150 px.
     if ($avail -ge 540) { return [pscustomobject]@{ Status = 148; Target = 132; Category = 0; Severity = 76; Confidence = 0; ConfidenceIcon = 48 } }
     return [pscustomobject]@{ Status = 148; Target = 128; Category = 0; Severity = 0; Confidence = 0; ConfidenceIcon = 48 }
+}
+
+# FINISH-1 B2 (AUDIT-6A A6A-11): the height (px) of the Findings panel below which its filters go behind the "Filters" button. With
+# the filters open (two to four rows of chips and lists) a shorter panel showed four findings; behind the button it shows eight or more.
+$script:MspkiGuiFindingsCompactBelow = 520.0
+
+function Test-MspkiGuiFindingsCompact {
+    <#
+    .SYNOPSIS
+    True when the Findings panel is so short that its filters belong behind the "Filters" button (A6A-11). 0 (not laid out yet) is false.
+    #>
+    [CmdletBinding()]
+    param([double]$PanelHeight)
+    return ($PanelHeight -gt 0 -and $PanelHeight -lt $script:MspkiGuiFindingsCompactBelow)
+}
+
+function Get-MspkiGuiFilterButtonText {
+    <#
+    .SYNOPSIS
+    The words of the "Filters" button for the number of filters that are on: { Text; Name }. The filters may be out of sight, so the
+    button never hides that some are on.
+    #>
+    [CmdletBinding()]
+    param([int]$Count = 0)
+    if ($Count -le 0) { return [pscustomobject]@{ Text = 'Filters'; Name = 'Show the filters' } }
+    return [pscustomobject]@{ Text = ('Filters ({0} on)' -f $Count); Name = ('Show the filters, {0}' -f $(if ($Count -eq 1) { '1 filter is on' } else { '{0} filters are on' -f $Count })) }
 }
 
 function New-MspkiGuiPill {

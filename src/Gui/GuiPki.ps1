@@ -519,6 +519,21 @@ function ConvertTo-MspkiGuiFilterLiteral {
     return $sb.ToString()
 }
 
+function Get-MspkiGuiPkiColumnOrder {
+    <#
+    .SYNOPSIS
+    FINISH-1 B2 (AUDIT-6A A6A-21): the order of the matrix's CA columns. With one CA chosen (-First, its index) that CA's column comes
+    first and the others keep their order, so the rows on show stand beside the column that explains them; otherwise their own order.
+    #>
+    [CmdletBinding()]
+    param([int]$Count = 0, [int]$First = -1)
+    $o = New-Object 'System.Collections.Generic.List[int]'
+    if ($Count -le 0) { return , [int[]]@() }
+    if ($First -ge 0 -and $First -lt $Count) { $o.Add($First) }
+    for ($i = 0; $i -lt $Count; $i++) { if ($i -ne $First -or $First -ge $Count) { $o.Add($i) } }
+    return , [int[]]$o.ToArray()
+}
+
 function Get-MspkiGuiPkiMatrixFilter {
     <#
     .SYNOPSIS

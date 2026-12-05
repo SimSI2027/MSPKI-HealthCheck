@@ -976,6 +976,30 @@ function Get-MspkiGuiMapFit {
     return [pscustomobject]@{ Scale = $s; X = [math]::Round(($ViewWidth - $ContentWidth * $s) / 2.0); Y = [math]::Round([math]::Max($Margin, ($ViewHeight - $ContentHeight * $s) / 2.0)) }
 }
 
+function Get-MspkiGuiMapOpenY {
+    <#
+    .SYNOPSIS
+    FINISH-1 B2 (AUDIT-6A A6A-15): where (px, the map's vertical offset) a full-page map that is taller than its view opens. At the
+    minimum window size it opened at its top with the "Root CAs" and "Issuing CAs" columns empty: every CA was further down. Rule:
+    the top, while every CA is on show from there (the captions stay in view); otherwise centred on the CAs, never with the first
+    CA above the view and never past the end of the map. The top also when the map has no CA.
+    -Top: where the map starts on its canvas (the height of the captions); a node's centre on the canvas is its Y plus this.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Model, [double]$Scale = 1.0, [double]$ViewHeight = 0, [double]$ContentHeight = 0, [double]$Top = 36, [double]$Half = 30)
+    $topY = 8.0
+    if ($null -eq $Model -or $Scale -le 0 -or $ViewHeight -le 0) { return $topY }
+    $ys = @(foreach ($n in @($Model.Nodes)) { if ($null -ne $n -and [string]$n.Kind -in @('CA', 'Unknown')) { [double]$n.Y + $Top } })
+    if ($ys.Count -eq 0) { return $topY }
+    $min = ($ys | Measure-Object -Minimum).Minimum
+    $max = ($ys | Measure-Object -Maximum).Maximum
+    if (($topY + ($max + $Half) * $Scale) -le $ViewHeight) { return $topY }
+    $y = $ViewHeight / 2.0 - (($min + $max) / 2.0) * $Scale
+    $y = [math]::Max($y, $topY - ($min - $Half) * $Scale)
+    if ($ContentHeight -gt 0) { $y = [math]::Max($y, $ViewHeight - $ContentHeight * $Scale) }
+    return [double][math]::Floor([math]::Min($topY, $y))
+}
+
 function Step-MspkiGuiMapZoom {
     # The next zoom stop in (or out) from the current zoom.
     param([double]$Scale, [ValidateSet('In', 'Out')][string]$Direction)

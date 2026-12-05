@@ -716,7 +716,8 @@
     <Setter Property="Padding" Value="0"/>
     <Setter Property="Height" Value="Auto"/>
     <Setter Property="MinHeight" Value="0"/>
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <!-- FINISH-1 B2 (AUDIT-6A A6A-18): this box is a Tab stop (its text can be selected and copied), so it shows the keyboard focus. -->
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"/></ControlTemplate>

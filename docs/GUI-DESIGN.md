@@ -997,6 +997,41 @@ the whole text is its tooltip and its accessible name. `tests/Gui2.Window.Tests.
   object on Objects and on the map, a CA or template on this page), and opens with the page's own commands; a command of the window
   never ranks behind them. No motion was added (reduced motion needs no new case).
 
+### 13.1 FINISH-1 Part B (2026-12-05): what changed on screen, by AUDIT-6A finding
+
+Honesty first (each has a test that fails on the old behaviour: `tests/Finish1.*.Tests.ps1`):
+
+- **Score (B1, D27).** A score computed without the administrator-only checks is shown as partial and names what was not read
+  (GUI-EXPERIENCE section 6).
+- **Issued certificates (A6A-35, A6A-06).** A filter chosen before or while the rows load is applied to the rows, not only to the
+  chip. "Not read" gives the reason the run recorded, one word per state, in the hierarchy, the summary and the state pane.
+- **Overview map card (A6A-03).** The card shows a subset in which every link has both of its ends; no node is cut at an edge; the
+  button says "N of M objects are on this card".
+- **Verdicts and areas (A6A-08, A6A-04, A6A-09).** No verdict says "nothing is failing yet" beside a failure. The CA-side settings
+  are listed under "CA hierarchy" in the coverage. An enrolment that failed on this computer counts in "Enrollment services".
+- **Roots (A6A-05).** A self-signed certificate in AD with no CA of this forest under it is a "root published in AD", not "your
+  offline root, expected off".
+- **One state per CA (A6A-13).** The Objects page uses the hierarchy's rule: an optional read of the CA database that was not made
+  is listed and counted, and is never the CA's status.
+- **Template matrix (A6A-14, A6A-21).** "With findings" counts every row whose Findings cell warns. With one CA chosen, that CA's
+  column is the first CA column; "All" puts the columns back.
+- **One code for the missing reader (A6A-20).** "Could not check" in both reads of the CA database.
+
+Layout:
+
+- **Findings at a short window (A6A-11).** When the Findings panel is lower than 520 px the status chips and the three lists are
+  behind one "Filters" button beside the search box; the grid then shows eight findings or more at the minimum size. The button
+  says how many filters are on ("Filters (2 on)"), also to a screen reader, so a filter that is out of sight is never silent.
+  On a taller window nothing changes. Decision: a button, not one scrolling row of chips: a row that scrolls sideways hides chips
+  without saying so, and the lists would still need a second row.
+- **Severity column (A6A-12).** 118 px where the message keeps its room (the grid 900 px or wider): "Review required" is whole. On
+  narrower grids the cell ends in an ellipsis and the tooltip has the whole word.
+- **Read-only value boxes (A6A-18).** They stay Tab stops (their text can be selected and copied) and now show the focus ring.
+- **Discovery map at a short window (A6A-15).** A map taller than its view opens on its CAs: at its top while every CA is on show
+  from there, else centred on them with the first CA whole. A map drawn before its page was first shown is now fitted when the
+  page gets its size (it opened at 100 %, top left). Still open: at the minimum size the view is about 310 px high, so the zoom
+  bar and the mini-map still lie over the lower right corner of the map.
+- **Fix-script screen (A6A-16).** Closed by Part A: "How to undo" follows "Risk and impact", before the script.
 ## 14. Backlog: screens whose data is ready (FIX-5 C2, 2026-12-01; not built, no design decided here)
 
 - **CA certificate dialog (parity PW-1, rows 1, 7, 11).** A "Show certificate" action on a CA card, a hierarchy row and a CA certificate in
