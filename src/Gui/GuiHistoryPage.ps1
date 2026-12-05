@@ -181,6 +181,8 @@ function Show-MspkiGuiHistoryCompare {
     $ui.HistScoreCard.DataContext = $v
     $ui.TxtHistScores.Text = $v.Scores
     $ui.TxtHistDelta.Text = $v.DeltaText
+    # FINISH-1 B1: "not comparable" is words, not a number: set it in the size of the line beside it so that it fits at the minimum width.
+    $ui.TxtHistDelta.FontSize = $(if (([string]$v.DeltaText).Length -gt 6) { 16 } else { 24 })
     [System.Windows.Automation.AutomationProperties]::SetName($ui.HistScoreCard, $v.AutomationName)
     $ui.HistAreas.ItemsSource = @($v.Areas)
     $ui.HistNotes.ItemsSource = @($v.Notes)

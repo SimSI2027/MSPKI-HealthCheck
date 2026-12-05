@@ -77,6 +77,45 @@ function Get-MspkiCoverageCaCheck {
     return (New-MspkiCoverageCheck -Id $Id -What $What -State $state -Detail $detail -Done $Done -Gap ('{0} ({1})' -f $Gap, $whyText))
 }
 
+function Get-MspkiAdminOnlyGap {
+    <#
+    .SYNOPSIS
+    The administrator-only checks this run did not complete (owner decisions D19 and D27; AUDIT-6B ruling G2): the CA-side settings
+    and the CA database reads. Pure, from the findings, so it is the same for a results file written before the field existed.
+
+    .DESCRIPTION
+    Returns { NotRead; NeedsRights; Items ({ Key; Name; Cas; NeedsRights; Why; Text }); Text; Short; HeadlineTail }. NotRead counts the
+    checks (0 to 2), not the CAs. Text names what was not read and why, in one sentence; HeadlineTail is set only when rights are the
+    reason ("1 check needs an administrator: ..."). A health score computed without these checks is partial: they can only add
+    findings to an area that is already scored, so the full score is the same or lower (docs/GUI-EXPERIENCE.md section 6).
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][AllowNull()][object[]]$Findings = @())
+    $all = @($Findings | Where-Object { $null -ne $_ })
+    $items = New-Object System.Collections.ArrayList
+    $add = {
+        param([string]$Key, [string]$Name, [object[]]$Set, [string]$RightsWhy)
+        $gap = @($Set | Where-Object { [string]$_.Status -in @('Skipped', 'Error') })
+        if ($gap.Count -eq 0) { return }
+        $cas = @($gap | ForEach-Object { $(if ($null -ne $_.PSObject.Properties['RelatedCA'] -and [string]$_.RelatedCA) { [string]$_.RelatedCA } else { [string]$_.Target }) } | Where-Object { $_ } | Select-Object -Unique)
+        $rights = (@($gap | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' }).Count -gt 0)
+        $of = $(if ($cas.Count -eq 1) { $cas[0] } elseif ($cas.Count -eq 0) { 'the CAs' } else { '{0} CAs' -f $cas.Count })
+        [void]$items.Add([pscustomobject][ordered]@{ Key = $Key; Name = $Name; Cas = [string[]]$cas; NeedsRights = $rights; Why = $(if ($rights) { $RightsWhy } else { '' }); Text = ('{0} of {1}' -f $Name, $of) })
+    }
+    $has = { param($f, [string]$s) @($f.Sources | ForEach-Object { [string]$_ }) -contains $s }
+    & $add 'caside' 'the CA-side settings' @($all | Where-Object { [string]$_.Category -eq 'CA' -and (& $has $_ 'CAHost:WMI:StdRegProv') }) 'needs an administrator of the CA hosts'
+    & $add 'cadb' 'the CA database' @($all | Where-Object { & $has $_ 'CA:CertificateAuthority.View' }) 'needs the right to read the CA database'
+    $list = @($items.ToArray())
+    $rightsItems = @($list | Where-Object { $_.NeedsRights })
+    $text = ''; $short = ''; $tail = ''
+    if ($list.Count -gt 0) {
+        $text = 'Not read: ' + ((@($list | ForEach-Object { $(if ($_.Why) { '{0} ({1})' -f $_.Text, $_.Why } else { $_.Text }) }) -join '; ')) + '.'
+        $short = 'Not read: ' + ((@($list | ForEach-Object { $_.Text }) -join '; ')) + '.'
+    }
+    if ($rightsItems.Count -gt 0) { $tail = '{0}: {1}.' -f $(if ($rightsItems.Count -eq 1) { '1 check needs an administrator' } else { '{0} checks need an administrator' -f $rightsItems.Count }), (@($rightsItems | ForEach-Object { $_.Text }) -join '; ') }
+    return [pscustomobject][ordered]@{ NotRead = $list.Count; NeedsRights = $rightsItems.Count; Items = $list; Text = $text; Short = $short; HeadlineTail = $tail }
+}
+
 function Get-MspkiRunCoverage {
     <#
     .SYNOPSIS
@@ -322,6 +361,8 @@ function Get-MspkiRunCoverage {
         Reasons = [string[]]@($reasons)
         Cas = @($cas)
         Areas = @($areas)
+        # FINISH-1 B1 (D27): the administrator-only checks that were not read, named, so a score that rests on fewer checks says so.
+        AdminOnly = (Get-MspkiAdminOnlyGap -Findings $all)
     }
 }
 

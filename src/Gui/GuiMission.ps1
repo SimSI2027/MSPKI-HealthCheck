@@ -137,11 +137,13 @@ function Get-MspkiGuiHealthScore {
     }
     $scored = @($areas | Where-Object { $null -ne $_.Score })
     $partial = (-not $Completed) -or (@($areas | Where-Object { $_.Partial }).Count -gt 0)
-    $how = 'How it is scored: each area starts at 100. A failure costs 20 points, a critical finding 35 and a warning 6 (high severity x1.4, low x0.6); every 40 points halve the area''s score. The overall score is the average of the areas, at most 30 above the weakest one. Checks that could not run cost nothing but make the score partial: an area that was not fully checked never shows 100, and the band says "Partial" instead of "Healthy". Anything failing makes it "Needs attention". It summarises the findings; it is not a certification.'
+    $how = 'How it is scored: each area starts at 100. A failure costs 20 points, a critical finding 35 and a warning 6 (high severity x1.4, low x0.6); every 40 points halve the area''s score. The overall score is the average of the areas, at most 30 above the weakest one. Checks that could not run cost nothing but make the score partial: an area that was not fully checked never shows 100, and the band says "Partial" instead of "Healthy". Checks that only an administrator can run (the CA-side settings, the CA database) can only lower the score: when they were not read, the score reads "or lower" and names them. Anything failing makes it "Needs attention". It summarises the findings; it is not a certification.'
     $result = [ordered]@{
         HasScore = $false; Overall = $null; OverallText = [string][char]0x2014; Band = ''; Tone = 'Neutral'; Glyph = ''
         Partial = $partial; PartialText = ''; Reason = ''; Areas = @($areas); HowText = $how; HeldText = ''; HeldTip = ''; BandReason = ''
         NotChecked = 0; ExpectedGaps = 0; OnlyExpectedGaps = $false; Quiet = $false
+        # FINISH-1 B1 (D27): the administrator-only checks this run did not read, and how the number is read then ("82 or lower").
+        AdminGap = $null; OrLower = $false; OverallLabel = [string][char]0x2014; OfText = 'no score'
         CoverageState = $(if ($null -ne $Coverage) { [string]$Coverage.State } else { '' }); CoverageText = $(if ($null -ne $Coverage) { [string]$Coverage.Text } else { '' })
         CoverageReasons = $(if ($null -ne $Coverage) { [string[]]@($Coverage.Reasons) } else { [string[]]@() })
     }
@@ -195,6 +197,25 @@ function Get-MspkiGuiHealthScore {
         elseif ($result.HasScore -and $Completed) { $result.PartialText = 'Partial: {0} of {1} checks ran, so the score covers only what was checked.' -f [int]$Coverage.ChecksRan, [int]$Coverage.ChecksTotal }
     }
     if ($result.Partial -and $result.HasScore -and -not $result.PartialText -and $null -ne $Coverage) { $result.PartialText = 'Partial: {0}' -f ([string]$Coverage.Text).Substring(0, 1).ToLowerInvariant() + ([string]$Coverage.Text).Substring(1) }
+    # FINISH-1 B1 (owner decision D27; AUDIT-6B A6B-43, ruling G2): the same PKI never looks healthier to the account that saw less.
+    # The administrator-only checks (CA-side settings, CA database) can only add findings to an area that is already scored, so a
+    # score computed without them is an upper limit. The number is not bent; it is read as "82 or lower", with what was not read.
+    $gap = $null
+    # With the run's coverage model only (the window, History and the summary always pass it): its own field, or, for a results file
+    # written before the field existed, the same facts from the findings.
+    if ($null -ne $Coverage -and $null -ne $Coverage.PSObject.Properties['AdminOnly'] -and $null -ne $Coverage.AdminOnly) { $gap = $Coverage.AdminOnly }
+    elseif ($null -ne $Coverage) { $gap = Get-MspkiAdminOnlyGap -Findings $all }
+    $result.AdminGap = $gap
+    if ($result.HasScore) { $result.OverallLabel = [string]$result.Overall; $result.OfText = 'out of 100' }
+    if ($result.HasScore -and $null -ne $gap -and [int]$gap.NotRead -gt 0) {
+        $result.OrLower = $true; $result.Partial = $true
+        $result.OverallLabel = '{0} or lower' -f $result.Overall
+        $result.OfText = 'or lower, out of 100'
+        $lead = ([string]$result.PartialText).Trim()
+        if ($lead -match '^(Partial: \d+ of \d+ checks ran), so the score covers only what was checked\.$') { $lead = $Matches[1] + '.' }
+        if (-not $lead) { $lead = 'Partial score.' }
+        $result.PartialText = '{0} {1} Those checks can only lower the score: with them it is {2} or lower.' -f $lead, [string]$gap.Text, $result.Overall
+    }
     $result.Quiet = ($result.HasScore -and $result.Band -eq 'Healthy' -and [int]$result.Overall -ge 90 -and $Completed -and ($null -eq $Coverage -or [string]$Coverage.State -eq 'Full') -and
         @($areas | Where-Object { $_.Fail -gt 0 -or $_.Warn -gt 0 }).Count -eq 0 -and ($nc -eq 0 -or $result.OnlyExpectedGaps))
     return [pscustomobject]$result
@@ -223,6 +244,8 @@ function Get-MspkiGuiScoreReasonLine {
     if ($Short -and $band.StartsWith($lead + ' ')) { $band = $lead }
     if ($band) { $parts += $band }
     if ([string]$Score.HeldText) { $parts += [string]$Score.HeldText }
+    # FINISH-1 B1 (D27): what the number rests on less: the administrator-only checks that were not read, by name.
+    if ($null -ne $Score.PSObject.Properties['OrLower'] -and [bool]$Score.OrLower -and $null -ne $Score.AdminGap) { $parts += $(if ($Short) { [string]$Score.AdminGap.Short } else { [string]$Score.AdminGap.Text }) }
     if ($null -ne $Score.PSObject.Properties['CoverageState'] -and [string]$Score.CoverageState -and [string]$Score.CoverageState -ne 'Full' -and [string]$Score.CoverageText) { $parts += [string]$Score.CoverageText }
     return ($parts -join ' ')
 }
@@ -420,6 +443,14 @@ function Get-MspkiGuiHeadline {
     # Timeline and the findings show (a CRL is "checked" only when a CRL finding of that CA exists).
     $covGap = ''
     if ($null -ne $Coverage) { $unreadText = Get-MspkiGuiCoverageHeadlinePart -Coverage $Coverage; $covGap = Get-MspkiGuiCoverageGapPart -Coverage $Coverage }
+    # FINISH-1 B1 (D27, ruling G2): the sentence ends with how many checks need an administrator, and which. Said once: the general
+    # "also not checked" note does not repeat the same check.
+    $tail = ''
+    $gap = $null
+    if ($null -ne $Score -and $null -ne $Score.PSObject.Properties['AdminGap']) { $gap = $Score.AdminGap }
+    if ($null -eq $gap -and $null -ne $Coverage -and $null -ne $Coverage.PSObject.Properties['AdminOnly']) { $gap = $Coverage.AdminOnly }
+    if ($null -ne $gap -and [string]$gap.HeadlineTail) { $tail = ' ' + [string]$gap.HeadlineTail }
+    if ($tail -and $covGap -match 'CA-side settings|CA database') { $covGap = '' }
     if (-not $HasCa) {
         # F-20: no CA, but findings about published CRLs or addresses still need attention.
         if ($total -gt 0) { return ('No Enterprise CA was found in Active Directory; {0} still need{1} attention. Most urgent: {2}.' -f $(if ($total -eq 1) { '1 action' } else { '{0} actions' -f $total }), $(if ($total -eq 1) { 's' } else { '' }), $first) }
@@ -428,14 +459,16 @@ function Get-MspkiGuiHeadline {
     if ($total -gt 0) {
         $s = '{0}. Most urgent: {1}.' -f $n, $first
         if (-not $Completed) { $s = 'Partial run: ' + $s.Substring(0, 1).ToLowerInvariant() + $s.Substring(1) }
-        return ($s + $unreadText + $covGap)
+        return ($s + $unreadText + $covGap + $tail)
     }
     if (-not $Completed) { return 'The run stopped early: nothing it checked needs attention, but the rest was not checked.' }
     # Batch 2 item 2: with coverage known, "healthy" is said only when every check ran.
     if ($null -ne $Coverage -and [string]$Coverage.State -ne 'Full') {
         $why = ([string]@($Coverage.Reasons)[0]).Trim().TrimEnd('.')
-        if ($unreadText) { return ('Nothing this run checked needs attention, but not enough was checked to call it healthy.' + $unreadText + $covGap) }
-        return ('Nothing this run checked needs attention, but not enough was checked to call it healthy{0}.' -f $(if ($why) { ': ' + $why } else { '' }))
+        if ($unreadText) { return ('Nothing this run checked needs attention, but not enough was checked to call it healthy.' + $unreadText + $covGap + $tail) }
+        # The reason is the administrator-only check itself: it is named once, by the ending.
+        if ($tail -and $why -match 'CA-side settings|CA database') { $why = '' }
+        return (('Nothing this run checked needs attention, but not enough was checked to call it healthy{0}.' -f $(if ($why) { ': ' + $why } else { '' })) + $tail)
     }
     if ($null -ne $Coverage -and $null -ne $Score -and $Score.HasScore -and [int]$Score.Overall -ge 90) { return 'Everything checked is healthy.' }
     # F-03: one status voice. With nothing to do the sentence says healthy, and names the gaps instead of "needs review".

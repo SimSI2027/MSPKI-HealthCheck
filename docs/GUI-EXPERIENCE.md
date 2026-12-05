@@ -119,6 +119,19 @@ in WPF on Windows PowerShell 5.1 (details in §8).
   checked (X of Y checks)", its number is the word "partial" and its bar shows the share of checks that ran, in the could-not-check colour.
   With problems it names them and the coverage ("1 warning; 2 of 3 checks ran"). Under every bar a small line says what ran and the first
   gap. Every combination (full, partial, stopped, AD not read x none, warning, failure, critical) is tested in `tests/Batch2.Score.Tests.ps1`.
+- **Administrator-only checks (FINISH-1 B1; owner decision D27; AUDIT-6B A6B-43, ruling G2).** The CA-side settings and the CA database
+  reads can only add findings to an area that is already scored, so a score computed without them is an upper limit. The audit's
+  example: the same PKI scored 72 for the administrator and 82 for the normal user, whose two auditing warnings could not be seen.
+  The number is not bent. When one of those checks was not read (`Get-MspkiAdminOnlyGap`, also `Coverage.AdminOnly`):
+  1. The score reads **"82 or lower"**: "or lower, out of 100" under the ring, in the executive summary and in History (the pill
+     shows the sign for "at most"; the words are in its tooltip and in the name a screen reader hears).
+  2. It **names what was not read**, with the reason: "Not read: the CA-side settings of 4 CAs (needs an administrator of the CA
+     hosts)". Under the ring, in the "Partial score" sentence, in the executive summary and in report.html ("What this run checked").
+  3. The **headline ends** with how many checks need an administrator, and which. Said once.
+  4. **History**: two runs that did not read the same administrator-only checks are "not comparable" by score; no change in points
+     is shown for the total or for the areas that hold those checks (CA hierarchy, Enrollment services), and a note says which run
+     read what. Two runs with the same gap are compared as before.
+  Tests: `tests/Finish1.PartialScore.Tests.ps1` (the audit's example).
 - The ring's tooltip and a "How is this scored?" link show this formula in plain words. The score summarises findings; it is not a
   certification. The formula lives in one GUI helper (`Get-MspkiGuiHealthScore`) with tests.
 

@@ -312,6 +312,13 @@ function New-MspkiHtmlCoverage {
         [void]$sb.Append('</ul>')
     }
     else { [void]$sb.Append('</p>') }
+    # FINISH-1 B1 (owner decision D27): the administrator-only checks that were not read, by name. A health score or a verdict that
+    # rests on this run is partial: those checks can only add findings.
+    $gap = $null
+    if ($null -ne $Coverage.PSObject.Properties['AdminOnly']) { $gap = $Coverage.AdminOnly }
+    if ($null -ne $gap -and [int]$gap.NotRead -gt 0) {
+        [void]$sb.AppendFormat('<p><b>Administrator-only checks not read.</b> {0} These checks can only add findings: the health of this PKI, and a score computed from this run, can only be the same or lower when they are read.</p>', (& $e ([string]$gap.Text)))
+    }
     [void]$sb.Append('<table><thead><tr><th>Area</th><th class="n">Checks ran</th><th>Not fully checked</th></tr></thead><tbody>')
     foreach ($a in @($Coverage.Areas | Where-Object { $null -ne $_ })) {
         $gaps = New-Object System.Text.StringBuilder

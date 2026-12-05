@@ -63,6 +63,14 @@ function Get-MspkiGuiRunSummary {
     $dashText = [string][char]0x2014
     if ($sc.HasScore -and $s.Completed) { $s.Score = [int]$sc.Overall; $s.Band = [string]$sc.Band; $s.Tone = [string]$sc.Tone }
     elseif ($sc.HasScore) { $s.Band = 'Not scored: the run did not finish' }
+    # FINISH-1 B1 (D27, ruling G2): a run that did not read the administrator-only checks says so beside its number ("82 or lower"),
+    # and AdminKey tells two runs apart that did not read the same ones (they are not comparable by score).
+    $s['OrLower'] = $false; $s['AdminText'] = ''; $s['AdminKey'] = ''
+    if ($null -ne $sc.PSObject.Properties['AdminGap'] -and $null -ne $sc.AdminGap -and [int]$sc.AdminGap.NotRead -gt 0) {
+        $s['AdminText'] = [string]$sc.AdminGap.Text
+        $s['AdminKey'] = (@($sc.AdminGap.Items | ForEach-Object { '{0}:{1}' -f [string]$_.Key, ((@($_.Cas | ForEach-Object { [string]$_ } | Sort-Object)) -join ',') }) -join '|')
+        $s['OrLower'] = ($null -ne $s.Score)
+    }
     $s.Areas = @(foreach ($a in $sc.Areas) {
             $txt = $(if (-not $s.Completed -or $null -eq $a.Score) { $dashText } elseif ($null -ne $a.PSObject.Properties['ScoreText'] -and [string]$a.ScoreText) { [string]$a.ScoreText } else { [string]$a.Score })
             [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Score = $(if ($s.Completed) { $a.Score } else { $null }); ScoreText = $txt; Partial = ($txt -eq 'partial') }
@@ -177,6 +185,10 @@ function Compare-MspkiGuiRun {
     }
     if ($null -eq $OldSummary) { $OldSummary = Get-MspkiGuiRunSummary -Path ([string]$Old.ResultsPath) -Data $Old }
     if ($null -eq $NewSummary) { $NewSummary = Get-MspkiGuiRunSummary -Path ([string]$New.ResultsPath) -Data $New }
+    # FINISH-1 B1 (D27, ruling G2): two runs that did not read the same administrator-only checks are not comparable by score. A run
+    # that read less can only score the same or higher on the same PKI, so a change in points would say nothing about the PKI.
+    $keyOf = { param($s) if ($null -ne $s.PSObject.Properties['AdminKey']) { [string]$s.AdminKey } else { '' } }
+    $comparable = ((& $keyOf $OldSummary) -eq (& $keyOf $NewSummary))
     $areas = @(foreach ($a in $NewSummary.Areas) {
             $o = @($OldSummary.Areas | Where-Object { $_.Key -eq $a.Key })[0]
             $os = $(if ($null -ne $o) { $o.Score } else { $null })
@@ -184,8 +196,10 @@ function Compare-MspkiGuiRun {
             $ot = & $txtOf $o; $nt = & $txtOf $a
             # Points are compared only between two numbers: an area that was partly checked in one of the runs has no number to compare.
             $partial = ($ot -eq 'partial' -or $nt -eq 'partial')
-            $delta = $(if (-not $partial -and $null -ne $a.Score -and $null -ne $os) { [int]$a.Score - [int]$os } else { $null })
-            [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Old = $os; New = $a.Score; Delta = $delta; OldText = $ot; NewText = $nt; Partial = $partial }
+            # FINISH-1 B1: the areas that hold the administrator-only checks have no points to compare when the two runs did not read the same ones.
+            $apart = (-not $comparable -and $a.Key -in @('Hierarchy', 'Services'))
+            $delta = $(if (-not $partial -and -not $apart -and $null -ne $a.Score -and $null -ne $os) { [int]$a.Score - [int]$os } else { $null })
+            [pscustomobject]@{ Key = $a.Key; Name = $a.Name; Old = $os; New = $a.Score; Delta = $delta; OldText = $ot; NewText = $nt; Partial = $partial; NotComparable = $apart }
         })
     # What the comparison cannot know, said plainly (data honesty: a finding missing from a partial run was not checked, not resolved).
     $notes = New-Object System.Collections.ArrayList
@@ -195,9 +209,13 @@ function Compare-MspkiGuiRun {
     if ($OldSummary.Forest -and $NewSummary.Forest -and $OldSummary.Forest -ne $NewSummary.Forest) { [void]$notes.Add(('The runs are of different forests ({0} and {1}): the comparison means little.' -f $OldSummary.Forest, $NewSummary.Forest)) }
     if (-not $objectsKnown) { [void]$notes.Add('One of the runs was written without the object graph (an older version of the tool), so objects added or gone are not shown.') }
     if (-not $OldSummary.HasKeys -or -not $NewSummary.HasKeys) { [void]$notes.Add('One of the runs was written before findings had a Key: its findings are matched by what they are about, which is less exact.') }
-    $delta = $(if ($null -ne $OldSummary.Score -and $null -ne $NewSummary.Score) { [int]$NewSummary.Score - [int]$OldSummary.Score } else { $null })
+    if (-not $comparable) {
+        $textOf = { param($s) if ($null -ne $s.PSObject.Properties['AdminText'] -and [string]$s.AdminText) { ([string]$s.AdminText).TrimEnd('.') -replace '^Not read: ', 'did not read ' } else { 'read every administrator-only check' } }
+        [void]$notes.Add(('The two runs are not comparable by score: the older run {0}; the newer run {1}. A run that reads less can only score the same or higher on the same PKI, so the change in points is not shown.' -f (& $textOf $OldSummary), (& $textOf $NewSummary)))
+    }
+    $delta = $(if ($comparable -and $null -ne $OldSummary.Score -and $null -ne $NewSummary.Score) { [int]$NewSummary.Score - [int]$OldSummary.Score } else { $null })
     return [pscustomobject]@{
-        Old = $OldSummary; New = $NewSummary; ScoreDelta = $delta; Areas = $areas
+        Old = $OldSummary; New = $NewSummary; ScoreDelta = $delta; Areas = $areas; Comparable = $comparable
         NewProblems = @(& $byRank $listNew); Resolved = @(& $byRank $listResolved); Changed = @(& $byRank $listChanged)
         StillOpen = $stillOpen; NewPassing = $newPassing; ObjectsKnown = $objectsKnown; Added = @($added); Gone = @($gone); Notes = @($notes)
     }
@@ -296,10 +314,16 @@ function Get-MspkiGuiHistoryRow {
             if ($parts.Count -eq 0) { $parts += 'No problem found' }
             $scoreText = $(if ($null -ne $r.Score) { [string]$r.Score } else { [string][char]0x2014 })
             $tone = $(if ($null -ne $r.Score) { [string]$r.Tone } else { 'Neutral' })
+            # FINISH-1 B1 (D27): a run that did not read the administrator-only checks: "82 or lower" in words, a "less than or equal" sign in the pill.
+            $orLower = ($null -ne $r.Score -and $null -ne $r.PSObject.Properties['OrLower'] -and [bool]$r.OrLower)
+            $scoreWords = $(if ($orLower) { '{0} or lower' -f $r.Score } else { $scoreText })
+            if ($orLower) { $scoreText = [string][char]0x2264 + [string]$r.Score; $parts += 'administrator-only checks not read' }
+            $adminSaid = $(if ($orLower -and [string]$r.AdminText) { ' ({0})' -f ([string]$r.AdminText).TrimEnd('.') } else { '' })
             [pscustomobject]@{ Path = [string]$r.Path; Index = $i; When = $when; Started = $r.Started; Score = $r.Score; ScoreText = $scoreText; Tone = $tone
-                Band = $(if ($r.Band) { [string]$r.Band } else { 'Not scored' }); Counts = ($parts -join ' ' + [char]0x00B7 + ' '); Partial = (-not $r.Completed); IsCurrent = [bool]$isCur
+                Band = $(if ($orLower) { '{0}: {1}' -f [string]$r.Band, $scoreWords } elseif ($r.Band) { [string]$r.Band } else { 'Not scored' }); Counts = ($parts -join ' ' + [char]0x00B7 + ' '); Partial = (-not $r.Completed); IsCurrent = [bool]$isCur
+                OrLower = $orLower; ScoreWords = $scoreWords
                 Folder = [string]$r.Folder; Who = $(if ($r.User) { 'by {0} on {1}' -f $r.User, $r.Computer } else { '' })
-                AutomationName = ('Run of {0}: score {1}, {2}{3}{4}' -f $when, $scoreText, ($parts -join ', '), $(if (-not $r.Completed) { ', did not finish' } else { '' }), $(if ($isCur) { ', on show' } else { '' }))
+                AutomationName = ('Run of {0}: score {1}{5}, {2}{3}{4}' -f $when, $scoreWords, ($parts -join ', '), $(if (-not $r.Completed) { ', did not finish' } else { '' }), $(if ($isCur) { ', on show' } else { '' }), $adminSaid)
                 Tip = ('{0}{1}{2}' -f [string]$r.Path, [Environment]::NewLine, $(if ($r.User) { 'Run by {0} on {1}, tool {2}' -f $r.User, $r.Computer, $r.ToolVersion } else { '' })) }
         })
     $newer = $null; $older = $null
@@ -323,22 +347,24 @@ function Get-MspkiGuiCompareView {
     $dot = [char]0x00B7
     $minus = [string][char]0x2212
     $when = { param($s) if ($null -ne $s.Started) { Format-MspkiGuiTimelineDate -Date $s.Started -WithTime } else { 'start time unknown' } }
-    $scoreOf = { param($s) if ($null -ne $s.Score) { [string]$s.Score } else { [string][char]0x2014 } }
+    $scoreOf = { param($s) if ($null -ne $s.Score -and $null -ne $s.PSObject.Properties['OrLower'] -and [bool]$s.OrLower) { '{0} or lower' -f $s.Score } elseif ($null -ne $s.Score) { [string]$s.Score } else { [string][char]0x2014 } }
+    $comparable = ($null -eq $c.PSObject.Properties['Comparable'] -or [bool]$c.Comparable)
     $glyphOf = @{ Bad = [string][char]0xE711; Warn = [string][char]0xE7BA; Good = [string][char]0xE73E; Admin = [string][char]0xE72E; Neutral = [string][char]0xE738; Info = [string][char]0xE946 }
     $toneOfStatus = { param([string]$st) switch ($st) { 'Critical' { 'Bad' } 'Fail' { 'Bad' } 'Warning' { 'Warn' } 'Error' { 'Admin' } 'Pass' { 'Good' } default { 'Neutral' } } }
     $signed = { param($d) if ($null -eq $d) { '' } elseif ($d -gt 0) { '+' + $d } elseif ($d -lt 0) { $minus + [math]::Abs($d) } else { '0' } }
     $delta = $c.ScoreDelta
-    $deltaText = $(if ($null -eq $delta) { [string][char]0x2014 } else { & $signed $delta })
-    $deltaTone = $(if ($null -eq $delta -or $delta -eq 0) { 'Neutral' } elseif ($delta -gt 0) { 'Good' } else { 'Bad' })
+    $deltaText = $(if (-not $comparable) { 'not comparable' } elseif ($null -eq $delta) { [string][char]0x2014 } else { & $signed $delta })
+    $deltaTone = $(if (-not $comparable) { 'Admin' } elseif ($null -eq $delta -or $delta -eq 0) { 'Neutral' } elseif ($delta -gt 0) { 'Good' } else { 'Bad' })
     $areas = @(foreach ($a in $c.Areas) {
             $d = $a.Delta
             $t = $(if ($null -eq $d -or $d -eq 0) { 'Neutral' } elseif ($d -gt 0) { 'Good' } else { 'Bad' })
             $o = $(if ($null -ne $a.PSObject.Properties['OldText'] -and [string]$a.OldText) { [string]$a.OldText } elseif ($null -ne $a.Old) { [string]$a.Old } else { [string][char]0x2014 })
             $n = $(if ($null -ne $a.PSObject.Properties['NewText'] -and [string]$a.NewText) { [string]$a.NewText } elseif ($null -ne $a.New) { [string]$a.New } else { [string][char]0x2014 })
             $isPartial = ($null -ne $a.PSObject.Properties['Partial'] -and [bool]$a.Partial)
-            $dt = $(if ($isPartial) { 'partly checked' } elseif ($null -ne $d -and $d -eq 0) { 'same' } else { & $signed $d })
+            $isApart = ($null -ne $a.PSObject.Properties['NotComparable'] -and [bool]$a.NotComparable)
+            $dt = $(if ($isApart) { 'not compared' } elseif ($isPartial) { 'partly checked' } elseif ($null -ne $d -and $d -eq 0) { 'same' } else { & $signed $d })
             $gl = $(if ($null -eq $d -or $d -eq 0) { '' } elseif ($d -gt 0) { [string][char]0xE70E } else { [string][char]0xE70D })
-            $word = $(if ($isPartial) { 'partly checked in one of the runs, so the points are not compared' } elseif ($null -eq $d) { 'not scored in one of the runs' } elseif ($d -eq 0) { 'no change' } elseif ($d -gt 0) { 'better' } else { 'worse' })
+            $word = $(if ($isApart) { 'the runs did not read the same administrator-only checks, so the points are not compared' } elseif ($isPartial) { 'partly checked in one of the runs, so the points are not compared' } elseif ($null -eq $d) { 'not scored in one of the runs' } elseif ($d -eq 0) { 'no change' } elseif ($d -gt 0) { 'better' } else { 'worse' })
             [pscustomobject]@{ Name = $a.Name; ScoresText = $(if ($null -eq $a.Old -and $null -eq $a.New -and -not $isPartial) { 'not scored' } else { '{0} {1} {2}' -f $o, [char]0x2192, $n }); DeltaText = $dt; Tone = $t; Glyph = $gl
                 Tip = ('{0}: {1} then, {2} now ({3})' -f $a.Name, $o, $n, $word) }
         })
@@ -393,7 +419,7 @@ function Get-MspkiGuiCompareView {
         Sub = ('From the run of {0} to the run of {1}: {2}.' -f (& $when $c.Old), (& $when $c.New), ($summary -join ', '))
         Scores = ('{0} {1} {2}' -f (& $scoreOf $c.Old), [char]0x2192, (& $scoreOf $c.New)); DeltaText = $deltaText; Tone = $deltaTone; Text = 'score'
         Areas = $areas; Notes = $notes; Sections = $sections.ToArray()
-        AutomationName = ('Health score {0} then, {1} now; {2}' -f (& $scoreOf $c.Old), (& $scoreOf $c.New), ($summary -join ', '))
+        AutomationName = ('Health score {0} then, {1} now; {3}{2}' -f (& $scoreOf $c.Old), (& $scoreOf $c.New), ($summary -join ', '), $(if (-not $comparable) { 'not comparable; ' } else { '' }))
     }
 }
 

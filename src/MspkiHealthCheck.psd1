@@ -7,7 +7,7 @@
     Description          = 'Read-only, self-discovering health check for Microsoft AD CS (Windows PowerShell 5.1).'
     PowerShellVersion    = '5.1'
     CompatiblePSEditions = @('Desktop')
-    FunctionsToExport    = @('Start-MspkiHealthCheck', 'New-MspkiFinding', 'Get-MspkiSchema', 'Export-MspkiReportFromResults', 'New-MspkiRunControl', 'Get-MspkiDiscoveryTree', 'Get-MspkiFindingSummary', 'Get-MspkiExitCodeInfo', 'ConvertFrom-MspkiResultsDocument', 'ConvertFrom-MspkiJson', 'Read-MspkiResultsJson', 'Get-MspkiFindingDiagnosis', 'Get-MspkiRunCoverage', 'Get-MspkiCaHierarchy', 'Get-MspkiFixScriptState', 'Get-MspkiFixScriptView')
+    FunctionsToExport    = @('Start-MspkiHealthCheck', 'New-MspkiFinding', 'Get-MspkiSchema', 'Export-MspkiReportFromResults', 'New-MspkiRunControl', 'Get-MspkiDiscoveryTree', 'Get-MspkiFindingSummary', 'Get-MspkiExitCodeInfo', 'ConvertFrom-MspkiResultsDocument', 'ConvertFrom-MspkiJson', 'Read-MspkiResultsJson', 'Get-MspkiFindingDiagnosis', 'Get-MspkiRunCoverage', 'Get-MspkiAdminOnlyGap', 'Get-MspkiCaHierarchy', 'Get-MspkiFixScriptState', 'Get-MspkiFixScriptView')
     CmdletsToExport      = @()
     VariablesToExport    = @()
     AliasesToExport      = @()

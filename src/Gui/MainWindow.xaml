@@ -2266,7 +2266,7 @@
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
                               <DockPanel Margin="0,2" ToolTip="{Binding Tip}">
-                                <Border DockPanel.Dock="Right" Width="72">
+                                <Border DockPanel.Dock="Right" Width="100">
                                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                     <TextBlock Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="11" Margin="0,0,4,0" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding DeltaText}" FontWeight="SemiBold"/>

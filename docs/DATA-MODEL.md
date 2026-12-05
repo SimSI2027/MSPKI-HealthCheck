@@ -97,6 +97,10 @@ they ship. A results file without `ConfirmedCauses` (written before FINISH-1) of
   not work), `NotAttempted` (never tried) (these count), `NotApplicable` (nothing to check) and `Beyond` (this
   tool never checks it from here, for example the CA's registry flags: listed, never counted). The adapter rebuilds it for a file written
   before the field existed, so every reader (score, area bars, headline, Timeline, executive summary) uses one set of coverage facts.
+  `Coverage.AdminOnly` (FINISH-1 B1, owner decision D27; `Get-MspkiAdminOnlyGap`, pure, from the findings): the administrator-only
+  checks that were not read. `{ NotRead (checks, 0 to 2); NeedsRights; Items[] { Key (caside | cadb); Name; Cas[]; NeedsRights; Why;
+  Text }; Text; Short; HeadlineTail }`. A score computed without them reads "N or lower" (GUI-EXPERIENCE section 6). A file written
+  before the field existed gets the same facts from its findings.
 - `Inventory.TemplateMatrix` (NIGHT-1 C1, REQUIREMENTS CT-01 to CT-04; built by `Get-MspkiTemplateMatrix`, `src/Model/TemplateMatrix.ps1`,
   pure, after the finding keys are set): `{ TemplatesRead; CAs[] { Name; Config; ListSource; AdCount; CaCount (null when the CA was not
   read); Disagreements; PublishesNothing }; Templates[] { Name; ObjectFound (null when the templates were not read); DisplayName;

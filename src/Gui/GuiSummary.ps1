@@ -96,14 +96,17 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     # Score
     [void]$sb.Append('<div class="hero">')
     if ($Score.HasScore) {
-        [void]$sb.AppendFormat('<div><div class="score">{0}</div><div class="of">out of 100</div></div><div>', (& $e ([string]$Score.Overall)))
+        # FINISH-1 B1 (D27): "or lower, out of 100" when administrator-only checks were not read; what was not read follows below.
+        $ofText = $(if ($null -ne $Score.PSObject.Properties['OfText'] -and [string]$Score.OfText) { [string]$Score.OfText } else { 'out of 100' })
+        $orLower = ($null -ne $Score.PSObject.Properties['OrLower'] -and [bool]$Score.OrLower)
+        [void]$sb.AppendFormat('<div><div class="score">{0}</div><div class="of">{1}</div></div><div>', (& $e ([string]$Score.Overall)), (& $e $ofText))
         [void]$sb.AppendFormat('<span class="band {0}">{1}</span>', (& $e ([string]$Score.Tone)), (& $e ([string]$Score.Band)))
         # Batch 2 item 2: why the band is not "Healthy", in words, before anything else.
         if ($null -ne $Score.PSObject.Properties['BandReason'] -and [string]$Score.BandReason) { [void]$sb.AppendFormat('<p><b>{0}</b></p>', (& $e ([string]$Score.BandReason))) }
         if ($Score.HeldText) { [void]$sb.AppendFormat('<p>{0}. {1}</p>', (& $e ([string]$Score.HeldText)), (& $e ([string]$Score.HeldTip))) }
         # Batch 2 item 1: how much the score rests on, from the run's coverage model.
         if ($null -ne $RunCoverage -and [string]$RunCoverage.State -ne 'Full' -and [string]$RunCoverage.Text) { [void]$sb.AppendFormat('<p class="cov">Coverage: {0}</p>', (& $e ([string]$RunCoverage.Text))) }
-        if ($Score.Partial -and $Score.PartialText -and [string]$Score.Band -ne 'Partial') { [void]$sb.AppendFormat('<p><b>Partial score.</b> {0}</p>', (& $e (([string]$Score.PartialText) -replace '^Partial:\s*', ''))) }
+        if ($Score.Partial -and $Score.PartialText -and ([string]$Score.Band -ne 'Partial' -or $orLower)) { [void]$sb.AppendFormat('<p><b>Partial score.</b> {0}</p>', (& $e (([string]$Score.PartialText) -replace '^Partial:\s*', ''))) }
         # M6 (test round 0): a printed page cannot point to a section of the window.
         if ($null -ne $Health -and $Health.Text) { [void]$sb.AppendFormat('<p class="muted">{0}</p>', (& $e (([string]$Health.Text).Replace(' (see Discovery coverage)', ' (listed under "What this run did not check" below)')))) }
         [void]$sb.Append('</div>')
