@@ -20,7 +20,7 @@
 
         'NDES_CA_NO_ANSWER' = @{
             Title = 'NDES answers, but the CA it issues from does not'
-            Verdict = 'Fix now'
+            Verdict = 'Act now'
             VerdictWhy = 'Devices that enrol through NDES get no certificate until the CA answers again.'
             What = 'NDES answers the two anonymous SCEP requests (GetCACaps, GetCACert) from its own configuration and its RA certificates, so it looks healthy from outside. Every enrolment request, however, is passed on to the CA that issued its RA certificates. When that CA is stopped or does not answer this computer, the devices'' requests fail at NDES (Intune and other MDM report SCEP errors) although the SCEP address answers.'
             Sources = @('S04', 'S06')
@@ -346,7 +346,7 @@
 
         'CES_SPN_DUPLICATE' = @{
             Title = 'The Kerberos service name of the enrollment web service belongs to two accounts'
-            Verdict = 'Fix now'
+            Verdict = 'Act now'
             VerdictWhy = 'Kerberos to this address fails for every client until one registration is removed.'
             What = 'A service principal name must be unique in the forest. HTTP/<host> of this CES is registered on more than one account, so a domain controller cannot decide whose key to encrypt the ticket with and refuses it (KDC_ERR_PRINCIPAL_NOT_UNIQUE). Kerberos sign-in to the CES fails; clients fall back to NTLM where allowed, or fail.'
             Sources = @('S11')
@@ -361,7 +361,7 @@
 
         'CES_ACCOUNT_DISABLED' = @{
             Title = 'The account that runs the enrollment web service is disabled or locked out'
-            Verdict = 'Fix now'
+            Verdict = 'Act now'
             VerdictWhy = 'The service stops working for every client until the account can sign in again.'
             What = 'The account that holds the service name of the CES (and so, very likely, runs its application pools) is disabled or locked out. IIS cannot start a pool whose identity cannot sign in, so the addresses answer HTTP 503, and domain controllers refuse Kerberos tickets for a disabled account. A policy service (CEP) under the same account stops too.'
             Sources = @('S11')
@@ -376,7 +376,7 @@
 
         'CES_DELEGATION_MISSING' = @{
             Title = 'The enrollment web service may not act for clients at the CA'
-            Verdict = 'Fix now'
+            Verdict = 'Act now'
             VerdictWhy = 'Every new enrolment through this CES fails at the CA; renewals by key-based renewal still work.'
             What = 'CES passes each request to the CA in the name of the client (the CA checks the client''s template rights, not the web service''s). When the CA is on another host, the account that runs CES needs Kerberos constrained delegation to the CA host''s HOST and rpcss services: "Kerberos only" for Windows sign-in, "use any authentication protocol" for client certificates. Without it the addresses still answer, but the CA refuses every request ("access denied", or the request never reaches the CA).'
             Sources = @('S11', 'S12')
@@ -394,7 +394,7 @@
 
         'CES_ACCOUNT_NO_CA_READ' = @{
             Title = 'A renewal-only enrollment web service may not read its CA'
-            Verdict = 'Fix now'
+            Verdict = 'Act now'
             VerdictWhy = 'Every key-based renewal through this CES fails; enrolments through other endpoints are not affected.'
             What = 'A CES in key-based renewal mode does not pass the request on in the client''s name: it reads the CA''s configuration and submits the renewal itself, as the account that runs its application pool. That account therefore needs the Read right in the CA''s own security (Certification Authority console > CA properties > Security). Without it the CES logs that it cannot read the CA configuration and every renewal through it fails, although its address answers. The CES keeps what it read until its application pool is recycled, so a change on the CA shows only after a recycle.'
             Sources = @('S11', 'S12')

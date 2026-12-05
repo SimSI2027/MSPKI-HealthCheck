@@ -265,8 +265,9 @@ Rules:
   - What is clean: one Pass per CA that names each clean check.
 - Not read: refused account = **"Needs rights"** (`Skipped`, `PERMISSION_DENIED`, no exit code of its own: owner decision D19, §2), never a pass and never silence; no
   answer = `NOT_TESTED` (exit code 5); `-SkipNetwork` = `NOT_APPLICABLE`; the host has no such CA = `CONFIG_MISMATCH` Warning.
-- Coverage: check `security.caside` (Ran, Partial, Refused, NotAttempted, Failed). A results file written before FIX-2 keeps the line
-  under "not covered".
+- Coverage: check `security.caside` (Ran, Partial, Refused, NotAttempted, Failed), filed under the area "CA hierarchy", which scores
+  its findings (FINISH-1 B2, AUDIT-6A A6A-04; the id keeps its name). A results file written before FIX-2 keeps the line under
+  "not covered".
 
 ### 5.6 CEP / CES
 - CES: from `msPKI-Enrollment-Servers` (format: priority, auth type, renewal-only, URL) → `Referenced`.

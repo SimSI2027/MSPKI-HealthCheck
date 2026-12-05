@@ -1,0 +1,153 @@
+# FINISH-1 B2: the AUDIT-6A Mediums about honesty on screen (pure side). Each test fails on the old behaviour.
+#   A6A-08  "What to do next" said "Nothing is failing yet" beside a failure the run recorded.
+# Example names only (example.test).
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
+    Import-Module $script:ModulePath -Force
+    foreach ($f in @('GuiModel.ps1', 'GuiView.ps1', 'GuiEntity.ps1', 'GuiMap.ps1', 'GuiMission.ps1', 'GuiSummary.ps1')) { . (Join-Path $script:RepoRoot ('src\Gui\' + $f)) }
+    $script:F = {
+        param([string]$Id, [string]$Cat, [string]$Status, [string]$Code, [string]$Msg, [string]$Sev = 'Medium', [string]$Target = '', [string]$Conf = 'Confirmed', [string[]]$Sources = @('t'))
+        [pscustomobject]@{ Id = $Id; Category = $Cat; Status = $Status; Severity = $Sev; StatusCode = $Code; Target = $Target; Message = $Msg; Sources = $Sources
+            Evidence = @(); Confidence = $Conf; EntityIds = @(); Notes = ''; Role = ''; Endpoint = ''; RelatedCA = '' }
+    }
+    $script:Verdicts = @('Act now', 'Plan a fix', 'Accept and document', 'Ask the PKI owner')
+    $script:Topics = @{}
+    foreach ($file in Get-ChildItem (Join-Path $script:RepoRoot 'src\Knowledge') -Filter 'Diagnosis.Topics.*.psd1') {
+        $d = Import-PowerShellDataFile -LiteralPath $file.FullName
+        $t = $(if ($d.ContainsKey('Topics')) { $d.Topics } else { $d })
+        foreach ($k in $t.Keys) { $script:Topics[[string]$k] = $t[$k] }
+    }
+}
+
+Describe 'A6A-08: a verdict never says "nothing is failing yet" beside a failure' {
+    It 'every verdict in the knowledge base is one of the four the window knows (an unknown one was dropped without a word)' {
+        $script:Topics.Count | Should -BeGreaterThan 100
+        foreach ($k in $script:Topics.Keys) {
+            $t = $script:Topics[$k]
+            if ($t -is [hashtable] -and $t.ContainsKey('Verdict')) {
+                [string]$t.Verdict | Should -BeIn $script:Verdicts -Because $k
+                [string]$t.VerdictWhy | Should -Not -BeNullOrEmpty -Because $k
+            }
+        }
+    }
+    It 'a topic that says every request fails is "Act now" with its own reason' {
+        $f = & $script:F 'S1' 'CES' 'Warning' 'CONFIG_MISMATCH' 'x'
+        $d = [pscustomobject]@{ Topic = 'CES_SPN_DUPLICATE'; Verdict = [string]$script:Topics['CES_SPN_DUPLICATE'].Verdict; VerdictWhy = [string]$script:Topics['CES_SPN_DUPLICATE'].VerdictWhy }
+        $v = Get-MspkiGuiActionVerdict -Finding $f -Diagnosis $d
+        $v.Verdict | Should -Be 'Act now'
+        $v.Why | Should -Match 'fails for every client'
+    }
+    It 'an enrolment that failed on this computer is not "nothing is failing yet" (the audit''s action)' {
+        $f = & $script:F 'E1' 'LocalEvidence' 'Warning' 'ENROLLMENT_FAIL' 'Certificate enrollment on this computer reported a problem 3 time(s), last at 2026-11-30T08:00:00Z: the service answered with a fault.' 'Low' 'Microsoft-Windows-CertificateServicesClient-CertEnroll event 13'
+        $a = Get-MspkiGuiNextAction -Findings @($f) -Max 5
+        $a.Total | Should -Be 1
+        $i = @($a.Items)[0]
+        $i.Title | Should -Be 'This computer reported an enrollment problem'
+        $i.Verdict | Should -BeIn $script:Verdicts
+        $i.VerdictWhy | Should -Not -Match 'Nothing is failing'
+        $i.VerdictWhy | Should -Match 'already failed'
+    }
+    It 'the fallback reads the status code: a warning that records a failure does not say "nothing is failing yet"' {
+        foreach ($code in 'DNS_FAIL', 'TCP_FAIL', 'TLS_FAIL', 'PUBLICATION_FAIL', 'ENROLLMENT_FAIL', 'SERVICE_FAILING', 'OBJECT_EXPIRED', 'SIGNATURE_INVALID') {
+            $v = Get-MspkiGuiActionVerdict -Finding (& $script:F 'X' 'AIA' 'Warning' $code 'x')
+            $v.Verdict | Should -Be 'Plan a fix' -Because $code
+            $v.Why | Should -Not -Match 'Nothing is failing' -Because $code
+            $v.Why | Should -Match 'already fails' -Because $code
+        }
+        # A warning about a risk or a date that has not come keeps the old sentence.
+        foreach ($code in 'CONFIG_RISK', 'OBJECT_EXPIRING', 'CONFIG_MISMATCH') {
+            (Get-MspkiGuiActionVerdict -Finding (& $script:F 'X' 'AIA' 'Warning' $code 'x')).Why | Should -Match '^Nothing is failing yet' -Because $code
+        }
+    }
+    It 'a test per verdict: each of the four is reachable and carries one line of reason' {
+        $got = @{}
+        $got[(Get-MspkiGuiActionVerdict -Finding (& $script:F 'X' 'CRL' 'Fail' 'OBJECT_EXPIRED' 'x')).Verdict] = 1
+        $got[(Get-MspkiGuiActionVerdict -Finding (& $script:F 'X' 'CRL' 'Error' 'ERROR' 'x')).Verdict] = 1
+        $got[(Get-MspkiGuiActionVerdict -Finding (& $script:F 'X' 'AIA' 'Warning' 'TIMEOUT' 'x')).Verdict] = 1
+        $got[(Get-MspkiGuiActionVerdict -Finding (& $script:F 'X' 'CDP' 'Warning' 'CONFIG_RISK' 'x') -Diagnosis ([pscustomobject]@{ Verdict = 'Accept and document'; VerdictWhy = 'y' })).Verdict] = 1
+        @($got.Keys | Sort-Object) | Should -Be @($script:Verdicts | Sort-Object)
+    }
+}
+
+Describe 'A6A-04: the area that holds the refused checks does not read complete' {
+    BeforeAll {
+        $script:Cas = @('Example-Root-CA', 'Example-Sub-CA')
+        $script:Reg = @('CAHost:WMI:StdRegProv')
+        $script:Base = @(
+            (& $script:F 'H1' 'Hierarchy' 'Pass' 'OK' 'Chain of Example-Sub-CA is complete.' 'None' 'Example-Sub-CA')
+            (& $script:F 'R1' 'CRL' 'Pass' 'OK' 'x' 'None' 'CN=Example-Sub-CA')
+            (& $script:F 'P1' 'AIA' 'Pass' 'OK' 'x' 'None' 'http://pki.example.test/a.crt')
+            (& $script:F 'T1' 'Template' 'Pass' 'OK' 'Reviewed 12 templates.' 'None' 'Certificate Templates')
+            (& $script:F 'D1' 'ADContainer' 'Pass' 'OK' 'x' 'None' 'CN=AIA')
+        )
+        $script:Refused = @($script:Base) + @(foreach ($n in $script:Cas) { & $script:F ('U-' + $n) 'CA' 'Skipped' 'PERMISSION_DENIED' ('Needs rights: the CA-side settings of {0} were not read.' -f $n) 'None' $n 'Confirmed' $script:Reg })
+        $script:Data = [pscustomobject]@{
+            RunInfo   = [pscustomobject]@{ StartedUtc = '2026-12-05T09:00:00Z'; Forest = 'example.test'; Domain = 'corp.example.test'; UserContext = 'CORP\user'; ComputerName = 'PC01'; ToolVersion = '0.1.0'; Completed = $true
+                Parameters = [pscustomobject]@{ SkipNetwork = $false }; Methods = @() }
+            Inventory = [pscustomobject]@{ AdRead = $true; EnterpriseCAs = @($script:Cas | ForEach-Object { [pscustomobject]@{ Name = $_; CommonName = $_; DnsHostName = 'ca.corp.example.test' } }) }
+            Findings  = @($script:Refused); Graph = $null; ResultsPath = ''
+        }
+        $script:Cov = Get-MspkiGuiCoverageOf -Data $script:Data
+        $script:Score = Get-MspkiGuiHealthScore -Findings @($script:Refused) -Completed $true -HasCa $true -AdRead $true -Coverage $script:Cov
+    }
+    It 'files the CA-side settings check under the area that scores its findings (category CA: "CA hierarchy")' {
+        $scoreArea = @(Get-MspkiGuiScoreAreaList | Where-Object { $_.Categories -contains 'CA' })[0].Key
+        $scoreArea | Should -Be 'Hierarchy'
+        $holder = @($script:Cov.Areas | Where-Object { @($_.Checks | Where-Object { [string]$_.Id -eq 'security.caside' }).Count -gt 0 } | ForEach-Object { [string]$_.Key })
+        $holder | Should -Be @('Hierarchy')
+    }
+    It 'the window''s area line and the summary''s say the same: not every check of the area ran' {
+        $a = @($script:Score.Areas | Where-Object { $_.Key -eq 'Hierarchy' })[0]
+        $a.NotChecked | Should -Be 2
+        $a.CoverageState | Should -Not -Be 'Full'
+        $a.CoverageShort | Should -Not -Match '^All \d+ checks ran'
+        $a.Detail | Should -Not -Be 'All checks passed'
+        $a.Partial | Should -BeTrue
+        $a.ChecksRan | Should -BeLessThan $a.ChecksTotal
+        # Enrollment security no longer carries a check whose findings it does not hold.
+        $s = @($script:Score.Areas | Where-Object { $_.Key -eq 'Security' })[0]
+        $s.CoverageText | Should -Not -Match 'CA-side settings'
+    }
+}
+
+Describe 'A6A-09: an enrolment that failed on this computer shows in "Enrollment services"' {
+    BeforeAll {
+        $script:Enrol = @(1..3 | ForEach-Object { & $script:F ('E' + $_) 'LocalEvidence' 'Warning' 'ENROLLMENT_FAIL' 'Certificate enrollment on this computer reported a problem 1 time(s): the service answered with a fault.' 'Low' ('CertEnroll event 1' + $_) })
+        $script:Clean = @(
+            (& $script:F 'H1' 'Hierarchy' 'Pass' 'OK' 'x' 'None' 'Example-Sub-CA')
+            (& $script:F 'S1' 'CES' 'Pass' 'OK' 'x' 'None' 'https://ces.corp.example.test/')
+            (& $script:F 'L1' 'LocalEvidence' 'Warning' 'OBJECT_EXPIRING' 'A certificate in the computer store expires soon.' 'Low' 'CN=pc01')
+        )
+    }
+    It 'the area holds them, is scored for them and says so' {
+        $with = Get-MspkiGuiHealthScore -Findings (@($script:Clean) + @($script:Enrol)) -Completed $true -HasCa $true -AdRead $true
+        $a = @($with.Areas | Where-Object { $_.Key -eq 'Services' })[0]
+        $a.Warn | Should -Be 3
+        $a.Count | Should -Be 4
+        $a.Score | Should -BeLessThan 100
+        $a.Detail | Should -Be '3 warnings'
+        # Without them the area is clean; other evidence about this computer stays outside the score, as before.
+        $without = Get-MspkiGuiHealthScore -Findings @($script:Clean) -Completed $true -HasCa $true -AdRead $true
+        @($without.Areas | Where-Object { $_.Key -eq 'Services' })[0].Score | Should -Be 100
+        @($without.Areas | Where-Object { $_.Key -eq 'Services' })[0].Count | Should -Be 1
+    }
+    It 'one rule says which area a finding belongs to (score, "What to do next", the Findings filter)' {
+        $svc = @(Get-MspkiGuiScoreAreaList | Where-Object { $_.Key -eq 'Services' })[0]
+        Test-MspkiGuiAreaMember -Area $svc -Category 'LocalEvidence' -StatusCode 'ENROLLMENT_FAIL' | Should -BeTrue
+        Test-MspkiGuiAreaMember -Area $svc -Category 'LocalEvidence' -StatusCode 'OBJECT_EXPIRING' | Should -BeFalse
+        Test-MspkiGuiAreaMember -Area $svc -Category 'CES' -StatusCode 'OK' | Should -BeTrue
+        Test-MspkiGuiAreaMember -Area $svc -Category 'CRL' -StatusCode 'ENROLLMENT_FAIL' | Should -BeFalse
+        (Get-MspkiGuiAreaOfFinding -Category 'LocalEvidence' -StatusCode 'ENROLLMENT_FAIL').Key | Should -Be 'Services'
+        Get-MspkiGuiAreaOfFinding -Category 'LocalEvidence' -StatusCode 'OBJECT_EXPIRING' | Should -BeNullOrEmpty
+        $a = Get-MspkiGuiNextAction -Findings @($script:Enrol) -Max 5
+        @($a.Items)[0].AreaName | Should -Match 'Enrollment services'
+    }
+    It 'the PKI services page does not say "no service has a finding" beside them' {
+        $t = Get-MspkiGuiServiceSummaryText -Found 2 -Total 6 -WithNotes 0 -EnrollmentProblems 3
+        $t | Should -Not -Match 'no service has a finding that needs attention\.$'
+        $t | Should -Match 'this computer reported 3 enrollment problems'
+        Get-MspkiGuiServiceSummaryText -Found 2 -Total 6 -WithNotes 0 -EnrollmentProblems 0 | Should -Match 'no service has a finding that needs attention\.$'
+        Get-MspkiGuiServiceSummaryText -Found 2 -Total 6 -WithNotes 1 -EnrollmentProblems 1 | Should -Match '1 with findings that need attention.+this computer reported 1 enrollment problem \(listed in Findings\)\.$'
+    }
+}

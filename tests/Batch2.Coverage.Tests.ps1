@@ -27,8 +27,12 @@ Describe 'Item 1: the coverage model (results.json "Coverage")' {
         $sec.Ran | Should -Be 1; $sec.Total | Should -Be 2
         $sec.Text | Should -Match '6 template patterns checked \(ESC1, ESC2, ESC3, ESC4, ESC9, ESC13\)'
         $sec.Text | Should -Match 'the CAs'' own template lists not read \(the CA hosts turned down this account\)'
-        $sec.Text | Should -Match 'not covered by this tool: CA-side settings \(ESC6, ESC7, ESC11, ESC16\); AD object permissions \(ESC5\)'
-        @($sec.Beyond).Count | Should -Be 5   # FIX-1 (A5-12): ESC10/12 and ESC14/15 are listed as not covered too; FIX-2 B1: plus the Windows audit policy on the CA hosts
+        $sec.Text | Should -Match 'not covered by this tool: AD object permissions \(ESC5\)'
+        @($sec.Beyond).Count | Should -Be 4   # FIX-1 (A5-12): ESC10/12 and ESC14/15 are listed as not covered too; FIX-2 B1: plus the Windows audit policy on the CA hosts
+        # FINISH-1 B2 (AUDIT-6A A6A-04): the CA-side settings line is with the area that scores those findings, "CA hierarchy".
+        $hier = & $script:AreaOf $c 'Hierarchy'
+        $hier.Text | Should -Match 'not covered by this tool: CA-side settings \(ESC6, ESC7, ESC11, ESC16\)'
+        @($hier.Beyond).Count | Should -Be 1
         @($sec.Checks | Where-Object { $_.Id -eq 'security.catemplates' })[0].State | Should -Be 'Refused'
         (& $script:AreaOf $c 'Services').Short | Should -Match '^4 of 5 checks ran; CA databases not read for NDES'
         @($c.Reasons)[0] | Should -Be '2 CAs could not be read (Example Root CA, Example Issuing CA): the CA hosts turned down this account'

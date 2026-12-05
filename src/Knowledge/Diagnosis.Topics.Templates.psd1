@@ -1,4 +1,4 @@
-﻿# MSPKI Health Check diagnosis knowledge base, topics: Templates. DATA ONLY. Format and rules: see Diagnosis.psd1.
+# MSPKI Health Check diagnosis knowledge base, topics: Templates. DATA ONLY. Format and rules: see Diagnosis.psd1.
 @{
         # ===== Templates, key recovery, escalation review patterns (ESC1 to ESC16) =====
         # The tool names its patterns ESC1 ... after public research (S22, S21). A review pattern is a finding to REVIEW, not proof of an attack.
@@ -432,6 +432,8 @@
 
         'ENROLLMENT_FAIL' = @{
             Title = 'This computer reported an enrollment problem'
+            Verdict = 'Plan a fix'
+            VerdictWhy = 'An enrollment from this computer has already failed: find the cause before the certificate it asked for is needed.'
             What = 'Windows logged an enrollment failure on this computer (autoenrollment or a manual request). The event text names the template and the CA when Windows knows them.'
             Sources = @('S01', 'S12')
             Causes = @(

@@ -3,12 +3,14 @@
 # change both together. The map model only uses the results graph and the findings: nothing is invented.
 
 $script:MspkiGuiScoreAreas = @(
-    [pscustomobject]@{ Key = 'Hierarchy'; Name = 'CA hierarchy'; Categories = @('CA', 'Hierarchy') }
-    [pscustomobject]@{ Key = 'Revocation'; Name = 'Revocation'; Categories = @('CRL', 'CDP', 'OCSP') }
-    [pscustomobject]@{ Key = 'Publication'; Name = 'Publication'; Categories = @('AIA', 'Identity') }
-    [pscustomobject]@{ Key = 'Security'; Name = 'Enrollment security'; Categories = @('Template') }
-    [pscustomobject]@{ Key = 'Services'; Name = 'Enrollment services'; Categories = @('WebEnrollment', 'CES', 'CEP', 'NDES', 'IntuneConnector') }
-    [pscustomobject]@{ Key = 'Directory'; Name = 'Directory'; Categories = @('ADContainer', 'ADDependency', 'StaleRef') }
+    [pscustomobject]@{ Key = 'Hierarchy'; Name = 'CA hierarchy'; Categories = @('CA', 'Hierarchy'); Also = @{} }
+    [pscustomobject]@{ Key = 'Revocation'; Name = 'Revocation'; Categories = @('CRL', 'CDP', 'OCSP'); Also = @{} }
+    [pscustomobject]@{ Key = 'Publication'; Name = 'Publication'; Categories = @('AIA', 'Identity'); Also = @{} }
+    [pscustomobject]@{ Key = 'Security'; Name = 'Enrollment security'; Categories = @('Template'); Also = @{} }
+    # FINISH-1 B2 (AUDIT-6A A6A-09): an enrolment that failed on this computer is evidence about the enrolment services, so it is
+    # scored and listed with them. Everything else this computer holds (its stores, its own certificates) stays outside the score.
+    [pscustomobject]@{ Key = 'Services'; Name = 'Enrollment services'; Categories = @('WebEnrollment', 'CES', 'CEP', 'NDES', 'IntuneConnector'); Also = @{ LocalEvidence = @('ENROLLMENT_FAIL') } }
+    [pscustomobject]@{ Key = 'Directory'; Name = 'Directory'; Categories = @('ADContainer', 'ADDependency', 'StaleRef'); Also = @{} }
 )
 $script:MspkiGuiScoreHalfLife = 40.0
 
@@ -23,6 +25,42 @@ function Get-MspkiGuiScoreAreaList {
     [CmdletBinding()]
     param()
     return @($script:MspkiGuiScoreAreas)
+}
+
+function Test-MspkiGuiAreaMember {
+    <#
+    .SYNOPSIS
+    Whether a finding belongs to a score area: by its category, or by its category and status code for the few findings an area takes
+    from another category (the area's Also table). The one rule for the score, "What to do next" and the Findings filter. Pure.
+    #>
+    [CmdletBinding()]
+    param($Area, [AllowEmptyString()][string]$Category = '', [AllowEmptyString()][string]$StatusCode = '')
+    if ($null -eq $Area) { return $false }
+    if (@($Area.Categories) -contains $Category) { return $true }
+    if ($null -eq $Area.PSObject.Properties['Also'] -or -not ($Area.Also -is [hashtable]) -or -not $Area.Also.ContainsKey($Category)) { return $false }
+    return (@($Area.Also[$Category]) -contains $StatusCode)
+}
+
+function Get-MspkiGuiAreaOfFinding {
+    # The score area a finding belongs to (Test-MspkiGuiAreaMember), or nothing when it is in no area.
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Category = '', [AllowEmptyString()][string]$StatusCode = '')
+    foreach ($a in $script:MspkiGuiScoreAreas) { if (Test-MspkiGuiAreaMember -Area $a -Category $Category -StatusCode $StatusCode) { return $a } }
+    return $null
+}
+
+function Get-MspkiGuiServiceSummaryText {
+    <#
+    .SYNOPSIS
+    The line under the title of the PKI services page. FINISH-1 B2 (AUDIT-6A A6A-09): enrolments that failed on this computer are
+    named here, so the page never reads "no service has a finding" beside them. Pure.
+    #>
+    [CmdletBinding()]
+    param([int]$Found = 0, [int]$Total = 0, [int]$WithNotes = 0, [int]$EnrollmentProblems = 0)
+    $dot = ' ' + [string][char]0x00B7 + ' '
+    $t = '{0} of {1} service types confirmed in this run{2}{3}' -f $Found, $Total, $dot, $(if ($WithNotes -gt 0) { '{0} with findings that need attention' -f $WithNotes } else { 'no service has a finding that needs attention' })
+    if ($EnrollmentProblems -gt 0) { $t += '{0}this computer reported {1} enrollment problem{2} (listed in Findings)' -f $dot, $EnrollmentProblems, $(if ($EnrollmentProblems -eq 1) { '' } else { 's' }) }
+    return ($t + '.')
 }
 
 function Get-MspkiGuiFindingPenalty {
@@ -58,7 +96,8 @@ function Get-MspkiGuiHealthScore {
 
     .DESCRIPTION
     Area score = round(100 x 0.5 ^ (penalties / 40)). Overall = the mean of the areas that have findings, capped at the worst area + 30.
-    Error and Skipped findings cost nothing but mark the area "partial" (not checked). Run and LocalEvidence findings are not scored.
+    Error and Skipped findings cost nothing but mark the area "partial" (not checked). Run and LocalEvidence findings are not scored,
+    except an enrolment that failed on this computer, which counts in "Enrollment services" (Test-MspkiGuiAreaMember).
     With no Enterprise CA there is no score (HasScore = $false) and Reason says why; -AdRead $false (Test-MspkiGuiAdRead) says that no
     domain controller answered, so the CAs were never looked for.
     #>
@@ -74,7 +113,7 @@ function Get-MspkiGuiHealthScore {
     $all = @($Findings | Where-Object { $null -ne $_ })
     $areas = New-Object System.Collections.ArrayList
     foreach ($a in $script:MspkiGuiScoreAreas) {
-        $mine = @($all | Where-Object { $a.Categories -contains [string]$_.Category })
+        $mine = @($all | Where-Object { Test-MspkiGuiAreaMember -Area $a -Category ([string]$_.Category) -StatusCode ([string]$_.StatusCode) })
         $pen = 0.0; $fail = 0; $warn = 0; $skip = 0; $expected = 0
         foreach ($f in $mine) {
             $pen += (Get-MspkiGuiFindingPenalty -Finding $f)
@@ -314,6 +353,9 @@ function Get-MspkiGuiActionVerdict {
         if ($st -in @('Critical', 'Fail')) { $v = 'Act now'; $why = 'It is failing now, so the people or devices that depend on it are affected.' }
         elseif ($st -eq 'Error') { $v = 'Ask the PKI owner'; $why = 'This run could not finish the check; the PKI owner can run it with the rights it needs.' }
         elseif ([string]$Finding.Category -eq 'Template' -and [string]$Finding.StatusCode -eq 'CONFIG_RISK') { $v = 'Ask the PKI owner'; $why = 'Only the PKI owner can say whether this template is meant to allow it.' }
+        # FINISH-1 B2 (AUDIT-6A A6A-08): a warning whose status code records a failure (an address that did not answer, an enrolment
+        # that failed, something expired or invalid) is not "nothing is failing yet".
+        elseif ([string]$Finding.StatusCode -match '_FAIL$|FAILING$|EXPIRED$|INVALID$') { $v = 'Plan a fix'; $why = 'Part of this already fails, without stopping the service for everyone: fix it in a planned change before it becomes an outage.' }
         else { $v = 'Plan a fix'; $why = 'Nothing is failing yet: fix it in a planned change before it causes an outage.' }
     }
     if (-not $why) { $why = 'See the walkthrough for the checks and the fix.' }
@@ -370,7 +412,7 @@ function Get-MspkiGuiNextAction {
             if (-not $AdRead -and $noDc -contains [string]$d.Topic -and $null -ne $top) { $observed = $true; $cause = 'Most likely: {0}' -f $top.Cause }
         }
         if ($title.Length -gt 110) { $title = $title.Substring(0, 107) + '...' }
-        $area = @($script:MspkiGuiScoreAreas | Where-Object { $_.Categories -contains [string]$worst.Category })[0]
+        $area = Get-MspkiGuiAreaOfFinding -Category ([string]$worst.Category) -StatusCode ([string]$worst.StatusCode)
         $pill = Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $worst)
         $vd = Get-MspkiGuiActionVerdict -Finding $worst -Diagnosis $d
         [pscustomobject][ordered]@{
@@ -513,8 +555,9 @@ function Split-MspkiGuiHeadline {
     $m = [regex]::Match($t, '^(As of .+? UTC|As of [^:]+): (.+)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
     if ($m.Success) { $out.AsOf = $m.Groups[1].Value; $t = $m.Groups[2].Value.Trim() }
     # The headline ends with the most urgent action; without one, with the first sentence.
-    $m = [regex]::Match($t, '^(.*?Most urgent: .*?\.)(?=\s+[A-Z]|\s*$)\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
-    if (-not $m.Success) { $m = [regex]::Match($t, '^(.+?[.!?])(?=\s+[A-Z])\s+(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline) }
+    # A sentence may begin with a number ("1 check needs an administrator: ...").
+    $m = [regex]::Match($t, '^(.*?Most urgent: .*?\.)(?=\s+[A-Z0-9]|\s*$)\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    if (-not $m.Success) { $m = [regex]::Match($t, '^(.+?[.!?])(?=\s+[A-Z0-9])\s+(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline) }
     if ($m.Success) { $out.Title = $m.Groups[1].Value.Trim(); $out.Detail = $m.Groups[2].Value.Trim() } else { $out.Title = $t }
     if ($out.Title) { $out.Title = $out.Title.Substring(0, 1).ToUpperInvariant() + $out.Title.Substring(1) }
     return [pscustomobject]$out

@@ -189,12 +189,13 @@ Describe 'FIX-2 B1: coverage lists the CA-side settings as a check' {
         $inv = [pscustomobject]@{ EnterpriseCAs = @($script:ca); AdRead = $true }
         $cov = { param($fs) InModuleScope MspkiHealthCheck -Parameters @{ Fs = $fs; I = $inv } { param($Fs, $I) Get-MspkiRunCoverage -Findings $Fs -Inventory $I } }
         $c1 = & $cov $deny
-        $s1 = @($c1.Areas | Where-Object { $_.Key -eq 'Security' })[0]
+        # FINISH-1 B2 (AUDIT-6A A6A-04): the check is filed under the area that scores its findings (category CA: "CA hierarchy").
+        $s1 = @($c1.Areas | Where-Object { $_.Key -eq 'Hierarchy' })[0]
         @($s1.Checks | Where-Object { $_.Id -eq 'security.caside' })[0].State | Should -Be 'Refused'
         $c2 = & $cov $read
-        @(@($c2.Areas | Where-Object { $_.Key -eq 'Security' })[0].Checks | Where-Object { $_.Id -eq 'security.caside' })[0].State | Should -Be 'Ran'
+        @(@($c2.Areas | Where-Object { $_.Key -eq 'Hierarchy' })[0].Checks | Where-Object { $_.Id -eq 'security.caside' })[0].State | Should -Be 'Ran'
         $c3 = & $cov @()
-        $s3 = @($c3.Areas | Where-Object { $_.Key -eq 'Security' })[0]
+        $s3 = @($c3.Areas | Where-Object { $_.Key -eq 'Hierarchy' })[0]
         @($s3.Checks | Where-Object { $_.Id -eq 'security.caside' }).Count | Should -Be 0
         @($s3.Beyond | Where-Object { $_.Short -match 'CA-side settings' }).Count | Should -Be 1
     }

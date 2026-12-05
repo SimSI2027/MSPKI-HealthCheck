@@ -169,6 +169,32 @@ function Get-MspkiRunCoverage {
         $chainF = @($all | Where-Object { [string]$_.Category -eq 'Hierarchy' -and ([string]$_.Message -like 'Chain of *' -or @($_.Sources | ForEach-Object { [string]$_ }) -contains 'Analysis:Generations') })
         $caCertsRead = @(@(& $method 'AD:CertificationAuthorities:cACertificate') + @(& $method 'AD:AIA:cACertificate') + @(& $method 'AD:EnrollmentServices:pKIEnrollmentService') | Where-Object { [string]$_.Outcome -eq 'Success' }).Count -gt 0
         if ($methods.Count -eq 0) { $caCertsRead = $true }
+        # FINISH-1 B2 (AUDIT-6A A6A-04): this check is filed under "CA hierarchy", the area that scores its findings (category CA).
+        # Under "Enrollment security" the area that held the refused checks read "All 3 checks ran" in the window while the summary
+        # said "8 not checked". The id keeps its name (security.caside): stored results and the parity table use it.
+        # FIX-2 B1 (owner decision D11): the CA-side settings are a check of their own when the run tried them (findings with the
+        # CA-host registry source). A results file written before FIX-2 has none: the line stays under "not covered" as it was then.
+        $caSideF = @($all | Where-Object { [string]$_.Category -eq 'CA' -and @($_.Sources | ForEach-Object { [string]$_ }) -contains 'CAHost:WMI:StdRegProv' })
+        $caSideWhat = 'CA-side settings on each CA host: auditing, request flags, RPC encryption, CA permissions (ESC6, ESC7, ESC11, ESC16)'
+        $caSideBeyond = @()
+        $caSide = $null
+        if ($caSideF.Count -eq 0) {
+            if ($noCa) { $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State 'NotApplicable' -Detail 'No Enterprise CA was found.' }
+            else { $caSideBeyond = @('CA-side settings (ESC6, ESC7, ESC11, ESC16) :: CA-side settings: request flags, CA permissions (Manage CA, Manage Certificates), RPC encryption, disabled extensions and auditing. This run did not read them (results written before the tool could); the PKI owner can check them on the CA.') }
+        }
+        else {
+            $caNames = @($caSideF | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
+            $notRead = @($caSideF | Where-Object { [string]$_.Status -in @('Skipped', 'Error') } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
+            $deniedCa = @($caSideF | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
+            $offCa = @($caSideF | Where-Object { [string]$_.StatusCode -eq 'NOT_APPLICABLE' } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
+            if ($notRead.Count -eq 0) { $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State 'Ran' -Done 'each CA''s CA-side settings read' }
+            else {
+                $why = $(if ($deniedCa.Count -eq $notRead.Count) { 'needs rights on the CA host (this account was refused)' } elseif ($offCa.Count -eq $notRead.Count) { $netOff } else { 'not read (see the CA findings)' })
+                $state = $(if ($notRead.Count -lt $caNames.Count) { 'Partial' } elseif ($deniedCa.Count -eq $notRead.Count) { 'Refused' } elseif ($offCa.Count -eq $notRead.Count) { 'NotAttempted' } else { 'Failed' })
+                $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State $state -Detail ('CA-side settings not read for {0}: {1}.' -f ($notRead -join ', '), $why) `
+                    -Done 'CA-side settings read' -Gap ('CA-side settings not read ({0})' -f $why)
+            }
+        }
         $h = @(
             $(if ($caCertsRead) { New-MspkiCoverageCheck -Id 'hierarchy.cacerts' -What 'CA certificates read from Active Directory' -State 'Ran' -Done 'CA certificates read from Active Directory' }
               else { New-MspkiCoverageCheck -Id 'hierarchy.cacerts' -What 'CA certificates read from Active Directory' -State 'Refused' -Detail 'The CA certificates in Active Directory could not be read.' -Gap 'CA certificates in Active Directory not read' })
@@ -176,7 +202,8 @@ function Get-MspkiRunCoverage {
               else { & $byFindings 'hierarchy.chains' 'Chains built and every signature verified' $chainF 'chains built and signatures verified' 'chains not built' })
             (Get-MspkiCoverageCaCheck -Id 'hierarchy.caread' -What 'Each CA''s own settings read (its certificates, addresses and templates)' -Cas $cas -Done 'each CA''s own settings read' -Gap 'CA settings not read')
         )
-        & $addArea 'Hierarchy' 'CA hierarchy' $h
+        if ($null -ne $caSide) { $h += $caSide }
+        & $addArea 'Hierarchy' 'CA hierarchy' $h @($caSideBeyond)
         # Revocation
         $crlCheck = $(if ($noCa) { & $byFindings 'revocation.crls' 'Current CRLs fetched, signature-checked and graded' @(& $of @('CRL')) 'CRLs checked' 'CRLs not checked' }
             else {
@@ -216,32 +243,8 @@ function Get-MspkiRunCoverage {
             elseif ($review.Count -gt 0) { New-MspkiCoverageCheck -Id 'security.templates' -What $tplWhat -State 'Partial' -Detail ('{0} templates could not be reviewed: their permissions were not readable.' -f $unreadSd) -Done ('{0} template patterns checked' -f $pcount) -Gap ('{0} templates'' permissions not readable' -f $unreadSd) }
             elseif (-not $tplRead) { New-MspkiCoverageCheck -Id 'security.templates' -What $tplWhat -State 'Refused' -Detail 'The certificate templates in Active Directory could not be read.' -Gap 'templates not read' }
             else { New-MspkiCoverageCheck -Id 'security.templates' -What $tplWhat -State 'NotAttempted' -Detail ('Templates not reviewed: {0}.' -f $stopped) -Gap ('templates not reviewed ({0})' -f $stopped) })
-        # FIX-2 B1 (owner decision D11): the CA-side settings are a check of their own when the run tried them (findings with the
-        # CA-host registry source). A results file written before FIX-2 has none: the line stays under "not covered" as it was then.
-        $caSideF = @($all | Where-Object { [string]$_.Category -eq 'CA' -and @($_.Sources | ForEach-Object { [string]$_ }) -contains 'CAHost:WMI:StdRegProv' })
-        $caSideWhat = 'CA-side settings on each CA host: auditing, request flags, RPC encryption, CA permissions (ESC6, ESC7, ESC11, ESC16)'
-        $caSideBeyond = @()
-        $caSide = $null
-        if ($caSideF.Count -eq 0) {
-            if ($noCa) { $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State 'NotApplicable' -Detail 'No Enterprise CA was found.' }
-            else { $caSideBeyond = @('CA-side settings (ESC6, ESC7, ESC11, ESC16) :: CA-side settings: request flags, CA permissions (Manage CA, Manage Certificates), RPC encryption, disabled extensions and auditing. This run did not read them (results written before the tool could); the PKI owner can check them on the CA.') }
-        }
-        else {
-            $caNames = @($caSideF | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
-            $notRead = @($caSideF | Where-Object { [string]$_.Status -in @('Skipped', 'Error') } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
-            $deniedCa = @($caSideF | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
-            $offCa = @($caSideF | Where-Object { [string]$_.StatusCode -eq 'NOT_APPLICABLE' } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
-            if ($notRead.Count -eq 0) { $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State 'Ran' -Done 'each CA''s CA-side settings read' }
-            else {
-                $why = $(if ($deniedCa.Count -eq $notRead.Count) { 'needs rights on the CA host (this account was refused)' } elseif ($offCa.Count -eq $notRead.Count) { $netOff } else { 'not read (see the CA findings)' })
-                $state = $(if ($notRead.Count -lt $caNames.Count) { 'Partial' } elseif ($deniedCa.Count -eq $notRead.Count) { 'Refused' } elseif ($offCa.Count -eq $notRead.Count) { 'NotAttempted' } else { 'Failed' })
-                $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State $state -Detail ('CA-side settings not read for {0}: {1}.' -f ($notRead -join ', '), $why) `
-                    -Done 'CA-side settings read' -Gap ('CA-side settings not read ({0})' -f $why)
-            }
-        }
         $secChecks = @($tpl, (Get-MspkiCoverageCaCheck -Id 'security.catemplates' -What 'Which templates each CA really offers (the CA''s own list)' -Cas $cas -Done 'each CA''s own template list read' -Gap 'the CAs'' own template lists not read'))
-        if ($null -ne $caSide) { $secChecks += $caSide }
-        & $addArea 'Security' 'Enrollment security' $secChecks (@($caSideBeyond) + @(
+        & $addArea 'Security' 'Enrollment security' $secChecks (@(
             'AD object permissions (ESC5) :: Permissions on the PKI objects in Active Directory (ESC5) and effective permissions through group nesting: not evaluated.'
             # FIX-1 item 3.4 (A5-12): every reviewed pattern is either evaluated (named in the template check), checked elsewhere (ESC8,
             # in the Web Enrollment check) or listed here.

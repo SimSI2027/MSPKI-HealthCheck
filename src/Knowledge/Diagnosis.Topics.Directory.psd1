@@ -242,7 +242,7 @@
             ) }
         'CA_KBR_FLAG_MISSING' = @{
             Title = 'Key-based renewal is published but the CA refuses renewals on behalf of others'
-            Verdict = 'Fix now'
+            Verdict = 'Act now'
             VerdictWhy = 'Every key-based renewal of the clients outside the forest fails; their certificates expire unless someone renews them by hand.'
             What = 'A renewal-only CES with key-based renewal is published for this CA. In that mode CES submits each renewal itself, in the name of the client whose existing key signed it, and the CA accepts such requests only when its policy module flag EDITF_ENABLERENEWONBEHALFOF is set. The flag is not set, so these renewals are refused. New enrolments through the other endpoints are not affected.'
             Sources = @('S12')

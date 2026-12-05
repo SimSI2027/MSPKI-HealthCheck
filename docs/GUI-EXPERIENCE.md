@@ -96,7 +96,11 @@ in WPF on Windows PowerShell 5.1 (details in §8).
   CES, CEP, NDES, Intune), *Directory* (AD containers, NTAuth, stale references).
 - **Penalty** per finding: Critical 35, Fail 20, Warning 6; severity multiplies (High x1.4, Low x0.6, any other x1). Information,
   Pass and NotApplicable cost nothing. Error and Skipped (permission denied, unsupported, not tested) cost nothing but count as
-  **not checked**. Run and LocalEvidence findings (about the run or this computer) are not scored.
+  **not checked**. Run and LocalEvidence findings (about the run or this computer) are not scored, with one exception (FINISH-1 B2,
+  AUDIT-6A A6A-09): an enrolment that failed on this computer (`ENROLLMENT_FAIL`) counts in *Enrollment services*, and the PKI
+  services page names it. One rule says which area a finding belongs to (`Test-MspkiGuiAreaMember`): the score, "What to do next"
+  and the Findings filter of an area bar use it. The coverage check of the CA-side settings is filed under *CA hierarchy*, the area
+  that scores those findings (A6A-04), so the area that holds refused checks never reads "all checks ran".
 - **Area score** = round(100 x 0.5 ^ (penalties / 40)): every 40 penalty points halve it. One failure gives 71; one warning 90.
 - **Overall** = the mean of the checked areas, capped at the worst area + 30 (one critical area always pulls the whole down).
 - **Bands**: 90-100 *Healthy* (good tone), 60-89 *Needs attention* (warning tone), 0-59 *At risk* (danger tone).

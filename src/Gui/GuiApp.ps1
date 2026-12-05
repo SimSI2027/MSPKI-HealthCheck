@@ -1087,7 +1087,8 @@ function Invoke-MspkiGuiResultStage {
             Set-MspkiGuiServiceColumn -Force
             $found = @($svc | Where-Object { $_.Found }).Count
             $notes = @($svc | Where-Object { $_.RiskCount -gt 0 }).Count
-            $ui.TxtSvcSummary.Text = '{0} of {1} service types confirmed in this run{2}{3}.' -f $found, $svc.Count, $script:MspkiGuiDot, $(if ($notes -gt 0) { '{0} with findings that need attention' -f $notes } else { 'no service has a finding that needs attention' })
+            $enrol = @($g.Rows | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'LocalEvidence' -and [string]$_.StatusCode -eq 'ENROLLMENT_FAIL' }).Count
+            $ui.TxtSvcSummary.Text = Get-MspkiGuiServiceSummaryText -Found $found -Total $svc.Count -WithNotes $notes -EnrollmentProblems $enrol
             # F-08: without Active Directory nothing could have a finding; say why instead of "no service has a finding".
             if (-not $adRead) { $ui.TxtSvcSummary.Text = $(if ($adIssue -eq 'Refused') { 'Services are listed in Active Directory, which refused this account the read (permission denied). Only what this computer holds was checked.' } else { 'Services are listed in Active Directory, which this run could not read. Only what this computer holds was checked.' }) }
             if ($null -eq $g.Index) { $ui.TxtSvcSummary.Text += ' These results have no object graph (older version), so only the findings are shown.' }
@@ -1133,7 +1134,7 @@ function Set-MspkiGuiFindingsRows {
     $g.View.Filter = [System.Predicate[object]]{
         param($row)
         $f = $script:MspkiGui.Filter
-        if ($null -ne $f.Area -and $f.Area.Categories -notcontains [string]$row.Category) { return $false }
+        if ($null -ne $f.Area -and -not (Test-MspkiGuiAreaMember -Area $f.Area -Category ([string]$row.Category) -StatusCode ([string]$row.StatusCode))) { return $false }
         return (Test-MspkiGuiRowFilter -Row $row -Text $f.Text -Status $f.Status -Category $f.Category -Confidence $f.Confidence -Severity $f.Severity -FixOnly ([bool]$f.FixOnly))
     }
     [void]$g.View.SortDescriptions.Add((New-Object System.ComponentModel.SortDescription('StatusRank', [System.ComponentModel.ListSortDirection]::Descending)))
