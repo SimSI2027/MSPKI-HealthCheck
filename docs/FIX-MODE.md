@@ -568,7 +568,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 160 topics; offerable fix script 24; guided steps only 91; nothing yet 11; nothing to repair 34. (FINISH-1, 2026-12-05, owner decisions D23 and D26: a row is "offerable" only when at least one of its entries is in the state Offerable; 21 rows whose scripts are under revision or withdrawn became guided, and a mixed row names only its offerable entry. An offerable entry is offered on a finding only when the run confirmed the cause it repairs (section 12); seven causes cannot be confirmed yet (section 12.8, `docs/ROADMAP.md`), so their rows are offerable in the catalog and guided on screen until the engine records the evidence.)
+Counts: 161 topics; offerable fix script 24; guided steps only 92; nothing yet 11; nothing to repair 34. (FINISH-1, 2026-12-05, owner decisions D23 and D26: a row is "offerable" only when at least one of its entries is in the state Offerable; 21 rows whose scripts are under revision or withdrawn became guided, and a mixed row names only its offerable entry. An offerable entry is offered on a finding only when the run confirmed the cause it repairs (section 12); seven causes cannot be confirmed yet (section 12.8, `docs/ROADMAP.md`), so their rows are offerable in the catalog and guided on screen until the engine records the evidence.)
 
 Before FINISH-1: 160 topics; offerable fix script 45; guided steps only 70; nothing yet 11; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42; the new topic `CES_ACCOUNT_NO_CA_READ` (C3-18) has nothing yet; the new topic `NDES_CA_NO_ANSWER` (B4-13) is guided.)
 
@@ -611,6 +611,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `CA_KBR_FLAG_MISSING` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-36 under revision, A6B-11) |
 | `CA_NOT_CERT_PUBLISHER` | Offerable fix script | RP-42 |
 | `STALE_CA_OBJECT` | Guided steps only | Removing the directory object of a CA is a deletion: the PKI owner does it, and only with proof that the CA is retired. A name that this computer cannot resolve is not such proof. (RP-37 withdrawn, A6B-01) |
+| `CA_HOST_NOT_RESOLVED_HERE` | Guided steps only | The cause is on this computer or in DNS and is not known from here: check name resolution first. Nothing is removed because a name did not resolve. |
 | `CA_LEFTOVER_AIA` | Guided steps only | Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again. (RP-38 under revision, A6B-01) |
 | `CA_LEFTOVER_CDP` | Guided steps only | Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again. (RP-39 under revision, A6B-01) |
 | `CA_LEFTOVER_KRA` | Guided steps only | Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again. (RP-40 under revision, A6B-01) |
@@ -835,7 +836,7 @@ may move an entry **away** from `Offerable` on its own when it finds a danger, a
   object whose `Proven` is true. A `Removal` entry whose `Repairs` is not a `Retirement` cause fails the catalog test and is never
   offered.
 - **Without the proof the product does not say "retired" or "leftover".** It says what it knows: "this computer cannot resolve the
-  CA host", and what was and was not established (A6B-22; condition B4-16).
+  CA host", and what was and was not established (A6B-22; condition B4-16). As built: section 12.11.
 - **On screen the user confirms in words.** The fix-script screen of a removal script shows the retirement proof and a box: "Type
   the name of the retired CA to confirm that it is retired". Copy and Save do nothing, and say why, until the typed name equals the
   name on show. The copied header records that the user confirmed it. report.html, which cannot take a typed word, shows the cause,
@@ -926,3 +927,34 @@ Each was decided for the customer's production PKI first. Status of all of it: *
 - **A6B-50a** concerns RP-38 and RP-39, which are under revision and so not offered; their `StateWhy` carries the point.
 - **The coverage table (A6B-19).** A topic is classed offerable only when it has an entry in state `Offerable`; the four topics the
   audit named are guided. The table's "When" text is no condition any more: the gate is.
+
+### 12.11 As built (FINISH-1 A4): a running CA is never a leftover (A6B-01, A6B-02, A6B-03, A6B-22; ruling B4-16)
+
+Status: **fixed, awaiting final verification**. Tests: `tests/Finish1.Retirement.Tests.ps1` (the fixture is the audit's live case).
+
+- **The fault, at its source.** `Test-MspkiStaleReference` took "the CA probe failed with DNS_FAIL" as "the host is gone". That is a
+  fact about the computer that ran the check. On a running CA whose name only that computer could not resolve it produced a warning
+  "its host does not answer", a "leftover" finding for the AIA, CDP and KRA objects and the NTAuth value, and removal scripts.
+- **The rule now.** The host is gone only when `Get-MspkiCaRetirementProof -Kind HostRetired` is `Proven`. The two facts are read by
+  the caller (`Invoke-MspkiStaleReferenceAnalysis`, through `Get-MspkiCaHostFact`) and handed to the analyzer, which contacts nothing:
+  - `Get-MspkiDomainDnsAnswer` (`src/Probes/DomainDns.ps1`): at most three domain controllers of this forest (the host's own domain
+    first) are asked directly with the in-box resolver cmdlet, DNS only: the SOA record of the host's zone, then the name. A server
+    counts only when it answers with a zone that lies inside a DNS domain of this forest; "no such name" needs that answer for A and
+    AAAA. One server that resolves the name beside one that does not is "mixed": not proof. A DNS query sends no credentials.
+  - `Get-MspkiHostComputerAccount` (`src/Discovery/HostAccount.ps1`): one global catalog search on the selected domain controller for
+    a computer with that `dNSHostName` or `HOST/` service name. "No account" is claimed only when the same search finds the domain
+    controller's own account: an account that cannot see computer accounts proves nothing by finding none.
+  - With `-SkipNetwork` neither is asked, so nothing is proven.
+- **Without proof** the finding is a note (Information), counted as unreachable: "this computer cannot resolve the name of its host
+  ...: That is a fact about this computer, not about the CA, so the CA is not judged a leftover", with the two facts and the line
+  "Not proof of retirement: ..." in the evidence. No leftover finding, no confirmed cause, no script. Its topic is the new
+  `CA_HOST_NOT_RESOLVED_HERE` (causes: this computer's DNS; a missing host record; a retirement this run could not prove).
+- **With proof** the CA object finding and each leftover finding are Confirmed, say "the host ... no longer exists", carry the two
+  facts, and are stamped `ca-host-retired` through the proof. No script is offered for them today (D26: RP-37 and RP-41 withdrawn,
+  RP-38 to RP-40 under revision).
+- **Expired certificates, no proof** (the older second way in): unchanged in substance. The findings stay candidates (Inferred) and
+  now say only what is known: the host does not answer from this computer and every CA certificate has expired. The words "looks
+  retired or gone" are gone.
+- **Limits, kept on the safe side.** A host two or more labels below the forest zone whose own sub-zone does not exist, a host in a
+  DNS zone outside the forest's domains, a forest whose domain controllers do not run DNS, and a computer that cannot resolve the
+  domain controllers' own names all end as "not proven": guided steps, never a removal.

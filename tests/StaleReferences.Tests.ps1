@@ -16,8 +16,8 @@ BeforeAll {
     $script:pf = { param([string]$Url, [string]$Status, [string]$Code, [string]$Category = 'CDP', [hashtable]$Layers = @{})
         InModuleScope MspkiHealthCheck -Parameters @{ U = $Url; S = $Status; C = $Code; K = $Category; L = $Layers } { param($U, $S, $C, $K, $L)
             New-MspkiFinding -Category $K -Target 'host' -Endpoint $U -Status $S -StatusCode $C -Sources 'test' -Message ('probe ' + $C) -Layers $L } }
-    $script:run = { param($inv, $leads, $findings = @())
-        InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; L = @($leads); F = @($findings) } { param($I, $L, $F) Test-MspkiStaleReference -Inventory $I -Leads $L -Findings $F } }
+    $script:run = { param($inv, $leads, $findings = @(), $facts = $null)
+        InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; L = @($leads); F = @($findings); H = $facts } { param($I, $L, $F, $H) Test-MspkiStaleReference -Inventory $I -Leads $L -Findings $F -HostFacts $H } }
     $script:url = 'http://pki.corp.example.test/CertEnroll/Example%20Issuing%20CA.crl'
     $script:cls = { param($f, $class) , @($f | Where-Object { $_.Category -eq 'StaleRef' -and $_.Evidence[0] -eq ('Classification: {0}' -f $class) }) }
     $script:ok = { param($u = $script:url) & $script:pf $u 'Pass' 'OK' 'CDP' @{ DnsStatus = 'Pass'; TcpStatus = 'Pass'; HttpStatus = 'Pass'; ContentStatus = 'Pass' } }
@@ -191,11 +191,13 @@ Describe 'Enterprise CA objects' {
         ((& $script:summary $f).Evidence -join "`n") | Should -Match 'ActiveConfirmed: Enterprise CA Example Issuing CA - the CA answered with its properties'
     }
 
-    It 'reports a registered CA whose host does not resolve as UnreachableReference while a CA certificate is still valid' {
+    It 'reports a registered CA whose host this computer cannot resolve as UnreachableReference, as information, while a CA certificate is still valid' {
+        # FINISH-1 A4 (A6B-01): a failed lookup on this computer is a note about this computer, not a warning about the CA.
         $f = & $script:run (& $script:inv $null @((& $script:ca $null))) @() @((& $script:caFail))
         $r = & $script:cls $f 'UnreachableReference'
         $r.Count | Should -Be 1
-        $r[0].Status | Should -Be 'Warning'
+        $r[0].Status | Should -Be 'Information'
+        $r[0].Message | Should -Match 'this computer cannot resolve'
         $r[0].StatusCode | Should -Be 'DNS_FAIL'
         ($r[0].Evidence -join "`n") | Should -Match 'CA certificate CN=C001'
         (& $script:cls $f 'StaleReferenceCandidate').Count | Should -Be 0
@@ -231,8 +233,12 @@ Describe 'Enterprise CA objects' {
             $u[0].Message | Should -Not -Match 'its host does not answer'
             (& $script:cls $f 'UnreachableReference').Count | Should -Be 1
         }
-        # A host name that no longer resolves still gets the leftover review (BUILD-3 F4).
-        $gone = & $script:run (& $script:inv $certs @((& $script:ca $null))) @() @((& $script:caFail))
+        # FINISH-1 A4 (A6B-01, ruling B4-16): a host name that THIS COMPUTER cannot resolve gets no leftover review either...
+        $here = & $script:run (& $script:inv $certs @((& $script:ca $null))) @() @((& $script:caFail))
+        @($here | Where-Object { @($_.Evidence) -match '^Leftover kind:' }).Count | Should -Be 0
+        # ...only a host that is proven not to exist does (BUILD-3 F4): no record on the domain's DNS servers and no computer account.
+        $facts = @{ 'Example Issuing CA' = [pscustomobject]@{ Dns = [pscustomobject]@{ State = 'NoSuchName'; Detail = 'asked directly: no such name' }; Directory = [pscustomobject]@{ State = 'NoAccount'; Detail = 'global catalog: no computer account' } } }
+        $gone = & $script:run (& $script:inv $certs @((& $script:ca $null))) @() @((& $script:caFail)) $facts
         @($gone | Where-Object { @($_.Evidence) -match '^Leftover kind:' }).Count | Should -BeGreaterThan 0
     }
 

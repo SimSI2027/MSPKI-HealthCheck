@@ -472,7 +472,7 @@
 
         'STALE_CA_OBJECT' = @{
             Title = 'An Enterprise CA is registered in AD, but its host does not answer'
-            What = 'The Enrollment Services object of a CA exists, but the host does not answer and every CA certificate has expired or cannot be confirmed. The CA is probably decommissioned without cleanup.'
+            What = 'The Enrollment Services object of a CA exists, but its host is proven not to exist any more (the DNS servers of its own domain, asked directly, have no record of it and the directory holds no computer account for it), or its host does not answer and every CA certificate has expired. The CA is probably decommissioned without cleanup.'
             Sources = @('S33', 'S12')
             Causes = @(
                 @{ Id = 'decommissioned-ca'; Cause = 'The CA was shut down without removing its AD objects (Enrollment Services, AIA, CDP, KRA).'
@@ -481,7 +481,27 @@
                    Signals = @(@{ When = 'every CA certificate for it has expired'; Weight = 25; Because = 'every certificate of this CA has expired' }) }
                 @{ Id = 'host-temporarily-down'; Cause = 'The CA host is down for a reason that is not permanent (maintenance, a network problem on the check path).'
                    Confirm = @('Test-NetConnection <CAHost> -Port 135 from the CA network.')
-                   Fix = @('Bring the host back; if it stays down, treat it as retired.') }
+                   Fix = @('Bring the host back. A host that stays down is not proof that the CA is retired: confirm with the PKI owner.') }
+            ) }
+
+        # FINISH-1 A4 (AUDIT-6B A6B-01, ruling B4-16, D25): the failed lookup is a fact about the computer that ran the check. Not a leftover.
+        'CA_HOST_NOT_RESOLVED_HERE' = @{
+            Title = 'This computer cannot resolve the name of a CA host'
+            What = 'An Enterprise CA is registered in AD and at least one of its CA certificates is valid, but the computer that ran the check could not resolve the name of the CA host. That is a fact about this computer and its DNS, not about the CA: a running CA looks exactly like this from a computer on another network or with a wrong DNS server. The tool calls a CA host gone only when the DNS servers of the host''s own domain, asked directly, have no record of it and the directory holds no computer account for it. The evidence says which of the two was missing.'
+            Sources = @('S14', 'S55')
+            Causes = @(
+                @{ Id = 'this-computer-dns'; Cause = 'This computer uses a DNS server, a search suffix or a local name rule that does not know the CA host (another network, a VPN, split DNS, a hosts file or name-resolution policy entry).'
+                   Confirm = @('Get-DnsClientServerAddress', 'Resolve-DnsName <CAHost> -DnsOnly -Server <DnsServerOfTheDomain>', 'Run the check from a computer that uses the DNS servers of the domain and compare.')
+                   Fix = @('Point this computer at the DNS servers of the domain, or add a conditional forwarder for the zone on the DNS server it uses, then run the check again. Nothing on the CA or in the directory needs to change.')
+                   Signals = @(@{ When = 'DNS servers resolve the host name'; Weight = 30; Because = 'the DNS servers of the domain, asked directly, resolve the name' }
+                               @{ When = 'were not asked directly|no DNS server of the domain answered'; Weight = 10; Because = 'the DNS servers of the domain could not be asked from this computer' }) }
+                @{ Id = 'host-record-missing'; Cause = 'The address record of the CA host is missing in DNS although the server exists (scavenging removed it, or the server did not register it).'
+                   Confirm = @('Resolve-DnsName <CAHost> -DnsOnly -Server <DnsServerOfTheDomain>', 'On the CA host: ipconfig /all (its addresses and the DNS servers it uses).')
+                   Fix = @('Register the record again from the CA host (ipconfig /registerdns), or create the A record in the zone. Clients cannot enroll until the name resolves.')
+                   Signals = @(@{ When = 'still holds a computer account'; Weight = 25; Because = 'the directory still holds a computer account for the host' }) }
+                @{ Id = 'ca-retired-not-proven'; Cause = 'The CA was retired and its directory objects were left. This run found no proof of that.'
+                   Confirm = @('Ask the PKI owner whether the CA is retired.', 'Run the check where the DNS servers of the domain answer: only then can the tool tell a retired host from a lookup fault.')
+                   Fix = @('Remove nothing because one computer could not resolve a name. If the PKI owner confirms the retirement, follow the decommission steps: keep the CRL published until the last certificate expires, then remove the objects.') }
             ) }
 
         'STALE_URL_REFERENCE' = @{

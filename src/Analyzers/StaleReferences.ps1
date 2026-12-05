@@ -173,13 +173,19 @@ function Test-MspkiStaleReference {
 
     .PARAMETER Leads
     Lead objects from the lead registry. Findings: every finding of the run so far (probe results).
+
+    .PARAMETER HostFacts
+    Per CA name, the two facts about a CA host that this computer could not resolve: { Dns; Directory } (Get-MspkiCaHostFact). The
+    analyzer contacts nothing: without these facts, or with facts that are not proof, no CA is called a leftover for a failed lookup
+    (AUDIT-6B A6B-01, ruling B4-16, owner decision D25).
     #>
     [CmdletBinding()]
     param(
         [AllowNull()]$Inventory,
         [AllowEmptyCollection()][object[]]$Leads = @(),
         [AllowEmptyCollection()][object[]]$Findings = @(),
-        [DateTime]$Now = (Get-MspkiUtcNow)
+        [DateTime]$Now = (Get-MspkiUtcNow),
+        [AllowNull()][hashtable]$HostFacts = $null
     )
     $out = New-Object System.Collections.ArrayList
     $common = @{ Category = 'StaleRef'; Stage = 'Analysis' }
@@ -257,26 +263,47 @@ function Test-MspkiStaleReference {
         foreach ($f in $perm) { $lines += ('CA probe {0}: {1}/{2} - {3}' -f $f.Id, $f.Status, $f.StatusCode, $f.Message) }
         $answered = ($null -ne $ca.Properties)
         $noAnswer = ($cf.Count -gt 0 -and -not $answered)
-        # BUILD-4 B4-14: only a host name that no longer resolves says the host is gone. A name that resolves while the CA's RPC port
-        # does not answer is also what a firewall rule, a stopped server or a network fault looks like: such a CA is unreachable from
-        # here, never called retired (no leftover review, no "its host does not answer"), unless every CA certificate has expired.
-        $hostGone = ($noAnswer -and $cf[0].StatusCode -eq 'DNS_FAIL')
+        # BUILD-4 B4-14: a name that resolves while the CA's RPC port does not answer is also what a firewall rule, a stopped server or
+        # a network fault looks like: such a CA is unreachable from here, never called retired, unless every CA certificate has expired.
+        # FINISH-1 A4 (AUDIT-6B A6B-01, ruling B4-16, D25): a name that THIS COMPUTER cannot resolve says nothing about the host either
+        # (the audit proved it live on a running CA). The host is gone only with positive proof: the DNS servers of its own domain,
+        # asked directly, have no record of it AND the directory holds no computer account for it (Get-MspkiCaRetirementProof).
+        $dnsFailed = ($noAnswer -and $cf[0].StatusCode -eq 'DNS_FAIL')
+        $proof = $null
+        if ($dnsFailed) {
+            $fact = $null
+            if ($null -ne $HostFacts -and $HostFacts.ContainsKey([string]$ca.Name)) { $fact = $HostFacts[[string]$ca.Name] }
+            $fDns = $null; $fDir = $null
+            if ($null -ne $fact) { $fDns = $fact.Dns; $fDir = $fact.Directory }
+            $proof = Get-MspkiCaRetirementProof -Kind HostRetired -Subject ([string]$ca.Name) -HostName (ConvertTo-MspkiHostName ([string]$ca.DnsHostName)) -Dns $fDns -Directory $fDir
+        }
+        $hostGone = ($null -ne $proof -and $proof.Proven -eq $true)
         $layer = ''; if ($noAnswer) { $layer = switch ($cf[0].StatusCode) { 'DNS_FAIL' { 'DNS' } 'TCP_FAIL' { 'TCP 135' } default { 'timeout' } } }
         $lines += ('The CA answered with its properties: {0}' -f $(if ($answered) { 'yes' } else { 'no' }))
+        if ($null -ne $proof) { $lines += @($proof.Facts) }
         $tgt = @{ Role = 'Unknown'; Target = $ca.Name; Endpoint = $ca.Config; RelatedCA = $ca.Name; Scope = 'Local'; Sources = @('AD:EnrollmentServices', 'CA:GetCAProperty') }
-        if ($noAnswer -and $expiredAll) {
+        if ($hostGone) {
+            $counts[$(if ($expiredAll) { 'StaleReferenceCandidate' } else { 'UnreachableReference' })]++
+            $gone = New-MspkiFinding @common @tgt -Status 'Warning' -StatusCode $cf[0].StatusCode -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('The Enterprise CA object {0} is registered in AD, but its host does not answer ({1}): the host {2} no longer exists. The DNS servers of its domain, asked directly, have no record of it, and the directory holds no computer account for it.' -f $ca.Name, $layer, $proof.HostName) `
+                -Evidence (@('Classification: {0}' -f $(if ($expiredAll) { 'StaleReferenceCandidate' } else { 'UnreachableReference' }), 'Rule: registered Enterprise CA object whose host is proven not to exist: the DNS servers of its domain, asked directly, have no record of it, and the directory holds no computer account for it') + $lines + 'The object is still registered in Active Directory; this tool does not change it.') `
+                -Notes 'Review only. The host no longer exists; whether its directory entries may go depends on the certificates the CA issued (see the entries below).'
+            Add-MspkiConfirmedCause -Finding $gone -Cause 'ca-host-retired' -Evidence $proof.Evidence -Proof $proof
+            [void]$out.Add($gone)
+        }
+        elseif ($noAnswer -and $expiredAll) {
             $counts['StaleReferenceCandidate']++
             [void]$out.Add((New-MspkiFinding @common @tgt -Status 'Information' -StatusCode 'STALE_REFERENCE' -Severity 'ReviewRequired' -Confidence 'Inferred' -Layers @{ DiscoveryStatus = 'Pass' } `
                 -Message ('The Enterprise CA object {0} is a stale-reference candidate: every CA certificate for it has expired and its host does not answer ({1}).' -f $ca.Name, $layer) `
                 -Evidence (@('Classification: StaleReferenceCandidate', 'Rule: every CA certificate for the object has expired, and the CA host does not answer; neither fact alone is enough') + $lines + 'The object is still registered in Active Directory; this tool does not change it.') `
                 -Notes 'Review only. A CA that is offline on purpose can look like this; confirm with the owners of the PKI.'))
         }
-        elseif ($hostGone) {
+        elseif ($dnsFailed) {
             $counts['UnreachableReference']++
-            [void]$out.Add((New-MspkiFinding @common @tgt -Status 'Warning' -StatusCode $cf[0].StatusCode -Confidence 'Referenced' -Layers @{ DiscoveryStatus = 'Pass' } `
-                -Message ('The Enterprise CA object {0} is registered in AD, but its host does not answer ({1}).' -f $ca.Name, $layer) `
-                -Evidence (@('Classification: UnreachableReference', 'Rule: registered Enterprise CA object whose host does not answer; at least one CA certificate has not expired') + $lines) `
-                -Notes 'Review only. A permission problem is a different finding and is not treated as unreachable.'))
+            [void]$out.Add((New-MspkiFinding @common @tgt -Status 'Information' -StatusCode $cf[0].StatusCode -Confidence 'Referenced' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('The Enterprise CA object {0} is registered in AD, but this computer cannot resolve the name of its host {1}: see the CA finding. That is a fact about this computer, not about the CA, so the CA is not judged a leftover.' -f $ca.Name, $ca.DnsHostName) `
+                -Evidence (@('Classification: UnreachableReference', 'Rule: registered Enterprise CA object whose host name this computer cannot resolve; at least one CA certificate has not expired; not judged retired without proof') + $lines + ('Not proof of retirement: {0}.' -f $proof.NotProvenWhy)) `
+                -Notes 'Review only. A CA is called retired only when the DNS servers of its own domain, asked directly, have no record of its host and the directory holds no computer account for it. Check name resolution on this computer first.'))
         }
         elseif ($noAnswer) {
             $counts['UnreachableReference']++
@@ -287,7 +314,7 @@ function Test-MspkiStaleReference {
         }
         # BUILD-3 F4 (C3-20): every other directory entry of a CA whose host is gone (or whose every CA certificate expired), each named
         # for what it is (review only). B4-14: not for a live-looking host that only does not answer here.
-        if ($hostGone -or ($noAnswer -and $expiredAll)) { foreach ($f in @(Get-MspkiCaLeftoverFinding -CA $ca -Inventory $Inventory -Layer $layer -Now $Now)) { [void]$out.Add($f) } }
+        if ($hostGone -or ($noAnswer -and $expiredAll)) { foreach ($f in @(Get-MspkiCaLeftoverFinding -CA $ca -Inventory $Inventory -Layer $layer -Now $Now -Proof $(if ($hostGone) { $proof } else { $null }))) { [void]$out.Add($f) } }
         elseif ($answered) {
             $counts['ActiveConfirmed']++
             [void]$active.Add(('Enterprise CA {0} - the CA answered with its properties' -f $ca.Name))
@@ -319,8 +346,19 @@ function Invoke-MspkiStaleReferenceAnalysis {
     Runs the stale-reference review over the discovery inventory, the lead registry and the findings of the run.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Discovery, [AllowEmptyCollection()][object[]]$Findings = @())
-    return (Test-MspkiStaleReference -Inventory $Discovery.Inventory -Leads @(Get-MspkiLead) -Findings $Findings)
+    param([Parameter(Mandatory = $true)]$Discovery, [AllowEmptyCollection()][object[]]$Findings = @(), [ValidateRange(1, 120)][int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    # FINISH-1 A4 (ruling B4-16): for each Enterprise CA whose host this computer could not resolve, ask the forest's own DNS servers
+    # directly and search the directory for the host's computer account. Read-only; domain controllers of this forest only.
+    $facts = @{}
+    foreach ($ca in @($Discovery.Inventory.EnterpriseCAs)) {
+        if ($null -eq $ca -or $null -ne $ca.Properties -or -not $ca.Name -or $facts.ContainsKey([string]$ca.Name)) { continue }
+        $dnsFail = @($Findings | Where-Object { $_ -and $_.Category -eq 'CA' -and $_.Target -eq $ca.Name -and $script:MspkiHostFailureCode -contains $_.StatusCode })
+        if ($dnsFail.Count -eq 0 -or [string]$dnsFail[0].StatusCode -ne 'DNS_FAIL') { continue }
+        try { $facts[[string]$ca.Name] = Get-MspkiCaHostFact -CA $ca -Inventory $Discovery.Inventory -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork }
+        catch [System.OperationCanceledException] { throw }
+        catch { Write-MspkiLog -Message ('Host facts of {0} were not read: {1}' -f $ca.Name, (Get-MspkiErrorInfo $_).Message) }
+    }
+    return (Test-MspkiStaleReference -Inventory $Discovery.Inventory -Leads @(Get-MspkiLead) -Findings $Findings -HostFacts $facts)
 }
 
 function Get-MspkiCaLeftoverFinding {
@@ -331,7 +369,11 @@ function Get-MspkiCaLeftoverFinding {
     matters and when it may go (clean-up order: docs/SCENARIOS.md section 10). The Enrollment Services object itself is the caller's finding.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$CA, [AllowNull()]$Inventory, [string]$Layer = 'DNS', [DateTime]$Now = (Get-MspkiUtcNow))
+    param([Parameter(Mandatory = $true)]$CA, [AllowNull()]$Inventory, [string]$Layer = 'DNS', [DateTime]$Now = (Get-MspkiUtcNow), [AllowNull()]$Proof = $null)
+    # FINISH-1 A4: two ways in, and each says only what it knows. With a proof (Get-MspkiCaRetirementProof, Proven) the host no longer
+    # exists: the findings are Confirmed and carry the cause. Without one, every CA certificate has expired and the host does not answer
+    # from this computer: review candidates (Inferred), with no word about the host being gone.
+    $proven = ($null -ne $Proof -and $Proof.Proven -eq $true)
     $out = New-Object System.Collections.ArrayList
     $mine = @($Inventory.CACertificates | Where-Object { $null -ne $_ -and $_.CAName -eq $CA.Name })
     $last = $null
@@ -340,32 +382,37 @@ function Get-MspkiCaLeftoverFinding {
     $lastText = $(if ($null -ne $last) { $last.ToString('yyyy-MM-dd') } else { 'unknown' })
     $pks = ''
     if ([string]$CA.DistinguishedName -match '(CN=Public Key Services,.+)$') { $pks = $Matches[1] }
-    $why = ('The Enterprise CA object {0} is still registered, but its host {1} does not answer ({2}): the CA looks retired or gone.' -f $CA.Name, $CA.DnsHostName, $Layer)
+    $why = $(if ($proven) { ('The Enterprise CA object {0} is still registered, but its host {1} no longer exists. {2}' -f $CA.Name, $CA.DnsHostName, $Proof.Evidence) }
+        else { ('The Enterprise CA object {0} is still registered, its host {1} does not answer from this computer ({2}), and every CA certificate of it has expired.' -f $CA.Name, $CA.DnsHostName, $Layer) })
+    $gone = $(if ($proven) { 'the CA''s host no longer exists' } else { 'the CA''s host does not answer' })
+    $conf = $(if ($proven) { 'Confirmed' } else { 'Inferred' })
     $keep = $(if ($allExpired) { ('Every CA certificate of {0} expired (the last on {1}), so no certificate it issued can still be valid: the entry is no longer needed.' -f $CA.Name, $lastText) }
         else { ('Keep it while certificates that {0} issued can still be valid (at the latest until {1}, when its CA certificate expires; the issued-certificate inventory of the CA gives the real date), so that clients can still build chains and check revocation.' -f $CA.Name, $lastText) })
     $mk = {
         param([string]$Kind, [string]$Target, [string]$Status, [string]$Msg, [string[]]$Ev, [string]$Source)
         $common = @{ Category = 'StaleRef'; Stage = 'Analysis'; Role = 'Unknown'; Target = $Target; RelatedCA = $CA.Name; Scope = 'Local'; Sources = @($Source, 'AD:EnrollmentServices') }
-        [void]$out.Add((New-MspkiFinding @common -Status $Status -StatusCode 'STALE_REFERENCE' -Severity 'ReviewRequired' -Confidence 'Inferred' -Layers @{ DiscoveryStatus = 'Pass' } `
+        $f = New-MspkiFinding @common -Status $Status -StatusCode 'STALE_REFERENCE' -Severity 'ReviewRequired' -Confidence $conf -Layers @{ DiscoveryStatus = 'Pass' } `
             -Message $Msg -Evidence (@(('Leftover kind: {0}' -f $Kind), $why) + $Ev + 'This tool does not change the directory: removing the entry is the PKI owner''s decision, after confirming that the CA is retired.') `
-            -Notes 'Review only. A CA host that is down for a while looks the same; confirm with the owners of the PKI before any clean-up.'))
+            -Notes $(if ($proven) { 'Review only. The host no longer exists; confirm with the owners of the PKI that the CA was retired, and not moved to another host, before any clean-up.' } else { 'Review only. A CA host that is down for a while looks the same; confirm with the owners of the PKI before any clean-up.' })
+        if ($proven) { Add-MspkiConfirmedCause -Finding $f -Cause 'ca-host-retired' -Evidence $Proof.Evidence -Proof $Proof }
+        [void]$out.Add($f)
     }
     foreach ($m in @($mine | Where-Object { $_.InAIA })) {
         $dn = $(if ($pks) { 'CN={0},CN=AIA,{1}' -f $CA.Name, $pks } else { 'AIA: ' + $CA.Name })
-        & $mk 'AIA' $dn $(if ($allExpired) { 'Warning' } else { 'Information' }) ('The AIA object of {0} is still in AD (CA certificate {1}), but the CA''s host does not answer.' -f $CA.Name, $m.Thumbprint) @($keep, ('CA certificate {0}, valid until {1}' -f $m.Thumbprint, $m.Info.NotAfter)) 'AD:AIA'
+        & $mk 'AIA' $dn $(if ($allExpired) { 'Warning' } else { 'Information' }) ('The AIA object of {0} is still in AD (CA certificate {1}), but {2}.' -f $CA.Name, $m.Thumbprint, $gone) @($keep, ('CA certificate {0}, valid until {1}' -f $m.Thumbprint, $m.Info.NotAfter)) 'AD:AIA'
     }
     foreach ($o in @($Inventory.CdpObjects | Where-Object { $null -ne $_ -and $_.CAName -eq $CA.Name })) {
-        & $mk 'CDP' ([string]$o.DistinguishedName) $(if ($allExpired) { 'Warning' } else { 'Information' }) ('The CDP object of {0} under {1} is still in AD, but the CA''s host does not answer: nobody publishes a new CRL there.' -f $CA.Name, $o.HostName) @($keep, 'When its CRL passes its next update, clients that still check certificates of this CA fail revocation; publish a final CRL with a long validity before the CA is removed.') 'AD:CDP'
+        & $mk 'CDP' ([string]$o.DistinguishedName) $(if ($allExpired) { 'Warning' } else { 'Information' }) ('The CDP object of {0} under {1} is still in AD, but {2}: nobody publishes a new CRL there.' -f $CA.Name, $o.HostName, $gone) @($keep, 'When its CRL passes its next update, clients that still check certificates of this CA fail revocation; publish a final CRL with a long validity before the CA is removed.') 'AD:CDP'
     }
     foreach ($o in @($Inventory.Kra | Where-Object { $null -ne $_ -and $_.Name -eq $CA.Name })) {
-        & $mk 'KRA' ([string]$o.DistinguishedName) 'Information' ('The KRA object of {0} is still in AD ({1} certificate(s)), but the CA''s host does not answer.' -f $CA.Name, @($o.Certificates).Count) @('Key recovery agents of a retired CA have no CA to recover keys from; archived keys stay in the old CA database (or its backup), not in this object.') 'AD:KRA'
+        & $mk 'KRA' ([string]$o.DistinguishedName) 'Information' ('The KRA object of {0} is still in AD ({1} certificate(s)), but {2}.' -f $CA.Name, @($o.Certificates).Count, $gone) @('Key recovery agents of a retired CA have no CA to recover keys from; archived keys stay in the old CA database (or its backup), not in this object.') 'AD:KRA'
     }
     foreach ($m in @($mine | Where-Object { $_.InNTAuth })) {
         $st = 'Warning'
-        & $mk 'NTAuth' ('CN=NTAuthCertificates,{0}' -f $pks) $st ('The NTAuth store still trusts the CA certificate {0} of {1} for smart card and certificate logon, but the CA''s host does not answer.' -f $m.Thumbprint, $CA.Name) @(('CA certificate {0}, valid until {1}' -f $m.Thumbprint, $m.Info.NotAfter), 'Domain controllers accept logon certificates from every CA in NTAuth: a retired CA (or a copy of its key) should not stay trusted for logon.') 'AD:NTAuth'
+        & $mk 'NTAuth' ('CN=NTAuthCertificates,{0}' -f $pks) $st ('The NTAuth store still trusts the CA certificate {0} of {1} for smart card and certificate logon, but {2}.' -f $m.Thumbprint, $CA.Name, $gone) @(('CA certificate {0}, valid until {1}' -f $m.Thumbprint, $m.Info.NotAfter), 'Domain controllers accept logon certificates from every CA in NTAuth: a retired CA (or a copy of its key) should not stay trusted for logon.') 'AD:NTAuth'
     }
     foreach ($m in @($mine | Where-Object { $_.InCertificationAuthorities })) {
-        & $mk 'Root' ('CN={0},CN=Certification Authorities,{1}' -f $CA.Name, $pks) 'Information' ('The Certification Authorities entry (trusted root) of {0} is still in AD (CA certificate {1}), but the CA''s host does not answer.' -f $CA.Name, $m.Thumbprint) @($keep, 'Every computer of the forest trusts this root through Group Policy: remove it last, after every certificate under it has expired or been replaced.') 'AD:CertificationAuthorities'
+        & $mk 'Root' ('CN={0},CN=Certification Authorities,{1}' -f $CA.Name, $pks) 'Information' ('The Certification Authorities entry (trusted root) of {0} is still in AD (CA certificate {1}), but {2}.' -f $CA.Name, $m.Thumbprint, $gone) @($keep, 'Every computer of the forest trusts this root through Group Policy: remove it last, after every certificate under it has expired or been replaced.') 'AD:CertificationAuthorities'
     }
     return $out.ToArray()
 }

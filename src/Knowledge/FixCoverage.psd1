@@ -14,6 +14,7 @@
         CA_COM_CLASS_MISSING = @{ Coverage = 'NothingToRepair'; Why = 'A component missing on the computer that runs the check.' }
         CA_DB_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'An optional read that was not made.' }
         CA_GENERATION_UNKNOWN = @{ Coverage = 'NothingToRepair'; Why = 'A note that the generation could not be told apart; nothing is broken.' }
+        CA_HOST_NOT_RESOLVED_HERE = @{ Coverage = 'Guided'; Why = 'The cause is on this computer or in DNS and is not known from here: check name resolution first. Nothing is removed because a name did not resolve.' }
         CA_NAME_NOT_ON_HOST = @{ Coverage = 'Guided'; Why = 'The repair is changing or deleting AD objects; the product never deletes and never recommends deletion.' }
         CA_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'The cause is not known from here (service, firewall or host); a person must look on the CA host first.' }
         CA_NO_HOSTNAME = @{ Coverage = 'Guided'; Why = 'An AD object without its host name: which host is meant is a decision.' }

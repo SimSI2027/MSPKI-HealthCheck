@@ -281,7 +281,7 @@ function Start-MspkiHealthCheck {
             Add-MspkiStageTiming -Stage 'Discovery:IntuneConnector' -Stopwatch $sw
             $sw = Start-MspkiStageTimer -Stage 'Analysis:StaleReferences'
             try {
-                foreach ($f in (Invoke-MspkiStaleReferenceAnalysis -Discovery $d -Findings @($findings))) { [void]$findings.Add($f) }
+                foreach ($f in (Invoke-MspkiStaleReferenceAnalysis -Discovery $d -Findings @($findings) -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork)) { [void]$findings.Add($f) }
             }
             catch {
                 Write-MspkiLog -Level Error -Message ('Stale-reference review stopped: {0}' -f $_.Exception.Message)

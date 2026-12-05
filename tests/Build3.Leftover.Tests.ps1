@@ -1,6 +1,8 @@
 # BUILD-3 F4 (C3-20, C3-21): the directory entries a retired CA leaves behind (Enrollment Services object, AIA, CDP, KRA, NTAuth value,
 # Certification Authorities) are each named for what they are when the CA's host does not answer, explained, and mapped to a topic with a
 # clean-up fix script. Review only: the analyzer changes nothing, and a CA that answers gets no leftover finding.
+# FINISH-1 A4 (AUDIT-6B A6B-01, ruling B4-16): "the host is gone" now needs proof (the domain's DNS servers, asked directly, have no record
+# and the directory holds no computer account); these tests hand that proof in. The case without proof: tests/Finish1.Retirement.Tests.ps1.
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
@@ -19,7 +21,10 @@ BeforeAll {
         }
     }
     $script:DnsFail = New-MspkiFinding -Category 'CA' -Target 'Example-Old-CA' -Status 'Fail' -StatusCode 'DNS_FAIL' -Sources 'x' -Message 'The CA host old-ca01.corp.example.test does not resolve in DNS from this computer.'
-    $script:Run = { param($Inv, $F) InModuleScope MspkiHealthCheck -Parameters @{ I = $Inv; F = @($F); T = $script:Now } { param($I, $F, $T) Test-MspkiStaleReference -Inventory $I -Leads @() -Findings $F -Now $T } | ForEach-Object { $_ } }
+    $script:Proven = @{ 'Example-Old-CA' = [pscustomobject]@{
+            Dns       = [pscustomobject]@{ State = 'NoSuchName'; Servers = @('dc01.corp.example.test'); Detail = 'asked 1 DNS server(s) of this forest directly about old-ca01.corp.example.test: dc01.corp.example.test holds the zone corp.example.test and says the name does not exist' }
+            Directory = [pscustomobject]@{ State = 'NoAccount'; Detail = 'the global catalog was searched for the DNS host name: no computer account' } } }
+    $script:Run = { param($Inv, $F) InModuleScope MspkiHealthCheck -Parameters @{ I = $Inv; F = @($F); T = $script:Now; H = $script:Proven } { param($I, $F, $T, $H) Test-MspkiStaleReference -Inventory $I -Leads @() -Findings $F -Now $T -HostFacts $H } | ForEach-Object { $_ } }
     $script:Topic = { param($f) InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) (Resolve-MspkiDiagnosisTopic -Finding $F).Topic } }
 }
 
@@ -28,7 +33,7 @@ Describe 'F4: leftovers of a CA whose host is gone' {
         $out = @(& $script:Run (& $script:Inv) $script:DnsFail)
         $left = @($out | Where-Object { $_.StatusCode -eq 'STALE_REFERENCE' -and ($_.Evidence -join ' ') -match 'Leftover kind:' })
         foreach ($k in 'AIA object', 'CDP object', 'KRA object', 'NTAuth') { @($left | Where-Object { $_.Message -like "*$k*" }).Count | Should -Be 1 -Because $k }
-        foreach ($f in $left) { $f.RelatedCA | Should -Be 'Example-Old-CA'; $f.Category | Should -Be 'StaleRef'; $f.Confidence | Should -Be 'Inferred' }
+        foreach ($f in $left) { $f.RelatedCA | Should -Be 'Example-Old-CA'; $f.Category | Should -Be 'StaleRef'; $f.Confidence | Should -Be 'Confirmed'; $f.Message | Should -Match 'host no longer exists' }
         @($left | Where-Object { $_.Message -like '*NTAuth*' })[0].Status | Should -Be 'Warning'
         @($left | Where-Object { $_.Message -like '*CDP object*' })[0].Target | Should -Match '^CN=Example-Old-CA,CN=OLD-CA01,CN=CDP'
     }

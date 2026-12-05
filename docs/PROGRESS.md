@@ -1345,3 +1345,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Aliases added and read back correctly; the first rule was saved below the block rule (read-back mismatch = stop rule), so everything was
   removed again; second backup equals the first per interface. Proof 8 / 22 before and after; product view unchanged, no new defect.
 - Next: the owner applies OWNER-STEPS v2 by hand (first: change the router password back); then a session diffs and runs the proof.
+
+## FINISH-1 Part A (2026-12-05): fix-script safety by design. Fixed, awaiting final verification
+- A1 to A3, A5, A6 (FIX-MODE section 12, D22 to D27): a script is offered only for a cause the run confirmed on a Confirmed finding; several
+  are chosen by cause; a removal script stays locked until the retired CA's name is typed, is never in report.html and never a button.
+- A4 (Blocker A6B-01): a CA whose name only this computer cannot resolve is a note, never a leftover. "Host gone" needs proof: the forest's
+  DNS servers, asked directly, have no record AND the directory holds no computer account (FIX-MODE 12.11; topic `CA_HOST_NOT_RESOLVED_HERE`).
+- Open: seven causes the engine cannot confirm yet and 25 entries under revision (ROADMAP); no script uses `ca-host-retired` today (D26).
+- Next: Part B (honest score D27, AUDIT-6A Highs and Mediums, the 50 ms rule), then the new screens.

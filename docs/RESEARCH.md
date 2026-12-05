@@ -211,3 +211,18 @@ nothing an attacker tool would need beyond these reads: no request, no enrollmen
 
 **Not covered.** The Windows audit policy subcategory "Certification Services" lives in the host's local security policy, which
 `StdRegProv` cannot read without SYSTEM rights; the finding names the read-only `auditpol` check for the owner (source S48).
+
+## The direct question to the domain's DNS servers (FINISH-1 A4, ruling B4-16; measured 2026-12-05, Domain Admin on the dev VM, sanitised)
+Why: "this computer cannot resolve the CA host" was read as "the host is gone" (AUDIT-6B A6B-01). Whether a name exists is a question for
+the DNS servers of its own domain. What the product does, read-only: `Resolve-DnsName -Server <domain controller> -DnsOnly -NoHostsFile
+-QuickTimeout`, first `-Type SOA` for the host's zone, then A and AAAA for the name; at most three domain controllers of the forest.
+- A name that does not exist in the forest zone: the server answers the SOA of the zone, then error 9003 for A and AAAA: "no such name".
+- A name in a zone the server does not hold (`*.example`): error 9003 for the SOA: "not authoritative", so nothing is proven.
+- A name in a public zone that the server reaches by recursion: it answers that zone's SOA; the zone lies outside the forest's domains,
+  so the answer is not counted (a split-DNS name whose inside view this server does not hold would look the same).
+- A server name that does not resolve: "no answer"; another server's "no such name" still counts, a server that resolves the name
+  makes it "mixed".
+- All four CA hosts of the lab: "resolves" and "computer account exists". First call about 0.4 s (runspace start), later ones about 0.2 s.
+- Bounded discovery (hard rule 4): only domain controllers the Configuration partition names are asked; a DNS query carries no
+  credentials; nothing is asked with `-SkipNetwork`. The computer-account search is two global catalog searches on the selected domain
+  controller (the second is a control: can this account see computer accounts at all).

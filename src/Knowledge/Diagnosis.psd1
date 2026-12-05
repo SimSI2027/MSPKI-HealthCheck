@@ -205,6 +205,7 @@
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = '^The KRA object of'; Topic = 'CA_LEFTOVER_KRA' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = '^The NTAuth store still trusts'; Topic = 'CA_LEFTOVER_NTAUTH' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = '^The Certification Authorities entry'; Topic = 'CA_LEFTOVER_ROOT' }
+        @{ Category = 'StaleRef'; StatusCode = 'DNS_FAIL'; Match = '^The Enterprise CA object .* this computer cannot resolve'; Topic = 'CA_HOST_NOT_RESOLVED_HERE' }
         @{ Category = 'StaleRef'; StatusCode = @('DNS_FAIL', 'TCP_FAIL', 'TIMEOUT'); Match = '^The Enterprise CA object .* is registered in AD, but its host does not answer'; Topic = 'STALE_CA_OBJECT' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Match = 'Enterprise CA object'; Topic = 'STALE_CA_OBJECT' }
         @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'STALE_URL_REFERENCE' }

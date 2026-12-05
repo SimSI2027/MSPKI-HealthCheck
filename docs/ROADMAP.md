@@ -506,3 +506,6 @@ Narrower than the cause could be, on purpose (each can widen in an engine sessio
 - `template-broad-rights` (RP-14) is not confirmed when a Deny ACE may cancel the grant, for ESC15 (depends on the CA's update level)
   or for ESC9 (review only).
 - `ca-host-retired` has no script that may use it today: RP-37 and RP-41 are withdrawn, RP-38 to RP-40 are under revision (D26).
+  The engine now proves it (FINISH-1 A4: `Get-MspkiDomainDnsAnswer` and `Get-MspkiHostComputerAccount`, FIX-MODE section 12.11).
+- The direct DNS question is built for CA hosts only. The same question for the host of a failing CDP, AIA or SAN address
+  (`dns-alias-missing`, RP-03) is the next use of it; a CA host below a sub-zone that does not exist ends as "not proven".
