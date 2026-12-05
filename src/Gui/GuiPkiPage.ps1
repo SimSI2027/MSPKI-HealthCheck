@@ -814,7 +814,20 @@ function Request-MspkiGuiPkiIssuedLoad {
     foreach ($c in @($ic.CAs)) { if ($null -ne $c -and $null -ne $c.PSObject.Properties['Summary'] -and $null -ne $c.Summary -and $null -ne $c.Summary.FromUnpublishedTemplates) { $unpub += @($c.Summary.FromUnpublishedTemplates.Templates) } }
     $st.Seq = 1 + [int]$st.Seq
     $labels = @{}; if ($null -ne $g.Pki.View -and $g.Pki.View.Labels -is [hashtable]) { $labels = $g.Pki.View.Labels }
-    Request-MspkiGuiMapJob -Kind Issued -Options @{ Path = [string]$v.RowsPath; Unpublished = @($unpub | Where-Object { $_ }); Filter = ''; Sort = [string]$st.Sort; Seq = [int]$st.Seq; AsOf = (Get-MspkiGuiPkiAsOf); Labels = $labels }
+    # FINISH-1 B2 (AUDIT-6A A6A-35): the load carries the search, the CA and the quick filter that are on show now (a tile chosen from
+    # the palette before the rows were ever loaded), so the first rows the table gets are the ones its label names.
+    Request-MspkiGuiMapJob -Kind Issued -Options @{ Path = [string]$v.RowsPath; Unpublished = @($unpub | Where-Object { $_ }); Filter = (Get-MspkiGuiPkiIssuedWantedFilter); Sort = [string]$st.Sort; Seq = [int]$st.Seq; AsOf = (Get-MspkiGuiPkiAsOf); Labels = $labels }
+}
+
+function Get-MspkiGuiPkiIssuedWantedFilter {
+    # The row filter for what is on show now: the search box, the chosen CA and the quick filter (tile, template or requester). It also
+    # records the search and the CA in the page state, as every request does.
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $st = $g.PkiIssued
+    $st.Text = [string]$ui.FltPkiIssued.Text
+    $st.Ca = ''; if ([int]$ui.FltPkiIssuedCa.SelectedIndex -gt 0) { $st.Ca = [string]$ui.FltPkiIssuedCa.SelectedItem }
+    return [string](Get-MspkiGuiIssuedFilter -Text $st.Text -Ca $st.Ca -Quick ([string]$st.Quick) -AsOf (Get-MspkiGuiPkiAsOf))
 }
 
 function Get-MspkiGuiPkiAsOf {
@@ -832,9 +845,7 @@ function Request-MspkiGuiPkiIssuedView {
     $ui = $g.Ui
     if ($g.PkiSilent -or $null -eq $g.Pki -or -not $g.PkiIssued.Loaded) { return }
     $st = $g.PkiIssued
-    $st.Text = [string]$ui.FltPkiIssued.Text
-    $st.Ca = ''; if ([int]$ui.FltPkiIssuedCa.SelectedIndex -gt 0) { $st.Ca = [string]$ui.FltPkiIssuedCa.SelectedItem }
-    $filter = Get-MspkiGuiIssuedFilter -Text $st.Text -Ca $st.Ca -Quick $st.Quick -AsOf (Get-MspkiGuiPkiAsOf)
+    $filter = Get-MspkiGuiPkiIssuedWantedFilter
     $st.Seq = 1 + [int]$st.Seq
     Set-MspkiGuiPkiIssuedBusy -Busy $true
     Request-MspkiGuiMapJob -Kind IssuedView -Options @{ Path = [string]$g.Pki.Issued.RowsPath; Filter = $filter; Sort = [string]$st.Sort; Seq = [int]$st.Seq }
@@ -858,9 +869,14 @@ function Complete-MspkiGuiPkiIssuedJob {
         return
     }
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $st.Loaded = $true; $st.Rows = [int]$Result.Rows; $st.Shown = [int]$Result.Shown
+    $st.Loaded = $true; $st.Rows = [int]$Result.Rows
     # The columns get their widths before the rows are bound (the grid is then laid out once, not twice).
     if ($null -ne $Result.PSObject.Properties['Chars'] -and $Result.Chars -is [hashtable] -and $st.Chars.Count -eq 0) { $st.Chars = $Result.Chars; $g.PkiIssuedPlanSig = ''; Update-MspkiGuiPkiIssuedColumns }
+    # FINISH-1 B2 (AUDIT-6A A6A-35): an answer is put on show only when it was made with the filter that is on show now. A tile, a
+    # search or a CA chosen while the rows were loading asks again with it; the table never holds rows its own label does not name.
+    $answered = ''; if ($null -ne $Result.PSObject.Properties['Filter']) { $answered = [string]$Result.Filter }
+    if (-not $g.PkiSilent -and $answered -ne (Get-MspkiGuiPkiIssuedWantedFilter)) { Request-MspkiGuiPkiIssuedView; return }
+    $st.Shown = [int]$Result.Shown
     $ui.PkiIssuedGrid.ItemsSource = $Result.View
     Set-MspkiGuiPkiIssuedSortMark
     $fmt = { param([int]$n) $n.ToString('N0', [System.Globalization.CultureInfo]::InvariantCulture) }
