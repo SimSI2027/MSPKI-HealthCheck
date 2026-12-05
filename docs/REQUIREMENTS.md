@@ -104,7 +104,7 @@ Added by audit 2 M8 so that one code means one cause (the last column of the lis
 - `CONFIG_MISMATCH`: also used when AD names a CA that the CA host does not answer for ("no CA of that name").
 - `ENROLLMENT_FAIL`: certificate enrollment on this computer reported an error (an event in the Application log).
 - `CHAIN_INVALID`: also used for a TLS handshake that completed but whose certificate chain has an error other than an untrusted root, a partial chain or an expired certificate; `TLS_HANDSHAKE_FAIL` is only a handshake that did not complete.
-- `NOT_APPLICABLE`: also used for a COM class that is not registered on this computer (`CertificateAuthority.Request` or `CertificateAuthority.View`): a limit of this computer, not a finding about the CA.
+- `NOT_APPLICABLE`: also used for the COM class `CertificateAuthority.Request` when it is not registered on this computer: a limit of this computer, not a finding about the CA. The CA database reader (`CertificateAuthority.View`) that is not installed is `UNSUPPORTED` in both reads that use it (NDES evidence and the issued-certificate inventory; FINISH-1, AUDIT-6A A6A-20), shown as "Could not check"; it never makes a run incomplete (section 2).
 - A host identity summary is `OK` only when DNS returned an address; otherwise it is `TIMEOUT` or `DNS_FAIL`.
 
 Rules:

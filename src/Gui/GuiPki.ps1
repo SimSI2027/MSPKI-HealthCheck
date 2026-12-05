@@ -471,7 +471,8 @@ function New-MspkiGuiPkiMatrixTable {
         $n++
         if ($on -gt 0) { $out.Counts.Published++ } else { $out.Counts.Nowhere++ }
         if ($dis -gt 0) { $out.Counts.Disagree++ }
-        if ($risks.Count -gt 0) { $out.Counts.WithRisks++ }
+        # FINISH-1 B2 (AUDIT-6A A6A-14): a row whose Findings cell shows a warning ("No object in AD") is a row "with findings".
+        if ($risks.Count -gt 0 -or $noObj) { $out.Counts.WithRisks++ }
     }
     $t.AcceptChanges()
     $out.Columns = $cols.ToArray()
@@ -535,7 +536,7 @@ function Get-MspkiGuiPkiMatrixFilter {
         'Published' { [void]$parts.Add('PublishedOn > 0') }
         'Nowhere' { [void]$parts.Add('PublishedOn = 0') }
         'Disagree' { [void]$parts.Add('Disagree > 0') }
-        'Risks' { [void]$parts.Add('Risks > 0') }
+        'Risks' { [void]$parts.Add('(Risks > 0 OR NoObject > 0)') }
     }
     if ($CaIndex -ge 0) { [void]$parts.Add(('R{0} > 0' -f $CaIndex)) }
     if ($Purpose) { [void]$parts.Add(("PurposeKeys LIKE '%|{0}|%'" -f (ConvertTo-MspkiGuiFilterLiteral -Text $Purpose -Like))) }

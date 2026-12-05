@@ -151,7 +151,7 @@ Describe 'NDES analysis through template permissions' {
         }
         $f = @($r.Findings)
         $f[0].Status | Should -Be 'Skipped'
-        $f[0].StatusCode | Should -Be 'NOT_APPLICABLE'
+        $f[0].StatusCode | Should -Be 'UNSUPPORTED'   # FINISH-1 (A6A-20): the same code as the issued inventory gives for the same missing reader
         $f[0].Message | Should -Match 'is not installed on this computer'
         $f[0].Message | Should -Not -Match 'CLSID'
         $r.Read | Should -BeFalse

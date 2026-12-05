@@ -251,7 +251,11 @@ function Get-MspkiNdesCaEvidence {
         # Class not registered: the reader ships with the AD CS management tools, which a clean client does not have and this tool does not need.
         Add-MspkiMethodOutcome -Method 'CA:CertificateAuthority.View' -Outcome 'Unsupported' -Detail 'CertificateAuthority.View is not registered on this computer' -ElapsedMs $run.ElapsedMs
         Add-MspkiRunLimit -Text 'The CA database reader (part of the AD CS management tools) is not installed on this computer, so the CA databases were not read for NDES evidence; NDES was looked for through the template permissions and references instead.'
-        [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_APPLICABLE' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
+        # FINISH-1 B2 (AUDIT-6A A6A-20): one code for one cause. The issued-certificate inventory reports the same missing reader as
+        # UNSUPPORTED ("this computer cannot make the check"), which the window calls "Could not check"; this read said NOT_APPLICABLE
+        # ("Skipped") in the same run. The exit code is unchanged: a missing reader never makes a run incomplete
+        # (Test-MspkiReaderMissingFinding, by this finding's source; REQUIREMENTS section 2, D19).
+        [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'UNSUPPORTED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
             -Message ('The CA database of {0} was not read for NDES evidence: the CA database reader (part of the AD CS management tools) is not installed on this computer.' -f $CA.Name) `
             -Evidence @('COM class CertificateAuthority.View: not registered (0x80040154)', 'It is installed with the AD CS management tools (RSAT: Active Directory Certificate Services Tools).') `
             -Notes 'This tool does not need the management tools. NDES is looked for through the accounts that may enroll from the NDES RA templates, and through references. Running on a computer with the AD CS management tools, as a CA administrator or certificate manager, adds the CA database evidence.'))

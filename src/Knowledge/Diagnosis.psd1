@@ -109,6 +109,7 @@
         @{ Category = 'CA'; StatusCode = 'SIZE_LIMIT'; Match = 'up to the cap of'; Topic = 'ISSUED_TRUNCATED' }
         @{ StatusCode = 'PERMISSION_DENIED'; Match = 'turned down this account'; Topic = 'RPC_ACCESS_DENIED' }
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'no Certification Authority named'; Topic = 'CA_NAME_NOT_ON_HOST' }
+        @{ Category = 'NDES'; StatusCode = 'UNSUPPORTED'; Match = 'CA database of .* was not read for NDES evidence'; Topic = 'CA_DB_NOT_READ' }
         @{ StatusCode = 'UNSUPPORTED'; Match = 'CertificateAuthority\.Request|not registered on this computer'; Topic = 'CA_COM_CLASS_MISSING' }
         @{ StatusCode = 'NOT_CONFIGURED'; Match = 'no dNSHostName'; Topic = 'CA_NO_HOSTNAME' }
         @{ StatusCode = 'NOT_APPLICABLE'; Match = 'CA database|CertificateAuthority\.View'; Topic = 'CA_DB_NOT_READ' }

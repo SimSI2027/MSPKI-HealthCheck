@@ -243,9 +243,10 @@ Describe 'Audit 2 M8: different failures have different status codes' {
         $s[0].StatusCode | Should -Not -Be 'OK'
     }
 
-    It 'keeps one code for one cause: a missing CertificateAuthority.View class is NOT_APPLICABLE like a missing CertificateAuthority.Request class' {
+    It 'keeps one code for one cause: a missing CertificateAuthority.View class is UNSUPPORTED in both reads of the CA database (FINISH-1, A6A-20); a missing CertificateAuthority.Request class stays NOT_APPLICABLE' {
         $src = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'src\Discovery\NdesEvidence.ps1') -Raw
-        $src | Should -Match "(?s)80040154.*?-StatusCode 'NOT_APPLICABLE'"
+        $src | Should -Match "(?s)80040154'\) \{.*?-StatusCode 'UNSUPPORTED'"
+        (Get-Content -LiteralPath (Join-Path $script:RepoRoot 'src\Discovery\IssuedCertificates.ps1') -Raw) | Should -Match "(?s)'Unsupported' \{.{0,400}?-StatusCode 'UNSUPPORTED'"
         $cp = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'src\Discovery\CAProperty.ps1') -Raw
         $cp | Should -Match "(?s)80040154'\) \{.*?-StatusCode 'NOT_APPLICABLE'"
     }

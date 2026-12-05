@@ -5,7 +5,7 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-Module $script:ModulePath -Force
-    foreach ($f in @('GuiModel.ps1', 'GuiView.ps1', 'GuiEntity.ps1', 'GuiMap.ps1', 'GuiMission.ps1', 'GuiSummary.ps1')) { . (Join-Path $script:RepoRoot ('src\Gui\' + $f)) }
+    foreach ($f in @('GuiModel.ps1', 'GuiView.ps1', 'GuiEntity.ps1', 'GuiMap.ps1', 'GuiMission.ps1', 'GuiSummary.ps1', 'GuiPki.ps1')) { . (Join-Path $script:RepoRoot ('src\Gui\' + $f)) }
     $script:F = {
         param([string]$Id, [string]$Cat, [string]$Status, [string]$Code, [string]$Msg, [string]$Sev = 'Medium', [string]$Target = '', [string]$Conf = 'Confirmed', [string[]]$Sources = @('t'))
         [pscustomobject]@{ Id = $Id; Category = $Cat; Status = $Status; Severity = $Sev; StatusCode = $Code; Target = $Target; Message = $Msg; Sources = $Sources
@@ -154,7 +154,6 @@ Describe 'A6A-09: an enrolment that failed on this computer shows in "Enrollment
 
 Describe 'A6A-06: "issued certificates not read" gives the reason the run recorded, in one word per state' {
     BeforeAll {
-        . (Join-Path $script:RepoRoot 'src\Gui\GuiPki.ps1')
         $script:Ic = {
             param([object[]]$Cas)
             [pscustomobject]@{ IssuedCertificates = [pscustomobject]@{ Requested = $true; MaxRows = 50000; CAs = @($Cas) } }
@@ -218,7 +217,6 @@ Describe 'A6A-06: "issued certificates not read" gives the reason the run record
 
 Describe 'A6A-05: a root that signed no CA of this forest is not called "your offline root, expected off"' {
     BeforeAll {
-        . (Join-Path $script:RepoRoot 'src\Gui\GuiPki.ps1')
         $script:cert = {
             param([string]$Cn, [string]$Role, [string]$Ski, [string]$Aki = '', [string]$CaName = '', [string]$IssuerCn = '', [string]$Dc = ', DC=corp, DC=example, DC=test')
             $subject = 'CN=' + $Cn + $Dc
@@ -279,5 +277,116 @@ Describe 'A6A-05: a root that signed no CA of this forest is not called "your of
         $r[0].Message | Should -Match 'No CA certificate found in this run was issued by it'
         $r[1].Status | Should -Be 'Warning'
         $r[1].Message | Should -Match 'offline root'
+    }
+}
+
+Describe 'A6A-13: a CA reads the same on the Objects page as in the hierarchy' {
+    BeforeAll {
+        $script:CaId = 'ca:ca01.corp.example.test\example-sub-ca'
+        $script:Graph = [pscustomobject]@{
+            Entities     = @([pscustomobject]@{ Id = $script:CaId; Type = 'CA'; Name = 'Example-Sub-CA'; Properties = [pscustomobject]@{ Config = 'ca01.corp.example.test\Example-Sub-CA' } })
+            Observations = @(); Relations = @()
+        }
+        $script:Mk13 = {
+            param([string]$Id, [string]$Status, [string]$Code, [string[]]$Sources)
+            [pscustomobject]@{ Id = $Id; Category = 'CA'; Status = $Status; Severity = 'None'; StatusCode = $Code; Target = 'Example-Sub-CA'; Message = 'x'; Sources = $Sources
+                Evidence = @(); Confidence = 'Confirmed'; EntityIds = @($script:CaId); Notes = ''; Role = ''; Endpoint = ''; RelatedCA = 'Example-Sub-CA' }
+        }
+        # A CA that was read and is fine (a pass and two notes), plus the optional read of its database that was not made.
+        $script:Fs13 = @(
+            (& $script:Mk13 'C1' 'Pass' 'OK' @('CA:ICertRequest'))
+            (& $script:Mk13 'C2' 'Information' 'OK' @('CA:ICertRequest'))
+            (& $script:Mk13 'C3' 'Information' 'OK' @('AD:EnrollmentServices'))
+            (& $script:Mk13 'C4' 'Skipped' 'UNSUPPORTED' @('CA:CertificateAuthority.View'))
+        )
+        $script:Ix13 = New-MspkiGuiGraphIndex -Graph $script:Graph -Findings $script:Fs13
+        $script:Rows13 = @{}; $list13 = ConvertTo-MspkiGuiRowList -Findings $script:Fs13; foreach ($row in $list13) { $script:Rows13[[string]$row.Id] = $row }
+    }
+    It 'the hierarchy says "Healthy" with the notes; the optional read is not the CA''s status' {
+        $pill = Get-MspkiGuiCaStatusPill -Findings @($script:Fs13 | Where-Object { -not (Test-MspkiGuiOptionalRead -Finding $_) })
+        $pill.Text | Should -Match '^Healthy'
+        $pill.Text | Should -Match '2 notes'
+    }
+    It 'Objects says the same: all four findings are counted, the state is "healthy", not "skipped"' {
+        $row = @(Get-MspkiGuiObjectList -Index $script:Ix13 -RowById $script:Rows13 | Where-Object { $_.Id -eq $script:CaId })[0]
+        $row.FindingCount | Should -Be 4
+        $row.FindingPill.Text | Should -Be '4 findings'
+        $row.WorstStatus | Should -Not -Be 'Skipped'
+        $row.FindingPill.Tone | Should -Be 'Good'
+        $row.SubText | Should -Not -Match 'skipped'
+        $row.SubText | Should -Match 'healthy'
+        $row.SubText | Should -Match '2 notes'
+        $row.NeedsAttention | Should -BeFalse
+    }
+    It 'a real problem still wins, and another object keeps its own rule' {
+        $fs = @($script:Fs13) + @((& $script:Mk13 'C5' 'Warning' 'CONFIG_RISK' @('CA:ICertRequest')))
+        $rows = @{}; $list = ConvertTo-MspkiGuiRowList -Findings $fs; foreach ($row in $list) { $rows[[string]$row.Id] = $row }
+        $row = @(Get-MspkiGuiObjectList -Index (New-MspkiGuiGraphIndex -Graph $script:Graph -Findings $fs) -RowById $rows | Where-Object { $_.Id -eq $script:CaId })[0]
+        $row.WorstStatus | Should -Be 'Warning'
+        $row.NeedsAttention | Should -BeTrue
+    }
+}
+
+Describe 'A6A-14: the "With findings" chip of the template matrix counts every row that shows a warning in the Findings column' {
+    BeforeAll {
+        $script:Matrix14 = [pscustomobject]@{
+            CAs       = @([pscustomobject]@{ Name = 'Example-Sub-CA'; CaCount = 2; AdCount = 2 })
+            Templates = @(
+                [pscustomobject]@{ Name = 'Example-Gone'; ObjectFound = $false; DisplayName = ''; Purposes = ''; Oid = ''; Cells = @([pscustomobject]@{ CA = 'Example-Sub-CA'; State = 'Confirmed' }); Risks = @() }
+                [pscustomobject]@{ Name = 'Example-UserAuth'; ObjectFound = $true; DisplayName = 'Example User'; Purposes = 'Client Authentication'; Oid = '1.3.6.1.4.1.311.21.8.1.2.3'; Cells = @([pscustomobject]@{ CA = 'Example-Sub-CA'; State = 'Confirmed' }); Risks = @() }
+            )
+        }
+        $script:T14 = New-MspkiGuiPkiMatrixTable -Matrix $script:Matrix14
+    }
+    It 'the row with the warning cell is counted and found by the chip' {
+        $ghost = @($script:T14.Table.Select("Name = 'Example-Gone'"))[0]
+        [string]$ghost['RiskText'] | Should -Be 'No object in AD'
+        [string]$ghost['RiskTone'] | Should -Be 'Warn'
+        $script:T14.Counts.WithRisks | Should -Be 1
+        $found = @($script:T14.Table.Select((Get-MspkiGuiPkiMatrixFilter -Chip 'Risks')))
+        $found.Count | Should -Be 1
+        [string]$found[0]['Name'] | Should -Be 'Example-Gone'
+        # The chip with a search still filters both.
+        @($script:T14.Table.Select((Get-MspkiGuiPkiMatrixFilter -Chip 'Risks' -Text 'user'))).Count | Should -Be 0
+    }
+    It 'the cell has a tooltip with its whole text, and the chip says what it counts' {
+        $xaml = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml'))
+        $xaml | Should -Match 'Text="\{Binding \[RiskText\]\}"[^>]*ToolTip="\{Binding \[RiskText\]\}"'
+        $xaml | Should -Match 'x:Name="ChipPkiRisk"[^>]*ToolTip="[^"]*no template object in Active Directory'
+    }
+}
+
+Describe 'A6A-20: "the CA database reader is not on this computer" is one status, whichever read met it' {
+    BeforeAll {
+        $ca = [pscustomobject]@{ Name = 'Example Issuing CA'; Config = 'ca01.corp.example.test\Example Issuing CA'; Properties = [pscustomobject]@{ ConfigUsed = '' } }
+        $r = InModuleScope MspkiHealthCheck -Parameters @{ C = $ca } {
+            param($C)
+            Mock Invoke-MspkiTimeLimitedScript { [pscustomobject]@{ Completed = $true; TimedOut = $false; ElapsedMs = 5; Errors = @(); Output = @(@{ Rows = @(); Errors = @(); Fatal = @{ HResult = '80040154'; Message = 'Class not registered' }; Trace = @() }) } }
+            Get-MspkiNdesCaEvidence -CA $C -TimeoutSeconds 3
+        }
+        $script:Ndes20 = @($r.Findings)[0]
+        # What the issued-certificate inventory reports for the same missing component (tests/Night1.IssuedCertificates.Tests.ps1).
+        $script:Issued20 = New-MspkiFinding -Category 'CA' -Target 'Example Issuing CA' -Status 'Skipped' -StatusCode 'UNSUPPORTED' -Confidence 'Confirmed' -Sources @('CA:CertificateAuthority.View') `
+            -Message 'The certificates issued by Example Issuing CA were not read: the CA database reader (part of the AD CS management tools) is not installed on this computer.'
+    }
+    It 'the NDES evidence read and the issued inventory give the same status and code' {
+        [string]$script:Ndes20.Status | Should -Be ([string]$script:Issued20.Status)
+        [string]$script:Ndes20.StatusCode | Should -Be ([string]$script:Issued20.StatusCode)
+        $src = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Discovery\IssuedCertificates.ps1'))
+        $src | Should -Match "(?s)'Unsupported' \{.{0,400}?-Status 'Skipped' -StatusCode 'UNSUPPORTED'"
+    }
+    It 'the window calls both "Could not check", never one of them "Skipped"' {
+        $a = Get-MspkiGuiFindingStatusKey -Finding $script:Ndes20
+        $b = Get-MspkiGuiFindingStatusKey -Finding $script:Issued20
+        $a | Should -Be 'CouldNotCheck'
+        $a | Should -Be $b
+        (ConvertTo-MspkiGuiRow -Finding $script:Ndes20).StatusWord | Should -Be 'Could not check'
+    }
+    It 'a normal user''s run is not "incomplete" for it (D19, D27), and the advice is the one about the CA database' {
+        InModuleScope MspkiHealthCheck -Parameters @{ F = $script:Ndes20 } { param($F) Test-MspkiIncompleteFinding -Finding $F } | Should -BeFalse
+        InModuleScope MspkiHealthCheck -Parameters @{ F = $script:Ndes20 } { param($F) Get-MspkiExitCode -Findings @($F) } | Should -Not -Be 5
+        (Get-MspkiFindingDiagnosis -Finding $script:Ndes20 -Recompute).Topic | Should -Be 'CA_DB_NOT_READ'
+        Test-MspkiGuiOptionalRead -Finding $script:Ndes20 | Should -BeTrue
+        Test-MspkiGuiExpectedGap -Finding $script:Ndes20 | Should -BeTrue
     }
 }

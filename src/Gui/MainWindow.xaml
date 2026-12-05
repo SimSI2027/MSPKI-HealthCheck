@@ -2719,7 +2719,7 @@
                             <ToggleButton x:Name="ChipPkiPub" Tag="Published" Style="{StaticResource ChipToggle}" Margin="0,0,8,6" ToolTip="Templates at least one CA publishes" AutomationProperties.Name="Show published templates"><TextBlock><Run Text="Published"/><Run Text="  "/><Run x:Name="RunPkiPub" FontWeight="SemiBold"/></TextBlock></ToggleButton>
                             <ToggleButton x:Name="ChipPkiNone" Tag="Nowhere" Style="{StaticResource ChipToggle}" Margin="0,0,8,6" ToolTip="Templates no CA publishes: nobody can request a certificate from them" AutomationProperties.Name="Show templates on no CA"><TextBlock><Run Text="On no CA"/><Run Text="  "/><Run x:Name="RunPkiNone" FontWeight="SemiBold"/></TextBlock></ToggleButton>
                             <ToggleButton x:Name="ChipPkiDis" Tag="Disagree" Style="{StaticResource ChipToggle}" Margin="0,0,8,6" ToolTip="Templates where Active Directory and a CA's own list disagree" AutomationProperties.Name="Show templates where Active Directory and a CA disagree"><TextBlock><Run Text="AD and CA disagree"/><Run Text="  "/><Run x:Name="RunPkiDis" FontWeight="SemiBold"/></TextBlock></ToggleButton>
-                            <ToggleButton x:Name="ChipPkiRisk" Tag="Risks" Style="{StaticResource ChipToggle}" Margin="0,0,8,6" ToolTip="Templates with a risk finding from the template review" AutomationProperties.Name="Show templates with findings"><TextBlock><Run Text="With findings"/><Run Text="  "/><Run x:Name="RunPkiRisk" FontWeight="SemiBold"/></TextBlock></ToggleButton>
+                            <ToggleButton x:Name="ChipPkiRisk" Tag="Risks" Style="{StaticResource ChipToggle}" Margin="0,0,8,6" ToolTip="Templates with a finding: a risk from the template review, or a name on a CA's list that has no template object in Active Directory" AutomationProperties.Name="Show templates with findings"><TextBlock><Run Text="With findings"/><Run Text="  "/><Run x:Name="RunPkiRisk" FontWeight="SemiBold"/></TextBlock></ToggleButton>
                           </WrapPanel>
                           <WrapPanel>
                             <TextBox x:Name="FltPki" Style="{StaticResource SearchBox}" Width="200" Margin="0,0,12,6" Tag="Search templates (Ctrl+F)" ToolTip="Type words; a template must contain every word in its name, display name, purposes or OID." AutomationProperties.Name="Search templates"/>
@@ -2805,7 +2805,7 @@
                                 <DataTemplate>
                                   <StackPanel Orientation="Horizontal">
                                     <TextBlock Style="{StaticResource PkiToneGlyph}" Tag="{Binding [RiskTone]}" Text="{Binding [RiskGlyph]}" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding [RiskText]}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding [RiskText]}" ToolTip="{Binding [RiskText]}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                   </StackPanel>
                                 </DataTemplate>
                               </DataGridTemplateColumn.CellTemplate>
