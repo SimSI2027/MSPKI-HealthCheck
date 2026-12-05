@@ -42,6 +42,25 @@ decision. Evidence is a file and line, a value in a results file, or something o
 | A6B-18 | Medium | "Offerable" is a shape test, and the proofs cover the easy case | `src/Model/FixScripts.ps1:51-90` and `tests/Fix4.Offerable.Tests.ps1`: non-empty texts, the form of the risk and restart lines, the four step comments in order, five date strings, a recorded finding that matches. Nothing tests that a precheck refuses anything. The private ledgers hold the five steps for all ten sampled entries (Part B3), each on the simplest target: RP-37 to RP-41 on a made-up CA whose names never resolved; RP-09 on a one-right entry; RP-43 on one named test rule; RP-44 on one simple rule; RP-33 on a host name without a DNS record | The label "proven" is true for the case that was run and says nothing about the wrong target, which is where A6B-01 to A6B-09 are | Add to the definition: one recorded refusal of a wrong target and of a healthy system per entry; tests that run each precheck against recorded states (read-only functions) | engine |
 | A6B-19 | Medium | Coverage table classes four risky repairs as "offerable" against its own reasons | `src/Knowledge/FixCoverage.psd1:144, 149, 59, 109` (`STALE_CA_OBJECT`, `CA_LEFTOVER_NTAUTH`, `DNS_NO_ANSWER` for the CES case, `NETWORK_TIMEOUT`) against `:16` ("the product never deletes and never recommends deletion"), `:151` ("deletion is never automated"), `:17` ("the cause is not known from here"). The "When" texts ("only after the PKI owner confirms", "for a stopped service") are shown only when no script fits; the matcher does not enforce them | The table states the right principle and breaks it in the same file | Class these four as guided; make "When" a condition the matcher checks | catalog or script |
 | A6B-20 | Low | Smaller script and text faults | RP-22: Safety says "acts only on a URL that answers 404", the code tests only "not 200" (script line 36). RP-02: a forest-wide reverse zone is offered for an Information finding; PKI needs no PTR records, the entry does not say "optional". RP-39: the delta CRL is not in the backup. RP-40: lines 37-44 compute values that are never used. RP-37: its rules for `TCP_FAIL` and `TIMEOUT` can no longer match (`StaleReferences.ps1:263`). RP-07 and RP-26 hard-code the default policy module key; RP-36 reads the active one. RP-01: a failed start ends with a raw error, not a "Result:" line. RP-10: cannot know that a CA was kept out of NTAuth on purpose, and does not say so. RP-17: also offered when NDES was retired and only its templates remain. Nine BUILD-3/BUILD-4 entries word their fields differently from their script header (no contradiction found). `docs/REMEDIATION-PLAYBOOK.md:188` has a tab character in place of "t" in "tests/fixtures" | Each is small; together they show the texts were not read against the code | Fix with the entries above | catalog or script |
+| A6B-21 | High | Online Responder: HTTP 500 is explained as "service stopped" | `src/Knowledge/Diagnosis.Topics.Services.psd1:136`: the cause "the responder service is stopped" carries the signal `HTTP 500` with weight 40, so every HTTP 500 puts it first as "Most likely", marked as supported by the run. `tests/Build2.Ocsp.Tests.ps1:138` fixes that as the expected result. Start run of 2026-12-04: the responder of the legacy root answers HTTP 500 for one CA while its service is running (Part A, Part D) | "Most likely" on a guess. An HTTP status is not evidence of a service state; a broken revocation configuration, an expired signing certificate and an application pool fault give the same answer. It also feeds RP-18 (A6B-10) | Rank "service stopped" first only when the run saw the service state. Otherwise list the causes as "Possible" in the knowledge order. Change the test | engine |
+| A6B-22 | High | A live CA can be called a leftover of a retired CA | `src/Analyzers/StaleReferences.ps1:263`: `$hostGone` is true when the CA probe failed with `DNS_FAIL`, that is, when **this computer** could not resolve the name. `:274-280` then reports "registered in AD, but its host does not answer" and `:290`, `:326-371` add one "leftover" finding per directory entry (NTAuth as a Warning). BUILD-4 fixed only the TCP and timeout case (`:281-287`). `tests/Build3.Leftover.Tests.ps1:21-22` uses one `DNS_FAIL` finding as the only proof that a host is gone | A DNS fault, a wrong DNS suffix or a split DNS view on the scanning computer turns a working CA into "leftovers to clean up", and the removal scripts follow (A6B-01, A6B-02). Microsoft's own guidance says never to delete an object because a tool marks it stale. The findings are "Inferred", which is honest, but the words are "leftover of a retired CA" | Say "this computer cannot resolve the CA host" and stop there, unless a second, independent sign exists (no computer account in the directory, every CA certificate expired, the DNS zone answers and has no record). Never the word "retired" from one failed lookup | engine |
+| A6B-23 | Medium | Decommission readiness says "Ready except" when the deciding fact was not read | `src/Model/DecommissionReadiness.ps1:104`: verdict `NotReady` only with a blocking item, else `ReadyExcept`. When the issued-certificate inventory was not read (`:51-53`: every normal user, every run without the option, no reader on the computer) "valid certificates it issued" is unknown, and the verdict text is "Ready except for the listed items ... Nothing found that this CA must keep serving" (`src/Knowledge/Decommission.psd1:7`). `tests/Build3.Decommission.Tests.ps1:59` accepts it | More reassuring than what was checked, about the one action in PKI that cannot be taken back | A fourth verdict: "Not known: the certificates it issued were not read". No "ready" wording without the inventory | engine |
+| A6B-24 | Medium | Template review: "broad group" is six fixed SIDs and no group is looked up | `src/Model/SecurityDescriptor.ps1:137-142`: Everyone, Authenticated Users, the built-in Users group, Anonymous, Domain Users and Domain Computers. A group that holds Domain Users (an "all staff" group), and other all-inclusive well-known groups (Interactive, Network, This Organization, Pre-Windows 2000 Compatible Access), are not broad. `src/Analyzers/TemplateSecurity.ps1:404`: such a template gets "no review pattern matched"; `:448-453`: the summary is a Pass whose evidence does not carry the limit (it is only in the coverage list, `src/Model/Coverage.ps1:206`) | ESC1 through a nested group is the common case in real forests. The Pass reads as "templates reviewed, nothing found" | Short term: put the limit into the summary Pass and into each "no pattern matched" line that has a non-default group with Enroll. Better: read the size or the members of such groups (the product already reads `tokenGroups` for the CES account) | engine |
+| A6B-25 | Medium | CA auditing: a Pass without the audit-policy caveat | `src/Analyzers/CAConfiguration.ps1:159`: Pass "every CA event category is selected". The note that the Windows audit policy ("Certification Services" subcategory) cannot be read and must be on (`:148`) is attached to the Warnings only | With the audit policy off the CA writes no audit event at all, and the product shows a pass for auditing. A false comfort | Put the caveat on the Pass, or lower it to "selected on the CA; the Windows audit policy was not read" | engine |
+| A6B-26 | Medium | CES delegation: a false warning for user-name-and-password endpoints | `src/Analyzers/EnrollmentServiceAccount.ps1:159`: delegation is expected for every endpoint that is not renewal-only; `:277` warns "may not act for clients at the CA". Microsoft Learn ("Certificate Enrollment Web Service overview"): delegation is not required when the service is on the CA host or when user name and password is the authentication method | A correct deployment for non-domain clients is reported as broken, with "requests fail with access denied" | Leave user-name-and-password endpoints out of `$needsDelegation`; say so in the evidence | engine |
+| A6B-27 | Medium | Exit code: an admin-only check can still make a run "incomplete" for everyone | `src/Analyzers/CAConfiguration.ps1:115, 121`: the CA-side read that gets no answer (remote management closed, or the host name does not resolve) is `Skipped` / `NOT_TESTED`. `src/Model/ExitCode.ps1:31, 91, 109`: `NOT_TESTED` gives exit code 5, and 5 hides 3. `tests/Fix5.ExitCode.Tests.ps1:63` fixes it. Owner decision D19 says such a check "does not by itself make the run incomplete" | Remote management of CA hosts is commonly closed from a workstation. Every run there, by any account, ends "incomplete" for a check a normal user could never complete, and real warnings lose their exit code. A leftover CA object does the same | Owner decision: treat "no answer" of an admin-only read like its refusal (reported, counted in the coverage, not in the exit code) | design decision, then engine |
+| A6B-28 | Medium | Online Responder: "answers correctly" without checking what a client checks | `src/Analyzers/EndpointHealth.ps1:670-672`: Pass "answers ... correctly" for a successful response. The signature, the signing certificate (validity, OCSP Signing purpose, issued by the CA) and `nextUpdate` are not checked (the Notes say the signature is not verified). `:571-579`: one CA certificate per CA name is asked about (the newest valid one) | A responder with an expired or wrong signing certificate still answers and passes; clients reject it. After a CA renewal with a new key the older generation is not asked about | Say "answered" instead of "correctly", or check the signing certificate (in-box classes can read it from the response). Ask once per valid CA certificate generation | engine |
+| A6B-29 | Low | CA-side settings: the remote session does not require Kerberos | `src/Discovery/CAConfiguration.ps1:28-29`: `New-CimSession` over WSMan with the default authentication (Negotiate) | Where the WinRM client trusts hosts by a wildcard, an administrator's sign-in can fall back to NTLM toward a host named by a directory object | `-Authentication Kerberos`; a refusal is then "needs rights or Kerberos" | engine |
+| A6B-30 | Low | Logic that depends on message wording | `src/Analyzers/Ndes.ps1:376` (`*answers SCEP requests*`), `src/Model/DecommissionReadiness.ps1:87, 91` (`It issues from`, `*found answering on the CA host*`), `src/Analyzers/CAConfiguration.ps1:114` (English WinRM error text). `tests/Build4.E4.Tests.ps1:247-252, 273-279` build the same wording by hand | A wording change (FIX-5 B6 made eight) or a non-English Windows silently ends the NDES-to-CA link, a decommission item or the "host not found" branch, and the tests still pass | Carry a field (a code or a role) on the finding and select by it | engine |
+| A6B-31 | Low | Three CSV files skip the formula protection | `src/Model/EndpointTable.ps1:88`, `src/Model/LocalCertificateList.ps1:61` (own quoting), `src/Model/DecommissionReadiness.ps1:126` (`ConvertTo-Csv`). `src/Reporters/Export-MspkiCsv.ps1:19-24` has the protection and the other CSV files use it | Text from the environment (addresses from certificates, DNS names, template names) can start with `=`, `+`, `-` or `@` and run as a formula in a spreadsheet | Use `ConvertTo-MspkiCsvField` in all three | mechanical |
+| A6B-32 | Low | Three statements stronger than their evidence | `src/Analyzers/EnrollmentServices.ps1:591`: "so clients do not use them" (policy of other computers is not seen; `:549` of the same file says so). `src/Analyzers/CertPublishers.ps1:76`: "Confirmed" although only direct members are read (`:83`). `src/Analyzers/EnrollmentServiceAccount.ps1:212`: **Fail** on an account whose role is inferred from a service name | Honesty rules | "nothing found here publishes them"; Inferred; Warning | engine |
+| A6B-33 | Low | NDES leads from any HTTP service name are marked authoritative | `src/Discovery/NdesTemplateAccess.ps1:124-125`: every full host name in an `HTTP/` service name of an account that may enroll on an RA template; `src/Analyzers/Ndes.ps1:587-588` registers it with `-Trust 'Authoritative'` and the SCEP paths are asked there | Rule 4 allows standard paths only on hosts proven to be PKI. The host is a good guess, not proof, and can lie outside the forest's DNS zones | Keep the lead "Inferred"; probe only hosts inside the forest's zones unless SCEP evidence exists | design decision |
+| A6B-34 | Low | Issued-certificate inventory: three small faults | `src/Discovery/IssuedCertificates.ps1:25, 209`: a capped read keeps the lowest request ids, the oldest certificates, and the "expiring within 30/60/90 days" numbers are still shown. `:102, 109, 262`: "Issued" includes expired and "expired" includes revoked. `:122` and `docs/DATA-MODEL.md:104`: ten requester account names per CA go into `results.json`, although the matrix keeps names out on purpose (`src/Model/TemplateMatrix.ps1:29`) | A capped CA shows the wrong end of its data; numbers that overlap; names in a file users share | Read newest first or hide expiry counts when capped; label the numbers; count requesters without names in `results.json` | engine |
+| A6B-35 | Low | The staged show of results can stop half way | `src/Gui/GuiMapPage.ps1:130`: a stage result is dropped when the map generation changed (`:802`, `src/Gui/GuiMapView.ps1:801`: a new run start) and nothing restarts the chain. `src/Gui/GuiApp.ps1` `Add-MspkiGuiStageStep`: a step that throws is one warning line in the run log. By reading; not reproduced | A run started and cancelled while pages are being filled can leave the earlier result with Findings filled and the other pages not, with no notice | Restart the chain when the shown result outlives a generation change; show a notice on a failed step | engine |
+| A6B-36 | Low | Weak tests in the audited groups | `tests/Build3.Decommission.Tests.ps1:55` (title says "ready except", the verdict is never asserted); `tests/Build4.E4.Tests.ps1:95` and `tests/Fix2.CaSettings.Tests.ps1:175` (a text search in a source file); the dialog guard is checked only by `tests/zzz-NoLeftovers.Tests.ps1`, so a targeted run does not see a swallowed refusal | Tests that pass while the feature is wrong | Assert the verdict; replace text searches by a run of the stage; check the guard in the harness too | mechanical |
+| A6B-37 | Low | Online Responder: three requests where D15 says one; POST-only responders fail | `src/Analyzers/EndpointHealth.ps1:617` (a unique serial per run, which defeats the responder's cache), `:680`, `:733`. `:632-638`: a responder that accepts only POST or only SHA-256 is a Confirmed Fail | D15 allowed "one" request and "no nonce-driven state"; D20 added one. A unique serial makes the responder sign and cache one new answer per run. Third-party responders may be called faulty | Owner decision on the count; use a fixed serial; a second try with POST before a Fail | design decision |
+| A6B-38 | Low | Decommission advice against Microsoft's procedure | `src/Knowledge/Decommission.psd1:12-22` covers replace or expire, a last long CRL, moving services, and the directory clean-up order. Missing against Microsoft Learn ("Decommission a Windows enterprise CA"): denying pending requests, a backup of the CA key and database before removal, the domain controller certificate clean-up. The file names no source | The knowledge rule is "sourced" | Add the three steps and the source | documentation |
+| A6B-39 | Low | CA-side settings: two reading faults | `src/Analyzers/CAConfiguration.ps1:25-30`: the Domain Admins or Enterprise Admins group of **any** domain counts as a built-in manager. `:145-153`: any registry read error for the audit filter is reported as "not set" | A foreign domain's administrators as CA managers pass ESC7; a read error becomes a finding about auditing | Compare the domain SID with the forest's domains; separate "not set" from "not read" | engine |
 
 ## Part A: start
 
@@ -191,3 +210,140 @@ Sample of fifteen:
   repair is the publication RP-20 already performs, with the same prechecks); `PTR_MISSING` and `PTR_OTHER_HOST` (optional);
   `ENROLLMENT_OBJECT_CERT_MISMATCH`; `LOCAL_STORE_MISSING`; `CES_ACCOUNT_NO_CA_READ`; `CES_SPN_DUPLICATE`. Also `CLOCK_SKEW` for a
   member's time source: the script exists (RP-45) and the check does not.
+
+## Part C: the engine work built by Opus
+
+Method: the code and its tests were read for each item; 50 tests were read in full and the test lists of five more files. No test
+was run in this Part (no product code changed since AUDIT-6A). Findings A6B-21 to A6B-39. The live checks of the same items are in
+Parts D and E.
+
+### C1. CA-side settings (auditing, ESC6, ESC7, ESC11, ESC16)
+
+- **Mechanism.** `src/Discovery/CAConfiguration.ps1`: a CIM session over WSMan to the host that the CA's Enrollment Services object
+  names, then read methods of the registry provider only (`:32-63`). Each operation and the whole read have a time limit in a
+  separate runspace (`:112-115`); with `-SkipNetwork` nothing is contacted (`:107`). Read-only and bounded: **good**.
+- **What a normal user is told.** A refusal is `Skipped` / `PERMISSION_DENIED`, shown as "needs rights"
+  (`src/Analyzers/CAConfiguration.ps1:105-110`): distinct, never a pass, never silence: **good, do not break**.
+- **Judgement.** ESC6 Fail (`:163-168`), ESC11 Warning (`:190-195`), ESC16 (`:199-206`), ESC7 (`:209-235`) read the active policy
+  module's flags and the CA security. Faults: A6B-25 (auditing Pass), A6B-29 (Kerberos not required), A6B-39 (any domain's
+  administrators; read error shown as "not set"), A6B-27 (exit code).
+- **AV/EDR.** Remote management plus a remote read of the Certificate Services registry key, including its security, is also what
+  reconnaissance tools do. `docs/RESEARCH.md` explains it; whether the user guide does is checked in Part F.
+- **Tests** (`tests/Fix2.CaSettings.Tests.ps1`, 18): behaviour tests on built inputs, except the reader test at `:175` (a text search).
+
+### C2. ESC15 and the other template patterns
+
+- ESC1, 2, 3, 4, 9, 13 and 15 were read condition by condition (`src/Analyzers/TemplateSecurity.ps1:231, 239, 252, 294, 302, 309,
+  327`). Each needs every condition; ESC15 is schema version 1, subject supplied by the requester, broad Enroll, no approval, no
+  signatures, reported as Medium and Inferred with the sentence that the CA's update level is not read: **right and honest**.
+- Every match is "Referenced", never "Confirmed", with the reason (`:430`). A Deny entry for the same group or a well-known group
+  that contains it lowers the match to a review item (`:130-136`, `:433-438`); a Deny that does not cover Enroll is ignored: **right**.
+  ESC4 counts only writes that can change what a certificate is for (`:36-47`, `:72-80`): **good**.
+- **Nested groups are not handled at all** and the Pass does not say so: A6B-24.
+- **Tests** (`tests/Fix2.Esc15.Tests.ps1`, 5): one positive, four negatives, unpublished, coverage: behaviour. No Deny or nested case for ESC15.
+
+### C3. The anonymous OCSP request and the stale-answer check
+
+- **Request.** `src/Model/Ocsp.ps1`: the DER of RFC 6960 section 4.1.1 built by hand (SHA-1 name and key hash, serial), sent as an
+  anonymous GET with a size cap of 64 KB, no redirect and a timeout. Addresses come only from leads marked authoritative or verified
+  (`src/Analyzers/EndpointHealth.ps1:611`): **correct and bounded**.
+- **Outcomes.** A non-OK HTTP status or an OCSP error status is a Confirmed Fail (`:632-638`); "good" or "unknown" for an unused
+  serial is a Pass. Faults: A6B-21 (HTTP 500 explained as a stopped service), A6B-28 (a faulty responder can pass), A6B-37 (a healthy
+  POST-only responder can fail; three requests).
+- **Stale answer** (`:698-773`): uses only a CRL whose signature verifies with the same CA certificate, asks about one listed serial;
+  "revoked" is evidence on the Pass, "good" is a High Fail when the CRL is the responder's source, else a Warning. **Sound and
+  conservative: do not break.**
+- **Tests** (`tests/Build2.Ocsp.Tests.ps1` 15, `tests/Fix5.OcspRevoked.Tests.ps1` 10): behaviour, with built CRLs and answers. `:138`
+  of the first fixes the wrong ranking.
+
+### C4. Matrix, hierarchy data, issued-certificate inventory
+
+- **Matrix** (`src/Model/TemplateMatrix.ps1`): cell states Confirmed, Referenced (the CA was not read), AD only, CA only (`:120-129`)
+  are right; who may enroll is summarised without names or SIDs, Deny entries are mentioned, not subtracted (`:25-68`): **honest**.
+- **Issued certificates** (`src/Discovery/IssuedCertificates.ps1`): opt-in only; eight text and date columns, no certificate or
+  request content (`:8, 16`); issued and revoked rows only (`:26-27`); paged by request id (`:25`), each page time-limited (`:61`),
+  cap (`:173, 193`), total limit (`:172`), cancel between pages (`:171`). Every state has its own honest finding (read, capped,
+  cancelled, no reader, refused, timeout): **good**. Small faults: A6B-34.
+- **Tests** (`tests/Night1.IssuedCertificates.Tests.ps1` 16, `tests/Night1.TemplateMatrix.Tests.ps1` 19): names read; a fake view
+  drives paging, the cap and each state: behaviour.
+
+### C5. Enrolment web services, NDES, cross-domain dependencies
+
+- **Sources.** CES addresses from the Enrollment Services objects, policy servers from this computer's policy, standard paths only
+  on CA hosts and on hosts of published CES; NDES from referenced SCEP addresses, CA database rows and RA template permissions.
+- **Sign-in required** (D12): HTTP 401 is "found and answering, not tested further, no credentials sent"
+  (`src/Analyzers/EnrollmentServices.ps1:344, 349, 591`), and the evidence says whether a site-wide rule can be told apart
+  (`:583-584`): **right, do not break**. The plain-HTTP variant check (`:417-456`) reports only a sign-in challenge or a service
+  answer over HTTP: **good**.
+- **Service and CA link.** NDES is tied to its CA by the issuer key identifier of its RA certificates
+  (`src/Analyzers/Ndes.ps1:345-361`): evidence, not a guess; a stopped CA gives "NDES answers but cannot issue" (`:385`): **good**.
+  The selection by message text is fragile: A6B-30.
+- **CES account** (`src/Analyzers/EnrollmentServiceAccount.ps1`): service name owner from the global catalog, account state,
+  constrained and resource-based delegation, the Read right of a renewal-only CES through the account's token groups. Faults:
+  A6B-26 (false warning), A6B-32.
+- **Cert Publishers across domains** (`src/Analyzers/CertPublishers.ps1`): the group by its relative ID on a domain controller of
+  each domain, the CA's computer account from the global catalog; own domain Warning, other domain Warning only when the CA
+  publishes a template that stores certificates in AD: **sensible**. Confidence fault: A6B-32. Rule 4 note: A6B-33.
+- **Tests** (`tests/Build4.E4.Tests.ps1`, 23, read in full): behaviour with mocked directory reads; one text search (`:95`).
+
+### C6. Decommission readiness and stale objects
+
+- **Verdict logic** (`src/Model/DecommissionReadiness.ps1`): built only from data the run has; valid certificates, issued CA
+  certificates, templates only this CA publishes, local certificates and dependent services block; directory entries do not. The
+  list "what could not be checked" is always present: **good**. The verdict wording without the inventory is not: A6B-23.
+- **Leftover kinds** (`src/Analyzers/StaleReferences.ps1:326-371`): the Enrollment Services object, AIA, CDP, KRA, the NTAuth value
+  and the Certification Authorities entry, each with its own topic; AIA and CDP are "keep while certificates live". The kinds match
+  the objects of Microsoft's decommission article. **A live CA can be called a leftover: A6B-22** (and A6B-01 and A6B-02 follow from it).
+- **Advice against Microsoft's procedure:** A6B-38.
+- **Tests** (`tests/Build3.Leftover.Tests.ps1` 6, `tests/Build3.Decommission.Tests.ps1` 7, read in full): behaviour, with the two
+  weak points named in A6B-22 and A6B-36.
+
+### C7. The old toolkit's remaining views (addresses, this computer's certificates, rights)
+
+Correct and worth having: `endpoints.csv` (one line per address with each layer's result), "This computer's certificates" (public
+facts from the graph, no key touched: `src/Model/LocalCertificateList.ps1`) and "Which right unlocks which check"
+(`src/Knowledge/Rights.psd1`, 21 rows that match the coverage model and D19). The rights table is the honest answer to "why did my
+run see less". Weak point: the CSV writers (A6B-31).
+
+### C8. Exit code, finding identities, CSV, plain words
+
+- **Exit code** (`src/Model/ExitCode.ps1:106-112`): precedence 4, 6, 5, 3, 2, 0 as documented and tested
+  (`tests/Fix5.ExitCode.Tests.ps1`, 13). A6B-27 is the gap.
+- **Identities** (`src/Model/FindingKey.ps1`): key version 2 names a CRL finding by the CA's name; an older results file gets the new
+  keys on load (`:8-22`) and merged findings carry the keys of the ones they replace (`:82-90`). `tests/Fix5.Identity.Tests.ps1`
+  opens an older file and pairs every finding: **compatibility proven by behaviour**.
+- **CSV.** `findings.csv` keeps its columns (`src/Reporters/Export-MspkiCsv.ps1:5-8`); it has no key, cause or fix-script column,
+  so it cannot be joined to History or to the scripts (Low, in A6B-31's package).
+- **Plain words** (commit `0d96d23`): eight messages; component names moved to the evidence; the diff was read and no meaning was
+  lost or softened.
+
+### C9. The 50 ms rule
+
+The Findings rows, the tree and the object list are computed by the background worker and applied in short steps at background
+priority, each guarded by the result generation; a failed worker falls back to the window's thread. The perf test now holds every
+stage's longest step under 50 ms (`tests/TestRound0.Window.Tests.ps1:176-186`), a stricter and more honest expectation than the
+150/250 ms budgets it replaced. The builder's "168 to 34 ms" compares a whole stage with its longest step. Faults by reading: A6B-35.
+
+### C10. Test harness, dialog seam, leftover check
+
+`tests/Invoke-MspkiTestSuite.ps1` runs the suite in its own process with a time limit and ends the process tree on timeout or
+interruption (exit 2); the leftover check gives exit 3. The seam `Assert-MspkiGuiNoTestDialog` (`src/Gui/GuiApp.ps1:74-90`) does
+nothing for users; in a test it refuses, records and throws, and `tests/zzz-NoLeftovers.Tests.ps1` fails the suite on any record,
+so a refusal swallowed by a `catch` still fails. A window script that hangs is closed after its limit and recorded. **A hang or a
+dialog is now a failure, not a pass: good, do not break.** One gap: A6B-36 (targeted runs).
+
+### C11. Test quality
+
+| Group | Tests read | Verdict |
+|---|---|---|
+| ESC15 (`Fix2.Esc15`) | 5 of 5 | behaviour |
+| Leftovers (`Build3.Leftover`) | 6 of 6 | behaviour; the "host gone" input is the fault itself (A6B-22) |
+| Decommission (`Build3.Decommission`) | 7 of 7 | behaviour; one test asserts nothing about its title (A6B-36), one accepts A6B-23 |
+| Offerable rule (`Fix4.Offerable`) | 9 of 9 | shape: fields filled, two texts agree, a recorded fixture matches (A6B-18) |
+| Second tree and cross-domain (`Build4.E4`) | 23 of 23 | behaviour with mocks; one text search; message-text coupling (A6B-30) |
+| Exit code, identities, OCSP, CA settings | lists and parts | behaviour; two expectations are wrong (A6B-21, A6B-27) |
+
+- **Expectations changed to fit new behaviour, and whether right:** three tests for the plain-words messages (`6a4d409`): right; exit
+  code "was 6" after D19: right; the window perf test: right and stricter; the merged DNS failure (`tests/Fix5.Identity.Tests.ps1:79`): right.
+- **Rules with no test:** Kerberos for the remote session; the audit-policy caveat on a Pass; the responder's signing certificate;
+  no delegation needed for user-name endpoints; formula protection in the three newer CSV files; ESC15 with a Deny entry or a nested group.
