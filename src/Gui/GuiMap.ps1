@@ -220,6 +220,11 @@ function Get-MspkiGuiMapModel {
             & $addLink $certNode[$p] $certNode[$c] 'chain'
         }
     }
+    # FINISH-1 B2 (AUDIT-6A A6A-05): "offline root, expected off" only for a root that a CA of this run chains to.
+    foreach ($k in @($nodes.Keys)) {
+        $cn = $nodes[$k]
+        if ([string]$cn.Sub -eq 'Offline root, expected off' -and -not $isParent.ContainsKey($k)) { $cn.Sub = 'Root published in AD, no CA under it' }
+    }
     $caIds = @($nodes.Keys)
     $hasRoot = $false
     foreach ($id in $caIds) {

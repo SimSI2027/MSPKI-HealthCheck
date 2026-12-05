@@ -256,6 +256,9 @@ function Get-MspkiGuiPkiHierarchyView {
     $parts = @((Format-MspkiGuiCount -Count $total -Singular 'hierarchy' -Plural 'hierarchies'), (Format-MspkiGuiCount -Count ([int]$h.Counts.CAs) -Singular 'CA'))
     if ([int]$h.Counts.EnterpriseCAs -gt 0) { $parts += ('{0} Enterprise' -f $h.Counts.EnterpriseCAs) }
     if ([int]$h.Counts.OfflineRoots -gt 0) { $parts += ('{0} (expected to be off)' -f (Format-MspkiGuiCount -Count ([int]$h.Counts.OfflineRoots) -Singular 'offline root')) }
+    # FINISH-1 B2 (AUDIT-6A A6A-05): a root with no CA of this forest under it is counted as what it is (older files have no such count).
+    $pub = 0; if ($null -ne $h.Counts.PSObject.Properties['PublishedRoots']) { $pub = [int]$h.Counts.PublishedRoots }
+    if ($pub -gt 0) { $parts += ('{0} published in AD with no CA under it' -f (Format-MspkiGuiCount -Count $pub -Singular 'root')) }
     if ([int]$h.Counts.UnknownIssuers -gt 0) { $parts += ('{0} not found in this run' -f (Format-MspkiGuiCount -Count ([int]$h.Counts.UnknownIssuers) -Singular 'issuer')) }
     $out.Summary = $parts -join $script:MspkiGuiPkiSep
     return $out
@@ -685,6 +688,7 @@ function Get-MspkiGuiPkiCaPane {
     $sections = New-Object System.Collections.ArrayList
     $note = ''
     if ($n.ExpectedOff) { $note = 'A standalone root is normally kept switched off and off the network; that is how it should be. This run never contacts it: it checks the root''s certificate and its CRL where they are published (Active Directory and the addresses its certificates name).' }
+    elseif ($n.Kind -eq 'PublishedRoot') { $note = 'This root''s certificate is published in Active Directory, so the computers of this forest trust it, and no CA found in this run was issued by it. It may be the root of a partner or of another PKI, or a new root before its first CA. This run never contacts it and does not say whether it is switched on or off.' }
     elseif ($n.Kind -eq 'UnknownIssuer' -and $null -ne $n.PSObject.Properties['Reason'] -and [string]$n.Reason -eq 'CertificateNotRead') { $note = 'This run could not read the certificate of the CA below (the CA did not answer and Active Directory holds no certificate for it), so it does not know who signed it. Nothing here says the issuer is missing.' }
     elseif ($n.Kind -eq 'UnknownIssuer') { $note = 'A CA in this run was signed by this name, but its certificate is not in Active Directory (Certification Authorities or AIA) and no CA named it. Without the issuer certificate clients cannot build the chain.' }
     $facts = New-Object System.Collections.ArrayList

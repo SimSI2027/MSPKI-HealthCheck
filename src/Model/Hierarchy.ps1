@@ -2,12 +2,16 @@
 # inventory: nothing is read or written here. The link is the certificate's authority key identifier (Confirmed); without one, the issuer
 # name (not confirmed). A root that has a certificate in AD and no Enterprise CA object is an OFFLINE ROOT: it is expected to be switched
 # off, so nothing here (or in the window) treats it as a CA that failed to answer.
+# FINISH-1 B2 (AUDIT-6A A6A-05): that holds only for a root that a CA of this forest chains to. A self-signed certificate in AD with no
+# CA under it (a partner's root, a public root, a new root before its first sub CA) is a PUBLISHED ROOT: the run knows that it is
+# published and nothing else, so it is not called "offline" or "expected to be off" (rule 8: an inference is not shown as a fact).
 
 $script:MspkiHierarchyKindText = @{
     EnterpriseRoot        = 'Enterprise root CA'
     EnterpriseSubordinate = 'Enterprise subordinate CA'
     EnterpriseCA          = 'Enterprise CA'
     OfflineRoot           = 'Offline root CA'
+    PublishedRoot         = 'Root published in AD (no CA of this forest under it)'
     StandaloneSubordinate = 'Standalone subordinate CA'
     UnknownIssuer         = 'Issuer not found in this run'
 }
@@ -32,7 +36,7 @@ function Get-MspkiCaHierarchy {
     #>
     [CmdletBinding()]
     param([AllowNull()]$Inventory)
-    $out = [pscustomobject][ordered]@{ SchemaVersion = 1; Hierarchies = @(); Counts = [pscustomobject][ordered]@{ Hierarchies = 0; CAs = 0; EnterpriseCAs = 0; OfflineRoots = 0; UnknownIssuers = 0 } }
+    $out = [pscustomobject][ordered]@{ SchemaVersion = 1; Hierarchies = @(); Counts = [pscustomobject][ordered]@{ Hierarchies = 0; CAs = 0; EnterpriseCAs = 0; OfflineRoots = 0; PublishedRoots = 0; UnknownIssuers = 0 } }
     if ($null -eq $Inventory) { return $out }
     $prop = { param($o, [string]$n) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
     $cas = @(@(& $prop $Inventory 'EnterpriseCAs') | Where-Object { $null -ne $_ -and [string]$_.Name })
@@ -172,6 +176,10 @@ function Get-MspkiCaHierarchy {
             for ($i = $children.Count - 1; $i -ge 0; $i--) { $stack.Push(@($children[$i], ([int]$item[1] + 1))) }
         }
         $rootNode = $nodes[$r]
+        # A6A-05: "offline root" only when a CA found in this run chains to it.
+        if ([string]$rootNode.Kind -eq 'OfflineRoot' -and [int]$rootNode.Children -eq 0) {
+            $rootNode.Kind = 'PublishedRoot'; $rootNode.KindText = $script:MspkiHierarchyKindText['PublishedRoot']; $rootNode.ExpectedOff = $false
+        }
         $objs = @($ordered | ForEach-Object { $c = [ordered]@{}; foreach ($p in $_.Keys) { if ($p -ne '_current' -and $p -ne 'AuthorityKeyId' -and $p -ne 'SelfIssued') { $c[$p] = $_[$p] } }; [pscustomobject]$c })
         [void]$list.Add([pscustomobject][ordered]@{
             Root = [string]$rootNode.Name; RootKind = [string]$rootNode.Kind; Offline = [bool]$rootNode.ExpectedOff
@@ -186,5 +194,6 @@ function Get-MspkiCaHierarchy {
     $out.Counts.CAs = $all.Count - $out.Counts.UnknownIssuers
     $out.Counts.EnterpriseCAs = @($all | Where-Object { $_.Enterprise }).Count
     $out.Counts.OfflineRoots = @($all | Where-Object { $_.Kind -eq 'OfflineRoot' }).Count
+    $out.Counts.PublishedRoots = @($all | Where-Object { $_.Kind -eq 'PublishedRoot' }).Count
     return $out
 }

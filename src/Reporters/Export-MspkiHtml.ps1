@@ -602,7 +602,7 @@ function New-MspkiHtmlHierarchy {
     $c = $h.Counts
     [void]$sb.Append('<div class="card" id="ca-hierarchy"><h3>CA hierarchy</h3>')
     [void]$sb.AppendFormat('<p class="muted">Every CA under the CA that signed it: {0} {1}, {2} CA(s), {3} Enterprise CA(s){4}. The link is the certificate''s authority key identifier; "issuer not confirmed" means only the issuer name matched.</p>',
-        $groups.Count, $(if ($groups.Count -eq 1) { 'hierarchy' } else { 'hierarchies' }), (& $e $c.CAs), (& $e $c.EnterpriseCAs), $(if ([int]$c.OfflineRoots -gt 0) { (', {0} offline root(s), expected to be off' -f [int]$c.OfflineRoots) } else { '' }))
+        $groups.Count, $(if ($groups.Count -eq 1) { 'hierarchy' } else { 'hierarchies' }), (& $e $c.CAs), (& $e $c.EnterpriseCAs), ($(if ([int]$c.OfflineRoots -gt 0) { (', {0} offline root(s), expected to be off' -f [int]$c.OfflineRoots) } else { '' }) + $(if ($null -ne $c.PSObject.Properties['PublishedRoots'] -and [int]$c.PublishedRoots -gt 0) { (', {0} root(s) published in AD with no CA of this forest under it' -f [int]$c.PublishedRoots) } else { '' })))
     foreach ($g in $groups) {
         [void]$sb.AppendFormat('<div class="hier-root"><h4>{0} <span class="muted small">{1}</span></h4><ul class="tree hier">', (& $e $g.Root),
             (& $e $(if ($g.Offline) { 'offline root CA, expected to be off' } else { [string](@($g.Nodes)[0].KindText) })))

@@ -322,11 +322,21 @@ function Test-MspkiOfflineRootCrl {
         [string]$CrlId = '',
         [datetime]$Now = (Get-MspkiUtcNow),
         [int]$MinimumLifetimeDays = 30,
-        [int]$WarningDays = 14
+        [int]$WarningDays = 14,
+        # FINISH-1 B2 (AUDIT-6A A6A-05): whether a CA certificate found in this run was issued by this root. Without one, a CRL that
+        # was not read is a note: nothing found here depends on it, and the root may belong to another PKI.
+        [bool]$HasCaUnder = $true
     )
     $ids = @(@((Get-MspkiEntityId -Type 'CACertificate' -Key $Thumbprint), $CrlId) | Where-Object { $_ -and $_ -ne 'cacert:' })
     $p = @{ Category = 'CRL'; Role = 'StandaloneRoot'; Target = $RootName; RelatedCA = $RootName; Sources = @('Analysis:OfflineRoot'); Confidence = 'Confirmed' }
     $note = 'An offline root signs its CRL only when an administrator starts it. When the CRL''s next-update time passes, every client that checks revocation rejects every certificate under this root, including the issuing CAs.'
+    if (($null -eq $NextUpdate -or $NextUpdate -eq '') -and -not $HasCaUnder) {
+        $p.Confidence = 'Referenced'
+        $p += @{ Status = 'Information'; StatusCode = 'OK'
+            Notes = 'A root that is published in Active Directory without a CA of this forest under it is often the root of a partner or of another PKI, or a new root before its first CA.'
+            Message = ('No CRL of the root {0} was read. No CA certificate found in this run was issued by it, so nothing found here depends on that CRL.' -f $RootName) }
+        return (New-MspkiHierarchyFinding -P $p -EntityIds $ids)
+    }
     if ($null -eq $NextUpdate -or $NextUpdate -eq '') {
         $p.Confidence = 'Referenced'
         $p += @{ Status = 'Warning'; StatusCode = 'PUBLICATION_FAIL'; Severity = 'High'; Notes = $note
@@ -598,7 +608,8 @@ function Invoke-MspkiHierarchyAnalysis {
         $crl = Get-MspkiEntity -Id $crlId
         $tu = $null; $nu = $null
         if ($null -ne $crl) { $tu = $crl.Properties['ThisUpdate']; $nu = $crl.Properties['NextUpdate'] }
-        [void]$out.Add((Test-MspkiOfflineRootCrl -RootName $name -Thumbprint $g.Thumbprint -ThisUpdate $tu -NextUpdate $nu -CrlId $(if ($null -ne $crl) { $crlId } else { '' }) -Now $now))
+        $under = @($gens | Where-Object { -not $_.SelfIssued -and ($_.Issuer -eq $g.Subject -or ($g.Ski -and $_.Aki -eq $g.Ski)) }).Count
+        [void]$out.Add((Test-MspkiOfflineRootCrl -RootName $name -Thumbprint $g.Thumbprint -ThisUpdate $tu -NextUpdate $nu -CrlId $(if ($null -ne $crl) { $crlId } else { '' }) -Now $now -HasCaUnder ($under -gt 0)))
     }
 
     # OCSP responders on proven PKI hosts (CA hosts), standard path only, anonymous GET.

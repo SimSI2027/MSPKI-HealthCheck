@@ -215,3 +215,69 @@ Describe 'A6A-06: "issued certificates not read" gives the reason the run record
         $r[1].Status | Should -Be 'NotRead'; $r[1].Reason | Should -Be 'CaNotRead'
     }
 }
+
+Describe 'A6A-05: a root that signed no CA of this forest is not called "your offline root, expected off"' {
+    BeforeAll {
+        . (Join-Path $script:RepoRoot 'src\Gui\GuiPki.ps1')
+        $script:cert = {
+            param([string]$Cn, [string]$Role, [string]$Ski, [string]$Aki = '', [string]$CaName = '', [string]$IssuerCn = '', [string]$Dc = ', DC=corp, DC=example, DC=test')
+            $subject = 'CN=' + $Cn + $Dc
+            $issuer = $(if ($IssuerCn) { 'CN=' + $IssuerCn + $Dc } else { $subject })
+            [pscustomobject]@{
+                Thumbprint = ('AA' + $Ski).PadRight(40, '0').Substring(0, 40); CAName = $CaName; Role = $Role; Lifecycle = 'Current'; Leftover = $false; Generation = 'V0.0'
+                Info = [pscustomobject]@{ Subject = $subject; Issuer = $issuer; SubjectKeyId = $Ski; AuthorityKeyId = $Aki; SelfIssued = (-not $IssuerCn); IsCA = $true
+                    NotBefore = '2026-01-01T00:00:00Z'; NotAfter = '2031-01-01T00:00:00Z'; DaysLeft = 900; KeyAlgorithm = 'RSA'; KeySize = 4096; SignatureAlgorithm = 'sha256RSA'; Thumbprint = ('AA' + $Ski).PadRight(40, '0').Substring(0, 40) }
+            }
+        }
+        $script:ca = {
+            param([string]$Name, [string]$HostName, [string]$Type = 'Enterprise Subordinate CA')
+            [pscustomobject]@{ Name = $Name; CommonName = $Name; DnsHostName = $HostName; Config = ('{0}\{1}' -f $HostName, $Name); Templates = @('User'); Properties = [pscustomobject]@{ CATypeName = $Type; ParentCA = '' } }
+        }
+        # An Enterprise root, an offline root with a sub CA of this forest under it, and a partner's root published only in AD.
+        $script:Inv = [pscustomobject]@{
+            EnterpriseCAs  = @((& $script:ca 'Example-Root-CA' 'root-ca01.corp.example.test' 'Enterprise Root CA'), (& $script:ca 'Example-Sub-CA2' 'sub-ca02.corp.example.test'))
+            CACertificates = @(
+                (& $script:cert 'Example-Root-CA' 'EnterpriseRoot' '1000' '' 'Example-Root-CA'),
+                (& $script:cert 'Example-Root-CA2' 'StandaloneRoot' '2000' '' '' '' ''),
+                (& $script:cert 'Example-Sub-CA2' 'EnterpriseSubordinate' '2222' '2000' 'Example-Sub-CA2' 'Example-Root-CA2'),
+                (& $script:cert 'Partner Root CA' 'StandaloneRoot' '9000' '' '' '' ', O=Partner Example'))
+        }
+        $script:H = Get-MspkiCaHierarchy -Inventory $script:Inv
+        $script:Node = { param([string]$Name) @($script:H.Hierarchies | ForEach-Object { $_.Nodes } | Where-Object { $_.Name -eq $Name })[0] }
+    }
+    It 'the model: "offline root" only when a CA of this forest chains to it' {
+        $own = & $script:Node 'Example-Root-CA2'
+        $own.Kind | Should -Be 'OfflineRoot'; $own.ExpectedOff | Should -BeTrue
+        $p = & $script:Node 'Partner Root CA'
+        $p.Kind | Should -Be 'PublishedRoot'
+        $p.KindText | Should -Be 'Root published in AD (no CA of this forest under it)'
+        $p.ExpectedOff | Should -BeFalse
+        $script:H.Counts.OfflineRoots | Should -Be 1
+        $script:H.Counts.PublishedRoots | Should -Be 1
+        @($script:H.Hierarchies | Where-Object { $_.Root -eq 'Partner Root CA' })[0].Offline | Should -BeFalse
+    }
+    It 'the window: the row, the summary line and the pane say what the run knows, not "expected to be off"' {
+        $v = Get-MspkiGuiPkiHierarchyView -Inventory $script:Inv -Findings @() -RunInfo $null
+        $row = @($v.Rows | Where-Object { $_.Name -eq 'Partner Root CA' })[0]
+        $row.ExpectedOff | Should -BeFalse
+        $row.ShownPill.Text | Should -Not -Match 'Expected'
+        $row.Say | Should -Not -Match 'expected to be off'
+        $row.Say | Should -Match 'Root published in AD \(no CA of this forest under it\)'
+        $v.Summary | Should -Match '1 offline root \(expected to be off\)'
+        $v.Summary | Should -Match '1 root published in AD with no CA under it'
+        $pane = Get-MspkiGuiPkiCaPane -Row $row -Inventory $script:Inv
+        $pane.Note | Should -Not -Match 'that is how it should be'
+        $pane.Note | Should -Match 'no CA found in this run was issued by it'
+        $pane.Note | Should -Match 'does not say whether it is switched on or off'
+    }
+    It 'the engine: a CRL that was not read is a note for such a root, and still a warning for a root with a CA of this forest under it' {
+        $r = InModuleScope MspkiHealthCheck {
+            @((Test-MspkiOfflineRootCrl -RootName 'Partner Root CA' -HasCaUnder $false), (Test-MspkiOfflineRootCrl -RootName 'Example-Root-CA2'))
+        }
+        $r[0].Status | Should -Be 'Information'
+        $r[0].Message | Should -Not -Match 'offline root|issuing CAs'
+        $r[0].Message | Should -Match 'No CA certificate found in this run was issued by it'
+        $r[1].Status | Should -Be 'Warning'
+        $r[1].Message | Should -Match 'offline root'
+    }
+}

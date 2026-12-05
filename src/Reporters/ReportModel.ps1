@@ -268,7 +268,7 @@ function Get-MspkiDiscoveryTree {
         $hi = 0
         foreach ($h in @($hier.Hierarchies)) {
             $hi++
-            $what = switch ([string]$h.RootKind) { 'OfflineRoot' { 'offline root CA, expected to be off' } 'EnterpriseRoot' { 'Enterprise root CA' } 'UnknownIssuer' { 'issuer not found in this run' } default { 'root CA' } }
+            $what = switch ([string]$h.RootKind) { 'OfflineRoot' { 'offline root CA, expected to be off' } 'PublishedRoot' { 'root published in AD, no CA of this forest under it' } 'EnterpriseRoot' { 'Enterprise root CA' } 'UnknownIssuer' { 'issuer not found in this run' } default { 'root CA' } }
             $g = New-MspkiMapNode -Type 'Group' -Label ('Hierarchy {0} of {1}: {2} ({3})' -f $hi, $total, $h.Root, $what) -Sources @('Certificate:AuthorityKeyIdentifier', 'AD:EnrollmentServices') `
                 -Detail @('Every CA in this group was signed, directly or through another CA, by this root.')
             foreach ($n in @($h.Nodes)) {

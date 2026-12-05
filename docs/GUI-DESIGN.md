@@ -604,7 +604,8 @@ cell "AD says so" E8D4 (the directory glyph: only the directory was read), "Publ
 | new problem / resolved / changed / still open | added, fixed, modified | a failure or warning the newer run has and the older did not / the older had and the newer does not / in both with another status, code or severity / in both, the same |
 | objects added / gone | new entities, deleted | objects (by their ids, which are the same in every run) found by only one of the two runs |
 | hierarchy | tier, trust tree, PKI | a root CA and every CA signed under it; a forest can hold several ("Hierarchy 1 of 2") |
-| offline root CA; expected to be off | standalone root (on its own), unreachable, down | a root with a certificate in AD and no Enterprise CA object: normally switched off, never a fault |
+| offline root CA; expected to be off | standalone root (on its own), unreachable, down | a root with a certificate in AD and no Enterprise CA object, that a CA of this forest chains to: normally switched off, never a fault |
+| root published in AD (no CA of this forest under it) | offline root, your root, expected off | FINISH-1 (A6A-05): a self-signed certificate in AD that no CA found in the run was issued by (a partner's root, a public root, a new root before its first CA). The run knows it is published and trusted, nothing else: it never says "offline" or "expected to be off" for it, and a CRL of it that was not read is a note, not a warning |
 | issuer not known / issuer not found in this run | orphan CA | the CA's own certificate was not read / it names an issuer whose certificate the run did not find |
 | published (the CA confirms it); AD says so; AD only / CA only | enabled, assigned, mismatch | the states of a template on a CA: both lists agree; only AD was read; the two lists disagree |
 | on no CA | unused, orphaned template | a template no CA publishes |
