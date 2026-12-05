@@ -1329,3 +1329,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Live proofs (Part E, private ledger): 7 of 7 injected faults detected; 10 offered scripts run as offered, 8 full cycles, all good;
   RP-18 does nothing for the fault it is offered on. Lab restored (two boot faults repaired; details in E3). Leftover check clean.
 - Next: ROADMAP "AUDIT-6B work package" (groups 1 to 3 block a test release), with AUDIT-6A's; owner rulings in Part G.
+
+## TRUST-FW (2026-12-05): router rules for the forest trust (one-time owner authorisation; documents only)
+- The rules were NOT applied: the one sign-in to the router the session was allowed (default name, lab password) was refused; nothing on
+  the router changed. Design (10 aliases, 10 rules), click-by-click owner steps, rollback and a read-only proof script stay private.
+- Found read-only: only the root DC passes the router to the partner forest; the partner forest has a second tree; the second tree's DC
+  cannot resolve the partner zones. Proof script before: 8 pass / 22 fail (expected after the owner's rules: 30 / 0).
+- Docs: `LAB-BUILD.md` §13 (what a forest trust needs on the network and why, how to write and prove the rules, mistakes); `SCENARIOS.md`
+  §2.3 TF-01..TF-05 (trust view; TF-04 is the root cause of "Forest mode: Unknown"); `NAMING.md` (partner's second tree, the router).
+- Next: the owner applies the steps; a session diffs the two backups and runs the proof; trust AES flag and enrolment rules are owner items.

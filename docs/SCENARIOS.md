@@ -219,6 +219,19 @@ changes being `Example-Sub-CA3`'s sixth template (`IPSECIntermediateOffline`, pu
 | B4-16 | Found in E3 #6: a name that this computer cannot resolve but the domain's DNS server answers gets the first cause "the record was never created"; the product does not compare with the domain's DNS server | Medium | Open |
 | B4-17 | Found in E3 #7: a member (here a CA host) that follows a manual time source instead of the domain hierarchy is not detected; the product has no time-source check | Low (until the clock drifts) | Open |
 
+**Found in TRUST-FW (2026-12-05)**, from one administrator and one normal-user run (exit 3 both; 219 / 214 findings) while the router
+still let only `dc01` reach the trusted outside forest (`docs/LAB-BUILD.md` §13; the router rules were designed but not applied in that
+session). The product's whole view of the trust is one evidence line, "Trust (Forest): partner.example.test Forest Inbound", the same
+before and after; it never contacts the other forest (correct, rule 4).
+
+| Id | Defect | Severity | Status |
+|---|---|---|---|
+| TF-01 | The forest-trust evidence names only the partner's root domain. This forest's own trusted domain object holds the partner forest's namespaces (`msDS-TrustForestTrustInfo`): here two trees, `partner.example.test` and `partner2.example.test`. A PKI that enrols clients of the partner forest (the cross-forest CES, §9 of LAB-BUILD) serves both trees, and the second one is never named | Low | Open |
+| TF-02 | The trust's Kerberos encryption setting is not reported: `msDS-SupportedEncryptionTypes` is not set on the trusted domain object, so the encryption of referral tickets rests on domain controller defaults that Microsoft is changing while it retires RC4 (measured: AES-256 on 2026-12-05) | Low (security posture; outside the PKI core) | Open |
+| TF-03 | Nothing says the forest trust cannot be used from this computer: a domain controller of the partner forest cannot be located (`ERROR_NO_SUCH_DOMAIN`) and the second tree's DNS server cannot resolve the partner's zones. Checking it would send a DC-locator ping (anonymous CLDAP, no bind) to hosts of another forest | Low | Open (owner decision: contact with another forest's hosts, rule 4) |
+| TF-04 | "Forest mode: Unknown" (same symptom as A6A-31). Root cause measured: the .NET Framework `Forest.ForestMode` enum has no member for functional level 10 (Windows Server 2025) and returns `Unknown`; `ForestModeLevel` (and `msDS-Behavior-Version` on the Partitions container) give 10 | Low | Open (root cause recorded) |
+| TF-05 | (a limit, not a defect) Whether clients of the partner forest can reach this forest's enrolment address (HTTPS) and CRL/AIA web addresses depends on the router's rules toward this forest; the product runs inside this forest and cannot see it. The CES "user name and password" endpoint answers from here | - | Recorded |
+
 **BUILD-4 E4: why the other BUILD-4 defects stay Open.** B4-16 needs a DNS question sent straight to the domain's DNS server; `Resolve-DnsName -Server` obeys the computer's name-resolution policy (NRPT), so it would see the same wrong answer, and a raw DNS query is a new kind of network probe (owner decision). B4-15 needs the NDES registry on the NDES host and B4-17 the time settings of each CA host: remote reads with administrator rights that the product does not make yet (a D11-style owner decision). B4-02, B4-03, B4-06, B4-07, B4-10 and B4-11 are Low or report-only and were left for the next build to keep E4 to the defects that change a verdict.
 
 ## 3. Batch 1: repair the real lab faults (safest first)

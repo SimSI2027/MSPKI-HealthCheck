@@ -799,3 +799,105 @@ them; import the saved `MSCEP` key and restore the saved IIS backup; `iisreset`.
 until 2028. If the application pool is missing, install the role against `Example-Sub-CA` with the same account instead and import the
 saved key afterwards. Delete the new RA certificates from the computer store, and remove `IPSECIntermediateOffline` from the template list
 of `Example-Sub-CA3` if it is not wanted.
+
+## 13. A forest trust through a router: what the network must allow (session TRUST-FW, 2026-12-05)
+
+A one-time owner authorisation allowed the session to ADD router rules (pfSense) so that the existing forest trust works, and nothing
+else. **The rules were not applied:** the one sign-in the session was allowed to try was refused, so nothing on the router changed. The
+design below went to the owner as click-by-click steps; the measured "after" is added here once they are applied. Generic names and
+documentation addresses: `corp.example.test` (`dc01`, 192.0.2.100, router 192.0.2.1), the second tree `branch.example.test`
+(`branch-dc01`, 198.51.100.100, router 198.51.100.1), and the trusted outside forest with **two trees**, `partner.example.test`
+(`partner-dc01`, 203.0.113.100) and `partner2.example.test` (`partner2-dc01`, 203.0.113.200). Nothing in the partner forest was touched.
+
+### 13.1 The trust as it is (read from this forest's AD only)
+- Direction **inbound** on our side: the partner forest trusts ours. Our users may use partner resources; partner users never sign in
+  here (the BUILD-3 design, §9). Forest-transitive; no selective authentication; no TGT delegation across the trust.
+- The partner's **second tree** was found in our own trusted domain object (`msDS-TrustForestTrustInfo` lists both name suffixes), not by
+  probing the partner. A forest trust covers every tree, so a user may need a KDC in either tree.
+- The trust password is changed by the trusting side every 30 days. Our root DC logged it (Security 4716, "Trusted domain information was
+  modified", by ANONYMOUS LOGON over Netlogon) the same morning: proof that partner-to-root Netlogon works, without touching the partner.
+- `msDS-SupportedEncryptionTypes` is not set on the trusted domain object, yet the referral ticket `krbtgt/PARTNER.EXAMPLE.TEST` that our
+  KDC issued was AES-256 (`klist get krbtgt/<PARTNER REALM>` shows it; it asks only our own KDC).
+
+### 13.2 Who must reach whom, and why each port is there
+The router filters a packet on the interface where it ENTERS; the reply is passed by the state table, so each conversation needs one
+rule, on the side that starts it.
+| Conversation | Ports (destination) | Why |
+|---|---|---|
+| Our forest **root** DC -> partner **root** DC, and the reverse | TCP 53, 88, 135, 389, 445, 3268, 49152-65535; UDP 53, 88, 389 | The trust lives between the two forest roots. The trusting side keeps a Netlogon secure channel to our root DC (NTLM pass-through for our users, name and SID lookups, the 30-day password change); creating, validating and refreshing the trust also runs root to root. 135 finds the Netlogon/LSA endpoint, which then listens on a dynamic port (Windows Server 2008 and later: 49152-65535). 3268 serves the object picker. 445 is used to create and validate a trust, not for day-to-day use |
+| Every DC that holds the forest-wide conditional forwarders -> every partner DC | TCP and UDP 53 | Forest-wide forwarders replicate to **every** DC with the DNS role, so every one of them must reach the partner's DNS servers. Here `branch-dc01` could not: it answered nothing for the partner zones, and its clients only got answers through their second DNS server |
+| Our members (every subnet with users) -> every partner DC | UDP 389, TCP and UDP 88 | After its own KDC hands out a referral, the **client itself** asks a KDC of the partner forest for the service ticket (UDP first, TCP for large answers). To find that KDC its DC locator gets the names from DNS (through its own DNS server: no direct DNS needed) and sends an LDAP "ping" over UDP 389. A resource in the second tree adds one more referral and one more KDC |
+| Not opened, on purpose | 464, 636, 3269, 123, 137-139, ICMP, dynamic RPC for members, anything from partner members | Password changes happen in the user's own forest; no trust operation uses LDAPS; each forest keeps its own time; the trust uses DNS names (a measured trust ping worked with 139 silent); a one-way trust gives partner users nothing here |
+Opening a server in the partner forest to our users (a file share, a web application) is a separate rule per server: the trust lets a
+user authenticate, it does not open the path to the server.
+
+### 13.3 How to write the rules well (pfSense)
+1. **Back up the whole configuration first** (Diagnostics > Backup & Restore, area All, encrypted) and keep the file out of any repository.
+2. **Aliases for every group**, one name prefix: host groups (`TRUST_ROOT_DC_HERE`, `TRUST_DCS_HERE`, `TRUST_NETS_HERE`,
+   `TRUST_ROOT_DC_PARTNER`, `TRUST_DCS_PARTNER`) and port groups (`TRUST_PORTS_ROOT_TCP`/`_UDP`, `TRUST_PORTS_DNS`, `TRUST_PORTS_USE_TCP`/
+   `_UDP`), each row with its own description. The rule then reads like the design, and a change of address is made once.
+3. **Specific source, destination and destination port** on every rule; no "any" there. The source port stays any: Windows clients pick
+   ephemeral ports, and a DNS server uses its own port pool, so pinning them breaks real traffic.
+4. **Wide RPC only between the two root DCs.** Members get Kerberos and the locator ping, nothing else.
+5. **One description prefix** for every new rule (`TRUST-FW ...`, at most 52 characters) and **logging on**, so the trust's traffic can be
+   filtered in the firewall log and the rules found again in one search.
+6. **Place them where they take effect:** floating rules are read first (a floating rule with Quick ends the search), then interface
+   groups, then the interface tab top to bottom, first match wins; the default deny is last. Add the new rules at the top of the tab
+   (the anti-lockout rule stays above them) and check the floating tab for a Quick block toward the partner first.
+7. **Add, never edit.** The existing rule that let only the root DC through stays as it is and is reported; the new rules make the trust
+   independent of it. One item at a time, read back, then the next; at the end download the configuration again and compare it with
+   the backup: only the new aliases and rules may differ.
+The design for this lab: 10 aliases and 10 rules (5 on the root subnet's interface, 3 on the second tree's interface, 2 on the partner's
+interface), listed with every value in the owner's private steps.
+
+### 13.4 How the fault was found, and how to prove the rules
+| Step | What it shows | Measured before (2026-12-05) |
+|---|---|---|
+| `tracert -d -h 2 <partner DC>` | A router that **passes** a packet answers a TTL=1 probe with "time exceeded"; one that **filters** it on the way in stays silent. Compare with a target the router does pass | Silent from every machine toward both partner DCs; answered toward `branch-dc01`. So: the router's filter, not routing and not the partner hosts |
+| `nltest /dsgetdc:<partner domain> /force` | DNS SRV lookup plus the UDP 389 ping | `dc01`: found both partner DCs in under 0.2 s. `branch-dc01`, two member servers, the tool's computer: `ERROR_NO_SUCH_DOMAIN` after 15 s |
+| `Resolve-DnsName <name> -Server <each DNS server>` | Asking each server directly (a client with two DNS servers hides a dead first one) | `dc01`'s DNS: every partner name in 0-3 ms. `branch-dc01`'s DNS: time-out or "server failure" for both partner zones |
+| TCP connects to the design's ports | Which conversations the router passes | `dc01`: every trust port open to both partner DCs (ICMP not). Everyone else: nothing |
+| `klist get <service>/<partner DC>` from a member | **The end-to-end proof**: a service ticket that a partner KDC issued after our referral | Today: `0x51f` "no logon servers" (no partner KDC reachable) |
+| Firewall log filtered on `TRUST-FW` during the checks | Each rule fires; any remaining block names its port | (after the rules) |
+| On the partner root DC (its owner): `nltest /sc_verify:corp.example.test`, the trust's "Validate" | The trusting side's secure channel and the trust itself | (owner side) |
+One read-only script runs all of it from five machines (both DCs, three members in both subnets) and scores it against the design:
+before 8 pass / 22 fail; expected after 30 / 0, including a ticket from each partner KDC and proof that members still reach no RPC,
+SMB, LDAP-TCP or global catalogue port on the partner DCs.
+
+### 13.5 Mistakes to avoid
+- **Opening the trust for the DC only.** The trust works between DCs, but it is **used by clients**: every member must reach the partner
+  KDCs and be able to locate them. A DC-only rule leaves the trust "in place" and useless.
+- **Forgetting the second tree** of the other forest. Read the namespaces from your own trusted domain object; a resource in that tree
+  needs its KDC.
+- **Forgetting forest-wide DNS forwarders on every DNS server.** They replicate everywhere; a DC that cannot reach the target answers
+  nothing, and clients with a second DNS server hide it.
+- **"Allow the subnet to anything"** or a wide RPC range for members: both work and both are far wider than a trust needs.
+- **A pass rule under a block rule**, or under a floating Quick block: it never fires. Read the order before adding.
+- **Taking "no ping" as "no connectivity"** (here ICMP was not passed even where every trust port was), and taking a time-out as the
+  partner's firewall without the TTL=1 check.
+- **NetBIOS by habit.** A trust between DNS-named forests does not need 137-139.
+- **Changing the trust to make a test pass.** Direction, selective authentication and encryption are trust settings for their owners on
+  both sides; the network is a separate change.
+
+### 13.6 Sources (read 2026-12-05; paraphrased, not copied)
+- Microsoft Learn, "How to configure a firewall for Active Directory domains and trusts" (ports for Windows Server 2008 and later, the
+  49152-65535 RPC range, not every port in every scenario, SMB 445 for trust creation only, W32Time only when time is synced across):
+  https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/config-firewall-for-ad-domains-and-trusts
+- Microsoft Learn, "Service overview and network port requirements for Windows" (UDP 389 as the DC locator port):
+  https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements
+- Microsoft, "How Domain and Forest Trusts Work" (Windows Server 2003 technical reference; the per-task "network ports used by trusts"
+  table): https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2003/cc773178(v=ws.10)
+- Microsoft Learn, "How trusts work for Microsoft Entra Domain Services" (Kerberos referrals over a forest trust; name suffixes in the
+  trusted domain object): https://learn.microsoft.com/en-us/entra/identity/domain-services/concepts-forest-trust
+- Microsoft Learn, "Domain join log analysis" (DC locator: DNS, then the LDAP ping over UDP 389):
+  https://learn.microsoft.com/en-us/troubleshoot/windows-server/active-directory/domain-join-log-analysis
+- Microsoft Learn, "Detect and remediate RC4 usage in Kerberos" (and the Windows Server blog post "Beyond RC4 for Windows authentication",
+  December 2025: the RC4 retirement plan): https://learn.microsoft.com/en-us/windows-server/security/kerberos/detect-remediate-rc4-kerberos
+- Netgate's pfSense documentation (the manual's Firewall and Backup chapters), pages "Firewall Rule Best Practices" (default deny, least
+  traffic, aliases, descriptions, logging), "Rule Methodology" and "Ordering of NAT and Firewall Processing" (floating, then groups, then
+  the interface tab; first match; Quick), "Floating Rules", "Making Backups in the GUI"
+
+### 13.7 How to undo it
+Delete every rule whose description starts with `TRUST-FW` (each interface tab), then every alias whose name starts with `TRUST_` (an alias
+in use cannot be deleted), apply; or restore the backup taken first (the router reloads). The proof script must then score the "before"
+again. Nothing on a domain controller, the trust or the partner forest is part of this change.

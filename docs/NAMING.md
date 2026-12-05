@@ -17,6 +17,7 @@ Documentation examples, screenshots, `demo/` and the demo site use the fictional
 | Second tree in the same forest | `branch.example.test` | a tree root, not a child of `corp` |
 | Child domain | `child.corp.example.test` | |
 | Forest trusted from outside (inbound or outbound) | `partner.example.test` | |
+| Second tree of that outside forest (TRUST-FW) | `partner2.example.test` | NetBIOS `PARTNER2`; covered by the same forest trust |
 | An unrelated outside host | `elsewhere.example.test`, `other.example.test` | for scope tests (External / OtherForest) |
 | PKI zone (CA, CDP, AIA, OCSP hosts) | `pki.example.test` | the DNS zone for PKI roles |
 
@@ -36,6 +37,8 @@ Names say the role, then a two-digit number. A new host gets the next number (`s
 | Domain controller of the second tree (BUILD-4) | `branch-dc01.branch.example.test` |
 | The third sub CA, a member of the second tree, for devices and NDES (BUILD-4) | `sub-ca03.branch.example.test` (CA name `Example-Sub-CA3`) |
 | Domain controller of the trusted outside forest (BUILD-4; only resolved and port-tested, never touched) | `partner-dc01.partner.example.test` |
+| Domain controller of the outside forest's second tree (TRUST-FW; only resolved and port-tested, never touched) | `partner2-dc01.partner2.example.test` |
+| The lab router between the subnets and the outside forest (TRUST-FW) | "the router" (no host name in docs) |
 | Online Responder (OCSP) | `ocsp01.pki.example.test` |
 | CDP / AIA web server | `crl01.pki.example.test` (or `pki.example.test` for a shared alias) |
 | Ordinary web server or the computer the tool runs on | `web01.corp.example.test`, `ws01.corp.example.test` |
