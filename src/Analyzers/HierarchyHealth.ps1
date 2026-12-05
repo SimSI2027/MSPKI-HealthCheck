@@ -275,7 +275,7 @@ function Test-MspkiNtAuthAiaMatch {
                      else { 'the versions do not show how the two are related' })
             $ev += ('CA versions read from the certificates: this generation {0}, current generation {1} ({2})' -f $mine, $theirs, $how)
         }
-        [void]$out.Add((New-MspkiHierarchyFinding -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $c.Thumbprint)) -P @{
+        $ntFinding = (New-MspkiHierarchyFinding -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $c.Thumbprint)) -P @{
             Category = 'Hierarchy'; Role = 'IssuingCA'; Target = ('{0} ({1})' -f $c.Subject, $c.Thumbprint); RelatedCA = $name
             Status = 'Warning'; StatusCode = 'CONFIG_MISMATCH'; Severity = 'Medium'; Confidence = 'Confirmed'; Sources = @('AD:NTAuthCertificates', 'AD:AIA')
             # FIX-1 item 2.6 (PD-10): when the CA was read and does not list the certificate, the finding says so: more evidence makes
@@ -286,7 +286,18 @@ function Test-MspkiNtAuthAiaMatch {
             Evidence = $ev
             Notes = 'NTAuth decides which CAs may issue logon certificates (smart card, Windows Hello, NDES/Intune device logon); AIA is where domain clients find a CA certificate to build a chain. A certificate in NTAuth only is either an older CA certificate that was renewed (certificates still issued under it may fail to chain on clients that do not have it cached) or the certificate of an earlier installation of a CA with the same name, which is still trusted for logon. The evidence lines say which of the two this run can support.'
             Remediation = $(if ($leftover) { 'The CA does not sign with this certificate. If nothing issued under the earlier installation is still in use (the PKI owner decides; the tool cannot know), keep a copy of the certificate and remove it from NTAuth (owner, Enterprise Admins: the Enterprise PKI console, Manage AD Containers > NTAuthCertificates). If something still depends on it, publish it to AIA and record why.' }
-                else { 'If certificates issued under this generation are still in use, publish it to the AIA container (owner, with the CA command-line tool: dspublish of the .cer file as type SubCA). If the generation is retired and nothing uses it, remove it from NTAuth (owner: the Enterprise PKI console, Manage AD Containers > NTAuthCertificates).' }) }))
+                else { 'If certificates issued under this generation are still in use, publish it to the AIA container (owner, with the CA command-line tool: dspublish of the .cer file as type SubCA). If the generation is retired and nothing uses it, remove it from NTAuth (owner: the Enterprise PKI console, Manage AD Containers > NTAuthCertificates).' }) })
+        # FINISH-1 (D23, D25): the cause "an earlier installation, retired" is confirmed only by a retirement proof, built from three
+        # positive facts of this run: the CA of that name answered and its own list holds its current certificate (so the list was
+        # read), that list does not hold this certificate, and the AIA container was read (it holds other CA certificates) and does not
+        # carry it. Anything less leaves the finding without a confirmed cause, and no removal script is offered.
+        if ($leftover) {
+            $caAnswered = ($null -ne $cur -and [string](& $prop $cur 'LifecycleConfidence') -eq 'Confirmed')
+            $aiaRead = (@($CACertificates | Where-Object { $_.InAIA }).Count -gt 0)
+            $proof = Get-MspkiCaRetirementProof -Kind InstallationRetired -Subject $name -CaAnswered $caAnswered -CaListsCertificate $false -InAia (-not $aiaRead) -Thumbprint ([string]$c.Thumbprint)
+            if ($proof.Proven) { Add-MspkiConfirmedCause -Finding $ntFinding -Cause 'ca-installation-retired' -Evidence $proof.Evidence -Proof $proof }
+        }
+        [void]$out.Add($ntFinding)
     }
     if ($gap.Count -eq 0) {
         [void]$out.Add((New-MspkiHierarchyFinding -EntityIds @($nt | ForEach-Object { Get-MspkiEntityId -Type 'CACertificate' -Key $_.Thumbprint }) -P @{

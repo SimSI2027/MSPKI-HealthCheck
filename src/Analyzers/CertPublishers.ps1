@@ -76,13 +76,18 @@ function Test-MspkiCertPublishersMembership {
             if ($own) { $st = 'Warning'; $conf = 'Confirmed'; $msg += ' It is the CA''s own domain, where setup adds it.' }
             elseif ($toDs.Count -gt 0) { $st = 'Warning'; $conf = 'Inferred'; $msg += (' It publishes {0} template(s) that store certificates in AD ({1}); users or computers of {2} that enrol on them get no directory copy.' -f $toDs.Count, ($toDs -join ', '), $g.Domain) }
             else { $st = 'Information'; $conf = 'Confirmed'; $msg += ' None of its published templates stores certificates in AD today, so nothing is lost yet; add it before such a template is published.' }
-            [void]$out.Add((New-MspkiFinding @common -Status $st -StatusCode 'CONFIG_MISMATCH' -Confidence $conf -Severity $(if ($st -eq 'Warning') { 'Medium' } else { 'Low' }) `
+            $cpFinding = (New-MspkiFinding @common -Status $st -StatusCode 'CONFIG_MISMATCH' -Confidence $conf -Severity $(if ($st -eq 'Warning') { 'Medium' } else { 'Low' }) `
                 -Message $msg `
                 -Evidence @(('CA computer account: {0} (host {1}; its domain {2})' -f $ca.ComputerDN, $ca.Host, $ownDomain), ('Group: {0} ({1}), {2} direct member(s); the CA is not one of them' -f $g.GroupDN, $g.Name, @($g.Members).Count),
                     ('Published templates that store certificates in AD (enrolment flag 0x8): {0}' -f $(if ($toDs.Count) { $toDs -join ', ' } else { 'none' })),
                     'Only direct membership is read: a CA added through a nested group is not seen (setup and the Microsoft steps add the CA directly).',
                     ('Domain: {0}' -f $g.Domain)) `
-                -Notes 'Certificates are still issued; only their copy in the directory (userCertificate) is missing, so features that look certificates up in AD (for example EFS recovery agents, S/MIME address books, credential roaming) do not see them.'))
+                -Notes 'Certificates are still issued; only their copy in the directory (userCertificate) is missing, so features that look certificates up in AD (for example EFS recovery agents, S/MIME address books, credential roaming) do not see them.')
+            # FINISH-1 (D23): confirmed here and only here: the group of that domain was read (Status Found, its direct members listed)
+            # and the CA's computer account, also read, is not one of them. The finding about another domain is Inferred (whether its
+            # users lose anything is not known from here): Add-MspkiConfirmedCause stamps nothing on it (AUDIT-6A A6A-17).
+            Add-MspkiConfirmedCause -Finding $cpFinding -Cause 'ca-not-in-cert-publishers' -Evidence ('The direct members of the Cert Publishers group of {0} ({1}) and the computer account of {2} were read in this run: the account is not among the {3} direct member(s).' -f $g.Domain, $g.GroupDN, $ca.Name, @($g.Members).Count)
+            [void]$out.Add($cpFinding)
         }
         foreach ($u in $unread) {
             [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Unknown' `

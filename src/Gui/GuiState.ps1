@@ -202,6 +202,11 @@ function Save-MspkiGuiFixScript {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$View, [AllowEmptyString()][string]$OutputRoot, [AllowEmptyString()][string]$RunFolder)
+    # FINISH-1 (owner decision D25): a removal script is saved only from a sheet that was built with the typed name of the retired CA.
+    # A locked sheet holds no script text, and an empty text is never written.
+    if (($null -ne $View.PSObject.Properties['Locked'] -and [bool]$View.Locked) -or [string]::IsNullOrWhiteSpace([string]$View.CopyScript)) {
+        return [pscustomobject]@{ Path = ''; Error = 'the name of the retired CA has not been typed yet, so there is no script to save' }
+    }
     $path = Get-MspkiGuiFixSavePath -OutputRoot $OutputRoot -RunFolder $RunFolder -FileName ([string]$View.FileName)
     if (-not $path) { return [pscustomobject]@{ Path = ''; Error = 'there is no output folder to save into' } }
     # Checked once more where it is written: a .ps1 file strictly inside the output root (as the window's other files are).

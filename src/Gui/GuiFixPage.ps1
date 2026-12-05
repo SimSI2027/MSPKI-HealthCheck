@@ -36,8 +36,9 @@ function Set-MspkiGuiFixStatus {
 function Open-MspkiGuiFixSheet {
     <#
     .SYNOPSIS
-    Opens the fix-script screen on one finding (and one catalog entry; the first that fits when none is named). Returns $true when it is
-    open; $false, with a notice, when no proven script fits the finding (it is then not offered). Nothing is run: the screen shows text.
+    Opens the fix-script screen on one finding and one catalog entry. Without an entry it opens only when exactly one script is offered:
+    with several the user chooses by the cause each repairs, in the finding's details (owner decision D24), and a notice says so.
+    Returns $true when it is open; $false, with a notice, when nothing is offered. Nothing is run: the screen shows text.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [string]$EntryId = '')
@@ -48,16 +49,27 @@ function Open-MspkiGuiFixSheet {
     $views = @()
     if ($null -ne $g.FixStates -and $g.FixStates.ContainsKey([string]$Finding.Id)) { $views = @($g.FixStates[[string]$Finding.Id].Views) }
     $vm = Get-MspkiGuiFixSheet -Finding $Finding -EntryId $EntryId -FindingTitle (Get-MspkiGuiFindingTitle -Finding $Finding) -Views $views
-    if ($null -eq $vm) { [void](Show-MspkiGuiToast -Text 'No proven fix script fits this finding.' -Tone Info); return $false }
+    if ($null -eq $vm) {
+        $text = $(if (-not $EntryId -and $views.Count -gt 1) { 'This finding has {0} fix scripts. Choose one by the cause it repairs, in the details of the finding.' -f $views.Count } else { 'No fix script is offered for this finding.' })
+        [void](Show-MspkiGuiToast -Text $text -Tone Info)
+        return $false
+    }
     if ($ui.FixLayer.Visibility -ne 'Visible') { $g.FixReturn = [System.Windows.Input.Keyboard]::FocusedElement }
     $g.FixSheet = $vm
+    # What the confirmation box needs to build the sheet again as the user types (a removal script; owner decision D25).
+    $g.FixSheetSource = [pscustomobject]@{ Finding = $Finding; Views = $views; Title = (Get-MspkiGuiFindingTitle -Finding $Finding) }
+    # A confirmation is never carried over: the box is empty every time the screen opens.
+    $g.FixConfirmQuiet = $true
+    try { $ui.TxtFixConfirm.Text = '' } finally { $g.FixConfirmQuiet = $false }
     $ui.FixCard.DataContext = $vm
     Set-MspkiGuiFixStatus -Reset
     $ui.FixScroll.ScrollToVerticalOffset(0)
     $ui.FixLayer.Visibility = 'Visible'
-    # The keyboard starts on the sheet's primary button; Tab stays inside the sheet.
-    [void]$ui.BtnFixCopy.Focus()
-    Set-MspkiGuiFocusLater -Element $ui.BtnFixCopy
+    # The keyboard starts on the sheet's primary button, or, for a removal script (Copy is off), on the confirmation box. Tab stays
+    # inside the sheet.
+    $first = $(if ([bool]$vm.Locked) { $ui.TxtFixConfirm } else { $ui.BtnFixCopy })
+    [void]$first.Focus()
+    Set-MspkiGuiFocusLater -Element $first
     $g.FixOpenMs = [double]$sw.Elapsed.TotalMilliseconds
     return $true
 }
@@ -71,10 +83,34 @@ function Close-MspkiGuiFixSheet {
     if ($null -eq $ui.FixLayer -or $ui.FixLayer.Visibility -ne 'Visible') { return $false }
     $ui.FixLayer.Visibility = 'Collapsed'
     $ui.FixCard.DataContext = $null
-    $g.FixSheet = $null
+    $g.FixSheet = $null; $g.FixSheetSource = $null
+    $g.FixConfirmQuiet = $true
+    try { $ui.TxtFixConfirm.Text = '' } finally { $g.FixConfirmQuiet = $false }
     $back = $g.FixReturn; $g.FixReturn = $null
     if ($null -ne $back -and $back -is [System.Windows.UIElement] -and $back.IsVisible) { try { [void]$back.Focus() } catch { $null = $_ } }
     return $true
+}
+
+function Update-MspkiGuiFixConfirm {
+    <#
+    .SYNOPSIS
+    The confirmation box of a removal script changed (owner decision D25): the sheet is built again with what was typed. Only when
+    that is the name of the CA does the new sheet hold the script, the copy text and the command line; until then, and again as soon
+    as the text is changed, it holds none. The line in the foot says when Copy and Save start to work. Nothing is run.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Typed = '')
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    $old = $g.FixSheet
+    $src = $g.FixSheetSource
+    if ($null -eq $old -or $null -eq $src -or -not [bool]$old.NeedsConfirm) { return }
+    $vm = Get-MspkiGuiFixSheet -Finding $src.Finding -EntryId ([string]$old.Id) -FindingTitle ([string]$src.Title) -Views $src.Views -Typed $Typed
+    if ($null -eq $vm) { return }
+    $g.FixSheet = $vm
+    $ui.FixCard.DataContext = $vm
+    if ([bool]$old.Locked -and -not [bool]$vm.Locked) { Set-MspkiGuiFixStatus -Text (Get-MspkiGuiFixDoneText -What Confirmed -View $vm) -Tone Good }
+    elseif (-not [bool]$old.Locked -and [bool]$vm.Locked) { Set-MspkiGuiFixStatus -Reset }
 }
 
 # (Save-MspkiGuiFixScript, the one place a fix script is written to disk, is in GuiState.ps1 with the window's other guarded writers.)
@@ -90,6 +126,12 @@ function Invoke-MspkiGuiFixAction {
     $g = $script:MspkiGui
     $vm = $g.FixSheet
     if ($null -eq $vm) { return }
+    # A removal script stays locked until the name of the retired CA is typed (owner decision D25): the locked sheet holds no script
+    # text, and the three actions that would hand the script out say why instead.
+    if ($What -in @('script', 'command', 'save') -and $null -ne $vm.PSObject.Properties['Locked'] -and [bool]$vm.Locked) {
+        Set-MspkiGuiFixStatus -Text (Get-MspkiGuiFixDoneText -What NeedsConfirm -View $vm) -Tone Warn
+        return
+    }
     if ($What -eq 'save') {
         $folder = ''; if ($null -ne $g.Data -and $g.Data.OutputFolder) { $folder = [string]$g.Data.OutputFolder }
         $r = Save-MspkiGuiFixScript -View $vm -OutputRoot ([string]$g.OutputRoot) -RunFolder $folder
@@ -163,7 +205,7 @@ function Open-MspkiGuiFixFinding {
 }
 
 function Set-MspkiGuiFixFilter {
-    # Shows the Findings page with only the findings a proven fix script fits (the "Fix script" chip), or removes that filter.
+    # Shows the Findings page with only the findings that are offered a fix script (the "Fix script" chip), or removes that filter.
     [CmdletBinding()]
     param([bool]$On = $true)
     $g = $script:MspkiGui
@@ -177,14 +219,14 @@ function Set-MspkiGuiFixFilter {
 function Initialize-MspkiGuiFixPage {
     <#
     .SYNOPSIS
-    Wires the fix-script screen: its buttons (by their Tag "fixcopy:<what>"), Close, the scrim, the mouse wheel over the script box (the
-    sheet has one scroll bar), and the "Fix script" chip of the Findings page.
+    Wires the fix-script screen: its buttons (by their Tag "fixcopy:<what>"), Close, the scrim, the confirmation box of a removal
+    script, the mouse wheel over the script box (the sheet has one scroll bar), and the "Fix script" chip of the Findings page.
     #>
     [CmdletBinding()]
     param()
     $g = $script:MspkiGui
     $ui = $g.Ui
-    $g.FixSheet = $null; $g.FixReturn = $null; $g.FixMap = @{}; $g.FixOpenMs = 0
+    $g.FixSheet = $null; $g.FixSheetSource = $null; $g.FixConfirmQuiet = $false; $g.FixReturn = $null; $g.FixMap = @{}; $g.FixOpenMs = 0
     $click = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
     $ui.FixCard.AddHandler($click, [System.Windows.RoutedEventHandler]{
             param($s, $e)
@@ -195,6 +237,11 @@ function Initialize-MspkiGuiFixPage {
         })
     $ui.BtnFixClose.Add_Click({ [void](Close-MspkiGuiFixSheet) })
     $ui.FixScrim.Add_MouseLeftButtonDown({ [void](Close-MspkiGuiFixSheet) })
+    # The confirmation box: every change of its text builds the sheet again (locked until the text is the CA's name).
+    $ui.TxtFixConfirm.Add_TextChanged({
+            if ([bool]$script:MspkiGui.FixConfirmQuiet) { return }
+            try { Update-MspkiGuiFixConfirm -Typed ([string]$script:MspkiGui.Ui.TxtFixConfirm.Text) } catch { Set-MspkiGuiFixStatus -Text ('That did not work: {0}' -f $_.Exception.Message) -Tone Warn }
+        })
     # The script box and the command box take the wheel for themselves; the sheet scrolls instead (one scroll bar).
     $wheel = {
         param($s, $e)
@@ -207,6 +254,6 @@ function Initialize-MspkiGuiFixPage {
     # The chip answers the change of its state, so UI Automation's Toggle pattern filters as Space and the mouse do.
     $ui.ChipFix.Add_Checked({ try { Update-MspkiGuiFilter } catch { $null = $_ } })
     $ui.ChipFix.Add_Unchecked({ try { Update-MspkiGuiFilter } catch { $null = $_ } })
-    # The Overview's line "n findings have a proven fix script" opens the Findings page with only them.
+    # The Overview's line "n findings have a fix script for a cause this run confirmed" opens the Findings page with only them.
     $ui.BtnFixFindings.Add_Click({ try { Set-MspkiGuiFixFilter -On $true } catch { $null = $_ } })
 }

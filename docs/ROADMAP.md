@@ -482,3 +482,27 @@ item gets a test that fails first and is verified by a session that did not writ
 | 7 | Owner decisions | The rulings of Part G: G1 (thirteen, including A5-19, A5-24, A5-26, the chooser, B4-15, B4-16, B4-17), G2 (no administrator-only outcome raises the exit code; a partial score that names what was not read), G3 (the gate for "Copy fix script" and for Fix mode), G4 (the Online Responder on its own member server) | Owner decision |
 | 8 | Low | A6B-20, A6B-29 to A6B-39, A6B-42 to A6B-44 | TODO |
 | - | Not checked, needs the lab or a person | The issued-certificate inventory live (the reader is not on the audit computer); the stale responder answer on the CA the product asks about; 33 offerable scripts not run by an auditor; the undo of RP-37 and RP-40; the window as the normal user | Owner or next audit |
+
+## FINISH-1: engine gaps (2026-12-05): causes a fix script repairs that the engine cannot confirm yet
+Rule (owner decision D23, `docs/FIX-MODE.md` section 12): a script is offered only when the run's own evidence confirms the cause it
+repairs. The seven entries below are judged safe by the audit and stay `Offerable` in the catalog, but no finding can offer them until
+the scan engine records the evidence named here (read-only, bounded, in-box). Until then their findings show the guided steps.
+The same list is data in `src/Knowledge/FixCauses.psd1` (`Confirmable = $false`, with `Needs`); `tests/Finish1.FixStates.Tests.ps1`
+keeps the two in step. Each is an engine session of its own, test first.
+
+| Cause | Script | Evidence the engine must add | Status |
+|---|---|---|---|
+| `dns-alias-missing` | RP-03 | The domain's own DNS servers, asked directly (the helper built for CA hosts in FINISH-1 A4), say the name of a failing CDP, AIA or SAN address does not exist, and the name lies in a DNS zone of this forest. A lookup that fails on this computer is not this evidence | TODO |
+| `ndes-pool-stopped` | RP-15 | The `Server` header of the HTTP 503 answer kept by the web probe (`Microsoft-HTTPAPI`: the HTTP driver answered because no application pool took the request), or the pool state read on the host with rights | TODO |
+| `ocsp-pool-stopped` | RP-19 | As above for the Online Responder address | TODO |
+| `ces-pool-stopped` | RP-28 | As above for the CES and CEP addresses; a refused connection on TCP 443 alone stays a symptom | TODO |
+| `service-template-unpublished` | RP-17 | The template names the NDES server is configured to use, read from its registry (administrator, remote; ruling B4-15), so that the templates of a retired NDES are not published again | TODO |
+| `crl-file-missing-on-web` | RP-20 | Beside the HTTP 404: the same folder serves another file of this CA to this run, and the file name holds no plus sign (IIS double escaping gives the same answer) | TODO |
+| `web-site-stopped` | RP-24 | Beside the refused connection on TCP 80: the same address accepts a connection on another port in this run, or the site state read on the host with rights | TODO |
+
+Narrower than the cause could be, on purpose (each can widen in an engine session, test first):
+- `ntauth-missing-ca-certificate` (RP-10) is confirmed only when NTAuth answered with at least one other certificate: discovery does not
+  record "the NTAuth object was read and is empty", and an object that gave nothing may not have been read.
+- `template-broad-rights` (RP-14) is not confirmed when a Deny ACE may cancel the grant, for ESC15 (depends on the CA's update level)
+  or for ESC9 (review only).
+- `ca-host-retired` has no script that may use it today: RP-37 and RP-41 are withdrawn, RP-38 to RP-40 are under revision (D26).

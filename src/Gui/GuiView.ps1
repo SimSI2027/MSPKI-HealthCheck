@@ -400,7 +400,7 @@ function Get-MspkiGuiFindingDetail {
     try { $dg = Get-MspkiFindingDiagnosis -Finding $f } catch { $dg = $null }
     $dcName = ''; if ($null -ne $script:MspkiGui -and $script:MspkiGui.ContainsKey('Summary') -and $null -ne $script:MspkiGui.Summary -and $null -ne $script:MspkiGui.Summary.PSObject.Properties['DomainController']) { $dcName = [string]$script:MspkiGui.Summary.DomainController }
     $diag = ConvertTo-MspkiGuiDiagnosisView -Diagnosis $dg -CheckedKeys $CheckedKeys -Finding $f -DomainController $dcName
-    # GUI-2 Part B: the fix card (a proven fix script, several, guided steps only, or nothing to repair). Always there, so the pane's
+    # GUI-2 Part B: the fix card (a fix script for a confirmed cause, several, a quiet line, or nothing to repair). Always there, so the pane's
     # bindings have something to read; HasCard says whether anything is shown.
     $fix = $null
     if (Get-Command -Name 'Get-MspkiGuiFixCard' -ErrorAction SilentlyContinue) {

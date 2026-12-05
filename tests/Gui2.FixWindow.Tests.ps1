@@ -2,6 +2,8 @@
 # used by keyboard alone, what lands on the clipboard and in the saved file, the confirmation in the window, the mark and the filter on
 # the Findings page, the Overview and the palette, plain-language names on every new control, and the 50 ms rule for opening the screen.
 # The window never runs a script: it copies text and writes one file under the output folder (tests/Fix3.FixScripts.Tests.ps1).
+# FINISH-1 (docs/FIX-MODE.md section 12.7): a script is offered only for a cause the run confirmed, the card and the screen say that
+# cause first, a removal script stays locked until the name of the retired CA is typed, and with several scripts the user chooses.
 # Runs are written to TestDrive only, from the example.test fixture (example names only).
 
 BeforeAll {
@@ -13,6 +15,24 @@ BeforeAll {
     [void][System.IO.Directory]::CreateDirectory($folder)
     $doc = ConvertFrom-MspkiJson -Text ([System.IO.File]::ReadAllText((Join-Path $script:FixturePath 'demo-results-v2.json'), [System.Text.Encoding]::UTF8))
     $doc = Add-MspkiEstateSample -Document $doc -World Example -Folder $folder -IssuedRows 100
+    # Three findings with confirmed causes (stamped by the product's own writer, as an analyzer does): one repair script, one removal
+    # script (with the proof that the earlier installation is retired), and one finding with two confirmed causes (two scripts).
+    $extra = & (Get-Module MspkiHealthCheck) {
+        $common = @{ Sources = @('Test'); Confidence = 'Confirmed'; Stage = 'Analysis'; Evidence = @('Test data (example names).') }
+        $one = New-MspkiFinding @common -Category 'CA' -Target 'Example-Sub-CA2' -RelatedCA 'Example-Sub-CA2' -Status 'Fail' -StatusCode 'SERVICE_STOPPED' -Message 'Certificate Services on sub-ca02.corp.example.test is stopped.'
+        Add-MspkiConfirmedCause -Finding $one -Cause 'ca-service-stopped' -Evidence 'The state of Certificate Services was read on the CA host sub-ca02.corp.example.test in this run: Stopped.'
+        $rm = New-MspkiFinding @common -Category 'Hierarchy' -Target '0A1B2C3D4E5F60718293A4B5C6D7E8F901234567' -RelatedCA 'Example Issuing CA 01' -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Message 'NTAuth holds a certificate of an earlier installation of Example Issuing CA 01.'
+        $proof = Get-MspkiCaRetirementProof -Kind InstallationRetired -Subject 'Example Issuing CA 01' -CaAnswered $true -CaListsCertificate $false -InAia $false -Thumbprint '0A1B2C3D4E5F60718293A4B5C6D7E8F901234567'
+        Add-MspkiConfirmedCause -Finding $rm -Cause 'ca-installation-retired' -Evidence $proof.Evidence -Proof $proof
+        $two = New-MspkiFinding @common -Category 'CA' -Target 'Example-Sub-CA2' -RelatedCA 'Example-Sub-CA2' -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Message 'Example-Sub-CA2 has two confirmed faults (test data).'
+        Add-MspkiConfirmedCause -Finding $two -Cause 'ca-service-stopped' -Evidence 'The state of Certificate Services was read on the CA host in this run: Stopped.'
+        Add-MspkiConfirmedCause -Finding $two -Cause 'ca-not-in-cert-publishers' -Evidence 'The direct members of the Cert Publishers group and the computer account of the CA were read in this run: the account is not among them.'
+        $n = 0
+        foreach ($f in @($one, $rm, $two)) { $n++; $f.Id = 'F95{0:00}' -f $n; $f | Add-Member -NotePropertyName EntityIds -NotePropertyValue @() -Force }
+        [void](Set-MspkiFindingKey -Findings @($one, $rm, $two))
+        @($one, $rm, $two)
+    }
+    $doc.Findings = @($doc.Findings) + @($extra)
     $script:Run = Join-Path $folder 'results.json'
     [System.IO.File]::WriteAllText($script:Run, ($doc | ConvertTo-Json -Depth 40 -Compress), (New-Object System.Text.UTF8Encoding($false)))
     $script:OutRoot = Join-Path $TestDrive 'out'
@@ -48,6 +68,10 @@ BeforeAll {
                 Wait-MspkiGuiIdle -Rounds 3
             }
             $find = { param($root, [scriptblock]$test) Find-MspkiGuiSnapshotVisual -Root $root -Test $test }
+            # The clipboard, read and set with a few tries (another program may hold it for a moment).
+            $clipGet = { $t = ''; foreach ($i in 1..8) { try { $t = [string][System.Windows.Clipboard]::GetText(); break } catch { Start-Sleep -Milliseconds 60 } }; $t }
+            $clipSet = { param([string]$text) foreach ($i in 1..8) { try { [System.Windows.Clipboard]::SetText($text); break } catch { Start-Sleep -Milliseconds 60 } } }
+            $fixButtons = { param($root) @(& { $list = New-Object System.Collections.ArrayList; $s2 = New-Object System.Collections.Stack; $s2.Push($root); while ($s2.Count -gt 0) { $e = $s2.Pop(); if ($e -is [System.Windows.UIElement] -and -not $e.IsVisible) { continue }; if ($e -is [System.Windows.Controls.Button] -and ([string]$e.Tag).StartsWith('fix:')) { [void]$list.Add($e) }; if ($e -is [System.Windows.Media.Visual]) { for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($e); $i++) { $s2.Push([System.Windows.Media.VisualTreeHelper]::GetChild($e, $i)) } } }; $list.ToArray() }) }
 
             # --- the run: which findings have a proven script -----------------------------------------------------------------------------
             $r.FixMap = (@($g.FixMap.Keys | Sort-Object) -join ',')
@@ -76,13 +100,17 @@ BeforeAll {
             $r.ChipName = [string](& $peerOf $ui.ChipFix).GetName()
             Clear-MspkiGuiFilter; & $settle
             $r.RowsAfterClear = @($ui.FindingsGrid.Items).Count
-            # --- the card of a finding with one proven script; the button is reached and pressed by keyboard ----------------------------
-            # BUILD-4: a finding can have several proven scripts (each for another cause); the card test takes one with exactly one.
-            $fid = [string](@($g.FixMap.Keys | Sort-Object | Where-Object { [int]$g.FixMap[$_] -eq 1 }) | Select-Object -First 1)
+            # --- the card of a finding with one fix script (a repair); the button is reached and pressed by keyboard --------------------
+            $fid = [string](@($g.FixMap.Keys | Sort-Object | Where-Object { [int]$g.FixMap[$_] -eq 1 -and -not [bool]@($g.FixStates[$_].Views)[0].IsRemoval }) | Select-Object -First 1)
             $r.Fid = $fid
             Show-MspkiGuiFinding -Id $fid; & $settle
             $card = $ui.FindingHost.Content.Fix
             $r.CardState = [string]$card.State; $r.CardHeading = [string]$card.Heading; $r.CardRows = @($card.Rows).Count
+            $r.CardRepairs = [string]@($card.Rows)[0].Repairs; $r.CardConfirmed = [string]@($card.Rows)[0].Confirmed
+            # The cause and the evidence are on screen, above the title of the script.
+            $shown = @(& { $s2 = New-Object System.Collections.Stack; $s2.Push($ui.FindingHost); while ($s2.Count -gt 0) { $e = $s2.Pop(); if ($e -is [System.Windows.UIElement] -and -not $e.IsVisible) { continue }; if ($e -is [System.Windows.Controls.TextBlock] -and [string]$e.Text) { [pscustomobject]@{ Text = [string]$e.Text; Y = $e.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.FindingHost).Y } }; if ($e -is [System.Windows.Media.Visual]) { for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($e); $i++) { $s2.Push([System.Windows.Media.VisualTreeHelper]::GetChild($e, $i)) } } } })
+            $yRepairs = @($shown | Where-Object { $_.Text -eq $r.CardRepairs })[0]; $yConfirmed = @($shown | Where-Object { $_.Text -eq $r.CardConfirmed })[0]; $yTitle = @($shown | Where-Object { $_.Text -eq [string]@($card.Rows)[0].Title })[0]
+            $r.CardCauseFirst = [bool]($null -ne $yRepairs -and $null -ne $yConfirmed -and $null -ne $yTitle -and $yRepairs.Y -lt $yConfirmed.Y -and $yConfirmed.Y -lt $yTitle.Y)
             $open = & $find $ui.FindingHost { param($v) $v -is [System.Windows.Controls.Button] -and ([string]$v.Tag).StartsWith('fix:') }
             $r.OpenButtonName = $(if ($null -ne $open) { [string](& $peerOf $open).GetName() } else { '' })
             $r.OpenButtonFocusable = $(if ($null -ne $open) { [bool]$open.Focusable } else { $false })
@@ -114,12 +142,18 @@ BeforeAll {
                 if ($el -is [System.Windows.Media.Visual]) { for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el); $i++) { $walk.Push([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) } }
             }
             $r.SheetNames = @($names); $r.SheetBad = @($bad)
+            # Order on the sheet: the cause first; risk, undo and the security note before the script; verify after it.
+            $ui.FixCard.UpdateLayout()
+            $yOf = { param([string]$name) $b = & $find $ui.FixScroll { param($v) $v -is [System.Windows.Controls.TextBox] -and [string][System.Windows.Automation.AutomationProperties]::GetName($v) -eq $name }.GetNewClosure(); if ($null -eq $b) { -1 } else { [double]$b.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.FixScroll).Y } }
+            $r.SheetOrder = (@('The cause this script repairs', 'Confirmed by this run', 'Why it happens', 'How to undo', 'What your security software may report', 'Rights needed', 'Fix script text', 'How to verify') | ForEach-Object { [pscustomobject]@{ N = $_; Y = (& $yOf $_) } } | Sort-Object Y | ForEach-Object { $_.N }) -join ' > '
+            $r.SheetOrderMissing = @(@('The cause this script repairs', 'Confirmed by this run', 'How to undo', 'What your security software may report', 'Fix script text', 'How to verify') | Where-Object { (& $yOf $_) -lt 0 }).Count
+            $r.SheetConfirmBoxShown = [bool]$ui.TxtFixConfirm.IsVisible
             $r.StatusLive = [string][System.Windows.Automation.AutomationProperties]::GetLiveSetting($ui.TxtFixStatus)
             $r.StatusBefore = [string]$ui.TxtFixStatus.Text
             # --- keyboard only: Enter on the focused primary button copies the script -----------------------------------------------------
-            [System.Windows.Clipboard]::SetText('before')
+            & $clipSet 'before'
             & $press ([System.Windows.Input.Key]::Return)
-            $r.ClipAfterEnter = [string][System.Windows.Clipboard]::GetText()
+            $r.ClipAfterEnter = [string](& $clipGet)
             $r.ClipEqualsScript = ($r.ClipAfterEnter -ceq [string]$vm.CopyScript)
             $r.StatusAfterCopy = [string]$ui.TxtFixStatus.Text
             $r.StatusGlyphShown = [bool]$ui.FixStatusGlyph.IsVisible
@@ -138,9 +172,9 @@ BeforeAll {
             $r.TabBehind = [string]$ui.Tabs.SelectedItem.Name
             # --- the other actions, through UI Automation's Invoke pattern -----------------------------------------------------------------
             $invoke = { param($b) (& $peerOf $b).GetPattern([System.Windows.Automation.Peers.PatternInterface]::Invoke).Invoke(); Wait-MspkiGuiIdle -Rounds 3 }
-            & $invoke $ui.BtnFixCopyVerify; $r.ClipVerify = ([string][System.Windows.Clipboard]::GetText() -ceq [string]$vm.CopyVerify); $r.StatusVerify = [string]$ui.TxtFixStatus.Text
-            & $invoke $ui.BtnFixCopyUndo; $r.ClipUndo = ([string][System.Windows.Clipboard]::GetText() -ceq [string]$vm.CopyUndo); $r.StatusUndo = [string]$ui.TxtFixStatus.Text
-            & $invoke $ui.BtnFixCopyCommand; $r.ClipCommand = ([string][System.Windows.Clipboard]::GetText() -ceq [string]$vm.Command); $r.StatusCommand = [string]$ui.TxtFixStatus.Text
+            & $invoke $ui.BtnFixCopyVerify; $r.ClipVerify = ([string](& $clipGet) -ceq [string]$vm.CopyVerify); $r.StatusVerify = [string]$ui.TxtFixStatus.Text
+            & $invoke $ui.BtnFixCopyUndo; $r.ClipUndo = ([string](& $clipGet) -ceq [string]$vm.CopyUndo); $r.StatusUndo = [string]$ui.TxtFixStatus.Text
+            & $invoke $ui.BtnFixCopyCommand; $r.ClipCommand = ([string](& $clipGet) -ceq [string]$vm.Command); $r.StatusCommand = [string]$ui.TxtFixStatus.Text
             & $invoke $ui.BtnFixSave
             $r.SavedPath = [string]$g.LastFixSave; $r.StatusSave = [string]$ui.TxtFixStatus.Text
             $r.SavedExists = [bool]($r.SavedPath -and (Test-Path -LiteralPath $r.SavedPath -PathType Leaf))
@@ -179,14 +213,77 @@ BeforeAll {
             $r.ObjPaneOpensSheet = [bool]($ui.FixLayer.Visibility -eq 'Visible')
             [void](Close-MspkiGuiFixSheet)
             # --- guided steps only, nothing to repair, and a passing finding ---------------------------------------------------------------
-            foreach ($st in 'Guided', 'NothingToRepair') {
+            foreach ($st in 'Guided', 'NothingToRepair', 'UnderRevision') {
                 $id = [string](@($g.FixStates.Keys | Where-Object { [string]$g.FixStates[$_].State -eq $st } | Sort-Object) | Select-Object -First 1)
                 if (-not $id) { continue }
                 [void](Invoke-MspkiGuiShortcut -Key 'D2' -Ctrl $true -Alt $false -Shift $false); Show-MspkiGuiFinding -Id $id; & $settle
                 $c = $ui.FindingHost.Content.Fix
                 $r[('Quiet_' + $st)] = '{0}|{1}|{2}' -f [bool]$c.IsQuiet, [bool]$c.IsScript, [string]$c.Say
-                $r[('QuietButtons_' + $st)] = @(& { $n = 0; $s2 = New-Object System.Collections.Stack; $s2.Push($ui.FindingHost); while ($s2.Count -gt 0) { $e = $s2.Pop(); if ($e -is [System.Windows.UIElement] -and -not $e.IsVisible) { continue }; if ($e -is [System.Windows.Controls.Button] -and ([string]$e.Tag).StartsWith('fix:')) { $n++ }; if ($e -is [System.Windows.Media.Visual]) { for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($e); $i++) { $s2.Push([System.Windows.Media.VisualTreeHelper]::GetChild($e, $i)) } } }; $n })[0]
+                $r[('QuietButtons_' + $st)] = @(& $fixButtons $ui.FindingHost).Count
             }
+            # --- a removal script (owner decision D25): locked until the name of the retired CA is typed -----------------------------------
+            $rid = [string](@($g.FixMap.Keys | Sort-Object | Where-Object { [int]$g.FixMap[$_] -eq 1 -and [bool]@($g.FixStates[$_].Views)[0].IsRemoval }) | Select-Object -First 1)
+            $r.Rid = $rid
+            [void](Invoke-MspkiGuiShortcut -Key 'D2' -Ctrl $true -Alt $false -Shift $false); Show-MspkiGuiFinding -Id $rid; & $settle
+            $r.RmCardText = [string]@($ui.FindingHost.Content.Fix.Rows)[0].RemovalText
+            $rmOpen = @(& $fixButtons $ui.FindingHost)[0]
+            [void]$rmOpen.Focus(); Wait-MspkiGuiIdle -Rounds 2
+            & $press ([System.Windows.Input.Key]::Return); & $settle
+            $r.RmOpen = [bool]($ui.FixLayer.Visibility -eq 'Visible')
+            $r.RmFocusOnBox = [bool]$ui.TxtFixConfirm.IsKeyboardFocused
+            $r.RmBoxShown = [bool]$ui.TxtFixConfirm.IsVisible
+            $r.RmBoxName = [string](& $peerOf $ui.TxtFixConfirm).GetName()
+            $name = [string]$g.FixSheet.ConfirmName; $r.RmName = $name
+            $r.RmCopyOn = [bool]$ui.BtnFixCopy.IsEnabled; $r.RmSaveOn = [bool]$ui.BtnFixSave.IsEnabled; $r.RmCommandOn = [bool]$ui.BtnFixCopyCommand.IsEnabled
+            $r.RmVerifyOn = [bool]$ui.BtnFixCopyVerify.IsEnabled
+            $r.RmScriptShown = [bool]$ui.TxtFixScript.IsVisible; $r.RmCommandShown = [bool]$ui.TxtFixCommand.IsVisible
+            $r.RmBoxesText = ([string]$ui.TxtFixScript.Text + [string]$ui.TxtFixCommand.Text)
+            $r.RmHeld = ([string]$g.FixSheet.Script + [string]$g.FixSheet.CopyScript + [string]$g.FixSheet.Command)
+            $r.RmMark = [string]$ui.TxtFixConfirmState.Text
+            $r.RmPill = [string]$g.FixSheet.RiskPill
+            # Nothing in the window holds the script while it is locked: not one text of the sheet's visual tree.
+            $marker = [string]@(([string]@($g.FixStates[$rid].Views)[0].Script -split "`r?`n") | Where-Object { $_.Trim().StartsWith('$') -and $_.Trim().Length -gt 30 })[0].Trim()
+            $r.RmMarkerOnScreen = @(& { $s2 = New-Object System.Collections.Stack; $s2.Push($ui.FixLayer); while ($s2.Count -gt 0) { $e = $s2.Pop(); if (($e -is [System.Windows.Controls.TextBlock] -or $e -is [System.Windows.Controls.TextBox]) -and ([string]$e.Text).Contains($marker)) { 1 }; if ($e -is [System.Windows.Media.Visual]) { for ($i = 0; $i -lt [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($e); $i++) { $s2.Push([System.Windows.Media.VisualTreeHelper]::GetChild($e, $i)) } } } }).Count
+            # The actions themselves refuse, whoever calls them.
+            & $clipSet 'before-removal'; $savedBefore = [string]$g.LastFixSave
+            Invoke-MspkiGuiFixAction -What script; Invoke-MspkiGuiFixAction -What command; Invoke-MspkiGuiFixAction -What save; Wait-MspkiGuiIdle -Rounds 2
+            $r.RmClipLocked = [string](& $clipGet); $r.RmStatusLocked = [string]$ui.TxtFixStatus.Text; $r.RmSavedLocked = ([string]$g.LastFixSave -ne $savedBefore)
+            # A wrong name changes nothing.
+            $value = (& $peerOf $ui.TxtFixConfirm).GetPattern([System.Windows.Automation.Peers.PatternInterface]::Value)
+            $value.SetValue($name.Substring(0, $name.Length - 1)); Wait-MspkiGuiIdle -Rounds 3
+            $r.RmWrongCopyOn = [bool]$ui.BtnFixCopy.IsEnabled; $r.RmWrongMark = [string]$ui.TxtFixConfirmState.Text; $r.RmWrongHeld = ([string]$g.FixSheet.Script + [string]$g.FixSheet.CopyScript + [string]$g.FixSheet.Command)
+            # The name, typed through UI Automation's Value pattern (as a screen reader would): Copy and Save start to work.
+            $times = @(foreach ($i in 1..5) { $value.SetValue(''); Wait-MspkiGuiIdle -Rounds 2; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $value.SetValue($name); $ui.FixCard.UpdateLayout(); $ms = $sw.Elapsed.TotalMilliseconds; Wait-MspkiGuiIdle -Rounds 2; $ms })
+            $r.RmConfirmMs = [math]::Round(@($times | Sort-Object)[2], 1)
+            $r.RmOkCopyOn = [bool]$ui.BtnFixCopy.IsEnabled; $r.RmOkSaveOn = [bool]$ui.BtnFixSave.IsEnabled; $r.RmOkMark = [string]$ui.TxtFixConfirmState.Text; $r.RmOkStatus = [string]$ui.TxtFixStatus.Text
+            $r.RmOkScriptShown = [bool]$ui.TxtFixScript.IsVisible; $r.RmOkFocusStays = [bool]$ui.TxtFixConfirm.IsKeyboardFocused
+            & $invoke $ui.BtnFixCopy
+            $r.RmClipOk = [string](& $clipGet); $r.RmClipEquals = ($r.RmClipOk -ceq [string]$g.FixSheet.CopyScript -and [bool]$r.RmClipOk)
+            # One more character: locked again, and the sheet holds no script again.
+            $value.SetValue($name + 'x'); Wait-MspkiGuiIdle -Rounds 3
+            $r.RmAgainCopyOn = [bool]$ui.BtnFixCopy.IsEnabled; $r.RmAgainHeld = ([string]$g.FixSheet.Script + [string]$g.FixSheet.CopyScript + [string]$g.FixSheet.Command); $r.RmAgainBoxes = ([string]$ui.TxtFixScript.Text + [string]$ui.TxtFixCommand.Text)
+            # A confirmation is never carried over: closed and opened again, the box is empty and the sheet is locked.
+            $value.SetValue($name); Wait-MspkiGuiIdle -Rounds 2
+            [void](Close-MspkiGuiFixSheet); [void](Open-MspkiGuiFixFinding -FindingId $rid); & $settle
+            $r.RmReopenBox = [string]$ui.TxtFixConfirm.Text; $r.RmReopenLocked = [bool]$g.FixSheet.Locked; $r.RmReopenCopyOn = [bool]$ui.BtnFixCopy.IsEnabled
+            [void](Close-MspkiGuiFixSheet)
+            # --- several scripts (owner decision D24): the user chooses by the cause; nothing opens "the first" ---------------------------
+            $sid = [string](@($g.FixMap.Keys | Sort-Object | Where-Object { [int]$g.FixMap[$_] -gt 1 }) | Select-Object -First 1)
+            $r.Sid = $sid
+            Show-MspkiGuiFinding -Id $sid; & $settle
+            $sc = $ui.FindingHost.Content.Fix
+            $r.SevState = [string]$sc.State; $r.SevHeading = [string]$sc.Heading; $r.SevText = [string]$sc.Text
+            $r.SevRepairs = @($sc.Rows | ForEach-Object { [string]$_.Repairs })
+            $sevButtons = @(& $fixButtons $ui.FindingHost)
+            $r.SevButtons = $sevButtons.Count; $r.SevButtonNames = @($sevButtons | ForEach-Object { [string](& $peerOf $_).GetName() })
+            Invoke-MspkiGuiPaletteAction -Action ('fix:' + $sid); & $settle
+            $r.SevPaletteOpens = [bool]($ui.FixLayer.Visibility -eq 'Visible')
+            $r.SevNoEntryOpens = [bool](Open-MspkiGuiFixFinding -FindingId $sid)
+            $second = [string]@($sc.Rows)[1].Id
+            Invoke-MspkiGuiPaneCommand -HostName 'FindingHost' -Tag ('fix:' + $second); & $settle
+            $r.SevChosenOpens = [bool]($ui.FixLayer.Visibility -eq 'Visible'); $r.SevChosenId = $(if ($null -ne $g.FixSheet) { [string]$g.FixSheet.Id } else { '' }); $r.SevSecond = $second
+            $r.SevChosenCause = $(if ($null -ne $g.FixSheet) { [string]$g.FixSheet.RepairsLine } else { '' })
+            [void](Close-MspkiGuiFixSheet)
             $pass = @($g.Rows | Where-Object { [string]$_.Status -eq 'Pass' })[0]
             if ($null -ne $pass) { Show-MspkiGuiFinding -Id ([string]$pass.Id); & $settle; $r.PassCard = [bool]$ui.FindingHost.Content.Fix.HasCard }
             $win.Close()
@@ -202,10 +299,11 @@ BeforeAll {
     $script:W | Format-List | Out-String -Width 400 | Write-Host
 }
 
-Describe 'B2: where a proven fix script is marked' {
+Describe 'B2: where a fix script for a confirmed cause is marked' {
     It 'opened without a Windows message box' { $script:Msg.Count | Should -Be 0 }
-    It 'works out in the background which findings have a proven script, and applies the answer in one short step' -Tag 'Perf' {
-        @($script:W.FixMap -split ',').Count | Should -BeGreaterOrEqual 2
+    It 'works out in the background which findings have a fix script, and applies the answer in one short step' -Tag 'Perf' {
+        # Exactly the three findings whose run confirmed a cause: nothing else of the run is offered a script.
+        $script:W.FixMap | Should -Be 'F9501,F9502,F9503'
         $script:W.StatesCount | Should -BeGreaterThan 2
         [double]$script:W.FixApplyMs | Should -BeLessThan (Get-TestPerfBudget 50)
     }
@@ -214,16 +312,16 @@ Describe 'B2: where a proven fix script is marked' {
         [int]$script:W.ChipCount | Should -Be @($script:W.FixMap -split ',').Count
         $script:W.RowsFix | Should -Be @($script:W.FixMap -split ',').Count
         $script:W.RowsFixIds | Should -Be $script:W.FixMap
-        $script:W.ShowingFix | Should -BeLike 'Showing * of * findings*with a proven fix script'
-        $script:W.RowSay | Should -Match ' \((A proven fix script fits|\d+ proven fix scripts fit) this finding\)$'
-        $script:W.ChipName | Should -Be 'Show only findings with a proven fix script'
+        $script:W.ShowingFix | Should -BeLike 'Showing * of * findings*with a fix script for a confirmed cause'
+        $script:W.RowSay | Should -Match ' \((A fix script for a cause this run confirmed|\d+ fix scripts, each for a cause this run confirmed)\)$'
+        $script:W.ChipName | Should -Be 'Show only findings with a fix script'
         $script:W.RowsAfterClear | Should -Be $script:W.RowsAll
     }
-    It 'marks the action on the Overview and says how many findings have a proven script' {
+    It 'marks the action on the Overview and says how many findings have a fix script for a confirmed cause' {
         $script:W.ActionsWithFix | Should -BeGreaterThan 0
         $script:W.FixLineVisible | Should -BeTrue
-        $script:W.FixLine | Should -Match '^\d+ findings have a proven fix script\.$'
-        $script:W.FixLineName | Should -BeLike '* findings have a proven fix script. Show them'
+        $script:W.FixLine | Should -Be '3 findings have a fix script for a cause this run confirmed.'
+        $script:W.FixLineName | Should -BeLike '3 findings have a fix script for a cause this run confirmed. Show them'
     }
     It 'has the command and the finding''s own entry in the palette, and the entry opens the screen on that finding' {
         $script:W.PaletteActions | Should -Match 'cmd:fixfindings'
@@ -244,21 +342,41 @@ Describe 'D3: what a screen reader hears for a row of the Findings grid' {
 }
 
 Describe 'B1: the card in a finding''s details, wherever a finding is opened' {
-    It 'shows one proven script with an Open button that has a plain-language name and takes the keyboard' {
+    It 'shows one fix script with the cause it repairs and what the run observed first, and an Open button that has a plain-language name and takes the keyboard' {
         $script:W.CardState | Should -Be 'One'
-        $script:W.CardHeading | Should -Be 'Proven fix script'
+        $script:W.CardHeading | Should -Be 'Fix script for a confirmed cause'
         $script:W.CardRows | Should -Be 1
-        $script:W.OpenButtonName | Should -BeLike 'Open the fix script: *'
+        $script:W.CardRepairs | Should -Be 'Repairs: Certificate Services on the CA host is stopped.'
+        $script:W.CardConfirmed | Should -BeLike 'Confirmed by this run: The state of Certificate Services was read on the CA host*: Stopped.'
+        $script:W.CardCauseFirst | Should -BeTrue
+        $script:W.OpenButtonName | Should -BeLike 'Open the fix script that repairs this cause: Certificate Services on the CA host is stopped. Script: *'
         $script:W.OpenButtonFocused | Should -BeTrue
+    }
+    It 'shows several fix scripts as a list to choose from by cause, and never opens "the first" (owner decision D24)' {
+        $script:W.SevState | Should -Be 'Several'
+        $script:W.SevHeading | Should -Be '2 fix scripts, each for a cause this run confirmed'
+        $script:W.SevText | Should -Be 'Choose by the cause each one repairs. Nothing is chosen for you.'
+        @($script:W.SevRepairs).Count | Should -Be 2
+        @($script:W.SevRepairs | Select-Object -Unique).Count | Should -Be 2
+        $script:W.SevButtons | Should -Be 2
+        foreach ($n in @($script:W.SevButtonNames)) { $n | Should -BeLike 'Open the fix script that repairs this cause: *' }
+        @($script:W.SevButtonNames | Select-Object -Unique).Count | Should -Be 2
+        $script:W.SevPaletteOpens | Should -BeFalse
+        $script:W.SevNoEntryOpens | Should -BeFalse
+        $script:W.SevChosenOpens | Should -BeTrue
+        $script:W.SevChosenId | Should -Be $script:W.SevSecond
+        $script:W.SevChosenCause | Should -Be @($script:W.SevRepairs)[1]
     }
     It 'shows the same card in the pane of another page, and opens the screen from there' {
         $script:W.ObjPaneKind | Should -Be 'Finding'
         $script:W.ObjPaneCard | Should -Be 'One'
         $script:W.ObjPaneOpensSheet | Should -BeTrue
     }
-    It 'shows a quiet line and no button for guided steps only and for nothing to repair, and no card for a passing finding' {
-        $script:W.Quiet_Guided | Should -BeLike 'True|False|No proven fix script for this finding.*Follow the guided steps below.'
+    It 'shows a quiet line and no button for guided steps only, a script under revision and nothing to repair, and no card for a passing finding' {
+        $script:W.Quiet_Guided | Should -BeLike 'True|False|No fix script is offered for this finding.*Follow the guided steps below.'
         $script:W.QuietButtons_Guided | Should -Be 0
+        $script:W.Quiet_UnderRevision | Should -Be 'True|False|No fix script is offered for this finding. A proven script for this problem is being revised. Use the guided steps below.'
+        $script:W.QuietButtons_UnderRevision | Should -Be 0
         $script:W.Quiet_NothingToRepair | Should -BeLike 'True|False|Nothing to repair.*'
         $script:W.QuietButtons_NothingToRepair | Should -Be 0
         $script:W.PassCard | Should -BeFalse
@@ -274,13 +392,19 @@ Describe 'B3, B5: the fix-script screen, by keyboard alone' {
     It 'names every control in plain language' {
         @($script:W.SheetBad) -join "`n" | Should -BeNullOrEmpty
         $n = @($script:W.SheetNames) -join "`n"
-        foreach ($want in 'Copy the fix script', 'Copy the verify steps', 'Copy the undo steps', 'Save the fix script as a file in the run folder', 'Close the fix script', 'Copy the command line', 'Fix script text', 'Command line to run the script', 'Why it happens', 'How to verify', 'How to undo') { $n | Should -Match ([regex]::Escape($want)) -Because $want }
+        foreach ($want in 'Copy the fix script', 'Copy the verify steps', 'Copy the undo steps', 'Save the fix script as a file in the run folder', 'Close the fix script', 'Copy the command line', 'Fix script text', 'Command line to run the script', 'The cause this script repairs', 'Confirmed by this run', 'Why it happens', 'How to verify', 'How to undo', 'What your security software may report') { $n | Should -Match ([regex]::Escape($want)) -Because $want }
         $script:W.StatusLive | Should -Be 'Polite'
         $script:W.StatusBefore | Should -BeLike 'This tool never runs a script*'
     }
+    It 'says the cause first, and risk, undo and the security note before the script (AUDIT-6A A6A-16, AUDIT-6B A6B-17)' {
+        $script:W.SheetOrderMissing | Should -Be 0
+        $script:W.SheetOrder | Should -Be 'The cause this script repairs > Confirmed by this run > Why it happens > How to undo > What your security software may report > Rights needed > Fix script text > How to verify'
+        # A repair script has no confirmation box.
+        $script:W.SheetConfirmBoxShown | Should -BeFalse
+    }
     It 'copies the script with Enter, exactly as the model builds it, and answers in the sheet' {
         $script:W.ClipEqualsScript | Should -BeTrue
-        $script:W.ClipAfterEnter | Should -BeLike '# MSPKI Health Check: fix script*never run by the tool*# Finding: *# Catalog entry: RP-*# 1. Precheck*'
+        $script:W.ClipAfterEnter | Should -BeLike '# MSPKI Health Check: fix script*never run by the tool*# Finding: *# Repairs this cause: *# Confirmed by this run: *# Catalog entry: RP-*# Security software: *# 1. Precheck*'
         $script:W.StatusAfterCopy | Should -BeLike ('Copied the script ({0} lines).*' -f $script:W.VmLines)
         if ($script:W.VmLeft -gt 0) { $script:W.StatusAfterCopy | Should -BeLike '*still to fill.' }
         $script:W.StatusGlyphShown | Should -BeTrue
@@ -308,9 +432,65 @@ Describe 'B3, B5: the fix-script screen, by keyboard alone' {
         $script:W.ClosedByEsc | Should -BeTrue
         $script:W.FocusBackOnOpen | Should -BeTrue
     }
+    It 'answers the confirmation box in one short step of the window''s thread (the 50 ms rule; median of five, layout included)' -Tag 'Perf' {
+        ('Removal confirmation: {0} ms from the typed name to the unlocked sheet' -f $script:W.RmConfirmMs) | Write-Host
+        [double]$script:W.RmConfirmMs | Should -BeLessThan (Get-TestPerfBudget 50)
+    }
     It 'opens in one short step of the window''s thread (the 50 ms rule; median of five, layout included)' -Tag 'Perf' {
         ('Fix-script screen: open {0} ms (model and binding), {1} ms with layout; background job {2} ms; applying its answer {3:N1} ms' -f $script:W.OpenMs, $script:W.OpenWithLayoutMs, $script:W.FixJobMs, $script:W.FixApplyMs) | Write-Host
         [double]$script:W.OpenMs | Should -BeLessThan (Get-TestPerfBudget 50)
         [double]$script:W.OpenWithLayoutMs | Should -BeLessThan (Get-TestPerfBudget 50)
+    }
+}
+
+Describe 'D25: a removal script in the window' {
+    It 'says on the card that it is a removal script' {
+        $script:W.Rid | Should -Be 'F9502'
+        $script:W.RmCardText | Should -Be 'Removal script: you confirm in words that the CA is retired before it can be copied.'
+    }
+    It 'opens locked, with the keyboard in the confirmation box, which has a plain-language name' {
+        $script:W.RmOpen | Should -BeTrue
+        $script:W.RmBoxShown | Should -BeTrue
+        $script:W.RmFocusOnBox | Should -BeTrue
+        $script:W.RmBoxName | Should -Be ('Name of the retired CA. Type {0} to confirm that it is retired.' -f $script:W.RmName)
+        $script:W.RmName | Should -Be 'Example Issuing CA 01'
+        $script:W.RmMark | Should -Be 'Not confirmed yet. Copy and Save are off.'
+        $script:W.RmPill | Should -Be 'Removal: High risk'
+    }
+    It 'has Copy script, Copy command line and Save off, and holds no script text anywhere in the window' {
+        $script:W.RmCopyOn | Should -BeFalse; $script:W.RmSaveOn | Should -BeFalse; $script:W.RmCommandOn | Should -BeFalse
+        # The verify and undo steps are not the script: they stay readable.
+        $script:W.RmVerifyOn | Should -BeTrue
+        $script:W.RmScriptShown | Should -BeFalse; $script:W.RmCommandShown | Should -BeFalse
+        $script:W.RmBoxesText | Should -BeNullOrEmpty
+        $script:W.RmHeld | Should -BeNullOrEmpty
+        $script:W.RmMarkerOnScreen | Should -Be 0
+    }
+    It 'refuses the three actions themselves while locked: nothing on the clipboard, no file, and it says why' {
+        $script:W.RmClipLocked | Should -Be 'before-removal'
+        $script:W.RmSavedLocked | Should -BeFalse
+        $script:W.RmStatusLocked | Should -Be ('Nothing was copied or saved. This is a removal script: first type the name of the retired CA ({0}) in the box "Confirm that the CA is retired".' -f $script:W.RmName)
+    }
+    It 'stays locked for a name that is not the CA''s' {
+        $script:W.RmWrongCopyOn | Should -BeFalse
+        $script:W.RmWrongHeld | Should -BeNullOrEmpty
+        $script:W.RmWrongMark | Should -Be 'That is not the name of the CA. Copy and Save are off.'
+    }
+    It 'unlocks when the name is typed, says so, keeps the keyboard in the box, and then copies the script' {
+        $script:W.RmOkCopyOn | Should -BeTrue; $script:W.RmOkSaveOn | Should -BeTrue
+        $script:W.RmOkScriptShown | Should -BeTrue
+        $script:W.RmOkFocusStays | Should -BeTrue
+        $script:W.RmOkMark | Should -Be ('You confirmed that {0} is retired. Copy and Save now work.' -f $script:W.RmName)
+        $script:W.RmOkStatus | Should -Be $script:W.RmOkMark
+        $script:W.RmClipEquals | Should -BeTrue
+        $script:W.RmClipOk | Should -Match 'REMOVAL SCRIPT\. The window released this text only after the name of the retired CA was typed: Example Issuing CA 01\.'
+    }
+    It 'locks again as soon as the text changes, and never carries a confirmation over to the next time the screen opens' {
+        $script:W.RmAgainCopyOn | Should -BeFalse
+        $script:W.RmAgainHeld | Should -BeNullOrEmpty
+        $script:W.RmAgainBoxes | Should -BeNullOrEmpty
+        $script:W.RmReopenBox | Should -BeNullOrEmpty
+        $script:W.RmReopenLocked | Should -BeTrue
+        $script:W.RmReopenCopyOn | Should -BeFalse
     }
 }

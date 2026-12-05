@@ -1,8 +1,11 @@
 # "Copy fix script" catalog: web servers (NDES, Web Enrollment, Online Responder, the CRL publication folder). DATA ONLY (REQUIREMENTS section 11.1, FS-01 to FS-05). Read with Import-PowerShellDataFile by
 # src/Model/FixScripts.ps1; the product never runs a Script value (hard rule 1): it is shown and copied, and the user reviews and runs it.
 # The same script text as docs/REMEDIATION-PLAYBOOK.md ("Tested fix scripts"; tests/Fix3.FixScripts.Tests.ps1 compares them). Generic names only.
-# Offerable (FIX-4, REQUIREMENTS FS-06): only an entry marked Offerable that is complete, mapped to a finding the product really emitted in
-# the lab, and proven by inject, detect, fix, verify and undo (Proof dates) is ever attached to a finding; the others say why in NotOfferableWhy.
+# State (FINISH-1, docs/FIX-MODE.md section 12; owner decisions D23 to D26): Offerable, UnderRevision or Withdrawn, with StateWhy unless
+# Offerable. Only an Offerable entry that is complete and proven (FS-06) is ever offered, and only on a finding whose run CONFIRMED the
+# cause named in Repairs (an id of FixCauses.psd1). AppliesTo never offers anything: it says which findings the entry is about.
+# Class: Repair, or Removal (deletes directory data of a CA or service: needs a retirement proof, and the user confirms in words).
+# A state changes only with an owner decision; tests/Finish1.FixStates.Tests.ps1 pins the list.
 # AppliesTo: the findings the entry repairs (status code, diagnosis topic, finding category, message), taken from recorded lab runs.
 @{
     Entries = @(
@@ -10,8 +13,10 @@
             Id             = 'RP-15'
             Title          = 'Start the NDES (SCEP) application pool or web site'
             ScriptName     = 'Fix-NdesAppPool.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'ndes-pool-stopped'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'SERVICE_FAILING'; Category = 'NDES'; MessageLike = '*503*' },
                 @{ Topic = 'NDES_UNREACHABLE' }
@@ -94,8 +99,10 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
             Id             = 'RP-16'
             Title          = 'Require SSL on Web Enrollment (ESC8)'
             ScriptName     = 'Fix-WebEnrollmentRequireSsl.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-06: the script must set and verify Extended Protection as well as Require SSL, as its own text promises. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC8'; Category = 'WebEnrollment' }
             )
@@ -184,8 +191,10 @@ Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in
             Id             = 'RP-18'
             Title          = 'Start the Online Responder service'
             ScriptName     = 'Fix-OcspService.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-10 and A6B-21: the script starts a stopped Online Responder service, and an HTTP 500 answer is not evidence of a stopped service. It returns when the run can see the state of the service.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'HTTP_500'; Topic = 'OCSP_ERROR_STATUS'; Category = 'OCSP' },
                 @{ StatusCode = 'SERVICE_FAILING'; Topic = 'OCSP_ERROR_STATUS'; Category = 'OCSP' }
@@ -258,8 +267,10 @@ Write-Output 'Result: fixed - the Online Responder runs and every revocation con
             Id             = 'RP-19'
             Title          = 'Start the Online Responder''s IIS application pool'
             ScriptName     = 'Fix-OcspAppPool.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'ocsp-pool-stopped'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'SERVICE_FAILING'; Topic = 'OCSP_UNAVAILABLE' }
             )
@@ -342,8 +353,10 @@ Write-Output 'Result: fixed - IIS hands OCSP requests to the responder again.'
             Id             = 'RP-20'
             Title          = 'Publish a CRL again when its file is missing from the web publication folder (HTTP 404)'
             ScriptName     = 'Fix-WebCrlMissing.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'crl-file-missing-on-web'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'HTTP_404'; Topic = 'HTTP_NOT_FOUND'; Category = 'CDP' }
             )
@@ -430,8 +443,10 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
             Id             = 'RP-21'
             Title          = 'Serve CRLs and CA certificates with the RFC content types'
             ScriptName     = 'Fix-WebCrlMimeType.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'http-content-type-wrong'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONTENT_WRONG_TYPE'; Topic = 'HTTP_CONTENT_LABEL' }
             )
@@ -514,8 +529,10 @@ Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served
             Id             = 'RP-22'
             Title          = 'Allow the delta CRL''s plus sign on the publication folder (IIS double escaping)'
             ScriptName     = 'Fix-WebDoubleEscaping.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-20: the safety text says the script acts only on an address that answers 404, the code acts on every answer that is not 200. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'HTTP_404'; MessageLike = '*delta CRL could not be downloaded*' }
             )
@@ -596,8 +613,10 @@ Write-Output 'Result: fixed - the delta CRL downloads again.'
             Id             = 'RP-23'
             Title          = 'Give the CA back its write right on the publication share (web copy stale)'
             ScriptName     = 'Fix-CrlShareWrite.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-14: the account must come from the CA object and other accounts must be refused; the undo line must work as written. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'STALE_DATA'; Topic = 'CRL_STALE'; MessageLike = 'http*' }
             )
@@ -690,8 +709,10 @@ if ($CaHost) {
             Id             = 'RP-24'
             Title          = 'Start the web site that serves the PKI publication folder'
             ScriptName     = 'Fix-PkiWebSite.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'web-site-stopped'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'TCP_FAIL'; MessageLike = '*does not accept connections on TCP 80*' }
             )
@@ -773,8 +794,10 @@ Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
             Id             = 'RP-25'
             Title          = 'Empty the Online Responder''s response cache when it still answers "good" for a revoked certificate'
             ScriptName     = 'Fix-OcspStaleAnswer.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-12: the script reads the text output of a tool; on a server with another display language it reports a false result. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'STALE_DATA'; Topic = 'OCSP_REVOKED_ANSWERED_GOOD'; Category = 'OCSP'; MessageLike = '*comes from its response cache*' }
             )

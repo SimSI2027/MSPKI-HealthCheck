@@ -45,16 +45,16 @@ Describe 'D1, D3: the catalog loads and every entry is complete' {
         foreach ($e in $script:Catalog) {
             foreach ($k in $script:Fields) { $e.ContainsKey($k) | Should -BeTrue -Because ('{0} has {1}' -f $e.Id, $k) }
             foreach ($k in 'Id', 'Title', 'ScriptName', 'WhyItHappens', 'WhyTheFixWorks', 'RightsNeeded', 'WhereToRun', 'HowToUndo', 'ProvenOn', 'Script') {
-                if (-not $e.Offerable -and $k -notin @('Id', 'Title', 'ScriptName', 'Script')) { continue }   # FIX-4: completed before it is offered
+                if (@($e.AppliesTo).Count -eq 0 -and $k -notin @('Id', 'Title', 'ScriptName', 'Script')) { continue }   # FIX-4: completed before it is offered (RP-45)
                 [string]$e[$k] | Should -Not -BeNullOrEmpty -Because ('{0}.{1}' -f $e.Id, $k)
             }
             $e.Id | Should -Match '^RP-\d\d$'
-            if ($e.Offerable) { $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2|FIX-4|FIX-5|BUILD-3|BUILD-4)(, FIX-5)?\)$' }
+            if (@($e.AppliesTo).Count -gt 0) { $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2|FIX-4|FIX-5|BUILD-3|BUILD-4)(, FIX-5)?\)$' }
         }
     }
     It 'holds only fixes the playbook records as proven end to end (inject, detect, fix, verify, undo) among the offered ones' {
         # FIX-4: the five dates themselves are compared in tests/Fix4.Offerable.Tests.ps1; here the playbook line must name every step.
-        foreach ($e in @($script:Catalog | Where-Object { $_.Offerable })) {
+        foreach ($e in @($script:Catalog | Where-Object { @($_.AppliesTo).Count -gt 0 })) {
             $line = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:(?!### )[^\n]*\n)*?- Proven in lab \((FIX-4|FIX-5|BUILD-3|BUILD-4)\)[^\n]*')
             $line.Success | Should -BeTrue -Because $e.Id
             foreach ($w in 'inject', 'detect', 'fix', 'verify', 'undo') { $line.Value | Should -Match ('\b' + $w + '\b') -Because ('{0}: {1}' -f $e.Id, $w) }
@@ -114,7 +114,8 @@ Describe 'D3: no real lab name and no lab password in the catalog' {
 
 Describe 'D2: matching entries for a finding, in results.json' {
     BeforeAll {
-        # FIX-4 B1: an entry is attached only when it is offerable; these tests expect each id exactly when its entry is offerable.
+        # FINISH-1 (owner decisions D23, D26): results.json carries the id of an entry only when the entry is Offerable AND the run
+        # confirmed the cause it repairs. A rule that fits (Test-RuleOf) says only that the entry is about the finding.
         function Test-RuleOf([string]$Id, $Finding) {
             $e = @($script:Catalog | Where-Object { $_.Id -eq $Id })[0]
             foreach ($r in @($e.AppliesTo)) { if (& (Get-Module MspkiHealthCheck) { param($f, $x) Test-MspkiFixScriptRule -Finding $f -Rule $x } $Finding $r) { return $true } }
@@ -125,22 +126,30 @@ Describe 'D2: matching entries for a finding, in results.json' {
     It 'gives the ESC8 finding of the esc8 scenario the Web Enrollment "Require SSL" fix (RP-16)' {
         $f = @($script:Run['esc8'].Findings | Where-Object { [string]$_.StatusCode -eq 'CONFIG_RISK' -and $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'ESC8' })
         $f.Count | Should -BeGreaterThan 0
-        @($f[0].FixScripts) | Should -Be @(& $script:IfOfferable 'RP-16')
+        # RP-16 is about this finding and is under revision (A6B-06): nothing is attached.
+        $null -eq $f[0].PSObject.Properties['FixScripts'] | Should -BeTrue
         @(Test-RuleOf 'RP-16' $f[0]) | Should -BeTrue
     }
     It 'gives the refused CA read of the rpc-denied scenario the DCOM limits fix (RP-05) and its NTAuth leftover the NTAuth fix (RP-04)' {
         $f = @($script:Run['rpc-denied'].Findings | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' -and $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'RPC_ACCESS_DENIED' })
         $f.Count | Should -BeGreaterThan 0
-        @($f[0].FixScripts) | Should -Be @(& $script:IfOfferable 'RP-05')
+        # RP-05 is under revision (A6B-11): nothing is attached to the refused read.
+        $null -eq $f[0].PSObject.Properties['FixScripts'] | Should -BeTrue
         Test-RuleOf 'RP-05' $f[0] | Should -BeTrue
         $l = @($script:Run['rpc-denied'].Findings | Where-Object { [string]$_.StatusCode -eq 'CONFIG_MISMATCH' -and [string]$_.Message -like '*a leftover of an earlier installation*' })
         $l.Count | Should -BeGreaterThan 0
-        @($l[0].FixScripts) | Should -Be @(& $script:IfOfferable 'RP-04')
+        # The leftover: the CA answered, its own list does not hold the certificate, and AIA does not carry it. The run stamped the
+        # retirement cause with that evidence, so the removal script RP-04 is attached.
+        @($l[0].FixScripts) | Should -Be @('RP-04')
+        @($l[0].ConfirmedCauses | ForEach-Object { [string]$_.Cause }) | Should -Be @('ca-installation-retired')
+        [string]@($l[0].ConfirmedCauses)[0].Evidence | Should -Match 'answered in this run, its own list of CA certificates does not hold the certificate'
         Test-RuleOf 'RP-04' $l[0] | Should -BeTrue
     }
     It 'gives a certificate name without DNS the alias fix (RP-03), and nothing to findings the playbook does not map' {
         $s = @($script:Run['rpc-denied'].Findings | Where-Object { $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'SAN_NO_DNS' })
-        @($s[0].FixScripts) | Should -Be @(& $script:IfOfferable 'RP-03')
+        # RP-03 is about this finding, but "the alias is missing from the domain's DNS zone" is a cause the engine cannot confirm yet
+        # (a lookup that fails on this computer is a symptom): nothing is attached (docs/ROADMAP.md, FINISH-1 engine gaps).
+        $null -eq $s[0].PSObject.Properties['FixScripts'] | Should -BeTrue
         Test-RuleOf 'RP-03' $s[0] | Should -BeTrue
         foreach ($t in 'PTR_MISSING', 'CDP_LDAP_ONLY', 'OCSP_UNUSED', 'TEMPLATE_UNPUBLISHED', 'CA_SETTINGS_NEEDS_RIGHTS', 'DNS_NO_ANSWER') {
             foreach ($x in @($script:Run['rpc-denied'].Findings | Where-Object { $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq $t })) {
@@ -178,16 +187,30 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
             [System.IO.File]::WriteAllText((Join-Path $dir $f.Name), $t)
         }
         $findings = @($script:Run['rpc-denied'].Findings | ForEach-Object { $c = $_.PSObject.Copy(); if ($null -ne $c.PSObject.Properties['FixScripts']) { $c.PSObject.Properties.Remove('FixScripts') }; $c })
+        $findings = @($findings | Where-Object { [string]$_.Status -notin @('Pass', 'NotApplicable') } | Select-Object -First 4)
         $n = & (Get-Module MspkiHealthCheck) {
             param($d, $fs)
-            # FIX-4 B1: only offerable entries are matched, so the poisoned entries are completed in memory (their script text stays the payload).
+            # FIX-4 B1, FINISH-1: only offerable entries whose cause the run confirmed are matched, so the poisoned entries are completed
+            # in memory (their script text stays the payload) and every cause is stamped on the findings.
             $script:MspkiFixScriptCatalog = @(Get-MspkiFixScriptCatalog -Path $d | ForEach-Object {
-                    $x = $_.Clone(); $x.Offerable = $true; $x.NotOfferableWhy = ''; $x.RiskLevel = 'Low: test.'; $x.RestartImpact = 'None: test.'; $x.HowToVerify = 'test'
+                    $x = $_.Clone(); $x.State = 'Offerable'; $x.StateWhy = ''; $x.RiskLevel = 'Low: test.'; $x.RestartImpact = 'None: test.'; $x.HowToVerify = 'test'
+                    if (-not [string]$x.Repairs) { $x.Repairs = $(if ([string]$x.Class -eq 'Removal') { 'ca-installation-retired' } else { 'ca-service-stopped' }) }
                     $x.Parameters = @(@($x.Parameters) | Where-Object { $null -ne $_ } | ForEach-Object { $p = $_.Clone(); $p.Description = 'test'; $p })
                     $x.Proof = @{ Session = 'TEST'; Injected = '2026-01-01'; Detected = '2026-01-01'; Fixed = '2026-01-01'; Verified = '2026-01-01'; Undone = '2026-01-01' }
                     if (@($x.AppliesTo | Where-Object { $_ -is [hashtable] -and $_.Count -gt 0 }).Count -eq 0) { $x.AppliesTo = @(@{ StatusCode = 'NO_SUCH_CODE' }) }
                     $x.Script = "# 1. Precheck`r`n# 2. Backup`r`n# 3. Change`r`n# 4. Verify`r`n" + $x.Script
                     $x })
+            # Every cause the registry calls confirmable is stamped on every finding (the retirement causes with a proof).
+            foreach ($sf in $fs) {
+                $ca = [string]$sf.RelatedCA; if (-not $ca) { $ca = 'Example-Sub-CA' }
+                $p1 = Get-MspkiCaRetirementProof -Kind HostRetired -Subject $ca -HostName 'old-ca01.corp.example.test' -Dns ([pscustomobject]@{ State = 'NoSuchName'; Detail = 'd' }) -Directory ([pscustomobject]@{ State = 'NoAccount'; Detail = 'a' })
+                $p2 = Get-MspkiCaRetirementProof -Kind InstallationRetired -Subject $ca -CaAnswered $true -CaListsCertificate $false -InAia $false
+                $reg = Get-MspkiFixCause
+                foreach ($k in @($reg.Keys)) {
+                    if ($reg[$k].ContainsKey('Confirmable') -and $reg[$k].Confirmable -eq $false) { continue }
+                    Add-MspkiConfirmedCause -Finding $sf -Cause $k -Evidence 'Observed in this test.' -Proof $(if ($k -eq 'ca-host-retired') { $p1 } elseif ($k -eq 'ca-installation-retired') { $p2 } else { $null })
+                }
+            }
             try { $k = Add-MspkiFindingFixScript -Findings $fs; $null = ($fs | ConvertTo-Json -Depth 8); $k } finally { $script:MspkiFixScriptCatalog = $null }
         } $dir $findings
         $n | Should -BeGreaterThan 0
@@ -218,16 +241,30 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
         foreach ($g in 'GuiModel.ps1', 'GuiView.ps1', 'GuiState.ps1', 'GuiFix.ps1', 'GuiFixPage.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $g)) }
         $outRoot = Join-Path $TestDrive 'out-gui2'; $runFolder = Join-Path $outRoot 'run1'
         [void][System.IO.Directory]::CreateDirectory($runFolder)
-        $findings = @($script:Run['rpc-denied'].Findings | Where-Object { $null -ne $_ })
+        # Four findings that are not a pass, each with a CA name (a removal script is offered only with one), every cause stamped.
+        $findings = @($script:Run['rpc-denied'].Findings | Where-Object { $null -ne $_ -and [string]$_.Status -notin @('Pass', 'NotApplicable') -and [string]$_.RelatedCA } | Select-Object -First 4)
+        $findings.Count | Should -Be 4
         $res = & (Get-Module MspkiHealthCheck) {
             param($d, $fs)
             $cat = @(Get-MspkiFixScriptCatalog -Path $d | ForEach-Object {
-                    $x = $_.Clone(); $x.Offerable = $true; $x.NotOfferableWhy = ''; $x.RiskLevel = 'Low: test.'; $x.RestartImpact = 'None: test.'; $x.HowToVerify = 'test'
+                    $x = $_.Clone(); $x.State = 'Offerable'; $x.StateWhy = ''; $x.RiskLevel = 'Low: test.'; $x.RestartImpact = 'None: test.'; $x.HowToVerify = 'test'
+                    if (-not [string]$x.Repairs) { $x.Repairs = $(if ([string]$x.Class -eq 'Removal') { 'ca-installation-retired' } else { 'ca-service-stopped' }) }
                     $x.Parameters = @(@($x.Parameters) | Where-Object { $null -ne $_ } | ForEach-Object { $p = $_.Clone(); $p.Description = 'test'; $p })
                     $x.Proof = @{ Session = 'TEST'; Injected = '2026-01-01'; Detected = '2026-01-01'; Fixed = '2026-01-01'; Verified = '2026-01-01'; Undone = '2026-01-01' }
                     if (@($x.AppliesTo | Where-Object { $_ -is [hashtable] -and $_.Count -gt 0 }).Count -eq 0) { $x.AppliesTo = @(@{ StatusCode = 'NO_SUCH_CODE' }) }
                     $x.Script = "# 1. Precheck`r`n# 2. Backup`r`n# 3. Change`r`n# 4. Verify`r`n" + $x.Script
                     $x })
+            # Every cause the registry calls confirmable is stamped on every finding (the retirement causes with a proof).
+            foreach ($sf in $fs) {
+                $ca = [string]$sf.RelatedCA; if (-not $ca) { $ca = 'Example-Sub-CA' }
+                $p1 = Get-MspkiCaRetirementProof -Kind HostRetired -Subject $ca -HostName 'old-ca01.corp.example.test' -Dns ([pscustomobject]@{ State = 'NoSuchName'; Detail = 'd' }) -Directory ([pscustomobject]@{ State = 'NoAccount'; Detail = 'a' })
+                $p2 = Get-MspkiCaRetirementProof -Kind InstallationRetired -Subject $ca -CaAnswered $true -CaListsCertificate $false -InAia $false
+                $reg = Get-MspkiFixCause
+                foreach ($k in @($reg.Keys)) {
+                    if ($reg[$k].ContainsKey('Confirmable') -and $reg[$k].Confirmable -eq $false) { continue }
+                    Add-MspkiConfirmedCause -Finding $sf -Cause $k -Evidence 'Observed in this test.' -Proof $(if ($k -eq 'ca-host-retired') { $p1 } elseif ($k -eq 'ca-installation-retired') { $p2 } else { $null })
+                }
+            }
             $states = New-Object System.Collections.ArrayList; $html = New-Object System.Text.StringBuilder
             foreach ($f in $fs) {
                 $s = Get-MspkiFixScriptState -Finding $f -Catalog $cat
@@ -238,14 +275,37 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
             [pscustomobject]@{ States = $states.ToArray(); Html = $html.ToString() }
         } $dir $findings
         @($res.States).Count | Should -BeGreaterThan 0
-        $res.Html | Should -Match 'WriteAllText'   # the payload is in the report as text
-        $saved = 0
+        $res.Html | Should -Match 'WriteAllText'   # the payload of a repair script is in the report as text
+        $saved = 0; $locked = 0; $unlocked = 0
         foreach ($st in @($res.States)) {
             $card = Get-MspkiGuiFixCard -Finding $st.Finding -State $st.State
             $card.IsScript | Should -BeTrue
+            # FINISH-1 (D24): with several scripts the sheet opens only for the entry the user chose, never for "the first".
+            @($st.State.Views).Count | Should -BeGreaterThan 1
+            Get-MspkiGuiFixSheet -Finding $st.Finding -Views @($st.State.Views) | Should -BeNullOrEmpty
             foreach ($v in @($st.State.Views)) {
                 $sheet = Get-MspkiGuiFixSheet -Finding $st.Finding -EntryId ([string]$v.Id) -Views @($st.State.Views)
+                if ([bool]$v.IsRemoval) {
+                    # FINISH-1 (D25): the removal path. Before the name of the retired CA is typed the sheet holds no script text,
+                    # nothing is saved, and the report block does not print the script.
+                    $sheet.Locked | Should -BeTrue
+                    ([string]$sheet.Script + [string]$sheet.CopyScript + [string]$sheet.Command) | Should -BeNullOrEmpty
+                    $no = Save-MspkiGuiFixScript -View $sheet -OutputRoot $outRoot -RunFolder $runFolder
+                    $no.Path | Should -BeNullOrEmpty
+                    $no.Error | Should -Match 'name of the retired CA'
+                    $null = Get-MspkiGuiFixDoneText -What NeedsConfirm -View $sheet
+                    (& (Get-Module MspkiHealthCheck) { param($x) New-MspkiHtmlFixScript -View $x } $v) | Should -Not -Match 'WriteAllText'
+                    foreach ($wrong in '', 'yes', 'retired', ([string]$v.ConfirmName + 'x')) { (Get-MspkiGuiFixSheet -Finding $st.Finding -EntryId ([string]$v.Id) -Views @($st.State.Views) -Typed $wrong).Locked | Should -BeTrue -Because ('typed "{0}"' -f $wrong) }
+                    $locked++
+                    # The name typed: the sheet now holds the text, and it is still only text.
+                    $sheet = Get-MspkiGuiFixSheet -Finding $st.Finding -EntryId ([string]$v.Id) -Views @($st.State.Views) -Typed ([string]$v.ConfirmName)
+                    $sheet.Locked | Should -BeFalse
+                    $sheet.CopyScript | Should -Match 'REMOVAL SCRIPT\. The window released this text only after the name of the retired CA was typed'
+                    $unlocked++
+                }
                 $sheet.Script | Should -Match 'WriteAllText'
+                $sheet.CopyScript | Should -Match '# Repairs this cause: '
+                $sheet.CopyScript | Should -Match '# Confirmed by this run: '
                 $null = Get-MspkiGuiFixDoneText -What Script -View $sheet
                 $r = Save-MspkiGuiFixScript -View $sheet -OutputRoot $outRoot -RunFolder $runFolder
                 $r.Error | Should -BeNullOrEmpty
@@ -255,10 +315,12 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
             }
         }
         $saved | Should -BeGreaterThan 0
+        $locked | Should -BeGreaterThan 0
+        $unlocked | Should -Be $locked
         Test-Path -LiteralPath $mark | Should -BeFalse
         # Saving refuses anything outside the output root.
         $any = @($res.States)[0]
-        $sheet = Get-MspkiGuiFixSheet -Finding $any.Finding -Views @($any.State.Views)
+        $sheet = Get-MspkiGuiFixSheet -Finding $any.Finding -EntryId ([string]@($any.State.Views | Where-Object { -not $_.IsRemoval })[0].Id) -Views @($any.State.Views)
         (Save-MspkiGuiFixScript -View $sheet -OutputRoot '' -RunFolder $runFolder).Path | Should -BeNullOrEmpty
     }
     It 'GUI-2: the code of the fix-script screen and of the report block calls only named commands, and none that could run text or a file (static)' {
@@ -275,7 +337,7 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
                 $forbidden | Should -Not -Contain $name -Because $what
             }
         }
-        foreach ($rel in 'src\Gui\GuiFix.ps1', 'src\Gui\GuiFixPage.ps1', 'src\Model\FixScriptView.ps1') {
+        foreach ($rel in 'src\Gui\GuiFix.ps1', 'src\Gui\GuiFixPage.ps1', 'src\Model\FixScriptView.ps1', 'src\Model\ConfirmedCause.ps1') {
             $p = Join-Path $script:RepoRoot $rel
             $errs = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$null, [ref]$errs)
@@ -294,7 +356,7 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
         # The report: the two functions that put a script into report.html.
         $rp = Join-Path $script:RepoRoot 'src\Reporters\Export-MspkiHtml.ps1'
         $rast = [System.Management.Automation.Language.Parser]::ParseFile($rp, [ref]$null, [ref]$null)
-        foreach ($fn in 'New-MspkiHtmlFixScript', 'Get-MspkiHtmlFixView') {
+        foreach ($fn in 'New-MspkiHtmlFixScript', 'Get-MspkiHtmlFixView', 'Get-MspkiHtmlFixState', 'New-MspkiHtmlFixNote') {
             $def = $rast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $fn }, $true)
             $def | Should -Not -BeNullOrEmpty -Because $fn
             & $check $def $fn

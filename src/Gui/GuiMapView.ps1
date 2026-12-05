@@ -195,7 +195,7 @@ function Update-MspkiGuiActionView {
     $ui = $script:MspkiGui.Ui
     $items = @($Actions.Items | Select-Object -First $(if ($Expanded) { [int]$Actions.Total } else { $Show }))
     $ui.ActionList.ItemsSource = $items
-    # GUI-2 B2: how many findings of the run have a proven fix script, as a link to them (hidden when there is none).
+    # GUI-2 B2: how many findings of the run are offered a fix script, as a link to them (hidden when there is none).
     $fixN = 0; if ($null -ne $script:MspkiGui.FixMap) { $fixN = [int]$script:MspkiGui.FixMap.Count }
     $ui.BtnFixFindings.Visibility = $(if ($fixN -gt 0) { 'Visible' } else { 'Collapsed' })
     $ui.TxtFixFindings.Text = Get-MspkiGuiFixSummaryText -Count $fixN
@@ -645,7 +645,7 @@ function Update-MspkiGuiMission {
     $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
     $g.Coverage = Get-MspkiGuiCoverageOf -Data $Data
     $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage $g.Coverage
-    # GUI-2 B2: which findings have a proven fix script is worked out by the background worker (Complete-MspkiGuiFixJob then marks the
+    # GUI-2 B2: which findings are offered a fix script is worked out by the background worker (Complete-MspkiGuiFixJob then marks the
     # actions, the Findings rows and the palette); until it answers nothing is marked.
     $g.FixMap = @{}; $g.FixStates = $null
     $g.Actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $Data) -FixIds $g.FixMap

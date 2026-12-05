@@ -462,7 +462,7 @@ function Update-MspkiGuiFilter {
     $g.View.Refresh()
     $shown = @($ui.FindingsGrid.Items).Count
     $ui.TxtShowing.Text = 'Showing {0} of {1}' -f $shown, (Format-MspkiGuiCount -Count $g.Rows.Count -Singular 'finding')
-    if ($g.Filter.FixOnly) { $ui.TxtShowing.Text += ('{0}with a proven fix script' -f $script:MspkiGuiDot) }
+    if ($g.Filter.FixOnly) { $ui.TxtShowing.Text += ('{0}with a fix script for a confirmed cause' -f $script:MspkiGuiDot) }
     if ($null -ne $g.Filter.Area) { $ui.TxtShowing.Text += ('{0}{1}' -f $script:MspkiGuiDot, (Get-MspkiGuiAreaFilterText -AreaKey ([string]$g.Filter.Area.Key) -Score $g.Score)) }
     $ui.TxtGridEmpty.Visibility = 'Collapsed'
     $ui.BtnGridClear.Visibility = 'Collapsed'
@@ -1122,7 +1122,7 @@ function Set-MspkiGuiFindingsRows {
     $g.Rows = $Rows
     $g.RowById = @{}
     foreach ($r in $g.Rows) { $g.RowById[$r.Id] = $r }
-    # GUI-2 B2: the rows a proven fix script fits get the wrench; the chip "Fix script n" shows only them.
+    # GUI-2 B2: the rows that are offered a fix script (for a cause their run confirmed) get the wrench; the chip "Fix script n" shows only them.
     if ($null -eq $g.FixMap) { $g.FixMap = @{} }
     foreach ($fid in @($g.FixMap.Keys)) { if ($g.RowById.ContainsKey($fid)) { Set-MspkiGuiRowFix -Row $g.RowById[$fid] -Count ([int]$g.FixMap[$fid]) } }
     $ui.RunChipFix.Text = [string]$g.FixMap.Count

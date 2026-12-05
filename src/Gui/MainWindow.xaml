@@ -301,8 +301,10 @@
                 </CheckBox.Template>
               </CheckBox>
 
-              <!-- GUI-2 Part B (docs/GUI-DESIGN.md section 12.1): the fix card. One or several proven fix scripts, each opened in the
-                   fix-script screen; or a quiet line (guided steps only, nothing to repair). Nothing here runs anything. -->
+              <!-- GUI-2 Part B, FINISH-1 (docs/GUI-DESIGN.md section 12.1; docs/FIX-MODE.md section 12.7): the fix card. One or several
+                   fix scripts, each for a cause this run confirmed: every row says FIRST which cause it repairs and what the run
+                   observed, then the script. With several rows the user chooses; nothing is chosen for them. Or a quiet line (a script
+                   under revision, a cause that was not confirmed, guided steps only, nothing to repair). Nothing here runs anything. -->
               <Border DataContext="{Binding Fix}" Visibility="{Binding IsScript, Converter={StaticResource BoolToVis}}" Margin="0,16,0,0" Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="6" Padding="12,10">
                 <StackPanel>
                   <StackPanel Orientation="Horizontal">
@@ -313,8 +315,15 @@
                   <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <StackPanel Margin="0,8,0,0">
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <StackPanel Margin="0,10,0,0">
+                          <TextBlock Text="{Binding Repairs}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                          <TextBlock Text="{Binding Confirmed}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                          <TextBlock Text="{Binding OptionalText}" Visibility="{Binding Optional, Converter={StaticResource BoolToVis}}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                          <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding IsRemoval, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="11" Foreground="{DynamicResource B.WarnFore}" Margin="0,2,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Text="{Binding RemovalText}" Style="{StaticResource Small}" Foreground="{DynamicResource B.WarnFore}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                           <WrapPanel Margin="0,6,0,0">
                             <ContentPresenter Content="{Binding RiskPill}" ContentTemplate="{StaticResource PillTemplate}"/>
                             <ContentPresenter Content="{Binding RestartPill}" ContentTemplate="{StaticResource PillTemplate}"/>
@@ -759,9 +768,9 @@
                       Visibility="{Binding Observed, Converter={StaticResource BoolToVis}}" ToolTip="Something this run observed backs the most probable cause">
                 <TextBlock Text="Observed" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}"/>
               </Border>
-              <!-- GUI-2 B2: one of this action's findings has a proven fix script. -->
+              <!-- GUI-2 B2: one of this action's findings is offered a fix script. -->
               <Border Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center"
-                      Visibility="{Binding HasFix, Converter={StaticResource BoolToVis}}" ToolTip="A proven fix script fits a finding of this action: open the finding to read it">
+                      Visibility="{Binding HasFix, Converter={StaticResource BoolToVis}}" ToolTip="A fix script is offered for a finding of this action, for a cause this run confirmed: open the finding to read it">
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="11" Foreground="{DynamicResource B.AccentDark}" Margin="0,0,5,0" VerticalAlignment="Center"/><TextBlock Text="Fix script" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}"/></StackPanel>
               </Border>
               <TextBlock Text="{Binding CountText}" Style="{StaticResource Small}" VerticalAlignment="Center"/>
@@ -1276,8 +1285,8 @@
                           </DockPanel>
                           <Border Style="{StaticResource Divider}"/>
                           <ItemsControl x:Name="ActionList" ItemTemplate="{StaticResource NextAction}" Margin="-8,0" IsTabStop="False" Focusable="False"/>
-                        <!-- GUI-2 B2: how many findings of the run have a proven fix script; opens the Findings page with only them. -->
-                        <Button x:Name="BtnFixFindings" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.Name="Show the findings that have a proven fix script" ToolTip="Show these findings. Each has a script you can read, copy and run yourself; this tool never runs it.">
+                        <!-- GUI-2 B2: how many findings of the run are offered a fix script; opens the Findings page with only them. -->
+                        <Button x:Name="BtnFixFindings" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.Name="Show the findings that have a fix script for a confirmed cause" ToolTip="Show these findings. Each has a script for a cause this run confirmed, which you can read, copy and run yourself; this tool never runs it.">
                           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtFixFindings"/><TextBlock Text=" Show them" /></StackPanel>
                         </Button>
                           <StackPanel x:Name="PanelNoAction" Orientation="Horizontal" Margin="0,12,0,4" Visibility="Collapsed">
@@ -1439,8 +1448,8 @@
                           <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="HorizontalAlignment" Value="Left"/></Style></ItemsControl.ItemContainerStyle>
                         </ItemsControl>
                         <WrapPanel>
-                          <!-- GUI-2 B2: only the findings a proven fix script fits (shown when the run has at least one). -->
-                          <ToggleButton x:Name="ChipFix" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Margin="0,0,8,8" ToolTip="Show only the findings that have a proven fix script" AutomationProperties.Name="Show only findings with a proven fix script"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock><Run Text="Fix script"/><Run Text="  "/><Run x:Name="RunChipFix" FontWeight="SemiBold"/></TextBlock></StackPanel></ToggleButton>
+                          <!-- GUI-2 B2: only the findings that are offered a fix script (shown when the run has at least one). -->
+                          <ToggleButton x:Name="ChipFix" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Margin="0,0,8,8" ToolTip="Show only the findings that have a fix script for a cause this run confirmed" AutomationProperties.Name="Show only findings with a fix script"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock><Run Text="Fix script"/><Run Text="  "/><Run x:Name="RunChipFix" FontWeight="SemiBold"/></TextBlock></StackPanel></ToggleButton>
                           <ComboBox x:Name="FltSeverity" Style="{StaticResource FilterCombo}" Tag="Severity" Width="160" Margin="0,0,8,8" AutomationProperties.Name="Severity filter"/>
                           <ComboBox x:Name="FltCategory" Style="{StaticResource FilterCombo}" Tag="Category" Width="176" Margin="0,0,8,8" AutomationProperties.Name="Category filter"/>
                           <ComboBox x:Name="FltConfidence" Style="{StaticResource FilterCombo}" Tag="Confidence" Width="184" Margin="0,0,8,8" AutomationProperties.Name="Confidence filter"/>
@@ -1509,7 +1518,7 @@
                           <DataGridTemplateColumn x:Name="ColMessage" Header="Message" SortMemberPath="Message" Width="*" MinWidth="160" CellStyle="{StaticResource FindCellMessage}">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate>
-                                <!-- GUI-2 B2: the wrench marks a finding a proven fix script fits (its words are in the cell's accessible name). -->
+                                <!-- GUI-2 B2: the wrench marks a finding that is offered a fix script (its words are in the cell's accessible name). -->
                                 <DockPanel>
                                   <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding FixGlyph}" FontSize="12" Foreground="{DynamicResource B.Accent}" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="{Binding FixSay}" Visibility="{Binding HasFix, Converter={StaticResource BoolToVis}}"/>
                                   <TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Message}"/>
@@ -3021,9 +3030,11 @@
                   AutomationProperties.Name="Notifications"/>
 
       <!-- ===== Command palette (Ctrl+K, GX4): pages, commands, objects by name, findings by text. Esc closes and returns focus. ===== -->
-      <!-- ===== The fix-script screen (GUI-2 Part B; docs/GUI-DESIGN.md section 12.3): a sheet over the window that SHOWS one proven
-           script and lets the user copy or save it. There is no way to run it from here: the buttons copy text or write one file under
-           the run folder. The keyboard stays inside; Esc closes it. ===== -->
+      <!-- ===== The fix-script screen (GUI-2 Part B, FINISH-1; docs/GUI-DESIGN.md section 12.3; docs/FIX-MODE.md section 12.7): a sheet
+           over the window that SHOWS one fix script for a cause this run confirmed, and lets the user copy or save it. It says first
+           which cause the script repairs and what the run observed. A removal script is locked: the sheet holds no script text, and
+           Copy and Save are off, until the user types the name of the retired CA (owner decision D25). There is no way to run a script
+           from here: the buttons copy text or write one file under the run folder. The keyboard stays inside; Esc closes it. ===== -->
       <Grid x:Name="FixLayer" Grid.RowSpan="3" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="98">
         <Border x:Name="FixScrim" Background="#59101828" AutomationProperties.Name="Close the fix script"/>
         <Border x:Name="FixCard" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained" HorizontalAlignment="Center" VerticalAlignment="Stretch" Margin="24,48,24,32" MaxWidth="980"
@@ -3050,10 +3061,10 @@
             <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="24,12,24,12" Background="{DynamicResource B.Card}" CornerRadius="0,0,10,10">
               <StackPanel>
                 <WrapPanel>
-                  <Button x:Name="BtnFixCopy" Style="{StaticResource PrimaryButton}" Tag="fixcopy:script" Padding="14,0" Margin="0,0,8,6" ToolTip="Copy the script with a short comment header (the finding, the catalog entry, the command line with the values as shown). Nothing is run." AutomationProperties.Name="Copy the fix script"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Copy script"/></StackPanel></Button>
+                  <Button x:Name="BtnFixCopy" Style="{StaticResource PrimaryButton}" Tag="fixcopy:script" IsEnabled="{Binding CanCopy, FallbackValue=True}" ToolTipService.ShowOnDisabled="True" Padding="14,0" Margin="0,0,8,6" ToolTip="Copy the script with a short comment header (the finding, the catalog entry, the command line with the values as shown). Nothing is run." AutomationProperties.Name="Copy the fix script"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Copy script"/></StackPanel></Button>
                   <Button x:Name="BtnFixCopyVerify" Tag="fixcopy:verify" Padding="12,0" Margin="0,0,8,6" ToolTip="Copy how to verify the fix" AutomationProperties.Name="Copy the verify steps"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy verify steps"/></StackPanel></Button>
                   <Button x:Name="BtnFixCopyUndo" Tag="fixcopy:undo" Padding="12,0" Margin="0,0,8,6" ToolTip="Copy how to undo the fix" AutomationProperties.Name="Copy the undo steps"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy undo steps"/></StackPanel></Button>
-                  <Button x:Name="BtnFixSave" Tag="fixcopy:save" Padding="12,0" Margin="0,0,8,6" ToolTip="Write the same text as a .ps1 file into this run's folder (fix-scripts). The file is not opened and not run." AutomationProperties.Name="Save the fix script as a file in the run folder"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE74E;" FontSize="14"/><TextBlock Text="Save as file"/></StackPanel></Button>
+                  <Button x:Name="BtnFixSave" Tag="fixcopy:save" IsEnabled="{Binding CanCopy, FallbackValue=True}" ToolTipService.ShowOnDisabled="True" Padding="12,0" Margin="0,0,8,6" ToolTip="Write the same text as a .ps1 file into this run's folder (fix-scripts). The file is not opened and not run." AutomationProperties.Name="Save the fix script as a file in the run folder"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE74E;" FontSize="14"/><TextBlock Text="Save as file"/></StackPanel></Button>
                 </WrapPanel>
                 <DockPanel x:Name="FixStatus" MinHeight="20" Margin="0,2,0,0">
                   <TextBlock x:Name="FixStatusGlyph" DockPanel.Dock="Left" Style="{StaticResource Glyph}" FontSize="13" Margin="0,1,8,0" VerticalAlignment="Top" Visibility="Collapsed"/>
@@ -3064,6 +3075,33 @@
             <!-- Body: one scroll bar for the whole sheet; the script box scrolls sideways only -->
             <ScrollViewer x:Name="FixScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <StackPanel Margin="24,16,24,20">
+                <!-- First: the cause this script repairs and what the run observed (owner decision D23). -->
+                <Border Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="6" Padding="14,12" Margin="0,0,0,16">
+                  <StackPanel>
+                    <TextBlock Text="The cause this script repairs" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                    <TextBox Text="{Binding CauseStatement, Mode=OneWay}" Style="{StaticResource ValueText}" FontWeight="SemiBold" AutomationProperties.Name="The cause this script repairs"/>
+                    <TextBlock Text="Confirmed by this run" Style="{StaticResource Label}" Margin="0,10,0,4"/>
+                    <TextBox Text="{Binding CauseEvidence, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="Confirmed by this run"/>
+                    <TextBlock Text="{Binding OptionalText}" Visibility="{Binding HasOptional, Converter={StaticResource BoolToVis}}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    <TextBlock Text="{Binding CauseNote}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Border>
+                <!-- A removal script: confirm in words that the CA is retired. Until then the sheet holds no script text. -->
+                <Border Visibility="{Binding NeedsConfirm, Converter={StaticResource BoolToVis}}" Background="{DynamicResource B.WarnBack}" BorderBrush="{DynamicResource B.WarnLine}" BorderThickness="1" CornerRadius="6" Padding="14,12" Margin="0,0,0,16">
+                  <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="13" Foreground="{DynamicResource B.WarnFore}" Margin="0,1,8,0" VerticalAlignment="Center"/>
+                      <TextBlock Text="Removal script: confirm that the CA is retired" FontWeight="SemiBold" Foreground="{DynamicResource B.WarnFore}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding ConfirmWhy}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <TextBlock Text="{Binding ConfirmPrompt}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4"/>
+                    <TextBox x:Name="TxtFixConfirm" MaxWidth="420" HorizontalAlignment="Left" MinWidth="280" MaxLength="256" AutomationProperties.Name="{Binding ConfirmBoxName}" ToolTip="Type the name of the CA exactly as it is shown. Nothing is sent anywhere and nothing is run."/>
+                    <DockPanel DataContext="{Binding ConfirmMark}" Margin="0,8,0,0">
+                      <TextBlock DockPanel.Dock="Left" Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                      <TextBlock x:Name="TxtFixConfirmState" Text="{Binding Text}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    </DockPanel>
+                  </StackPanel>
+                </Border>
                 <TextBlock Text="What is wrong" Style="{StaticResource Label}" Margin="0,0,0,4"/>
                 <TextBlock Text="{Binding WhatIsWrong}" TextWrapping="Wrap" MaxHeight="54" TextTrimming="CharacterEllipsis" ToolTip="{Binding WhatIsWrong}" ToolTipService.ShowDuration="30000"/>
 
@@ -3090,6 +3128,12 @@
                     </Grid>
                   </StackPanel>
                 </Border>
+
+                <!-- Undo: before the script, beside risk and restart (AUDIT-6A A6A-16). -->
+                <TextBlock Text="How to undo" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                <TextBox Text="{Binding HowToUndo, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="How to undo"/>
+                <TextBlock Text="What your security software may report" Style="{StaticResource Label}" Margin="0,16,0,4"/>
+                <TextBox Text="{Binding SecurityNote, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="What your security software may report"/>
 
                 <TextBlock Text="Rights needed" Style="{StaticResource Label}" Margin="0,18,0,4"/>
                 <TextBox Text="{Binding RightsNeeded, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="Rights needed"/>
@@ -3127,19 +3171,23 @@
                 </ItemsControl>
 
                 <DockPanel Margin="0,16,0,4">
-                  <Button x:Name="BtnFixCopyCommand" DockPanel.Dock="Right" Tag="fixcopy:command" Style="{StaticResource SubtleButton}" Padding="8,0" ToolTip="Copy this command line" AutomationProperties.Name="Copy the command line"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" Margin="0,0,6,0"/><TextBlock Text="Copy" FontSize="12"/></StackPanel></Button>
+                  <Button x:Name="BtnFixCopyCommand" DockPanel.Dock="Right" Tag="fixcopy:command" IsEnabled="{Binding CanCopy, FallbackValue=True}" Style="{StaticResource SubtleButton}" Padding="8,0" ToolTip="Copy this command line" AutomationProperties.Name="Copy the command line"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" Margin="0,0,6,0"/><TextBlock Text="Copy" FontSize="12"/></StackPanel></Button>
                   <TextBlock Text="Run it like this" Style="{StaticResource Label}" VerticalAlignment="Center"/>
                 </DockPanel>
-                <TextBox x:Name="TxtFixCommand" Text="{Binding Command, Mode=OneWay}" Style="{StaticResource ReadBox}" VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Command line to run the script"/>
+                <TextBox x:Name="TxtFixCommand" Text="{Binding Command, Mode=OneWay}" Visibility="{Binding CanCopy, Converter={StaticResource BoolToVis}}" Style="{StaticResource ReadBox}" VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Command line to run the script"/>
                 <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0" Text="A value written &lt;REPLACE-ME:Name&gt; is yours to fill: PowerShell refuses the line until every one is replaced." Visibility="{Binding HasLeftToFill, Converter={StaticResource BoolToVis}}"/>
 
                 <TextBlock Text="{Binding ScriptLabel}" Style="{StaticResource Label}" Margin="0,18,0,4"/>
-                <TextBox x:Name="TxtFixScript" Text="{Binding Script, Mode=OneWay}" Style="{StaticResource ReadBox}" TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto" AcceptsReturn="True" AutomationProperties.Name="Fix script text"/>
+                <TextBox x:Name="TxtFixScript" Text="{Binding Script, Mode=OneWay}" Visibility="{Binding CanCopy, Converter={StaticResource BoolToVis}}" Style="{StaticResource ReadBox}" TextWrapping="NoWrap" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto" AcceptsReturn="True" AutomationProperties.Name="Fix script text"/>
+                <Border Visibility="{Binding Locked, Converter={StaticResource BoolToVis}}" Background="{DynamicResource B.Hover}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="14" Foreground="{DynamicResource B.Muted}" Margin="0,1,10,0" VerticalAlignment="Top"/>
+                    <TextBlock Text="{Binding LockedText}" TextWrapping="Wrap"/>
+                  </DockPanel>
+                </Border>
 
                 <TextBlock Text="How to verify" Style="{StaticResource Label}" Margin="0,18,0,4"/>
                 <TextBox Text="{Binding HowToVerify, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="How to verify"/>
-                <TextBlock Text="How to undo" Style="{StaticResource Label}" Margin="0,16,0,4"/>
-                <TextBox Text="{Binding HowToUndo, Mode=OneWay}" Style="{StaticResource ValueText}" AutomationProperties.Name="How to undo"/>
 
                 <Border Margin="0,18,0,0" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="1" CornerRadius="6" Padding="14,12">
                   <StackPanel>

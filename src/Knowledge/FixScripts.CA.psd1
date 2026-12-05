@@ -1,8 +1,11 @@
 # "Copy fix script" catalog: the CA host (service, auditing, CA flags and security). DATA ONLY (REQUIREMENTS section 11.1, FS-01 to FS-05). Read with Import-PowerShellDataFile by
 # src/Model/FixScripts.ps1; the product never runs a Script value (hard rule 1): it is shown and copied, and the user reviews and runs it.
 # The same script text as docs/REMEDIATION-PLAYBOOK.md ("Tested fix scripts"; tests/Fix3.FixScripts.Tests.ps1 compares them). Generic names only.
-# Offerable (FIX-4, REQUIREMENTS FS-06): only an entry marked Offerable that is complete, mapped to a finding the product really emitted in
-# the lab, and proven by inject, detect, fix, verify and undo (Proof dates) is ever attached to a finding; the others say why in NotOfferableWhy.
+# State (FINISH-1, docs/FIX-MODE.md section 12; owner decisions D23 to D26): Offerable, UnderRevision or Withdrawn, with StateWhy unless
+# Offerable. Only an Offerable entry that is complete and proven (FS-06) is ever offered, and only on a finding whose run CONFIRMED the
+# cause named in Repairs (an id of FixCauses.psd1). AppliesTo never offers anything: it says which findings the entry is about.
+# Class: Repair, or Removal (deletes directory data of a CA or service: needs a retirement proof, and the user confirms in words).
+# A state changes only with an owner decision; tests/Finish1.FixStates.Tests.ps1 pins the list.
 # AppliesTo: the findings the entry repairs (status code, diagnosis topic, finding category, message), taken from recorded lab runs.
 @{
     Entries = @(
@@ -10,8 +13,10 @@
             Id             = 'RP-01'
             Title          = 'Start Certificate Services on a CA host'
             ScriptName     = 'Fix-CaServiceStopped.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'ca-service-stopped'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'SERVICE_STOPPED'; Topic = 'CA_SERVICE_STOPPED' }
             )
@@ -82,8 +87,10 @@ Write-Output 'Result: fixed - Certificate Services runs and the CA answers.'
             Id             = 'RP-05'
             Title          = 'Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host'
             ScriptName     = 'Fix-CaDcomLimits.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'PERMISSION_DENIED'; Topic = 'RPC_ACCESS_DENIED' }
             )
@@ -166,8 +173,10 @@ Write-Output 'Result: fixed - both machine-wide DCOM limits carry the Certificat
             Id             = 'RP-06'
             Title          = 'Turn on CA auditing (audit filter and the "Certification Services" audit subcategory)'
             ScriptName     = 'Fix-CaAuditing.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-11 and A6B-12: the precheck must refuse when Certificate Services is not running; the audit policy must be read without depending on the display language of Windows; the entry must say that a chosen subset of audit categories is replaced by all of them. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'CA_AUDIT_OFF' }
             )
@@ -245,8 +254,10 @@ Write-Output 'Result: fixed - the CA audits all seven event groups and the Secur
             Id             = 'RP-07'
             Title          = 'Clear the ESC6 policy flag (subject alternative names from request attributes)'
             ScriptName     = 'Fix-CaSanAttributeFlag.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC6' }
             )
@@ -318,8 +329,10 @@ Write-Output 'Result: fixed - the CA no longer takes subject alternative names f
             Id             = 'RP-08'
             Title          = 'Enforce encrypted certificate requests on the CA (ESC11)'
             ScriptName     = 'Fix-CaRequestEncryption.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC11' }
             )
@@ -388,8 +401,10 @@ Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests
             Id             = 'RP-09'
             Title          = 'Remove an unwanted CA manager (ESC7)'
             ScriptName     = 'Fix-CaSecurityEntry.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-07 and A6B-11: an access entry that holds other rights beside the manager rights must keep them (today the whole entry is removed); the precheck must refuse when Certificate Services is not running. Then the entry is proven again with a combined entry.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC7'; MessageLike = '* hold Manage CA on *' }
             )
@@ -475,8 +490,10 @@ Write-Output ('Result: fixed - {0} no longer manages the CA.' -f (Get-Name $Sid)
             Id             = 'RP-26'
             Title          = 'Let the CA write the SID security extension again (ESC16)'
             ScriptName     = 'Fix-CaSidExtension.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC16' }
             )
@@ -548,8 +565,10 @@ Write-Output 'Result: fixed - the CA writes the SID extension into the certifica
             Id             = 'RP-43'
             Title          = 'Remove a Windows Firewall block on the CA host''s RPC ports for the computers that cannot reach it'
             ScriptName     = 'Fix-CaFirewallBlock.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-09: the script must list the blocking rules and stop, act only on a rule the user names, and never disable a rule that covers more than the CA ports. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CA'; MessageLike = '*does not accept RPC connections*'; StatusCode = 'TIMEOUT'; Topic = 'NETWORK_TIMEOUT' })
             WhyItHappens   = 'A block rule added by hand or by a hardening script (often for a whole subnet) also covers the ports that AD CS setup opened with its own allow rules (group "Certification Authority"); in Windows Firewall a block rule wins over an allow rule. Or the CA''s own allow rules were turned off.'
             WhyTheFixWorks = 'With no block rule covering TCP 135 and the CA''s RPC ports for that address, and the CA''s allow rules on, the endpoint mapper and certsrv.exe accept the connection again.'

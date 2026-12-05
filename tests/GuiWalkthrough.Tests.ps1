@@ -167,7 +167,7 @@ Describe 'The walkthrough never runs a check (static)' {
             'Sync-MspkiGuiMapSelection', 'Sync-MspkiGuiTimelineSelection',
             # D-34: the map tree selects the object shown (selection only).
             'Sync-MspkiGuiTreeSelection',
-            # GUI-2 Part B: "Open fix script" opens the screen that SHOWS a proven script (text only; tests/Fix3.FixScripts.Tests.ps1
+            # GUI-2 Part B: "Open fix script" opens the screen that SHOWS a fix script (text only; tests/Fix3.FixScripts.Tests.ps1
             # proves that nothing behind it runs a script text).
             'Open-MspkiGuiFixSheet')
         foreach ($n in 'Invoke-MspkiGuiPaneCommand', 'Show-MspkiGuiCopiedMark') {

@@ -136,9 +136,16 @@ function Test-MspkiAdContainerConsistency {
                 -Notes 'Review only. Not being in NTAuthCertificates is expected for a CA that does not issue sign-in certificates.'))
         }
         else {
-            [void]$findings.Add((New-MspkiFinding @common -Role (Get-MspkiSchemaRole $cur.Role) -Status 'Warning' -StatusCode 'NOT_DISCOVERED' -Confidence $conf `
+            $pubFinding = (New-MspkiFinding @common -Role (Get-MspkiSchemaRole $cur.Role) -Status 'Warning' -StatusCode 'NOT_DISCOVERED' -Confidence $conf `
                 -Sources @($cur.Sources) -Message ('The current CA certificate of {0} was not found in {1}.' -f $ca.Name, ($missing -join ' and ')) -Evidence @($ev) `
-                -Notes 'Review only. Not being in NTAuthCertificates matters when this CA issues certificates used to sign in to AD (smart card, client authentication, domain controller). Missing AIA data affects chain building for clients that rely on AD.'))
+                -Notes 'Review only. Not being in NTAuthCertificates matters when this CA issues certificates used to sign in to AD (smart card, client authentication, domain controller). Missing AIA data affects chain building for clients that rely on AD.')
+            # FINISH-1 (D23): "the CA's current certificate is missing from NTAuth" is confirmed only when both objects were read in
+            # this run: the certificate is the one the Enrollment Services object carries, and the NTAuth object answered with other
+            # certificates (an NTAuth object that gave nothing may not have been read: then nothing is confirmed).
+            if ($missing -contains 'NTAuthCertificates' -and $cur.InEnrollmentServices -and @($entries | Where-Object { $_.InNTAuth }).Count -gt 0) {
+                Add-MspkiConfirmedCause -Finding $pubFinding -Cause 'ntauth-missing-ca-certificate' -Evidence ('The NTAuth object and the Enrollment Services object of {0} were read in this run: the certificate the CA object carries ({1}) is not among the {2} certificate(s) in NTAuth.' -f $ca.Name, $cur.Thumbprint, @($entries | Where-Object { $_.InNTAuth }).Count)
+            }
+            [void]$findings.Add($pubFinding)
         }
 
         # (3) AD publication versus the CA's own properties

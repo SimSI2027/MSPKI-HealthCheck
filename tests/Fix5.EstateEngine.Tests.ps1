@@ -41,10 +41,17 @@ Describe 'D1: the two-hierarchy sample is an engine run of the simulated world' 
         [int]$a.Summary.Revoked | Should -Be 2
         @(Get-ChildItem -LiteralPath $script:Out -Recurse -Filter 'issued-certificates.csv').Count | Should -BeGreaterThan 0   # written in the run folder
     }
-    It 'has findings that carry offerable fix scripts (the base CRL missing from the web folder, the template name without an object)' {
+    It 'has findings that carry a fix script for a cause the run confirmed (the template name without an object), and none for a symptom' {
         $ids = @($script:Doc.Findings | ForEach-Object { @($_.FixScripts) } | Where-Object { $_ } | Select-Object -Unique)
-        $ids | Should -Contain 'RP-20'
         $ids | Should -Contain 'RP-12'
+        # FINISH-1 (D23): the base CRL missing from the web folder answers HTTP 404, a symptom: the cause RP-20 repairs is not
+        # confirmable yet (docs/ROADMAP.md, FINISH-1 engine gaps), so nothing is attached to that finding.
+        $ids | Should -Not -Contain 'RP-20'
+        # Every attached id rests on a confirmed cause with its evidence sentence.
+        foreach ($x in @($script:Doc.Findings | Where-Object { $null -ne $_.PSObject.Properties['FixScripts'] })) {
+            @($x.ConfirmedCauses).Count | Should -BeGreaterThan 0 -Because $x.Id
+            foreach ($c in @($x.ConfirmedCauses)) { [string]$c.Evidence | Should -Not -BeNullOrEmpty -Because $x.Id }
+        }
     }
     It 'leaves the public demo site unchanged: the scenario and its PKI files live outside site\world' {
         Test-Path -LiteralPath (Join-Path $script:RepoRoot 'site\world\scenarios\two-hierarchies.json') | Should -BeFalse

@@ -1,5 +1,7 @@
 # FIX-4 C1: the coverage table in docs/FIX-MODE.md section 11 lists every diagnosis topic exactly once, and its "Offerable fix script"
 # rows are true: each named entry is offerable and a recorded lab finding with that topic maps to it (tests/fixtures/fix-findings.json).
+# FINISH-1 (owner decision D26): "offerable" is the entry's State; a row whose entries are all under revision or withdrawn is guided,
+# and the window's sentence for it never names a withdrawn script.
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
@@ -40,13 +42,30 @@ Describe 'C1: the fix coverage table' {
             $ids.Count | Should -BeGreaterThan 0 -Because $r.Topic
             foreach ($id in $ids) {
                 $e = @($script:Catalog | Where-Object { $_.Id -eq $id })[0]
-                $e.Offerable | Should -BeTrue -Because ('{0} ({1})' -f $id, $r.Topic)
+                [string]$e.State | Should -BeExactly 'Offerable' -Because ('{0} ({1})' -f $id, $r.Topic)
                 @($script:Recorded | Where-Object { $_.Entry -eq $id -and $_.Topic -eq $r.Topic }).Count | Should -BeGreaterThan 0 -Because ('{0} is mapped to {1} by a recorded finding' -f $id, $r.Topic)
             }
         }
     }
+    It 'classes no topic as offerable whose entries are all under revision or withdrawn, and never names a withdrawn script on screen' {
+        $data = (Import-PowerShellDataFile -LiteralPath (Join-Path $script:RepoRoot 'src\Knowledge\FixCoverage.psd1')).Topics
+        $notOff = @($script:Catalog | Where-Object { [string]$_.State -cne 'Offerable' })
+        foreach ($e in $notOff) {
+            foreach ($t in @($script:Recorded | Where-Object { $_.Entry -eq $e.Id } | ForEach-Object Topic | Select-Object -Unique)) {
+                $others = @($script:Recorded | Where-Object { $_.Topic -eq $t -and $_.Entry -ne $e.Id } | ForEach-Object { $x = $_.Entry; @($script:Catalog | Where-Object { $_.Id -eq $x -and [string]$_.State -ceq 'Offerable' }) })
+                if ($others.Count -eq 0) { [string]$data[$t].Coverage | Should -Not -Be 'Offerable' -Because ('{0}: its only entry {1} is {2}' -f $t, $e.Id, $e.State) }
+            }
+        }
+        # A6B-19: the four topics the audit named are guided.
+        foreach ($t in 'STALE_CA_OBJECT', 'CA_LEFTOVER_NTAUTH', 'NETWORK_TIMEOUT') { [string]$data[$t].Coverage | Should -Be 'Guided' -Because $t }
+        [string]$data['DNS_NO_ANSWER'].When | Should -Not -Match 'CES|retired'
+        foreach ($k in $data.Keys) {
+            $text = [string]$data[$k].Why + ' ' + [string]$data[$k].When
+            $text | Should -Not -Match 'RP-33|RP-37|RP-41|withdrawn' -Because $k
+        }
+    }
     It 'classes every topic that a recorded finding maps to an offerable entry as offerable' {
-        $off = @($script:Catalog | Where-Object { $_.Offerable } | ForEach-Object Id)
+        $off = @($script:Catalog | Where-Object { [string]$_.State -ceq 'Offerable' } | ForEach-Object Id)
         foreach ($t in @($script:Recorded | Where-Object { $off -contains $_.Entry } | ForEach-Object Topic | Select-Object -Unique)) {
             @($script:Rows | Where-Object { $_.Topic -eq $t })[0].Coverage | Should -Be 'Offerable fix script' -Because $t
         }

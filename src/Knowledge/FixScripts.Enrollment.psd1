@@ -8,8 +8,10 @@
             Id             = 'RP-28'
             Title          = 'Start the application pools and web site of the enrollment web services (CES/CEP)'
             ScriptName     = 'Fix-EnrollmentWebPools.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'ces-pool-stopped'
+            Class          = 'Repair'
             AppliesTo      = @(@{ MessageLike = '*503*'; StatusCode = 'HTTP_500'; Topic = 'CES_CEP_ENDPOINT_FAIL' }, @{ Category = 'CES'; MessageLike = '*does not accept connections on TCP 443*'; Topic = 'CES_CEP_ENDPOINT_FAIL' })
             WhyItHappens   = 'A pool or the site was stopped by hand, or IIS disabled a pool after repeated failures, typically because its identity cannot sign in: the account was disabled or locked out, or its password was changed in Active Directory but not in IIS.'
             WhyTheFixWorks = 'Starting the site and the pools lets IIS load the CEP and CES applications again; giving the pools the account''s current password (-PoolCredential) lets them sign in. A disabled or locked-out identity is refused: enabling it is a directory change (RP-31).'
@@ -167,8 +169,10 @@ Write-Output 'Result: fixed - the enrollment web services answer again.'
             Id             = 'RP-29'
             Title          = 'Register the Kerberos service name (SPN) of the enrollment web services on their account'
             ScriptName     = 'Fix-EnrollmentWebSpn.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-16: the -RemoveFrom branch was never run in a lab; it must leave the offered script. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_SPN_MISSING' })
             WhyItHappens   = 'The SPN was never registered on the account that runs the application pools, was removed by a clean-up, or was registered again on another account without removing it from the first.'
             WhyTheFixWorks = 'Clients ask a domain controller for a ticket to HTTP/<host name in the address>; with exactly one owner, the one whose key the application pools use, the ticket can be issued and read.'
@@ -260,8 +264,10 @@ Write-Output ('Result: fixed - {0} belongs to {1} only. Clients pick up the chan
             Id             = 'RP-30'
             Title          = 'Let the enrollment web service act for clients at its CA (constrained delegation)'
             ScriptName     = 'Fix-EnrollmentWebDelegation.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-15: the risk level understates -AnyProtocol (protocol transition), and the undo has no command. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_DELEGATION_MISSING' })
             WhyItHappens   = 'The delegation was never set, was removed by a review of delegation rights, or still names an old CA host.'
             WhyTheFixWorks = 'CES passes each request to the CA as the client; Kerberos constrained delegation to the CA host''s HOST and rpcss services lets it do that (Microsoft''s CES guide). "Use any authentication protocol" (-AnyProtocol) is needed for client-certificate or user-name endpoints.'
@@ -344,8 +350,10 @@ Write-Output 'Result: fixed - the account may act for clients at the CA. On the 
             Id             = 'RP-31'
             Title          = 'Enable or unlock the account of the enrollment web services'
             ScriptName     = 'Enable-EnrollmentWebServiceAccount.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-15: the risk level understates enabling an account that may have been disabled on purpose. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_ACCOUNT_DISABLED' })
             WhyItHappens   = 'The account was disabled on purpose or by a clean-up of accounts that "never sign in", or it was locked out by repeated attempts with an old password (often a pool whose stored password is out of step).'
             WhyTheFixWorks = 'An enabled, unlocked account can sign in again, so IIS can start the pools under it and domain controllers issue Kerberos tickets for its service names again.'
@@ -419,8 +427,10 @@ Write-Output 'Result: fixed - the account can sign in again. Now start the pools
             Id             = 'RP-32'
             Title          = 'Bind a valid TLS certificate for every name to the enrollment web services'
             ScriptName     = 'Fix-EnrollmentWebTlsBinding.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-12: the script reads the text output of a tool, and it has no rollback when adding the binding fails. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(@{ StatusCode = 'TLS_NAME_MISMATCH'; Category = 'CES' }, @{ StatusCode = 'TLS_HANDSHAKE_FAIL'; Category = 'CES' })
             WhyItHappens   = 'The certificate was deleted or renewed and the binding still names the old thumbprint (the server keeps serving it from memory until a restart), or a certificate for another name (often the server''s own name only, not the alias in the addresses) was bound.'
             WhyTheFixWorks = 'IIS hands every client the certificate the binding names; binding a valid certificate that covers every name clients use, with its private key, lets the handshake and the name check succeed.'
@@ -528,8 +538,10 @@ Write-Output 'Result: fixed - HTTPS serves a valid certificate for every name cl
             Id             = 'RP-33'
             Title          = 'Remove a stale CES address from the CA''s Enrollment Services object'
             ScriptName     = 'Remove-StaleEnrollmentServerUrl.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Withdrawn'
+            StateWhy       = 'AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again.'
+            Repairs        = ''
+            Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'CES'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' })
             WhyItHappens   = 'CES setup writes its address into msPKI-Enrollment-Servers of the CA''s Enrollment Services object; removing the role, renaming the host or moving the service does not always remove it.'
             WhyTheFixWorks = 'Clients and the policy service read the CES addresses from that attribute; without the stale value nobody is sent to the dead host.'
@@ -609,8 +621,10 @@ Write-Output 'Result: fixed - the stale CES address is no longer published.'
             Id             = 'RP-34'
             Title          = 'HTTPS only with Extended Protection on the enrollment web services (relay protection)'
             ScriptName     = 'Fix-EnrollmentWebEpa.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-08: HTTP must stay unless the user asks to remove it; a site with other content must be refused; the firewall rule must be found by its name. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CES'; StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' }, @{ Category = 'CEP'; StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' })
             WhyItHappens   = 'Extended Protection was set to Off or Accept (often while troubleshooting a client), "Require SSL" was cleared, or an HTTP binding was added to the site.'
             WhyTheFixWorks = 'Microsoft''s KB5005413: HTTPS only with "Require SSL", Extended Protection "Required" in IIS and policyEnforcement="Always" in the service''s web.config bind the Windows sign-in to this TLS channel, which a relayed sign-in cannot match; no HTTP binding leaves nothing to relay to.'
@@ -738,8 +752,10 @@ Write-Output 'Result: fixed - Windows sign-in to the enrollment web services is 
             Id             = 'RP-35'
             Title          = 'Publish a template on its CA again'
             ScriptName     = 'Publish-TemplateOnCa.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-15: the risk level is too low, and the script does not look at the risk findings of the template it publishes. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'LOCAL_CERT_TEMPLATE_UNPUBLISHED' })
             WhyItHappens   = 'The template was removed from the CA''s "Certificate Templates" list during a clean-up or a migration, or by mistake, while certificates from it were still in use.'
             WhyTheFixWorks = 'A CA issues and renews only templates on its list, which it reads from the certificateTemplates attribute of its Enrollment Services object; putting the name back lets clients renew and enrol again once the CA has reloaded its list.'
@@ -813,8 +829,10 @@ Write-Output ('Result: fixed - {0} publishes {1} again. The CA picks the change 
             Id             = 'RP-36'
             Title          = 'Let the CA accept key-based renewals (renew on behalf of another subject)'
             ScriptName     = 'Fix-CaRenewOnBehalfFlag.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CA_KBR_FLAG_MISSING' })
             WhyItHappens   = 'The flag was never set when key-based renewal was built, or it was lost when the policy module settings were reset, the CA was restored from an older configuration, or edit flags were cleaned up.'
             WhyTheFixWorks = 'In key-based renewal mode CES submits each renewal in the name of the client whose existing key signed it; the CA''s default policy module accepts such requests only with EDITF_ENABLERENEWONBEHALFOF (Microsoft''s key-based renewal guide).'

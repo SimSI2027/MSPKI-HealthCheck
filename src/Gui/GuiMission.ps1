@@ -310,7 +310,7 @@ function Get-MspkiGuiNextAction {
     #>
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Findings = @(), [int]$Max = 5, [bool]$AdRead = $true,
-        # GUI-2 B2: the ids of the findings a proven fix script fits (Get-MspkiGuiFixMap); an action with one of them says "Fix script".
+        # GUI-2 B2: the ids of the findings that are offered a fix script (Get-MspkiGuiFixMap); an action with one of them says "Fix script".
         [hashtable]$FixIds = @{})
     $weight = @{ Critical = 100; Fail = 80; Error = 50; Warning = 30 }
     # F-37: when no domain controller answered, "no DC could be found" and "a DC did not answer" are one cause, and the run observed it.

@@ -942,6 +942,29 @@ copy button: the text is selectable. The executive summary says "n findings have
 - Not built: a "several scripts" chooser with a comparison (the card lists each script with its own Open button, which is enough for
   the two-script cases in the catalog).
 
+### 12.9 FINISH-1 (2026-12-05): a script only for a confirmed cause (replaces what 12.1 to 12.8 say where they differ)
+Design and rules: `docs/FIX-MODE.md` section 12 (owner decisions D23 to D26). Status: fixed, awaiting final verification.
+- **Words.** "Proven fix script" is gone from every screen. The card's heading is "Fix script for a confirmed cause"; "proven in a
+  lab" stands only with the lab date. The chip, the Overview line, the palette, the summary and the report count findings that are
+  offered a script, and nothing else.
+- **The card (states).** One or Several: each row says first "Repairs: <cause>" and "Confirmed by this run: <evidence>", then
+  "Optional" when the finding is a note, the removal line when it is a removal script, then the script's title, pills, lab date and
+  Open. With several rows nothing is preselected and nothing opens "the first" (card, palette, `fix:<finding>`): a notice sends the
+  user to the list. Quiet lines, no button: a script under revision ("No fix script is offered for this finding. A proven script for
+  this problem is being revised. Use the guided steps below."), a cause that was not confirmed (it names the cause), guided steps
+  only, nothing to repair. A withdrawn script is never mentioned. A note without an offer has no card.
+- **The screen, in order.** The cause this script repairs; confirmed by this run; (a removal script: the confirmation box); what is
+  wrong; why it happens; why the fix works; what the script refuses to do; risk and restart; how to undo; what your security
+  software may report; rights; where to run; values; command line; the script; how to verify; lab proof.
+- **Removal scripts.** A warning panel with why, the prompt, a text box (accessible name "Name of the retired CA. Type <name> to
+  confirm that it is retired.") and a line that says in words what is missing (a polite live region). The keyboard starts in the
+  box. Until the name is typed: Copy script, Copy command line and Save are disabled and the script and command boxes are replaced
+  by one sentence; the screen model holds no script text. The foot answers "You confirmed that <name> is retired. Copy and Save now
+  work." Changing the text locks it again; closing the screen forgets it.
+- **Pills.** The risk pill is never green (Low is neutral, with the information mark); a removal script reads "Removal: High risk".
+- **Measured** (`tests/Gui2.FixWindow.Tests.ps1`): opening the screen and answering the confirmation box each stay under 50 ms on
+  the window's thread (median of five, layout included).
+
 ## 13. GUI-2 Parts A and C as built (2026-11-30)
 
 **Nothing cut, nothing overlapping (Part A).** The rule: no status pill, tile label, column header or name ends in an ellipsis unless

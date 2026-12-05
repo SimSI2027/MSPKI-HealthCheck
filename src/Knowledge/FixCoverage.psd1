@@ -1,12 +1,13 @@
 # Fix coverage of every diagnosis topic (GUI-2; docs/FIX-MODE.md section 11 is the source, tests/Gui2.FixScript.Tests.ps1 keeps both equal).
-# DATA ONLY, read with Import-PowerShellDataFile by src/Model/FixScriptView.ps1. Coverage: Offerable (a proven fix script exists for at
-# least one cause; When says for which, when it is not for all), Guided (guided steps only; Why says why there is no script),
+# DATA ONLY, read with Import-PowerShellDataFile by src/Model/FixScriptView.ps1. Coverage: Offerable (the catalog holds an entry in the state
+# Offerable for at least one cause of this topic; it is offered on a finding only when the run confirmed that cause, FINISH-1; When says for which cause,
+# when it is not for all), Guided (guided steps only; Why says why no script is offered; it never names a withdrawn script),
 # NothingYet (a safe script is possible but not built and proven), NothingToRepair (not a fault; Why says what it is).
 @{
     Topics = @{
-        AD_CA_CERT_NOT_PUBLISHED = @{ Coverage = 'Offerable'; When = '' }
+        AD_CA_CERT_NOT_PUBLISHED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         AIA_WRONG_CERT = @{ Coverage = 'Guided'; Why = 'Which certificate belongs there is a decision; files are never copied between servers.' }
-        CA_AUDIT_OFF = @{ Coverage = 'Offerable'; When = '' }
+        CA_AUDIT_OFF = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CA_CERT_EXPIRED = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
         CA_CERT_EXPIRING = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
         CA_CERT_WEAK = @{ Coverage = 'Guided'; Why = 'A new key is a ceremony and a hierarchy decision.' }
@@ -24,17 +25,17 @@
         CDP_LDAP_ONLY = @{ Coverage = 'Guided'; Why = 'A design change (a web location, the CA''s extension list, a CA restart) that applies only to new certificates.' }
         CEP_NOT_CONFIGURED = @{ Coverage = 'NothingToRepair'; Why = 'Nothing configured is not a fault.' }
         CES_CEP_CANDIDATES_SILENT = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
-        CES_CEP_ENDPOINT_FAIL = @{ Coverage = 'Offerable'; When = 'For a stopped CES/CEP application pool or web site (HTTP 503, or no connection on TCP 443) and a TLS binding to a missing certificate or one without the alias; other causes are guided.' }
+        CES_CEP_ENDPOINT_FAIL = @{ Coverage = 'Offerable'; When = 'For a stopped CES/CEP application pool or web site (HTTP 503, or no connection on TCP 443); other causes are guided.' }
         CES_CEP_NOT_A_SERVICE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         CES_CEP_SIGNIN_REQUIRED = @{ Coverage = 'NothingToRepair'; Why = 'Found and answering; not tested further by design (owner decision D12).' }
         CES_CEP_SIGNIN_EXPECTED = @{ Coverage = 'NothingToRepair'; Why = 'The normal answer of a working Kerberos or client-certificate endpoint (BUILD-3 C3-01).' }
-        CES_SPN_MISSING = @{ Coverage = 'Offerable'; When = '' }
+        CES_SPN_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CES_SPN_DUPLICATE = @{ Coverage = 'NothingYet'; Why = 'RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be injected in the lab.' }
-        CES_ACCOUNT_DISABLED = @{ Coverage = 'Offerable'; When = 'With RP-28 afterwards on the CES server.' }
-        CES_DELEGATION_MISSING = @{ Coverage = 'Offerable'; When = '' }
+        CES_ACCOUNT_DISABLED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        CES_DELEGATION_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CES_ACCOUNT_NO_CA_READ = @{ Coverage = 'NothingYet'; Why = 'A script that changes the CA security is possible (read, add one Read entry, write back, recycle the CES pool) but is not built and proven.' }
-        LOCAL_CERT_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
-        CA_KBR_FLAG_MISSING = @{ Coverage = 'Offerable'; When = 'With RP-28 -Recycle afterwards on the CES server.' }
+        LOCAL_CERT_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        CA_KBR_FLAG_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CA_NOT_CERT_PUBLISHER = @{ Coverage = 'Offerable'; When = '' }
         CES_DELEGATION_UNCONSTRAINED = @{ Coverage = 'Guided'; Why = 'Changing the kind of delegation needs a test enrolment and a decision about which services stay.' }
         CES_NOT_PUBLISHED = @{ Coverage = 'NothingToRepair'; Why = 'A note; publishing CES is a design decision.' }
@@ -52,34 +53,34 @@
         CRL_NUMBER_MISMATCH = @{ Coverage = 'NothingYet'; Why = '' }
         CRL_PUBLICATION_FAIL = @{ Coverage = 'NothingYet'; Why = '' }
         CRL_PUBLICATION_OVERDUE = @{ Coverage = 'NothingYet'; Why = '' }
-        CRL_STALE = @{ Coverage = 'Offerable'; When = 'For a stale AD copy and a stale web copy because the CA cannot write to its share; other causes are guided.' }
+        CRL_STALE = @{ Coverage = 'Offerable'; When = 'For a stale copy in Active Directory, when the run read both CRLs; other causes are guided.' }
         DC_NOT_FOUND = @{ Coverage = 'Guided'; Why = 'A directory or network outage outside the PKI.' }
         DIRECTORY_ERROR = @{ Coverage = 'Guided'; Why = 'A directory error outside the PKI.' }
         DIRECTORY_UNAVAILABLE = @{ Coverage = 'Guided'; Why = 'A directory outage outside the PKI.' }
-        DNS_NO_ANSWER = @{ Coverage = 'Offerable'; When = 'For a missing alias of a CRL or CA certificate address and a stale CES address on a retired host; a host that is really gone elsewhere is guided.' }
+        DNS_NO_ANSWER = @{ Coverage = 'Offerable'; When = 'For a missing alias of a CRL or CA certificate address; a host that is really gone is guided.' }
         ENROLLMENT_FAIL = @{ Coverage = 'Guided'; Why = 'Enrollment creates keys: never a script.' }
         ENROLLMENT_OBJECT_CERT_MISMATCH = @{ Coverage = 'NothingYet'; Why = '' }
         ESC1 = @{ Coverage = 'Offerable'; When = '' }
         ESC10 = @{ Coverage = 'Guided'; Why = 'Certificate mapping settings on the domain controllers: outside the PKI and not read by this tool.' }
-        ESC11 = @{ Coverage = 'Offerable'; When = '' }
+        ESC11 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         ESC12 = @{ Coverage = 'Guided'; Why = 'A hardware key store on the CA host: outside this tool.' }
         ESC13 = @{ Coverage = 'Offerable'; When = '' }
         ESC14 = @{ Coverage = 'Guided'; Why = 'Explicit certificate mappings on accounts: an identity decision.' }
         ESC15 = @{ Coverage = 'Offerable'; When = '' }
-        ESC16 = @{ Coverage = 'Offerable'; When = '' }
+        ESC16 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         ESC2 = @{ Coverage = 'Offerable'; When = '' }
         ESC3 = @{ Coverage = 'Offerable'; When = '' }
         ESC4 = @{ Coverage = 'Offerable'; When = '' }
         ESC5 = @{ Coverage = 'Guided'; Why = 'Permissions on PKI containers in AD: whom to remove is a decision; never a wholesale write.' }
-        ESC6 = @{ Coverage = 'Offerable'; When = '' }
-        ESC7 = @{ Coverage = 'Offerable'; When = '' }
-        ESC8 = @{ Coverage = 'Offerable'; When = 'For Web Enrollment and the enrollment web services (CES/CEP).' }
+        ESC6 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        ESC7 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        ESC8 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         ESC9 = @{ Coverage = 'Offerable'; When = '' }
         EXPECTED_OFFLINE = @{ Coverage = 'NothingToRepair'; Why = 'An offline root is meant to be off.' }
         HTTP_AUTH_REFUSED = @{ Coverage = 'Guided'; Why = 'IIS authentication settings: removing sign-in from an address can expose it; a decision.' }
         HTTP_BAD_REQUEST = @{ Coverage = 'Guided'; Why = 'Several IIS causes; needs a person.' }
         HTTP_CONTENT_LABEL = @{ Coverage = 'Offerable'; When = '' }
-        HTTP_NOT_FOUND = @{ Coverage = 'Offerable'; When = 'For a CRL file missing from the web folder and a delta CRL refused by IIS double escaping; a missing CA certificate file is guided.' }
+        HTTP_NOT_FOUND = @{ Coverage = 'Offerable'; When = 'For a CRL file missing from the web folder; a missing CA certificate file is guided.' }
         HTTP_OTHER = @{ Coverage = 'Guided'; Why = 'An unexpected answer; needs a person.' }
         HTTP_REDIRECT = @{ Coverage = 'Guided'; Why = 'A redirect is a web server design decision.' }
         HTTP_SERVER_ERROR = @{ Coverage = 'Guided'; Why = 'Several causes on another host (often a service behind IIS).' }
@@ -106,19 +107,19 @@
         NDES_SERVER_ERROR = @{ Coverage = 'Offerable'; When = 'For a stopped NDES application pool (HTTP 503); other server errors are guided.' }
         NDES_UNREACHABLE = @{ Coverage = 'Offerable'; When = 'For a stopped NDES web site or pool; a firewall or a switched-off host is guided.' }
         NETWORK_PATH_FAIL = @{ Coverage = 'Guided'; Why = 'A network path outside the PKI.' }
-        NETWORK_TIMEOUT = @{ Coverage = 'Offerable'; When = 'For a local firewall block on a CA host (RP-43); a network firewall or a switched-off host is guided.' }
+        NETWORK_TIMEOUT = @{ Coverage = 'Guided'; Why = 'The cause is not known from here (a firewall on the host, a firewall on the network or a switched-off host); a person must look first.' }
         NO_ENTERPRISE_CA = @{ Coverage = 'NothingToRepair'; Why = 'Nothing to repair: there is no Enterprise CA.' }
         NOT_APPLICABLE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing to check.' }
         NOT_CONFIGURED = @{ Coverage = 'NothingToRepair'; Why = 'The generic "not configured" note; specific topics carry the repairs.' }
         NOT_DISCOVERED = @{ Coverage = 'NothingToRepair'; Why = 'The generic "not found" note; specific topics carry the repairs.' }
-        NTAUTH_AIA_MISMATCH = @{ Coverage = 'Offerable'; When = 'For a leftover of an earlier installation and a current certificate missing from AIA.' }
+        NTAUTH_AIA_MISMATCH = @{ Coverage = 'Offerable'; When = 'For a leftover of an earlier installation that the CA itself does not list; a current certificate missing from AIA is guided.' }
         NTAUTH_MISSING = @{ Coverage = 'Offerable'; When = '' }
         OBJECT_EXPIRED = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
         OBJECT_EXPIRING = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
         OCSP_CACHED_ANSWER = @{ Coverage = 'NothingToRepair'; Why = 'A note that the responder answered from its response cache; a "good" answer for a revoked certificate is its own finding.' }
         OCSP_ENDPOINT_FAIL = @{ Coverage = 'Guided'; Why = 'Several causes on the responder host.' }
-        OCSP_ERROR_STATUS = @{ Coverage = 'Offerable'; When = 'For a stopped Online Responder service; other error states are guided.' }
-        OCSP_REVOKED_ANSWERED_GOOD = @{ Coverage = 'Offerable'; When = 'For an answer from the response cache; a responder that has not loaded the CRL yet needs no repair, only its refresh.' }
+        OCSP_ERROR_STATUS = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        OCSP_REVOKED_ANSWERED_GOOD = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         OCSP_UNAVAILABLE = @{ Coverage = 'Offerable'; When = '' }
         OCSP_UNUSED = @{ Coverage = 'Guided'; Why = 'Two opposite repairs (configure it, or remove the role): a decision.' }
         OFFLINE_ROOT_CRL_EXPIRED = @{ Coverage = 'Guided'; Why = 'Needs the offline root and a manual ceremony.' }
@@ -135,18 +136,18 @@
         RETRIEVAL_FAIL = @{ Coverage = 'Guided'; Why = 'No address works: the repair depends on which address should work.' }
         RETRIEVAL_ORDER = @{ Coverage = 'Guided'; Why = 'The order is in the CA''s extension list and applies only to new certificates: a design change.' }
         REVERSE_ZONE_MISSING = @{ Coverage = 'Offerable'; When = '' }
-        RPC_ACCESS_DENIED = @{ Coverage = 'Offerable'; When = 'For the machine-wide DCOM limits cause; the other causes (user-rights policy, the access group, CA security) are guided.' }
+        RPC_ACCESS_DENIED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         RPC_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'Dynamic RPC ports or a firewall between the hosts: owned by the network or server team.' }
         SAN_NO_DNS = @{ Coverage = 'Offerable'; When = '' }
         SERVICE_NOT_TESTED = @{ Coverage = 'NothingToRepair'; Why = 'Could not be tested; the finding names what blocked it.' }
         SIGNATURE_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong file or a wrong key: a person must find which.' }
         SIZE_LIMIT = @{ Coverage = 'Guided'; Why = 'A large CRL is a revocation or partitioning decision.' }
-        STALE_CA_OBJECT = @{ Coverage = 'Offerable'; When = 'Only after the PKI owner confirms that the CA is retired; the script refuses a host that answers.' }
+        STALE_CA_OBJECT = @{ Coverage = 'Guided'; Why = 'Removing the directory object of a CA is a deletion: the PKI owner does it, and only with proof that the CA is retired. A name that this computer cannot resolve is not such proof.' }
         # BUILD-3 F4: the directory entries a retired CA leaves behind.
-        CA_LEFTOVER_AIA = @{ Coverage = 'Offerable'; When = 'After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).' }
-        CA_LEFTOVER_CDP = @{ Coverage = 'Offerable'; When = 'After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).' }
-        CA_LEFTOVER_KRA = @{ Coverage = 'Offerable'; When = '' }
-        CA_LEFTOVER_NTAUTH = @{ Coverage = 'Offerable'; When = 'After users have logon certificates from the CA that stays.' }
+        CA_LEFTOVER_AIA = @{ Coverage = 'Guided'; Why = 'Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again.' }
+        CA_LEFTOVER_CDP = @{ Coverage = 'Guided'; Why = 'Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again.' }
+        CA_LEFTOVER_KRA = @{ Coverage = 'Guided'; Why = 'Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again.' }
+        CA_LEFTOVER_NTAUTH = @{ Coverage = 'Guided'; Why = 'Removing a CA certificate from NTAuth ends the logon trust of everything that CA issued: the PKI owner does it, and only with proof that the CA is retired.' }
         CA_LEFTOVER_ROOT = @{ Coverage = 'Guided'; Why = 'Removing a trusted root changes the trust of every computer of the forest; it is the last, attended step of retiring a hierarchy.' }
         STALE_DC_OBJECT = @{ Coverage = 'Guided'; Why = 'Server objects of the Configuration partition belong to the directory team; deletion is never automated.' }
         STALE_REFERENCE = @{ Coverage = 'Guided'; Why = 'Removing a reference changes CA, policy or template settings: which reference is still needed is a decision.' }

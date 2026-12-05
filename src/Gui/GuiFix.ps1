@@ -2,7 +2,7 @@
 # finding's details (four states), the mark and the filter of the Findings page, the sheet that shows one proven script, and the path a
 # script is saved to. The script text is data to show, copy or save; nothing here or in the window runs it (hard rule 1).
 
-# The wrench: "a proven fix script" (GUI-DESIGN section 8).
+# The wrench: "a fix script for a confirmed cause" (GUI-DESIGN section 8).
 $script:MspkiGuiFixGlyph = [string][char]0xE90F
 
 function Get-MspkiGuiFixProbe {
@@ -17,17 +17,22 @@ function Get-MspkiGuiFixProbe {
     if ($null -ne $f.PSObject.Properties['Diagnosis'] -and $null -ne $f.Diagnosis -and $null -ne $f.Diagnosis.PSObject.Properties['Topic'] -and [string]$f.Diagnosis.Topic) { return $f }
     $topic = ''
     try { $d = Get-MspkiFindingDiagnosis -Finding $f; if ($null -ne $d -and $null -ne $d.PSObject.Properties['Topic']) { $topic = [string]$d.Topic } } catch { $topic = '' }
+    # The confirmed causes travel with the finding as the run wrote them (never worked out here): without them nothing is offered.
+    $causes = $null
+    if ($null -ne $f.PSObject.Properties['ConfirmedCauses']) { $causes = $f.ConfirmedCauses }
     return [pscustomobject]@{
         Id = [string]$f.Id; Status = [string]$f.Status; StatusCode = [string]$f.StatusCode; Category = [string]$f.Category; Target = [string]$f.Target
-        Endpoint = [string]$f.Endpoint; RelatedCA = [string]$f.RelatedCA; Message = [string]$f.Message
+        Endpoint = [string]$f.Endpoint; RelatedCA = [string]$f.RelatedCA; Message = [string]$f.Message; Confidence = [string]$f.Confidence
         Diagnosis = $(if ($topic) { [pscustomobject]@{ Topic = $topic } } else { $null })
+        ConfirmedCauses = $causes
     }
 }
 
 function Get-MspkiGuiFixPills {
-    # The two pills of a proven script: its risk level and its restart impact, each an icon and words (never colour alone).
+    # The two pills of a fix script: its risk level and its restart impact, each an icon and words (never colour alone). No tick and
+    # no green on the risk pill (AUDIT-6B A6B-15): a Low rating carries the neutral "information" mark.
     param([Parameter(Mandatory = $true)]$View)
-    $riskCode = $(switch ([string]$View.RiskLevel) { 'Low' { 0xE73E } default { 0xE7BA } })
+    $riskCode = $(switch ([string]$View.RiskLevel) { 'Low' { 0xE946 } default { 0xE7BA } })
     return @(
         (New-MspkiGuiPill -Text ([string]$View.RiskPill) -Tone ([string]$View.RiskTone) -Code $riskCode),
         (New-MspkiGuiPill -Text ([string]$View.RestartPill) -Tone ([string]$View.RestartTone) -Code $(if ([string]$View.RestartKind -eq 'Restart') { 0xE895 } else { 0xE738 }))
@@ -37,9 +42,11 @@ function Get-MspkiGuiFixPills {
 function Get-MspkiGuiFixCard {
     <#
     .SYNOPSIS
-    The fix card of a finding's details pane (GUI-DESIGN section 12.1). HasCard is false for a passing finding and for one without a
-    diagnosis. IsScript: one or several proven scripts, each a row with its pills and its "Open" tag ("fix:<entry id>"). Otherwise a
-    quiet line: guided steps only, or nothing to repair, with why.
+    The fix card of a finding's details pane (GUI-DESIGN section 12.1). HasCard is false for a passing finding, a note without an
+    offer and a finding without a diagnosis. IsScript: one or several fix scripts for causes this run confirmed, each a row that says
+    first which cause it repairs and what the run observed, then its pills and its "Open" tag ("fix:<entry id>"). With several rows
+    nothing is chosen for the user (owner decision D24). Otherwise a quiet line: a script under revision, a cause that was not
+    confirmed, guided steps only, or nothing to repair, with why.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [AllowNull()]$State = $null)
@@ -51,11 +58,14 @@ function Get-MspkiGuiFixCard {
             $pills = @(Get-MspkiGuiFixPills -View $v)
             [pscustomobject][ordered]@{
                 Id = [string]$v.Id; Title = [string]$v.Title; RiskPill = $pills[0]; RestartPill = $pills[1]
+                Repairs = [string]$v.RepairsLine; Confirmed = [string]$v.ConfirmedLine
+                IsRemoval = [bool]$v.IsRemoval; RemovalText = $(if ([bool]$v.IsRemoval) { 'Removal script: you confirm in words that the CA is retired before it can be copied.' } else { '' })
+                Optional = [bool]$v.Optional; OptionalText = [string]$v.OptionalText
                 Proven = [string]$v.ProvenText
                 Left = $(if ([int]$v.LeftToFill -gt 0) { '{0} to fill' -f (Format-MspkiGuiCount -Count ([int]$v.LeftToFill) -Singular 'value') } else { '' }); HasLeft = ([int]$v.LeftToFill -gt 0)
                 OpenTag = ('fix:' + [string]$v.Id); OpenText = $(if (@($s.Views).Count -gt 1) { 'Open' } else { 'Open fix script' })
-                OpenName = ('Open the fix script: {0}' -f [string]$v.Title)
-                Say = ('{0}. {1}. {2}. {3}' -f [string]$v.Title, [string]$v.RiskPill, [string]$v.RestartPill, [string]$v.ProvenText)
+                OpenName = ('Open the fix script that repairs this cause: {0} Script: {1}' -f [string]$v.CauseStatement, [string]$v.Title)
+                Say = ((@([string]$v.RepairsLine, [string]$v.ConfirmedLine, [string]$v.OptionalText, [string]$v.Title, [string]$v.RiskPill, [string]$v.RestartPill, [string]$v.ProvenText) | Where-Object { $_ }) -join ' ')
             }
         })
     $isScript = ([string]$s.State -in @('One', 'Several'))
@@ -63,25 +73,23 @@ function Get-MspkiGuiFixCard {
         HasCard = $true; State = [string]$s.State; IsScript = $isScript; IsQuiet = (-not $isScript)
         Heading = [string]$s.Heading; Text = [string]$s.Text; HasText = [bool][string]$s.Text; Why = [string]$s.Why; HasWhy = [bool][string]$s.Why
         Rows = $rows; Glyph = $script:MspkiGuiFixGlyph
-        Say = $(if ($isScript) { '{0}: {1}' -f [string]$s.Heading, ((@($rows | ForEach-Object { $_.Title })) -join '; ') } else { (@([string]$s.Heading, [string]$s.Why, [string]$s.Text) | Where-Object { $_ }) -join ' ' })
+        Say = $(if ($isScript) { (@(([string]$s.Heading + '.'), [string]$s.Text, ((@($rows | ForEach-Object { $_.Repairs })) -join ' ')) | Where-Object { $_ }) -join ' ' } else { (@([string]$s.Heading, [string]$s.Why, [string]$s.Text) | Where-Object { $_ }) -join ' ' })
     }
 }
 
 function Get-MspkiGuiFixMap {
     <#
     .SYNOPSIS
-    Which findings of a run have a proven fix script, by finding id (the value is the number of scripts): for the mark and the filter of
-    the Findings page, the Overview and the palette. A finding that carries the ids the run attached (results.json "FixScripts") is
-    checked against the catalog as it is now; a results file written before those ids existed has every non-passing finding checked.
+    Which findings of a run are offered a fix script, by finding id (the value is the number of scripts): for the mark and the filter of
+    the Findings page, the Overview and the palette. Only a finding whose run confirmed a cause (results.json "ConfirmedCauses") can
+    have one; it is checked against the catalog as it is now. Ids stored by an earlier build ("FixScripts") are never trusted, and a
+    results file written before causes were confirmed offers nothing.
     #>
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Findings = @())
     $map = @{}
     $list = @($Findings | Where-Object { $null -ne $_ })
-    $withIds = @($list | Where-Object { $null -ne $_.PSObject.Properties['FixScripts'] -and @($_.FixScripts).Count -gt 0 })
-    $candidates = $withIds
-    # No finding carries ids: an older results file (or a run without any match). Then every finding that is not a pass is looked at.
-    if ($withIds.Count -eq 0) { $candidates = @($list | Where-Object { [string]$_.Status -notin @('Pass', 'NotApplicable') }) }
+    $candidates = @($list | Where-Object { $null -ne $_.PSObject.Properties['ConfirmedCauses'] -and @($_.ConfirmedCauses).Count -gt 0 -and [string]$_.Status -notin @('Pass', 'NotApplicable') })
     foreach ($f in $candidates) {
         try {
             $n = @(Get-MspkiFixScriptView -Finding (Get-MspkiGuiFixProbe -Finding $f)).Count
@@ -96,19 +104,25 @@ function Get-MspkiGuiFixSheet {
     <#
     .SYNOPSIS
     Everything the fix-script screen shows for one finding and one catalog entry (GUI-DESIGN section 12.3), or $null when that entry
-    does not fit the finding (it is then not offered). The model's view plus the window's pills, the finding line and the names for
-    screen readers.
+    is not offered on the finding. When several scripts are offered and none is named, $null: the user chooses from the card's list,
+    the product never picks "the first" (owner decision D24). The model's view plus the window's pills, the finding line and the names
+    for screen readers.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [string]$EntryId = '', [string]$FindingTitle = '',
         # The views of this finding when they were already worked out (the window's background job); without them they are worked out here.
-        [AllowNull()][object[]]$Views = $null)
+        [AllowNull()][object[]]$Views = $null,
+        # What the user typed into the confirmation box of a removal script (owner decision D25). Until it is the name of the CA, the
+        # sheet does not HOLD the script, the copy text or the command line: there is nothing to copy or save by any path.
+        [AllowEmptyString()][string]$Typed = '')
     # (PowerShell names ignore case: the list has its own name, not the parameter's.)
     $list = @()
     if ($null -ne $Views) { $list = @($Views | Where-Object { $null -ne $_ }) }
     else { try { $list = @(Get-MspkiFixScriptView -Finding (Get-MspkiGuiFixProbe -Finding $Finding)) } catch { return $null } }
     if ($list.Count -eq 0) { return $null }
-    $v = $(if ($EntryId) { @($list | Where-Object { [string]$_.Id -eq $EntryId })[0] } else { $list[0] })
+    $v = $null
+    if ($EntryId) { $v = @($list | Where-Object { [string]$_.Id -eq $EntryId })[0] }
+    elseif ($list.Count -eq 1) { $v = $list[0] }
     if ($null -eq $v) { return $null }
     $pills = @(Get-MspkiGuiFixPills -View $v)
     $title = $(if ($FindingTitle) { $FindingTitle } else { [string]$Finding.Message })
@@ -132,6 +146,28 @@ function Get-MspkiGuiFixSheet {
     $h.LeftPill = $(if ([int]$v.LeftToFill -gt 0) { New-MspkiGuiPill -Text ('{0} left to fill' -f (Format-MspkiGuiCount -Count ([int]$v.LeftToFill) -Singular 'value')) -Tone Warn -Code 0xE7BA } else { New-MspkiGuiPill -Text 'Nothing to fill' -Tone Good -Code 0xE73E })
     $h.ScriptLabel = 'The script ({0}, {1})' -f [string]$v.ScriptName, (Format-MspkiGuiCount -Count ([int]$v.ScriptLines) -Singular 'line')
     $h.ProofPill = New-MspkiGuiPill -Text ([string]$v.ProvenText) -Tone Info -Code 0xE73E
+    $h.HasOptional = [bool]$v.Optional
+    # A removal script: locked until the user types the CA's name (Test-MspkiGuiFixConfirm); a repair script is never locked.
+    $h.NeedsConfirm = [bool]$v.IsRemoval
+    $h.Confirmed = (Test-MspkiGuiFixConfirm -View $v -Typed $Typed)
+    $h.ConfirmBoxName = $(if ([bool]$v.IsRemoval) { 'Name of the retired CA. Type {0} to confirm that it is retired.' -f [string]$v.ConfirmName } else { '' })
+    $h.Locked = ([bool]$v.IsRemoval -and -not $h.Confirmed)
+    $h.CanCopy = (-not $h.Locked)
+    # Said under the cause on every sheet: the offer rests on the run's evidence, and the guided steps are the way to check it.
+    $h.CauseNote = 'A script is offered only for a cause that the run itself confirmed. If the evidence above does not match what you see, follow the guided steps of the finding before you change anything.'
+    # The mark under the confirmation box: what is missing, in words (never colour alone).
+    $h.ConfirmMark = [pscustomobject]@{ Glyph = ''; Tone = 'Neutral'; Text = '' }
+    if ([bool]$v.IsRemoval) {
+        if ($h.Confirmed) { $h.ConfirmMark = [pscustomobject]@{ Glyph = [string][char]0xE73E; Tone = 'Good'; Text = (Get-MspkiGuiFixDoneText -What Confirmed -View $v) } }
+        elseif ($Typed.Trim()) { $h.ConfirmMark = [pscustomobject]@{ Glyph = [string][char]0xE7BA; Tone = 'Warn'; Text = 'That is not the name of the CA. Copy and Save are off.' } }
+        else { $h.ConfirmMark = [pscustomobject]@{ Glyph = [string][char]0xE7BA; Tone = 'Warn'; Text = 'Not confirmed yet. Copy and Save are off.' } }
+    }
+    $h.LockedText = ''
+    if ($h.Locked) {
+        # Withheld, not hidden: the locked sheet carries no script text at all.
+        $h.Script = ''; $h.CopyScript = ''; $h.Command = ''
+        $h.LockedText = 'The script is shown, and can be copied or saved, after you type the name of the retired CA above. Until then this screen holds no script text.'
+    }
     return [pscustomobject]$h
 }
 
@@ -165,7 +201,7 @@ function Invoke-MspkiGuiFixJob {
 function Get-MspkiGuiFixPaletteItem {
     <#
     .SYNOPSIS
-    The command palette's entries for the findings a proven fix script fits: "Fix script: <finding>", which opens the fix-script screen
+    The command palette's entries for the findings that are offered a fix script: "Fix script: <finding>", which opens the fix-script screen
     on that finding ("fix:<finding id>"). They rank before the plain entry of the same finding. Pure.
     #>
     [CmdletBinding()]
@@ -174,7 +210,10 @@ function Get-MspkiGuiFixPaletteItem {
     foreach ($r in @($Rows)) {
         if ($null -eq $r -or -not $Map.ContainsKey([string]$r.Id)) { continue }
         $title = [string]$r.Title; if (-not $title) { $title = [string]$r.Message }
-        $list.Add((New-MspkiGuiPaletteEntry -Kind Finding -Title ('Fix script: {0}' -f $title) -Detail ('Proven fix script for finding {0}{1}read it, copy it or save it' -f [string]$r.Id, (' ' + [string][char]0x00B7 + ' ')) -Glyph $script:MspkiGuiFixGlyph -Action ('fix:' + [string]$r.Id) -Extra ('fix script repair remediation remedy copy proven ' + [string]$r.SearchText) -Seq (90000 - [int]$r.StatusRank) -Boost 2))
+        $several = ([int]$Map[[string]$r.Id] -gt 1)
+        $detail = $(if ($several) { '{0} fix scripts for causes this run confirmed, finding {1}{2}choose by the cause each repairs' -f [int]$Map[[string]$r.Id], [string]$r.Id, (' ' + [string][char]0x00B7 + ' ') }
+            else { 'Fix script for a cause this run confirmed, finding {0}{1}read it, copy it or save it' -f [string]$r.Id, (' ' + [string][char]0x00B7 + ' ') })
+        $list.Add((New-MspkiGuiPaletteEntry -Kind Finding -Title ('Fix script: {0}' -f $title) -Detail $detail -Glyph $script:MspkiGuiFixGlyph -Action ('fix:' + [string]$r.Id) -Extra ('fix script repair remediation remedy copy proven confirmed cause ' + [string]$r.SearchText) -Seq (90000 - [int]$r.StatusRank) -Boost 2))
     }
     # (Each entry on its own: the caller adds them one by one to the palette's index. Boost 2: for the same words the finding itself
     # comes before its fix script; "fix script" in the query brings these entries up by their title.)
@@ -182,11 +221,27 @@ function Get-MspkiGuiFixPaletteItem {
 }
 
 function Get-MspkiGuiFixSummaryText {
-    # The Overview's line under "What to do next": how many findings of the run have a proven fix script. Pure.
+    # The Overview's line under "What to do next": how many findings of the run are offered a fix script (a cause this run confirmed,
+    # an entry that is offerable). Nothing else is counted. Pure.
     param([int]$Count = 0)
     if ($Count -le 0) { return '' }
-    if ($Count -eq 1) { return '1 finding has a proven fix script.' }
-    return ('{0} findings have a proven fix script.' -f $Count)
+    if ($Count -eq 1) { return '1 finding has a fix script for a cause this run confirmed.' }
+    return ('{0} findings have a fix script for a cause this run confirmed.' -f $Count)
+}
+
+function Test-MspkiGuiFixConfirm {
+    <#
+    .SYNOPSIS
+    Whether what the user typed confirms, in words, that the CA of a removal script is retired (owner decision D25): the typed text,
+    without surrounding spaces, equals the CA's name (letter case ignored). A repair script needs no confirmation. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$View, [AllowEmptyString()][string]$Typed = '')
+    if ($null -eq $View) { return $false }
+    if (-not [bool]$View.IsRemoval) { return $true }
+    $name = ([string]$View.ConfirmName).Trim()
+    if (-not $name) { return $false }
+    return [string]::Equals($Typed.Trim(), $name, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
 function Get-MspkiGuiFixSavePath {
@@ -213,7 +268,7 @@ function Get-MspkiGuiFixDoneText {
     The sentence the fix-script screen answers an action with, in the window (never a system notice). Pure.
     #>
     [CmdletBinding()]
-    param([ValidateSet('Script', 'Verify', 'Undo', 'Command', 'Saved', 'NotCopied', 'NotSaved')][string]$What, [AllowNull()]$View = $null, [string]$Path = '', [string]$Reason = '')
+    param([ValidateSet('Script', 'Verify', 'Undo', 'Command', 'Saved', 'NotCopied', 'NotSaved', 'NeedsConfirm', 'Confirmed')][string]$What, [AllowNull()]$View = $null, [string]$Path = '', [string]$Reason = '')
     $left = ''
     if ($null -ne $View -and [int]$View.LeftToFill -gt 0) { $left = ' {0} still to fill.' -f $(if ([int]$View.LeftToFill -eq 1) { '1 value is' } else { '{0} values are' -f [int]$View.LeftToFill }) }
     switch ($What) {
@@ -223,6 +278,8 @@ function Get-MspkiGuiFixDoneText {
         'Command' { return ('Copied the command line.{0}' -f $left) }
         'Saved' { return ('Saved to {0}. It was not opened and not run.{1}' -f $Path, $left) }
         'NotCopied' { return 'Not copied: the clipboard is in use by another program. Try again.' }
+        'NeedsConfirm' { return ('Nothing was copied or saved. This is a removal script: first type the name of the retired CA ({0}) in the box "Confirm that the CA is retired".' -f [string]$View.ConfirmName) }
+        'Confirmed' { return ('You confirmed that {0} is retired. Copy and Save now work.' -f [string]$View.ConfirmName) }
         default { return ('Not saved: {0}' -f $Reason) }
     }
 }

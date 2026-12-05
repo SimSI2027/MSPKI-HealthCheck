@@ -1,18 +1,24 @@
-# "Copy fix script" catalog (REQUIREMENTS section 11.1, FS-01 to FS-05; FIX-3 Part D): loads src/Knowledge/FixScripts.*.psd1 and says
-# which proven fix scripts apply to a finding. The catalog is DATA, read with Import-PowerShellDataFile only. This file never runs,
-# loads, dot-sources or writes a script text: it reads the entries' ids and their AppliesTo rules, and results.json gets the ids of the
-# matching entries. The window shows and copies a script; the user reviews it and runs it (hard rule 1: the product changes nothing).
+# "Copy fix script" catalog (REQUIREMENTS section 11.1, FS-01 to FS-06; FIX-3 Part D; FINISH-1: docs/FIX-MODE.md section 12): loads
+# src/Knowledge/FixScripts.*.psd1 and says which fix scripts are offered on a finding. The catalog is DATA, read with
+# Import-PowerShellDataFile only. This file never runs, loads, dot-sources or writes a script text.
+# THE GATE (owner decision D23): Get-MspkiFixScriptMatch offers an entry only when its State is Offerable, it passes the shape test, the
+# finding is not a pass, and the finding's ConfirmedCauses (written only by Add-MspkiConfirmedCause, where the engine read the fact)
+# holds the cause the entry repairs. Status code, category, topic and message (AppliesTo) can never offer a script: they only say which
+# findings an entry is ABOUT, for two honest lines (Get-MspkiFixScriptRelated). Every screen, report, copied text, saved file and
+# count takes its entries from Get-MspkiFixScriptMatch and from nowhere else.
 
 $script:MspkiFixScriptCatalog = $null
 $script:MspkiFixScriptFields = @('Id', 'Title', 'ScriptName', 'AppliesTo', 'WhyItHappens', 'WhyTheFixWorks', 'RightsNeeded', 'WhereToRun', 'Parameters',
-    'HowToVerify', 'HowToUndo', 'RiskLevel', 'RestartImpact', 'ProvenOn', 'Proof', 'Offerable', 'NotOfferableWhy', 'Script')
+    'HowToVerify', 'HowToUndo', 'RiskLevel', 'RestartImpact', 'ProvenOn', 'Proof', 'State', 'StateWhy', 'Repairs', 'Class', 'Script')
+# The three states of an entry (owner decision D26): only Offerable is ever offered. The class: Removal needs a retirement proof (D25).
+$script:MspkiFixScriptStates = @('Offerable', 'UnderRevision', 'Withdrawn')
+$script:MspkiFixScriptClasses = @('Repair', 'Removal')
 # FIX-4 B1: the texts a stranger needs before running a script against a production PKI; each must be filled for an entry to be offered.
 $script:MspkiFixScriptTexts = @('Title', 'ScriptName', 'WhyItHappens', 'WhyTheFixWorks', 'RightsNeeded', 'WhereToRun', 'Script', 'HowToVerify',
     'HowToUndo', 'RiskLevel', 'RestartImpact', 'ProvenOn')
 # The five lab steps (REQUIREMENTS FX-20e, FS-03), each with a date: inject, detect, fix, verify and undo.
 $script:MspkiFixScriptProofSteps = @('Injected', 'Detected', 'Fixed', 'Verified', 'Undone')
-# Findings that may carry a fix: every finding that is not a pass and not "not applicable". A refusal is reported as Skipped with
-# PERMISSION_DENIED ("could not check"), and its repair (RP-05) is in the catalog; the AppliesTo rules decide which findings match.
+# Findings that never carry a fix: a pass and "not applicable". For every other finding the confirmed causes decide.
 $script:MspkiFixScriptNever = @('Pass', 'NotApplicable')
 
 function Get-MspkiFixScriptCatalog {
@@ -51,7 +57,8 @@ function Get-MspkiFixScriptCatalog {
 function Test-MspkiFixScriptOfferable {
     <#
     .SYNOPSIS
-    Whether a catalog entry may be offered to a user (FIX-4 B1). Pure; reads the entry's fields, never its script as code.
+    Whether a catalog entry has the shape of an offerable entry (FIX-4 B1; FINISH-1). Pure; reads the entry's fields, never its script
+    as code. The shape is necessary, never enough: the entry's State and the finding's confirmed cause decide (Get-MspkiFixScriptMatch).
 
     .DESCRIPTION
     Offerable means all of: every text a stranger needs is filled (why it happens, why the fix works, rights, where to run, the script,
@@ -59,8 +66,9 @@ function Test-MspkiFixScriptOfferable {
     "Medium" or "High" followed by ": " and why; the restart impact is "None: why" or "Restarts <what>: about <how long>; <who
     notices>" (docs/FIX-MODE.md section 3); at least one AppliesTo rule
     names a field (the entry is mapped to a finding); the script has its numbered precheck, backup, change and verify steps in that order;
-    and the lab proof has a date for inject, detect, fix, verify and undo. Returns Offerable and the list of what is missing.
-    The catalog also MARKS each entry (Offerable, NotOfferableWhy); the matcher needs both the mark and this test.
+    and the lab proof has a date for inject, detect, fix, verify and undo; it names the one cause it repairs (Repairs, an id of
+    src/Knowledge/FixCauses.psd1) and its class (Repair or Removal); and a Removal entry repairs a cause of class Retirement.
+    Returns Offerable and the list of what is missing. The catalog also gives each entry a State; the matcher needs both.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][hashtable]$Entry)
@@ -86,6 +94,12 @@ function Test-MspkiFixScriptOfferable {
         foreach ($k in $script:MspkiFixScriptProofSteps) { if ([string]$proof[$k] -notmatch '^\d{4}-\d{2}-\d{2}$') { [void]$missing.Add(('Proof.{0}' -f $k)) } }
         if ([string]::IsNullOrWhiteSpace([string]$proof['Session'])) { [void]$missing.Add('Proof.Session') }
     }
+    $cause = $null
+    if ([string]::IsNullOrWhiteSpace([string]$Entry['Repairs'])) { [void]$missing.Add('Repairs (the one cause the script repairs, an id of FixCauses.psd1)') }
+    else { $cause = Get-MspkiFixCause -Id ([string]$Entry['Repairs']); if ($null -eq $cause) { [void]$missing.Add(('Repairs ("{0}" is not a cause of FixCauses.psd1)' -f [string]$Entry['Repairs'])) } }
+    $class = [string]$Entry['Class']
+    if ($script:MspkiFixScriptClasses -cnotcontains $class) { [void]$missing.Add('Class (Repair or Removal)') }
+    elseif ($class -ceq 'Removal' -and $null -ne $cause -and [string]$cause['Class'] -cne 'Retirement') { [void]$missing.Add('Class (a Removal entry must repair a cause of class Retirement: owner decision D25)') }
     return [pscustomobject]@{ Offerable = ($missing.Count -eq 0); Missing = @($missing) }
 }
 
@@ -110,12 +124,13 @@ function Test-MspkiFixScriptRule {
     return ($named -gt 0)
 }
 
-function Get-MspkiFixScriptMatch {
+function Get-MspkiFixScriptRelated {
     <#
     .SYNOPSIS
-    The offerable catalog entries whose AppliesTo rules match a finding (any one rule is enough). A pass or a "not applicable" never
-    matches. An entry is considered only when it is marked Offerable and Test-MspkiFixScriptOfferable agrees (FIX-4 B1): an entry that
-    is not offerable is never attached to a finding. Returns the entries; nothing in them is run.
+    The catalog entries that are ABOUT a finding: one of their AppliesTo rules fits its status code, category, topic or message. This
+    never offers anything (owner decision D23). It exists for two honest lines when nothing is offered: "a proven script for this
+    problem is being revised" (State UnderRevision) and "this run did not confirm the cause a script repairs" (State Offerable).
+    A pass or a "not applicable" finding has none. Returns the entries; nothing in them is run.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyCollection()][object[]]$Catalog = $null)
@@ -124,7 +139,6 @@ function Get-MspkiFixScriptMatch {
     $hits = New-Object System.Collections.ArrayList
     foreach ($e in @($Catalog)) {
         if ($null -eq $e -or $e -isnot [hashtable]) { continue }
-        if ($e['Offerable'] -ne $true -or -not (Test-MspkiFixScriptOfferable -Entry $e).Offerable) { continue }
         foreach ($r in @($e.AppliesTo)) {
             if ($r -is [hashtable] -and (Test-MspkiFixScriptRule -Finding $Finding -Rule $r)) { [void]$hits.Add($e); break }
         }
@@ -132,11 +146,56 @@ function Get-MspkiFixScriptMatch {
     return @($hits)
 }
 
+function Get-MspkiFixScriptMatch {
+    <#
+    .SYNOPSIS
+    THE GATE (owner decisions D23, D25, D26; docs/FIX-MODE.md section 12.2): the catalog entries that are offered on a finding. An
+    entry is offered only when ALL hold: its State is exactly "Offerable"; it passes Test-MspkiFixScriptOfferable; the finding is not a
+    pass and not "not applicable"; and the finding's ConfirmedCauses (Get-MspkiFindingConfirmedCause) holds the cause the entry names
+    in Repairs. A Removal entry also needs the finding to name the CA (RelatedCA) that the user must confirm in words.
+    Status code, category, topic and message are never looked at here. Returns the entries; nothing in them is run.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyCollection()][object[]]$Catalog = $null)
+    if ($null -eq $Catalog) { $Catalog = @(Get-MspkiFixScriptCatalog) }
+    if ($script:MspkiFixScriptNever -contains [string]$Finding.Status) { return @() }
+    $confirmed = @(Get-MspkiFindingConfirmedCause -Finding $Finding | ForEach-Object { [string]$_.Cause })
+    if ($confirmed.Count -eq 0) { return @() }
+    $hits = New-Object System.Collections.ArrayList
+    foreach ($e in @($Catalog)) {
+        if ($null -eq $e -or $e -isnot [hashtable]) { continue }
+        if ([string]$e['State'] -cne 'Offerable') { continue }
+        $cause = [string]$e['Repairs']
+        if (-not $cause -or $confirmed -cnotcontains $cause) { continue }
+        if (-not (Test-MspkiFixScriptOfferable -Entry $e).Offerable) { continue }
+        if ([string]$e['Class'] -ceq 'Removal') {
+            $ca = $Finding.PSObject.Properties['RelatedCA']
+            if ($null -eq $ca -or [string]::IsNullOrWhiteSpace([string]$ca.Value)) { continue }
+        }
+        [void]$hits.Add($e)
+    }
+    return @($hits)
+}
+
+function Test-MspkiFixScriptButtonEligible {
+    <#
+    .SYNOPSIS
+    Whether a catalog entry may ever become a one-click fix (Fix mode, docs/FIX-MODE.md sections 3 and 12.6). Never for a Removal entry
+    (owner decision D25), never for an entry that is not Offerable or lacks the shape. True says only "not excluded": Fix mode has its
+    own conditions (FX-20). Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][hashtable]$Entry)
+    if ([string]$Entry['Class'] -cne 'Repair') { return $false }
+    if ([string]$Entry['State'] -cne 'Offerable') { return $false }
+    return [bool](Test-MspkiFixScriptOfferable -Entry $Entry).Offerable
+}
 function Add-MspkiFindingFixScript {
     <#
     .SYNOPSIS
-    Adds FixScripts (the ids of the matching catalog entries) to every finding that has a match, for results.json. Returns how many
-    findings got one. Runs after the diagnosis (rules may name its topic). A failure never stops a run: it goes to the run log.
+    Adds FixScripts (the ids of the offered catalog entries: Get-MspkiFixScriptMatch) to every finding that has one, for results.json.
+    Returns how many findings got one. Runs after the analyzers stamped their confirmed causes. A failure never stops a run: it goes to
+    the run log.
     #>
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Findings = @())

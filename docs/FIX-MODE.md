@@ -568,63 +568,65 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 160 topics; offerable fix script 45; guided steps only 70; nothing yet 11; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42; the new topic `CES_ACCOUNT_NO_CA_READ` (C3-18) has nothing yet; the new topic `NDES_CA_NO_ANSWER` (B4-13) is guided.)
+Counts: 160 topics; offerable fix script 24; guided steps only 91; nothing yet 11; nothing to repair 34. (FINISH-1, 2026-12-05, owner decisions D23 and D26: a row is "offerable" only when at least one of its entries is in the state Offerable; 21 rows whose scripts are under revision or withdrawn became guided, and a mixed row names only its offerable entry. An offerable entry is offered on a finding only when the run confirmed the cause it repairs (section 12); seven causes cannot be confirmed yet (section 12.8, `docs/ROADMAP.md`), so their rows are offerable in the catalog and guided on screen until the engine records the evidence.)
+
+Before FINISH-1: 160 topics; offerable fix script 45; guided steps only 70; nothing yet 11; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42; the new topic `CES_ACCOUNT_NO_CA_READ` (C3-18) has nothing yet; the new topic `NDES_CA_NO_ANSWER` (B4-13) is guided.)
 
 BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP-28 to RP-36 for the enrolment web services (Part D) and RP-37 to RP-41 for the leftovers of a retired CA (Part F4), each proven in the lab; `CA_LEFTOVER_ROOT` stays guided (removing a trusted root is the last, attended step).
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
-| `AD_CA_CERT_NOT_PUBLISHED` | Offerable fix script | RP-11 |
-| `CA_AUDIT_OFF` | Offerable fix script | RP-06 |
+| `AD_CA_CERT_NOT_PUBLISHED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-11 under revision, A6B-04) |
+| `CA_AUDIT_OFF` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-06 under revision, A6B-11, A6B-12) |
 | `CA_SERVICE_STOPPED` | Offerable fix script | RP-01 |
-| `CRL_STALE` | Offerable fix script | RP-13, RP-23 (For a stale AD copy (RP-13) and a stale web copy because the CA cannot write to its share (RP-23); other causes are guided.) |
-| `DNS_NO_ANSWER` | Offerable fix script | RP-03, RP-33 (For a missing alias of a CRL or CA certificate address (RP-03, proven in FIX-4 C2) and a stale CES address on a retired host (RP-33); a host that is really gone elsewhere is guided.) |
+| `CRL_STALE` | Offerable fix script | RP-13 (For a stale copy in Active Directory, when the run read both CRLs; other causes are guided.) |
+| `DNS_NO_ANSWER` | Offerable fix script | RP-03 (For a missing alias of a CRL or CA certificate address; a host that is really gone is guided.) |
 | `ESC1` | Offerable fix script | RP-14 |
-| `ESC11` | Offerable fix script | RP-08 |
+| `ESC11` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-08 under revision, A6B-11) |
 | `ESC13` | Offerable fix script | RP-14 |
 | `ESC15` | Offerable fix script | RP-14 |
-| `ESC16` | Offerable fix script | RP-26 |
+| `ESC16` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-26 under revision, A6B-11) |
 | `ESC2` | Offerable fix script | RP-14 |
 | `ESC3` | Offerable fix script | RP-14 |
 | `ESC4` | Offerable fix script | RP-14 |
-| `ESC6` | Offerable fix script | RP-07 |
-| `ESC7` | Offerable fix script | RP-09 |
-| `ESC8` | Offerable fix script | RP-16, RP-34 (For Web Enrollment (RP-16) and the enrollment web services CES/CEP (RP-34).) |
+| `ESC6` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-07 under revision, A6B-11) |
+| `ESC7` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-09 under revision, A6B-07) |
+| `ESC8` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-16 under revision, A6B-06; RP-34 under revision, A6B-08) |
 | `ESC9` | Offerable fix script | RP-14 |
 | `HTTP_CONTENT_LABEL` | Offerable fix script | RP-21 |
-| `HTTP_NOT_FOUND` | Offerable fix script | RP-20, RP-22 (For a CRL file missing from the web folder (RP-20) and a delta CRL refused by IIS double escaping (RP-22); a missing CA certificate file is guided.) |
+| `HTTP_NOT_FOUND` | Offerable fix script | RP-20 (For a CRL file missing from the web folder; a missing CA certificate file is guided.) |
 | `NDES_RA_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-17 |
 | `NDES_SERVER_ERROR` | Offerable fix script | RP-15 (For a stopped NDES application pool (HTTP 503); other server errors are guided.) |
 | `NDES_UNREACHABLE` | Offerable fix script | RP-15 (For a stopped NDES web site or pool; a firewall or a switched-off host is guided.) |
-| `NTAUTH_AIA_MISMATCH` | Offerable fix script | RP-04, RP-11 (For a leftover of an earlier installation (RP-04) and a current certificate missing from AIA (RP-11).) |
+| `NTAUTH_AIA_MISMATCH` | Offerable fix script | RP-04 (For a leftover of an earlier installation that the CA itself does not list; a current certificate missing from AIA is guided.) |
 | `NTAUTH_MISSING` | Offerable fix script | RP-10 |
-| `OCSP_ERROR_STATUS` | Offerable fix script | RP-18 (For a stopped Online Responder service; other error states are guided.) |
-| `OCSP_REVOKED_ANSWERED_GOOD` | Offerable fix script | RP-25 (For an answer from the response cache; a responder that has not loaded the CRL yet needs no repair, only its refresh.) |
+| `OCSP_ERROR_STATUS` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-18 under revision, A6B-10, A6B-21) |
+| `OCSP_REVOKED_ANSWERED_GOOD` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-25 under revision, A6B-12) |
 | `OCSP_UNAVAILABLE` | Offerable fix script | RP-19 |
 | `REVERSE_ZONE_MISSING` | Offerable fix script | RP-02 |
-| `RPC_ACCESS_DENIED` | Offerable fix script | RP-05 (For the machine-wide DCOM limits cause; the other causes (user-rights policy, the access group, CA security) are guided.) |
+| `RPC_ACCESS_DENIED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-05 under revision, A6B-11) |
 | `SAN_NO_DNS` | Offerable fix script | RP-03 |
-| `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server (RP-24); a firewall or a switched-off host is guided.) |
+| `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server; a firewall or a switched-off host is guided.) |
 | `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
-| `CA_KBR_FLAG_MISSING` | Offerable fix script | RP-36 (Recycle the CES pools afterwards with the pool script.) |
+| `CA_KBR_FLAG_MISSING` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-36 under revision, A6B-11) |
 | `CA_NOT_CERT_PUBLISHER` | Offerable fix script | RP-42 |
-| `STALE_CA_OBJECT` | Offerable fix script | RP-37 (Only after the PKI owner confirms that the CA is retired; the script refuses a host that answers.) |
-| `CA_LEFTOVER_AIA` | Offerable fix script | RP-38 (After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).) |
-| `CA_LEFTOVER_CDP` | Offerable fix script | RP-39 (After the last certificate the CA issued has expired (or with -NoValidCertificateLeft when you know none is valid).) |
-| `CA_LEFTOVER_KRA` | Offerable fix script | RP-40 |
-| `CA_LEFTOVER_NTAUTH` | Offerable fix script | RP-41 (After users have logon certificates from the CA that stays.) |
-| `CES_ACCOUNT_DISABLED` | Offerable fix script | RP-31 (Start the pools afterwards with the pool script on the CES server.) |
-| `CES_DELEGATION_MISSING` | Offerable fix script | RP-30 |
+| `STALE_CA_OBJECT` | Guided steps only | Removing the directory object of a CA is a deletion: the PKI owner does it, and only with proof that the CA is retired. A name that this computer cannot resolve is not such proof. (RP-37 withdrawn, A6B-01) |
+| `CA_LEFTOVER_AIA` | Guided steps only | Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again. (RP-38 under revision, A6B-01) |
+| `CA_LEFTOVER_CDP` | Guided steps only | Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again. (RP-39 under revision, A6B-01) |
+| `CA_LEFTOVER_KRA` | Guided steps only | Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again. (RP-40 under revision, A6B-01) |
+| `CA_LEFTOVER_NTAUTH` | Guided steps only | Removing a CA certificate from NTAuth ends the logon trust of everything that CA issued: the PKI owner does it, and only with proof that the CA is retired. (RP-41 withdrawn, A6B-02) |
+| `CES_ACCOUNT_DISABLED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-31 under revision, A6B-15) |
+| `CES_DELEGATION_MISSING` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-30 under revision, A6B-15) |
 | `CES_ACCOUNT_NO_CA_READ` | Nothing yet | A script that changes the CA security is possible (read, add one Read entry, write back, recycle the CES pool) but is not built and proven. |
 | `CES_SPN_DUPLICATE` | Nothing yet | RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be injected in the lab. |
-| `CES_SPN_MISSING` | Offerable fix script | RP-29 |
+| `CES_SPN_MISSING` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-29 under revision, A6B-16) |
 | `CRL_EXPIRED` | Nothing yet | For an online CA that runs, "publish a CRL now" (the core of RP-20) is the first aid; not proven for this finding yet. |
 | `CRL_EXPIRING` | Nothing yet | As for CRL_EXPIRED: "publish a CRL now" on a running online CA; not proven for this finding yet. |
 | `CRL_NUMBER_MISMATCH` | Nothing yet | RP-13 writes the CA's own CRL into AD; not proven for this finding yet. |
 | `CRL_PUBLICATION_FAIL` | Nothing yet | RP-13 (AD) or RP-23 (share) are the likely repairs; not proven for this finding yet. |
 | `CRL_PUBLICATION_OVERDUE` | Nothing yet | Usually the CA service is stopped (RP-01 starts it and the CA publishes); not proven for this finding yet (it needs the CA to stay down past a publication time). |
 | `ENROLLMENT_OBJECT_CERT_MISMATCH` | Nothing yet | The same mechanism as RP-11 on the Enrollment Services object; not built yet. |
-| `LOCAL_CERT_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-35 |
+| `LOCAL_CERT_TEMPLATE_UNPUBLISHED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-35 under revision, A6B-15) |
 | `LOCAL_STORE_MISSING` | Nothing yet | Tested in FIX-4 and not proven: certutil -pulse did not bring back a certificate removed from this computer's store while the AD object was unchanged (Windows downloads only changes); a safe, proven repair is still to find. |
 | `PTR_MISSING` | Nothing yet | Adding a PTR record in an existing zone is safe and additive; not built yet (RP-02 creates a missing zone only). |
 | `PTR_OTHER_HOST` | Nothing yet | Correcting a PTR record from the host's own A record is deterministic; not built yet. |
@@ -638,7 +640,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `CA_NO_HOSTNAME` | Guided steps only | An AD object without its host name: which host is meant is a decision. |
 | `CA_NO_TEMPLATES` | Guided steps only | Which templates a CA should publish is a decision. |
 | `CDP_LDAP_ONLY` | Guided steps only | A design change (a web location, the CA's extension list, a CA restart) that applies only to new certificates. |
-| `CES_CEP_ENDPOINT_FAIL` | Offerable fix script | RP-28, RP-32 (For a stopped CES/CEP application pool or web site (HTTP 503, or no connection on TCP 443) (RP-28) and a TLS binding to a missing certificate or one without the alias (RP-32); other causes are guided.) |
+| `CES_CEP_ENDPOINT_FAIL` | Offerable fix script | RP-28 (For a stopped CES/CEP application pool or web site (HTTP 503, or no connection on TCP 443); other causes are guided.) |
 | `CHAIN_INVALID` | Guided steps only | A wrong or missing certificate somewhere: the product shows which, a person decides. |
 | `CHAIN_PARTIAL` | Guided steps only | A missing CA certificate: the product shows which, a person decides. |
 | `CHAIN_UNTRUSTED_ROOT` | Guided steps only | Trusting a root is High risk: a decision. |
@@ -671,7 +673,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `NDES_RA_EXPIRED` | Guided steps only | RA certificates hold keys: renewal is never a script. |
 | `NDES_RA_TEMPLATE_MISSING` | Guided steps only | Creating templates is a design decision. |
 | `NETWORK_PATH_FAIL` | Guided steps only | A network path outside the PKI. |
-| `NETWORK_TIMEOUT` | Offerable fix script | RP-43 (For a local firewall block on a CA host (RP-43); a network firewall or a switched-off host is guided.) |
+| `NETWORK_TIMEOUT` | Guided steps only | The cause is not known from here (a firewall on the host, a firewall on the network or a switched-off host); a person must look first. (RP-43 under revision, A6B-09) |
 | `OBJECT_EXPIRED` | Guided steps only | Renewal creates keys: never a script. |
 | `OBJECT_EXPIRING` | Guided steps only | Renewal creates keys: never a script. |
 | `OCSP_ENDPOINT_FAIL` | Guided steps only | Several causes on the responder host. |
@@ -888,4 +890,39 @@ Not confirmable today (the entry stays `Offerable`, nothing is offered, the find
 results file; a `Removal` entry without a retirement proof; the chooser picks nothing), `tests/Finish1.FixStates.Tests.ps1` (the pin
 of 12.5; an under-revision or withdrawn entry reaches no screen model, report, copied text or saved file; the counts),
 `tests/Finish1.Retirement.Tests.ps1` (the audit's live case as a fixture: a running CA whose name only this computer cannot resolve
-is never a leftover and gets no removal script), `tests/Fix3.FixScripts.Tests.ps1` (nothing runs a script, on the new paths too).
+is never a leftover and gets no removal script), `tests/Fix3.FixScripts.Tests.ps1` (nothing runs a script, on the new paths too),
+`tests/Finish1.FixShown.Tests.ps1` (how an offer is shown: 12.10) and `tests/Gui2.FixWindow.Tests.ps1` (the real window, by keyboard
+and UI Automation: the cause first, the chooser, the removal lock).
+
+### 12.10 As built (FINISH-1 A2 to A6): the decisions taken while building
+
+Each was decided for the customer's production PKI first. Status of all of it: **fixed, awaiting final verification**.
+
+- **Only a Confirmed finding carries a cause (A6A-17).** `Add-MspkiConfirmedCause` stamps nothing on a finding whose own Confidence
+  is not "Confirmed", and the reader ignores a cause on such a finding (a results file edited by hand included). Effect: the Cert
+  Publishers finding about another domain (Inferred) shows guided steps; the one about the CA's own domain is offered RP-42.
+- **Narrower than the registry text, on purpose.** `ad-crl-older-than-ca` only for an `ldap:///` location that is not review-only;
+  `template-broad-rights` not when a Deny entry exists, not for ESC15 (its own lower confidence) and not for ESC9 (review only);
+  `ntauth-missing-ca-certificate` only when the NTAuth object answered with another certificate; `ca-service-stopped` only for the
+  state "Stopped" read on the host; `ca-installation-retired` needs the CA's current certificate confirmed by the CA's own list and
+  an AIA container that was read.
+- **A locked removal sheet holds no script.** Until the name of the retired CA is typed, the screen model has an empty script, copy
+  text and command line; Copy script, Copy command line and Save are off and refuse when called; the script and command boxes are
+  not shown. One more character locks it again. A confirmation is never carried over to the next time the screen opens. The typed
+  name is in the header of the copied text. Verify and undo steps stay readable.
+- **report.html never prints a removal script.** It cannot take the typed confirmation: it shows the cause, the proof and the risk
+  and sends the reader to the window.
+- **The risk pill (A6B-15).** No pill is green: a Low rating is neutral. A removal script is shown as "Removal: High risk" whatever
+  the catalog rates it, with the lab rating in the sentence beside it. Re-rating the entries themselves is catalog work for the
+  session that revises them.
+- **Security software (A6B-17).** One general note on the screen, in the report and in the copied header. A sentence per entry is
+  catalog work (same session).
+- **Undo before the script (A6A-16).** "How to undo" stands with risk and restart, before the values and the script, on the screen
+  and in the report.
+- **Values (A6A-01, A6A-23).** A filled value is one literal whatever quote characters it holds (the in-box
+  `CodeGeneration.EscapeSingleQuotedStringContent`; U+0027 and U+2018 to U+201B). A switch without a default reads "Off unless you
+  add -Name", another optional value "Not set unless you add -Name"; neither is shown as an empty string.
+- **Notes (A6A-07).** A note (Information) without an offer gets no fix card. A note with an offer says "Optional" first.
+- **A6B-50a** concerns RP-38 and RP-39, which are under revision and so not offered; their `StateWhy` carries the point.
+- **The coverage table (A6B-19).** A topic is classed offerable only when it has an entry in state `Offerable`; the four topics the
+  audit named are guided. The table's "When" text is no condition any more: the gate is.

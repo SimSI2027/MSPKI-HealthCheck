@@ -439,9 +439,18 @@ function Test-MspkiTemplateEnrollmentRisk {
             $prefix = ''
             if (-not $isPub) { $prefix = '[Unpublished] ' }
             $msg = '{0}Template {1} meets every condition of review pattern {2}: {3}.' -f $prefix, $t.Name, $h.Rule, $h.Title
-            [void]$findings.Add((New-MspkiFinding @common -Target $t.Name -Endpoint $t.DistinguishedName -RelatedCA ($cas -join ', ') -Status $status `
+            $riskFinding = (New-MspkiFinding @common -Target $t.Name -Endpoint $t.DistinguishedName -RelatedCA ($cas -join ', ') -Status $status `
                 -StatusCode 'CONFIG_RISK' -Severity $sev -Confidence $conf -Sources $src -Layers @{ DiscoveryStatus = 'Pass' } -Message $msg -Evidence $ev `
-                -Remediation 'Review only: no change is made or suggested automatically.' -Notes $h.Notes))
+                -Remediation 'Review only: no change is made or suggested automatically.' -Notes $h.Notes)
+            # FINISH-1 (D23): "a broad group holds the right on a template whose settings make that dangerous" is confirmed only when
+            # the access entry and every setting of the pattern were read from the template object and nothing this tool cannot read
+            # decides the matter: not when a Deny ACE may cancel the grant, not for a pattern that depends on the CA's update level
+            # (its own lower confidence, ESC15) and not for a review-only pattern (ESC9: it depends on the domain controllers).
+            $ownConf = ($null -ne $h.PSObject.Properties['Confidence'] -and [string]$h.Confidence)
+            if ($denied.Count -eq 0 -and -not $ownConf -and [string]$h.Severity -ne 'ReviewRequired' -and [string]$riskFinding.Status -notin @('Pass', 'NotApplicable')) {
+                Add-MspkiConfirmedCause -Finding $riskFinding -Cause 'template-broad-rights' -Evidence ('The settings and the access list of the template {0} were read from Active Directory in this run: {1} ({2}); pattern {3}.' -f $t.Name, (Get-MspkiPrincipalText $h.Principals), $(if ($h.Rule -eq 'ESC4') { 'write-type rights' } else { 'Enroll' }), $h.Rule)
+            }
+            [void]$findings.Add($riskFinding)
         }
     }
     $pubCount = @($templates | Where-Object { $published.ContainsKey(([string]$_.Name).ToLowerInvariant()) }).Count

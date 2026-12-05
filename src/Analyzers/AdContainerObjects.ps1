@@ -65,11 +65,17 @@ function Test-MspkiAdContainerObject {
                 $ev += ('Template objects read from CN=Certificate Templates: {0}' -f $objects.Count)
                 $conf = 'Referenced'
                 if (@($missing | Where-Object { $_.CA }).Count -eq $missing.Count) { $conf = 'Confirmed' }
-                [void]$findings.Add((New-MspkiFinding @common -Category 'Template' -Role 'Template' -Target $ca.Name -RelatedCA $ca.Name -Status 'Warning' `
+                $tplFinding = (New-MspkiFinding @common -Category 'Template' -Role 'Template' -Target $ca.Name -RelatedCA $ca.Name -Status 'Warning' `
                     -StatusCode 'NOT_DISCOVERED' -Confidence $conf -Sources @('AD:EnrollmentServices:certificateTemplates', 'AD:CertificateTemplates') `
                     -Layers @{ DiscoveryStatus = 'Warning' } `
                     -Message ('{0} publishes {1} template name(s) for which no template object exists in AD.' -f $ca.Name, $missing.Count) -Evidence $ev `
-                    -Notes 'Review only. The CA cannot issue from a template whose object is missing. This can follow a template that was changed in AD while the CA list was not updated.'))
+                    -Notes 'Review only. The CA cannot issue from a template whose object is missing. This can follow a template that was changed in AD while the CA list was not updated.')
+                # FINISH-1 (D23): confirmed only when the CA's own published list was read in this run and names every one of these
+                # templates (an AD-only list can be behind the CA), and the Certificate Templates container was read and holds objects.
+                if ($conf -eq 'Confirmed' -and $objects.Count -gt 0) {
+                    Add-MspkiConfirmedCause -Finding $tplFinding -Cause 'template-name-without-object' -Evidence ('The published template list of {0} (read from the CA) and the Certificate Templates container ({1} objects) were both read in this run: {2} is on the list and no object has that name.' -f $ca.Name, $objects.Count, ((@($missing) | ForEach-Object { [string]$_.Name }) -join ', '))
+                }
+                [void]$findings.Add($tplFinding)
             }
         }
         if (@($Inventory.EnterpriseCAs).Count -gt 0) {

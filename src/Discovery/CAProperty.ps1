@@ -344,7 +344,7 @@ function Get-MspkiCaRpcFailureDiagnosis {
     $caText = $(if ($CAName) { 'the CA {0}' -f $CAName } else { 'the CA' })
     if ($svcRead -and -not $ServiceState.Running) {
         return [pscustomobject]@{
-            Kind = 'ServiceNotRunning'; Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Confirmed'; Layer = 'Fail'; Severity = 'High'; Outcome = 'ServiceStopped'
+            Kind = 'ServiceNotRunning'; Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Confirmed'; Layer = 'Fail'; Severity = 'High'; Outcome = 'ServiceStopped'; ServiceStateRead = [string]$ServiceState.State
             Message = ('Certificate Services on the CA host {0} is not running (service state: {1}), so {2} was not read. While the service is down the CA issues no certificates and publishes no new CRLs.' -f $HostName, $ServiceState.State, $caText)
             Evidence = @(@($svcLine, $timing) + $(if ($IsRoot) { @('This CA is a root CA: its certificate on the Enrollment Services object is self-signed, so it never checks the revocation of its own certificate.') }
                 elseif ($IssuerName) { @(('This CA''s certificate is issued by {0}: at start-up the CA checks the revocation of its own certificate against that CA''s CRL.' -f $IssuerName)) } else { @() }))
@@ -483,9 +483,15 @@ function Get-MspkiCAProperty {
     $commonSvc['Sources'] = @($src) + @('CAHost:ServiceState')
     $newDiagFinding = {
         param($Diag, [string[]]$MoreEvidence = @())
-        New-MspkiFinding @commonSvc -Status $Diag.Status -StatusCode $Diag.StatusCode -Confidence $Diag.Confidence -Severity $Diag.Severity `
+        $made = New-MspkiFinding @commonSvc -Status $Diag.Status -StatusCode $Diag.StatusCode -Confidence $Diag.Confidence -Severity $Diag.Severity `
             -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; ContentStatus = $Diag.Layer } `
             -Message $Diag.Message -Notes $Diag.Notes -Remediation $Diag.Remediation -Evidence ($triedEvidence + $Diag.Evidence + $MoreEvidence)
+        # FINISH-1 (D23): the cause is confirmed only when the service state was READ on the CA host and is exactly "Stopped" (not
+        # stopping, starting or paused: a script that starts the service would act on a state that is still changing).
+        if ($Diag.Kind -eq 'ServiceNotRunning' -and $null -ne $Diag.PSObject.Properties['ServiceStateRead'] -and [string]$Diag.ServiceStateRead -eq 'Stopped') {
+            Add-MspkiConfirmedCause -Finding $made -Cause 'ca-service-stopped' -Evidence ('The state of Certificate Services was read on the CA host {0} in this run: Stopped.' -f $CA.DnsHostName)
+        }
+        return $made
     }
     if ($run.TimedOut) {
         $svc = Get-MspkiCaServiceState -HostName $CA.DnsHostName -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))

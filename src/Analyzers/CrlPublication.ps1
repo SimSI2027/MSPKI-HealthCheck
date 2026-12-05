@@ -135,6 +135,12 @@ function Test-MspkiCaCrlPublication {
             -Remediation 'Check that the CA can publish to this location (permissions on the publication target, replication for LDAP, the web server folder) and publish the CRL again.' `
             -Notes 'Whether the CA is configured to publish to this location is not readable without CA registry access; the location is referenced by the CA''s CDP extension.'
         if ($r.PSObject.Properties['ReviewOnly'] -and $r.ReviewOnly) { $pf = ConvertTo-MspkiReviewFinding -Finding $pf -Reason $r.ReviewReason }
+        # FINISH-1 (D23): "Active Directory serves an older CRL than the CA has issued" is confirmed here and only here: this run holds
+        # both CRLs (the CA's own from the CA itself, the other from the directory at an ldap:/// address), of the same issuer, kind and
+        # CA version, and compared their numbers. Not for a review-only location (a historical generation) and not for a web address.
+        elseif ([string]$r.Url -like 'ldap:///*' -and [string]$pf.Status -notin @('Pass', 'NotApplicable')) {
+            Add-MspkiConfirmedCause -Finding $pf -Cause 'ad-crl-older-than-ca' -Evidence ('Both CRLs were read in this run: Active Directory serves {0} CRL number {1}, and the CA {2} itself holds number {3}.' -f $type, $r.Crl.CrlNumber, $own.CAName, $own.Crl.CrlNumber)
+        }
         [void]$findings.Add($pf)
     }
     return [pscustomobject]@{ Findings = $findings.ToArray(); JudgedUrls = $judged.ToArray() }

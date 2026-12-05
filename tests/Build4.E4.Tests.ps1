@@ -63,13 +63,22 @@ Describe 'B4-12: an Enterprise CA missing from the Cert Publishers group of a do
         $i[0].Status | Should -Be 'Information'
         $i[0].Message | Should -Match 'nothing is lost yet'
         # Its own domain: setup adds it there, so missing is always a Warning.
-        $own = @(InModuleScope MspkiHealthCheck -Parameters @{ C = $script:cas; G = @((& $script:grp 'branch.example.test' @())) } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G })
+        $own = @(InModuleScope MspkiHealthCheck -Parameters @{ C = $script:cas; G = @((& $script:grp 'branch.example.test' @())) } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G } | ForEach-Object { $_ })
         $own[0].Status | Should -Be 'Warning'
         $own[0].Message | Should -Match 'own domain'
         $d = InModuleScope MspkiHealthCheck -Parameters @{ F = $w[0] } { param($F) Get-MspkiFindingDiagnosis -Finding $F }
         $d.Topic | Should -Be 'CA_NOT_CERT_PUBLISHER'
+        # FINISH-1 (D23, AUDIT-6A A6A-17): the finding about another domain is Inferred (whether its users lose anything is not known
+        # from here), so it carries no confirmed cause and no script is offered on it, whatever its topic.
+        $w[0].PSObject.Properties['ConfirmedCauses'] | Should -BeNullOrEmpty
         $ids = @(InModuleScope MspkiHealthCheck -Parameters @{ F = $w[0]; D = $d } { param($F, $D) $F | Add-Member -NotePropertyName Diagnosis -NotePropertyValue $D -Force; Get-MspkiFixScriptMatch -Finding $F | ForEach-Object { $_.Id } })
-        $ids | Should -Contain 'RP-42'
+        $ids.Count | Should -Be 0
+        # The CA's own domain is Confirmed: the offer rests on the cause the analyzer confirmed where it read the group, not on the topic.
+        $own[0].Confidence | Should -Be 'Confirmed'
+        @($own[0].ConfirmedCauses | ForEach-Object { [string]$_.Cause }) | Should -Be @('ca-not-in-cert-publishers')
+        [string]@($own[0].ConfirmedCauses)[0].Evidence | Should -Match 'direct members of the Cert Publishers group of .* were read in this run'
+        @(InModuleScope MspkiHealthCheck -Parameters @{ F = $own[0] } { param($F) Get-MspkiFixScriptMatch -Finding $F | ForEach-Object { $_.Id } }) | Should -Be @('RP-42')
+        @($f | Where-Object { $_.Status -eq 'Pass' -or $_.StatusCode -eq 'NOT_TESTED' } | Where-Object { $null -ne $_.PSObject.Properties['ConfirmedCauses'] }).Count | Should -Be 0
     }
     It 'passes when every group read holds the CA, and says what was not checked' {
         $g = @((& $script:grp 'branch.example.test' @($script:caDn)), (& $script:grp 'corp.example.test' @($script:caDn)),

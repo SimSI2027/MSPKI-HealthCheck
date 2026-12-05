@@ -1,0 +1,114 @@
+# The causes a fix script may repair (docs/FIX-MODE.md section 12; owner decision D23). DATA only: read with Import-PowerShellDataFile.
+# A catalog entry names one of these ids in its "Repairs" field, and a finding carries an id in "ConfirmedCauses" only when the engine
+# held the evidence described here at the place where it read the fact (Add-MspkiConfirmedCause). A script is offered only when the two
+# meet. Statement: the sentence shown first on the screen and in the report ("Repairs: ..."). Evidence: what the run must have observed.
+# Class: Repair, or Retirement (the positive proof that a CA or an earlier installation is retired; only Get-MspkiCaRetirementProof
+# can stamp it, and only a Retirement cause can unlock a removal script).
+# A cause is added here in the same change that makes the engine stamp it. A symptom (an HTTP status, a refused connection, a timeout,
+# a name this computer cannot resolve) is never a cause.
+@{
+    Causes = @{
+        'ca-service-stopped'            = @{
+            Class     = 'Repair'
+            Statement = 'Certificate Services on the CA host is stopped.'
+            Evidence  = 'The state of the Certificate Services service was read on the CA host in this run and is "Stopped".'
+        }
+        'reverse-zone-missing'          = @{
+            Class     = 'Repair'
+            Statement = 'The DNS servers hold no reverse lookup zone for the subnet of the PKI hosts.'
+            Evidence  = 'The DNS servers were asked for the zone of the address (SOA) in this run and no reverse zone holds it.'
+        }
+        'ntauth-missing-ca-certificate' = @{
+            Class     = 'Repair'
+            Statement = 'The current certificate of an Enterprise CA is missing from the NTAuth store in Active Directory.'
+            Evidence  = 'The NTAuth object and the CA''s Enrollment Services object were read in this run: the certificate the CA object carries is not among the NTAuth values.'
+        }
+        'template-name-without-object'  = @{
+            Class     = 'Repair'
+            Statement = 'A CA publishes a template name for which Active Directory holds no template object.'
+            Evidence  = 'The CA''s published template list and the Certificate Templates container were both read in this run: the name is on the list and no object has it.'
+        }
+        'ad-crl-older-than-ca'          = @{
+            Class     = 'Repair'
+            Statement = 'Active Directory serves an older CRL than the one the CA has already issued.'
+            Evidence  = 'Both CRLs were read in this run, the CA''s own from the CA itself and the other from the directory: same issuer, kind and CA version, and the number in Active Directory is lower.'
+        }
+        'template-broad-rights'         = @{
+            Class     = 'Repair'
+            Statement = 'A broad group holds enroll or write rights on a template whose settings make that dangerous.'
+            Evidence  = 'The template''s settings and its access list were read from Active Directory in this run: the entry of the broad group and the setting are both there.'
+        }
+        'http-content-type-wrong'       = @{
+            Class     = 'Repair'
+            Statement = 'The web server sends a CRL or a CA certificate with a content type other than the one the RFC names.'
+            Evidence  = 'The address answered in this run with the file and with the content type shown in the finding.'
+        }
+        'ca-not-in-cert-publishers'     = @{
+            Class     = 'Repair'
+            Statement = 'The CA''s computer account is not a member of the Cert Publishers group of a domain of the forest.'
+            Evidence  = 'The direct members of that domain''s Cert Publishers group and the CA''s computer account were read in this run: the account is not among them.'
+        }
+        # --- Causes the engine cannot confirm yet (Confirmable = $false): Add-MspkiConfirmedCause refuses them, so the entries that
+        # repair them are not offered and their findings show the guided steps. Needs: the evidence the engine session must add
+        # (the same list is in docs/ROADMAP.md, "FINISH-1: engine gaps").
+        'dns-alias-missing'             = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The DNS alias that a published address or a certificate names is missing from the domain''s DNS zone.'
+            Evidence    = 'The DNS servers of the domain, asked directly, say the name does not exist, and the name lies in a DNS zone of this forest.'
+            Needs       = 'The direct question to the domain''s DNS servers (Get-MspkiDomainDnsAnswer, built for CA hosts) asked for the host of a failing CDP, AIA or SAN address, plus the check that the name lies in a zone of this forest. A lookup that fails on this computer is not this evidence.'
+        }
+        'ndes-pool-stopped'             = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The application pool or the web site of the NDES (SCEP) service is stopped.'
+            Evidence    = 'The answer came from the HTTP driver and not from the application, or the pool state was read on the host.'
+            Needs       = 'The Server header of the HTTP 503 answer kept by the web probe ("Microsoft-HTTPAPI": the HTTP driver answered because no application pool took the request), or the pool state read on the host with rights. An HTTP status alone is a symptom.'
+        }
+        'ocsp-pool-stopped'             = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The application pool of the Online Responder is stopped.'
+            Evidence    = 'The answer came from the HTTP driver and not from the application, or the pool state was read on the host.'
+            Needs       = 'As for ndes-pool-stopped: the Server header of the HTTP 503 answer, or the pool state read on the host with rights.'
+        }
+        'ces-pool-stopped'              = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The application pools or the web site of the enrollment web services (CES/CEP) are stopped.'
+            Evidence    = 'The answer came from the HTTP driver and not from the application, or the pool state was read on the host.'
+            Needs       = 'As for ndes-pool-stopped: the Server header of the HTTP 503 answer, or the pool and site state read on the host with rights. A refused connection on TCP 443 alone is a symptom.'
+        }
+        'service-template-unpublished'  = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'A template that a running service depends on is not published on its CA.'
+            Evidence    = 'The service names the template in its own configuration, and the CA''s published list, read in this run, does not hold it.'
+            Needs       = 'The template names the NDES server is configured to use, read from its registry (administrator, remote; ruling B4-15), so that templates of a retired NDES are not published again.'
+        }
+        'crl-file-missing-on-web'       = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'A CRL file is missing from the web folder that the CA publishes to.'
+            Evidence    = 'The address answered "not found" while the same folder served another file of the CA in this run, and the file name needs no double escaping.'
+            Needs       = 'A second fact beside the HTTP 404: the same folder serves another file of this CA to this run (the folder and the site work), and the file name holds no plus sign (else IIS double escaping gives the same answer).'
+        }
+        'web-site-stopped'              = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The web site that serves the PKI publication folder is stopped.'
+            Evidence    = 'The host answers on another port of the same address and refuses TCP 80, or the site state was read on the host.'
+            Needs       = 'A second fact beside the refused connection on TCP 80: the same address accepts a connection on another port in this run (the host is up and reachable), or the site state read on the host with rights. A firewall and a switched-off host refuse or time out too.'
+        }
+        'ca-host-retired'               = @{
+            Class     = 'Retirement'
+            Statement = 'The CA is retired: its host no longer exists.'
+            Evidence  = 'Two independent facts of this run agree: the DNS servers of the CA host''s own domain, asked directly, say the name does not exist, and the directory holds no computer account with that DNS host name. "This computer could not resolve or reach it" is not one of them.'
+        }
+        'ca-installation-retired'       = @{
+            Class     = 'Retirement'
+            Statement = 'The certificate belongs to an earlier installation of a CA that now runs under the same name with another certificate.'
+            Evidence  = 'The CA of that name answered in this run, its own list of CA certificates does not hold the certificate, and no AIA object carries it.'
+        }
+    }
+}

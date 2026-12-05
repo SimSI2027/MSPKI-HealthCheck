@@ -4,6 +4,10 @@
 # mapped to at least one finding the product really emits (a recorded lab finding in tests/fixtures/fix-findings.json), and it was
 # proven in the lab by inject, detect, fix, verify and undo, each with a date that docs/REMEDIATION-PLAYBOOK.md records too. Entries
 # that are not offerable stay in the catalog, marked with the reason, and are never attached to a finding.
+# FINISH-1 (owner decisions D23 to D26; docs/FIX-MODE.md section 12): the true/false mark became State (Offerable, UnderRevision,
+# Withdrawn) with StateWhy, an entry names the cause it repairs (Repairs) and its Class, and it is attached only to a finding whose run
+# confirmed that cause. AppliesTo says which findings an entry is ABOUT (Get-MspkiFixScriptRelated); it never offers anything.
+# The pinned list of states is in tests/Finish1.FixStates.Tests.ps1.
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
@@ -21,11 +25,12 @@ BeforeAll {
             HowToVerify = 'verify'; HowToUndo = 'undo'; RiskLevel = 'Low: starts a service.'; RestartImpact = 'None: the service is not running.'
             ProvenOn = '2026-12-01 (FIX-4)'
             Proof = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the inject' }
-            Offerable = $true; NotOfferableWhy = ''
+            State = 'Offerable'; StateWhy = ''; Repairs = 'ca-service-stopped'; Class = 'Repair'
             Script = "param([string]`$BackupFolder = 'x')`r`n# 1. Precheck`r`n# 2. Backup`r`n# 3. Change`r`n# 4. Verify`r`nWrite-Output 'Result: fixed'"
         }
     }
-    $script:Finding = [pscustomobject]@{ Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Category = 'CA'; Message = 'stopped'; Diagnosis = [pscustomobject]@{ Topic = 'CA_SERVICE_STOPPED' } }
+    $script:Finding = [pscustomobject]@{ Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Category = 'CA'; Message = 'stopped'; Confidence = 'Confirmed'; Diagnosis = [pscustomobject]@{ Topic = 'CA_SERVICE_STOPPED' } }
+    & (Get-Module MspkiHealthCheck) { param($f) Add-MspkiConfirmedCause -Finding $f -Cause 'ca-service-stopped' -Evidence 'The service state was read: Stopped.' } $script:Finding
 }
 
 Describe 'B1: the definition of an offerable entry' {
@@ -58,8 +63,12 @@ Describe 'B1: the definition of an offerable entry' {
             param($new, $f)
             $ok = & $new
             @(Get-MspkiFixScriptMatch -Finding $f -Catalog @($ok) | ForEach-Object { $_.Id }) | Should -Be @('RP-90')
-            $marked = & $new; $marked.Offerable = $false; $marked.NotOfferableWhy = 'being proven'
-            @(Get-MspkiFixScriptMatch -Finding $f -Catalog @($marked)).Count | Should -Be 0
+            foreach ($state in 'UnderRevision', 'Withdrawn', 'offerable', '', 'True') {
+                $marked = & $new; $marked.State = $state; $marked.StateWhy = 'being revised'
+                @(Get-MspkiFixScriptMatch -Finding $f -Catalog @($marked)).Count | Should -Be 0 -Because ('state "{0}"' -f $state)
+            }
+            $noCause = & $new; $noCause.Repairs = ''   # an entry that names no cause can never be offered
+            @(Get-MspkiFixScriptMatch -Finding $f -Catalog @($noCause)).Count | Should -Be 0
             $incomplete = & $new; $incomplete.HowToVerify = ''   # marked offerable but not complete: refused too
             @(Get-MspkiFixScriptMatch -Finding $f -Catalog @($incomplete)).Count | Should -Be 0
         } $script:NewEntry $script:Finding
@@ -71,28 +80,30 @@ Describe 'E1: a review note is not offered a removal script' {
         $f = [pscustomobject]@{ Status = 'Information'; StatusCode = 'CONFIG_RISK'; Category = 'CA'; Diagnosis = [pscustomobject]@{ Topic = 'ESC7' }
             Message = 'Delegated certificate managers on Example-Sub-CA: CORP\svc-ndes$ hold Issue and Manage Certificates: review pattern ESC7 (delegated certificate manager).' }
         @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptMatch -Finding $x | ForEach-Object { $_.Id } } $f).Count | Should -Be 0
+        @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptRelated -Finding $x | ForEach-Object { $_.Id } } $f).Count | Should -Be 0
         $f.Status = 'Warning'; $f.Message = 'Principals other than the built-in administrator groups hold Manage CA on Example-Sub-CA: CORP\TEST-CAManagers (Manage CA): review pattern ESC7.'
-        @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptMatch -Finding $x | ForEach-Object { $_.Id } } $f) | Should -Be @('RP-09')
+        # FINISH-1: RP-09 is about this finding, and it is under revision (A6B-07), so it is not offered.
+        @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptRelated -Finding $x | ForEach-Object { $_.Id } } $f) | Should -Be @('RP-09')
+        @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptMatch -Finding $x | ForEach-Object { $_.Id } } $f).Count | Should -Be 0
     }
 }
 
 Describe 'B1: every catalog entry is marked, and the mark is true' {
-    It 'marks every entry Offerable true or false, with the reason when false' {
+    It 'gives every entry a state, with the reason unless it is offerable' {
         foreach ($e in $script:Catalog) {
-            $e.ContainsKey('Offerable') | Should -BeTrue -Because $e.Id
-            ($e.Offerable -is [bool]) | Should -BeTrue -Because $e.Id
-            if (-not $e.Offerable) { [string]$e.NotOfferableWhy | Should -Not -BeNullOrEmpty -Because $e.Id }
-            else { [string]$e.NotOfferableWhy | Should -BeNullOrEmpty -Because $e.Id }
+            [string]$e.State | Should -BeIn @('Offerable', 'UnderRevision', 'Withdrawn') -Because $e.Id
+            if ([string]$e.State -cne 'Offerable') { [string]$e.StateWhy | Should -Not -BeNullOrEmpty -Because $e.Id }
+            else { [string]$e.StateWhy | Should -BeNullOrEmpty -Because $e.Id }
         }
     }
-    It 'marks an entry offerable only when the definition holds (and every complete, proven, mapped entry is offerable)' {
+    It 'marks an entry offerable only when the definition holds' {
         foreach ($e in $script:Catalog) {
             $t = & (Get-Module MspkiHealthCheck) { param($x) Test-MspkiFixScriptOfferable -Entry $x } $e
-            if ($e.Offerable) { $t.Offerable | Should -BeTrue -Because ('{0}: {1}' -f $e.Id, (@($t.Missing) -join ', ')) }
+            if ([string]$e.State -ceq 'Offerable') { $t.Offerable | Should -BeTrue -Because ('{0}: {1}' -f $e.Id, (@($t.Missing) -join ', ')) }
         }
     }
-    It 'has a playbook record with the same five lab dates for every offerable entry' {
-        foreach ($e in @($script:Catalog | Where-Object { $_.Offerable })) {
+    It 'has a playbook record with the same five lab dates for every entry that was proven in the lab (whatever its state is now)' {
+        foreach ($e in @($script:Catalog | Where-Object { $null -ne $_.Proof -and [string]$_.Proof.Session -and @($_.AppliesTo).Count -gt 0 })) {
             $h = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:(?!### )[^\n]*\n)*?- Proven in lab \(' + [regex]::Escape([string]$e.Proof.Session) + '\):[^\n]*')
             $h.Success | Should -BeTrue -Because $e.Id
             foreach ($k in 'Injected', 'Detected', 'Fixed', 'Verified', 'Undone') {
@@ -101,14 +112,16 @@ Describe 'B1: every catalog entry is marked, and the mark is true' {
             }
         }
     }
-    It 'maps every offerable entry to a finding the product really emitted in the lab (recorded, generic names)' {
-        foreach ($e in @($script:Catalog | Where-Object { $_.Offerable })) {
+    It 'maps every entry that is about a finding to one the product really emitted in the lab (recorded, generic names)' {
+        foreach ($e in @($script:Catalog | Where-Object { @($_.AppliesTo).Count -gt 0 })) {
             $mine = @($script:Recorded | Where-Object { $_.Entry -eq $e.Id })
             $mine.Count | Should -BeGreaterThan 0 -Because ('{0} needs a recorded lab finding' -f $e.Id)
             foreach ($r in $mine) {
                 $f = [pscustomobject]@{ Status = $r.Status; StatusCode = $r.StatusCode; Category = $r.Category; Message = $r.Message; Diagnosis = [pscustomobject]@{ Topic = $r.Topic } }
-                $ids = @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptMatch -Finding $x | ForEach-Object { $_.Id } } $f)
-                $ids | Should -Contain $e.Id -Because ('{0} must match its recorded finding "{1}"' -f $e.Id, $r.Message)
+                $ids = @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptRelated -Finding $x | ForEach-Object { $_.Id } } $f)
+                $ids | Should -Contain $e.Id -Because ('{0} must be about its recorded finding "{1}"' -f $e.Id, $r.Message)
+                # A recorded finding carries no confirmed cause: the rule alone must never offer anything (D23).
+                @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptMatch -Finding $x } $f).Count | Should -Be 0 -Because ('{0}: a matching rule is not an offer' -f $e.Id)
             }
         }
     }

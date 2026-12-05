@@ -1,8 +1,11 @@
 # "Copy fix script" catalog: DNS (reverse zone, aliases). DATA ONLY (REQUIREMENTS section 11.1, FS-01 to FS-05). Read with Import-PowerShellDataFile by
 # src/Model/FixScripts.ps1; the product never runs a Script value (hard rule 1): it is shown and copied, and the user reviews and runs it.
 # The same script text as docs/REMEDIATION-PLAYBOOK.md ("Tested fix scripts"; tests/Fix3.FixScripts.Tests.ps1 compares them). Generic names only.
-# Offerable (FIX-4, REQUIREMENTS FS-06): only an entry marked Offerable that is complete, mapped to a finding the product really emitted in
-# the lab, and proven by inject, detect, fix, verify and undo (Proof dates) is ever attached to a finding; the others say why in NotOfferableWhy.
+# State (FINISH-1, docs/FIX-MODE.md section 12; owner decisions D23 to D26): Offerable, UnderRevision or Withdrawn, with StateWhy unless
+# Offerable. Only an Offerable entry that is complete and proven (FS-06) is ever offered, and only on a finding whose run CONFIRMED the
+# cause named in Repairs (an id of FixCauses.psd1). AppliesTo never offers anything: it says which findings the entry is about.
+# Class: Repair, or Removal (deletes directory data of a CA or service: needs a retirement proof, and the user confirms in words).
+# A state changes only with an owner decision; tests/Finish1.FixStates.Tests.ps1 pins the list.
 # AppliesTo: the findings the entry repairs (status code, diagnosis topic, finding category, message), taken from recorded lab runs.
 @{
     Entries = @(
@@ -10,8 +13,11 @@
             Id             = 'RP-02'
             Title          = 'Create the reverse lookup zone of the PKI hosts'' subnet and their PTR records'
             ScriptName     = 'Fix-ReverseZone.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'reverse-zone-missing'
+            Class          = 'Repair'
+            Optional       = $true
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'REVERSE_ZONE_MISSING' }
             )
@@ -97,8 +103,10 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
             Id             = 'RP-03'
             Title          = 'Add the DNS alias that a certificate or a published address names'
             ScriptName     = 'Fix-MissingAlias.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'dns-alias-missing'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'DNS_FAIL'; Topic = 'SAN_NO_DNS' },
                 @{ StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER'; Category = 'CDP' },
@@ -172,8 +180,10 @@ Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
             Id             = 'RP-44'
             Title          = 'Make this computer resolve a PKI name as the domain''s DNS server does (a local rule sends the name elsewhere)'
             ScriptName     = 'Fix-DnsClientView.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-13: the script must remove only rules that name DNS servers, export each rule in full, and clear the cache in the change step, not in the read-only precheck. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CDP'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' }, @{ Category = 'AIA'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' })
             WhyItHappens   = 'A local Name Resolution Policy Table rule (often left from a VPN or DirectAccess test), a DNS server on a network adapter that forwards elsewhere, or a hosts file entry overrides the domain''s DNS on this one computer; other computers are fine, so it looks like a missing record.'
             WhyTheFixWorks = 'With no local rule that sends the name elsewhere, Windows asks the adapter''s DNS servers, which answer as the domain''s DNS server does.'

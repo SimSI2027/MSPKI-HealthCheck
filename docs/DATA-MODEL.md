@@ -74,6 +74,14 @@ from RelatedCA, Endpoint (URL → endpoint and host; config string → CA), thum
 or domain named in Target, and for CRL findings the CRL served at that URL. A finding about the run itself links to the forest (or to
 this computer when there is no forest), so the list is never empty.
 
+`ConfirmedCauses` (FINISH-1; optional, `[object[]]` of `{ Cause; Evidence }`): the causes this run confirmed for the finding. `Cause`
+is an id of `src/Knowledge/FixCauses.psd1`; `Evidence` is the sentence that says what the run observed. Written only by
+`Add-MspkiConfirmedCause`, at the analyzer that reads the fact, and only on a finding whose Confidence is "Confirmed"; a cause of
+class Retirement also needs the proof of `Get-MspkiCaRetirementProof`. Read only through `Get-MspkiFindingConfirmedCause`. A fix
+script is offered only when a catalog entry in state `Offerable` names one of these causes in `Repairs` (docs/FIX-MODE.md section 12).
+`FixScripts` (the ids of the offered entries) is written for information; readers never trust it and match again against the catalog
+they ship. A results file without `ConfirmedCauses` (written before FINISH-1) offers no script.
+
 ## results.json
 - `Inventory.AdRead`: whether a domain controller answered the read of Public Key Services (found or missing); `Inventory.AdReadIssue`:
   why not (`Unreachable` or `Refused`, audit 4 L-7; empty once read). The window and the local-evidence stage word their advice from them.

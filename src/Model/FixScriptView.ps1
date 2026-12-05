@@ -6,6 +6,8 @@
 # file, and nothing that calls it, runs, loads, dot-sources or compiles a script text (hard rule 1; tests/Fix3.FixScripts.Tests.ps1).
 
 $script:MspkiFixCoverage = $null
+# What security software may report (AUDIT-6B A6B-17): said on the fix-script screen, in the report and in the copied text.
+$script:MspkiFixScriptSecurityNote = 'This script changes a PKI server with in-box Windows tools (services, the registry, the directory and the like). Endpoint protection and other security software on such a server may report or stop changes like these. Tell your security team before you run it, so that it is not stopped between the change and the verify step.'
 $script:MspkiFixScriptHonest = 'A proof in a lab is not a guarantee for your environment. Read the script, and try it where a mistake is cheap, before you run it in production. This tool never runs it.'
 
 function Get-MspkiFixCoverage {
@@ -36,11 +38,14 @@ function Get-MspkiFixCoverage {
 function ConvertTo-MspkiFixScriptLiteral {
     <#
     .SYNOPSIS
-    A value as one PowerShell literal for a command line that is shown and copied: in single quotes, with a quote inside doubled.
+    A value as one PowerShell literal for a command line that is shown and copied: in single quotes, with every character that ends
+    a single-quoted string doubled. Windows PowerShell ends such a string at the apostrophe AND at the typographic quotes U+2018 to
+    U+201B, so all five are doubled (AUDIT-6A A6A-01: a name from Active Directory with one typographic quote would otherwise break
+    the line, and a crafted name would run as extra statements in an elevated window). The in-box escaper does exactly this.
     #>
     [CmdletBinding()]
     param([AllowEmptyString()][string]$Value)
-    return "'" + ([string]$Value).Replace("'", "''") + "'"
+    return "'" + [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent([string]$Value) + "'"
 }
 
 function Get-MspkiFixScriptFill {
@@ -74,8 +79,9 @@ function Get-MspkiFixScriptFill {
 function Get-MspkiFixScriptView {
     <#
     .SYNOPSIS
-    The proven fix scripts that fit a finding, each as everything the screen and the report show (docs/GUI-DESIGN.md section 12.3).
-    Only offerable entries whose rule fits the finding (Get-MspkiFixScriptMatch); an empty array when there is none.
+    The fix scripts that are offered on a finding, each as everything the screen and the report show (docs/GUI-DESIGN.md section 12.3).
+    Only what the gate lets through (Get-MspkiFixScriptMatch: an Offerable entry whose cause this run confirmed); an empty array when
+    there is none. Each view states the cause it repairs and the run's evidence for it before anything else (owner decision D23).
 
     .PARAMETER Finding
     A finding of a run (live, or from a results file).
@@ -95,7 +101,28 @@ function Get-MspkiFixScriptView {
     $message = ([string]$f.Message).Trim()
     $short = $message; if ($short.Length -gt 200) { $short = $short.Substring(0, 197).TrimEnd() + '...' }
     $out = New-Object System.Collections.ArrayList
+    # The causes this run confirmed, with the evidence sentence of each (the gate already required the entry's cause to be among them).
+    $confirmed = @{}
+    foreach ($c in @(Get-MspkiFindingConfirmedCause -Finding $f)) { $confirmed[[string]$c.Cause] = [string]$c.Evidence }
+    $isNote = ([string]$f.Status -eq 'Information')
     foreach ($e in $entries) {
+        # --- the cause this script repairs, and what this run observed (stated first, everywhere) ---
+        $causeId = [string]$e['Repairs']
+        $causeDef = Get-MspkiFixCause -Id $causeId
+        if ($null -eq $causeDef -or -not $confirmed.ContainsKey($causeId)) { continue }
+        $statement = ([string]$causeDef['Statement']).Trim()
+        $causeEvidence = ([string]$confirmed[$causeId]).Trim()
+        # A removal script (owner decision D25): the user confirms in words, by typing the CA's name, before anything is copied or saved.
+        $isRemoval = ([string]$e['Class'] -ceq 'Removal')
+        $confirmName = ''
+        if ($isRemoval) {
+            $ca = $f.PSObject.Properties['RelatedCA']
+            if ($null -ne $ca) { $confirmName = ([string]$ca.Value).Trim() }
+            if (-not $confirmName -or $confirmName -match '[\r\n]') { continue }
+        }
+        # An optional change: the catalog says so, or the finding is a note (nothing is failing).
+        $optional = ([bool]$e['Optional'] -or $isNote)
+        $optionalText = $(if ($optional) { 'Optional: this finding is a note and nothing is failing. Decide whether you want the change.' } else { '' })
         # --- values ---
         $params = New-Object System.Collections.ArrayList
         $left = New-Object System.Collections.ArrayList
@@ -104,16 +131,24 @@ function Get-MspkiFixScriptView {
             if ($p -isnot [hashtable]) { continue }
             $name = [string]$p['Name']
             $kind = 'Fill'; $shown = '<REPLACE-ME:{0}>' -f $name
+            $kindText = 'You must fill this'
             $value = Get-MspkiFixScriptFill -Finding $f -Rule $p['FillFrom']
-            if ($null -ne $value) { $kind = 'Finding'; $shown = ConvertTo-MspkiFixScriptLiteral -Value $value }
-            elseif (-not [bool]$p['Required']) { $kind = 'Default'; $shown = $(if ([string]$p['Default']) { [string]$p['Default'] } else { "''" }) }
+            if ($null -ne $value) { $kind = 'Finding'; $kindText = 'From this finding'; $shown = ConvertTo-MspkiFixScriptLiteral -Value $value }
+            elseif (-not [bool]$p['Required']) {
+                # Not on the command line: the script's own default applies. A value without a default is said in words, never shown
+                # as an empty string (AUDIT-6A A6A-23): a switch is off, another optional value is not set.
+                $kind = 'Default'; $kindText = 'Script default'
+                if ([string]$p['Default']) { $shown = [string]$p['Default'] }
+                elseif ([regex]::IsMatch([string]$e['Script'], ('(?i)\[switch\]\s*\$' + [regex]::Escape($name) + '\b'))) { $kindText = 'Optional switch'; $shown = 'Off unless you add -{0}' -f $name }
+                else { $kindText = 'Optional value'; $shown = 'Not set unless you add -{0}' -f $name }
+            }
             if ($kind -eq 'Fill') { [void]$left.Add($name) }
             if ($kind -ne 'Default') { [void]$cmdArgs.Add(('-{0} {1}' -f $name, $shown)) }
             [void]$params.Add([pscustomobject][ordered]@{
                     Name = $name; Kind = $kind; Shown = $shown; Description = [string]$p['Description']; Required = [bool]$p['Required']
-                    KindText = $(switch ($kind) { 'Finding' { 'From this finding' } 'Default' { 'Script default' } default { 'You must fill this' } })
+                    KindText = $kindText
                     Tone = $(switch ($kind) { 'Finding' { 'Good' } 'Default' { 'Neutral' } default { 'Warn' } })
-                    Say = ('{0}: {1}. {2}. {3}' -f $name, $shown, $(switch ($kind) { 'Finding' { 'From this finding' } 'Default' { 'Script default' } default { 'You must fill this' } }), [string]$p['Description'])
+                    Say = ('{0}: {1}. {2}. {3}' -f $name, $shown, $kindText, [string]$p['Description'])
                 })
         }
         $scriptName = [string]$e['ScriptName']
@@ -126,6 +161,15 @@ function Get-MspkiFixScriptView {
         $riskWhy = $(if ($risk.Success) { $risk.Groups[2].Value.Trim() } else { [string]$e['RiskLevel'] })
         # (Shown as a sentence of its own beside the pill, so it begins with a capital letter; the words are the catalog's.)
         if ($riskWhy.Length -gt 0) { $riskWhy = $riskWhy.Substring(0, 1).ToUpperInvariant() + $riskWhy.Substring(1) }
+        # What the hurried reader sees (AUDIT-6B A6B-15). No pill is green: a change to a production PKI is never "safe", so a Low
+        # rating is shown in the neutral tone. A removal script is shown as High whatever the catalog rates it: the tool cannot take
+        # a removal back.
+        $riskPill = '{0} risk' -f $riskLevel
+        $riskTone = $(switch ($riskLevel) { 'Low' { 'Neutral' } 'Medium' { 'Warn' } default { 'Bad' } })
+        if ($isRemoval) {
+            $riskWhy = ('A removal cannot be taken back by the tool: to undo it, the removed data is published again by hand from the backup the script writes. Rated in the lab as {0}. {1}' -f $riskLevel, $riskWhy).Trim()
+            $riskLevel = 'High'; $riskPill = 'Removal: High risk'; $riskTone = 'Bad'
+        }
         $restart = [string]$e['RestartImpact']
         $rm = [regex]::Match($restart, '^((?:Restarts|Recycles) [^:]+):\s*(.*)$', [System.Text.RegularExpressions.RegexOptions]::Singleline)
         $restartKind = $(if ($rm.Success) { 'Restart' } else { 'None' })
@@ -147,8 +191,13 @@ function Get-MspkiFixScriptView {
         $head = New-Object System.Collections.ArrayList
         [void]$head.Add('# MSPKI Health Check: fix script, copied for you to review and run yourself (never run by the tool).')
         [void]$head.Add(('# Finding: {0} [{1}] {2}' -f $id, [string]$f.Status, ($short -replace '[\r\n]+', ' ')))
+        [void]$head.Add(('# Repairs this cause: {0}' -f ($statement -replace '[\r\n]+', ' ')))
+        [void]$head.Add(('# Confirmed by this run: {0}' -f ($causeEvidence -replace '[\r\n]+', ' ')))
+        if ($optional) { [void]$head.Add(('# {0}' -f $optionalText)) }
+        if ($isRemoval) { [void]$head.Add(('# REMOVAL SCRIPT. The window released this text only after the name of the retired CA was typed: {0}. If that CA is not retired, do not run it.' -f $confirmName)) }
         [void]$head.Add(('# Catalog entry: {0} "{1}", proven in a lab on {2}.' -f [string]$e['Id'], [string]$e['Title'], [string]$e['ProvenOn']))
-        [void]$head.Add(('# Risk: {0}. Restart impact: {1}' -f ([string]$e['RiskLevel'] -replace '[\r\n]+', ' '), ($restart -replace '[\r\n]+', ' ')))
+        [void]$head.Add(('# Risk: {0}. Restart impact: {1}' -f ([string]$e['RiskLevel'] -replace '[\r\n]+', ' ').Trim().TrimEnd('.'), ($restart -replace '[\r\n]+', ' ')))
+        [void]$head.Add(('# Security software: {0}' -f $script:MspkiFixScriptSecurityNote))
         [void]$head.Add(('# Rights needed: {0}' -f ([string]$e['RightsNeeded'] -replace '[\r\n]+', ' ')))
         [void]$head.Add(('# Where to run it: {0}{1}' -f ([string]$e['WhereToRun'] -replace '[\r\n]+', ' '), $(if ($hostText) { ' In this finding: {0}.' -f $hostText } else { '' })))
         [void]$head.Add(('# Save this text as {0} and run it like this:' -f $scriptName))
@@ -164,8 +213,15 @@ function Get-MspkiFixScriptView {
         if (-not $base) { $base = 'Fix-' + ([string]$e['Id'] -replace '[^A-Za-z0-9-]', '') }
         [void]$out.Add([pscustomobject][ordered]@{
                 Id = [string]$e['Id']; Title = [string]$e['Title']; ScriptName = $scriptName; FindingId = $id
+                Cause = $causeId; CauseStatement = $statement; CauseEvidence = $causeEvidence
+                RepairsLine = ('Repairs: {0}' -f $statement); ConfirmedLine = ('Confirmed by this run: {0}' -f $causeEvidence)
+                Class = [string]$e['Class']; IsRemoval = $isRemoval; ConfirmName = $confirmName
+                ConfirmPrompt = $(if ($isRemoval) { 'Type the name of the retired CA to confirm that it is retired: {0}' -f $confirmName } else { '' })
+                ConfirmWhy = $(if ($isRemoval) { 'This script removes directory data of {0}. A CA that is only switched off, behind a firewall or missing from DNS is not retired, and removing its data breaks it for every client. Copy and Save stay off until you confirm in words.' -f $confirmName } else { '' })
+                Optional = $optional; OptionalText = $optionalText
                 WhatIsWrong = $message; WhyItHappens = [string]$e['WhyItHappens']; WhyTheFixWorks = [string]$e['WhyTheFixWorks']; Safety = [string]$e['Safety']
-                RiskLevel = $riskLevel; RiskWhy = $riskWhy; RiskPill = ('{0} risk' -f $riskLevel); RiskTone = $(switch ($riskLevel) { 'Low' { 'Good' } 'Medium' { 'Warn' } default { 'Bad' } })
+                RiskLevel = $riskLevel; RiskWhy = $riskWhy; RiskPill = $riskPill; RiskTone = $riskTone
+                SecurityNote = $script:MspkiFixScriptSecurityNote
                 RestartKind = $restartKind; RestartWhy = $restartWhy; RestartPill = $(if ($rm.Success) { $rm.Groups[1].Value } else { 'No restart' }); RestartTone = $(if ($rm.Success) { 'Warn' } else { 'Neutral' })
                 RightsNeeded = [string]$e['RightsNeeded']; WhereToRun = [string]$e['WhereToRun']; HostInFinding = $hostText
                 Parameters = $params.ToArray(); LeftToFill = $left.Count; LeftNames = [string[]]$left.ToArray(); LeftText = $leftText; LeftTone = $(if ($left.Count -eq 0) { 'Good' } else { 'Warn' })
@@ -184,20 +240,44 @@ function Get-MspkiFixScriptView {
 function Get-MspkiFixScriptState {
     <#
     .SYNOPSIS
-    What a finding offers for its repair (docs/GUI-DESIGN.md section 12.1): State One or Several (proven scripts, in Views), Guided
-    (guided steps only, with why there is no script), NothingToRepair (with why), or None (a passing finding, or one without a
-    diagnosis: nothing is shown). Heading, Text and Why are the card's words.
+    What a finding offers for its repair (docs/GUI-DESIGN.md section 12.1; docs/FIX-MODE.md section 12.7). State:
+    One or Several (fix scripts for causes this run confirmed, in Views; with Several nothing is chosen for the user);
+    UnderRevision (a proven script for this problem is being revised: use the guided steps);
+    NotConfirmed (a script exists for one cause of this problem, but this run did not confirm that cause);
+    Guided (guided steps only, with why there is no script); NothingToRepair (with why);
+    None (a passing finding, a note without an offer, or a finding without a diagnosis: nothing is shown).
+    A withdrawn entry is never mentioned. Heading, Text and Why are the card's words.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyCollection()][object[]]$Catalog = $null)
     $r = [ordered]@{ State = 'None'; Count = 0; Heading = ''; Text = ''; Why = ''; Views = @(); HasCard = $false; HasScript = $false }
     $f = $Finding
     if ([string]$f.Status -in @('Pass', 'NotApplicable')) { return [pscustomobject]$r }
+    if ($null -eq $Catalog) { try { $Catalog = @(Get-MspkiFixScriptCatalog) } catch { $Catalog = @() } }
     $views = @(Get-MspkiFixScriptView -Finding $f -Catalog $Catalog)
     if ($views.Count -gt 0) {
         $r.Views = $views; $r.Count = $views.Count; $r.HasCard = $true; $r.HasScript = $true
-        if ($views.Count -eq 1) { $r.State = 'One'; $r.Heading = 'Proven fix script' }
-        else { $r.State = 'Several'; $r.Heading = '{0} proven fix scripts' -f $views.Count; $r.Text = 'Each repairs a different cause: confirm the cause first (the causes are below).' }
+        if ($views.Count -eq 1) { $r.State = 'One'; $r.Heading = 'Fix script for a confirmed cause' }
+        else { $r.State = 'Several'; $r.Heading = '{0} fix scripts, each for a cause this run confirmed' -f $views.Count; $r.Text = 'Choose by the cause each one repairs. Nothing is chosen for you.' }
+        return [pscustomobject]$r
+    }
+    # A note (Information) without an offer gets no repair card: a normal state is not a repair to do (A6A-07).
+    if ([string]$f.Status -eq 'Information') { return [pscustomobject]$r }
+    $none = 'No fix script is offered for this finding.'
+    # The entries that are about this finding (never an offer): under revision first, then "the cause was not confirmed".
+    $related = @()
+    try { $related = @(Get-MspkiFixScriptRelated -Finding $f -Catalog $Catalog) } catch { $related = @() }
+    if (@($related | Where-Object { [string]$_['State'] -ceq 'UnderRevision' }).Count -gt 0) {
+        $r.State = 'UnderRevision'; $r.Heading = $none; $r.Why = 'A proven script for this problem is being revised.'; $r.Text = 'Use the guided steps below.'; $r.HasCard = $true
+        return [pscustomobject]$r
+    }
+    $open = @($related | Where-Object { [string]$_['State'] -ceq 'Offerable' -and $null -ne (Get-MspkiFixCause -Id ([string]$_['Repairs'])) })
+    if ($open.Count -gt 0) {
+        $statements = @($open | ForEach-Object { ([string](Get-MspkiFixCause -Id ([string]$_['Repairs']))['Statement']).Trim().TrimEnd('.') } | Select-Object -Unique)
+        $r.State = 'NotConfirmed'; $r.Heading = $none; $r.HasCard = $true
+        $r.Why = $(if ($statements.Count -eq 1) { 'A script exists for one cause of this problem ({0}), but this run did not confirm that cause.' -f $statements[0] }
+            else { 'Scripts exist for {0} causes of this problem ({1}), but this run did not confirm any of them.' -f $statements.Count, ($statements -join '; ') })
+        $r.Text = 'Follow the guided steps below to find the cause.'
         return [pscustomobject]$r
     }
     $topic = ''
@@ -207,15 +287,13 @@ function Get-MspkiFixScriptState {
     if ($null -eq $c) { return [pscustomobject]$r }
     switch ([string]$c['Coverage']) {
         'NothingToRepair' { $r.State = 'NothingToRepair'; $r.Heading = 'Nothing to repair.'; $r.Why = [string]$c['Why'] }
-        'Guided' { $r.State = 'Guided'; $r.Heading = 'No proven fix script for this finding.'; $r.Why = [string]$c['Why']; $r.Text = 'Follow the guided steps below.' }
-        'NothingYet' { $r.State = 'Guided'; $r.Heading = 'No proven fix script for this finding.'; $r.Why = 'A safe script is possible, but none has been proven in a lab yet.'; $r.Text = 'Follow the guided steps below.' }
-        'Offerable' {
-            # The topic has a proven script, but not for what this finding says (another cause, or another shape of it).
-            $when = [string]$c['When']
-            $r.State = 'Guided'; $r.Heading = 'No proven fix script for this finding.'; $r.Text = 'Follow the guided steps below.'
-            $r.Why = $(if ($when) { 'A proven script exists for another case of this problem ({0}{1}).' -f $when.Substring(0, 1).ToLowerInvariant(), $when.Substring(1).TrimEnd('.') } else { 'The proven script for this kind of problem does not fit what this finding says.' })
+        'Guided' { $r.State = 'Guided'; $r.Heading = $none; $r.Why = [string]$c['Why']; $r.Text = 'Follow the guided steps below.' }
+        'NothingYet' { $r.State = 'Guided'; $r.Heading = $none; $r.Why = 'A safe script is possible, but none has been proven in a lab yet.'; $r.Text = 'Follow the guided steps below.' }
+        default {
+            # The coverage table names a script for this topic, but no entry is about what this finding says: guided steps.
+            $r.State = 'Guided'; $r.Heading = $none; $r.Text = 'Follow the guided steps below.'
+            $r.Why = 'No script fits what this finding says.'
         }
-        default { return [pscustomobject]$r }
     }
     $r.HasCard = $true
     return [pscustomobject]$r

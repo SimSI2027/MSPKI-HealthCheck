@@ -444,7 +444,7 @@ function ConvertTo-MspkiGuiRow {
         Source         = $source
         Message        = $msg
         SearchText     = $search
-        # GUI-2 B2: whether a proven fix script fits this finding (the page sets it from Get-MspkiGuiFixMap), its mark and its words.
+        # GUI-2 B2: whether this finding is offered a fix script (the page sets it from Get-MspkiGuiFixMap), its mark and its words.
         HasFix         = $false
         FixGlyph       = ''
         FixSay         = 'No fix script'
@@ -457,11 +457,12 @@ function ConvertTo-MspkiGuiRow {
 }
 
 function Set-MspkiGuiRowFix {
-    # GUI-2 B2: marks a Findings row as one a proven fix script fits (-Count scripts), with the wrench and the words a screen reader hears.
+    # GUI-2 B2, FINISH-1: marks a Findings row as one that is offered a fix script (-Count scripts, each for a cause its run confirmed),
+    # with the wrench and the words a screen reader hears.
     param([Parameter(Mandatory = $true)]$Row, [int]$Count = 0)
     $Row.HasFix = ($Count -gt 0)
     $Row.FixGlyph = $(if ($Count -gt 0) { [string][char]0xE90F } else { '' })
-    $Row.FixSay = $(if ($Count -gt 1) { '{0} proven fix scripts fit this finding' -f $Count } elseif ($Count -eq 1) { 'A proven fix script fits this finding' } else { 'No fix script' })
+    $Row.FixSay = $(if ($Count -gt 1) { '{0} fix scripts, each for a cause this run confirmed' -f $Count } elseif ($Count -eq 1) { 'A fix script for a cause this run confirmed' } else { 'No fix script' })
     $Row.MessageSay = $(if ($Count -gt 0) { '{0} ({1})' -f [string]$Row.Message, $Row.FixSay } else { [string]$Row.Message })
     if ($null -ne $Row.PSObject.Properties['Say']) { $Row.Say = '{0}: {1}. {2}' -f [string]$Row.StatusWord, [string]$Row.Target, [string]$Row.MessageSay }
 }
@@ -493,7 +494,7 @@ function Test-MspkiGuiRowFilter {
         [AllowEmptyString()][string]$Category = '',
         [AllowEmptyString()][string]$Confidence = '',
         [AllowEmptyString()][string]$Severity = '',
-        # GUI-2 B2: only the rows a proven fix script fits.
+        # GUI-2 B2: only the rows that are offered a fix script.
         [bool]$FixOnly = $false
     )
     $all = $script:MspkiGuiAllChoice

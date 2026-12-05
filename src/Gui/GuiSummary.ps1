@@ -69,7 +69,7 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         $RunCoverage = $null,
         # GUI-1 (B4): what exists, in one line (hierarchies, CAs, offline roots), as the "CAs and templates" page says it.
         [string]$Estate = '',
-        # GUI-2 (B6): how many findings have a proven fix script; -1 = not known (the line is then left out, never guessed).
+        # GUI-2 (B6), FINISH-1: how many findings are offered a fix script (a cause their run confirmed); -1 = not known (the line is then left out, never guessed).
         [int]$FixScripts = -1
     )
     $e = { param($t) ConvertTo-MspkiGuiHtmlText $t }
@@ -125,9 +125,9 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
     # Top three actions
     [void]$sb.Append('<h2>What to do first</h2>')
     if ($FixScripts -ge 0) {
-        [void]$sb.AppendFormat('<p class="fixline">{0}</p>', (& $e $(if ($FixScripts -eq 0) { 'No finding of this run has a proven fix script.' }
-                    elseif ($FixScripts -eq 1) { '1 finding has a proven fix script: a repair proven in a lab, shown in the tool for the PKI owner to read and run. The tool never runs it.' }
-                    else { '{0} findings have a proven fix script: repairs proven in a lab, shown in the tool for the PKI owner to read and run. The tool never runs them.' -f $FixScripts })))
+        [void]$sb.AppendFormat('<p class="fixline">{0}</p>', (& $e $(if ($FixScripts -eq 0) { 'No finding of this run has a fix script: a script is offered only for a cause that the run itself confirmed.' }
+                    elseif ($FixScripts -eq 1) { '1 finding has a fix script for a cause this run confirmed: a repair proven in a lab, shown in the tool for the PKI owner to read and run. The tool never runs it.' }
+                    else { '{0} findings have a fix script for a cause this run confirmed: repairs proven in a lab, shown in the tool for the PKI owner to read and run. The tool never runs them.' -f $FixScripts })))
     }
     $items = @(); if ($null -ne $Actions) { $items = @($Actions.Items | Select-Object -First 3) }
     if ($items.Count -eq 0) { [void]$sb.Append('<p>Nothing this run could check needs attention.</p>') }

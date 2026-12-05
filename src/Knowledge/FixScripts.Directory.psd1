@@ -1,8 +1,11 @@
 # "Copy fix script" catalog: Active Directory (NTAuth, AIA, templates, CRLs in AD). DATA ONLY (REQUIREMENTS section 11.1, FS-01 to FS-05). Read with Import-PowerShellDataFile by
 # src/Model/FixScripts.ps1; the product never runs a Script value (hard rule 1): it is shown and copied, and the user reviews and runs it.
 # The same script text as docs/REMEDIATION-PLAYBOOK.md ("Tested fix scripts"; tests/Fix3.FixScripts.Tests.ps1 compares them). Generic names only.
-# Offerable (FIX-4, REQUIREMENTS FS-06): only an entry marked Offerable that is complete, mapped to a finding the product really emitted in
-# the lab, and proven by inject, detect, fix, verify and undo (Proof dates) is ever attached to a finding; the others say why in NotOfferableWhy.
+# State (FINISH-1, docs/FIX-MODE.md section 12; owner decisions D23 to D26): Offerable, UnderRevision or Withdrawn, with StateWhy unless
+# Offerable. Only an Offerable entry that is complete and proven (FS-06) is ever offered, and only on a finding whose run CONFIRMED the
+# cause named in Repairs (an id of FixCauses.psd1). AppliesTo never offers anything: it says which findings the entry is about.
+# Class: Repair, or Removal (deletes directory data of a CA or service: needs a retirement proof, and the user confirms in words).
+# A state changes only with an owner decision; tests/Finish1.FixStates.Tests.ps1 pins the list.
 # AppliesTo: the findings the entry repairs (status code, diagnosis topic, finding category, message), taken from recorded lab runs.
 @{
     Entries = @(
@@ -10,8 +13,10 @@
             Id             = 'RP-04'
             Title          = 'Remove a leftover CA certificate of an earlier installation from NTAuth'
             ScriptName     = 'Fix-NtAuthLeftover.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'ca-installation-retired'
+            Class          = 'Removal'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_MISMATCH'; Topic = 'NTAUTH_AIA_MISMATCH'; MessageLike = '* is in NTAuth but not in the AIA container: a leftover of an earlier installation*' }
             )
@@ -98,8 +103,10 @@ Write-Output 'Result: fixed - the leftover certificate is no longer in NTAuthCer
             Id             = 'RP-10'
             Title          = 'Add an Enterprise CA''s current certificate to NTAuth'
             ScriptName     = 'Fix-NtAuthMissing.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'ntauth-missing-ca-certificate'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_DISCOVERED'; Topic = 'NTAUTH_MISSING' }
             )
@@ -180,8 +187,10 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
             Id             = 'RP-11'
             Title          = 'Add a CA certificate to its AIA object in Active Directory'
             ScriptName     = 'Fix-AiaMissing.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-04: the certificate file must be tied to the CA of the finding, and the script must never publish a file as a trusted root. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_DISCOVERED'; Topic = 'AD_CA_CERT_NOT_PUBLISHED'; MessageLike = '*not found in the AIA container*' },
                 @{ StatusCode = 'CONFIG_MISMATCH'; MessageLike = 'The current certificate of * is in NTAuth but not in the AIA container*' }
@@ -261,8 +270,10 @@ Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f 
             Id             = 'RP-12'
             Title          = 'Remove a published template name that has no template object'
             ScriptName     = 'Fix-TemplateNameWithoutObject.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'template-name-without-object'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_DISCOVERED'; Topic = 'TEMPLATE_OBJECT_MISSING' }
             )
@@ -334,8 +345,10 @@ Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list 
             Id             = 'RP-13'
             Title          = 'Write the CA''s current CRL back into Active Directory when AD serves an older one'
             ScriptName     = 'Fix-StaleCrlInAd.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'ad-crl-older-than-ca'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'STALE_DATA'; Topic = 'CRL_STALE'; MessageLike = 'ldap:///*' }
             )
@@ -429,8 +442,10 @@ Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
             Id             = 'RP-14'
             Title          = 'Remove a broad group''s enroll or write rights from a risky template'
             ScriptName     = 'Fix-TemplateBroadRights.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'template-broad-rights'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC1' },
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC2' },
@@ -552,8 +567,10 @@ Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the acc
             Id             = 'RP-17'
             Title          = 'Publish templates that a service depends on (for example the NDES RA templates)'
             ScriptName     = 'Fix-PublishTemplates.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'service-template-unpublished'
+            Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'NDES_RA_TEMPLATE_UNPUBLISHED' }
             )
@@ -630,8 +647,10 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
             Id             = 'RP-37'
             Title          = 'Remove the Enrollment Services object of a retired CA'
             ScriptName     = 'Remove-RetiredCaEnrollmentObject.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Withdrawn'
+            StateWhy       = 'AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again.'
+            Repairs        = ''
+            Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'DNS_FAIL'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'TCP_FAIL'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'TIMEOUT'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'STALE_CA_OBJECT' })
             WhyItHappens   = 'The CA''s server was removed or rebuilt without uninstalling the role (uninstalling removes this object), or the object came back from an old backup.'
             WhyTheFixWorks = 'Clients and the enrollment policy service list Enterprise CAs from CN=Enrollment Services; without the object nobody is sent to the dead host, and its template list and CES addresses go with it.'
@@ -708,8 +727,10 @@ Write-Output 'Result: fixed - the Enrollment Services object of the retired CA i
             Id             = 'RP-38'
             Title          = 'Remove a leftover AIA object of a retired CA'
             ScriptName     = 'Remove-RetiredCaAiaObject.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-01: the script must prove from a second place that the CA is retired (not only that its host does not answer from the computer that runs it). Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_AIA' })
             WhyItHappens   = 'Uninstalling a CA removes only its Enrollment Services object; the AIA object stays (on purpose: clients still need the CA certificate for the certificates it issued) until someone removes it.'
             WhyTheFixWorks = 'Once no certificate of the CA can be valid, nothing needs its CA certificate in AD; removing the object ends the leftover.'
@@ -797,8 +818,10 @@ Write-Output 'Result: fixed - the AIA object of the retired CA is removed.'
             Id             = 'RP-39'
             Title          = 'Remove a leftover CDP object of a retired CA'
             ScriptName     = 'Remove-RetiredCaCdpObject.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-01 and A6B-20: the script must prove from a second place that the CA is retired, and the delta CRL must be in the backup. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_CDP' })
             WhyItHappens   = 'Uninstalling a CA leaves its CDP objects (on purpose: clients still check revocation of the certificates it issued) until someone removes them.'
             WhyTheFixWorks = 'Once no certificate of the CA can be valid, nobody reads its CRL; removing the object (and its host container when it is empty) ends the leftover.'
@@ -891,8 +914,10 @@ Write-Output 'Result: fixed - the CDP object of the retired CA is removed.'
             Id             = 'RP-40'
             Title          = 'Remove a leftover KRA object of a retired CA'
             ScriptName     = 'Remove-RetiredCaKraObject.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'AUDIT-6B A6B-01 and A6B-20: the script must prove from a second place that the CA is retired, and it must refuse while a CA certificate is still valid unless the user states that none is in use. Then the entry is proven again.'
+            Repairs        = ''
+            Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_KRA' })
             WhyItHappens   = 'Uninstalling a CA does not remove its KRA object.'
             WhyTheFixWorks = 'Without a CA there is nothing to recover keys from; keys the CA archived stay in its database or backup, not in this object. Removing it ends the leftover.'
@@ -975,8 +1000,10 @@ Write-Output 'Result: fixed - the KRA object of the retired CA is removed.'
             Id             = 'RP-41'
             Title          = 'Remove a retired CA''s certificate from NTAuth'
             ScriptName     = 'Remove-RetiredCaNtAuthCertificate.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Withdrawn'
+            StateWhy       = 'AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again.'
+            Repairs        = ''
+            Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_NTAUTH' })
             WhyItHappens   = 'Uninstalling a CA does not remove its certificate from NTAuth.'
             WhyTheFixWorks = 'Domain controllers and clients read NTAuth from this object (clients copy it at their next autoenrolment refresh); without the value the retired CA is no longer trusted for smart card and certificate logon.'
@@ -1059,8 +1086,10 @@ Write-Output 'Result: fixed - NTAuth no longer trusts the retired CA for logon. 
             Id             = 'RP-42'
             Title          = 'Add an Enterprise CA to the Cert Publishers group of another domain of the forest'
             ScriptName     = 'Add-CaToCertPublishers.ps1'
-            Offerable      = $true
-            NotOfferableWhy = ''
+            State          = 'Offerable'
+            StateWhy       = ''
+            Repairs        = 'ca-not-in-cert-publishers'
+            Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CA'; StatusCode = 'CONFIG_MISMATCH'; Topic = 'CA_NOT_CERT_PUBLISHER' })
             WhyItHappens   = 'Setup adds the CA''s computer account only to the Cert Publishers group of its own domain; the group of every other domain of the forest is changed by hand, or a clean-up removed the CA from it.'
             WhyTheFixWorks = 'Cert Publishers (a domain local group) holds the write right on the userCertificate attribute of that domain''s users and computers; members can come from any domain of the forest.'
@@ -1144,8 +1173,10 @@ Write-Output ('Result: fixed - {0} may publish certificates to the objects of {1
             Id             = 'RP-45'
             Title          = 'Make a domain member take its time from the domain hierarchy again'
             ScriptName     = 'Fix-MemberTimeSource.ps1'
-            Offerable      = $false
-            NotOfferableWhy = 'The product does not check time sources yet (docs/SCENARIOS.md section 2.3, B4-17); the script is offered once a check finds a member that follows a manual time source and the cycle is proven again.'
+            State          = 'UnderRevision'
+            StateWhy       = 'No check of the product finds this fault yet (docs/SCENARIOS.md section 2.3, B4-17): the script returns once a check finds a member that follows a manual time source and the cycle is proven again.'
+            Repairs        = ''
+            Class          = 'Repair'
             AppliesTo      = @()
             WhyItHappens   = 'Someone ran "w32tm /config /manualpeerlist:... /syncfromflags:manual" on the member (copied from the steps for the forest root PDC emulator, or to work around a time problem), or an image carried that setting.'
             WhyTheFixWorks = 'With /syncfromflags:DOMHIER the Windows Time service (type NT5DS) takes its time from a domain controller of its domain, which follows the forest''s time hierarchy, as Microsoft documents for every domain member.'

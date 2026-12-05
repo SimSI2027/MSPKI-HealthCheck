@@ -547,8 +547,10 @@ function Get-MspkiPublicationLabelIssue {
     $what = $(if ($isCrl) { 'CRL' } else { 'CA certificate' })
     $parts = New-Object System.Collections.Generic.List[string]
     $ev = New-Object System.Collections.Generic.List[string]
+    $labelWrong = $false
     # A missing label is not reported: only a label that names another type (seen live: text/plain).
     if ($type -and $ok -notcontains $type) {
+        $labelWrong = $true
         $parts.Add(('is served with Content-Type {0}; RFC 5280 asks for {1} (RFC 2585)' -f $(if ($type) { $type } else { '(none)' }), $want))
         $ev.Add(('Content-Type received: {0}; accepted: {1}' -f $(if ($type) { $type } else { '(none)' }), ($ok -join ', ')))
     }
@@ -557,7 +559,8 @@ function Get-MspkiPublicationLabelIssue {
         $ev.Add(('First bytes: {0} (a DER certificate starts with 0x30)' -f (($Bytes[0..([Math]::Min(9, $Bytes.Length - 1))] | ForEach-Object { '0x{0:X2}' -f $_ }) -join ' ')))
     }
     if ($parts.Count -eq 0) { return $null }
-    return [pscustomobject]@{ Message = ('The {0} at this address {1}. Windows clients still read it; other clients and devices may refuse it.' -f $what, ($parts -join ', and ')); Evidence = @($ev) }
+    return [pscustomobject]@{ Message = ('The {0} at this address {1}. Windows clients still read it; other clients and devices may refuse it.' -f $what, ($parts -join ', and ')); Evidence = @($ev)
+        LabelWrong = $labelWrong; ContentType = $type; Wanted = $want; What = $what }
 }
 
 function Get-MspkiOcspIssuerCertificate {
@@ -814,9 +817,15 @@ function Add-MspkiPublicationLabelFinding {
     param([Parameter(Mandatory = $true)]$Out, [Parameter(Mandatory = $true)]$Lead, [Parameter(Mandatory = $true)][string]$Url, [string]$ContentType = '', [byte[]]$Bytes = $null)
     $issue = Get-MspkiPublicationLabelIssue -Kind ([string]$Lead.Kind) -ContentType $ContentType -Bytes $Bytes
     if ($null -eq $issue) { return }
-    [void]$Out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Warning' -Code 'CONTENT_WRONG_TYPE' -Severity 'Low' -Confidence 'Confirmed' `
+    $labelFinding = (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Warning' -Code 'CONTENT_WRONG_TYPE' -Severity 'Low' -Confidence 'Confirmed' `
         -Layers @{ HttpStatus = 'Pass'; ContentStatus = 'Warning' } -Evidence @(@('URL: ' + $Url) + @($issue.Evidence)) -Message $issue.Message `
-        -Notes 'The file itself was read and checked (see the other finding for this address). This is about how the web server labels or encodes it.'))
+        -Notes 'The file itself was read and checked (see the other finding for this address). This is about how the web server labels or encodes it.')
+    # FINISH-1 (D23): "the web server sends another content type" is confirmed here and only here: this run downloaded the file, it
+    # is a valid CRL or CA certificate, and the answer carried the content type shown. Base64 text alone is another cause (no stamp).
+    if ($issue.LabelWrong) {
+        Add-MspkiConfirmedCause -Finding $labelFinding -Cause 'http-content-type-wrong' -Evidence ('{0} answered in this run with a valid {1} and the content type {2}; RFC 5280 asks for {3}.' -f $Url, $issue.What, $issue.ContentType, $issue.Wanted)
+    }
+    [void]$Out.Findings.Add($labelFinding)
 }
 
 function Test-MspkiCrlIssuerSignature {
