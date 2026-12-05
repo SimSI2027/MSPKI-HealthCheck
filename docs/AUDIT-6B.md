@@ -776,3 +776,9 @@ session repairs and proves each one. Findings not in the table were not touched.
 
 Counts after FINISH-1: 16 entries offerable, 25 under revision, 3 withdrawn (RP-33, RP-37, RP-41). Seven causes that an offerable
 script repairs cannot be confirmed by the engine yet (`docs/ROADMAP.md`, "FINISH-1: engine gaps"); their findings show guided steps.
+
+**After Part D (the keyboard run, same day).** A6B-02 and A6B-22, one more point: the removal screen named the wrong thing as
+retired for a leftover certificate of an earlier installation ("confirm that the CA is retired" for a CA that runs). What is
+retired now comes from the cause (`docs/FIX-MODE.md` 12.12). The fix-script jobs were driven by keyboard on the real window: the
+clipboard and the saved file equal the catalog text plus the header for every script offered on the estate sample (a repair and a
+removal) and on an administrator lab run (two repairs).

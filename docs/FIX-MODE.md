@@ -961,3 +961,17 @@ Status: **fixed, awaiting final verification**. Tests: `tests/Finish1.Retirement
 - **Limits, kept on the safe side.** A host two or more labels below the forest zone whose own sub-zone does not exist, a host in a
   DNS zone outside the forest's domains, a forest whose domain controllers do not run DNS, and a computer that cannot resolve the
   domain controllers' own names all end as "not proven": guided steps, never a removal.
+
+### 12.12 As built (FINISH-1 Part D): what the keyboard run of the real window showed
+- **The jobs work as designed.** Driven by keyboard from outside (tester harness, the estate sample and an administrator lab run):
+  every offered script is found by name in the palette; the screen is read cause first; the clipboard and the saved file equal the
+  header plus the catalog's script text, character for character; a removal script holds no text and Copy and Save are off until
+  the CA's name is typed. 23 and 21 checks pass (GUI-DESIGN section 7, FINISH-1).
+- **What is retired is said by the cause (a fault found there and fixed).** The removal script for a leftover certificate of an
+  earlier installation asked the user to confirm that "the CA is retired", while the run's own proof is that this CA runs. A
+  Retirement cause now carries `Retired` (what is retired; `{0}` is the CA's name) and `RemovalRisk` (what removing its data
+  does); the screen, the box's accessible name, the confirmation line, the copied header and the report use them
+  (`Get-MspkiFixRetiredPhrase`; `tests/Finish1.FixShown.Tests.ps1`).
+- **Not seen on real data:** the list of several scripts for one finding (no two offerable entries repair one cause today); it is
+  covered by the window tests with cloned entries only.
+- **Open:** 19 Tab presses from the confirmation box to "Copy script" (ROADMAP, "FINISH-1 follow-ups").

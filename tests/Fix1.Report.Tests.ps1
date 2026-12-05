@@ -84,7 +84,9 @@ Describe 'Item 3.2 (A5-06): report.html says what the run checked' {
 Describe 'Item 3.4 (A5-12): every reviewed pattern is checked, checked elsewhere, or listed as not covered' {
     It 'names ESC5, 6, 7, 10, 11, 12, 14, 15 and 16 under "Not covered by this tool"' {
         $cov = & $script:Cov (& $script:FullFindings)
-        $beyond = (@((& $script:AreaOf $cov 'Security').Beyond | ForEach-Object { [string]$_.Short + ' ' + [string]$_.Text }) -join ' ')
+        # FINISH-1 B2 (A6A-04) moved the CA-side settings (ESC6, 7, 11, 16) to the area that scores them, "CA hierarchy": for a result
+        # written before the tool could read them, their "not covered" line is there. Every pattern must still be named in one of the two.
+        $beyond = (@(@((& $script:AreaOf $cov 'Security').Beyond) + @((& $script:AreaOf $cov 'Hierarchy').Beyond) | ForEach-Object { [string]$_.Short + ' ' + [string]$_.Text }) -join ' ')
         foreach ($n in 5, 6, 7, 10, 11, 12, 14, 15, 16) { $beyond | Should -Match ('ESC{0}\b' -f $n) }
     }
 

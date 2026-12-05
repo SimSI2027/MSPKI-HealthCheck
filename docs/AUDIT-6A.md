@@ -433,3 +433,9 @@ table were not touched.
 | A6A-19, 22, 24, 25, 26, 32 | Open | Release package, suite duration, documents, frames in the documents, test names, identical frames: not in this session's scope (tooling and documents) |
 | A6A-27, 33 | Open | Engine (a service that is starting; a severity for every Fail): next engine session |
 | A6A-29, 31 | Open | Issued names cut at the minimum size; Welcome at 1920, Timeline at the minimum size, History's "unknown" rows |
+
+**After Part D (the quality loop, same day).** A6A-02 (an independent rubric round) stays open: the builder's own round is in
+`docs/GUI-DESIGN.md` section 7 (FINISH-1) with the scores it starts from, and is not a declared pass. A6A-10: the full review set
+rendered twice with the repaired tool (32 sets each). A6A-15: the second half (zoom bar and mini-map over the map at the minimum
+size) is still visible. A6A-04: `tests/Fix1.Report.Tests.ps1` now reads the "not covered" lines of both areas, because the CA-side
+settings moved to "CA hierarchy" with this fix (found by the full suite, not by the targeted runs of Part B).

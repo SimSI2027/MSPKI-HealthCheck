@@ -81,6 +81,10 @@ class Retirement also needs the proof of `Get-MspkiCaRetirementProof`. Read only
 script is offered only when a catalog entry in state `Offerable` names one of these causes in `Repairs` (docs/FIX-MODE.md section 12).
 `FixScripts` (the ids of the offered entries) is written for information; readers never trust it and match again against the catalog
 they ship. A results file without `ConfirmedCauses` (written before FINISH-1) offers no script.
+The cause registry itself is not part of results.json. Per cause it holds `Statement`, `Evidence`, `Class`, for a cause the engine
+cannot confirm yet `Confirmable = $false` and `Needs`, and for a Retirement cause `Retired` (what the user confirms as retired; `{0}`
+is the CA's name) and `RemovalRisk` (FINISH-1 Part D). The proof token of `Get-MspkiCaRetirementProof` stays in memory and is never
+written to a finding.
 
 ## results.json
 - `Inventory.AdRead`: whether a domain controller answered the read of Public Key Services (found or missing); `Inventory.AdReadIssue`:

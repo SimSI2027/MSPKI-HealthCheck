@@ -119,6 +119,9 @@ Describe 'Entity and Relation events (GX1)' {
     It 'changes nothing for the command line: the graph built with and without a control is identical' {
         $json = InModuleScope MspkiHealthCheck -Parameters @{ I = $script:inv } {
             param($I)
+            # One clock for both builds: an observation carries the time it was made, to the second, and two builds that straddle a
+            # second differed in nothing but that (seen once in a full run under load, FINISH-1 Part E). The control is what is compared.
+            Mock Get-MspkiUtcNow { New-Object System.DateTime(2026, 1, 15, 9, 0, 0, [System.DateTimeKind]::Utc) }
             Set-MspkiRunControl -Control $null
             Reset-MspkiEntityGraph; Add-MspkiInventoryToEntityGraph -Inventory $I
             $without = (Get-MspkiEntityGraphExport | ConvertTo-Json -Depth 8 -Compress)

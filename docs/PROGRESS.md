@@ -1385,3 +1385,15 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   from the cause data), and the readiness pane contradicted itself for a CA the run holds no data on.
 - Scores, rounds, timings and the defects still visible: GUI-DESIGN section 7 (FINISH-1). Open items of the keyboard run: ROADMAP
   "FINISH-1 follow-ups". Next: Part E (one timed full suite, documents, summary).
+
+## FINISH-1 Part E (2026-12-05): wrap-up. Fixed, awaiting final verification; no release, no version change
+- The first full run failed 11 tests: 9 in the release-zip test because the suite was started without `git` on PATH (TESTING.md says
+  to put it there), and 2 real gaps of Parts A and B that the targeted runs had missed: two new engine functions were not listed in
+  the simulation boundary (now exempt, each with its reason), and the coverage test still looked for the CA-side patterns in the
+  area they were moved out of (A6A-04). Both fixed. The second run failed 1 of 3,212: an older test compared two graph builds whose
+  time stamps straddled a second (clock pinned in the test). The third full run is clean: 3,212 run, 3,210 passed, 0 failed, 2 skipped.
+- Documents: FIX-MODE 12.12, GUI-DESIGN section 7 (FINISH-1), REQUIREMENTS 11.10, DATA-MODEL (cause registry), AUDIT-6A and
+  AUDIT-6B status notes, ROADMAP statuses and follow-ups.
+- Next session (script repair and engine): repair and re-prove the 25 entries under revision, close the seven engine gaps of ROADMAP
+  "FINISH-1: engine gaps", the exit-code findings A6B-27 and A6B-49, a severity for every Fail (A6A-33), the Overview off the
+  window's thread. Needs a person: screen reader, real high contrast, DPI above 100 percent, the window as a normal user.

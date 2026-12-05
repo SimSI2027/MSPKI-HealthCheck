@@ -609,4 +609,8 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
 - DR-01 to DR-03 gain their screen: "Can I retire this CA?" in the details pane of "CAs and templates" (`docs/GUI-DESIGN.md` section 15).
 - PW-3 and PW-4 gain their screen: the "Addresses" view of "CAs and templates" (`docs/GUI-DESIGN.md` section 14.1). Not built: "Check
   again" for one address and the list filling live during a run; the other four views of section 14.2 (`docs/ROADMAP.md`).
+- FS-09, as built in Part D: what the user confirms as retired comes from the cause (the CA, or only an earlier installation of a
+  CA that runs today); the screen never asks anyone to confirm that a running CA is retired (`docs/FIX-MODE.md` 12.12).
+- DR-01 to DR-03, as built in Part D: a CA the run holds no data on gets "Not worked out" with the reason, never a verdict.
 - Tests: `tests/Finish1.*.Tests.ps1`. Rubric scores of the builder's round: `docs/GUI-DESIGN.md` section 7, not a declared pass.
+  The real window was driven by keyboard for the fix-script jobs and both new views (all checks pass).
