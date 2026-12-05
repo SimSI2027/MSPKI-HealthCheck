@@ -1,7 +1,9 @@
 # Fix mode (remediation): design
 
 Status: **design; the owner's decisions OD-1 to OD-11 are answered (2026-11-29, section 9)**. Written by session DESIGN-1; lessons of
-Lab Batch 1A in section 10. No product code exists yet. Requirements: `docs/REQUIREMENTS.md` §10
+Lab Batch 1A in section 10. No product code exists yet. **Section 12 (FINISH-1, 2026-12-05) is the rule for "Copy fix script" today:
+a script is offered only for a cause the run confirmed (owner decisions D22 to D27). Where section 11 or an earlier section says
+"offerable" for a topic, section 12 decides whether anything is offered.** Requirements: `docs/REQUIREMENTS.md` §10
 (ids `FX-..`). Scenarios and lab proof: `docs/SCENARIOS.md`. Proven fixes: `docs/REMEDIATION-PLAYBOOK.md`. Names are the generic ones of
 `docs/NAMING.md`.
 
@@ -732,3 +734,158 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `TEMPLATE_UNPUBLISHED` | Nothing to repair | A note: a template that no CA publishes issues nothing. |
 | `UNSUPPORTED` | Nothing to repair | A limit of this computer or of the tool. |
 | `WEB_ENROLLMENT_NOT_FOUND` | Nothing to repair | Nothing found is not a fault. |
+
+## 12. Fix-script safety by design (FINISH-1, 2026-12-05)
+
+Why: `docs/AUDIT-6B.md` proved live that the product offered a script that removes a running CA's directory object when only the
+computer that ran the check could not resolve the CA's name (A6B-01, Blocker), and a script for a fault it cannot repair (A6B-10). The
+cause was the rule itself (A6B-05): a script was attached by status code, category, topic and message text. This section replaces that
+rule. Status of everything here: **Fixed, awaiting final verification.**
+
+### 12.1 Owner and chief-of-staff decisions (2026-12-05; CLAUDE.md D22 to D27)
+
+| Id | Decision |
+|---|---|
+| D-A (D22) | The rulings in `docs/AUDIT-6B.md` Part G are accepted as written, including its rulings on the AUDIT-6A decisions. |
+| D-B (D23) | A fix script is offered on a finding only when the run's own evidence confirms the specific cause that the script repairs. Matching by status code or topic alone is never enough. |
+| D-C (D24) | When more than one script fits a finding, the user chooses from a list that names the cause each one repairs. The product never picks for them. |
+| D-D (D25) | Removal scripts (anything that deletes or removes directory objects, NTAuth entries, published addresses or the like) are offered only when the product has positive proof that the CA or service is retired. "This computer could not resolve or reach it" is never such proof. On screen the user must also confirm in words that the CA is retired before Copy or Save work. Removal scripts will never be eligible for a one-click Fix. |
+| D-E (D26) | RP-37, RP-41 and RP-33 are withdrawn: not offerable until rebuilt and proven again. The entries the audit marked "offer after changes" are under revision: not offered until a later session fixes and re-proves each. Only the entries the audit judged safe as they are stay offerable, and only where D-B holds. |
+| D-F (D27) | No administrator-only check changes the exit code. A score computed without those checks is shown as partial and names what was not read, so the same PKI never looks healthier to the account that saw less. |
+
+### 12.2 The design in five lines
+
+1. **A cause has a name.** `src/Knowledge/FixCauses.psd1` lists every cause a script may repair: an id, one sentence that states it,
+   the evidence a run must hold to call it confirmed, and its class (`Repair` or `Retirement`).
+2. **A catalog entry repairs exactly one cause.** Each entry names it (`Repairs`), its `State` (`Offerable`, `UnderRevision` or
+   `Withdrawn`, with `StateWhy`) and its `Class` (`Repair` or `Removal`).
+3. **A finding carries the causes its run confirmed.** `ConfirmedCauses` (cause id and the evidence sentence) is written only by
+   `Add-MspkiConfirmedCause`, at the place in the engine that holds the fact. Nothing derives it from a status code, a topic, a
+   message or a diagnosis rank.
+4. **An entry is offered only when four things hold:** its state is `Offerable`; it passes the shape test of FS-06; the finding is
+   not a pass; and the finding's `ConfirmedCauses` holds the entry's `Repairs`. A `Removal` entry also needs its cause to be of class
+   `Retirement`, which only a proof function can stamp (12.6).
+5. **Nothing else can offer.** The screen, the report, the clipboard, the saved file, the counts and results.json all take their
+   entries from that one function (`Get-MspkiFixScriptMatch`). A results file written before this rule has no `ConfirmedCauses`, so
+   it offers nothing.
+
+### 12.3 How a catalog entry declares its cause
+
+New fields per entry (data only), beside the fields of FS-06:
+
+| Field | Meaning |
+|---|---|
+| `Repairs` | The id of the one cause the script repairs, from `FixCauses.psd1`. An entry without it, or with an id the registry does not hold, is never offered. |
+| `State` | `Offerable`, `UnderRevision` or `Withdrawn`. Replaces the earlier true/false mark. |
+| `StateWhy` | Required unless the state is `Offerable`: what must change before the entry may be offered again (the audit finding ids). |
+| `Class` | `Repair` (starts, adds, sets, writes back) or `Removal` (deletes an object or removes a value that a CA or a service that may still be alive depends on). |
+| `Optional` | True when the change is preventive or optional (the finding it fits is a note, nothing is failing). The screen says so first. |
+
+`AppliesTo` (status code, category, topic, message) stays in the entries, with a smaller job: it says which findings an entry is
+**about**. It can never offer a script. It is used for two honest lines only: "a proven script for this problem is being revised" and
+"a script exists for one cause of this problem, but this run did not confirm that cause".
+
+The cause registry, per cause: `Statement` (shown first on the screen and in the report: "Repairs: ..."), `Evidence` (in words, what
+the engine must have observed), `Class`. A cause is added to the registry in the same change that makes the engine stamp it.
+
+### 12.4 How a finding carries its confirmed causes
+
+- `Add-MspkiConfirmedCause -Finding <f> -Cause <id> -Evidence <sentence>` adds `{ Cause; Evidence }` to the finding's
+  `ConfirmedCauses`. It refuses an id that is not in the registry, an empty evidence sentence, and a finding that passes or is not
+  applicable. It is called where the fact is read: the service state that was read as stopped, the directory value that was read as
+  missing, the two CRL numbers that were compared.
+- The evidence sentence is shown to the user ("Confirmed by this run: ..."), so a stamp without an observation is visible to every
+  reader, and a test fails on a stamp whose finding is `Inferred` or `Unknown` unless the cause's registry entry allows it.
+- A symptom is not a cause. An HTTP status, a refused connection or a timeout says that something is wrong at an address; it does
+  not say which service, pool, rule or record is the reason. Causes of that kind are stamped only when the run holds a second fact
+  (12.8 lists what is missing today).
+- `ConfirmedCauses` is written to results.json (DATA-MODEL). The window and the reports read it from there; they never work it out.
+
+### 12.5 Entry states, and who may change one
+
+| State | Shown to the user | When |
+|---|---|---|
+| `Offerable` | Offered, but only on a finding whose run confirmed the entry's cause | The audit judged the entry safe as it is (AUDIT-6B Part B2, verdict A) |
+| `UnderRevision` | Never offered. A finding the entry is about says: "A proven script for this problem is being revised. Use the guided steps." | The audit's verdict B: correct in the lab's case, to be fixed and proven again |
+| `Withdrawn` | Never offered and never mentioned | The audit's verdict C (RP-33, RP-37, RP-41): not offerable until rebuilt and proven again |
+
+**Who may change a state.** A state is data in the catalog and is pinned by a test that lists the ids of each state
+(`tests/Finish1.FixStates.Tests.ps1`). Moving an entry to `Offerable` needs all of: an owner decision recorded in this section; a
+session that re-proved the entry (the five lab steps again, plus one recorded refusal of a wrong target and of a healthy system,
+A6B-18); a session other than the one that changed the script to verify it; and the change of the pin in the same commit. A session
+may move an entry **away** from `Offerable` on its own when it finds a danger, and must report it.
+
+### 12.6 The removal class and its proof of retirement
+
+- **What is in the class.** An entry whose change deletes a directory object, or removes a value that a CA or service that may still
+  be alive depends on: an Enrollment Services, AIA, CDP or KRA object, an NTAuth value, a published service address. Today: RP-04,
+  RP-33, RP-37, RP-38, RP-39, RP-40, RP-41. (RP-12 removes a template name that points at no object and RP-14 removes access entries
+  of broad groups: nothing retired is involved, so they are `Repair`; decision of FINISH-1.)
+- **Proof of retirement is positive and is made in one place.** `Get-MspkiCaRetirementProof` returns `Proven` only when independent
+  facts agree, and none of them is "this computer could not resolve or reach it":
+  - *a CA whose host is gone* (`ca-host-retired`): the DNS servers of the CA host's own domain were asked directly and each one that
+    answered said the name does not exist; **and** the directory was searched (global catalog) and holds no computer account with
+    that DNS host name. One sign alone, a failed lookup on this computer, a timeout, a refused connection, or a search that could
+    not be made, is "not proven".
+  - *an earlier installation of a CA that is still running under the same name* (`ca-installation-retired`): the CA of that name
+    answered in this run, its own list of CA certificates does not hold the certificate, and no AIA object carries it.
+- **Only the proof can stamp a retirement cause.** `Add-MspkiConfirmedCause` refuses a cause of class `Retirement` without a proof
+  object whose `Proven` is true. A `Removal` entry whose `Repairs` is not a `Retirement` cause fails the catalog test and is never
+  offered.
+- **Without the proof the product does not say "retired" or "leftover".** It says what it knows: "this computer cannot resolve the
+  CA host", and what was and was not established (A6B-22; condition B4-16).
+- **On screen the user confirms in words.** The fix-script screen of a removal script shows the retirement proof and a box: "Type
+  the name of the retired CA to confirm that it is retired". Copy and Save do nothing, and say why, until the typed name equals the
+  name on show. The copied header records that the user confirmed it. report.html, which cannot take a typed word, shows the cause,
+  the proof and the risk of a removal script and sends the reader to the window; it never prints the script.
+- **Never a button.** `Test-MspkiFixScriptButtonEligible` returns false for every `Removal` entry, whatever else holds. Fix mode
+  (section 3, FX-20) must call it.
+
+### 12.7 Several scripts, and what the screen says first
+
+- **Several (D-C).** When more than one offered entry fits a finding, the card lists them, each with "Repairs: <the cause>" and
+  "Confirmed by this run: <the evidence>", and one Open per row. Nothing is preselected, the palette and the report do not open or
+  print "the first", and a keyboard user reaches each row.
+- **The cause first.** The card, the screen, the report block and the copied header state the cause the script repairs and the
+  evidence that confirmed it before anything else about the script. The heading is "Fix script for a confirmed cause"; "proven in a
+  lab" describes the script and stands with the lab dates.
+- **Optional changes.** On a finding that is a note (Information), an offered entry is marked "Optional: nothing is failing".
+  A note without an offer gets no repair card at all (A6A-07).
+- **Counts.** "n findings have a fix script" on the Overview, in the Findings chip, in the executive summary and in report.html
+  counts findings with at least one offered entry, and nothing else.
+
+### 12.8 What is offered today, and the engine gaps
+
+Catalog after D-E: 16 `Offerable`, 25 `UnderRevision` (the audit's 24 and RP-45, which has no check that finds its fault), 3
+`Withdrawn`. Of the 16, the engine confirms the cause of these today:
+
+| Entry | Cause (`Repairs`) | The run's evidence |
+|---|---|---|
+| RP-01 | `ca-service-stopped` | The state of Certificate Services was read on the CA host and is "Stopped" |
+| RP-02 | `reverse-zone-missing` | The DNS servers answered that no reverse zone holds the address (SOA query) |
+| RP-04 (Removal) | `ca-installation-retired` | 12.6 |
+| RP-10 | `ntauth-missing-ca-certificate` | The NTAuth object and the Enterprise CA object were read; the CA's current certificate is not among the NTAuth values |
+| RP-12 | `template-name-without-object` | The CA's template list and the template container were read; the name has no object |
+| RP-13 | `ad-crl-older-than-ca` | Both CRLs were read and verified; the CRL number in AD is lower than the CA's current one |
+| RP-14 | `template-broad-rights` | The template's settings and access list were read: a broad group holds the right the finding names |
+| RP-21 | `http-content-type-wrong` | The address answered with the file and a content type other than the RFC's |
+| RP-42 | `ca-not-in-cert-publishers` | The group's direct members and the CA's computer account were read |
+
+Not confirmable today (the entry stays `Offerable`, nothing is offered, the finding shows its guided steps); the same list is in
+`docs/ROADMAP.md` for the engine session:
+
+| Entry | Cause | Evidence the engine would need |
+|---|---|---|
+| RP-03 | The DNS alias of a published address is missing from the domain's zone | The domain's DNS servers asked directly say the name does not exist, and the name lies in a zone of this forest (the direct query of 12.6, applied to published addresses) |
+| RP-15, RP-19, RP-28 | The application pool (NDES, Online Responder, CES/CEP) is stopped | The answer came from the HTTP driver and not from the application (HTTP 503 with the `Microsoft-HTTPAPI` server header), or the pool state read on the host with rights |
+| RP-17 | A service's templates are not published on its CA | Which templates the NDES server is configured to use (its registry, administrator, remote: B4-15) |
+| RP-20 | A CRL file is missing from the web folder | The same folder serves another file of the CA to this run, and the file name needs no double escaping |
+| RP-24 | The web site that serves the publication folder is stopped | The host answers on another port of the same address and refuses TCP 80, or the site state read on the host with rights |
+
+### 12.9 Tests
+
+`tests/Finish1.FixCause.Tests.ps1` (the gate: each of the four conditions false alone; a finding without `ConfirmedCauses`; an older
+results file; a `Removal` entry without a retirement proof; the chooser picks nothing), `tests/Finish1.FixStates.Tests.ps1` (the pin
+of 12.5; an under-revision or withdrawn entry reaches no screen model, report, copied text or saved file; the counts),
+`tests/Finish1.Retirement.Tests.ps1` (the audit's live case as a fixture: a running CA whose name only this computer cannot resolve
+is never a leftover and gets no removal script), `tests/Fix3.FixScripts.Tests.ps1` (nothing runs a script, on the new paths too).

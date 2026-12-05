@@ -70,6 +70,23 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   a second sub CA in the child domain will serve devices and NDES; the old CA virtual machines will be exported, not destroyed. Plan
   stub: `docs/SCENARIOS.md` §10.
 
+### Owner and chief-of-staff decisions of 2026-12-05 (standing; given for session FINISH-1; design in `docs/FIX-MODE.md` section 12)
+- **D22. Audit rulings accepted.** The rulings in `docs/AUDIT-6B.md` Part G are accepted as written, including its rulings on the
+  AUDIT-6A decisions.
+- **D23. Confirmed cause only.** A fix script is offered on a finding only when the run's own evidence confirms the specific cause that
+  the script repairs. Matching by status code or topic alone is never enough.
+- **D24. The user chooses.** When more than one script fits a finding, the user chooses from a list that names the cause each one
+  repairs. The product never picks for them.
+- **D25. Removal scripts.** A script that deletes or removes directory objects, NTAuth entries, published addresses or the like is
+  offered only when the product has positive proof that the CA or service is retired. "This computer could not resolve or reach it" is
+  never such proof. On screen the user must also confirm in words that the CA is retired before Copy or Save work. Removal scripts
+  will never be eligible for a one-click Fix.
+- **D26. Catalog states.** RP-37, RP-41 and RP-33 are withdrawn: not offerable until rebuilt and proven again. The entries the audit
+  marked "offer after changes" are under revision: not offered until a later session fixes and re-proves each. Only the entries the
+  audit judged safe as they are stay offerable, and only where D23 holds. A state changes only with an owner decision.
+- **D27. Honest score.** No administrator-only check changes the exit code. A score computed without those checks is shown as partial
+  and names what was not read, so the same PKI never looks healthier to the account that saw less.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
