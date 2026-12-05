@@ -803,8 +803,10 @@ of `Example-Sub-CA3` if it is not wanted.
 ## 13. A forest trust through a router: what the network must allow (session TRUST-FW, 2026-12-05)
 
 A one-time owner authorisation allowed the session to ADD router rules (pfSense) so that the existing forest trust works, and nothing
-else. **The rules were not applied:** the one sign-in the session was allowed to try was refused, so nothing on the router changed. The
-design below went to the owner as click-by-click steps; the measured "after" is added here once they are applied. Generic names and
+else. **The rules are still not applied.** Session TRUST-FW could not sign in. Session TRUST-FW-2 signed in, read the real rule base,
+corrected the design (§13.8), added the aliases and the first rule, found that rule saved in the wrong place, and took everything out
+again, as its stop rule requires; the router's behaviour is as before (proven, §13.8). The owner applies the corrected design by hand;
+the measured "after" is added here then. Generic names and
 documentation addresses: `corp.example.test` (`dc01`, 192.0.2.100, router 192.0.2.1), the second tree `branch.example.test`
 (`branch-dc01`, 198.51.100.100, router 198.51.100.1), and the trusted outside forest with **two trees**, `partner.example.test`
 (`partner-dc01`, 203.0.113.100) and `partner2.example.test` (`partner2-dc01`, 203.0.113.200). Nothing in the partner forest was touched.
@@ -844,11 +846,12 @@ user authenticate, it does not open the path to the server.
 6. **Place them where they take effect:** floating rules are read first (a floating rule with Quick ends the search), then interface
    groups, then the interface tab top to bottom, first match wins; the default deny is last. Add the new rules at the top of the tab
    (the anti-lockout rule stays above them) and check the floating tab for a Quick block toward the partner first.
-7. **Add, never edit.** The existing rule that let only the root DC through stays as it is and is reported; the new rules make the trust
-   independent of it. One item at a time, read back, then the next; at the end download the configuration again and compare it with
-   the backup: only the new aliases and rules may differ.
-The design for this lab: 10 aliases and 10 rules (5 on the root subnet's interface, 3 on the second tree's interface, 2 on the partner's
-interface), listed with every value in the owner's private steps.
+7. **Add, never edit.** Existing rules and aliases stay as they are; anything about them is reported. One item at a time, read back,
+   then the next; at the end download the configuration again and compare it with the backup: only the new aliases and rules may differ.
+8. **Read the rule base before you design** (§13.8): the first design, made from outside, assumed a broad rule that did not exist and
+   would have duplicated two correct ones.
+The corrected design for this lab: 5 aliases and 6 rules (3 on the root subnet's interface, 3 on the second tree's interface, none on the
+partner's side), listed with every value in the owner's private steps.
 
 ### 13.4 How the fault was found, and how to prove the rules
 | Step | What it shows | Measured before (2026-12-05) |
@@ -901,3 +904,46 @@ SMB, LDAP-TCP or global catalogue port on the partner DCs.
 Delete every rule whose description starts with `TRUST-FW` (each interface tab), then every alias whose name starts with `TRUST_` (an alias
 in use cannot be deleted), apply; or restore the backup taken first (the router reloads). The proof script must then score the "before"
 again. Nothing on a domain controller, the trust or the partner forest is part of this change.
+
+### 13.8 What the real rule base showed, and what was proven (session TRUST-FW-2, 2026-12-05)
+**The rule base, read from the router's own configuration backup** (pfSense 2.8.1; one interface per subnet: root subnet, second tree,
+each partner tree, plus a separate management LAN):
+- The owner had already segmented the forests well: on each of our interfaces a logged **"boundary" block rule** (our subnets -> partner
+  subnets), and above it **narrow trust rules root DC -> partner root DC** (and the reverse on the partner side) using port aliases close to
+  §13.2's root-to-root list, plus rules for other purposes (directory sync to the second partner tree's DC, one file server, the web
+  service of the directory). No floating rules, no interface groups.
+- So the outside inference "the root DC passes on every port" was **wrong**: the silent ports seen from `dc01` toward `partner2-dc01`
+  (464, 636, 3269, 9389) are simply not in the sync rule's alias. And the drop was an **explicit, logged block**, not the default deny.
+
+**The design was corrected before any change** (the rule: correct the design first, say what changed and why):
+| First design (from outside) | Corrected | Why |
+|---|---|---|
+| Root DC <-> partner root DC rules on both sides | **Dropped** | The owner's narrow trust rules already do exactly that: a copy would be a second source of truth |
+| Member source = a new alias of both our subnets | **The tab's own subnet** ("<interface> subnets") | An identical alias already existed; the interface subnet is exact and follows the interface |
+| "Top of the tab" | **Directly above the boundary block rule** | Above the block is what takes effect; below the existing pass rules keeps their traffic on the rules that pass it today |
+| DNS forwarder rule for the root DC | **Kept** | Today the root DC reaches the second partner tree's DNS only through a rule made for directory sync; the trust must not depend on it |
+Result: 5 aliases (our DNS servers, the partner DCs, ports 53 / 88 / 88+389) and 6 pass rules, 3 per interface: DNS forwarders, members'
+Kerberos over TCP, members' Kerberos and locator ping over UDP. Nothing for the partner side.
+
+**What happened when it was applied by script, and the lessons:**
+1. Each alias was added, read back from a fresh configuration download, and checked with a strong invariant: *configuration minus the new
+   items == the backup*. All five passed.
+2. The first rule was saved with "insert after the root DC's UDP trust rule", and the read-back found it **at the bottom of the tab, below
+   the block rule** (harmless there, but useless). The router had also **re-sorted its stored rule list by interface** on that save. The
+   stored list had been interleaved before (its last change was not made through the web pages), while the pages number rules in display
+   order: the likely cause, not proven. Lesson: **always read back the position**, not only the values; a pass rule below the block
+   never fires.
+3. A read-back mismatch is a stop condition, so the session removed the rule and the five aliases (each confirmed on its own edit page
+   first, highest index first so nothing shifts), applied, and took a second backup.
+4. Comparing the two backups proved it: aliases identical; every interface's rules identical in content and order; the only differences
+   were the stored order (grouped by interface: pf evaluates each interface's rules on their own, so the behaviour is the same), one
+   empty "separator" list that pfSense adds when a rule is deleted, and the revision stamp. Compare per interface, not the raw file order.
+5. Script pitfalls met on the way (Windows PowerShell 5.1): a one-element list of pairs `@(@('name','value'))` collapses into a flat list,
+   so the form got single characters (write `@(,@('name','value'))`); variable names ignore case, so `$r` overwrote `$R`. Each was caught by
+   the read-back, which is why the read-back must never be skipped.
+
+**Proven after the undo** (same read-only script, five machines): 8 pass / 22 fail, identical to before; members still reach no RPC, SMB,
+LDAP-TCP or global catalogue port on the partner DCs. The router's firewall log for the run: every member's attempt and `branch-dc01`'s
+DNS forwarding (UDP 53) stopped by the boundary block rule; the root DC passed on the owner's rules; nothing arrived from the partner. Those
+blocks name exactly the ports the corrected design opens (53 for the forwarders; 88 TCP/UDP and UDP 389 for members). The product, run as
+an administrator and as a normal user, showed the same trust view as before (as expected: the router was unchanged).

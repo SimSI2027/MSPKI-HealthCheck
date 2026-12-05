@@ -1338,3 +1338,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Docs: `LAB-BUILD.md` §13 (what a forest trust needs on the network and why, how to write and prove the rules, mistakes); `SCENARIOS.md`
   §2.3 TF-01..TF-05 (trust view; TF-04 is the root cause of "Forest mode: Unknown"); `NAMING.md` (partner's second tree, the router).
 - Next: the owner applies the steps; a session diffs the two backups and runs the proof; trust AES flag and enrolment rules are owner items.
+
+## TRUST-FW-2 (2026-12-05): same job, resumed (router changed and put back; rules NOT applied)
+- Signed in (second permitted attempt), took and checked the backup, read the real rule base: the owner's boundary block rules and
+  narrow root-DC trust rules already exist, so the design was corrected first (5 aliases, 6 rules; LAB-BUILD §13.8 says what and why).
+- Aliases added and read back correctly; the first rule was saved below the block rule (read-back mismatch = stop rule), so everything was
+  removed again; second backup equals the first per interface. Proof 8 / 22 before and after; product view unchanged, no new defect.
+- Next: the owner applies OWNER-STEPS v2 by hand (first: change the router password back); then a session diffs and runs the proof.
