@@ -1321,3 +1321,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   Persona ease 3.3. The 50 ms rule fails on every run for three stages with real files (A6A-34); the fix-script screen meets it.
 - Next: ROADMAP "AUDIT-6A work package" (mechanical Highs first, then honesty, the GUI polish session, engine, owner decisions);
   the second half of the audit (Opus-built groups). Needs a person: screen reader, real high contrast, the window as the normal user.
+
+## AUDIT-6B (2026-12-05): independent release audit, second half (find and report only)
+- Report: `docs/AUDIT-6B.md`. No product, test, tool, catalog, playbook or knowledge file changed. Verdict: not ready for a test release.
+  54 findings: Blocker 1 (A6B-01: RP-37 would remove a running CA's directory object when only the computer it runs on cannot resolve
+  the CA's name; the product offered it in that case, proven live, script not run), High 10, Medium 24, Low 19.
+- Live proofs (Part E, private ledger): 7 of 7 injected faults detected; 10 offered scripts run as offered, 8 full cycles, all good;
+  RP-18 does nothing for the fault it is offered on. Lab restored (two boot faults repaired; details in E3). Leftover check clean.
+- Next: ROADMAP "AUDIT-6B work package" (groups 1 to 3 block a test release), with AUDIT-6A's; owner rulings in Part G.

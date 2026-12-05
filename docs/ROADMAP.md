@@ -464,3 +464,21 @@ persona ease 3.3. Every sweep is clean. Each item gets a test that fails first a
 | 6 | Owner decisions | A6A-05 (call a root "offline root" only when a CA of this forest chains to it), A6A-09 (score enrolment failures seen on this computer in "Enrollment services"), A6A-17 (fit: "confirm the cause first" on every Inferred finding; RP-03 only for a name that is published) | Owner decision |
 | 7 | Low, mechanical | A6A-23, A6A-24, A6A-25, A6A-28, A6A-36, A6A-37 | TODO |
 | - | Needs a person | a screen reader on the fix-script screen and "CAs and templates"; real Windows high contrast (F-44); DPI above 100 %; the window as the normal user (E2: the scheduled task starts the command line only); a downloaded zip under RemoteSigned | Owner or testers |
+
+## AUDIT-6B work package (2026-12-05): fixes from `docs/AUDIT-6B.md`
+Source: `docs/AUDIT-6B.md` (independent release audit, second half: the fix-script catalog, the Opus-built engine work, accuracy against
+the real lab, live proofs, the documents, rulings). Verdict: not ready for a test release; 54 findings (Blocker 1, High 10, Medium 24,
+Low 19). Seven of seven injected faults were detected; ten offered scripts ran well on the lab; the offer itself is not safe yet. Each
+item gets a test that fails first and is verified by a session that did not write it.
+
+| # | Group | Findings | Status |
+|---|---|---|---|
+| 1 | Release-blocking: a running CA called a leftover, and the scripts that remove its objects | A6B-01 (Blocker), A6B-02, A6B-22: a CA is a leftover only when the directory and the domain's own DNS agree (owner decision B4-16); RP-37 to RP-41 prove it from a second place and need a switch that states "this CA is retired"; a test with a name that only the local computer cannot resolve | TODO |
+| 2 | Release-blocking: catalog entries rated High | A6B-03, A6B-04, A6B-06, A6B-07, A6B-08, A6B-09 and the rule A6B-05: fix and prove again, or withdraw the entry from the offer (data only) | TODO |
+| 3 | Release-blocking: the Online Responder | A6B-21, A6B-10 (HTTP 500 is not "service stopped"; RP-18 only for a stopped service; read the revocation configurations' error codes where rights allow), then A6B-28, A6B-37, A6B-46 (one request set per CA behind an address) | TODO |
+| 4 | Engine accuracy | A6B-23 to A6B-27, A6B-40, A6B-41, A6B-45 (name what depends on a stopped CA), A6B-47 (count checks per CA), A6B-48, A6B-49 | TODO |
+| 5 | Catalog and scripts, Medium | A6B-11 to A6B-19, A6B-50 | TODO |
+| 6 | Documents | A6B-51 (what security software sees; requester names), A6B-52 (after groups 1 to 3), A6B-53, A6B-54 | TODO |
+| 7 | Owner decisions | The rulings of Part G: G1 (thirteen, including A5-19, A5-24, A5-26, the chooser, B4-15, B4-16, B4-17), G2 (no administrator-only outcome raises the exit code; a partial score that names what was not read), G3 (the gate for "Copy fix script" and for Fix mode), G4 (the Online Responder on its own member server) | Owner decision |
+| 8 | Low | A6B-20, A6B-29 to A6B-39, A6B-42 to A6B-44 | TODO |
+| - | Not checked, needs the lab or a person | The issued-certificate inventory live (the reader is not on the audit computer); the stale responder answer on the CA the product asks about; 33 offerable scripts not run by an auditor; the undo of RP-37 and RP-40; the window as the normal user | Owner or next audit |

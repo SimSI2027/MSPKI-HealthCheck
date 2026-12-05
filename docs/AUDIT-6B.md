@@ -12,8 +12,11 @@ This report is written Part by Part. A Part that is not here yet was not finishe
 
 ## Verdict in one line
 
-(Written last, in Part H. Until then: read the findings table; it already holds one Blocker and several High findings on the
-fix-script catalog.)
+**Not ready for a test release.** The read-only scan engine is good: it detected seven of seven injected faults on the real lab with
+honest confidence, and every "needs rights" was said, never guessed. The fix-script offer is not safe yet: one Blocker (a clean-up
+script that would remove a running CA's directory object when only the computer it runs on cannot resolve the CA's name; the product
+offered it in exactly that case, proven live) and ten High findings, eight of them in the catalog. 54 findings: 1 Blocker, 10 High,
+24 Medium, 19 Low. Release verdict together with AUDIT-6A: Part H at the end.
 
 ## Findings
 
@@ -678,3 +681,73 @@ widens the CA's attack surface, and that placement is what is being retired. Con
 host name must keep answering, by alias, until the last certificate that names it has expired; decommission readiness must list it);
 one revocation configuration and one auto-enrolled signing certificate per CA; delayed start with service recovery (the boot fault
 of Part D); and the product tests each CA behind the address (A6B-46).
+
+## Part H: verdict
+
+Where each required part of this report is: the findings table at the top (54 rows); the table of every catalog entry in B2 and the
+table of the ten scripts run live in E2; the accuracy tables in D1 to D3; the live proofs in Part E; test quality in C11; the rulings
+in Part G.
+
+### H1. What is good and must not be broken
+
+1. **Detection.** Seven of seven injected faults were found by the account that can see them, with the right status and a usable
+   first cause (E1). No "Pass" that was examined was false, and 48 of 52 other findings were supported by the lab (D2).
+2. **"Needs rights".** A distinct status, never a pass and never silence, proven live with CA auditing turned off (C1, E1 fault 1).
+3. **Read-only.** About thirty runs of the product on the real lab, as two accounts; after every scenario the run equalled the
+   baseline. The product changed nothing, and it never ran a script (B1: the gate that keeps a non-offerable entry out of every text).
+4. **How the scripts run.** Ten scripts on the real lab: the backup is written before the change, a second run changes nothing, a
+   healthy target is refused or left alone, every "How to undo" worked as written, every parameter the product filled in was right
+   (E2). The catalog and the playbook say the same in 44 of 44 entries (B3).
+5. **Honest sentences.** "Nothing is lost yet" on the Cert Publishers note; "sign-in required" as found and answering; an offline
+   root as expected to be off; the coverage list "what could not be checked" on every run; the changelog's "awaiting independent
+   verification".
+6. **The harness.** The leftover check was clean at the start and at the end; nothing was left running.
+
+### H2. Release verdict, together with AUDIT-6A
+
+AUDIT-6A (the window and the first half of the engine): not ready; 37 findings (4 High, 19 Medium, 14 Low). AUDIT-6B (this report):
+not ready; 54 findings (1 Blocker, 10 High, 24 Medium, 19 Low). No product file changed between the two audits, so they describe the
+same build. **Together: not ready for a test release.**
+
+What must be closed, and verified by a session that did not write the fix, before a build goes to a tester:
+1. **The Blocker and its cause:** A6B-01 with A6B-02 and A6B-22. A CA is called a leftover only when the directory and the domain's
+   own DNS agree that its host is gone; the removal scripts prove it from a second place and ask for the fact "this CA is retired".
+2. **The catalog's High findings:** A6B-03 to A6B-09. Each is either fixed and proven again, or its entry is withdrawn from the
+   offer. Withdrawing is a change of data only and is the short way to a safe test release.
+3. **The responder:** A6B-21 and A6B-10 (HTTP 500 is not "service stopped"; RP-18 is not its repair). Proven wrong on a real fault.
+4. **AUDIT-6A's four High findings** and its release-blocking group 1.
+5. **The documents:** A6B-51 and A6B-52, after the product changes, because testers are told to rely on exactly these properties.
+
+What may go to testers as known limits, if listed in the release notes: the Medium engine findings (a stopped CA's dependants are
+not named; one CA per responder address; the count of checks with an unreachable CA; the score between accounts) and every Low.
+
+Fix mode: not before the gate of G3. Nothing in this audit argues against the scan engine going to testers once points 1 to 5 hold.
+
+### H3. What could not be checked
+
+- **The issued-certificate inventory on the real lab** (paging, the cap, requester names, a normal user's refusal): the CA database
+  reader is not on the audit computer (owner decision D14). It ran for neither account.
+- **The stale responder answer** (E1 fault 2): not injected; see "Declined". The cached-answer note was seen; the Fail was not.
+- **33 of the 43 offerable scripts** were not run by this audit (read in Part B, not executed); the undo of RP-37 and RP-40 (to
+  re-create the object from the export) was not run; RP-41 was not run at all.
+- **CA-side settings of the second-tree CA as an administrator:** the audit account is not an administrator of that host; only the
+  "needs rights" answer was seen there.
+- **The window.** This half read the offer from the file the product saves and from results.json, not from the screen (AUDIT-6A's
+  half). The window was not started as the normal user.
+- **Not run:** the full test suite (no product file changed since AUDIT-6A, which ran it); a non-English Windows (A6B-12 is from the
+  code); the offline root (never started, by order); the second forest, NDES enrolment and the Intune connector; client scenarios.
+- **Not counted:** the topic count and the defect counts of the changelog; the demo site.
+
+### H4. Declined or stopped for safety
+
+1. **E1 fault 2, the stale responder answer: not injected.** It needs a certificate revoked on the one CA the product asks the
+   responder about, and the audit account has no administration path to that CA. Raising its rights was not in the approved plan.
+2. **RP-37, RP-40 and RP-41 were not run against the running CA** under the local DNS fault, although that would have completed the
+   proof of A6B-01: on that computer they would have deleted live directory objects. The proof stops one step short on purpose.
+3. **RP-14 was not run against a pre-existing template** (order: never modify one). Its healthy-target run used the repaired test
+   template.
+4. **An empty folder `C:\LabBackup` remains on `cepces01`:** the session's own guard refused to delete a top-level folder. It was
+   left and is reported in E3.
+5. **The two real faults found at the start were repaired** (the stopped legacy sub CA, the responder in error), which is a lab
+   change outside the eight sampled proofs. It was done inside Part E, with the offered scripts as the test, because both were boot
+   accidents and not the legacy hierarchy's permanent faults; the permanent faults were left as they are.
