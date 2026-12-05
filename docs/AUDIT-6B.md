@@ -72,6 +72,10 @@ decision. Evidence is a file and line, a value in a results file, or something o
 | A6B-48 | Medium | A CA whose host is gone: side findings with causes that cannot apply | Same runs. Besides the right Warning (stale CA object) the unreachable CA got a Fail "host does not resolve", and Warnings "chain ends in a root this computer does not trust" (first cause: Group Policy has not delivered the root), "CA certificate not in the Certification Authorities container" and "publishes no template" (first cause: `LoadDefaultTemplates=0`). `src/Analyzers/CertPublishers.ps1:59` is `NOT_TESTED`, which `src/Knowledge/Diagnosis.psd1:92` maps to the topic `SERVICE_NOT_TESTED` (`Diagnosis.Topics.Services.psd1:86`): first cause "HTTPS on the host is broken for every site" on a finding about a group membership. The CA-side-settings finding says "its name does not resolve" and then gives "WinRM is turned off" as the first cause | Five lines, four wrong first causes, for one fact: the CA is gone (or unreachable from here) | When the stale-CA finding exists, fold the others into it or give them that cause; give `CertPublishers.ps1:59` its own topic | engine, knowledge base |
 | A6B-49 | Low | The same condition is "not tested" once and "unexpected error" once | Live: a CA host with no DNS record gave Skipped `NOT_TESTED` for the CA-side settings ("its name does not resolve"); a CA host whose lookup failed with a DNS error gave Error `INTERNAL_ERROR` "Unexpected error while reading the CA-side settings (The WinRM client cannot process the request because the server name cannot be resolved)", for both accounts | "Unexpected error" reads as a product fault | Treat every name-resolution failure of the remote read the same way | engine |
 | A6B-50 | Low | Fix scripts, seen while running them as offered | (a) RP-38 and RP-39 as offered refuse whenever the CA certificate is still valid and name the switch `-NoValidCertificateLeft`; the offer says "Nothing to fill" (safe, but the offer could say that the first run will refuse). (b) RP-28: `src/Knowledge/FixScripts.Enrollment.psd1:95`: when the directory cannot be read the identity check prints "account not checked" and the script goes on; in an administrator remoting session that is always the case, so its guard "refuses when the identity is disabled or locked out" does not act there. (c) RP-14: `FixScripts.Directory.psd1:531` says "broad enrollment is not dangerous here" on a template for which the line above lists ESC1 and ESC15. (d) One address, two first causes: the Fail of a stopped enrolment pool says "pool stopped" (right) and the stale-reference Information for the same address says "the pool identity cannot read what it needs" | Small, but each is a sentence a tester will read | Reword; make (b) stop when the check cannot be made, or say so in "Where to run" | catalog or script |
+| A6B-51 | Medium | The documents do not say how the CA-side read looks to security software | `README.md:158-160` (Safety) names one remote query, the state of `CertSvc`; `README.md:179-180` ("Warn your security team") lists templates, CA properties, the CA database view and SCEP. Neither names the remote management session (WS-Management) that an administrator's run opens to every CA host to read the Certificate Services registry key with its security (`src/Discovery/CAConfiguration.ps1:28-29`). `docs/USER-GUIDE.md:29` says only "remote management rights". `docs/RESEARCH.md:185-193` explains it, for developers. The privacy box (`USER-GUIDE.md:7-8`) does not say that the issued-certificate option writes requester account names into `results.json` and `issued-certificates.csv` | The test round has a security reviewer and an administrator run (step 15); that run is the one monitoring will flag, and the reviewer was not told | Add the session and the registry read to Safety and to the warning; name requester names in the privacy box | documentation |
+| A6B-52 | Medium | The documents promise more about fix scripts than the product keeps | (a) "Proven fix script ... each proven by inject, detect, fix, verify and undo" (`README.md:130`, `docs/CHANGELOG.md:10-15`): live, RP-18 is offered for a fault it cannot repair (Part E). (b) "a clean-up script refuses a CA whose host still answers" (`USER-GUIDE.md:109-110`, `CHANGELOG.md:39-40`): true only as seen from the computer that runs it (A6B-01, live). (c) "A name that only this computer cannot resolve (a local name-resolution rule) now has a proven fix script (RP-44)" (`CHANGELOG.md:94`): RP-44 is mapped to CDP and AIA addresses only; for a CA host under exactly such a rule the product offered RP-37 to RP-41 and not RP-44 (Part E). (d) `CHANGELOG.md:39-40` pairs five kinds of leftover (AIA, CDP, KRA, NTAuth, trusted root) with RP-37 to RP-41; RP-37 removes the Enrollment Services object and no script exists for the trusted-root entry. (e) `docs/TEST-ROUND-1.md:126`: the exit criterion "No fix script was offered for a finding it does not fit" is already failed in the lab; `:104` defines "a fix script would damage a healthy system" as a Blocker, which is A6B-01 | Testers are told to trust exactly the two properties that failed | Correct the sentences when A6B-01, A6B-10 and A6B-22 are fixed, not before | documentation |
+| A6B-53 | Low | Smaller claims that do not match the product | "one anonymous OCSP request per responder address" (`README.md:10`, `CHANGELOG.md:28`): three are sent, for one CA (A6B-37, A6B-46). "A check that only an administrator can complete does not make a run incomplete" (`README.md:76-77`, `USER-GUIDE.md:36-37`, `CHANGELOG.md:19-21`): one case still does (A6B-27). A normal user sees "Cause not known" for a stopped CA service (`README.md:143-145`, `USER-GUIDE.md:30`): in this lab the normal user got Confirmed "not running" in every run. `USER-GUIDE.md:4` describes the product "after session BUILD-3", two sessions ago. `README.md:197` tells a developer to run `Invoke-Pester .\tests`; the project rule is the wrapper `tests\Invoke-MspkiTestSuite.ps1` | Each is small; together they are what a careful tester checks first | Correct the five sentences | documentation |
+| A6B-54 | Low | Playbook and lab guide as teaching material: structure | `docs/REMEDIATION-PLAYBOOK.md`: RP-01 to RP-05 appear twice, the older text first, with symptoms that are no longer true (`:52-53` "today it says ... PERMISSION_DENIED ... product defect PD-1"); `:43` says RP-06 to RP-09 "repair faults the product does not detect today" (it detects them and offers RP-06, Part E). The entry format declared at `:17-33` (Symptom, Cause, How to confirm, Sources, Notes) is not the format of the 44 generated entries. Entries are in session order with no index from a finding to its entry; how to inject a fault is not in the entries (six links to `docs/SCENARIOS.md` in 3,849 lines). `:188`: a broken path (a tab in place of the first letter of `tests/fixtures`). `docs/LAB-BUILD.md:12` says `root-ca02` is "Left running", section 7.9 says it is shut down; the title names the first of twelve sections; seven headings carry session names | A learner meets the stale text first and cannot find an entry from a finding | Remove or mark the earlier RP-01 to RP-05 block, add an index by finding, one line per entry on how to inject, retitle the lab guide | documentation |
 
 ## Part A: start
 
@@ -552,3 +556,52 @@ the four removal scripts for a CA that only this computer cannot reach.
 - Seen and not judged: on `sub-ca02` the CA's registry value `CRLAttemptRepublish` stood at 5 before this audit touched the host and
   rose by one with each service start (now 8). What it counts was not established; the product reported no publication fault for that
   CA, and its CRLs were published correctly in fault 7. Worth one look by the owner.
+
+## Part F: the documents
+
+### F1. `README.md`, `docs/USER-GUIDE.md`, `docs/CHANGELOG.md`, `docs/TEST-ROUND-1.md`
+
+All four were read in full and each claim was held against the code, the runs of this audit or the live proofs.
+
+**True, and checked:**
+- "Needs rights, never a pass" (`README.md:21-22`, `USER-GUIDE.md` section 2): with auditing turned off on a CA, the normal user's
+  run did not change and said "needs rights"; the administrator's run showed the Warning (Part E, fault 1).
+- "The tool never runs a script"; saved under the run folder; four numbered steps; "Result: fixed / nothing to do / not fixed"; the
+  backup first; values filled only from the finding (`USER-GUIDE.md` section 6): all seen in ten scripts on the real lab. The switch
+  `-NoValidCertificateLeft` is explained in the guide (`:115-116`), and the scripts ask for it exactly as described.
+- "Sign-in required is found and answering, never a fault" (`USER-GUIDE.md:71-72`, `CHANGELOG.md:33-34`): every baseline run.
+- Cert Publishers: "missing from another domain is ... otherwise a note that nothing is lost yet" (`CHANGELOG.md:45-48`): fault 4.
+- The files of a run folder (`README.md:61-65`, `CHANGELOG.md:60-61`) match a real run folder; the exit-code order 4, 6, 5, 3, 2, 0 is
+  the same in the three documents; steps 1 to 17 and 4b of `docs/TESTING.md` exist as `TEST-ROUND-1.md:67-70` says; 43 offerable
+  scripts (`CHANGELOG.md:14`) is the catalog's count.
+- `CHANGELOG.md:5` says plainly that everything in it is "built and tested here, awaiting independent verification". That sentence is
+  honest and should stay until the verification is done.
+- `TEST-ROUND-1.md`: the privacy box, the severity table and the exit criteria are strict and right. They are also the yardstick this
+  audit used: by its own table, A6B-01 is a Blocker.
+
+**Not true, or not the whole truth:** A6B-51 (what security software will see; requester names), A6B-52 (five statements about fix
+scripts), A6B-53 (five smaller sentences). None of them is a wording slip that can be corrected alone: A6B-52 becomes true when the
+product is fixed, and must not be reworded to fit the defect.
+
+**Not checked:** the demo site and the animated picture (`README.md:29-38`; AUDIT-6A's half), "more than 150 topics"
+(`CHANGELOG.md:69`; not counted), the defect counts of `CHANGELOG.md:84-86` against `docs/SCENARIOS.md` line by line, and the
+issued-certificate page (`USER-GUIDE.md` section 7, third view; the component is not on the audit computer).
+
+### F2. `docs/LAB-BUILD.md` and `docs/REMEDIATION-PLAYBOOK.md` as teaching material
+
+**`docs/LAB-BUILD.md` (801 lines) teaches well.** Each build has "what was built", "every setting and why" (with what goes wrong
+without it), "how to repeat it", "how to verify it" and "how to undo it", with the Microsoft sources and the date they were read. The
+reasons are the right ones and are stated plainly (no CDP in a root certificate; HTTP before LDAP; HTTP not HTTPS for CRLs; a DNS alias
+for the publication point; the two halves of CA auditing). Section 7.9 gives the date by which the offline root must be started again,
+which is the one thing a learner forgets. The names are learner-friendly (owner decision D18). Weak points: it grew by session, so the
+title covers one section of twelve, there is no picture or table of the whole lab at the top, session names stand in headings, and one
+line is stale (A6B-54).
+
+**`docs/REMEDIATION-PLAYBOOK.md` (3,849 lines) is a good reference and a weak textbook.** Good: its rules (a fix is proven only after
+the full cycle; a "how to confirm" step is never a change), the script texts (a stranger can read them: where to run, why it happens,
+why the fix works, what it refuses, how to undo, four steps), and the fact that the entries are generated from the catalog, so the book
+and the product say the same (Part B: 44 of 44 equal). Weak: a learner starts from a finding and the book is ordered by session with
+no index; the older block comes first and is partly untrue today; an entry does not say how to produce the fault in one's own lab; and
+the declared entry format promises "How to confirm" checks and sources that the generated entries do not have (A6B-54). For a learner
+the missing piece is the middle: how do I know that this cause, and not its neighbour, is the one I have? The product's walkthrough
+has those checks; the playbook entry should carry or link them.
