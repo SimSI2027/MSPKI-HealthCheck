@@ -605,3 +605,76 @@ no index; the older block comes first and is partly untrue today; an entry does 
 the declared entry format promises "How to confirm" checks and sources that the generated entries do not have (A6B-54). For a learner
 the missing piece is the middle: how do I know that this cause, and not its neighbour, is the one I have? The product's walkthrough
 has those checks; the playbook entry should carry or link them.
+
+## Part G: rulings
+
+These are the auditor's rulings for the owner to accept or overrule. Each: the question, the ruling, the reason.
+
+### G1. The open design decisions of `docs/ROADMAP.md`
+
+1. **A5-19. One CRL object in AD read through two spellings of its LDAP address: one finding or two?** One, keyed by the object and
+   attribute, with both addresses in the evidence. Reason: it is one object and one fault, and two findings cost the score twice
+   (`src/Gui/GuiMission.ps1:36`).
+2. **A5-24. May member computers of a group that can enrol on an NDES registration-authority template get the two anonymous SCEP
+   requests?** Only a member whose computer object also carries an HTTP service name, at most five per run, each listed in the run
+   limits; the others are named as candidates and not contacted. Reason: rule 4 wants proof that a host is PKI; a group right alone is
+   not proof, and 25 hosts in a row look like a sweep to monitoring.
+3. **A5-26. Topics and coverage are chosen from the wording of a message: keep that, or give each finding a rule name where it is
+   made?** A rule name, matched first; text rules only as the fallback, with the fixture test. Reason: this audit met three live cases
+   of a finding routed to a topic that does not fit (A6B-48, A6B-50d, and the wording dependence found in Part C).
+4. **Several fix scripts fit one finding: chooser, the first, or none?** A chooser, most specific rule first, nothing preselected.
+   Until the chooser exists: offer none and say that more than one repair fits and the cause must be confirmed first. Reason: showing
+   the first is a guess presented as a proven fit (G3).
+5. **A5-10. May certificates on this computer feed the AIA and CDP check of a CA that could not be read?** Yes, as Referenced, only
+   when the certificate's signature verifies with the discovered CA certificate, and with its issue date in the message. Reason: the
+   gap is real and was seen live: a stopped CA's permanent LDAP-only fault was missed while its certificates were listed (A6B-40).
+6. **The standard SCEP path on a host proven to be a CA?** Yes: the two anonymous requests, never the admin page. Reason: rule 4
+   already allows standard PKI paths on proven PKI hosts.
+7. **Approve the Fix-mode requirements (REQUIREMENTS section 10) now?** No. Reason: Fix mode would run what the product today only
+   shows, and what it shows includes a script that can remove a running CA's directory object (A6B-01) and one that is offered for a
+   fault it cannot repair (A6B-10). Approve them together with the gate of G3, after those findings are fixed and verified.
+8. **Window tests: a hand-built `example.test` sample, or the simulator's sample?** Both for now; an `example.test` twin when the
+   world is next generated. Reason: rule 2 holds for tests; the risk of the hand-built sample is known and small.
+9. **RP-29: its `-RemoveFrom` branch was never proven (the directory refuses the duplicate it would remove).** Take the branch out
+   of the offered script and list it as a candidate. Reason: playbook rule 1; an unproven branch must not travel inside a script the
+   screen calls proven.
+10. **B4-15. Read the templates an NDES uses from its registry (administrator, remote)?** Yes, under the conditions of D11: only on
+    a host proven to be NDES, only the three template names, "needs rights" otherwise. First document what monitoring sees (A6B-51).
+11. **B4-16. Ask the domain's DNS servers directly, to tell "this computer cannot resolve the name" from "nobody can"?** Yes, with
+    the in-box resolver cmdlet against the servers the domain names, one query per name the run already holds. This is the most
+    valuable of the three: it is what turns A6B-22 from a guess into a fact, and it should be a condition for calling any CA a leftover.
+12. **B4-17. Read the time source of PKI member servers (administrator, remote)?** Not before the release. RP-45 stays not offered.
+    Reason: no fault seen in this audit needed it, and every new remote read widens what monitoring sees.
+13. **AUDIT-6A's three owner decisions.** A6A-17 ("confirm the cause first" on every finding that is not Confirmed): yes, see G3.
+    A6A-05 (call a root "offline root" only when a CA of this forest chains to it): yes. A6A-09 (score the enrolment failures seen on
+    this computer): no; show them, do not score them. Reason: one computer's event log is not the health of the PKI, and the score is
+    already not comparable between accounts (A6B-43).
+
+### G2. Checks only an administrator can complete: exit code, score, band, headline
+
+**Is the product honest to a normal user about what it could not check?** In findings and coverage, yes: proven live ("needs rights",
+nothing judged, Part E fault 1); keep it. In the exit code, almost: D19 holds for "needs rights" but not when the same check ends
+with no answer or an unresolved name (A6B-27, A6B-49); ruling: no outcome of an administrator-only check may raise the exit code.
+In the number, no: 72 for the administrator and 82 for the normal user, same band, same "13 of 20" (A6B-43); ruling: a partial score
+that names what was not read, runs of different accounts marked "not comparable" in History, and a headline that ends with how many
+checks need an administrator. A normal user must never see a higher number because they saw less.
+
+### G3. "Copy fix script" and the confirmed-cause principle
+
+**May a repair be offered for a cause the run did not confirm?** Today it is: the offer follows code and topic, not confidence
+(removal scripts on Referenced and Inferred findings whose first cause is "not supported by this run"; RP-18 on a wrong "most likely"
+cause, A6B-21). Ruling for copying: it may stay if (1) the script's precheck proves the finding's cause where it runs, and from a
+second place when the proof depends on where it is asked (name resolution, reachability); (2) a script that deletes from the directory
+needs a switch that states "this CA is retired", as `-NoValidCertificateLeft` already does for two; (3) every card on a finding that is
+not Confirmed says "confirm the cause first" (A6A-17). Before Fix mode also: a button only on a Confirmed finding whose cause was
+observed by evidence other than the symptom; the precheck shown as a dry run; no button for directory deletions; refusal and undo of
+each button script proven by a session that did not write it; A6B-01, A6B-10, A6B-21 and A6B-22 closed and verified.
+
+### G4. Where the Online Responder should live once the legacy root server is retired
+
+**Ruling: on its own domain member server in `corp.example.test`, never on a CA host.** In the lab it may share the PKI web server,
+but not the computer the tool runs on (the tool would test the responder from the responder itself). Reason: a web server on a CA
+widens the CA's attack surface, and that placement is what is being retired. Conditions: a DNS alias in the certificates (the old
+host name must keep answering, by alias, until the last certificate that names it has expired; decommission readiness must list it);
+one revocation configuration and one auto-enrolled signing certificate per CA; delayed start with service recovery (the boot fault
+of Part D); and the product tests each CA behind the address (A6B-46).
