@@ -41,12 +41,13 @@ Describe 'D1: the two-hierarchy sample is an engine run of the simulated world' 
         [int]$a.Summary.Revoked | Should -Be 2
         @(Get-ChildItem -LiteralPath $script:Out -Recurse -Filter 'issued-certificates.csv').Count | Should -BeGreaterThan 0   # written in the run folder
     }
-    It 'has findings that carry a fix script for a cause the run confirmed (the template name without an object), and none for a symptom' {
+    It 'has findings that carry a fix script for a cause the run confirmed (the template name without an object, the CRL file missing from a working web folder), and none for a symptom' {
         $ids = @($script:Doc.Findings | ForEach-Object { @($_.FixScripts) } | Where-Object { $_ } | Select-Object -Unique)
         $ids | Should -Contain 'RP-12'
-        # FINISH-1 (D23): the base CRL missing from the web folder answers HTTP 404, a symptom: the cause RP-20 repairs is not
-        # confirmable yet (docs/ROADMAP.md, FINISH-1 engine gaps), so nothing is attached to that finding.
-        $ids | Should -Not -Contain 'RP-20'
+        # FIX-6 C (D23): the base CRL missing from the web folder answers HTTP 404 while the same folder serves the CA's other files, and
+        # its name has no plus sign: the run confirms the missing file, so RP-20 is attached, on that finding only.
+        $ids | Should -Contain 'RP-20'
+        foreach ($x in @($script:Doc.Findings | Where-Object { @($_.FixScripts) -contains 'RP-20' })) { [string]$x.StatusCode | Should -Be 'HTTP_404'; @($x.ConfirmedCauses | ForEach-Object Cause) | Should -Contain 'crl-file-missing-on-web' }
         # Every attached id rests on a confirmed cause with its evidence sentence.
         foreach ($x in @($script:Doc.Findings | Where-Object { $null -ne $_.PSObject.Properties['FixScripts'] })) {
             @($x.ConfirmedCauses).Count | Should -BeGreaterThan 0 -Because $x.Id

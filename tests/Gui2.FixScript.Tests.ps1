@@ -135,8 +135,8 @@ Describe 'B3: what the screen shows, risk and restart before the script' {
         $v.RestartKind | Should -Be 'Restart'
         $v.RestartPill | Should -Be 'Restarts Certificate Services'
         $v.RestartTone | Should -Be 'Warn'
-        $v.ProvenText | Should -Be 'Proven in a lab on 1 Dec 2026'
-        $v.ProofLine | Should -Be 'Injected 2026-12-01, detected 2026-12-01, fixed 2026-12-01, verified 2026-12-01, undone 2026-12-01 (session FIX-4).'
+        $v.ProvenText | Should -Be 'Proven in a lab on 5 Dec 2026'
+        $v.ProofLine | Should -Be 'Injected 2026-12-05, detected 2026-12-05, fixed 2026-12-05, verified 2026-12-05, undone 2026-12-05 (session FIX-6).'
         $v.Honest | Should -Be 'A proof in a lab is not a guarantee for your environment. Read the script, and try it where a mistake is cheap, before you run it in production. This tool never runs it.'
         $low = (& $script:View 'RP-01' (& $script:AsFinding (& $script:Of 'RP-01')))[0]
         # No pill is green on a change to a production PKI (AUDIT-6B A6B-15): Low is shown in the neutral tone.

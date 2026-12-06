@@ -146,11 +146,15 @@
             Needs       = 'The template names the NDES server is configured to use, read from its registry (administrator, remote; ruling B4-15), so that templates of a retired NDES are not published again.'
         }
         'crl-file-missing-on-web'       = @{
-            Class       = 'Repair'
-            Confirmable = $false
-            Statement   = 'A CRL file is missing from the web folder that the CA publishes to.'
-            Evidence    = 'The address answered "not found" while the same folder served another file of the CA in this run, and the file name needs no double escaping.'
-            Needs       = 'A second fact beside the HTTP 404: the same folder serves another file of this CA to this run (the folder and the site work), and the file name holds no plus sign (else IIS double escaping gives the same answer).'
+            Class     = 'Repair'
+            Statement = 'A CRL file is missing from the web folder that the CA publishes to.'
+            Evidence  = 'The address answered "not found" in this run while the same folder served another file that the addresses of the same CA lead to, and the file name needs no double escaping or IIS itself answered 404.0 (no such file) (FIX-6 C).'
+        }
+        # FIX-6 (RP-22): the IIS substatus of the 404, read from the answer of the web server.
+        'web-double-escaping-off'       = @{
+            Class     = 'Repair'
+            Statement = 'IIS refuses the plus sign in the delta CRL''s file name because double escaping is not allowed for the publication folder.'
+            Evidence  = 'The delta CRL address (with a plus sign) answered HTTP 404 in this run, and the web server''s answer named the IIS substatus 404.11 (a refused double escape sequence).'
         }
         'web-site-stopped'              = @{
             Class       = 'Repair'

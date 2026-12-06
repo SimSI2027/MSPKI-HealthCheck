@@ -430,3 +430,33 @@ Describe 'The engine confirms the CA-side causes where it read the value (D11, D
         @(& $script:All (& $script:Cfg2 @{ PolicyModule = 'Example.Policy'; EditFlags = [int64](0x11014e -bor 0x40000) })) | Should -Not -Contain 'ca-esc6-flag-set'
     }
 }
+
+Describe 'RP-22 (IIS double escaping for the delta CRL): AUDIT-6B A6B-20' {
+    BeforeAll { $script:e22 = & $script:Entry 'RP-22' }
+    It 'repairs only the confirmed cause, and stays under revision until another session verifies it' {
+        [string]$script:e22.Repairs | Should -Be 'web-double-escaping-off'
+        $script:Causes.ContainsKey('web-double-escaping-off') | Should -BeTrue
+        [string]$script:e22.State | Should -Be 'UnderRevision'
+        [string]$script:e22.StateWhy | Should -Match 'FIX-6'
+        (& $script:Shape $script:e22).Offerable | Should -BeTrue
+    }
+    It 'acts only on an answer of 404, as its safety text says (A6B-20)' {
+        $s = [string]$script:e22.Script
+        $s | Should -Match '\$before\.Code -ne 404'
+        $s | Should -Not -Match "if \(\`$before -eq 200\) \{[^}]*\}\s*\r?\n\`$cfg"
+        [string]$script:e22.Safety | Should -Match 'answers 404'
+    }
+    It 'refuses the wrong target: an address outside the folder, a file that is missing (RP-20), another IIS substatus' {
+        $s = [string]$script:e22.Script
+        $s | Should -Match 'is not in the folder'
+        $s | Should -Match 'Test-Path -LiteralPath \$file'
+        $s | Should -Match "-ne '404\.11'"
+        $s | Should -Match 'RP-20'
+    }
+    It 'prints an undo that turns exactly this setting back' {
+        $s = [string]$script:e22.Script
+        $s | Should -Match "'Undo: "
+        $s | Should -Match '/allowDoubleEscaping:false'
+        [string]$script:e22.HowToUndo | Should -Match 'Undo:'
+    }
+}

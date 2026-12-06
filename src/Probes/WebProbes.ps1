@@ -105,6 +105,23 @@ function Read-MspkiResponseBody {
     finally { $ms.Dispose(); $stream.Dispose() }
 }
 
+function Get-MspkiIisSubStatus {
+    <#
+    .SYNOPSIS
+    FIX-6 (D23): the IIS substatus of a "not found" answer, such as 404.11 (request filtering refused a double escape sequence) or 404.0
+    (no such file), read from an IIS detailed error page. Pure. Returns '' when the server is not IIS, the page is not HTML or the page
+    does not name a substatus (the generic page that IIS shows remote clients by default never does). Only the substatus is returned.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Server = '', [AllowEmptyString()][string]$ContentType = '', [byte[]]$Bytes = $null)
+    if ($Server -notmatch '^Microsoft-IIS/' -or $ContentType -notmatch '^text/html' -or $null -eq $Bytes -or $Bytes.Length -eq 0) { return '' }
+    $text = [System.Text.Encoding]::UTF8.GetString($Bytes)
+    $m = [regex]::Match($text, '<title>\s*IIS [0-9.]+ Detailed Error - (404\.[0-9]{1,2}) - ')
+    if (-not $m.Success) { $m = [regex]::Match($text, '<h3>\s*HTTP Error (404\.[0-9]{1,2}) - ') }
+    if ($m.Success) { return $m.Groups[1].Value }
+    return ''
+}
+
 function Invoke-MspkiHttpRequest {
     <#
     .SYNOPSIS
@@ -113,6 +130,7 @@ function Invoke-MspkiHttpRequest {
 
     .OUTPUTS
     { Answered (a status came back); StatusCode; Location; Server; AuthSchemes (names only); ContentType; Bytes (200 and -ReadBody only);
+      IisSubStatus (a 404 from IIS: the substatus its error page names, such as 404.11; the page itself is never kept);
       TooLarge; FailStatus (the WebExceptionStatus name when nothing came back, '' otherwise); Error }
     #>
     [CmdletBinding()]
@@ -124,7 +142,7 @@ function Invoke-MspkiHttpRequest {
         [switch]$UseSystemProxy,
         $SystemProxy = $null
     )
-    $out = [pscustomobject][ordered]@{ Answered = $false; StatusCode = 0; Location = ''; Server = ''; AuthSchemes = @(); ContentType = ''; Bytes = $null; TooLarge = $false; FailStatus = ''; Error = '' }
+    $out = [pscustomobject][ordered]@{ Answered = $false; StatusCode = 0; Location = ''; Server = ''; AuthSchemes = @(); ContentType = ''; Bytes = $null; TooLarge = $false; FailStatus = ''; Error = ''; IisSubStatus = '' }
     $req = [System.Net.WebRequest]::Create($Url) -as [System.Net.HttpWebRequest]
     if ($null -eq $req) { $out.Error = 'The URL did not give an HTTP request; no request was sent.'; return $out }
     $req.Method = 'GET'
@@ -159,6 +177,11 @@ function Invoke-MspkiHttpRequest {
         if ($out.StatusCode -eq 200 -and $ReadBody) {
             $body = Read-MspkiResponseBody -Response $resp -MaxBytes $MaxBytes
             if ($body.TooLarge) { $out.TooLarge = $true } else { $out.Bytes = $body.Bytes }
+        }
+        elseif ($out.StatusCode -eq 404 -and $out.Server -match '^Microsoft-IIS/' -and $out.ContentType -match '^text/html') {
+            # FIX-6 (D23): the error page of an IIS "not found" is read (at most 64 KB) only for the substatus it names; the page is not kept.
+            $page = Read-MspkiResponseBody -Response $resp -MaxBytes 65536
+            if (-not $page.TooLarge) { $out.IisSubStatus = Get-MspkiIisSubStatus -Server $out.Server -ContentType $out.ContentType -Bytes $page.Bytes }
         }
         return $out
     }
@@ -199,6 +222,8 @@ function Invoke-MspkiHttpGet {
         ProxyMode = $opt.ProxyMode; Server = ''; AuthSchemes = @()
         # A redirect target on a host that no trusted evidence named: recorded here, never contacted (audit 2 M9).
         RedirectNotFollowed = ''
+        # FIX-6: the IIS substatus of a final 404 answer ('' when IIS did not name one).
+        IisSubStatus = ''
     }
     $requestHost = ''
     $ru = $null
@@ -307,7 +332,7 @@ function Invoke-MspkiHttpGet {
             }
             elseif ($sc -eq 400) { $r.Code = 'HTTP_400' }
             elseif ($sc -eq 401 -or $sc -eq 403) { $r.Code = 'HTTP_401_403' }
-            elseif ($sc -eq 404) { $r.Code = 'HTTP_404' }
+            elseif ($sc -eq 404) { $r.Code = 'HTTP_404'; $r.IisSubStatus = [string]$resp.IisSubStatus }
             elseif ($sc -ge 500) { $r.Code = 'HTTP_500' }
             else { $r.Code = 'HTTP_OTHER' }   # 1xx, 2xx other than 200, 3xx without a Location, 405, 407, 410 and so on
             break

@@ -429,8 +429,21 @@ function Test-MspkiLeadEndpoint {
             $layers['HttpStatus'] = 'Fail'
             $notes = ''
             if ($http.Code -eq 'HTTP_404' -and $Url -match '\+') { $notes = 'The URL contains "+" (delta CRL name). IIS rejects it unless double escaping is allowed for that folder.' }
-            [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $http.Code -Layers $layers -Evidence @($ev) -Notes $notes `
-                -Message ('The {0} could not be downloaded: HTTP {1} {2}' -f $what, $http.HttpStatus, $http.Error).Trim()))
+            # FIX-6 (D23): the IIS substatus, when the web server named one, tells a refused double escape sequence (404.11) from a missing
+            # file (404.0). Only the substatus was read from the answer.
+            $sub = ''
+            $conf = 'Referenced'
+            if ($http.Code -eq 'HTTP_404' -and $null -ne $http.PSObject.Properties['IisSubStatus']) {
+                $sub = [string]$http.IisSubStatus
+                if ($sub) { [void]$ev.Add(('IIS substatus: {0} ({1})' -f $sub, $(if ($sub -eq '404.11') { 'request filtering refused a double escape sequence in the address' } elseif ($sub -eq '404.0') { 'the web server has no such file' } else { 'named by the web server''s error page' }))); $conf = 'Confirmed' }
+                else { [void]$ev.Add('IIS substatus: the answer did not say which kind of "not found" it was (IIS names it only in its detailed error page).') }
+            }
+            $nf = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $http.Code -Layers $layers -Evidence @($ev) -Notes $notes -Confidence $conf `
+                -Message ('The {0} could not be downloaded: HTTP {1} {2}' -f $what, $http.HttpStatus, $http.Error).Trim()
+            if ($sub -eq '404.11' -and $Url -match '\+|%2[Bb]') {
+                Add-MspkiConfirmedCause -Finding $nf -Cause 'web-double-escaping-off' -Evidence ('{0} answered HTTP 404 with the IIS substatus 404.11 in this run: request filtering refused the plus sign in the file name because double escaping is not allowed for that folder.' -f $Url)
+            }
+            [void]$out.Findings.Add($nf)
             return $out
         }
         $layers['HttpStatus'] = 'Pass'
@@ -1009,6 +1022,51 @@ function Test-MspkiCrlConsistency {
     return , $out.ToArray()
 }
 
+function Add-MspkiWebFileMissingCause {
+    <#
+    .SYNOPSIS
+    FIX-6 C (D23, cause crl-file-missing-on-web, RP-20): a CRL address that answered HTTP 404 is a file missing from the web folder only
+    when the run has a second fact: the same folder (same scheme, host, port and path) served another file of the same CA in this run, so
+    the site and the folder work; and the file name needs no double escaping (no plus sign), or IIS itself said 404.0 (no such file).
+    Pure: it reads the findings it is given and contacts nothing. Returns how many findings got the cause.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    $all = @($Findings | Where-Object { $null -ne $_ })
+    $folderOf = {
+        param([string]$u)
+        $x = $null
+        if (-not [System.Uri]::TryCreate($u, [System.UriKind]::Absolute, [ref]$x) -or ($x.Scheme -ne 'http' -and $x.Scheme -ne 'https')) { return '' }
+        $path = $x.AbsolutePath
+        $i = $path.LastIndexOf('/')
+        if ($i -lt 0) { return '' }
+        return ('{0}://{1}:{2}{3}' -f $x.Scheme, $x.Host, $x.Port, $path.Substring(0, $i + 1)).ToLowerInvariant()
+    }
+    $casOf = { param($f) @(([string]$f.RelatedCA -split ',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }) }
+    $served = @($all | Where-Object { [string]$_.Stage -eq 'Probe' -and [string]$_.Category -in @('AIA', 'CDP', 'FreshestCRL') -and [string]$_.HttpStatus -eq 'Pass' -and [string]$_.Endpoint })
+    $n = 0
+    foreach ($f in $all) {
+        if ([string]$f.Stage -ne 'Probe' -or [string]$f.Category -notin @('CDP', 'FreshestCRL') -or [string]$f.Status -ne 'Fail' -or [string]$f.StatusCode -ne 'HTTP_404') { continue }
+        $url = [string]$f.Endpoint
+        $folder = & $folderOf $url
+        if (-not $folder) { continue }
+        $zero = (@($f.Evidence) -match '^IIS substatus: 404\.0(?![0-9])').Count -gt 0
+        $plus = ($url -match '\+|%2[Bb]')
+        if ($plus -and -not $zero) { continue }
+        $mine = @(& $casOf $f)
+        if ($mine.Count -eq 0) { continue }
+        $other = @($served | Where-Object { [string]$_.Endpoint -ne $url -and (& $folderOf ([string]$_.Endpoint)) -eq $folder -and @(& $casOf $_ | Where-Object { $mine -contains $_ }).Count -gt 0 }) | Sort-Object { @(& $casOf $_).Count } | Select-Object -First 1
+        if ($null -eq $other) { continue }
+        $f.Evidence = [string[]](@($f.Evidence) + ('The same folder served another file in this run that the addresses of this CA lead to (a file of the CA itself is preferred): {0} ({1}, HTTP 200; CA(s): {2}).' -f $other.Endpoint, $other.Category, $other.RelatedCA))
+        # The 404 itself is this run's own observation; with the second fact the claim "the file is missing there" is confirmed.
+        $f.Confidence = 'Confirmed'
+        $why = $(if ($zero) { 'IIS answered 404.0 (no such file)' } else { 'the file name needs no double escaping' })
+        Add-MspkiConfirmedCause -Finding $f -Cause 'crl-file-missing-on-web' -Evidence ('{0} answered HTTP 404 in this run while the same folder served {1} (a file that the addresses of the same CA lead to), and {2}: the CRL file is missing from that web folder.' -f $url, $other.Endpoint, $why)
+        $n++
+    }
+    return $n
+}
+
 function Add-MspkiOcspServiceState {
     <#
     .SYNOPSIS
@@ -1145,6 +1203,8 @@ function Invoke-MspkiEndpointAnalysis {
     }
     try { $null = Add-MspkiOcspServiceState -Findings @($findings) -Inventory $Discovery.Inventory -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork }
     catch { Write-MspkiLog -Level Warning -Message ('Online Responder service state not read: {0}' -f $_.Exception.Message) }
+    try { $null = Add-MspkiWebFileMissingCause -Findings @($findings) }
+    catch { Write-MspkiLog -Level Warning -Message ('Missing web file check not made: {0}' -f $_.Exception.Message) }
     $left = @(Get-MspkiLead | Where-Object { $kinds -contains $_.Kind -and -not $done.ContainsKey($_.Key) })
     if ($left.Count -gt 0) {
         Write-MspkiLog -Level Warning -Message ('Stopped after {0} rounds of link following; {1} lead(s) were not probed.' -f $round, $left.Count)
