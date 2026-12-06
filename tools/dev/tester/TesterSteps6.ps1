@@ -5,9 +5,61 @@
 #            catalog gives for that finding (its header plus the script, unchanged).
 #   RETIRE   "Can <CA> be retired?": the verdict, what blocks and what could not be checked, in words.
 #   ADDR     "Which published address fails?": the Addresses view filtered from the palette, a row, its pane, the address copied.
-# Run on an opened results file whose folder lies under out\ (Save writes into that folder), for example a copy of the estate sample:
+#   LIVE     (FIX-7 V1-31) F5: a check run live in the window. Since D28 only a live run offers fix scripts, so FIXJOBS and CHOOSER
+#            take their expectation from the live run's own results.json when LIVE ran first.
+#   CHOOSER  (FIX-7 V1-31) a finding with several fitting scripts: Enter shows the list, nothing is chosen; Tab reaches each "Open",
+#            Enter on the second opens exactly that script; copy and save it.
+# Fix scripts (D28): run LIVE first, on a lab with a fault the catalog repairs:
+#   powershell.exe -NoProfile -STA -File tools\dev\tester\Invoke-MspkiTesterRound.ps1 -Steps LIVE,FIXJOBS,CHOOSER -Evidence out\<evidence>
+# On a results file opened from disk FIXJOBS checks the read-only report instead (no "Fix script:" entry, the reason said once);
+# RETIRE and ADDR work on either:
 #   powershell.exe -NoProfile -STA -File tools\dev\tester\Invoke-MspkiTesterRound.ps1 -Steps FIXJOBS,RETIRE,ADDR -OpenResults out\<folder>\results.json -Evidence out\<evidence>
+# A saved script is looked for where the screen's status line says it was saved (the product chooses the folder).
 # The harness never runs a script text: it compares text with text.
+
+function Get-TesterFixSource {
+    <# The results file the window's fix-script offers come from: the live run of step LIVE, else the file on show (which, opened from
+       disk, offers none: D28). #>
+    if ($script:TesterState.LiveResults) { return [string]$script:TesterState.LiveResults }
+    return [string]$script:TesterState.Shown
+}
+
+function Get-TesterSavedFile {
+    <# The file a status line "Saved to <path>. It was not opened and not run." names, if it exists; else ''. #>
+    param([AllowEmptyString()][string]$Status)
+    if ($Status -match '^Saved to (.+?\.ps1)\. It was not opened and not run\.') {
+        $p = $Matches[1]
+        if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    }
+    return ''
+}
+
+function Get-TesterSaveCheck {
+    <# Reads the status line after Save and the file it names: { Status; Path; Text; New (the file was not there before) }. #>
+    param([string[]]$Before = @())
+    $status = Get-TesterIdName -Id 'TxtFixStatus'
+    $path = Get-TesterSavedFile -Status $status
+    $text = $(if ($path) { Get-TesterNormalText ([System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)) } else { '' })
+    return [pscustomobject]@{ Status = $status; Path = $path; Text = $text; New = ($path -and $Before -notcontains $path) }
+}
+
+function Get-TesterFixScriptFiles {
+    <# Every fix-script file under the window's output root (to tell a new file from an old one). #>
+    return @(Get-ChildItem -LiteralPath $script:TesterState.RunsRoot -Recurse -Filter '*.ps1' -ErrorAction SilentlyContinue | Where-Object { $_.DirectoryName -like '*\fix-scripts' } | ForEach-Object { $_.FullName })
+}
+
+# ======================================================================== a live run (D28)
+function Invoke-TesterStepLIVE {
+    Set-TesterStep 'live-run'
+    $script:TesterState.LiveResults = ''
+    $f = Start-TesterRunAndWatch -Label 'live'
+    $rj = $(if ($f.Folder) { Join-Path $f.Folder 'results.json' } else { '' })
+    $ok = ($f.Finished -and $rj -and (Test-Path -LiteralPath $rj))
+    if ($ok) { $script:TesterState.LiveResults = $rj }
+    Add-TesterCheck -Id 'L.1-run' -Expect 'F5 runs the check live in the window; it ends and writes its results' -Result $(if ($ok) { 'Pass' } else { 'Fail' }) -Seen ("finished: {0}; {1} ms; results written: {2}" -f $f.Finished, $f.DurationMs, [bool]$ok) -Shot 'auto'
+    # Let the Overview's hand-over (Complete-MspkiGuiRunShown) finish before the palette is used.
+    Start-Sleep -Milliseconds 2500
+}
 
 function Move-TesterTabTo {
     <# Tab until the focused element's name is like -Like. Returns the number of Tab presses, or -1 (the focus is left where it ended). #>
@@ -32,7 +84,7 @@ function Get-TesterFixExpectation {
     <# What the catalog gives for every finding of the results file on show that is offered a script: { FindingId; EntryId; Title;
        IsRemoval; Text (header plus script); Script (the catalog's script text alone) }. Computed with the product's own model code in
        this (the tester's) process; nothing is run. #>
-    $path = [string]$script:TesterState.Shown
+    $path = Get-TesterFixSource
     if (-not $path -or -not (Test-Path -LiteralPath $path)) { return @() }
     if ($null -eq (Get-Module MspkiHealthCheck)) { Import-Module (Join-Path $script:TesterState.Repo 'src\MspkiHealthCheck.psd1') -Force }
     $doc = & (Get-Module MspkiHealthCheck) { param($p) ConvertFrom-MspkiJson -Text ([System.IO.File]::ReadAllText($p, [System.Text.Encoding]::UTF8)) } $path
@@ -60,6 +112,17 @@ function Test-TesterEnabled { param([string]$Id) $e = Find-TesterById -Id $Id; i
 # ======================================================================== the fix-script jobs
 function Invoke-TesterStepFIXJOBS {
     Set-TesterStep 'fix-jobs'
+    if (-not $script:TesterState.LiveResults) {
+        # D28: a results file opened from disk is a read-only report. The palette lists no fix script, and the page says why once.
+        Send-TesterKeys '^1' -AfterMs 600
+        $p0 = Invoke-TesterPalette -Query 'fix script' -NoEnter
+        $none = @($p0.Items | Where-Object { $_ -like '*Fix script:*' })
+        Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 400
+        $blob0 = Get-TesterTextBlob -IncludeOffscreen
+        $said = ($blob0 -match 'opened from a file' -and $blob0 -match 'offers no fix scripts')
+        Add-TesterCheck -Id 'F.0-file' -Expect 'A results file opened from disk offers no fix script (D28): Ctrl+K "fix script" lists none, and the window says why in one line and offers to run the check' -Result $(if ($none.Count -eq 0 -and $said) { 'Pass' } else { 'Fail' }) -Seen ("'Fix script:' entries: {0}; reason read: {1}. For the fix-script jobs run step LIVE first." -f $none.Count, $said) -Shot 'auto'
+        return
+    }
     $expect = @(Get-TesterFixExpectation)
     Add-TesterCheck -Id 'F.0-offers' -Expect 'The results file on show has at least one finding with a fix script for a confirmed cause' -Result $(if ($expect.Count -gt 0) { 'Pass' } else { 'Info' }) -Seen ('{0} offer(s): {1}' -f $expect.Count, (@($expect | ForEach-Object { '{0} {1}{2}' -f $_.FindingId, $_.EntryId, $(if ($_.IsRemoval) { ' (removal)' } else { '' }) }) -join ', '))
     $several = @($expect | Group-Object FindingId | Where-Object { $_.Count -gt 1 })
@@ -78,6 +141,13 @@ function Invoke-TesterStepFIXJOBS {
         $index = [Array]::IndexOf([string[]]@($p.Items), [string]$fixItems[$n])
         [void](Invoke-TesterPalette -Query 'fix script' -Down $index); Start-Sleep -Milliseconds 1200
         $keys += 2 + 10 + $index + 1   # Ctrl+K, the ten letters, Down, Enter
+        # A finding with several fitting scripts shows the list instead of a sheet (D24); step CHOOSER drives it.
+        $opens = @(Find-TesterAll -Like 'Open the fix script that repairs this cause:*' -Type Button)
+        if ($opens.Count -ge 2) {
+            Add-TesterCheck -Id "$tag-list" -Expect 'A finding with several scripts shows the list of causes and opens no sheet (driven further by step CHOOSER)' -Result 'Info' -Seen ('{0} "Open" buttons' -f $opens.Count) -Shot 'auto'
+            Send-TesterKeys '^1' -AfterMs 600
+            continue
+        }
         $title = Get-TesterIdName -Id 'FixSheetTitle'
         # The sheet's scrolling part holds the cause, the confirmation and the script; its buttons sit below it (the window is the root).
         $card = $null; $scroll = Find-TesterById -Id 'FixScroll'
@@ -133,23 +203,85 @@ function Invoke-TesterStepFIXJOBS {
         $headOk = ($headLines.Count -ge 5 -and @($headLines | Where-Object { -not $_.StartsWith('#') }).Count -eq 0 -and $head -match '# Repairs this cause:' -and $head -match '# Confirmed by this run:')
         Add-TesterCheck -Id "$tag-copy" -Expect 'Tab to "Copy the fix script", Space: the screen says it was copied; the clipboard is the header (comment lines that name the finding, the cause and what the run confirmed) followed by the catalog''s script text, unchanged' -Result $(if ($tabsCopy -ge 0 -and $status -like 'Copied the script*' -and $clip -ceq $wantText -and $clip.EndsWith($wantScript, [StringComparison]::Ordinal) -and $headOk) { 'Pass' } else { 'Fail' }) -Seen ("Tab presses: {0}; said: '{1}'; clipboard {2} characters, expected {3}, equal: {4}; ends with the catalog script ({5} characters): {6}; header lines: {7}, all comments: {8}" -f $tabsCopy, $status, $clip.Length, $wantText.Length, ($clip -ceq $wantText), $wantScript.Length, $clip.EndsWith($wantScript, [StringComparison]::Ordinal), $headLines.Count, $headOk) -Shot 'auto'
 
-        # Save.
-        $folder = Join-Path (Split-Path -Parent ([string]$script:TesterState.Shown)) 'fix-scripts'
-        $before = @(Get-ChildItem -LiteralPath $folder -Filter '*.ps1' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+        # Save: the file is looked for where the status line says it went (V1-31; the product picks the folder).
+        $before = Get-TesterFixScriptFiles
         $tabsSave = Move-TesterTabTo -Like 'Save the fix script as a file in the run folder'
         if ($tabsSave -lt 0) { $tabsSave = Move-TesterTabTo -Like 'Save the fix script as a file in the run folder' -Back }
         Send-TesterKeys ' ' -KeepFocus -AfterMs 1200
         $keys += [Math]::Max(0, $tabsSave) + 1
-        $statusSave = Get-TesterIdName -Id 'TxtFixStatus'
-        $new = @(Get-ChildItem -LiteralPath $folder -Filter '*.ps1' -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.FullName })
-        $fileText = $(if ($new.Count -eq 1) { Get-TesterNormalText ([System.IO.File]::ReadAllText($new[0].FullName, [System.Text.Encoding]::UTF8)) } else { '' })
-        Add-TesterCheck -Id "$tag-save" -Expect 'Tab to "Save the fix script", Space: one new file in the run folder (fix-scripts); the screen names it and says it was not opened and not run; the file equals the clipboard text' -Result $(if ($tabsSave -ge 0 -and $new.Count -eq 1 -and $statusSave -like 'Saved to *It was not opened and not run.*' -and $fileText -ceq $wantText -and (-not $want.FileName -or $new[0].Name -eq $want.FileName)) { 'Pass' } else { 'Fail' }) -Seen ("Tab presses: {0}; new files: {1} ({2}); said: '{3}'; file equals the expected text: {4}" -f $tabsSave, $new.Count, $(if ($new.Count -eq 1) { $new[0].Name } else { '' }), ($statusSave -replace [regex]::Escape((Split-Path -Parent ([string]$script:TesterState.Shown))), '<run folder>'), ($fileText -ceq $wantText)) -Shot 'auto'
+        $sv = Get-TesterSaveCheck -Before $before
+        $inRoot = ($sv.Path -and $sv.Path.StartsWith($script:TesterState.RunsRoot + '\', [StringComparison]::OrdinalIgnoreCase))
+        Add-TesterCheck -Id "$tag-save" -Expect 'Tab to "Save the fix script", Space: the screen names a new file (fix-scripts, under the output root) and says it was not opened and not run; the file is there and equals the clipboard text' -Result $(if ($tabsSave -ge 0 -and $sv.New -and $inRoot -and $sv.Path -like '*\fix-scripts\*' -and $sv.Text -ceq $wantText -and (-not $want.FileName -or (Split-Path -Leaf $sv.Path) -eq $want.FileName)) { 'Pass' } else { 'Fail' }) -Seen ("Tab presses: {0}; said: '{1}'; file named: {2}; new: {3}; under the output root: {4}; file equals the expected text: {5}" -f $tabsSave, ($sv.Status -replace [regex]::Escape($script:TesterState.RunsRoot), '<output root>'), $(if ($sv.Path) { Split-Path -Leaf $sv.Path } else { 'none found' }), $sv.New, $inRoot, ($sv.Text -ceq $wantText)) -Shot 'auto'
         Add-TesterTiming -What ('Fix-script job {0} ({1}): key presses from Ctrl+K to the saved file' -f ($n + 1), $(if ($want.IsRemoval) { 'removal' } else { 'repair' })) -Ms $keys
         Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 600
         $closed = $true; $c2 = Find-TesterById -Id 'BtnFixCopy'; if ($c2) { try { $closed = [bool]$c2.Current.IsOffscreen } catch { $closed = $true } }
         Add-TesterCheck -Id "$tag-esc" -Expect 'Esc closes the fix-script screen' -Result $(if ($closed) { 'Pass' } else { 'Fail' }) -Seen ("screen gone: {0}; focus: {1}" -f $closed, (Get-TesterFocusName))
     }
     Send-TesterKeys '^1' -AfterMs 600
+}
+
+# ======================================================================== choosing among several scripts (D24; FIX-7 V1-31)
+function Invoke-TesterStepCHOOSER {
+    Set-TesterStep 'chooser'
+    if (-not $script:TesterState.LiveResults) { Add-TesterCheck -Id 'C.0' -Expect 'Step LIVE ran first (only a live run offers fix scripts, D28)' -Result 'Info' -Seen 'no live run in this session; nothing to choose'; return }
+    $group = @(Get-TesterFixExpectation | Group-Object FindingId | Where-Object { $_.Count -gt 1 })[0]
+    if (-not $group) { Add-TesterCheck -Id 'C.0-offers' -Expect 'The live run has a finding with several fitting scripts' -Result 'Info' -Seen 'none in this run (it needs a lab fault that two offerable catalog entries repair)'; return }
+    $choices = @($group.Group)
+    Add-TesterCheck -Id 'C.0-offers' -Expect 'The live run has a finding with several fitting scripts' -Result 'Pass' -Seen ('{0}: {1}' -f $group.Name, (@($choices | ForEach-Object { $_.EntryId }) -join ', '))
+    $sw = [Diagnostics.Stopwatch]::StartNew(); $keys = 0
+    Send-TesterKeys '^1' -AfterMs 600
+    $p = Invoke-TesterPalette -Query 'fix script' -NoEnter
+    $items = @($p.Items); Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 400
+    # Open each "Fix script:" entry until one shows the list (two or more "Open" buttons) instead of a sheet.
+    $opens = @(); $hit = $false
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        if ($items[$i] -notlike '*Fix script:*') { continue }
+        [void](Invoke-TesterPalette -Query 'fix script' -Down $i); Start-Sleep -Milliseconds 1400
+        $keys += 2 + 10 + $i + 1
+        $opens = @(Find-TesterAll -Like 'Open the fix script that repairs this cause:*' -Type Button)
+        if ($opens.Count -ge 2) { $hit = $true; break }
+        if (Get-TesterIdName -Id 'FixSheetTitle') { Send-TesterKeys '{ESC}' -AfterMs 500 }
+    }
+    $names = @($opens | ForEach-Object { [string]$_.Current.Name })
+    $sheetOpen = $false; $c0 = Find-TesterById -Id 'BtnFixCopy'; if ($c0) { try { $sheetOpen = -not [bool]$c0.Current.IsOffscreen } catch { } }
+    Add-TesterCheck -Id 'C.1-list' -Expect 'Enter on the finding shows the list: one "Open" per script, each named by the cause it repairs; no sheet is open (nothing chosen for the user)' -Result $(if ($hit -and $names.Count -eq $choices.Count -and -not $sheetOpen) { 'Pass' } else { 'Fail' }) -Seen ('buttons: {0} || sheet open: {1}' -f ($names -join ' || '), $sheetOpen) -Shot 'auto'
+    if (-not $hit) { return }
+    $blob = Get-TesterTextBlob
+    Add-TesterCheck -Id 'C.1-say' -Expect 'The card says how many scripts and that the user chooses' -Result $(if ($blob -match '\d fix scripts, each for a cause this run confirmed' -and $blob -match 'Nothing is chosen for you') { 'Pass' } else { 'Fail' }) -Seen $(if ($blob -match '(\d fix scripts[^\n]*)') { $Matches[1] } else { 'not read' })
+    # F6 moves between the window's regions; the details pane's first stop is its Copy button. Then Tab to the first "Open".
+    $tabs1 = -1; $f6 = 0
+    for ($r = 1; $r -le 5 -and $tabs1 -lt 0; $r++) {
+        Send-TesterKeys '{F6}' -KeepFocus -AfterMs 400; $f6++
+        if ((Get-TesterFocusName) -notmatch '^Button \| Copy \|') { continue }
+        $tabs1 = Move-TesterTabTo -Like 'Open the fix script that repairs this cause:*' -Max 45
+        if ($tabs1 -lt 0) { Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 200 }
+    }
+    $first = Get-TesterFocusName
+    Send-TesterKeys '{TAB}' -KeepFocus -AfterMs 150
+    $tabs2 = Move-TesterTabTo -Like 'Open the fix script that repairs this cause:*' -Max 20
+    $second = Get-TesterFocusName
+    $keys += $f6 + [Math]::Max(0, $tabs1) + 1 + [Math]::Max(0, $tabs2) + 1
+    Send-TesterKeys '{ENTER}' -KeepFocus -AfterMs 1400
+    $title = Get-TesterIdName -Id 'FixSheetTitle'
+    $want = @($choices | Where-Object { $second -like ('*Script: ' + $_.Title + ' |*') })[0]
+    Add-TesterCheck -Id 'C.2-choose' -Expect 'Tab reaches each "Open" in turn (read as the cause); Enter on the second opens exactly that script' -Result $(if ($tabs1 -ge 0 -and $tabs2 -ge 0 -and $first -ne $second -and $want -and $title -eq $want.Title) { 'Pass' } else { 'Fail' }) -Seen ("F6 presses: {0}; first focus: '{1}' | second focus: '{2}' | sheet title: '{3}' | expected entry: {4}" -f $f6, $first, $second, $title, $(if ($want) { $want.EntryId } else { 'none' })) -Shot 'auto'
+    if (-not $want) { Send-TesterKeys '{ESC}' -AfterMs 500; return }
+    $scroll = Find-TesterById -Id 'FixScroll'; $sblob = $(if ($scroll) { (Get-TesterTexts -Root $scroll -Max 600) -join "`n" } else { '' })
+    Add-TesterCheck -Id 'C.2-cause' -Expect 'The sheet reads the cause it repairs and what the run confirmed first' -Result $(if ($sblob.IndexOf('The cause this script repairs') -ge 0 -and $sblob -match 'Confirmed by this run') { 'Pass' } else { 'Fail' }) -Seen ($sblob.Substring(0, [Math]::Min(300, $sblob.Length)) -replace "`n", ' | ')
+    $wantText = Get-TesterNormalText $want.Text
+    Set-TesterClipboard -Text 'tester: nothing copied yet'
+    $tc = Move-TesterTabTo -Like 'Copy the fix script'; if ($tc -lt 0) { $tc = Move-TesterTabTo -Like 'Copy the fix script' -Back }
+    Send-TesterKeys ' ' -KeepFocus -AfterMs 900; $keys += [Math]::Max(0, $tc) + 1
+    $status = Get-TesterIdName -Id 'TxtFixStatus'; $clip = Get-TesterNormalText (Get-TesterClipboard)
+    Add-TesterCheck -Id 'C.3-copy' -Expect 'Copy: the screen says so; the clipboard equals the header plus the catalog script of the CHOSEN entry' -Result $(if ($status -like 'Copied the script*' -and $clip -ceq $wantText) { 'Pass' } else { 'Fail' }) -Seen ("said: '{0}'; clipboard {1} characters, expected {2}, equal: {3}" -f $status, $clip.Length, $wantText.Length, ($clip -ceq $wantText)) -Shot 'auto'
+    $before = Get-TesterFixScriptFiles
+    $ts = Move-TesterTabTo -Like 'Save the fix script as a file in the run folder'; if ($ts -lt 0) { $ts = Move-TesterTabTo -Like 'Save the fix script as a file in the run folder' -Back }
+    Send-TesterKeys ' ' -KeepFocus -AfterMs 1200; $keys += [Math]::Max(0, $ts) + 1
+    $sv = Get-TesterSaveCheck -Before $before
+    Add-TesterCheck -Id 'C.4-save' -Expect 'Save: the screen names a new file in fix-scripts and says it was not opened and not run; the file is there and equals the chosen text' -Result $(if ($sv.New -and $sv.Path -like '*\fix-scripts\*' -and $sv.Text -ceq $wantText) { 'Pass' } else { 'Fail' }) -Seen ("said: '{0}'; file named: {1}; new: {2}; equal: {3}" -f ($sv.Status -replace [regex]::Escape($script:TesterState.RunsRoot), '<output root>'), $(if ($sv.Path) { Split-Path -Leaf $sv.Path } else { 'none found' }), $sv.New, ($sv.Text -ceq $wantText)) -Shot 'auto'
+    Add-TesterTiming -What 'Chooser job: key presses from Ctrl+K to the saved file' -Ms $keys
+    Add-TesterTiming -What 'Chooser job: wall time (ms)' -Ms $sw.Elapsed.TotalMilliseconds
+    Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 600
 }
 
 # ======================================================================== "Can I retire this CA?"

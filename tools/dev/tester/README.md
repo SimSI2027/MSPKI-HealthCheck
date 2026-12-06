@@ -13,6 +13,10 @@ TESTING.md step. Never shipped and never referenced by `src\`, the entry scripts
   `KEYS` (Ctrl+1 to Ctrl+9 and F1 follow the navigation pane). These read the page through UI Automation, not OCR: page content is in
   the automation tree since the fix of defect A-1. Run them on an opened results file, for example the estate sample:
   `... Invoke-MspkiTesterRound.ps1 -Steps PKI,KEYS -OpenResults out\estate-sample\estate\results.json -Evidence <folder under out\>`.
+- `TesterSteps6.ps1` (FINISH-1, FIX-7): `LIVE` (F5, a check run live in the window), `FIXJOBS` (every offered fix script: open,
+  read the cause, copy, save; the saved file is looked for where the status line says it went), `CHOOSER` (a finding with several
+  fitting scripts: the list, Tab to each "Open", the second chosen, copied and saved), `RETIRE` and `ADDR`. Since D28 only a live run
+  offers fix scripts: run `-Steps LIVE,FIXJOBS,CHOOSER`; on a file opened from disk `FIXJOBS` checks the read-only report instead.
 - `Invoke-MspkiTesterRound.ps1`: runs chosen steps in one window session, for example
   `powershell.exe -NoProfile -STA -File tools\dev\tester\Invoke-MspkiTesterRound.ps1 -Steps 0,1,2,3 -Theme Light -Scenario A`.
 - `Export-MspkiTesterFindings.ps1`: flattens a results.json for the accuracy review.

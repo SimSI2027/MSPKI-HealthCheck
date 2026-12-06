@@ -23,6 +23,7 @@ $script:TesterState = [pscustomobject]@{
     ShotCount   = 0
     LogPath     = ''
     Shown       = ''
+    LiveResults = ''   # results.json of a check run live in the window (step LIVE); only a live run offers fix scripts (D28)
 }
 
 $script:AE = [System.Windows.Automation.AutomationElement]
