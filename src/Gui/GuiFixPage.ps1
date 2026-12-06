@@ -4,6 +4,27 @@
 # with it. It does not start a process, open the saved file, or pass the text to anything that could run it
 # (tests/Fix3.FixScripts.Tests.ps1 checks this file's code and its behaviour). Loaded by GuiApp.ps1.
 
+function Test-MspkiGuiLiveShown {
+    <#
+    .SYNOPSIS
+    Owner decision D28 (FIX-7, VERIFY-1 V1-01): whether the run on show is the check this window ran live on this computer. Only then
+    are fix scripts offered. True only when the results on show are the very object the window built from its own finished run
+    (Show-MspkiGuiRunResult); results opened from a file (Open results, -OpenResults, History, even this tool's own earlier save) are a
+    read-only report. Nothing in a file can make this true: the answer is the window's own memory, not the file's content.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param()
+    $g = $script:MspkiGui
+    if ($null -eq $g -or -not ($g -is [hashtable]) -or -not $g.ContainsKey('LiveData')) { return $false }
+    return ($null -ne $g.LiveData -and $null -ne $g.Data -and [object]::ReferenceEquals($g.Data, $g.LiveData))
+}
+
+function Get-MspkiGuiSavedReportText {
+    # D28: the one plain line said wherever a fix script would be reached from a report opened from a file. Pure.
+    return 'This is a report opened from a file, so it offers no fix scripts: they are offered only for causes confirmed by a check run in this window on this computer. Run the check now (F5) to see what can be fixed.'
+}
+
 function Set-MspkiGuiFixStatus {
     <#
     .SYNOPSIS
@@ -45,10 +66,15 @@ function Open-MspkiGuiFixSheet {
     $g = $script:MspkiGui
     $ui = $g.Ui
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    # D28 (FIX-7 V1-01): a report opened from a file offers no fix script, by any path (card, palette, Findings chip, Overview line).
+    if (-not (Test-MspkiGuiLiveShown)) {
+        [void](Show-MspkiGuiToast -Text (Get-MspkiGuiSavedReportText) -Tone Info)
+        return $false
+    }
     # The views were worked out by the background job; the sheet only wraps them (no catalog work on the window's thread).
     $views = @()
     if ($null -ne $g.FixStates -and $g.FixStates.ContainsKey([string]$Finding.Id)) { $views = @($g.FixStates[[string]$Finding.Id].Views) }
-    $vm = Get-MspkiGuiFixSheet -Finding $Finding -EntryId $EntryId -FindingTitle (Get-MspkiGuiFindingTitle -Finding $Finding) -Views $views
+    $vm = Get-MspkiGuiFixSheet -Finding $Finding -EntryId $EntryId -FindingTitle (Get-MspkiGuiFindingTitle -Finding $Finding) -Views $views -SavedReport:(-not (Test-MspkiGuiLiveShown))
     if ($null -eq $vm) {
         $text = $(if (-not $EntryId -and $views.Count -gt 1) { 'This finding has {0} fix scripts. Choose one by the cause it repairs, in the details of the finding.' -f $views.Count } else { 'No fix script is offered for this finding.' })
         [void](Show-MspkiGuiToast -Text $text -Tone Info)
@@ -105,7 +131,8 @@ function Update-MspkiGuiFixConfirm {
     $old = $g.FixSheet
     $src = $g.FixSheetSource
     if ($null -eq $old -or $null -eq $src -or -not [bool]$old.NeedsConfirm) { return }
-    $vm = Get-MspkiGuiFixSheet -Finding $src.Finding -EntryId ([string]$old.Id) -FindingTitle ([string]$src.Title) -Views $src.Views -Typed $Typed
+    if (-not (Test-MspkiGuiLiveShown)) { [void](Close-MspkiGuiFixSheet); return }
+    $vm = Get-MspkiGuiFixSheet -Finding $src.Finding -EntryId ([string]$old.Id) -FindingTitle ([string]$src.Title) -Views $src.Views -Typed $Typed -SavedReport:(-not (Test-MspkiGuiLiveShown))
     if ($null -eq $vm) { return }
     $g.FixSheet = $vm
     $ui.FixCard.DataContext = $vm
@@ -126,6 +153,12 @@ function Invoke-MspkiGuiFixAction {
     $g = $script:MspkiGui
     $vm = $g.FixSheet
     if ($null -eq $vm) { return }
+    # D28 (FIX-7 V1-01): the run on show changed to a report opened from a file while the sheet was open: nothing is handed out.
+    if (-not (Test-MspkiGuiLiveShown)) {
+        [void](Close-MspkiGuiFixSheet)
+        [void](Show-MspkiGuiToast -Text (Get-MspkiGuiSavedReportText) -Tone Info)
+        return
+    }
     # A removal script stays locked until the name of the retired CA is typed (owner decision D25): the locked sheet holds no script
     # text, and the three actions that would hand the script out say why instead.
     if ($What -in @('script', 'command', 'save') -and $null -ne $vm.PSObject.Properties['Locked'] -and [bool]$vm.Locked) {
@@ -166,6 +199,8 @@ function Complete-MspkiGuiFixJob {
     $g = $script:MspkiGui
     $ui = $g.Ui
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    # D28 (FIX-7 V1-01): an answer worked out for a live run is dropped when a report opened from a file is on show by now.
+    if (-not [bool]$Result.SavedReport -and -not (Test-MspkiGuiLiveShown)) { return }
     $g.FixStates = $(if ($Result.States -is [hashtable]) { $Result.States } else { @{} })
     $g.FixMap = $(if ($Result.Map -is [hashtable]) { $Result.Map } else { @{} })
     if ([string]$Result.Error) { try { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('Fix scripts could not be matched: {0}' -f [string]$Result.Error) -Level 'Warning') } catch { $null = $_ } }
@@ -227,6 +262,8 @@ function Initialize-MspkiGuiFixPage {
     $g = $script:MspkiGui
     $ui = $g.Ui
     $g.FixSheet = $null; $g.FixSheetSource = $null; $g.FixConfirmQuiet = $false; $g.FixReturn = $null; $g.FixMap = @{}; $g.FixOpenMs = 0
+    # D28: the results of the window's own live run (Show-MspkiGuiRunResult); nothing else sets it.
+    $g.LiveData = $null
     $click = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
     $ui.FixCard.AddHandler($click, [System.Windows.RoutedEventHandler]{
             param($s, $e)

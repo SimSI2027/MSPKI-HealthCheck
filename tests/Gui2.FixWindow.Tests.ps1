@@ -48,10 +48,18 @@ BeforeAll {
             . (Join-Path $folder 'GuiModel.ps1'); . (Join-Path $folder 'GuiView.ps1'); . (Join-Path $folder 'GuiEntity.ps1'); . (Join-Path $folder 'GuiApp.ps1'); . (Join-Path $folder 'GuiSnapshot.ps1')
             Import-MspkiGuiAssembly
             function Show-MspkiGuiMessage { param($Text, $Title, $Icon) Write-Output ('MESSAGEBOX: ' + $Text) }
-            $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot -OpenResults $run
+            # FIX-7 (owner decisions D28, D29): scripts are offered only for the check this window ran live, and RP-04 is Under revision.
+            # The run is handed to the window as a finished live run hands it over (Show-MspkiGuiRunResult, the findings in memory), the
+            # fix job runs on this thread, and RP-04 is treated as Offerable in THIS process's memory only (the catalog file is not
+            # changed), so the removal sheet can still be tested. tests/Fix7.LiveOnly.Tests.ps1 proves that a file offers nothing.
+            & (Get-Module MspkiHealthCheck) { foreach ($e in @(Get-MspkiFixScriptCatalog)) { if ([string]$e.Id -eq 'RP-04') { $e['State'] = 'Offerable' } } }
+            $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $folder 'MainWindow.xaml') -OutputPath $outRoot
             $g = $script:MspkiGui; $ui = $g.Ui
+            $g.MapSync = $true
             $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = 1360; $win.Height = 860; $win.Show(); [void]$win.Activate()
             $settle = { Wait-MspkiGuiIdle -Rounds 3; Wait-MspkiGuiMapIdle -TimeoutMs 60000; Wait-MspkiGuiIdle -Rounds 3 }
+            $d = Read-MspkiGuiResults -Path $run
+            Show-MspkiGuiRunResult -Result ([pscustomobject]@{ RunInfo = $d.RunInfo; Inventory = $d.Inventory; Findings = @($d.Findings); ExitCode = $d.ExitCode; OutputFolder = (Split-Path -Parent $run); ResultsPath = $run; ReportPath = '' })
             & $settle
             $r = [ordered]@{}
             $peerOf = { param($el) [System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($el) }

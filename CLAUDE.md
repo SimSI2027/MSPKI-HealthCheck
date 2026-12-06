@@ -87,6 +87,16 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D27. Honest score.** No administrator-only check changes the exit code. A score computed without those checks is shown as partial
   and names what was not read, so the same PKI never looks healthier to the account that saw less.
 
+### Owner decisions of 2026-12-06 (standing; given for session FIX-7, whose prompt numbered them D27 to D29)
+- **D28. Live run only (V1-01).** Fix scripts are offered only for causes confirmed by a check run live in this window on this
+  computer. Any results file opened from disk (edited, foreign, or the app's own earlier save) is a read-only report: every "Copy fix
+  script" path is off, the removal sheet included, and the page says in one plain line why and offers "Run the check now". No signing,
+  keys or hashes: the boundary is "live run or not".
+- **D29. Entry states after VERIFY-1.** RP-07, 08, 09, 11, 16, 18, 22, 26, 34, 35, 36 become Offerable only where VERIFY-1's condition
+  for each is met in code; RP-04 is Under revision until D28 is in and tested; RP-38 to RP-41 stay withdrawn until an independent
+  check of D28; RP-29, RP-33, RP-37 unchanged. The states reached are in `docs/FIX-7.md`.
+- **D30. A Cloud PKI client in the lab** (real name private, generic `cloudpki01`): never touched by a session unless a prompt says so.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

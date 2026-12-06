@@ -105,9 +105,14 @@ function Get-MspkiFixScriptView {
 
     .PARAMETER Catalog
     The catalog entries to use instead of the product's own (tests use this).
+
+    .PARAMETER SavedReport
+    The finding comes from a results file opened from disk, not from a check run live in this window on this computer: nothing is
+    offered, whatever the file says it confirmed (owner decision D28, FIX-7 V1-01).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyCollection()][object[]]$Catalog = $null)
+    param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyCollection()][object[]]$Catalog = $null, [switch]$SavedReport)
+    if ($SavedReport) { return @() }
     $f = $Finding
     if ($null -eq $Catalog) { try { $Catalog = @(Get-MspkiFixScriptCatalog) } catch { return @() } }
     $entries = @()
@@ -275,14 +280,17 @@ function Get-MspkiFixScriptState {
     Guided (guided steps only, with why there is no script); NothingToRepair (with why);
     None (a passing finding, a note without an offer, or a finding without a diagnosis: nothing is shown).
     A withdrawn entry is never mentioned. Heading, Text and Why are the card's words.
+    With -SavedReport (owner decision D28, FIX-7 V1-01: results opened from a file, not a check run live in this window on this
+    computer) nothing is offered, whatever the file says it confirmed; where a script could have been offered (an offerable entry is
+    about this finding, or the file names a confirmed cause) the state is SavedReport, one plain line that says why and what to do.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyCollection()][object[]]$Catalog = $null)
+    param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyCollection()][object[]]$Catalog = $null, [switch]$SavedReport)
     $r = [ordered]@{ State = 'None'; Count = 0; Heading = ''; Text = ''; Why = ''; Views = @(); HasCard = $false; HasScript = $false }
     $f = $Finding
     if ([string]$f.Status -in @('Pass', 'NotApplicable')) { return [pscustomobject]$r }
     if ($null -eq $Catalog) { try { $Catalog = @(Get-MspkiFixScriptCatalog) } catch { $Catalog = @() } }
-    $views = @(Get-MspkiFixScriptView -Finding $f -Catalog $Catalog)
+    $views = @(Get-MspkiFixScriptView -Finding $f -Catalog $Catalog -SavedReport:$SavedReport)
     if ($views.Count -gt 0) {
         $r.Views = $views; $r.Count = $views.Count; $r.HasCard = $true; $r.HasScript = $true
         if ($views.Count -eq 1) { $r.State = 'One'; $r.Heading = 'Fix script for a confirmed cause' }
@@ -295,6 +303,16 @@ function Get-MspkiFixScriptState {
     # The entries that are about this finding (never an offer): under revision first, then "the cause was not confirmed".
     $related = @()
     try { $related = @(Get-MspkiFixScriptRelated -Finding $f -Catalog $Catalog) } catch { $related = @() }
+    if ($SavedReport) {
+        $claims = @(Get-MspkiFindingConfirmedCause -Finding $f).Count
+        if ($claims -gt 0 -or @($related | Where-Object { [string]$_['State'] -ceq 'Offerable' }).Count -gt 0) {
+            $r.State = 'SavedReport'; $r.HasCard = $true
+            $r.Heading = 'No fix script in a report opened from a file.'
+            $r.Why = 'Fix scripts are offered only for causes confirmed by a check run in this window on this computer.'
+            $r.Text = 'Run the check now to see what can be fixed.'
+            return [pscustomobject]$r
+        }
+    }
     if (@($related | Where-Object { [string]$_['State'] -ceq 'UnderRevision' }).Count -gt 0) {
         $r.State = 'UnderRevision'; $r.Heading = $none; $r.Why = 'A proven script for this problem is being revised.'; $r.Text = 'Use the guided steps below.'; $r.HasCard = $true
         return [pscustomobject]$r

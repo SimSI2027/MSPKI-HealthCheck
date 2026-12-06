@@ -1153,7 +1153,8 @@ function Invoke-MspkiGuiResultStage {
             # CAs and templates (GUI-1): the hierarchy, the matrix table and the issued-certificate summary, computed by the worker.
             Update-MspkiGuiPkiData -Data $Data
             # GUI-2 Part B: what each finding offers for its repair, worked out in the background worker (the catalog is read there).
-            try { Request-MspkiGuiMapJob -Kind Fix -Options @{ Findings = $findings } } catch { $null = $_ }
+            # D28 (FIX-7 V1-01): scripts only for the check this window ran live; a report opened from a file asks as a saved report.
+            try { Request-MspkiGuiMapJob -Kind Fix -Options @{ Findings = $findings; Live = [bool](Test-MspkiGuiLiveShown) } } catch { $null = $_ }
         }
     }
     $g.StageMs[$Stage] = [double]$stageSw.Elapsed.TotalMilliseconds
@@ -1639,6 +1640,8 @@ function Start-MspkiGuiRun {
         IncludeIssuedCertificates = [bool]$ui.ChkIssued.IsChecked
     }
     Clear-MspkiGuiResult
+    # D28: the earlier live run is no longer the one on show once a new run starts.
+    $g.LiveData = $null
     $g.LogRows.Clear()
     $g.NoLogForRun = $false
     Update-MspkiGuiLogView
@@ -1746,23 +1749,9 @@ function Complete-MspkiGuiRun {
     $ui.Progress.Visibility = 'Hidden'
     $ui.TxtTarget.Text = ''
     if ($null -ne $result -and $null -ne $result.Findings) {
-        $log = ''
-        if ($result.OutputFolder) { $log = Join-Path $result.OutputFolder 'run.log' }
-        # The object graph is read back from results.json, so a live run and an opened file show exactly the same objects.
-        $graph = $null
-        if ($result.ResultsPath -and (Test-Path -LiteralPath ([string]$result.ResultsPath) -PathType Leaf)) {
-            try { $graph = (Read-MspkiGuiResults -Path ([string]$result.ResultsPath)).Graph }
-            catch { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('WARNING The object graph could not be read back from results.json: {0}' -f $_.Exception.Message) -Level 'Warning') }
-        }
-        $data = [pscustomobject][ordered]@{
-            RunInfo = $result.RunInfo; Inventory = $result.Inventory; Findings = @($result.Findings); ExitCode = $result.ExitCode; Graph = $graph
-            OutputFolder = [string]$result.OutputFolder; ResultsPath = [string]$result.ResultsPath; ReportPath = [string]$result.ReportPath; LogPath = $log
-            Coverage = (Get-MspkiRunCoverage -Findings @($result.Findings) -RunInfo $result.RunInfo -Inventory $result.Inventory)
-        }
-        $g.LastFolder = [string]$result.OutputFolder
         # FIX-6 D5: the Overview is worked out by the background worker; the status line and the toast follow once it is on screen.
         Set-MspkiGuiState -Text 'Working out the results...' -State Running
-        Show-MspkiGuiResult -Data $data -Defer -After @{ Cancelled = [bool]$cancelled; RunKey = [string]$result.OutputFolder }
+        Show-MspkiGuiRunResult -Result $result -Cancelled ([bool]$cancelled) -Defer
         Update-MspkiGuiLogView -Scroll
     }
     else {
@@ -1774,6 +1763,36 @@ function Complete-MspkiGuiRun {
     if ($g.CloseRequested) { $g.Window.Close(); return }
     # B-18: an Open results asked for during the run opens now.
     if ($g.OpenAfterRun) { $g.OpenAfterRun = $false; [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{ Invoke-MspkiGuiOpenDialog }) }
+}
+
+function Show-MspkiGuiRunResult {
+    <#
+    .SYNOPSIS
+    Shows the result of the check this window just ran (the engine's own objects, handed back in memory by the run's runspace) and
+    marks it as the live run: the only results for which fix scripts are offered (owner decision D28, FIX-7 V1-01). Called only when a
+    run of this window finishes (Complete-MspkiGuiRun). Without -Defer everything is built before this returns (tests).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Result, [bool]$Cancelled = $false, [switch]$Defer)
+    $g = $script:MspkiGui
+    $log = ''
+    if ($Result.OutputFolder) { $log = Join-Path $Result.OutputFolder 'run.log' }
+    # The object graph is read back from results.json, so a live run and an opened file show exactly the same objects.
+    $graph = $null
+    if ($Result.ResultsPath -and (Test-Path -LiteralPath ([string]$Result.ResultsPath) -PathType Leaf)) {
+        try { $graph = (Read-MspkiGuiResults -Path ([string]$Result.ResultsPath)).Graph }
+        catch { Add-MspkiGuiLogRow -Row (New-MspkiGuiLogRow -Text ('WARNING The object graph could not be read back from results.json: {0}' -f $_.Exception.Message) -Level 'Warning') }
+    }
+    $data = [pscustomobject][ordered]@{
+        RunInfo = $Result.RunInfo; Inventory = $Result.Inventory; Findings = @($Result.Findings); ExitCode = $Result.ExitCode; Graph = $graph
+        OutputFolder = [string]$Result.OutputFolder; ResultsPath = [string]$Result.ResultsPath; ReportPath = [string]$Result.ReportPath; LogPath = $log
+        Coverage = (Get-MspkiRunCoverage -Findings @($Result.Findings) -RunInfo $Result.RunInfo -Inventory $Result.Inventory)
+    }
+    $g.LastFolder = [string]$Result.OutputFolder
+    # D28: this object, and only this object, is the live run (Test-MspkiGuiLiveShown compares by reference).
+    $g.LiveData = $data
+    if ($Defer) { Show-MspkiGuiResult -Data $data -Defer -After @{ Cancelled = [bool]$Cancelled; RunKey = [string]$Result.OutputFolder } }
+    else { Show-MspkiGuiResult -Data $data }
 }
 
 function Complete-MspkiGuiRunShown {

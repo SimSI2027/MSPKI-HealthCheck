@@ -1192,6 +1192,8 @@ function Get-MspkiGuiEarlierRunNote {
     param([AllowNull()]$When, [AllowEmptyString()][string]$ResultsPath, [AllowEmptyString()][string]$Notice = '')
     $s = 'Earlier run{0}. Nothing was scanned: this is what that run saw ({1}).' -f $(if ($null -ne $When) { ' from ' + (Format-MspkiGuiTime -Value $When) } else { '' }), (Format-MspkiGuiShownPath -Path $ResultsPath)
     if ($Notice) { $s = '{0} {1}' -f $s, $Notice }
+    # D28 (FIX-7 V1-01): a results file is a read-only report; the one plain line says why it offers no fix script ("Run now" is beside it).
+    $s = '{0} {1}' -f $s, 'A report opened from a file offers no fix scripts: they are offered only for a check run in this window. Run the check now to see them.'
     return $s
 }
 

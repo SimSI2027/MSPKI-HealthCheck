@@ -147,7 +147,7 @@ function Get-MspkiHtmlFixState {
     State None for a pass, a note without an offer and when nothing is to be said. Only what the gate lets through is in Views.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Finding, [AllowNull()]$Diagnosis = $null)
+    param([Parameter(Mandatory = $true)]$Finding, [AllowNull()]$Diagnosis = $null, [switch]$SavedReport)
     $f = $Finding
     $none = [pscustomobject]@{ State = 'None'; Count = 0; Heading = ''; Text = ''; Why = ''; Views = @(); HasCard = $false; HasScript = $false }
     if ([string]$f.Status -in @('Pass', 'NotApplicable')) { return $none }
@@ -160,7 +160,8 @@ function Get-MspkiHtmlFixState {
             Endpoint = [string]$f.Endpoint; RelatedCA = [string]$f.RelatedCA; Message = [string]$f.Message; Confidence = [string]$f.Confidence
             Diagnosis = $(if ($topic) { [pscustomobject]@{ Topic = $topic } } else { $null }); ConfirmedCauses = $causes }
     }
-    try { return (Get-MspkiFixScriptState -Finding $probe) } catch { return $none }
+    # D28 (FIX-7 V1-01): a report rebuilt from a results file (Export-MspkiReportFromResults) prints no script.
+    try { return (Get-MspkiFixScriptState -Finding $probe -SavedReport:$SavedReport) } catch { return $none }
 }
 
 function Get-MspkiHtmlFixView {
@@ -170,8 +171,8 @@ function Get-MspkiHtmlFixView {
     run confirmed no cause that an offerable script repairs.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Finding, [AllowNull()]$Diagnosis = $null)
-    return @((Get-MspkiHtmlFixState -Finding $Finding -Diagnosis $Diagnosis).Views)
+    param([Parameter(Mandatory = $true)]$Finding, [AllowNull()]$Diagnosis = $null, [switch]$SavedReport)
+    return @((Get-MspkiHtmlFixState -Finding $Finding -Diagnosis $Diagnosis -SavedReport:$SavedReport).Views)
 }
 
 function New-MspkiHtmlFixNote {
@@ -182,7 +183,7 @@ function New-MspkiHtmlFixNote {
     #>
     [CmdletBinding()]
     param([AllowNull()]$State)
-    if ($null -eq $State -or [string]$State.State -notin @('UnderRevision', 'NotConfirmed')) { return '' }
+    if ($null -eq $State -or [string]$State.State -notin @('UnderRevision', 'NotConfirmed', 'SavedReport')) { return '' }
     return ('<div class="fx fxq"><p><b>{0}</b> {1} {2}</p></div>' -f (ConvertTo-MspkiHtmlText $State.Heading), (ConvertTo-MspkiHtmlText $State.Why), (ConvertTo-MspkiHtmlText $State.Text))
 }
 function New-MspkiHtmlFixScript {
@@ -241,7 +242,7 @@ function ConvertTo-MspkiHtmlFinding {
     Renders one finding: a summary row plus the details (fields, sources, layers, evidence, remediation, notes).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Finding)
+    param([Parameter(Mandatory = $true)]$Finding, [switch]$SavedReport)
     $f = $Finding
     $e = { param($v) ConvertTo-MspkiHtmlText $v }
     $search = ((@($f.Id, $f.Status, $f.StatusCode, $f.Category, $f.Role, $f.Target, $f.Endpoint, $f.RelatedCA, $f.Message, ($f.Sources -join ' '), ($f.Evidence -join ' ')) |
@@ -249,7 +250,7 @@ function ConvertTo-MspkiHtmlFinding {
     if ($search.Length -gt 4000) { $search = $search.Substring(0, 4000) }
     # GUI-2 B6, FINISH-1: the fix scripts offered on this finding (a cause its run confirmed), or the honest line when none is.
     $dg = Get-MspkiFindingDiagnosis -Finding $f
-    $fxState = Get-MspkiHtmlFixState -Finding $f -Diagnosis $dg
+    $fxState = Get-MspkiHtmlFixState -Finding $f -Diagnosis $dg -SavedReport:$SavedReport
     $fx = @($fxState.Views)
     if ($fx.Count -gt 0) { $search = 'fix script confirmed cause ' + $search; if ($search.Length -gt 4000) { $search = $search.Substring(0, 4000) } }
     $sb = New-Object System.Text.StringBuilder
@@ -352,14 +353,16 @@ function New-MspkiHtmlOptions {
 function Get-MspkiReportHtml {
     <#
     .SYNOPSIS
-    Builds the complete report.html text from run info, inventory, findings and the exit code.
+    Builds the complete report.html text from run info, inventory, findings and the exit code. -SavedReport: the findings come from a
+    results file, not from the run that is writing the report: no fix script is printed (owner decision D28, FIX-7 V1-01).
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]$RunInfo,
         [AllowNull()]$Inventory = $null,
         [AllowEmptyCollection()][object[]]$Findings = @(),
-        [int]$ExitCode = 0
+        [int]$ExitCode = 0,
+        [switch]$SavedReport
     )
     $all = @($Findings | Where-Object { $null -ne $_ })
     $e = { param($v) ConvertTo-MspkiHtmlText $v }
@@ -413,8 +416,8 @@ function Get-MspkiReportHtml {
     [void]$sb.Append('</div>')
     # GUI-2 B6, FINISH-1: how many findings are offered a fix script, that is, their run confirmed a cause an offerable script repairs (each shows it under "Findings and evidence"; searching "fix script" lists them). Nothing else is counted.
     $fixCount = 0
-    foreach ($x in $all) { try { if (@(Get-MspkiHtmlFixView -Finding $x -Diagnosis $(if ([string]$x.Status -in @('Pass', 'NotApplicable')) { $null } else { Get-MspkiFindingDiagnosis -Finding $x })).Count -gt 0) { $fixCount++ } } catch { $null = $_ } }
-    [void]$sb.AppendFormat('<p class="fxsum">{0}</p>', $(if ($fixCount -eq 0) { 'No finding of this run has a fix script: a script is offered only for a cause that the run itself confirmed.' }
+    foreach ($x in $all) { try { if (@(Get-MspkiHtmlFixView -Finding $x -Diagnosis $(if ([string]$x.Status -in @('Pass', 'NotApplicable')) { $null } else { Get-MspkiFindingDiagnosis -Finding $x }) -SavedReport:$SavedReport).Count -gt 0) { $fixCount++ } } catch { $null = $_ } }
+    [void]$sb.AppendFormat('<p class="fxsum">{0}</p>', $(if ($SavedReport) { 'This report was rebuilt from a results file, so it shows no fix script: scripts are offered only for causes confirmed by a check run live on this computer.' } elseif ($fixCount -eq 0) { 'No finding of this run has a fix script: a script is offered only for a cause that the run itself confirmed.' }
             elseif ($fixCount -eq 1) { '1 finding has a fix script for a cause this run confirmed: a script proven in a lab that you can read here and run yourself. Search the findings for "fix script".' }
             else { '{0} findings have a fix script for a cause this run confirmed: scripts proven in a lab that you can read here and run yourself. Search the findings for "fix script".' -f $fixCount }))
 
@@ -514,7 +517,7 @@ function Get-MspkiReportHtml {
     [void]$sb.Append('<button type="button" class="btn" id="fexpand">Expand evidence</button><button type="button" class="btn" id="fcollapse">Collapse</button><span class="count" id="fcount"></span></div>')
     [void]$sb.Append('<noscript><p class="warnbox">Filtering needs JavaScript. All findings are listed below.</p></noscript><div id="flist">')
     $ordered = @($all | Sort-Object @{ Expression = { Get-MspkiStatusRank $_.Status }; Descending = $true }, Id)
-    foreach ($f in $ordered) { [void]$sb.Append((ConvertTo-MspkiHtmlFinding -Finding $f)) }
+    foreach ($f in $ordered) { [void]$sb.Append((ConvertTo-MspkiHtmlFinding -Finding $f -SavedReport:$SavedReport)) }
     [void]$sb.Append('</div></section>')
 
     # --- run details
@@ -574,9 +577,11 @@ function Export-MspkiHtml {
         [Parameter(Mandatory = $true)]$RunInfo,
         [AllowNull()]$Inventory = $null,
         [AllowEmptyCollection()][object[]]$Findings = @(),
-        [int]$ExitCode = 0
+        [int]$ExitCode = 0,
+        # D28 (FIX-7 V1-01): findings read from a results file: no fix script in the report.
+        [switch]$SavedReport
     )
-    $html = Get-MspkiReportHtml -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode
+    $html = Get-MspkiReportHtml -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode -SavedReport:$SavedReport
     Write-MspkiOutputFile -Path $Path -Content $html
     return $Path
 }

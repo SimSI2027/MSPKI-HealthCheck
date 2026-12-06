@@ -184,7 +184,8 @@ Describe 'A3: the counts reflect only what is offered' {
     It 'counts one finding in the window''s map and the job, and attaches one id for results.json' {
         $map = Get-MspkiGuiFixMap -Findings $script:Five
         @($map.Keys) | Should -Be @('F0001')
-        $job = Invoke-MspkiGuiFixJob -Request @{ Gen = 1; Options = @{ Findings = $script:Five } }
+        # FIX-7 D28: the window asks for a live run with Live = $true (without it the job offers nothing: tests/Fix7.LiveOnly.Tests.ps1).
+        $job = Invoke-MspkiGuiFixJob -Request @{ Gen = 1; Options = @{ Findings = $script:Five; Live = $true } }
         @($job.Map.Keys) | Should -Be @('F0001')
         $job.States['F0003'].State | Should -Be 'UnderRevision'
         $job.States['F0002'].State | Should -Be 'NotConfirmed'

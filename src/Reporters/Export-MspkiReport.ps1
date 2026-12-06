@@ -12,7 +12,9 @@ function Write-MspkiRunReport {
         [Parameter(Mandatory = $true)]$RunInfo,
         [AllowNull()]$Inventory = $null,
         [AllowEmptyCollection()][object[]]$Findings = @(),
-        [int]$ExitCode = 0
+        [int]$ExitCode = 0,
+        # D28 (FIX-7 V1-01): findings read from a results file (Export-MspkiReportFromResults): report.html prints no fix script.
+        [switch]$SavedReport
     )
     $result = [pscustomobject]@{ CsvPath = ''; HtmlPath = ''; MatrixCsvPath = ''; Errors = (New-Object System.Collections.ArrayList) }
     $csv = Join-Path $Folder 'findings.csv'
@@ -64,7 +66,7 @@ function Write-MspkiRunReport {
         }
     }
     try {
-        $result.HtmlPath = Export-MspkiHtml -Path $html -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode
+        $result.HtmlPath = Export-MspkiHtml -Path $html -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode -SavedReport:$SavedReport
         Write-MspkiLog -Message ('Wrote {0}' -f $html)
     }
     catch {
@@ -99,7 +101,8 @@ function Export-MspkiReportFromResults {
     $j = ConvertFrom-MspkiResultsDocument -Document (ConvertFrom-MspkiJson -Text $text)
     $folder = Use-MspkiOutputFolder -Path $OutputFolder
     $findings = @($j.Findings)
-    $r = Write-MspkiRunReport -Folder $folder -RunInfo $j.RunInfo -Inventory $j.Inventory -Findings $findings -ExitCode ([int]$j.ExitCode)
+    # D28 (FIX-7 V1-01): a results file is a read-only report: whatever it says was confirmed, no fix script is printed.
+    $r = Write-MspkiRunReport -Folder $folder -RunInfo $j.RunInfo -Inventory $j.Inventory -Findings $findings -ExitCode ([int]$j.ExitCode) -SavedReport
     if ($r.Errors.Count -gt 0) { throw ('Report writing failed: {0}' -f (@($r.Errors | ForEach-Object { $_.Message }) -join '; ')) }
     return [pscustomobject][ordered]@{ OutputFolder = $folder; HtmlPath = $r.HtmlPath; CsvPath = $r.CsvPath; ExitCode = [int]$j.ExitCode; Findings = $findings.Count }
 }

@@ -67,10 +67,14 @@ function Get-MspkiGuiFixCard {
     confirmed, guided steps only, or nothing to repair, with why.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Finding, [AllowNull()]$State = $null)
-    $none = [pscustomobject][ordered]@{ HasCard = $false; State = 'None'; IsScript = $false; IsQuiet = $false; Heading = ''; Text = ''; HasText = $false; Why = ''; HasWhy = $false; Rows = @(); Glyph = $script:MspkiGuiFixGlyph; Say = '' }
+    param([Parameter(Mandatory = $true)]$Finding, [AllowNull()]$State = $null,
+        # D28 (FIX-7 V1-01): the finding comes from a results file opened from disk; nothing is offered (Get-MspkiFixScriptState -SavedReport).
+        [switch]$SavedReport)
+    $none =[pscustomobject][ordered]@{ HasCard = $false; State = 'None'; IsScript = $false; IsQuiet = $false; Heading = ''; Text = ''; HasText = $false; Why = ''; HasWhy = $false; Rows = @(); Glyph = $script:MspkiGuiFixGlyph; Say = '' }
     $s = $State
-    if ($null -eq $s) { try { $s = Get-MspkiFixScriptState -Finding (Get-MspkiGuiFixProbe -Finding $Finding) } catch { return $none } }
+    if ($null -eq $s) { try { $s = Get-MspkiFixScriptState -Finding (Get-MspkiGuiFixProbe -Finding $Finding) -SavedReport:$SavedReport } catch { return $none } }
+    # A state worked out for a live run is never shown with its scripts over a report opened from a file.
+    if ($SavedReport -and $null -ne $s -and [bool]$s.HasScript) { try { $s = Get-MspkiFixScriptState -Finding (Get-MspkiGuiFixProbe -Finding $Finding) -SavedReport } catch { return $none } }
     if ($null -eq $s -or -not [bool]$s.HasCard) { return $none }
     $rows = @(foreach ($v in @($s.Views)) {
             $pills = @(Get-MspkiGuiFixPills -View $v)
@@ -104,8 +108,10 @@ function Get-MspkiGuiFixMap {
     results file written before causes were confirmed offers nothing.
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$Findings = @())
+    param([AllowEmptyCollection()][object[]]$Findings = @(), [switch]$SavedReport)
     $map = @{}
+    # D28 (FIX-7 V1-01): a report opened from a file offers no script.
+    if ($SavedReport) { return $map }
     $list = @($Findings | Where-Object { $null -ne $_ })
     $candidates = @($list | Where-Object { $null -ne $_.PSObject.Properties['ConfirmedCauses'] -and @($_.ConfirmedCauses).Count -gt 0 -and [string]$_.Status -notin @('Pass', 'NotApplicable') })
     foreach ($f in $candidates) {
@@ -132,7 +138,10 @@ function Get-MspkiGuiFixSheet {
         [AllowNull()][object[]]$Views = $null,
         # What the user typed into the confirmation box of a removal script (owner decision D25). Until it is the name of the CA, the
         # sheet does not HOLD the script, the copy text or the command line: there is nothing to copy or save by any path.
-        [AllowEmptyString()][string]$Typed = '')
+        [AllowEmptyString()][string]$Typed = '',
+        # D28 (FIX-7 V1-01): the finding comes from a results file opened from disk: there is no sheet, whatever views are passed.
+        [switch]$SavedReport)
+    if ($SavedReport) { return $null }
     # (PowerShell names ignore case: the list has its own name, not the parameter's.)
     $list = @()
     if ($null -ne $Views) { $list = @($Views | Where-Object { $null -ne $_ }) }
@@ -202,18 +211,21 @@ function Invoke-MspkiGuiFixJob {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $states = @{}; $map = @{}
     $err = ''
+    # D28 (FIX-7 V1-01): scripts only for a check run live in this window. The window says so with Live = $true; any other request
+    # (a results file opened from disk, or a request that does not say) is a saved report and offers nothing.
+    $saved = -not ($Request.Options -is [hashtable] -and $Request.Options.ContainsKey('Live') -and $Request.Options['Live'] -is [bool] -and [bool]$Request.Options['Live'])
     try {
         foreach ($f in @($Request.Options.Findings | Where-Object { $null -ne $_ })) {
             if ([string]$f.Status -in @('Pass', 'NotApplicable')) { continue }
             $s = $null
-            try { $s = Get-MspkiFixScriptState -Finding (Get-MspkiGuiFixProbe -Finding $f) } catch { $s = $null }
+            try { $s = Get-MspkiFixScriptState -Finding (Get-MspkiGuiFixProbe -Finding $f) -SavedReport:$saved } catch { $s = $null }
             if ($null -eq $s -or -not [bool]$s.HasCard) { continue }
             $states[[string]$f.Id] = $s
             if ([int]$s.Count -gt 0) { $map[[string]$f.Id] = [int]$s.Count }
         }
     }
     catch { $err = [string]$_.Exception.Message }
-    return [pscustomobject]@{ Kind = 'Fix'; Gen = $Request.Gen; States = $states; Map = $map; Error = $err; Ms = [int]$sw.ElapsedMilliseconds }
+    return [pscustomobject]@{ Kind = 'Fix'; Gen = $Request.Gen; States = $states; Map = $map; Error = $err; Ms = [int]$sw.ElapsedMilliseconds; SavedReport = $saved }
 }
 
 function Get-MspkiGuiFixPaletteItem {
