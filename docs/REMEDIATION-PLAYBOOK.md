@@ -653,7 +653,7 @@ Write-Output $undo
 ```
 
 ### RP-07: Clear the ESC6 policy flag (subject alternative names from request attributes) (`Fix-CaSanAttributeFlag.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-esc6-flag-set`; docs/FIX-MODE.md section 12). Offerable since FIX-7 (owner decision D29, after the verification VERIFY-1).
 - Repairs (cause):  `ca-esc6-flag-set`; class Repair
 - Applies to:        `CONFIG_RISK`, topic `ESC6`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -728,14 +728,14 @@ Write-Output $undo
 ```
 
 ### RP-08: Enforce encrypted certificate requests on the CA (ESC11) (`Fix-CaRequestEncryption.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-esc11-not-enforced`; docs/FIX-MODE.md section 12). Offerable since FIX-7 (owner decision D29, after the verification VERIFY-1).
 - Repairs (cause):  `ca-esc11-not-enforced`; class Repair
 - Applies to:        `CONFIG_RISK`, topic `ESC11`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
 - Why it happens:    The flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before the default changed and never updated.
 - Why the fix works: With the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.
-- Safety:            The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist).
+- Safety:            The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist). Clients that are not Windows and request certificates over RPC (DCOM), for example some network devices, appliances or third-party management tools, must use packet privacy as well: check them before the change (FIX-7, VERIFY-1).
 - Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc11Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the old InterfaceFlags value (created when needed).
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads InterfaceFlags (the flag is set, the others unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Warning "does not require encrypted certificate requests over RPC" is gone.
 - How to undo:       Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.
@@ -798,7 +798,7 @@ Write-Output $undo
 ```
 
 ### RP-09: Take the CA management rights from a broad group (ESC7) (`Fix-CaSecurityEntry.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-07 and A6B-11 (only the two manager bits are taken from an entry, its other rights stay; refused while Certificate Services is not running; an undo command) and re-proven in the lab in FIX-6 with a combined entry. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-manager-broad-group`; docs/FIX-MODE.md section 12). Offerable since FIX-7 (owner decision D29, after the verification VERIFY-1).
 - Repairs (cause):  `ca-manager-broad-group`; class Repair
 - Applies to:        `CONFIG_RISK`, topic `ESC7`, message like "* hold Manage CA on *"; or `CONFIG_RISK`, topic `ESC7`, message like "Broad groups hold CA management rights on *".
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -971,7 +971,7 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
 ```
 
 ### RP-11: Add the current certificate of a subordinate CA to its AIA object in Active Directory (`Fix-AiaMissing.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-04 (the certificate comes from the CA's own Enrollment Services object, a root is never published, Medium risk, an undo command) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`aia-missing-ca-certificate`; docs/FIX-MODE.md section 12). Offerable since FIX-7 (owner decision D29, after the verification VERIFY-1).
 - Repairs (cause):  `aia-missing-ca-certificate`; class Repair
 - Applies to:        `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED`, message like "*not found in the AIA container*"; or `CONFIG_MISMATCH`, message like "The current certificate of * is in NTAuth but not in the AIA container*".
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1.
@@ -1887,7 +1887,7 @@ Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served
 ```
 
 ### RP-22: Allow the delta CRL's plus sign on the publication folder (IIS double escaping) (`Fix-WebDoubleEscaping.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-20 (acts only on an answer of 404, refuses an address outside the folder, a file missing on disk and another IIS substatus; an exact undo command is printed; its cause is confirmed by the IIS substatus 404.11) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`web-double-escaping-off`; docs/FIX-MODE.md section 12). Offerable since FIX-7 (owner decision D29, after the verification VERIFY-1).
 - Repairs (cause):  `web-double-escaping-off`; class Repair
 - Applies to:        `HTTP_404`, message like "*delta CRL could not be downloaded*".
 - Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
@@ -3095,7 +3095,7 @@ Write-Output $undo
 ```
 
 ### RP-34: HTTPS with Extended Protection on the enrollment web services (relay protection) (`Fix-EnrollmentWebEpa.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-08 (HTTP bindings stay unless -RemoveHttpBinding is given, which is refused on a site with other content; the firewall rule is found by its name and turned off only when no site keeps HTTP; true risk and restart texts; an undo command) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`enrollment-web-windows-signin-http`; docs/FIX-MODE.md section 12). Offerable since FIX-7 (owner decision D29, after the verification VERIFY-1).
 - Repairs (cause):  `enrollment-web-windows-signin-http`; class Repair
 - Applies to:        `CONFIG_RISK`, category `CES`, topic `ESC8`; or `CONFIG_RISK`, category `CEP`, topic `ESC8`.
 - Where to run:      On the CES/CEP server named in the finding (the name may be a DNS alias of that server), in an elevated Windows PowerShell 5.1 window. A working HTTPS binding must exist.

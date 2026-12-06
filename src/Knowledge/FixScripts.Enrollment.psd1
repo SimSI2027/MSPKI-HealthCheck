@@ -684,8 +684,8 @@ Write-Output $undo
             Id             = 'RP-34'
             Title          = 'HTTPS with Extended Protection on the enrollment web services (relay protection)'
             ScriptName     = 'Fix-EnrollmentWebEpa.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-08 (HTTP bindings stay unless -RemoveHttpBinding is given, which is refused on a site with other content; the firewall rule is found by its name and turned off only when no site keeps HTTP; true risk and restart texts; an undo command) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'enrollment-web-windows-signin-http'
             Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CES'; StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' }, @{ Category = 'CEP'; StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' })

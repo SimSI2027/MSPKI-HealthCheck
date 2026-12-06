@@ -276,8 +276,8 @@ Write-Output $undo
             Id             = 'RP-07'
             Title          = 'Clear the ESC6 policy flag (subject alternative names from request attributes)'
             ScriptName     = 'Fix-CaSanAttributeFlag.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'ca-esc6-flag-set'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -357,8 +357,8 @@ Write-Output $undo
             Id             = 'RP-08'
             Title          = 'Enforce encrypted certificate requests on the CA (ESC11)'
             ScriptName     = 'Fix-CaRequestEncryption.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'ca-esc11-not-enforced'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -366,7 +366,7 @@ Write-Output $undo
             )
             WhyItHappens   = 'The flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before the default changed and never updated.'
             WhyTheFixWorks = 'With the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.'
-            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist).'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist). Clients that are not Windows and request certificates over RPC (DCOM), for example some network devices, appliances or third-party management tools, must use packet privacy as well: check them before the change (FIX-7, VERIFY-1).'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
@@ -433,8 +433,8 @@ Write-Output $undo
             Id             = 'RP-09'
             Title          = 'Take the CA management rights from a broad group (ESC7)'
             ScriptName     = 'Fix-CaSecurityEntry.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-07 and A6B-11 (only the two manager bits are taken from an entry, its other rights stay; refused while Certificate Services is not running; an undo command) and re-proven in the lab in FIX-6 with a combined entry. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'ca-manager-broad-group'
             Class          = 'Repair'
             AppliesTo      = @(

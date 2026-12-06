@@ -5,7 +5,7 @@
 # NothingYet (a safe script is possible but not built and proven), NothingToRepair (not a fault; Why says what it is).
 @{
     Topics = @{
-        AD_CA_CERT_NOT_PUBLISHED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        AD_CA_CERT_NOT_PUBLISHED = @{ Coverage = 'Offerable'; When = '' }
         AIA_WRONG_CERT = @{ Coverage = 'Guided'; Why = 'Which certificate belongs there is a decision; files are never copied between servers.' }
         CA_AUDIT_OFF = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CA_CERT_EXPIRED = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
@@ -66,7 +66,7 @@
         ENROLLMENT_OBJECT_CERT_MISMATCH = @{ Coverage = 'NothingYet'; Why = '' }
         ESC1 = @{ Coverage = 'Offerable'; When = '' }
         ESC10 = @{ Coverage = 'Guided'; Why = 'Certificate mapping settings on the domain controllers: outside the PKI and not read by this tool.' }
-        ESC11 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        ESC11 = @{ Coverage = 'Offerable'; When = '' }
         ESC12 = @{ Coverage = 'Guided'; Why = 'A hardware key store on the CA host: outside this tool.' }
         ESC13 = @{ Coverage = 'Offerable'; When = '' }
         ESC14 = @{ Coverage = 'Guided'; Why = 'Explicit certificate mappings on accounts: an identity decision.' }
@@ -76,15 +76,15 @@
         ESC3 = @{ Coverage = 'Offerable'; When = '' }
         ESC4 = @{ Coverage = 'Offerable'; When = '' }
         ESC5 = @{ Coverage = 'Guided'; Why = 'Permissions on PKI containers in AD: whom to remove is a decision; never a wholesale write.' }
-        ESC6 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
-        ESC7 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
-        ESC8 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        ESC6 = @{ Coverage = 'Offerable'; When = '' }
+        ESC7 = @{ Coverage = 'Offerable'; When = '' }
+        ESC8 = @{ Coverage = 'Offerable'; When = 'For the enrollment web services (CES and CEP) reachable over HTTP or without Extended Protection; Web Enrollment (/certsrv) is guided while its script is revised.' }
         ESC9 = @{ Coverage = 'Offerable'; When = '' }
         EXPECTED_OFFLINE = @{ Coverage = 'NothingToRepair'; Why = 'An offline root is meant to be off.' }
         HTTP_AUTH_REFUSED = @{ Coverage = 'Guided'; Why = 'IIS authentication settings: removing sign-in from an address can expose it; a decision.' }
         HTTP_BAD_REQUEST = @{ Coverage = 'Guided'; Why = 'Several IIS causes; needs a person.' }
         HTTP_CONTENT_LABEL = @{ Coverage = 'Offerable'; When = '' }
-        HTTP_NOT_FOUND = @{ Coverage = 'Offerable'; When = 'For a CRL file missing from the web folder; a missing CA certificate file is guided.' }
+        HTTP_NOT_FOUND = @{ Coverage = 'Offerable'; When = 'For a CRL file missing from the web folder, or a delta CRL that IIS refuses because double escaping is off; a missing CA certificate file is guided.' }
         HTTP_OTHER = @{ Coverage = 'Guided'; Why = 'An unexpected answer; needs a person.' }
         HTTP_REDIRECT = @{ Coverage = 'Guided'; Why = 'A redirect is a web server design decision.' }
         HTTP_SERVER_ERROR = @{ Coverage = 'Guided'; Why = 'Several causes on another host (often a service behind IIS).' }

@@ -568,7 +568,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 167 topics; offerable fix script 24; guided steps only 93; nothing yet 12; nothing to repair 38. (FIX-7, V1-10: these count topics, the rows of this table; section 12.8 counts catalog entries. A row is "offerable" when at least one of its entries is in the state Offerable; whether the window offers it on a finding depends on whether the run confirmed the cause, section 12.8.) (FIX-6, 2026-12-06: six topics added for new checks and for checks that could not be made. FINISH-1, 2026-12-05, owner decisions D23 and D26: a row is "offerable" only when at least one of its entries is in the state Offerable; 21 rows whose scripts are under revision or withdrawn became guided, and a mixed row names only its offerable entry. An offerable entry is offered on a finding only when the run confirmed the cause it repairs (section 12); seven causes cannot be confirmed yet (section 12.8, `docs/ROADMAP.md`), so their rows are offerable in the catalog and guided on screen until the engine records the evidence.)
+Counts: 167 topics; offerable fix script 29; guided steps only 88; nothing yet 12; nothing to repair 38. (FIX-7, 2026-12-06, owner decision D29 after VERIFY-1: RP-07, RP-08, RP-09, RP-11, RP-22 and RP-34 became Offerable, so `ESC6`, `ESC7`, `ESC11`, `ESC8` and `AD_CA_CERT_NOT_PUBLISHED` are offerable rows again; `HTTP_NOT_FOUND` names RP-22 too.) (FIX-7, V1-10: these count topics, the rows of this table; section 12.8 counts catalog entries. A row is "offerable" when at least one of its entries is in the state Offerable; whether the window offers it on a finding depends on whether the run confirmed the cause, section 12.8.) (FIX-6, 2026-12-06: six topics added for new checks and for checks that could not be made. FINISH-1, 2026-12-05, owner decisions D23 and D26: a row is "offerable" only when at least one of its entries is in the state Offerable; 21 rows whose scripts are under revision or withdrawn became guided, and a mixed row names only its offerable entry. An offerable entry is offered on a finding only when the run confirmed the cause it repairs (section 12); seven causes cannot be confirmed yet (section 12.8, `docs/ROADMAP.md`), so their rows are offerable in the catalog and guided on screen until the engine records the evidence.)
 
 Before FINISH-1: 160 topics; offerable fix script 45; guided steps only 70; nothing yet 11; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42; the new topic `CES_ACCOUNT_NO_CA_READ` (C3-18) has nothing yet; the new topic `NDES_CA_NO_ANSWER` (B4-13) is guided.)
 
@@ -576,25 +576,25 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 
 | Topic | Coverage | Fix scripts, or why |
 |---|---|---|
-| `AD_CA_CERT_NOT_PUBLISHED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-11 under revision, A6B-04) |
+| `AD_CA_CERT_NOT_PUBLISHED` | Offerable fix script | RP-11 |
 | `CA_AUDIT_OFF` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-06 under revision, A6B-11, A6B-12) |
 | `CA_SERVICE_STOPPED` | Offerable fix script | RP-01 |
 | `CRL_STALE` | Offerable fix script | RP-13 (For a stale copy in Active Directory, when the run read both CRLs; other causes are guided.) |
 | `DNS_NO_ANSWER` | Offerable fix script | RP-03 (For a missing alias of a CRL or CA certificate address; a host that is really gone is guided.) |
 | `ESC1` | Offerable fix script | RP-14 |
-| `ESC11` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-08 under revision, A6B-11) |
+| `ESC11` | Offerable fix script | RP-08 |
 | `ESC13` | Offerable fix script | RP-14 |
 | `ESC15` | Offerable fix script | RP-14 |
 | `ESC16` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-26 under revision, A6B-11) |
 | `ESC2` | Offerable fix script | RP-14 |
 | `ESC3` | Offerable fix script | RP-14 |
 | `ESC4` | Offerable fix script | RP-14 |
-| `ESC6` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-07 under revision, A6B-11) |
-| `ESC7` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-09 under revision, A6B-07) |
-| `ESC8` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-16 under revision, A6B-06; RP-34 under revision, A6B-08) |
+| `ESC6` | Offerable fix script | RP-07 |
+| `ESC7` | Offerable fix script | RP-09 |
+| `ESC8` | Offerable fix script | RP-34 (For the enrollment web services (CES and CEP) reachable over HTTP or without Extended Protection; Web Enrollment (/certsrv) is guided while its own script is revised for V1-08.) |
 | `ESC9` | Offerable fix script | RP-14 |
 | `HTTP_CONTENT_LABEL` | Offerable fix script | RP-21 |
-| `HTTP_NOT_FOUND` | Offerable fix script | RP-20 (For a CRL file missing from the web folder; a missing CA certificate file is guided.) |
+| `HTTP_NOT_FOUND` | Offerable fix script | RP-20, RP-22 (For a CRL file missing from the web folder, or a delta CRL that IIS refuses because double escaping is off; a missing CA certificate file is guided.) |
 | `NDES_RA_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-17 (The entry is Offerable, but its cause is held: the engine reads the fact and does not stamp it until a recorded lab proof, section 12.8, so the window shows the guided steps. Corrected by FIX-7, V1-10.) |
 | `NDES_TEMPLATE_UNPUBLISHED` | Nothing yet | RP-17 (publish the template on the CA) fits, and the run confirms the cause, but no lab run has recorded this finding: the lab NDES issues from a CA in the second forest, which may not be changed. Offered after a recorded lab proof. |
 | `NDES_SERVER_ERROR` | Offerable fix script | RP-15 (For a stopped NDES application pool (HTTP 503); other server errors are guided.) |
@@ -867,6 +867,12 @@ may move an entry **away** from `Offerable` on its own when it finds a danger, a
   counts findings with at least one offered entry, and nothing else.
 
 ### 12.8 What is offered today, and the engine gaps
+
+FIX-7 (2026-12-06, owner decision D29 after VERIFY-1): 22 `Offerable`, 19 `UnderRevision`, 3 `Withdrawn`. RP-07, RP-08, RP-09, RP-11,
+RP-22 and RP-34 became `Offerable`; the engine already confirms their causes (the CA-side settings and the CA security, administrator;
+the AIA object; the IIS substatus 404.11; the enrollment web services' bindings). RP-16, RP-18 and RP-35 wait for script changes
+(V1-08, V1-09); RP-26 and RP-36 for a live cycle of this build. RP-24 stays `Offerable`, but its cause is no longer stamped (V1-22).
+The reasons per entry: `docs/FIX-7.md`.
 
 Catalog after D-E: 16 `Offerable`, 25 `UnderRevision` (the audit's 24 and RP-45, which has no check that finds its fault), 3
 `Withdrawn`. Of the 16, the engine confirms the cause of these today:

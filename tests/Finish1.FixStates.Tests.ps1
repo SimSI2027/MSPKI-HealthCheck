@@ -19,9 +19,10 @@ BeforeAll {
     $script:Catalog = @(& (Get-Module MspkiHealthCheck) { Get-MspkiFixScriptCatalog -Reload })
     $script:Causes = & (Get-Module MspkiHealthCheck) { Get-MspkiFixCause }
     # --- the pin (AUDIT-6B Part B2: verdict A = Offerable, B = UnderRevision, C = Withdrawn; RP-45 has no check that finds its fault) ---
+    # FIX-7 (owner decision D29, after VERIFY-1): RP-07, RP-08, RP-09, RP-11, RP-22 and RP-34 Offerable; the reasons for the others: docs/FIX-7.md.
     $script:Pin = @{
-        Offerable     = @('RP-01', 'RP-02', 'RP-03', 'RP-04', 'RP-10', 'RP-12', 'RP-13', 'RP-14', 'RP-15', 'RP-17', 'RP-19', 'RP-20', 'RP-21', 'RP-24', 'RP-28', 'RP-42')
-        UnderRevision = @('RP-05', 'RP-06', 'RP-07', 'RP-08', 'RP-09', 'RP-11', 'RP-16', 'RP-18', 'RP-22', 'RP-23', 'RP-25', 'RP-26', 'RP-29', 'RP-30', 'RP-31', 'RP-32', 'RP-34', 'RP-35', 'RP-36', 'RP-38', 'RP-39', 'RP-40', 'RP-43', 'RP-44', 'RP-45')
+        Offerable     = @('RP-01', 'RP-02', 'RP-03', 'RP-04', 'RP-07', 'RP-08', 'RP-09', 'RP-10', 'RP-11', 'RP-12', 'RP-13', 'RP-14', 'RP-15', 'RP-17', 'RP-19', 'RP-20', 'RP-21', 'RP-22', 'RP-24', 'RP-28', 'RP-34', 'RP-42')
+        UnderRevision = @('RP-05', 'RP-06', 'RP-16', 'RP-18', 'RP-23', 'RP-25', 'RP-26', 'RP-29', 'RP-30', 'RP-31', 'RP-32', 'RP-35', 'RP-36', 'RP-38', 'RP-39', 'RP-40', 'RP-43', 'RP-44', 'RP-45')
         Withdrawn     = @('RP-33', 'RP-37', 'RP-41')
     }
     # The removal class (owner decision D25): everything that deletes directory data of a CA or a service.
@@ -55,8 +56,8 @@ Describe 'D26: the state of every catalog entry (pinned; an owner decision chang
         $state = $_
         @($script:Catalog | Where-Object { [string]$_.State -ceq $state } | ForEach-Object { [string]$_.Id } | Sort-Object) | Should -Be @($script:Pin[$state] | Sort-Object)
     }
-    It 'counts 16 offerable, 25 under revision and 3 withdrawn' {
-        $script:Pin.Offerable.Count | Should -Be 16; $script:Pin.UnderRevision.Count | Should -Be 25; $script:Pin.Withdrawn.Count | Should -Be 3
+    It 'counts 22 offerable, 19 under revision and 3 withdrawn (FIX-7, D29)' {
+        $script:Pin.Offerable.Count | Should -Be 22; $script:Pin.UnderRevision.Count | Should -Be 19; $script:Pin.Withdrawn.Count | Should -Be 3
     }
     It 'withdraws RP-33, RP-37 and RP-41 and says why' {
         foreach ($id in 'RP-33', 'RP-37', 'RP-41') {

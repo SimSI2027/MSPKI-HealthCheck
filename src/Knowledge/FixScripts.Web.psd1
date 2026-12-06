@@ -548,8 +548,8 @@ Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served
             Id             = 'RP-22'
             Title          = 'Allow the delta CRL''s plus sign on the publication folder (IIS double escaping)'
             ScriptName     = 'Fix-WebDoubleEscaping.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-20 (acts only on an answer of 404, refuses an address outside the folder, a file missing on disk and another IIS substatus; an exact undo command is printed; its cause is confirmed by the IIS substatus 404.11) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'web-double-escaping-off'
             Class          = 'Repair'
             AppliesTo      = @(

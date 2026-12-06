@@ -187,8 +187,8 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
             Id             = 'RP-11'
             Title          = 'Add the current certificate of a subordinate CA to its AIA object in Active Directory'
             ScriptName     = 'Fix-AiaMissing.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-04 (the certificate comes from the CA''s own Enrollment Services object, a root is never published, Medium risk, an undo command) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'aia-missing-ca-certificate'
             Class          = 'Repair'
             AppliesTo      = @(

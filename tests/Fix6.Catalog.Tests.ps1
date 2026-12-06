@@ -6,6 +6,9 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-Module $script:ModulePath -Force
     $script:Catalog = @(& (Get-Module MspkiHealthCheck) { Get-MspkiFixScriptCatalog -Reload })
+    # FIX-7 (owner decision D29, after VERIFY-1): these entries are Offerable now; the others still say FIX-6 in StateWhy.
+    $script:D29 = @('RP-07', 'RP-08', 'RP-09', 'RP-11', 'RP-22', 'RP-34')
+    $script:StateOk = { param($x) if ($script:D29 -contains [string]$x.Id) { [string]$x.State | Should -Be 'Offerable'; [string]$x.StateWhy | Should -Be '' } else { [string]$x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'FIX-6' } }
     $script:Entry = { param([string]$Id) @($script:Catalog | Where-Object { [string]$_.Id -eq $Id })[0] }
     $script:Param = { param($E, [string]$Name) @(@($E.Parameters) | Where-Object { [string]$_.Name -eq $Name })[0] }
     $script:Causes = & (Get-Module MspkiHealthCheck) { Get-MspkiFixCause }
@@ -76,9 +79,9 @@ Describe 'RP-11 (add a CA certificate to its AIA object): AUDIT-6B A6B-04' {
     }
     It 'stays under revision and says it was re-proven in FIX-6 and waits for another session (FIX-MODE 12.5)' {
         $e = & $script:Entry 'RP-11'
-        [string]$e.State | Should -Be 'UnderRevision'
-        [string]$e.StateWhy | Should -Match 'FIX-6'
-        [string]$e.StateWhy | Should -Match 'another session'
+        & $script:StateOk $e
+        if ($script:D29 -notcontains [string]$e.Id) { [string]$e.StateWhy | Should -Match 'another session' }
+        # FIX-7: RP-11 became Offerable by owner decision D29 after VERIFY-1.
     }
 }
 
@@ -184,7 +187,7 @@ Describe 'RP-09 (take the manager rights from a broad group, ESC7): AUDIT-6B A6B
         & (Get-Module MspkiHealthCheck) { param($x, $r) Get-MspkiFixScriptFill -Finding $x -Rule $r } $f $p.FillFrom | Should -Be 'S-1-5-11'
         $t = & $script:Shape $e
         $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
-        [string]$e.StateWhy | Should -Match 'FIX-6'
+        & $script:StateOk $e
     }
     It 'the engine confirms the cause on the Fail for a broad group, and never on a named delegate (intent cannot be read)' {
         $f = @(& $script:Judge (& $script:Cfg ($script:Dflt + '(A;;0x201;;;AU)')))
@@ -256,7 +259,7 @@ Describe 'RP-34 (HTTPS and Extended Protection on CES/CEP): AUDIT-6B A6B-08' {
         [string](& $script:Param $e 'BackupFolder').Default | Should -Match '\$env:ProgramData'
         [string]$e.Script | Should -Match "'Undo: "
         [string]$e.Repairs | Should -Be 'enrollment-web-windows-signin-http'
-        [string]$e.StateWhy | Should -Match 'FIX-6'
+        & $script:StateOk $e
         $t = & $script:Shape $e
         $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
     }
@@ -381,7 +384,7 @@ Describe 'The CA-side scripts that restart Certificate Services (RP-05, 06, 07, 
         [string](& $script:Param $e 'BackupFolder').Default | Should -Match '\$env:ProgramData'
         [string]$e.Script | Should -Match "'Undo: "
         [string]$e.Repairs | Should -Be $Cause
-        [string]$e.StateWhy | Should -Match 'FIX-6'
+        & $script:StateOk $e
         $t = & $script:Shape $e
         $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
     }
@@ -436,8 +439,8 @@ Describe 'RP-22 (IIS double escaping for the delta CRL): AUDIT-6B A6B-20' {
     It 'repairs only the confirmed cause, and stays under revision until another session verifies it' {
         [string]$script:e22.Repairs | Should -Be 'web-double-escaping-off'
         $script:Causes.ContainsKey('web-double-escaping-off') | Should -BeTrue
-        [string]$script:e22.State | Should -Be 'UnderRevision'
-        [string]$script:e22.StateWhy | Should -Match 'FIX-6'
+        & $script:StateOk $script:e22
+        # FIX-7: RP-22 became Offerable by owner decision D29 after VERIFY-1.
         (& $script:Shape $script:e22).Offerable | Should -BeTrue
     }
     It 'acts only on an answer of 404, as its safety text says (A6B-20)' {
