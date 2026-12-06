@@ -13,7 +13,7 @@ The rules in `CLAUDE.md` apply everywhere and take priority over anything below.
   `-NoOpen` (report.html opens in the default browser at the end of a run unless this is given),
   `-UseSystemProxy` (opt-in: the HTTP probes use the system proxy settings, without credentials; by default they connect
   directly), `-IncludeNdesAdminProbe` (opt-in: also send the one anonymous request to the NDES admin page),
-  `-CertificateFile <path.cer>` (end-to-end validation), `-IncludeCertUtilVerify` (opt-in).
+  `-CertificateFile <path.cer>` (end-to-end validation) and `-IncludeCertUtilVerify` (opt-in) are PLANNED: the entry script has neither yet (AUDIT-6A A6A-24).
 - No administrative rights needed. Checks that need extra rights record `PermissionDenied` and the run continues.
 - Exit codes (decided in FIX-1 item 2.7, PD-11; `src/Model/ExitCode.ps1`, `tests/Fix1.ExitCode.Tests.ps1`). The highest-ranking row
   that applies wins, in the order 4, 6, 5, 3, 2, 0:

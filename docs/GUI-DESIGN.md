@@ -1023,7 +1023,7 @@ copy button: the text is selectable. The executive summary says "n findings have
 
 ### 12.8 As built (GUI-2, 2026-11-30): what differs from the design above, and why
 - **The script text is never rewritten.** Values go into the command line of "Run it like this" and into the comment header of what is
-  copied or saved; the proven script below is byte for byte the catalog's (a test compares them).
+  copied or saved; the proven script below is the catalog's text, with every line ending CRLF (a test compares them).
 - **Placeholders are not editable in the window.** A value the run cannot know is written `<REPLACE-ME:Name>` and counted; the user
   replaces it in their own editor. An editor inside the sheet is in the ROADMAP.
 - **A value is filled only from a field the catalog names** (`FillFrom`: the finding's target, endpoint or message, with an exact

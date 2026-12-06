@@ -46,8 +46,8 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $top = 'MSPKI-HealthCheck'
-$allowed = '^' + $top + '/(Invoke-MspkiHealthCheck\.ps1|Start-MspkiHealthCheckGui\.ps1|README\.md|LICENSE(\.(txt|md))?|docs/TESTING\.md|docs/TEST-ROUND-1\.md|tests/fixtures/demo-results\.json|src/[^\\]+)$'
-$required = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/MspkiHealthCheck.psm1', 'src/BuildInfo.psd1', 'LICENSE')
+$allowed = '^' + $top + '/(Invoke-MspkiHealthCheck\.ps1|Start-MspkiHealthCheckGui\.ps1|README\.md|LICENSE(\.(txt|md))?|docs/TESTING\.md|docs/TEST-ROUND-1\.md|docs/USER-GUIDE\.md|docs/CHANGELOG\.md|tests/fixtures/demo-results\.json|src/[^\\]+)$'
+$required = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/MspkiHealthCheck.psm1', 'src/BuildInfo.psd1', 'LICENSE')
 
 function Get-ReleaseHygieneRule {
     # The repository's own scan patterns, read as string constants from tests\Hygiene.Tests.ps1 (no code is run).
@@ -94,7 +94,7 @@ function Test-MspkiReleaseZip {
     $rule = Get-ReleaseHygieneRule
     $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
     try {
-        $seen = @{}
+        $seen = @{}; $docText = @{}
         foreach ($e in $zip.Entries) {
             $p = $e.FullName
             if ($p.EndsWith('/')) { continue }
@@ -105,6 +105,7 @@ function Test-MspkiReleaseZip {
             $s = $e.Open(); try { $s.CopyTo($ms) } finally { $s.Dispose() }
             $bytes = $ms.ToArray()
             $text = (New-Object System.Text.UTF8Encoding($false, $false)).GetString($bytes)
+            if ($p -match '/docs/[^/]+\.md$') { $docText[$p] = $text }
             $low = ($p + "`n" + $text).ToLowerInvariant().Replace([string][char]0, '')
             foreach ($n in $names) { if ($low.Contains($n)) { $problems.Add(('name guard: a real name (shape {0}, {1} chars) is in {2}' -f ($n -replace '[a-z]', 'x' -replace '[0-9]', 'n'), $n.Length, $p)) } }
             if ($text -match '-----BEGIN [A-Z ]*PRIVATE KEY-----') { $problems.Add(('a private key in {0}' -f $p)) }
@@ -139,6 +140,15 @@ function Test-MspkiReleaseZip {
             }
         }
         foreach ($r in $required) { if (-not $seen.ContainsKey($top + '/' + $r)) { $problems.Add(('missing from the release: {0}' -f $r)) } }
+        # FIX-6 (AUDIT-6A A6A-19): every relative link of a shipped page under docs\ names a file that ships too.
+        foreach ($d in @($docText.Keys)) {
+            foreach ($m in [regex]::Matches($docText[$d], '\]\(([^)#\s]+)')) {
+                $target = $m.Groups[1].Value
+                if ($target -match '^(?i)(https?|mailto):') { continue }
+                $full = ($d.Substring(0, $d.LastIndexOf('/') + 1) + $target) -replace '/[^/]+/\.\./', '/'
+                if (-not $seen.ContainsKey($full)) { $problems.Add(('{0} links {1}, which is not in the release' -f $d, $target)) }
+            }
+        }
     }
     finally { $zip.Dispose() }
     return , $problems
@@ -166,7 +176,8 @@ New-Item -ItemType Directory -Force -Path $OutFolder | Out-Null
 $name = 'MSPKI-HealthCheck-v{0}.zip' -f $Version
 $zipPath = Join-Path $OutFolder $name
 $tmp = Join-Path $OutFolder ('archive-' + $sha.Substring(0, 12) + '.zip')
-$paths = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'tests/fixtures/demo-results.json', 'src')
+# FIX-6 (AUDIT-6A A6A-19): the testers' page links the user guide and the changelog, so both ship.
+$paths = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'tests/fixtures/demo-results.json', 'src')
 $tree = @(& $git @('ls-tree', '--name-only', $sha))
 foreach ($l in @('LICENSE', 'LICENSE.txt', 'LICENSE.md')) { if ($tree -contains $l) { $paths += $l } }
 & git -C $repo -c core.autocrlf=true -c core.eol=crlf archive --format=zip ('--prefix=' + $top + '/') -o $tmp $sha -- @paths

@@ -77,7 +77,7 @@ Describe 'Item 2.7 (PD-11): what makes a run incomplete' {
         $info.Meaning | Should -Match 'could not be completed'
     }
 
-    It 'documents every exit code in REQUIREMENTS.md and in the README, with what does not count as incomplete' {
+    It 'documents every exit code in REQUIREMENTS.md, with what does not count as incomplete' {
         $req = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\REQUIREMENTS.md'))
         $req | Should -Match '(?s)Exit codes.*NotApplicable.*by\s+design'
         foreach ($c in 0, 2, 3, 4, 5, 6) { $req | Should -Match ('\| `{0}` \|' -f $c) }
