@@ -127,7 +127,18 @@ function Complete-MspkiGuiMapJob {
     if ($Request.Kind -eq 'Open') { Complete-MspkiGuiOpenJob -Result $Result; return }
     # A5-23: what a result of the worker puts on the page gets its terms explained too (Explain mode on: one pass, when the window is idle).
     Request-MspkiGuiExplainUpdate
-    if ([int]$Result.Gen -ne [int]$g.MapGen) { return }
+    if ([int]$Result.Gen -ne [int]$g.MapGen) {
+        # FIX-7 (VERIFY-1 V1-06): the Overview's answer for the show still waiting for it is not lost when the map generation moved on
+        # meanwhile: it is asked for again. Without this the show never finished and "Working out the results..." stayed.
+        if ($Request.Kind -eq 'Stage' -and [string]$Result.Stage -eq 'Overview') {
+            $p = $g.ShowPending
+            if ($null -ne $p -and [int]$p.Gen -eq [int]$Result.ShowGen -and [int]$g.ShowGeneration -eq [int]$Result.ShowGen) {
+                Request-MspkiGuiMapJob -Kind Stage -Options @{ Stage = 'Overview'; ShowGen = [int]$p.Gen; Data = $p.Data }
+            }
+            else { Complete-MspkiGuiStageJob -Result $Result }
+        }
+        return
+    }
     if ($Request.Kind -eq 'Timeline') { Complete-MspkiGuiTimelineJob -Result $Result; return }
     if ($Request.Kind -in @('History', 'HistoryCompare')) { Complete-MspkiGuiHistoryJob -Result $Result; return }
     if ($Request.Kind -in @('Pki', 'Issued', 'IssuedView')) { Complete-MspkiGuiPkiJob -Result $Result; return }

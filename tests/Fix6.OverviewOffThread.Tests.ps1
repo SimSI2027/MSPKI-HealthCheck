@@ -32,11 +32,14 @@ Describe 'D5: the Overview is worked out by the background worker' {
         $m.Score.Score | Should -Be $direct.Score
         @($m.Actions).Count | Should -Be @(Get-MspkiGuiNextAction -Findings @($script:Data.Findings) -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $script:Data) -FixIds @{}).Count
     }
-    It 'the window applies the answer through the stage job, with the run-end steps afterwards' {
-        $src = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\GuiApp.ps1'))
-        $src | Should -Match "Stage = 'Overview'"
-        $src | Should -Match 'Complete-MspkiGuiRunShown'
-        $mission = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\GuiMapView.ps1'))
-        $mission | Should -Match 'Get-MspkiGuiMissionData'
+    # FIX-7 (VERIFY-1 V1-07): this test searched the source; it runs the worker's own entry point now. The window half (the answer applied,
+    # a dropped answer, a worker that fails) is driven in tests/Fix7.OverviewDrop.Tests.ps1.
+    It 'the worker''s entry point (Invoke-MspkiGuiMapJob, kind Stage) answers the Overview for the show that asked, with its generations' {
+        $r = Invoke-MspkiGuiMapJob -Request @{ Kind = 'Stage'; Gen = 4; Width = 0; Options = @{ Stage = 'Overview'; ShowGen = 9; Data = $script:Data } } -Index $null -Status @{} -Cache @{}
+        $r.Kind | Should -Be 'Stage'
+        $r.Stage | Should -Be 'Overview'
+        $r.Gen | Should -Be 4
+        $r.ShowGen | Should -Be 9
+        $r.Mission.Score.Score | Should -Be (Invoke-MspkiGuiStageJob -Request @{ Kind = 'Stage'; Gen = 4; Options = @{ Stage = 'Overview'; ShowGen = 9; Data = $script:Data } }).Mission.Score.Score
     }
 }

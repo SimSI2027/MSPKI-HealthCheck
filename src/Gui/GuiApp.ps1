@@ -998,6 +998,11 @@ function Show-MspkiGuiResult {
         Request-MspkiGuiMapJob -Kind Stage -Options @{ Stage = 'Overview'; ShowGen = $gen; Data = $Data }
         return
     }
+    # FIX-7 (V1-06): a show made here supersedes one still waiting for the worker; its late answer is then dropped.
+    if ($null -eq $Prepared -and $null -ne $g.ShowPending) {
+        $g.ShowPending = $null
+        if ([string]$g.Ui.TxtStage.Text -eq 'Working out the results...') { Set-MspkiGuiState -Text 'Ready. The results on screen were replaced before the earlier ones were shown.' -State Ready }
+    }
     Clear-MspkiGuiResult
     $g.Data = $Data
     $g.CheckState = New-MspkiGuiCheckState -ResultsPath ([string]$Data.ResultsPath) -AllowedRoot $g.OutputRoot
@@ -1394,7 +1399,13 @@ function Complete-MspkiGuiStageJob {
     if ([string]$Result.Stage -eq 'Overview') {
         # FIX-6 D5: the worker's answer for a deferred show; applied unless a newer show came since (then it is dropped).
         $p = $g.ShowPending
-        if ($null -eq $p -or [int]$p.Gen -ne $gen -or [int]$g.ShowGeneration -ne $gen) { return }
+        if ($null -eq $p -or [int]$p.Gen -ne $gen -or [int]$g.ShowGeneration -ne $gen) {
+            # FIX-7 (VERIFY-1 V1-06): dropped. When no newer show is waiting either, nothing else will replace the line a run end left.
+            if ($null -eq $g.ShowPending -and [string]$g.Ui.TxtStage.Text -eq 'Working out the results...') {
+                Set-MspkiGuiState -Text 'Ready. The results on screen were replaced before the earlier ones were shown.' -State Ready
+            }
+            return
+        }
         $g.ShowPending = $null
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         Show-MspkiGuiResult -Data $p.Data -Banner ([string]$p.Banner) -Defer -After $p.After -Prepared $Result -Generation $gen
