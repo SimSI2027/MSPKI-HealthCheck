@@ -61,6 +61,8 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [string]$AsOf = '',
         [bool]$IsEarlierRun = $false,
         [AllowEmptyCollection()][object[]]$Trend = @(),
+        # FIX-7 V1-05: how many scored runs the window left out of -Trend (another account, other checks read).
+        [int]$TrendLeftOut = 0,
         [AllowEmptyCollection()][string[]]$Limits = @(),
         [string]$ToolVersion = '',
         [string]$Generated = '',
@@ -146,12 +148,30 @@ function ConvertTo-MspkiGuiExecutiveSummaryHtml {
         [void]$sb.Append('</ol>')
         if ([int]$Actions.Total -gt 3) { [void]$sb.AppendFormat('<p class="muted">{0} more in the window (Overview, What to do next).</p>', ([int]$Actions.Total - 3)) }
     }
-    # Trend
-    $svg = Get-MspkiGuiTrendSvg -Trend $Trend
+    # Trend. FIX-7 V1-05 (D27): only runs by one account that read the same administrator-only checks are one line. The window passes
+    # them already chosen (Get-MspkiGuiTrendLike, the run on show as anchor); a trend from elsewhere keeps the newest point's like, and
+    # the text says whose runs they are, marks "or lower" scores and counts the runs left out.
+    $tIn = @($Trend | Where-Object { $null -ne $_ -and $null -ne $_.Score })
+    $tWho = ''; $tKey = ''; $tOut = 0
+    if ($tIn.Count -gt 0) {
+        $lastP = $tIn[$tIn.Count - 1]
+        if ($null -ne $lastP.PSObject.Properties['Who']) { $tWho = [string]$lastP.Who }
+        $keyOf = { param($p) '{0}|{1}' -f $(if ($null -ne $p.PSObject.Properties['Who']) { ([string]$p.Who).ToLowerInvariant() } else { '' }), $(if ($null -ne $p.PSObject.Properties['OrLower']) { [bool]$p.OrLower } else { $false }) }
+        $tKey = & $keyOf $lastP
+        $kept = @($tIn | Where-Object { (& $keyOf $_) -eq $tKey })
+        $tOut = $tIn.Count - $kept.Count
+        $tIn = $kept
+    }
+    if ($null -ne $TrendLeftOut -and [int]$TrendLeftOut -gt 0) { $tOut += [int]$TrendLeftOut }
+    $svg = Get-MspkiGuiTrendSvg -Trend $tIn
     if ($svg) {
-        $tp = @($Trend | Where-Object { $null -ne $_ -and $null -ne $_.Score })
+        $tp = $tIn
+        $le = $(if ($null -ne $tp[0].PSObject.Properties['OrLower'] -and [bool]$tp[0].OrLower) { [string][char]0x2264 } else { '' })
+        $by = $(if ($tWho) { ' by ' + $tWho } else { '' })
         # M7 (test round 0): two or three runs are not a trend yet; say so instead of "from 92 to 92".
-        $tt = $(if ($tp.Count -lt 4) { '{0} runs of this forest so far, from {1} to {2}: too few for a trend yet.' -f $tp.Count, [int]$tp[0].Score, [int]$tp[$tp.Count - 1].Score } else { '{0} runs of this forest, oldest first: from {1} to {2}.' -f $tp.Count, [int]$tp[0].Score, [int]$tp[$tp.Count - 1].Score })
+        $tt = $(if ($tp.Count -lt 4) { '{0} runs of this forest{4} so far, from {1}{2} to {1}{3}: too few for a trend yet.' -f $tp.Count, $le, [int]$tp[0].Score, [int]$tp[$tp.Count - 1].Score, $by } else { '{0} runs of this forest{4}, oldest first: from {1}{2} to {1}{3}.' -f $tp.Count, $le, [int]$tp[0].Score, [int]$tp[$tp.Count - 1].Score, $by })
+        if ($le) { $tt += ' Each score is "or lower": these runs did not read the administrator-only checks.' }
+        if ($tOut -gt 0) { $tt += ' {0} by another account or that read other checks {1} left out: not comparable by score.' -f (Format-MspkiGuiCount -Count $tOut -Singular 'run'), $(if ($tOut -eq 1) { 'is' } else { 'are' }) }
         [void]$sb.AppendFormat('<h2>Score over time</h2>{0}<div class="muted">{1} Dashed lines: 90 (healthy) and 60 (at risk below).</div>', $svg, (& $e $tt))
     }
     # Not checked
@@ -228,12 +248,13 @@ function Invoke-MspkiGuiExecutiveSummary {
     if ($null -eq $g.Data -or $null -eq $g.Score) { [void](Show-MspkiGuiToast -Title 'No results yet' -Text 'Run the health check or open an earlier run first.' -Tone Info); return '' }
     $cov = $null; if ($null -ne $g.Summary -and $null -ne $g.Summary.PSObject.Properties['Coverage']) { $cov = $g.Summary.Coverage }
     $trend = @(); if ($null -ne $g.HistView -and $null -ne $g.HistView.PSObject.Properties['Trend']) { $trend = @($g.HistView.Trend) }
+    $trendOut = 0; if ($null -ne $g.HistView -and $null -ne $g.HistView.PSObject.Properties['TrendLeftOut']) { $trendOut = [int]$g.HistView.TrendLeftOut }
     $limits = @(); if ($null -ne $g.Summary -and $null -ne $g.Summary.PSObject.Properties['Limits']) { $limits = @($g.Summary.Limits) }
     $asOf = [string]$g.ShownAsOf
     if (-not $asOf -and $null -ne $g.Data.RunInfo) { $d = ConvertTo-MspkiGuiDateTime -Value $g.Data.RunInfo.StartedUtc; if ($null -ne $d) { $asOf = Format-MspkiGuiTime -Value $d } }
     $forest = ''; if ($null -ne $g.Summary -and $null -ne $g.Summary.PSObject.Properties['Forest']) { $forest = [string]$g.Summary.Forest }
     $html = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $g.Score -Actions $g.Actions -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Coverage $cov `
-        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow)) -Headline ([string]$g.HeadlineText) -FixScripts $(if ($null -ne $g.FixStates) { [int]$g.FixMap.Count } else { -1 }) -Estate $(if ($null -ne $g.Pki -and $null -ne $g.Pki.View) { [string]$g.Pki.View.Summary } else { '' }) -Findings @($g.Data.Findings) -RunCoverage (Get-MspkiGuiCoverageOf -Data $g.Data)
+        -Forest $forest -AsOf $asOf -IsEarlierRun ([bool]$g.ShownAsOf) -Trend $trend -TrendLeftOut $trendOut -Limits $limits -ToolVersion ([string]$g.Ui.HdrVersion.Text) -Generated (Format-MspkiGuiTime -Value ([datetime]::UtcNow)) -Headline ([string]$g.HeadlineText) -FixScripts $(if ($null -ne $g.FixStates) { [int]$g.FixMap.Count } else { -1 }) -Estate $(if ($null -ne $g.Pki -and $null -ne $g.Pki.View) { [string]$g.Pki.View.Summary } else { '' }) -Findings @($g.Data.Findings) -RunCoverage (Get-MspkiGuiCoverageOf -Data $g.Data)
     $folder = [string]$g.Data.OutputFolder
     if (-not $folder -or -not (Test-MspkiGuiPathInside -Path (Join-Path $folder 'x') -Root ([string]$g.OutputRoot))) { $folder = [string]$g.OutputRoot }
     $path = Join-Path $folder 'executive-summary.html'

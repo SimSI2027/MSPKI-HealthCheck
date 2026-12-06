@@ -213,7 +213,13 @@ function Show-MspkiGuiHistoryTrend {
     $first = $pts[0].Score; $last = $pts[$pts.Count - 1].Score
     # Runs without a score (no CA found) are not points; the text says "scored runs" when that leaves some out.
     $scoredWord = $(if ($pts.Count -lt @($v.Rows).Count) { 'scored run' } else { 'run' })
-    $ui.TxtHistTrend.Text = $(if ($pts.Count -eq 1) { 'One scored run: {0}' -f $last } else { '{0} {1} {2} over {3}' -f $first, [char]0x2192, $last, (Format-MspkiGuiCount -Count $pts.Count -Singular $scoredWord) })
+    # FIX-7 V1-05 (D27): only the runs like the one on show are drawn (Get-MspkiGuiTrendLike); the text says whose runs they are, marks
+    # "or lower" scores and counts the runs left out; the tooltip has the whole sentence.
+    $le = $(if ($null -ne $v.PSObject.Properties['TrendOrLower'] -and [bool]$v.TrendOrLower) { [string][char]0x2264 } else { '' })
+    $who = $(if ($null -ne $v.PSObject.Properties['TrendWho'] -and [string]$v.TrendWho) { ' by ' + [string]$v.TrendWho } else { '' })
+    $outN = $(if ($null -ne $v.PSObject.Properties['TrendLeftOut']) { [int]$v.TrendLeftOut } else { 0 })
+    $ui.TxtHistTrend.Text = ('{0} {1} {2} over {3}{4}{5}' -f ($le + $first), [char]0x2192, ($le + $last), (Format-MspkiGuiCount -Count $pts.Count -Singular $scoredWord), $who, $(if ($outN -gt 0) { ' ({0} other left out)' -f $outN } else { '' }))
+    $ui.TxtHistTrend.ToolTip = $(if ($null -ne $v.PSObject.Properties['TrendNote'] -and [string]$v.TrendNote) { 'Score over time: ' + [string]$v.TrendNote } else { $null })
     $w = [double]$cv.ActualWidth; $h = 64.0
     if ($w -le 0) { return }
     $y = { param([double]$s) 4.0 + ($h - 8.0) * (1.0 - [math]::Max(0.0, [math]::Min(100.0, $s)) / 100.0) }
@@ -247,7 +253,7 @@ function Show-MspkiGuiHistoryTrend {
         $e.SetResourceReference([System.Windows.Shapes.Shape]::FillProperty, $b)
         $e.SetResourceReference([System.Windows.Shapes.Shape]::StrokeProperty, 'B.Card')
         $e.StrokeThickness = $(if ($ring) { 2.5 } elseif ($pts.Count -gt 20) { 0.0 } else { 1.5 })
-        $e.ToolTip = '{0}: score {1}{2}' -f $p.When, $p.Score, $(if ($ring) { ' (compared)' } else { '' })
+        $e.ToolTip = '{0}: score {1}{2}' -f $p.When, $(if ($null -ne $p.PSObject.Properties['OrLower'] -and [bool]$p.OrLower) { '{0} or lower' -f $p.Score } else { $p.Score }), $(if ($ring) { ' (compared)' } else { '' })
         [System.Windows.Controls.Canvas]::SetLeft($e, (& $xOf $i) - $d / 2.0)
         [System.Windows.Controls.Canvas]::SetTop($e, (& $y $p.Score) - $d / 2.0)
         [void]$cv.Children.Add($e)

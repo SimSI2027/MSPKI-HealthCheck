@@ -222,6 +222,10 @@ function Compare-MspkiGuiRun {
     if (-not $NewSummary.Completed) { [void]$notes.Add('The newer run did not finish: a problem it no longer lists may simply not have been checked, so "resolved" is not proven.') }
     if ($OldSummary.SkipNetwork -ne $NewSummary.SkipNetwork) { [void]$notes.Add('One of the runs did not check the network (-SkipNetwork): differences in web, LDAP and TLS checks come from that, not from the PKI.') }
     if ($OldSummary.Forest -and $NewSummary.Forest -and $OldSummary.Forest -ne $NewSummary.Forest) { [void]$notes.Add(('The runs are of different forests ({0} and {1}): the comparison means little.' -f $OldSummary.Forest, $NewSummary.Forest)) }
+    # FIX-7 V1-05: say which account made each run when they differ (what an account may read differs).
+    if ($OldSummary.User -and $NewSummary.User -and -not [string]::Equals([string]$OldSummary.User, [string]$NewSummary.User, [System.StringComparison]::OrdinalIgnoreCase)) {
+        [void]$notes.Add(('The runs were made by different accounts: the older by {0}, the newer by {1}. What each account may read differs, so a finding one run lists and the other does not may come from that, not from the PKI.' -f $OldSummary.User, $NewSummary.User))
+    }
     if (-not $objectsKnown) { [void]$notes.Add('One of the runs was written without the object graph (an older version of the tool), so objects added or gone are not shown.') }
     if (-not $OldSummary.HasKeys -or -not $NewSummary.HasKeys) { [void]$notes.Add('One of the runs was written before findings had a Key: its findings are matched by what they are about, which is less exact.') }
     if (-not $comparable) {
@@ -335,6 +339,7 @@ function Get-MspkiGuiHistoryRow {
             if ($orLower) { $scoreText = [string][char]0x2264 + [string]$r.Score; $parts += 'administrator-only checks not read' }
             $adminSaid = $(if ($orLower -and [string]$r.AdminText) { ' ({0})' -f ([string]$r.AdminText).TrimEnd('.') } else { '' })
             [pscustomobject]@{ Path = [string]$r.Path; Index = $i; When = $when; Started = $r.Started; Score = $r.Score; ScoreText = $scoreText; Tone = $tone
+                User = [string]$r.User; AdminKey = $(if ($null -ne $r.PSObject.Properties['AdminKey']) { [string]$r.AdminKey } else { '' })
                 Band = $(if ($orLower) { '{0}: {1}' -f [string]$r.Band, $scoreWords } elseif ($r.Band) { [string]$r.Band } else { 'Not scored' }); Counts = ($parts -join ' ' + [char]0x00B7 + ' '); Partial = (-not $r.Completed); IsCurrent = [bool]$isCur
                 OrLower = $orLower; ScoreWords = $scoreWords
                 Folder = [string]$r.Folder; Who = $(if ($r.User) { 'by {0} on {1}' -f $r.User, $r.Computer } else { '' })
@@ -345,8 +350,42 @@ function Get-MspkiGuiHistoryRow {
     $ci = -1; for ($i = 0; $i -lt $rows.Count; $i++) { if ($rows[$i].IsCurrent) { $ci = $i; break } }
     if ($ci -lt 0 -and $rows.Count -gt 0) { $ci = 0 }
     if ($ci -ge 0) { $newer = $rows[$ci]; if ($ci + 1 -lt $rows.Count) { $older = $rows[$ci + 1] } }
-    $trend = @(for ($i = $rows.Count - 1; $i -ge 0; $i--) { if ($null -ne $rows[$i].Score) { [pscustomobject]@{ Path = $rows[$i].Path; Score = [int]$rows[$i].Score; Tone = $rows[$i].Tone; When = $rows[$i].When } } })
-    return [pscustomobject]@{ Rows = $rows; Newer = $newer; Older = $older; Trend = $trend }
+    # FIX-7 V1-05 (D27): the score over time draws only the runs like the run on show (the same account, the same administrator-only
+    # checks read) and says which account; the others are counted and left out, never joined by a line.
+    $tr = Get-MspkiGuiTrendLike -Rows $rows -Anchor $newer
+    return [pscustomobject]@{ Rows = $rows; Newer = $newer; Older = $older; Trend = $tr.Points; TrendWho = $tr.Who; TrendLeftOut = $tr.LeftOut; TrendOrLower = $tr.OrLower; TrendNote = $tr.Note }
+}
+
+function Get-MspkiGuiTrendLike {
+    <#
+    .SYNOPSIS
+    FIX-7 V1-05 (owner decision D27): the points of the score over time, oldest first, taken only from runs like -Anchor (the run on show):
+    run by the same account and with the same administrator-only checks read (AdminKey, as the History comparison uses). A run by another
+    account, or one that read other checks, is not comparable by score: it is counted in LeftOut and never drawn. Returns { Points
+    ({ Path; Score; Tone; When; OrLower; Who }); Who; LeftOut; OrLower; Note }. Note says, in one sentence, whose runs these are, that the
+    scores are "or lower" when the administrator-only checks were not read, and how many runs were left out. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Rows = @(), $Anchor = $null)
+    $val = { param($r, [string]$n) if ($null -ne $r -and $null -ne $r.PSObject.Properties[$n]) { [string]$r.$n } else { '' } }
+    $scored = @($Rows | Where-Object { $null -ne $_ -and $null -ne $_.Score })
+    if ($null -eq $Anchor) { $Anchor = @($scored | Select-Object -First 1)[0] }
+    $who = & $val $Anchor 'User'; $key = & $val $Anchor 'AdminKey'
+    $like = { param($r) ([string]::Equals((& $val $r 'User'), $who, [System.StringComparison]::OrdinalIgnoreCase) -and (& $val $r 'AdminKey') -eq $key) }
+    $pts = New-Object System.Collections.ArrayList
+    $out = 0
+    for ($i = $scored.Count - 1; $i -ge 0; $i--) {
+        $r = $scored[$i]
+        if ($null -ne $Anchor -and -not (& $like $r)) { $out++; continue }
+        [void]$pts.Add([pscustomobject]@{ Path = [string]$r.Path; Score = [int]$r.Score; Tone = [string]$r.Tone; When = [string]$r.When; OrLower = ($null -ne $r.PSObject.Properties['OrLower'] -and [bool]$r.OrLower); Who = (& $val $r 'User') })
+    }
+    $orLower = (@($pts | Where-Object { $_.OrLower }).Count -gt 0)
+    $parts = @()
+    if ($pts.Count -gt 0) { $parts += ('{0}{1}' -f (Format-MspkiGuiCount -Count $pts.Count -Singular 'run'), $(if ($who) { ' by ' + $who } else { '' })) }
+    if ($orLower) { $parts += 'each score "or lower": the administrator-only checks were not read' }
+    if ($out -gt 0) { $parts += ('{0} by another account or that read other checks left out (not comparable by score)' -f (Format-MspkiGuiCount -Count $out -Singular 'run')) }
+    $note = $(if ($parts.Count -gt 0) { ($parts -join '; ') + '.' } else { '' })
+    return [pscustomobject]@{ Points = @($pts.ToArray()); Who = $who; LeftOut = $out; OrLower = $orLower; Note = $note }
 }
 
 function Get-MspkiGuiCompareView {
