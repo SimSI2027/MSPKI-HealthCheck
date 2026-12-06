@@ -9,7 +9,7 @@ Generic names used here: `sub-ca02` (Example-Sub-CA2, the first new sub CA), `ro
 Web Enrollment and the Online Responder), `cepces01` (the enrolment web services, reached through the alias
 `enroll.corp.example.test`), `web01` (the computer the tool runs on), `CORP\std-user` (the normal account of the scheduled task).
 
-This report is written Part by Part. A Part that is not here yet was not finished when the session ended.
+This report was written Part by Part; all Parts, A to F, are complete. The verdict is in F1.
 
 ## Part A: start state
 
@@ -402,8 +402,9 @@ window's thread, gave a new Fail a severity and changed two pane wordings.
 - Still there: zoom bar and minimap over the map (W-22); issued names cut at the minimum size (W-24); two Addresses filter lines (W-13);
   the Overview action wrapping round its pill (W-09); empty Severity on Failing rows of an older file (W-32); "Status code: OK", now
   "Pass (code OK)" (W-33).
-- Not compared: the 19 Tab presses of the removal confirmation. FIX-6 added Enter to Copy; the harness still tabs, so it still counts
-  79 key presses.
+- Gone (FIX-6, checked live): the 19 Tab presses of the removal confirmation. The box has the focus when the sheet opens; Enter with
+  another text stays in the box, and Enter with the name moves to "Copy script". The harness still tabs, so it still counts 79 key
+  presses for that job.
 
 ### E5. The real window, by keyboard
 
@@ -418,7 +419,7 @@ screenshots are under `out\`.
 |---|---|---|
 | Find a finding with a proven fix | Ctrl+K "fix script": both findings are listed by name, first | - |
 | Choose among several | Enter on F0069 shows the card "2 fix scripts, each for a cause this run confirmed. Choose by the cause each one repairs. Nothing is chosen for you." No script opens. F6 (four presses) reaches the details pane. Tab reaches each "Open", read as "Open the fix script that repairs this cause: The web site that serves the PKI publication folder is stopped. Script: Start the web site ...". Enter on the second opens exactly RP-24, and its sheet reads the cause and "Confirmed by this run" first | 26, to the saved file |
-| Confirm a removal | Copy and Save are off and the sheet holds no script text. The box is read as "Name of the CA. Type <CA> to confirm that the earlier installation of <CA> is retired." Another text keeps it locked and says "That is not the name of the CA. Copy and Save are off." The name unlocks both and the screen says so | 79 (27 are the CA name) |
+| Confirm a removal | Copy and Save are off and the sheet holds no script text. The box is read as "Name of the CA. Type <CA> to confirm that the earlier installation of <CA> is retired." Another text keeps it locked and says "That is not the name of the CA. Copy and Save are off." The name unlocks both and the screen says so | 79 by the harness's Tab path (27 are the CA name); Enter after the name goes straight to Copy |
 | Copy | The clipboard equals the header (comment lines naming the finding, the cause and the confirmation) followed by the catalog script, unchanged (RP-24: 5,617 characters; RP-04 too). The screen says "Copied the script (54 lines)." | |
 | Save | One new file, equal to the clipboard; "Saved to <output root>\fix-scripts\Fix-PkiWebSite-F0069.ps1. It was not opened and not run." A results file opened from outside the output root saves under the output root, by design | |
 | Can I retire this CA? | A verdict in words, with no code or engine word in any text read; Alt+Left goes back | 13 |
@@ -440,7 +441,9 @@ finding F0069" (W-04, V1-27).
   with the suite's in-process measurement (TEST-ROUND-0B says the same). The window was up 6.6 to 11.2 s after its process started.
 
 **The 50 ms rule, repeated.** The suite's own tests on their fixtures (`Finish1.StageTimes`, `Finish1.Addresses`) pass, 36 of 36.
-The same measurement was then run through the suite runner on the real A2 files: two warm-up shows, ten timed shows with every step
+But they do not hold the Overview to 50 ms: the page steps and the synchronous part of a show are held to 50 ms, while applying the
+Overview is held to 600 ms (`tests/Finish1.StageTimes.Tests.ps1:99-103`, "The 50 ms rule is for the steps of the pages above"). The
+ROADMAP strikes the Overview item through as done and itself records 51 to 56 ms. The same measurement was then run through the suite runner on the real A2 files: two warm-up shows, ten timed shows with every step
 kept, then the Addresses actions (filters, rows with their pane, view switches). The window was off screen at 1360 x 860. That test is
 kept privately: it names the private run folders. Worst values, two runs each:
 
@@ -452,5 +455,156 @@ kept privately: it names the private run folders. Worst values, two runs each:
 | Addresses, 46 actions | median 17.6 ms, worst 36.7 ms (54.5 once in the other run) | median 16.6 ms, worst 27.2 ms |
 
 The 1.4 s hold that FINISH-1 measured is gone. The Overview step on real data sits at the limit and goes over it on some shows
-(V1-30). No user would feel 58 ms, but the stated rule is not met on lab-sized files, and the suite does not measure a file of that
-size.
+(V1-30). No user would feel 58 ms, but the stated rule is not met, and the suite's bound for this step (600 ms) would not notice a
+tenfold growth.
+
+## Part F: release readiness and verdict
+
+### F1. Verdict
+
+**Not ready to release Fix mode as it stands. The scan engine and the window are close, but neither is a pass yet.**
+
+One High finding can be reached in the shipped product today (V1-01). A results file that was edited by hand, or brought from
+elsewhere, is trusted, and it can make the window offer a script for a cause that no run confirmed, including a removal script. The
+removal sheet's typed confirmation and the removal script's own proof still stand in the way of harm. But the rule "a script only for
+a cause the run itself confirmed" (D23) does not hold across that boundary. The other High finding (V1-03, RP-33) cannot be reached:
+that entry is Withdrawn and its cause is never stamped.
+
+Medium findings that can be reached today:
+- A normal user sees each healthy Enterprise CA as "Could not check" (V1-25).
+- The score over time and the executive summary mix accounts (V1-05).
+- An administrator is told "permission" for a CA that is starting (V1-18).
+- A CA that is down keeps a Pass for an HTTP CRL that nobody fetched (V1-19).
+- A diagnosis states a false reason (V1-20).
+- One Tab from the page list changes the page (V1-29).
+
+Not reachable today, because the state gate holds: V1-02 (RP-37) and V1-04 (RP-29).
+
+The window is not a rubric pass (E3): A10 scores 7, and some defects are visible at a glance. Every other category scores 8 or 9.
+
+What holds, proven live in this session:
+- The audit's Blocker is fixed (C1): a CA that only this computer cannot resolve gets no script and no "retired".
+- Every entry proven live did what its header says, printed a working undo, and said "nothing to do" on a healthy target.
+- Both accounts get byte-identical scripts for the same cause.
+- A normal user is offered nothing for a cause that only an administrator can read.
+- The chooser names each script by the cause it repairs and picks nothing; it was driven by keyboard.
+- A removal sheet holds no script until the CA's name is typed.
+- No path in the product runs catalog text.
+- The partial score is honest in the Overview, the report and the History comparison.
+
+### F2. The findings of this verification (V1-xx)
+
+| Id | Severity | Where | What was found | What would close it |
+|---|---|---|---|---|
+| V1-01 | **High** | Fix mode, trust boundary (C2) | A results file that was edited by hand, or came from elsewhere, is trusted: a made-up "confirmed cause" on a finding makes the window offer the script for it, including a removal script for a live CA's certificate. Reachable through Open results, `-OpenResults` and History. The typed CA name and the removal script's own checks still stand between the user and harm. | Offer a script only for a cause whose evidence the product can tie to its own run (for example a keyed digest of the confirmed causes written by the run, checked on read), or re-derive the confirmation on read; until then, say on screen that a results file from elsewhere offers no scripts. |
+| V1-02 | Medium | Catalog, RP-37 (Withdrawn) | The script removes a CA's Enrollment Services object while AIA, CDP and KRA objects remain, and its note omits CDP; afterwards the product no longer reports those objects as leftovers, so the later removal scripts cannot prove retirement. | Refuse while the other objects remain, or order the steps; rebuild and re-prove before any state change. |
+| V1-03 | **High** | Catalog, RP-33 (Withdrawn) | The retirement proof for an alias host is vacuous (one half is always true) and rests on DNS alone; a missing DNS alias would make a live enrolment service "proven gone". The cause is also never stamped by the engine. | Rebuild the proof on positive evidence that the service is retired (D25); keep Withdrawn until then. |
+| V1-04 | Medium | Catalog, RP-29 (Under revision) | The script accepts any existing service account; the health check's name check then passes although Kerberos would still fail for the real account. | Check that the account given is the one the application pool runs as. |
+| V1-05 | Medium | History, executive summary (C3) | The score-over-time strip and the executive summary's "score over time" show plain numbers across an administrator run and a normal-user run of the same PKI (86 to 89), with no "or lower" and no "not comparable" mark, while the History comparison itself says "not comparable" (D27). | Use the comparison's rule in the strip and the summary: mark partial scores and do not draw a line between runs that read different checks. |
+| V1-06 | Low | Overview (D1) | When a newer show drops a pending Overview answer, nothing visibly resets the "Working out the results" line (code reading; not seen in the E5 drive). | Reset or replace the line when an answer is dropped. |
+| V1-07 | Low | Tests (D2) | Some tests prove nothing (they grep the source for a comment); the path "start pending, then running" and the Overview worker's failure and drop paths are untested. | Replace the greps with behaviour tests; add the missing paths. |
+| V1-08 | Low | Catalog, backups (B1, E2) | The move of backups from the user's temporary folder to `%ProgramData%\MspkiFixBackup` reached the entries under revision only: 14 of the 16 offerable entries (RP-01 to RP-04, RP-10, RP-12 to RP-15, RP-17, RP-19, RP-20, RP-24, RP-28, RP-42) and RP-16 and RP-35 still default to `%TEMP%`, where a clean-up can remove the backup that the printed undo reads. Seen on screen in the RP-42 sheet. | Apply the same default to every entry; re-prove the changed entries. |
+| V1-09 | Low | Catalog notes (B1) | Script notes and small gaps: RP-35's risk check covers only three ESC classes; RP-31's LDAP filter is not escaped; RP-32 handles only the all-addresses binding; RP-18 prints no result line for paused or start-pending; RP-06 replaces an audit subset without saying so; a shared proof step throws when no domain controller is found. | Fix each before its entry is offered. |
+| V1-10 | Low | Documents | FIX-MODE section 11 lists an NDES template code as offered by RP-17 (it is held); section 12.8 and section 11 count differently; PROGRESS does not record FIX-6's full-suite run. | Correct the documents. |
+| V1-11 | Low | Wording (C3) | "The NDES template settings of <CA>" names a CA; the settings are on the NDES host. | Name the NDES host. |
+| V1-12 | Low | Catalog, RP-41 (Withdrawn) | The sheet says "Nothing to fill", but the command refuses without `-NoValidCertificateLeft` while the CA certificate is still valid. | Show the switch as a value to decide. |
+| V1-13 | Low | Wording (B2) | For a normal user, the Online Responder read shows the raw system text "Cannot find any service with service name 'OCSPSvc'" inside an otherwise plain sentence. | Translate it. |
+| V1-14 | Low | Lab hygiene (B2) | IIS configuration backups made by fix runs (including one each from FIX-6) were left on `root-ca01` and `cepces01`; FIX-6 recorded that every backup was removed. | Remove them in an approved batch; correct the record. |
+| V1-15 | Low | Engine (B2) | When the CA interface times out, the administrator run does not read the service state another way, so it cannot say "the service runs; the path is blocked". | Read the service state through the management interface when the CA does not answer. |
+| V1-16 | Low | Wording (D2) | A configuration warning that states a present failure ("cannot publish") still carries "Nothing is failing yet". | Use the failing wording when the message states a failure. |
+| V1-17 | Info | This session | Commit `aa1a50c` of this session used a different noreply author address than the repository's configured one. It was not rewritten (history of a public repository). | None needed; noted for the record. |
+| V1-18 | Medium | Engine, a CA that is starting (B3) | Certificate Services reports "running" to the service manager within 30 to 60 ms of a start, before its interface answers (about half a second here, longer when the start-up revocation check is slow). A CA read in that window is reported to the **administrator** as "the CA host turned down this account's request" (Skipped, permission, Inferred). The fix for A6A-27 does not cover this window. | Treat "interface unavailable while the service has just started" as "starting", and retry once after a short wait. |
+| V1-19 | Medium | Engine, a CA that is down (B3) | When a CA is down, its AIA and CDP addresses are taken from a verified certificate it issued (A6B-40 holds), but they are never fetched, yet "publishes its CRL over HTTP, so clients that are not in the domain can fetch it" stays a confirmed Pass. When the CA is down, the HTTP CRL is exactly what clients depend on. | Fetch those addresses, or downgrade the Pass to "not checked". |
+| V1-20 | Medium | Diagnosis, C1 | For a CA host that only this computer cannot resolve, the diagnosis ranks "the record was never created or was removed (a decommissioned server)" as most likely "because DNS answered, but with no address for the name", while DNS never answered and the same run's direct question to every DNS server of the forest failed. No script is offered and nothing says "retired" (the Blocker holds), but the stated reason is false. | Fire that reason only when a DNS server answered "no such name"; when none answered, rank "this computer cannot reach DNS for that name" first. |
+| V1-21 | Low | Wording (D3) | A CEP finding labels an HTTP 404 "Unreachable (HTTP 404)": the host answered; the path does not exist. | Say "answers, but the path does not exist". |
+| V1-22 | Low | Engine, RP-24 cause (D1) | "Web site stopped" is stamped from "port 80 refused while another port answered": a fit, not a confirmation (no IIS, a moved binding or a moved role look the same). RP-24 itself checks and then says there is nothing to do, so harm is small. | Confirm with the site's state when the account can read it; otherwise do not stamp. |
+| V1-23 | Low | Overview, administrator (E2) | The administrator's Overview says "1 check needs an administrator: the CA-side settings of <a CA of another domain>": the account is an administrator; the CA host refused remote management. | Say "the CA host refused this account". |
+| V1-24 | Low | Review tooling (E2) | The History frames of the lab sets show fixture runs; the "running" frame shows "Ready. Press Run" inside "Checking your PKI"; the "no CA" frame still draws CAs on the map; a live-map frame names a fixture address. Those frames do not show what a user sees. | Stage those frames from the set's own data. |
+| V1-25 | Medium | CAs and templates, Objects, normal user (E2) | For a normal user each Enterprise CA with no warning reads "Could not check" (lock, purple) in the hierarchy and in Objects (two of the four in the lab run; the two with warnings read Warning), although the CA answered and only the administrator-only settings were unread; the administrator sees "Healthy, 6 notes" for the same CA. Alarming and misleading at a glance for the product's first persona (D5); D19 and D27 call these "needs rights". | Show the CA's own state with a "needs rights" note, as the Overview does. |
+| V1-26 | Low | Overview, minimum size (E2) | The line under the actions is cut off: "2 findings have a fix script for a cause this run confirmed. Show th". | Let it wrap. |
+| V1-27 | Low | Fix sheet (E2) | Internal identifiers on screen: "Fix script - RP-42", "For finding F0054" and, in the proof box, a development session name ("session BUILD-4"). | Keep the ids for support in a quiet place; drop the session name. |
+| V1-28 | Low | Review tooling (E2) | The review set has no frame of the chooser (several scripts) or of the removal confirmation, and its estate sample has no removal offer. | Add both frames from a sample that has them. |
+| V1-29 | Medium | Keyboard, navigation (E5) | F6 puts the focus on the page list; one Tab then selects the first page, so the page changes on focus (WCAG 2.2 success criterion 3.2.1, On Focus). Seen live with UI Automation: the selected page went from Findings to Overview with one Tab; in a longer Tab walk an Overview button then opened a filtered Findings list. A keyboard or screen-reader user loses their place. | Let Tab enter the list without selecting; select with arrow keys plus Enter or Space (or keep the arrow-key selection and move Tab to the selected item). |
+| V1-30 | Low | Responsiveness, tests (E5) | Applying the Overview on the window's thread is not held to the 50 ms rule: the suite bounds it at 600 ms (`tests/Finish1.StageTimes.Tests.ps1:99-103`) while the ROADMAP strikes the item through as done and records 51 to 56 ms. On the real A2 lab files it takes a median of 46 to 48 ms and a worst of 57 to 58 ms (1 to 2 of 10 shows over 50 ms, both accounts, two runs). Addresses: worst 27 to 37 ms, one 54 ms sample in one of two runs. A user does not feel 58 ms; the stated rule is not met and the test would not see it grow. | Split the Overview step or state the exception in REQUIREMENTS; bound the test near the rule. |
+| V1-31 | Low | Review tooling (E5) | The tester's fix-script step expects Enter on a finding to open a sheet, so it cannot drive the chooser (a finding with several scripts), and it looks for the saved file next to the results file on show, while a file opened from outside the output root saves under the output root by design. Both of its failures in this session were the tool's, not the product's. | Add a chooser step; look in the folder the status line names. |
+
+Defects of the window that have no V1 number of their own are listed in E3 (W-01 to W-33).
+
+### F3. Recommended entry states (the owner decides; D26: a state changes only with an owner decision)
+
+The B1 verdicts, with the state recommended for each entry. Nothing was changed.
+
+| Entry | State now | Verdict (B1, B2) | Recommended state | Condition |
+|---|---|---|---|---|
+| RP-07, RP-22, RP-26, RP-36 | Under revision | Ready (read line by line; full or summary-line proof) | Offerable | First one live cycle of this build for RP-26 and RP-36 (only summary-line proofs exist) |
+| RP-08 | Under revision | Ready | Offerable | After the note on non-Windows RPC clients |
+| RP-09 | Under revision | Ready, proven live (detection needs an administrator) | Offerable | |
+| RP-11 | Under revision | Ready, proven live (final text) | Offerable | |
+| RP-16 | Under revision | Ready, proven live | Offerable | With V1-08 (backup default) |
+| RP-18 | Under revision | Ready, proven live (the cause needs an administrator) | Offerable | With the result line for a paused or start-pending service (V1-09) |
+| RP-34 | Under revision | Ready, proven live | Offerable | |
+| RP-35 | Under revision | Ready, proven live | Offerable | With V1-08; extend the risk check (V1-09) |
+| RP-06 | Under revision | After change | Under revision | Say that a chosen audit subset is replaced; prove on the CA's own finding |
+| RP-25 | Under revision | After change | Under revision | A live run of this build must detect and stamp the fault |
+| RP-29 | Under revision | After change (V1-04) | Under revision | Check that the account is the application pool's account |
+| RP-05, RP-23, RP-30, RP-31, RP-32, RP-44 | Under revision | Not ready: the cause is never stamped | Under revision (guided steps) | An engine check that confirms the cause |
+| RP-43 | Under revision | Not ready: a timeout is a symptom | Under revision (guided steps) | |
+| RP-45 | Under revision | Not ready: no detection | Under revision | |
+| RP-38, RP-39, RP-40 | Under revision | Ready (removal, typed confirmation) | Under revision | **Hold every new removal entry until V1-01 is closed** |
+| RP-41 | Withdrawn | Ready, proven live (removal) | Withdrawn | Close V1-01 and fix V1-12, then an owner decision |
+| RP-37 | Withdrawn | After change (V1-02) | Withdrawn | Rebuild and re-prove |
+| RP-33 | Withdrawn | Not ready (V1-03) | Withdrawn | Rebuild the proof |
+| RP-04 (already Offerable, removal) | Offerable | Can be reached through a forged file (V1-01) | The owner decides whether to hold it until V1-01 is closed | |
+| The other 15 Offerable entries | Offerable | Out of scope (proven in earlier sessions) | Offerable | V1-08 for the 13 with a `%TEMP%` backup |
+
+### F4. Good, and must not break
+
+- **The gate:** an entry must be Offerable **and** its cause confirmed by the run. Nothing is offered on a status code or topic alone
+  (D23). Proven live for both accounts and for forced states.
+- **The chooser:** every script is named by the cause it repairs, and nothing is chosen for the user (D24). Each "Open" button is read
+  by UI Automation as its cause.
+- **The removal sheet:** no script text, and Copy and Save off, until the CA's name is typed. The phrase names what is retired, never
+  the running CA (D25). The box has the focus when the sheet opens, and Enter with the name goes to Copy.
+- **The Blocker fix:** a CA that only this computer cannot resolve gets no script and no "retired" (C1).
+- **The partial score:** "or lower", "Partial score" and the named unread checks on the Overview, in the report and in the History
+  comparison ("not comparable") (D27).
+- **Every proven script:** it refuses before a change when its precheck fails, prints its backup and an undo, and says "nothing to do"
+  on a healthy target.
+- **The window:**
+  - the Overview at 1920 x 1080;
+  - the ranked causes with read-only checks;
+  - the retirement verdict;
+  - the chain proof on the Timeline;
+  - the palette;
+  - the Addresses table with what each step saw;
+  - the error page;
+  - both themes;
+  - plain language for UI Automation;
+  - the Overview off the window's thread (the synchronous part of a show is 0.3 ms on the real files).
+
+### F5. Needs a human
+
+- **The owner:**
+  - the entry states above (D26), and whether RP-04 stays Offerable while V1-01 is open;
+  - a design decision for V1-01: how a results file proves that its confirmed causes come from a run of this product.
+- **A normal-user check from a separate standard-account window (D5):** the screens this session saw only from the scheduled task's
+  results, that is the hierarchy statuses (V1-25) and the History strip (V1-05).
+- **A person with a screen reader** on the fix-script screen, the chooser, the retirement view and Addresses. UI Automation names were
+  read here; a screen reader's speech was not heard.
+- **Real Windows high contrast, DPI above 100 percent, and focus visibility.** These are not judged from frames.
+- **Motion:** the replay and the live map were judged from frames and from keyboard drives only. A person should watch a full live run.
+- **The lab:** remove the IIS configuration backups left on `root-ca01` and `cepces01` (V1-14), in an approved batch.
+
+### F6. End state
+
+- **Ledger:** L1 to L11 are all RESTORED, each with its restore check; nothing is injected.
+  - The local name-resolution rule of L11 is gone from `web01` (no rule left).
+  - E5 made no lab change. It drove the window on a fictional sample under `out\`.
+- **Final runs:** both accounts, with the same options as A2.
+  - Administrator: 216 findings, exit 3. Normal user: 211 findings, exit 3.
+  - Compared with A2 by key, status and code: 0 differences for each account. The lab is as it was at the start.
+- **Leftover check:** "clean" at the start, after each suite run and before this Part was written.
+- **Repository:** only `docs/VERIFY-1.md`, `docs/ROADMAP.md` and `docs/PROGRESS.md` were changed.
+  - Commit `aa1a50c` of this session carries a different noreply author address than the repository's configured one (V1-17). It was
+    not rewritten.
+  - The scripts and evidence of this session stay private.

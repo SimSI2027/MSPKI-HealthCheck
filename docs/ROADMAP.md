@@ -550,3 +550,21 @@ From the keyboard run of Part D (real window, tester harness), still open:
   (from the Findings page it returns to the table).
 - ~~**Addresses pane:** "Status code: OK"~~ FIX-6 D5: "Result: <words> (code X)".
 - ~~**Decommission readiness:** "Certificate" twice~~ FIX-6 D5: each certificate under its subject.
+
+## VERIFY-1 work package (2026-12-06): findings of the final verification (`docs/VERIFY-1.md`)
+Source: `docs/VERIFY-1.md`, an independent final verification that found and reported only. Verdict: Fix mode is not ready to release
+as it stands. 31 findings: High 2 (one reachable: V1-01), Medium 8, Low 20, Info 1. Defects of the window without a V1 number are W-01
+to W-33 in its Part E. The window is not a rubric pass: A10 scored 7, every other category 8 or 9. Each item gets a test that fails
+first, and a session that did not write the fix verifies it.
+
+| # | Group | Findings | Status |
+|---|---|---|---|
+| 1 | Trust boundary (release-blocking for Fix mode) | V1-01: a results file from elsewhere or edited by hand is trusted, and its stamped causes get scripts, removal included. A design decision first (owner): tie the confirmed causes to a run of this product, re-derive them on read, or offer nothing from a file the product cannot vouch for | TODO (owner decision) |
+| 2 | Engine accuracy | V1-18 (a CA that is starting is reported as "permission" to an administrator), V1-19 (a Pass for an HTTP CRL that was not fetched while the CA was down), V1-20 (a false "DNS answered" diagnosis reason), V1-22 ("web site stopped" stamped from a fit), V1-15 (read the service state another way when the CA interface times out) | TODO |
+| 3 | Window, Medium | V1-25 (a normal user's healthy Enterprise CAs read "Could not check"), V1-29 (Tab from the page list changes the page; WCAG 3.2.1), V1-05 (the score strip and the executive summary mix accounts) | TODO |
+| 4 | Window, Low | V1-26 (cut "Show th"), V1-27 (internal ids and a session name on the fix sheet), V1-23, V1-30 (the Overview step is held to 600 ms, not 50), V1-06, and W-01 to W-33 of `docs/VERIFY-1.md` Part E | TODO |
+| 5 | Catalog | V1-02 (RP-37), V1-03 (RP-33), V1-04 (RP-29), V1-08 (`%TEMP%` backups in 16 entries), V1-09 (notes and gaps), V1-12 (RP-41). Entry states: see `docs/VERIFY-1.md` F3 (owner decision, D26) | TODO; states: owner |
+| 6 | Wording | V1-11, V1-13, V1-16, V1-21 | TODO |
+| 7 | Tests, tooling, documents | V1-07 (tests that prove nothing; untested paths), V1-24 and V1-28 (review set), V1-31 (tester: no chooser step; save folder), V1-10 (documents) | TODO |
+| 8 | Lab | V1-14: remove the IIS configuration backups left on two lab hosts (approved batch only) | TODO (approved batch) |
+| - | Needs a person | A screen reader on the new views; real high contrast; DPI above 100 percent; focus visibility; motion in a full live run; the normal-user check from a standard-account window (D5) | Owner |

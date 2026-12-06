@@ -1407,3 +1407,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   Enter to Copy in the removal confirmation, two pane wordings. Status tables: AUDIT-6A and AUDIT-6B, "Status after FIX-6".
 - E1: every test object and backup removed from the lab; PKI container equal to its snapshot; final runs exit 3 for both accounts as
   at the start. Open for the owner: the 25 state decisions, RP-17 lab proof, TF-03, A6B-18/24/30/31/33 to 38/44 (13/82)/48/50b/51 to 54.
+
+## VERIFY-1 (2026-12-06): independent final verification. Found and reported only; nothing fixed, no state changed, no release
+- Report: `docs/VERIFY-1.md`. Verdict: Fix mode not ready as it stands. 31 findings (High 2, Medium 8, Low 20, Info 1). Reachable
+  High: V1-01, a results file from elsewhere is trusted and can get a script offered, removal included. The window is not a rubric
+  pass (A10 7; defects visible at a glance, W-01 to W-33). Holds live: the Blocker fix, the gate, the chooser, the removal lock, the partial score.
+- Lab: 11 changes made one at a time for the B and C proofs, each written down first with its restore command and restored (private
+  ledger); final runs of both accounts equal A2 (0 differences). 1,408 frames rendered, 501 opened; the window driven by keyboard.
+- Note: commit `aa1a50c` of this session has a different noreply author address than the repository's configured one; not rewritten.
+- Next: ROADMAP "VERIFY-1 work package"; the owner decides V1-01's design and the entry states (VERIFY-1 F3).
