@@ -242,6 +242,18 @@ function Initialize-MspkiGuiFixPage {
             if ([bool]$script:MspkiGui.FixConfirmQuiet) { return }
             try { Update-MspkiGuiFixConfirm -Typed ([string]$script:MspkiGui.Ui.TxtFixConfirm.Text) } catch { Set-MspkiGuiFixStatus -Text ('That did not work: {0}' -f $_.Exception.Message) -Tone Warn }
         })
+    # FIX-6 D5: Enter in the confirmation box moves the keyboard to "Copy script" once the name is right (19 Tab presses before).
+    $ui.TxtFixConfirm.Add_PreviewKeyDown({
+            param($s, $e)
+            if ($e.Key -ne [System.Windows.Input.Key]::Enter -and $e.Key -ne [System.Windows.Input.Key]::Return) { return }
+            $e.Handled = $true
+            try {
+                $sheet = $script:MspkiGui.FixSheet
+                $d = Get-MspkiGuiFixConfirmEnter -Locked $(if ($null -ne $sheet) { [bool]$sheet.Locked } else { $true })
+                if ($d.Target -eq 'Copy') { [void]$script:MspkiGui.Ui.BtnFixCopy.Focus() } else { Set-MspkiGuiFixStatus -Text $d.Text -Tone Warn }
+            }
+            catch { Set-MspkiGuiFixStatus -Text ('That did not work: {0}' -f $_.Exception.Message) -Tone Warn }
+        })
     # The script box and the command box take the wheel for themselves; the sheet scrolls instead (one scroll bar).
     $wheel = {
         param($s, $e)

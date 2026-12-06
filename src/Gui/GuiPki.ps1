@@ -1415,7 +1415,8 @@ function Get-MspkiGuiRetirePane {
                             }
                         }
                     }
-                    'LocalCertificates' { [void]$facts.Add((& $fact 'Certificate' ('{0}: {1}' -f [string]$i.Name, [string]$i.Detail))) }
+                    # FIX-6 D5: each certificate under its own subject, not "Certificate" again and again.
+                    'LocalCertificates' { [void]$facts.Add((& $fact ([string]$i.Name) ([string]$i.Detail))) }
                     default { [void]$facts.Add((& $fact ([string]$i.Name) ([string]$i.Detail))) }
                 }
             }
@@ -1569,7 +1570,8 @@ function Get-MspkiGuiAddressPane {
     [void]$saw.Add((& $fact 'Contacted' $(if ($contacted) { 'Yes' } else { 'No' })))
     $names = [ordered]@{ Dns = 'Name (DNS)'; Tcp = 'Connection (TCP)'; Tls = 'Encryption (TLS)'; Http = 'Web answer (HTTP)'; Content = 'Content' }
     foreach ($l in $names.Keys) { if ([string]$Row[$l]) { [void]$saw.Add((& $fact $names[$l] ([string]$Row[$l + 'Text']))) } }
-    if ([string]$Row['StatusCode']) { [void]$saw.Add((& $fact 'Status code' ([string]$Row['StatusCode']))) }
+    # FIX-6 D5: the result in words, as the table says it, with the code after it (the code alone read as jargon).
+    if ([string]$Row['StatusCode']) { [void]$saw.Add((& $fact 'Result' $(if ([string]$Row['ResultText']) { '{0} (code {1})' -f [string]$Row['ResultText'], [string]$Row['StatusCode'] } else { [string]$Row['StatusCode'] }))) }
     [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What the run saw' -Facts $saw.ToArray()))
     $ids = @(([string]$Row['FindingIds']) -split '\|' | Where-Object { $_ })
     if ($ids.Count -gt 0) {

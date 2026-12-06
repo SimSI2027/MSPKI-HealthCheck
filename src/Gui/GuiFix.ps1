@@ -247,6 +247,18 @@ function Get-MspkiGuiFixSummaryText {
     return ('{0} findings have a fix script for a cause this run confirmed.' -f $Count)
 }
 
+function Get-MspkiGuiFixConfirmEnter {
+    <#
+    .SYNOPSIS
+    FIX-6 D5: what Enter in the removal confirmation box does. Unlocked (the CA's name is right): move the keyboard to "Copy script".
+    Locked: stay in the box, and the foot says what is missing. Pure.
+    #>
+    [CmdletBinding()]
+    param([bool]$Locked = $true)
+    if (-not $Locked) { return [pscustomobject]@{ Target = 'Copy'; Text = '' } }
+    return [pscustomobject]@{ Target = ''; Text = 'Type the name of the CA exactly as shown above it; Copy and Save work once it matches.' }
+}
+
 function Test-MspkiGuiFixConfirm {
     <#
     .SYNOPSIS

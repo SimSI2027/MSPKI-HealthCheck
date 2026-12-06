@@ -18,6 +18,17 @@ BeforeAll {
     $script:Pane = { param($Readiness, [hashtable]$Extra = @{}) Get-MspkiGuiRetirePane -Row $script:Row -Readiness $Readiness -Knowledge $script:Kb @Extra }
 }
 
+Describe 'Decommission readiness: FIX-6 D5 wording' {
+    It 'names each certificate on this computer by its subject, not "Certificate" again and again' {
+        $items = @((& $script:Item 'LocalCertificates' 'CN=web01.corp.example.test' 'until 2027-02-03, LocalMachine\My' $true), (& $script:Item 'LocalCertificates' 'CN=web02.corp.example.test' 'until 2027-03-01, LocalMachine\My' $true))
+        $p = & $script:Pane (& $script:Entry 'NotReady' $items)
+        $names = @($p.Sections | ForEach-Object { @($_.Facts) } | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.Name })
+        $names | Should -Contain 'CN=web01.corp.example.test'
+        $names | Should -Contain 'CN=web02.corp.example.test'
+        @($names | Where-Object { $_ -eq 'Certificate' }).Count | Should -Be 0
+    }
+}
+
 Describe 'Decommission readiness: the pane model (pure), every state' {
     It 'not ready: the verdict in words, the blocking items by kind with their advice, then the clean-up, then what was not checked' {
         $items = @(
