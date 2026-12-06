@@ -2701,7 +2701,7 @@ Write-Output $undo
 ```
 
 ### RP-30: Let the enrollment web service act for clients at its CA (constrained delegation) (`Fix-EnrollmentWebDelegation.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk names protocol transition as High; an undo command is printed; the backup is kept under ProgramData); lab proof pending. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk names protocol transition as High; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6 (it also refuses a host that is not a CA host). Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
 - Repairs (cause):  `ces-delegation-missing`; class Repair
 - Applies to:        topic `CES_DELEGATION_MISSING`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Afterwards run RP-28 with -PurgeKerberosTickets on the CES server.
@@ -2714,8 +2714,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it writes back the delegation list and userAccountControl as they were.
 - Risk:              High: with -AnyProtocol (protocol transition) whoever controls the service account can get a ticket to the CA host as any user, without that user's sign-in; without the switch it lets the account act for users who signed in with Kerberos. Treat the account and the CES server like the CA (LAB-BUILD section 9.2).
 - Restart impact:    None: nothing restarts; the pool identity keeps Kerberos tickets issued before the change for up to 10 hours unless they are purged (RP-28 -PurgeKerberosTickets, about 9 seconds in the lab).
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `NOT_CONFIGURED`, topic `CES_DELEGATION_MISSING` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the delegation cleared again (the same action as the inject), then this script and RP-28 -PurgeKerberosTickets; a Kerberos enrolment failed before and was issued after)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Warning `NOT_CONFIGURED`, topic `CES_DELEGATION_MISSING`, Inferred (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the delegation list and protocol transition cleared; the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused: an account that does not exist and a host that no Enrollment Services object names (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run)
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `NOT_CONFIGURED`, topic `CES_DELEGATION_MISSING` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the delegation cleared again (the same action as the inject), then this script and RP-28 -PurgeKerberosTickets; a Kerberos enrolment failed before and was issued after)
 
 ```powershell
 <#
@@ -2745,11 +2746,15 @@ param(
     [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebDelegationFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
-$s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f $ServiceAccount))
+$s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f ($ServiceAccount -replace '([\\*()])', '\$1')))
 $r = $s.FindOne(); if ($null -eq $r) { throw ('Result: not fixed - no account {0} in this domain.' -f $ServiceAccount) }
 $e = $r.GetDirectoryEntry()
 $fq = $CAHostName.ToLowerInvariant(); $short = ($fq -split '\.')[0].ToUpperInvariant()
 try { [void][Net.Dns]::GetHostEntry($fq) } catch { throw ('Result: not fixed - {0} does not resolve: give the DNS name of the CA host.' -f $CAHostName) }
+# The CA host must be one AD names for an Enterprise CA (its Enrollment Services object), never any computer.
+$cfgNc = [string]([adsi]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$esS = New-Object DirectoryServices.DirectorySearcher([adsi]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,' + $cfgNc), ('(dNSHostName={0})' -f ($fq -replace '([\\*()])', '\$1')))
+if ($null -eq $esS.FindOne()) { throw ('Result: not fixed - {0} is not the host of an Enterprise CA of this forest (no Enrollment Services object names it): give the CA host. Nothing was changed.' -f $CAHostName) }
 $want = @(('HOST/{0}' -f $short), ('HOST/{0}' -f $fq), ('rpcss/{0}' -f $short), ('rpcss/{0}' -f $fq))
 # 1. Precheck (read-only).
 $uac = [int]$e.Properties['userAccountControl'].Value
@@ -2781,7 +2786,7 @@ Write-Output $undo
 ```
 
 ### RP-31: Enable or unlock the account of the enrollment web services (`Enable-EnrollmentWebServiceAccount.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium: the account may have been disabled on purpose; an undo command is printed; the backup is kept under ProgramData); lab proof pending. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium: the account may have been disabled on purpose; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
 - Repairs (cause):  `ces-account-disabled`; class Repair
 - Applies to:        topic `CES_ACCOUNT_DISABLED`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Afterwards run RP-28 on the CES server.
@@ -2794,8 +2799,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it writes back userAccountControl as it was (disabled again). A cleared lockout is not put back.
 - Risk:              Medium: it re-enables an account that may have been disabled on purpose (a retired or a compromised service account): ask its owner first. It does not change the password.
 - Restart impact:    None: nothing restarts; the pools start afterwards with RP-28 (about 9 seconds in the lab).
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Fail `SERVICE_FAILING`, topic `CES_ACCOUNT_DISABLED` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the account disabled again and IIS restarted (the same action as the inject), then this script and RP-28 again)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Fail `SERVICE_FAILING`, topic `CES_ACCOUNT_DISABLED`, Inferred (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the account disabled; the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused an account that holds no HTTP/ name (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run)
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Fail `SERVICE_FAILING`, topic `CES_ACCOUNT_DISABLED` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the account disabled again and IIS restarted (the same action as the inject), then this script and RP-28 again)
 
 ```powershell
 <#
@@ -3192,7 +3198,7 @@ Write-Output $undoLine
 ```
 
 ### RP-35: Publish a template on its CA again (`Publish-TemplateOnCa.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium; the script refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is required; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run (a certificate of this computer whose template exists and that no Enterprise CA publishes). Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium; the script refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is required; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run (a certificate of this computer whose template exists and that no Enterprise CA publishes). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
 - Repairs (cause):  `template-unpublished-in-use`; class Repair
 - Applies to:        topic `LOCAL_CERT_TEMPLATE_UNPUBLISHED`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
@@ -3205,8 +3211,9 @@ Write-Output $undoLine
 - How to undo:       Run the line the script printed after "Undo:": it takes the name off the CA's list again.
 - Risk:              Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3); whether a template was unpublished on purpose (superseded) is for its owner to judge.
 - Restart impact:    None: the CA picks the change up within minutes; a restart of Certificate Services (about 2 seconds) applies it at once.
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `NOT_CONFIGURED`, topic `LOCAL_CERT_TEMPLATE_UNPUBLISHED` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the name removed again (the same action as the inject), then the script again; it refused a name without a template object)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Warning `NOT_CONFIGURED`, topic `LOCAL_CERT_TEMPLATE_UNPUBLISHED`, Confirmed, cause `template-unpublished-in-use` (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused a template that matches ESC1 (nothing changed))
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `NOT_CONFIGURED`, topic `LOCAL_CERT_TEMPLATE_UNPUBLISHED` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the name removed again (the same action as the inject), then the script again; it refused a name without a template object)
 
 ```powershell
 <#

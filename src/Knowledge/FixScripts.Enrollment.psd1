@@ -264,7 +264,7 @@ Write-Output $undo
             Title          = 'Let the enrollment web service act for clients at its CA (constrained delegation)'
             ScriptName     = 'Fix-EnrollmentWebDelegation.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk names protocol transition as High; an undo command is printed; the backup is kept under ProgramData); lab proof pending. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk names protocol transition as High; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6 (it also refuses a host that is not a CA host). Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
             Repairs        = 'ces-delegation-missing'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_DELEGATION_MISSING' })
@@ -283,8 +283,8 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:": it writes back the delegation list and userAccountControl as they were.'
             RiskLevel      = 'High: with -AnyProtocol (protocol transition) whoever controls the service account can get a ticket to the CA host as any user, without that user''s sign-in; without the switch it lets the account act for users who signed in with Kerberos. Treat the account and the CES server like the CA (LAB-BUILD section 9.2).'
             RestartImpact  = 'None: nothing restarts; the pool identity keeps Kerberos tickets issued before the change for up to 10 hours unless they are purged (RP-28 -PurgeKerberosTickets, about 9 seconds in the lab).'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the delegation cleared again (the same action as the inject), then this script and RP-28 -PurgeKerberosTickets; a Kerberos enrolment failed before and was issued after' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the delegation list and protocol transition cleared; the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused: an account that does not exist and a host that no Enrollment Services object names (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run' }
             Script         = @'
 <#
 Fix: the account that runs a certificate enrollment web service (CES) may not act for clients at the CA it fronts (no constrained
@@ -313,11 +313,15 @@ param(
     [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebDelegationFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
-$s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f $ServiceAccount))
+$s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f ($ServiceAccount -replace '([\\*()])', '\$1')))
 $r = $s.FindOne(); if ($null -eq $r) { throw ('Result: not fixed - no account {0} in this domain.' -f $ServiceAccount) }
 $e = $r.GetDirectoryEntry()
 $fq = $CAHostName.ToLowerInvariant(); $short = ($fq -split '\.')[0].ToUpperInvariant()
 try { [void][Net.Dns]::GetHostEntry($fq) } catch { throw ('Result: not fixed - {0} does not resolve: give the DNS name of the CA host.' -f $CAHostName) }
+# The CA host must be one AD names for an Enterprise CA (its Enrollment Services object), never any computer.
+$cfgNc = [string]([adsi]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$esS = New-Object DirectoryServices.DirectorySearcher([adsi]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,' + $cfgNc), ('(dNSHostName={0})' -f ($fq -replace '([\\*()])', '\$1')))
+if ($null -eq $esS.FindOne()) { throw ('Result: not fixed - {0} is not the host of an Enterprise CA of this forest (no Enrollment Services object names it): give the CA host. Nothing was changed.' -f $CAHostName) }
 $want = @(('HOST/{0}' -f $short), ('HOST/{0}' -f $fq), ('rpcss/{0}' -f $short), ('rpcss/{0}' -f $fq))
 # 1. Precheck (read-only).
 $uac = [int]$e.Properties['userAccountControl'].Value
@@ -353,7 +357,7 @@ Write-Output $undo
             Title          = 'Enable or unlock the account of the enrollment web services'
             ScriptName     = 'Enable-EnrollmentWebServiceAccount.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium: the account may have been disabled on purpose; an undo command is printed; the backup is kept under ProgramData); lab proof pending. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium: the account may have been disabled on purpose; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
             Repairs        = 'ces-account-disabled'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_ACCOUNT_DISABLED' })
@@ -370,8 +374,8 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:": it writes back userAccountControl as it was (disabled again). A cleared lockout is not put back.'
             RiskLevel      = 'Medium: it re-enables an account that may have been disabled on purpose (a retired or a compromised service account): ask its owner first. It does not change the password.'
             RestartImpact  = 'None: nothing restarts; the pools start afterwards with RP-28 (about 9 seconds in the lab).'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the account disabled again and IIS restarted (the same action as the inject), then this script and RP-28 again' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the account disabled; the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused an account that holds no HTTP/ name (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run' }
             Script         = @'
 <#
 Fix: the account that runs the certificate enrollment web services (CES/CEP) is disabled or locked out, so their application pools
@@ -802,7 +806,7 @@ Write-Output $undoLine
             Title          = 'Publish a template on its CA again'
             ScriptName     = 'Publish-TemplateOnCa.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium; the script refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is required; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run (a certificate of this computer whose template exists and that no Enterprise CA publishes). Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium; the script refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is required; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run (a certificate of this computer whose template exists and that no Enterprise CA publishes). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
             Repairs        = 'template-unpublished-in-use'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'LOCAL_CERT_TEMPLATE_UNPUBLISHED' })
@@ -820,8 +824,8 @@ Write-Output $undoLine
             HowToUndo      = 'Run the line the script printed after "Undo:": it takes the name off the CA''s list again.'
             RiskLevel      = 'Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3); whether a template was unpublished on purpose (superseded) is for its owner to judge.'
             RestartImpact  = 'None: the CA picks the change up within minutes; a restart of Certificate Services (about 2 seconds) applies it at once.'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the name removed again (the same action as the inject), then the script again; it refused a name without a template object' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused a template that matches ESC1 (nothing changed)' }
             Script         = @'
 <#
 Fix: a certificate template that certificates in use come from is published by no Enterprise CA (it was taken off the CA's list), so those

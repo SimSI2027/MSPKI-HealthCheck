@@ -564,6 +564,12 @@ Describe 'RP-30, RP-31, RP-35 (the CES account and a template publication): AUDI
         $script:Causes['ces-account-disabled'].Confirmable | Should -BeFalse
         $script:Causes['template-unpublished-in-use'].ContainsKey('Confirmable') | Should -BeFalse
     }
+    It 'RP-30 refuses a CA host that no Enrollment Services object names, and escapes the account name in its filter' {
+        $s = [string](& $script:Entry 'RP-30').Script
+        $s | Should -Match 'CN=Enrollment Services,CN=Public Key Services'
+        $s | Should -Match 'is not the host of an Enterprise CA of this forest'
+        $s | Should -Match '\(sAMAccountName=\{0\}\)'' -f \(\$ServiceAccount -replace'
+    }
     It 'RP-35 refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is needed' {
         $s = [string](& $script:Entry 'RP-35').Script
         $s | Should -Match "msPKI-Certificate-Name-Flag"
