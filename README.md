@@ -166,6 +166,8 @@ The window only shows and filters what the engine found; it checks nothing itsel
   open to anonymous users creates a one-time challenge password when it is requested (a write on a remote server). The
   response body is never read. It never enrolls and never follows a redirect. The same two requests (never the admin page) go
   to the standard SCEP path on each Enterprise CA host, a host proven to be PKI by Active Directory (ruling G1-6 of AUDIT-6B).
+  A computer that may enroll for NDES RA certificates only through a group is asked only when its computer object carries an
+  HTTP service name, and at most five such computers per run; the others are named in the results and the run limits (G1-2).
 - LDAP locations named in certificates are contacted only when they are the selected domain controller, a domain controller
   of the forest, or a host in this forest's own DNS domains named by AD, the CA or a verified download: a directory bind sends the Windows credentials of the user running the tool, so it is never
   sent to a host named by a (possibly downloaded) certificate. With `-SkipNetwork` only the selected domain controller is used.

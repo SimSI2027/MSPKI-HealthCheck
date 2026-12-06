@@ -187,6 +187,10 @@ function Find-MspkiNdesTemplateAccountHost {
     $tp = Get-MspkiNdesTemplatePrincipal -Templates @($Inventory.Templates) -PublishedNames $published
     $hosts = [ordered]@{}
     $lookups = 0
+    # FIX-6 (AUDIT-6B ruling G1-2): a member computer of a group is contacted only when its computer object carries an HTTP service name,
+    # at most five per run; the others are named as candidates and not contacted (NotContacted, listed in the run limits).
+    $memberProbes = 0; $maxMemberProbes = 5
+    $notContacted = New-Object System.Collections.ArrayList
     $addHost = {
         param($h, $principalText, $templates)
         if (-not $hosts.Contains($h.Host)) { $hosts[$h.Host] = [pscustomobject][ordered]@{ Host = $h.Host; Constructed = $h.Constructed; How = (New-Object System.Collections.ArrayList); Principals = (New-Object System.Collections.ArrayList); Templates = (New-Object System.Collections.ArrayList) } }
@@ -220,6 +224,17 @@ function Find-MspkiNdesTemplateAccountHost {
                 $mr = Read-MspkiNdesAccount -DistinguishedName $dn -Server $server -TimeoutSeconds $TimeoutSeconds
                 if ($mr.Status -ne 'Found') { continue }
                 $mh = @(Get-MspkiNdesAccountHostName -Account $mr.Account)
+                if ($mr.Account.Class -eq 'computer' -and $mh.Count -gt 0) {
+                    $hasHttp = (@($mr.Account.HttpSpnHosts | Where-Object { $_ }).Count -gt 0)
+                    if (-not $hasHttp -or $memberProbes -ge $maxMemberProbes) {
+                        $why = $(if (-not $hasHttp) { 'its computer object carries no HTTP service name, so group membership alone is no proof that it is a PKI host' } else { 'the limit of five member computers contacted per run was reached' })
+                        foreach ($h in $mh) { [void]$notContacted.Add([pscustomobject][ordered]@{ Host = $h.Host; Member = [string]$mr.Account.SamAccountName; Group = $label; Why = $why }) }
+                        # The member and the host it names are still facts from AD (graph), only nothing is sent to it.
+                        [void]$members.Add((New-MspkiNdesMemberRecord -Account $mr.Account -Relation 'memberOf' -Hosts @($mh | ForEach-Object { $_.Host })))
+                        continue
+                    }
+                    $memberProbes++
+                }
                 foreach ($h in $mh) {
                     $h.How = ('{0}, member of the group {1}' -f $h.How, $label); $found += $h
                     [void]$via.Add($mr.Account.SamAccountName)
@@ -242,5 +257,5 @@ function Find-MspkiNdesTemplateAccountHost {
         $p | Add-Member -NotePropertyName 'OwnHosts' -NotePropertyValue @($ownHosts | Select-Object -Unique) -Force
         foreach ($h in $found) { & $addHost $h ('{0} ({1})' -f $label, $a.Class) @($p.Templates) }
     }
-    return [pscustomobject][ordered]@{ Templates = @($tp.Templates); Principals = @($tp.Principals); Hosts = @($hosts.Values); Lookups = $lookups; Server = $server }
+    return [pscustomobject][ordered]@{ Templates = @($tp.Templates); Principals = @($tp.Principals); Hosts = @($hosts.Values); Lookups = $lookups; Server = $server; NotContacted = @($notContacted) }
 }

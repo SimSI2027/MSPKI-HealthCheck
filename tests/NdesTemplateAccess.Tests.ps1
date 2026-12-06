@@ -92,8 +92,13 @@ Describe 'NDES accounts and the hosts they name' {
             Mock Get-MspkiLdapObject { throw 'no direct searches' }
             Find-MspkiNdesTemplateAccountHost -Inventory $I -TimeoutSeconds 3
         }
-        @($r.Hosts | ForEach-Object { $_.Host }) | Should -Be @('scep-gw01.corp.example.test', 'scep-gw02.corp.example.test')
-        ($r.Hosts | Where-Object { $_.Host -eq 'scep-gw02.corp.example.test' }).How[0] | Should -Match 'member of the group NDES Servers'
+        # FIX-6 (AUDIT-6B ruling G1-2): a member computer of a group is contacted only when its computer object carries an HTTP service
+        # name; SCEP-GW02 has none, so it is named as a candidate and not contacted.
+        @($r.Hosts | ForEach-Object { $_.Host }) | Should -Be @('scep-gw01.corp.example.test')
+        $nc = @($r.NotContacted | Where-Object { $_.Host -eq 'scep-gw02.corp.example.test' })
+        $nc.Count | Should -Be 1
+        $nc[0].Group | Should -Be 'NDES Servers'
+        $nc[0].Why | Should -Match 'no HTTP service name'
         ($r.Principals | Where-Object { $_.Sid -like '*-1135' }).Lookup | Should -Be 'NotFound'
         $r.Lookups | Should -Be 4
         $r.Server | Should -Be 'dc01.corp.example.test'
@@ -102,6 +107,42 @@ Describe 'NDES accounts and the hosts they name' {
         $f[0].Confidence | Should -Be 'Confirmed'
         ($f[0].Evidence -join "`n") | Should -Match 'most likely deleted'
         ($f[0].Evidence -join "`n") | Should -Not -Match 'was deleted\.'
+    }
+
+    It 'FIX-6 (ruling G1-2): contacts at most five member computers with an HTTP service name per run; the others are candidates' {
+        $tpl = & $script:tpl 'ExampleNdesSigning' -Acl @((& $script:ace "$($script:dom)-1400"))
+        $inv = [pscustomobject]@{ AdContext = [pscustomobject]@{ DomainController = 'dc01.corp.example.test'; Ready = $true }; Templates = @($tpl); EnterpriseCAs = @([pscustomobject]@{ Name = 'Example Issuing CA'; Templates = @('ExampleNdesSigning') }) }
+        $r = InModuleScope MspkiHealthCheck -Parameters @{ I = $inv } {
+            param($I)
+            Mock Read-MspkiNdesAccount {
+                if ($Sid -like '*-1400') { return [pscustomobject]@{ Status = 'Found'; Error = ''; Account = [pscustomobject]@{ Class = 'group'; SamAccountName = 'NDES Servers'; Domain = 'corp.example.test'; DnsHostName = ''; HttpSpnHosts = @(); Spns = @(); Members = @(1..7 | ForEach-Object { "CN=GW0$_,OU=Servers,DC=corp,DC=example,DC=test" }); AllowedSids = @(); Disabled = $false; DistinguishedName = 'CN=NDES Servers,DC=corp,DC=example,DC=test' } } }
+                $n = [regex]::Match($DistinguishedName, 'CN=GW0(\d)').Groups[1].Value
+                return [pscustomobject]@{ Status = 'Found'; Error = ''; Account = [pscustomobject]@{ Class = 'computer'; SamAccountName = "GW0$n`$"; Domain = 'corp.example.test'; DnsHostName = "gw0$n.corp.example.test"; HttpSpnHosts = @("gw0$n.corp.example.test"); Spns = @("HTTP/gw0$n.corp.example.test"); Members = @(); AllowedSids = @(); Disabled = $false; DistinguishedName = $DistinguishedName } }
+            }
+            Mock Get-MspkiLdapObject { throw 'no direct searches' }
+            Find-MspkiNdesTemplateAccountHost -Inventory $I -TimeoutSeconds 3
+        }
+        @($r.Hosts).Count | Should -Be 5
+        @($r.NotContacted).Count | Should -Be 2
+        @($r.NotContacted)[0].Why | Should -Match 'limit of five'
+    }
+
+    It 'FIX-6 (ruling G1-2): the analysis names the candidates it did not contact, as a by-design limit (no exit-code effect)' {
+        $tpl = & $script:tpl 'ExampleNdesSigning' -Acl @((& $script:ace "$($script:dom)-1400"))
+        $d = [pscustomobject]@{ Inventory = [pscustomobject]@{ AdContext = [pscustomobject]@{ ForestDomains = @('corp.example.test'); Ready = $true; DomainController = 'dc01.corp.example.test' }; TemplatesRead = $true; Templates = @($tpl); EnterpriseCAs = @() } }
+        $r = InModuleScope MspkiHealthCheck -Parameters @{ D = $d } {
+            param($D)
+            Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Reset-MspkiEntityGraph
+            Mock Read-MspkiNdesAccount {
+                if ($Sid -like '*-1400') { return [pscustomobject]@{ Status = 'Found'; Error = ''; Account = [pscustomobject]@{ Class = 'group'; SamAccountName = 'NDES Servers'; Domain = 'corp.example.test'; DnsHostName = ''; HttpSpnHosts = @(); Spns = @(); Members = @('CN=SCEP-GW02,OU=Servers,DC=corp,DC=example,DC=test'); AllowedSids = @(); Disabled = $false; DistinguishedName = 'CN=NDES Servers,DC=corp,DC=example,DC=test' } } }
+                return [pscustomobject]@{ Status = 'Found'; Error = ''; Account = [pscustomobject]@{ Class = 'computer'; SamAccountName = 'SCEP-GW02$'; Domain = 'corp.example.test'; DnsHostName = 'scep-gw02.corp.example.test'; HttpSpnHosts = @(); Spns = @(); Members = @(); AllowedSids = @(); Disabled = $false; DistinguishedName = $DistinguishedName } }
+            }
+            (Invoke-MspkiNdesAnalysis -Discovery $D -TimeoutSeconds 3 -SkipNetwork).Findings
+        }
+        $nc = @($r | Where-Object { $_.Message -match 'were not contacted' })
+        $nc.Count | Should -Be 1
+        $nc[0].StatusCode | Should -Be 'NOT_APPLICABLE'
+        ($nc[0].Evidence -join ' ') | Should -Match 'scep-gw02\.corp\.example\.test \(SCEP-GW02\$, member of the group NDES Servers\): its computer object carries no HTTP service name'
     }
 
     It 'says so when no template has the NDES RA purpose, or none is published' {
@@ -299,9 +340,10 @@ Describe 'Audit 2 M12: hosts found through a group or a gMSA link to the member 
         @($r.Rels | Where-Object { $_.Type -eq 'identifies' -and $_.From -eq $gmsa }).Count | Should -Be 0
     }
 
-    It 'keeps the host list and its "how" text (the lead registration still gets the hosts)' {
+    It 'FIX-6 (ruling G1-2): a member computer without an HTTP service name is a candidate, not a lead (nothing is sent to it)' {
         $r = & $script:findM12 @((& $script:ace "$($script:dom)-1400"))
-        @($r.Result.Hosts | ForEach-Object { $_.Host }) | Should -Be @('scep-gw02.corp.example.test')
-        ($r.Result.Hosts | Where-Object { $_.Host -eq 'scep-gw02.corp.example.test' }).How[0] | Should -Match 'member of the group NDES Servers'
+        @($r.Result.Hosts).Count | Should -Be 0
+        @($r.Result.NotContacted | ForEach-Object { $_.Host }) | Should -Be @('scep-gw02.corp.example.test')
+        @($r.Result.NotContacted)[0].Group | Should -Be 'NDES Servers'
     }
 }

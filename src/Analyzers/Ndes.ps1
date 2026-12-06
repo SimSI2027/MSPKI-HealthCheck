@@ -640,6 +640,16 @@ function Invoke-MspkiNdesAnalysis {
     }
     if ($null -ne $ta) {
         foreach ($f in (Get-MspkiNdesTemplateAccessFinding -Result $ta)) { [void]$findings.Add($f) }
+        # FIX-6 (AUDIT-6B ruling G1-2): member computers of a group that were named but not contacted, each with the reason.
+        $nc = @($(if ($null -ne $ta.PSObject.Properties['NotContacted']) { $ta.NotContacted } else { @() }) | Where-Object { $null -ne $_ })
+        if ($nc.Count -gt 0) {
+            $ncLines = @($nc | ForEach-Object { '{0} ({1}, member of the group {2}): {3}' -f $_.Host, $_.Member, $_.Group, $_.Why })
+            Add-MspkiRunLimit -Text ('NDES candidates named only by group membership were not contacted: {0}.' -f (($nc | ForEach-Object { $_.Host }) -join ', '))
+            [void]$findings.Add((New-MspkiFinding -Stage 'Discovery' -Category 'NDES' -Role 'NDESEndpoint' -Target 'NDES RA templates' -Status 'Information' -StatusCode 'NOT_APPLICABLE' `
+                -Confidence 'Confirmed' -Sources @('AD:CertificateTemplates:nTSecurityDescriptor', 'AD:Account:member') -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('{0} computer(s) that may enroll for NDES RA certificates through a group were not contacted: a group right alone does not prove a PKI host, and at most five member computers are asked per run.' -f $nc.Count) `
+                -Evidence $ncLines -Notes 'Only member computers whose computer object carries an HTTP service name are asked (two anonymous SCEP requests), at most five per run (ruling G1-2 of AUDIT-6B).'))
+        }
         try { Add-MspkiNdesTemplateAccessToGraph -Result $ta }
         catch { Write-MspkiLog -Level Warning -Message ('NDES template accounts not written to the graph: {0}' -f $_.Exception.Message) }
         foreach ($h in @($ta.Hosts)) {
