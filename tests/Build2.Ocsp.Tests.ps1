@@ -247,3 +247,34 @@ Describe 'FIX-6 (AUDIT-6B A6B-28): the answer is checked as a client checks it' 
         $f.Message | Should -Match 'signature could not be checked'
     }
 }
+
+Describe 'FIX-6 (AUDIT-6B A6B-46, ruling G4): every CA behind one responder address is asked about' {
+    BeforeAll {
+        $script:sub3 = New-TestCertificate -Subject 'CN=Example-Sub-CA3' -Signer $script:root.Full
+        $script:req3 = InModuleScope MspkiHealthCheck -Parameters @{ I = $script:sub3.Public } { param($I) New-MspkiOcspRequest -IssuerCertificate $I -SerialHex '01' }
+        $script:path3 = InModuleScope MspkiHealthCheck -Parameters @{ Q = $script:req3 } { param($Q) ([Uri](Get-MspkiOcspGetUrl -ResponderUrl 'http://x/ocsp' -RequestBytes $Q.Bytes)).PathAndQuery }
+        $script:two = {
+            InModuleScope MspkiHealthCheck -Parameters @{ U = ($script:server.Base + '/ocsp'); K = @{ ($script:sub.Public.Thumbprint) = $script:sub.Public; ($script:sub3.Public.Thumbprint) = $script:sub3.Public } } { param($U, $K)
+                [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption; $script:MspkiOcspTestSerial = '01'
+                $lead = Add-MspkiLead -Url $U -Kind OCSP -Source 'CA:Example-Sub-CA2:CertAiaOcspUrls' -Origin 'test' -RelatedCA 'Example-Sub-CA2' -Trust 'Authoritative'
+                $lead = Add-MspkiLead -Url $U -Kind OCSP -Source 'CA:Example-Sub-CA3:CertAiaOcspUrls' -Origin 'test' -RelatedCA 'Example-Sub-CA3' -Trust 'Authoritative'
+                @((Test-MspkiLeadEndpoint -Lead $lead -Url $lead.Url -KnownCertificate $K).Findings)
+            }
+        }
+    }
+    AfterEach { $script:routes.Clear() }
+    It 'sends one request per CA and gives one finding per CA, each naming its CA' {
+        $script:routes[$script:path] = @{ Status = 200; Body = (& $script:mkResp ((Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss') + 'Z')); Headers = @{ 'Content-Type' = 'application/ocsp-response' } }
+        $script:routes[$script:path3] = @{ Status = 500; Body = [Text.Encoding]::ASCII.GetBytes('error'); Headers = @{} }
+        $before = $script:server.Log.Count
+        $all = @(& $script:two | Where-Object { $_.StatusCode -ne 'STALE_DATA' })
+        $all.Count | Should -Be 2
+        $a = @($all | Where-Object { $_.Message -match 'Example-Sub-CA2' })[0]; $b = @($all | Where-Object { $_.Message -match 'Example-Sub-CA3' })[0]
+        $a.Status | Should -Be 'Pass'; $a.RelatedCA | Should -Be 'Example-Sub-CA2'
+        $b.Status | Should -Be 'Fail'; $b.RelatedCA | Should -Be 'Example-Sub-CA3'
+        $sent = @($script:server.Log | Select-Object -Skip $before)
+        @($sent | Where-Object { $_.Path -eq $script:path3 }).Count | Should -Be 1
+        # The cache question (the fixed number) is asked once per address, not once per CA.
+        $sent.Count | Should -BeLessOrEqual 3
+    }
+}

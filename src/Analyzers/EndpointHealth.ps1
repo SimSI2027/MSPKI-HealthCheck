@@ -363,7 +363,17 @@ function Test-MspkiLeadEndpoint {
             return $out
         }
         if ($Lead.Kind -eq 'OCSP') {
-            $o = @(Test-MspkiOcspResponderAnswer -Lead $Lead -Url $Url -KnownCertificate $KnownCertificate -TimeoutMs $ms -Layers $layers -Evidence @($ev) | Where-Object { $null -ne $_ })
+            # FIX-6 (AUDIT-6B A6B-46, ruling G4): one request for each CA behind the address, so a revocation configuration that fails
+            # for one CA of a shared responder is seen. Each finding names its own CA.
+            $issuers = @(Get-MspkiOcspIssuerCertificateList -Lead $Lead -KnownCertificate $KnownCertificate)
+            $o = New-Object System.Collections.ArrayList
+            for ($ix = 0; $ix -lt $issuers.Count; $ix++) {
+                $ev2 = @($ev)
+                if ($issuers.Count -gt 1) { $ev2 += ('This address serves {0} CAs; each is asked about once (this request: CA {1} of {0}).' -f $issuers.Count, ($ix + 1)) }
+                $r1 = @(Test-MspkiOcspResponderAnswer -Lead $Lead -Url $Url -KnownCertificate $KnownCertificate -TimeoutMs $ms -Layers $layers -Evidence $ev2 -Issuer $issuers[$ix] -SkipCacheCheck:($ix -gt 0) | Where-Object { $null -ne $_ })
+                if ($issuers.Count -gt 1) { $cn = $issuers[$ix].GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false); foreach ($x in $r1) { $x.RelatedCA = $cn } }
+                foreach ($x in $r1) { [void]$o.Add($x) }
+            }
             if ($o.Count -gt 0) { foreach ($x in $o) { [void]$out.Findings.Add($x) }; return $out }
             [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Information' -Code 'OK' -Layers $layers `
                 -Message ('OCSP responder {0} accepts TCP connections. No OCSP request was sent: {1}' -f $n.Host, (Get-MspkiOcspNotSentReason -Lead $Lead -KnownCertificate $KnownCertificate)) `
@@ -595,6 +605,27 @@ function Get-MspkiOcspIssuerCertificate {
     return $c[0]
 }
 
+function Get-MspkiOcspIssuerCertificateList {
+    <#
+    .SYNOPSIS
+    FIX-6 (AUDIT-6B A6B-46, ruling G4): one CA certificate per CA behind a responder address (the newest trusted, currently valid one of
+    each CA the lead belongs to), the newest first, so every CA that names the address is asked about. Empty when there is none.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{})
+    $first = Get-MspkiOcspIssuerCertificate -Lead $Lead -KnownCertificate $KnownCertificate
+    if ($null -eq $first) { return @() }
+    $out = New-Object System.Collections.ArrayList
+    [void]$out.Add($first)
+    $seen = @{ ($first.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false).ToLowerInvariant()) = $true }
+    foreach ($n in @($Lead.RelatedCAs | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Sort-Object -Unique)) {
+        if ($seen.ContainsKey($n)) { continue }
+        $one = Get-MspkiOcspIssuerCertificate -Lead ([pscustomobject]@{ RelatedCAs = @($n) }) -KnownCertificate $KnownCertificate
+        if ($null -ne $one) { [void]$out.Add($one); $seen[$n] = $true }
+    }
+    return @($out)
+}
+
 function Get-MspkiOcspNotSentReason {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{})
@@ -622,10 +653,15 @@ function Test-MspkiOcspResponderAnswer {
         [hashtable]$KnownCertificate = @{},
         [int]$TimeoutMs = 5000,
         [hashtable]$Layers = @{},
-        [string[]]$Evidence = @()
+        [string[]]$Evidence = @(),
+        # FIX-6 (A6B-46): the CA certificate to ask about (one of Get-MspkiOcspIssuerCertificateList); the newest one when not given.
+        $Issuer = $null,
+        # FIX-6 (A6B-46): the cache question (the fixed test number) is asked once per address, with its first CA only.
+        [switch]$SkipCacheCheck
     )
     if ([string]$Lead.Trust -notin @('Authoritative', 'Verified')) { return $null }
-    $issuer = Get-MspkiOcspIssuerCertificate -Lead $Lead -KnownCertificate $KnownCertificate
+    $issuer = $Issuer
+    if ($null -eq $issuer) { $issuer = Get-MspkiOcspIssuerCertificate -Lead $Lead -KnownCertificate $KnownCertificate }
     if ($null -eq $issuer) { return $null }
     $ca = $issuer.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
     # A serial number unique to this run: no responder can have a cached answer for it, so the answer shows the live service (a fixed
@@ -732,6 +768,7 @@ function Test-MspkiOcspResponderAnswer {
     # answer's next update, also after the CA revokes the certificate and the responder loads the new CRL. An answer produced well before
     # it was received shows that cache at work; say so, with what it means for revocations.
     # Second, optional request: the fixed test number 01, which earlier runs asked about. An old answer shows the response cache.
+    if ($SkipCacheCheck) { return $pass }
     $q2 = New-MspkiOcspRequest -IssuerCertificate $issuer -SerialHex '01'
     $h2 = Invoke-MspkiHttpGet -Url (Get-MspkiOcspGetUrl -ResponderUrl $Url -RequestBytes $q2.Bytes) -TimeoutMs $TimeoutMs -MaxBytes $script:MspkiOcspMaxBytes -MaxRedirects 0
     $r2 = $null
