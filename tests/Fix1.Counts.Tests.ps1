@@ -64,3 +64,32 @@ Describe 'Coverage reasons add up (found in the FIX-1 live runs)' {
         ([int]$cov.ChecksTotal - [int]$cov.ChecksRan) | Should -Be @($cov.Reasons).Count
     }
 }
+
+Describe 'FIX-6 (AUDIT-6B A6B-47, A6B-42): one unreadable CA does not make whole checks look unchecked' {
+    It 'a check that ran for 4 of 5 CAs says so, and its two halves do not contradict each other' {
+        $c = InModuleScope MspkiHealthCheck {
+            $cas = @(1..4 | ForEach-Object { [pscustomobject]@{ Name = "Example-CA$_"; Read = $true; Why = ''; WhyText = '' } }) + @([pscustomobject]@{ Name = 'Example-Old-CA'; Read = $false; Why = 'Unreachable'; WhyText = 'the CA could not be reached from this computer' })
+            Get-MspkiCoverageCaCheck -Id 'x.y' -What 'Each CA''s own settings read' -Cas $cas -Done 'each CA''s own settings read' -Gap 'CA settings not read'
+        }
+        $c.State | Should -Be 'Partial'
+        $c.Done | Should -Be 'each CA''s own settings read for 4 of 5 CAs'
+        $c.Gap | Should -Match '^CA settings not read for Example-Old-CA \(the CA could not be reached'
+    }
+    It 'the run''s text counts checks that ran for some CAs apart from those that did not run at all' {
+        $f = @(& $script:FullFindings)
+        $cov = & $script:Cov $f
+        $null -ne $cov.PSObject.Properties['ChecksPartial'] | Should -BeTrue
+        if ([int]$cov.ChecksPartial -gt 0) { $cov.Text | Should -Match ('{0} more ran for part of the PKI' -f [int]$cov.ChecksPartial) }
+    }
+    It 'gives each reason of the NDES database check its own count, and keeps the reader reason in the run''s list' {
+        $msg = 'The CA database of Example Root CA was not read for NDES evidence: the CA database reader (CertificateAuthority.View) is not installed on this computer.'
+        $f = @(& $script:FullFindings) + @(
+            (& $script:F 'D1' 'NDES' 'Skipped' 'NOT_APPLICABLE' 'Example Root CA' $msg @('CA:CertificateAuthority.View', 'AD:EnrollmentServices'))
+            (& $script:F 'D2' 'NDES' 'Skipped' 'NOT_APPLICABLE' 'Example Issuing CA' 'The CA database of Example Issuing CA was not read for NDES evidence: the CA was not read.' @('CA:CertificateAuthority.View', 'AD:EnrollmentServices')))
+        $cov = & $script:Cov $f
+        $c = @((& $script:AreaOf $cov 'Services').Checks | Where-Object { $_.Id -eq 'services.ndesdb' })[0]
+        $c.Detail | Should -Match '1 CA: the CA database reader is not installed on this computer'
+        $c.Detail | Should -Match '1 CA: the CA itself could not be read'
+        (@($cov.Reasons) -join ' | ') | Should -Match 'not installed on this computer'
+    }
+}

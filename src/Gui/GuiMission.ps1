@@ -233,7 +233,11 @@ function Get-MspkiGuiHealthScore {
         # FIX-1 item 3.1 (A5-07): with the coverage model, the note gives its numbers (checks, not findings), so one box never
         # says "13 of 19 checks ran" and "4 checks could not run".
         if (-not $result.Partial) { $result.PartialText = '' }
-        elseif ($result.HasScore -and $Completed) { $result.PartialText = 'Partial: {0} of {1} checks ran, so the score covers only what was checked.' -f [int]$Coverage.ChecksRan, [int]$Coverage.ChecksTotal }
+        elseif ($result.HasScore -and $Completed) {
+            # FIX-6 (AUDIT-6B A6B-47): checks that ran for part of the PKI are named apart (a results file written before has no count).
+            $partN = $(if ($null -ne $Coverage.PSObject.Properties['ChecksPartial']) { [int]$Coverage.ChecksPartial } else { 0 })
+            $result.PartialText = 'Partial: {0} of {1} checks ran{2}, so the score covers only what was checked.' -f [int]$Coverage.ChecksRan, [int]$Coverage.ChecksTotal, $(if ($partN -gt 0) { ' and {0} more ran for part of the PKI' -f $partN } else { '' })
+        }
     }
     if ($result.Partial -and $result.HasScore -and -not $result.PartialText -and $null -ne $Coverage) { $result.PartialText = 'Partial: {0}' -f ([string]$Coverage.Text).Substring(0, 1).ToLowerInvariant() + ([string]$Coverage.Text).Substring(1) }
     # FINISH-1 B1 (owner decision D27; AUDIT-6B A6B-43, ruling G2): the same PKI never looks healthier to the account that saw less.
@@ -251,7 +255,7 @@ function Get-MspkiGuiHealthScore {
         $result.OverallLabel = '{0} or lower' -f $result.Overall
         $result.OfText = 'or lower, out of 100'
         $lead = ([string]$result.PartialText).Trim()
-        if ($lead -match '^(Partial: \d+ of \d+ checks ran), so the score covers only what was checked\.$') { $lead = $Matches[1] + '.' }
+        if ($lead -match '^(Partial: \d+ of \d+ checks ran( and \d+ more ran for part of the PKI)?), so the score covers only what was checked\.$') { $lead = $Matches[1] + '.' }
         if (-not $lead) { $lead = 'Partial score.' }
         $result.PartialText = '{0} {1} Those checks can only lower the score: with them it is {2} or lower.' -f $lead, [string]$gap.Text, $result.Overall
     }

@@ -74,6 +74,9 @@ function Get-MspkiCoverageCaCheck {
     $state = $(if ($unread.Count -lt $Cas.Count) { 'Partial' } elseif (@($unread | Where-Object { $_.Why -eq 'Refused' }).Count -eq $unread.Count) { 'Refused' }
         elseif (@($unread | Where-Object { $_.Why -eq 'NotTried' }).Count -eq $unread.Count) { 'NotAttempted' } else { 'Failed' })
     $detail = '{0} for {1}: {2}.' -f $Gap, $names, $whyText; $detail = $detail.Substring(0, 1).ToUpperInvariant() + $detail.Substring(1)
+    # FIX-6 (AUDIT-6B A6B-47): a check that ran for some CAs says for how many, and its gap names the others, so the two halves of the
+    # area text no longer contradict each other ("each CA's settings read" beside "CA settings not read").
+    if ($state -eq 'Partial') { return (New-MspkiCoverageCheck -Id $Id -What $What -State $state -Detail $detail -Done ('{0} for {1} of {2} CAs' -f $Done, ($Cas.Count - $unread.Count), $Cas.Count) -Gap ('{0} for {1} ({2})' -f $Gap, $names, $whyText)) }
     return (New-MspkiCoverageCheck -Id $Id -What $What -State $state -Detail $detail -Done $Done -Gap ('{0} ({1})' -f $Gap, $whyText))
 }
 
@@ -270,7 +273,13 @@ function Get-MspkiRunCoverage {
                 # when the CAs were read and only the database reader is missing on this computer, and that reason was then left out of
                 # the list, so "17 of 19 checks ran" came with one reason.
                 $noReader = @($dbSkipped | Where-Object { [string]$_.Message -match 'not installed on this computer' })
-                $why = $(if ($denied.Count -gt 0) { 'this account may not read the CA database' } elseif ($noReader.Count -eq $dbSkipped.Count) { 'the CA database reader is not installed on this computer' } else { 'the CA itself could not be read' })
+                # FIX-6 (AUDIT-6B A6B-42): each reason with its own count, when there is more than one.
+                $other = $dbSkipped.Count - $denied.Count - @($noReader | Where-Object { [string]$_.StatusCode -ne 'PERMISSION_DENIED' }).Count
+                $parts = @()
+                if ($denied.Count -gt 0) { $parts += ('{0}: this account may not read the CA database' -f (Format-MspkiCoverageCount $denied.Count 'CA')) }
+                if ($noReader.Count -gt 0) { $parts += ('{0}: the CA database reader is not installed on this computer' -f (Format-MspkiCoverageCount $noReader.Count 'CA')) }
+                if ($other -gt 0) { $parts += ('{0}: the CA itself could not be read' -f (Format-MspkiCoverageCount $other 'CA')) }
+                $why = $(if ($parts.Count -eq 1) { ($parts[0] -split ': ', 2)[1] } else { $parts -join '; ' })
                 $st = $(if ($dbSkipped.Count -lt $cas.Count) { 'Partial' } elseif ($denied.Count -gt 0) { 'Refused' } else { 'NotAttempted' })
                 New-MspkiCoverageCheck -Id 'services.ndesdb' -What 'NDES requests in each CA''s database' -State $st -Detail ('The CA database was not read for NDES requests on {0}: {1}.' -f (Format-MspkiCoverageCount $dbSkipped.Count 'CA'), $why) -Gap ('CA databases not read for NDES ({0})' -f $why)
             })
@@ -350,7 +359,7 @@ function Get-MspkiRunCoverage {
     if ($skipNet) { [void]$reasons.Add($netOff) }
     foreach ($a in $areas) {
         foreach ($c in @($a.Checks | Where-Object { $_.Counted -and $_.State -ne 'Ran' -and $_.Id -notlike '*.ad' -and $_.Id -notin @('hierarchy.caread', 'revocation.caside', 'publication.caurls', 'security.catemplates', 'directory.stale') })) {
-            if ($c.Detail -match 'network checks were turned off|the run stopped|the CA itself could not be read') { continue }
+            if ($c.Detail -match 'network checks were turned off|the run stopped|the CA itself could not be read' -and $c.Detail -notmatch 'not installed on this computer|may not read the CA database') { continue }
             $t = ([string]$c.Detail).TrimEnd('.')
             if ($t -and -not $reasons.Contains($t)) { [void]$reasons.Add($t) }
         }
@@ -359,10 +368,12 @@ function Get-MspkiRunCoverage {
     $state = $(if (-not $adRead) { 'NotChecked' } elseif ($completed -and @($scoredAreas | Where-Object { $_.State -ne 'Full' }).Count -eq 0) { 'Full' } else { 'Partial' })
     $ranAll = [int](@($areas | ForEach-Object { $_.Ran }) | Measure-Object -Sum).Sum
     $totAll = [int](@($areas | ForEach-Object { $_.Total }) | Measure-Object -Sum).Sum
+    # FIX-6 (AUDIT-6B A6B-47): checks that ran for part of the PKI (some CAs) are counted apart from those that did not run at all.
+    $partAll = [int]@($areas | ForEach-Object { @($_.Checks | Where-Object { $_.Counted -and $_.State -eq 'Partial' }) }).Count
     return [pscustomobject][ordered]@{
         SchemaVersion = $script:MspkiCoverageSchemaVersion
-        State = $state; Completed = $completed; AdRead = $adRead; ChecksRan = $ranAll; ChecksTotal = $totAll
-        Text = $(if ($state -eq 'Full') { 'Every check this tool makes ran ({0} of {0}).' -f $totAll } else { '{0} of {1} checks ran.' -f $ranAll, $totAll })
+        State = $state; Completed = $completed; AdRead = $adRead; ChecksRan = $ranAll; ChecksTotal = $totAll; ChecksPartial = $partAll
+        Text = $(if ($state -eq 'Full') { 'Every check this tool makes ran ({0} of {0}).' -f $totAll } elseif ($partAll -gt 0) { '{0} of {1} checks ran; {2} more ran for part of the PKI.' -f $ranAll, $totAll, $partAll } else { '{0} of {1} checks ran.' -f $ranAll, $totAll })
         Reasons = [string[]]@($reasons)
         Cas = @($cas)
         Areas = @($areas)
