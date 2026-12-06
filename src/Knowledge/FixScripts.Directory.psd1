@@ -522,7 +522,7 @@ Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
             Title          = 'Remove a broad group''s enroll or write rights from a risky template'
             ScriptName     = 'Fix-TemplateBroadRights.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            StateWhy       = 'FIX-8 (D32, D33): the script text changed and was proven live from the catalog, but no live run can offer it: template risk findings are Referenced (effective access is not computed, Audit 2 M11) and only a Confirmed finding gets a cause (AUDIT-6A A6A-17). Waits for an owner decision.'
             Repairs        = 'template-broad-rights'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -1461,8 +1461,8 @@ Write-Output $undo
             Id             = 'RP-42'
             Title          = 'Add an Enterprise CA to the Cert Publishers group of another domain of the forest'
             ScriptName     = 'Add-CaToCertPublishers.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'ca-not-in-cert-publishers'
             Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CA'; StatusCode = 'CONFIG_MISMATCH'; Topic = 'CA_NOT_CERT_PUBLISHER' })
@@ -1480,8 +1480,8 @@ Write-Output $undo
             HowToUndo      = 'Remove the CA computer account from that domain''s Cert Publishers group again (Active Directory Users and Computers); only for a test.'
             RiskLevel      = 'Low: the CA gets only the publishing right that every Enterprise CA is meant to have in each domain of the forest.'
             RestartImpact  = 'None: nothing restarts; the CA uses the membership at its next sign-in to the directory (a restart of Certificate Services applies it at once).'
-            ProvenOn       = '2026-12-02 (BUILD-4)'
-            Proof          = @{ Detected = '2026-12-02'; Fixed = '2026-12-02'; Injected = '2026-12-02'; Session = 'BUILD-4'; UndoHow = 'removing the member again (the injection) is the undo; the script then added it back'; Undone = '2026-12-02'; Verified = '2026-12-02' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the member removed again (the HowToUndo; the lab baseline lacks it), then the script again; a second run said nothing to do; the baseline restored after the cycle; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: the computer account of an Enterprise CA is not a member of the Cert Publishers group of a domain of the forest, so the CA cannot

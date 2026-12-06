@@ -1385,7 +1385,7 @@ Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
 ```
 
 ### RP-14: Remove a broad group's enroll or write rights from a risky template (`Fix-TemplateBroadRights.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: no, under revision: FIX-8 (D32, D33): the script text changed and was proven live from the catalog, but no live run can offer it: template risk findings are Referenced (effective access is not computed, Audit 2 M11) and only a Confirmed finding gets a cause (AUDIT-6A A6A-17). Waits for an owner decision.
 - Repairs (cause):  `template-broad-rights`; class Repair
 - Applies to:        `CONFIG_RISK`, topic `ESC1`; or `CONFIG_RISK`, topic `ESC2`; or `CONFIG_RISK`, topic `ESC3`; or `CONFIG_RISK`, topic `ESC4`; or `CONFIG_RISK`, topic `ESC9`; or `CONFIG_RISK`, topic `ESC13`; or `CONFIG_RISK`, topic `ESC15`.
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1.
@@ -2776,7 +2776,7 @@ Write-Output $undo
 Proven in session BUILD-3 Part D on the build of `docs/LAB-BUILD.md` section 9 (`cepces01`, alias `enroll.corp.example.test`, account `svc-cepces`, CA `Example-Sub-CA2` on `sub-ca02`), with the NIGHT-1 procedure: write-ahead ledger, inject, check on the server, product runs as `CORP\std-user` and `CORP\pki-admin`, the script, the script again ("nothing to do"), the undo, the script again, a final run equal to the baseline. Results per scenario: `docs/SCENARIOS.md` section 3.7.
 
 ### RP-28: Start the application pools and web site of the enrollment web services (CES/CEP) (`Fix-EnrollmentWebPools.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ces-pool-stopped`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ces-pool-stopped`; class Repair
 - Applies to:        `HTTP_500`, topic `CES_CEP_ENDPOINT_FAIL`, message like "*503*"; or category `CES`, topic `CES_CEP_ENDPOINT_FAIL`, message like "*does not accept connections on TCP 443*".
 - Where to run:      On the CES/CEP server named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -2789,8 +2789,9 @@ Proven in session BUILD-3 Part D on the build of `docs/LAB-BUILD.md` section 9 (
 - How to undo:       Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test); the IIS backup it printed restores an old identity password.
 - Risk:              Low: it starts what is stopped; with -PoolCredential or -Recycle it restarts the pools (a few seconds).
 - Restart impact:    None: what it starts was not running. With -PoolCredential or -Recycle it restarts both pools: about 5 seconds in the lab; a request in that moment gets HTTP 503 and is retried by the client.
-- Proven in lab (BUILD-3): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the CEP pool stopped as a second fault (the same kind of action as the inject), then the script again; later the site stopped (D2), the identity disabled (D7a) and its password out of step (D7b, with -PoolCredential), each fixed by the script)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the CEP pool stopped as a second fault (the same kind of action as the inject), then the script again; later the site stopped (D2), the identity disabled (D7a) and its password out of step (D7b, with -PoolCredential), each fixed by the script)
 
 ```powershell
 <#
@@ -3485,7 +3486,7 @@ Write-Output $undo
 ```
 
 ### RP-34: HTTPS with Extended Protection on the enrollment web services (relay protection) (`Fix-EnrollmentWebEpa.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`enrollment-web-windows-signin-http`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `enrollment-web-windows-signin-http`; class Repair
 - Applies to:        `CONFIG_RISK`, category `CES`, topic `ESC8`; or `CONFIG_RISK`, category `CEP`, topic `ESC8`.
 - Where to run:      On the CES/CEP server named in the finding (the name may be a DNS alias of that server), in an elevated Windows PowerShell 5.1 window. A working HTTPS binding must exist.
@@ -3498,8 +3499,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:". It sets Require SSL and Extended Protection back to the old values, copies the saved web.config files back, and (after -RemoveHttpBinding) adds the HTTP bindings back and turns the firewall rule on again if the script turned it off.
 - Risk:              Medium: clients that reach CES or CEP over plain HTTP, or that cannot send Extended Protection (channel binding), can no longer sign in there. With -RemoveHttpBinding everything else on that site stops answering over HTTP (CRL and CA certificate downloads, OCSP, NDES), so the script refuses it when the site serves anything besides CES and CEP.
 - Restart impact:    Restarts the CES and CEP applications it changes: about 1 second (a settings or web.config change makes IIS start that application again; an application already right is not touched); a request in that second fails and the client retries.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; -RemoveHttpBinding proven on the CES/CEP server and refused on a CA host whose site also serves CertEnroll, OCSP and NDES; refused: a host without IIS, a second run)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (appcmd sslFlags and EPA back, web.config copied back), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; -RemoveHttpBinding proven on the CES/CEP server and refused on a CA host whose site also serves CertEnroll, OCSP and NDES; refused: a host without IIS, a second run)
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (Extended Protection, Require SSL and the HTTP binding undone again (the same action as the inject), then the script again)
 
 ```powershell
@@ -4530,7 +4532,7 @@ again on the new CA across the two trees, unchanged: RP-01 (its service stopped)
 device template unpublished). RP-45 is not offered yet: the product does not detect its fault (defect B4-17). RP-42 is offered since E4 added the Cert Publishers check (B4-12), proven live the same day.
 
 ### RP-42: Add an Enterprise CA to the Cert Publishers group of another domain of the forest (`Add-CaToCertPublishers.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-not-in-cert-publishers`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-not-in-cert-publishers`; class Repair
 - Applies to:        `CONFIG_MISMATCH`, category `CA`, topic `CA_NOT_CERT_PUBLISHER`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
@@ -4543,8 +4545,9 @@ device template unpublished). RP-45 is not offered yet: the product does not det
 - How to undo:       Remove the CA computer account from that domain's Cert Publishers group again (Active Directory Users and Computers); only for a test.
 - Risk:              Low: the CA gets only the publishing right that every Enterprise CA is meant to have in each domain of the forest.
 - Restart impact:    None: nothing restarts; the CA uses the membership at its next sign-in to the directory (a restart of Certificate Services applies it at once).
-- Proven in lab (BUILD-4): inject 2026-12-02 · detect 2026-12-02 · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (removing the member again (the injection) is the undo; the script then added it back)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the member removed again (the HowToUndo; the lab baseline lacks it), then the script again; a second run said nothing to do; the baseline restored after the cycle; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (BUILD-4): inject 2026-12-02 · detect 2026-12-02 · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (removing the member again (the injection) is the undo; the script then added it back)
 
 ```powershell
 <#
