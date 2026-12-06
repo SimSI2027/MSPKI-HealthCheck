@@ -345,11 +345,16 @@ Describe 'CA connection: connection strings, trace, and classification of the fi
     ) {
         param($Name, $Hr, $Code)
         Mock -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript ([scriptblock]::Create(("[pscustomobject]@{{ Completed = `$true; TimedOut = `$false; ElapsedMs = 7; Errors = @(); Output = @(@{{ Values = @{{}}; Errors = @{{}}; Count = -1; Fatal = @{{ HResult = '{0}'; Message = 'x' }}; Trace = @() }}) }}" -f $Hr)))
+        Mock -ModuleName MspkiHealthCheck Start-Sleep { }
         $r = & $script:read
         $r.Findings[0].StatusCode | Should -Be $Code
         # One CA connection string only. FIX-1: after a quick RPC failure one more time-limited call follows, the read of the service
         # state on that CA host (its first argument is the host, not a connection string); "access denied" needs none.
-        Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript -Times 1 -Exactly -ParameterFilter { $ArgumentList.Count -ge 2 -and $ArgumentList[1] -is [hashtable] }
+        # FIX-7 V1-18: a quick RPC failure is read once more with the SAME connection string after a short wait (a CA that is starting).
+        Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript -Times $(if ($Hr -eq '800706BA') { 2 } else { 1 }) -Exactly -ParameterFilter { $ArgumentList.Count -ge 2 -and $ArgumentList[1] -is [hashtable] }
+        $strings = New-Object System.Collections.ArrayList
+        Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript -ParameterFilter { if ($ArgumentList.Count -ge 2 -and $ArgumentList[1] -is [hashtable]) { [void]$strings.Add([string]$ArgumentList[0]) }; $true }
+        @($strings | Select-Object -Unique).Count | Should -Be 1
         Should -Invoke -ModuleName MspkiHealthCheck Invoke-MspkiTimeLimitedScript -Times $(if ($Hr -eq '800706BA') { 1 } else { 0 }) -Exactly -ParameterFilter { -not ($ArgumentList.Count -ge 2 -and $ArgumentList[1] -is [hashtable]) }
     }
 

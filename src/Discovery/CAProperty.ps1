@@ -92,6 +92,9 @@ $script:MspkiCAPropertyReader = {
 # ERROR_FILE_NOT_FOUND and E_INVALIDARG. Only then is another connection string (the CA's common name instead of its
 # display name) worth a try.
 $script:MspkiCaNameMismatchHResult = @('80070002', '80070057')
+# FIX-7 V1-18: the wait before the one second read of a CA that failed at once with "RPC server unavailable" (VERIFY-1 measured about
+# 0.5 s between "Running" and the CA answering; the wait leaves room for a slower start, as the 3 s re-read of a pending service does).
+$script:MspkiCaStartRetryMs = 3000
 
 function Get-MspkiCaConfigCandidate {
     <#
@@ -488,8 +491,38 @@ function Get-MspkiCAProperty {
         # denied, RPC unavailable) would give the same result with a different name.
         if ($null -eq $raw -or $null -eq $raw.Fatal -or $script:MspkiCaNameMismatchHResult -notcontains [string]$raw.Fatal.HResult) { break }
     }
+    # FIX-7 V1-18: Certificate Services tells the service manager "Running" within tens of milliseconds of a start, but its interface
+    # answers only about half a second later (longer when its start-up revocation check is slow; measured in VERIFY-1). A CA read in that
+    # window fails at once with "RPC server unavailable", which looked like a refusal of the account. So a quick failure of that kind is
+    # read once more after a short wait, unless the service is known to be stopped. The same read, the same host, nothing else.
+    $retryEvidence = @()
+    if ($null -ne $raw -and $null -ne $raw.Fatal -and [string]$raw.Fatal.HResult -in @('800706BA', '800706D9')) {
+        $firstMs = Get-MspkiFirstCallElapsedMs -Raw $raw -Run $run
+        $svc0 = Get-MspkiCaServiceState -HostName $CA.DnsHostName -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
+        $stoppedKnown = ($null -ne $svc0 -and $svc0.Read -and -not $svc0.Running)
+        if ($firstMs -ge 0 -and $firstMs -le 5000 -and -not $stoppedKnown) {
+            $cfg = $(if ($usedConfig) { $usedConfig } else { [string]$configs[[math]::Max(0, $tried.Count - 1)] })
+            $waitMs = [int]$script:MspkiCaStartRetryMs
+            Write-MspkiLog -Message ('CA connection string {0}: quick 0x{1} after {2} ms; read once more after {3} ms (a CA that is starting answers a moment after its service runs)' -f $cfg, $raw.Fatal.HResult, $firstMs, $waitMs)
+            Start-Sleep -Milliseconds $waitMs
+            $run2 = Invoke-MspkiTimeLimitedScript -ScriptBlock $script:MspkiCAPropertyReader -TimeoutSeconds $limit -ArgumentList @(
+                $cfg, $script:MspkiCAProp, $script:MspkiCAPlainProps, $script:MspkiCAIndexedProps, $MaxCertIndex)
+            $raw2 = $null
+            if ($run2.Completed) { $raw2 = @($run2.Output | Where-Object { $_ -is [hashtable] }) | Select-Object -First 1 }
+            $o2 = $(if ($run2.TimedOut) { 'Timeout' } elseif ($null -eq $raw2) { 'Error' } elseif ($null -ne $raw2.Fatal) { 'Failed 0x{0}' -f $raw2.Fatal.HResult } else { 'Answered' })
+            [void]$tried.Add(('{0} -> {1} in {2} ms (second attempt, {3:0.#} s after the first failed)' -f $cfg, $o2, $run2.ElapsedMs, ($waitMs / 1000.0)))
+            if ($null -ne $raw2 -and $null -ne $raw2.Trace) { Write-MspkiCaPropertyTrace -Trace @($raw2.Trace) -Config $cfg }
+            if ($o2 -eq 'Answered') {
+                $retryEvidence = @(('The first attempt failed after {0} ms with 0x{1} ("RPC server unavailable"); a second attempt {2:0.#} s later answered. Certificate Services was most likely still starting: it tells the service manager "Running" a moment before the CA itself answers.' -f $firstMs, $raw.Fatal.HResult, ($waitMs / 1000.0)))
+                $raw = $raw2; $run = $run2; $usedConfig = $cfg
+            }
+            else {
+                $retryEvidence = @(('A second attempt {0:0.#} s later ended the same way ({1}), so this is not only a CA in the first moment of its start. A CA whose start-up revocation check is slow can take longer: if it was restarted in the last few minutes, run the check again.' -f ($waitMs / 1000.0), $o2))
+            }
+        }
+    }
     $layers = @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass' }
-    $triedEvidence = @(('Connection string(s) tried: {0}' -f ($configs -join ' | '))) + @($tried | ForEach-Object { 'Attempt: {0}' -f $_ })
+    $triedEvidence = @(('Connection string(s) tried: {0}' -f ($configs -join ' | '))) + @($tried | ForEach-Object { 'Attempt: {0}' -f $_ }) + @($retryEvidence)
     # FIX-1 item 1.1: a CA that did not answer after TCP 135 answered. The state of Certificate Services on that CA host is asked for
     # (read-only, that host only) so that "the service is not running" and "this account is refused" are not confused. A normal user
     # usually may not read it; then the finding says that the cause is not known.
@@ -574,6 +607,7 @@ function Get-MspkiCAProperty {
         ('DNS name (CA): {0}' -f $props.DnsName),
         ('CA signing certificates: {0}' -f $props.SigningCertCount)
     )
+    $ev += @($retryEvidence)   # FIX-7 V1-18: the CA answered on the second attempt.
     foreach ($s in $props.SigningCertificates) {
         $tp = ''
         if ($null -ne $s.Certificate) { $tp = $s.Certificate.Thumbprint }
