@@ -361,7 +361,8 @@ function Get-MspkiGuiActionVerdict {
         elseif ([string]$Finding.Category -eq 'Template' -and [string]$Finding.StatusCode -eq 'CONFIG_RISK') { $v = 'Ask the PKI owner'; $why = 'Only the PKI owner can say whether this template is meant to allow it.' }
         # FINISH-1 B2 (AUDIT-6A A6A-08): a warning whose status code records a failure (an address that did not answer, an enrolment
         # that failed, something expired or invalid) is not "nothing is failing yet".
-        elseif ([string]$Finding.StatusCode -match '_FAIL$|FAILING$|EXPIRED$|INVALID$') { $v = 'Plan a fix'; $why = 'Part of this already fails, without stopping the service for everyone: fix it in a planned change before it becomes an outage.' }
+        # FIX-7 (VERIFY-1 V1-16): so is a warning whose own message states something that fails now ("it cannot publish ...").
+        elseif ([string]$Finding.StatusCode -match '_FAIL$|FAILING$|EXPIRED$|INVALID$' -or [string]$Finding.Message -match '\b(cannot|can not|fails|failed|is failing)\b') { $v = 'Plan a fix'; $why = 'Part of this already fails, without stopping the service for everyone: fix it in a planned change before it becomes an outage.' }
         else { $v = 'Plan a fix'; $why = 'Nothing is failing yet: fix it in a planned change before it causes an outage.' }
     }
     if (-not $why) { $why = 'See the walkthrough for the checks and the fix.' }

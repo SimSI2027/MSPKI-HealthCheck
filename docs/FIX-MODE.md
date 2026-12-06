@@ -568,7 +568,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 167 topics; offerable fix script 24; guided steps only 93; nothing yet 12; nothing to repair 38. (FIX-6, 2026-12-06: six topics added for new checks and for checks that could not be made. FINISH-1, 2026-12-05, owner decisions D23 and D26: a row is "offerable" only when at least one of its entries is in the state Offerable; 21 rows whose scripts are under revision or withdrawn became guided, and a mixed row names only its offerable entry. An offerable entry is offered on a finding only when the run confirmed the cause it repairs (section 12); seven causes cannot be confirmed yet (section 12.8, `docs/ROADMAP.md`), so their rows are offerable in the catalog and guided on screen until the engine records the evidence.)
+Counts: 167 topics; offerable fix script 24; guided steps only 93; nothing yet 12; nothing to repair 38. (FIX-7, V1-10: these count topics, the rows of this table; section 12.8 counts catalog entries. A row is "offerable" when at least one of its entries is in the state Offerable; whether the window offers it on a finding depends on whether the run confirmed the cause, section 12.8.) (FIX-6, 2026-12-06: six topics added for new checks and for checks that could not be made. FINISH-1, 2026-12-05, owner decisions D23 and D26: a row is "offerable" only when at least one of its entries is in the state Offerable; 21 rows whose scripts are under revision or withdrawn became guided, and a mixed row names only its offerable entry. An offerable entry is offered on a finding only when the run confirmed the cause it repairs (section 12); seven causes cannot be confirmed yet (section 12.8, `docs/ROADMAP.md`), so their rows are offerable in the catalog and guided on screen until the engine records the evidence.)
 
 Before FINISH-1: 160 topics; offerable fix script 45; guided steps only 70; nothing yet 11; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42; the new topic `CES_ACCOUNT_NO_CA_READ` (C3-18) has nothing yet; the new topic `NDES_CA_NO_ANSWER` (B4-13) is guided.)
 
@@ -595,7 +595,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `ESC9` | Offerable fix script | RP-14 |
 | `HTTP_CONTENT_LABEL` | Offerable fix script | RP-21 |
 | `HTTP_NOT_FOUND` | Offerable fix script | RP-20 (For a CRL file missing from the web folder; a missing CA certificate file is guided.) |
-| `NDES_RA_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-17 |
+| `NDES_RA_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-17 (The entry is Offerable, but its cause is held: the engine reads the fact and does not stamp it until a recorded lab proof, section 12.8, so the window shows the guided steps. Corrected by FIX-7, V1-10.) |
 | `NDES_TEMPLATE_UNPUBLISHED` | Nothing yet | RP-17 (publish the template on the CA) fits, and the run confirms the cause, but no lab run has recorded this finding: the lab NDES issues from a CA in the second forest, which may not be changed. Offered after a recorded lab proof. |
 | `NDES_SERVER_ERROR` | Offerable fix script | RP-15 (For a stopped NDES application pool (HTTP 503); other server errors are guided.) |
 | `NDES_UNREACHABLE` | Offerable fix script | RP-15 (For a stopped NDES web site or pool; a firewall or a switched-off host is guided.) |
@@ -607,7 +607,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `REVERSE_ZONE_MISSING` | Offerable fix script | RP-02 |
 | `RPC_ACCESS_DENIED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-05 under revision, A6B-11) |
 | `SAN_NO_DNS` | Offerable fix script | RP-03 |
-| `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server; a firewall or a switched-off host is guided.) |
+| `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server; a firewall or a switched-off host is guided. Since FIX-7, V1-22, the engine no longer confirms this cause: a refused port is a fit, so the window shows the guided steps until the site state can be read, section 12.8.) |
 | `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
 | `CA_KBR_FLAG_MISSING` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-36 under revision, A6B-11) |
 | `CA_NOT_CERT_PUBLISHER` | Offerable fix script | RP-42 |
@@ -892,7 +892,7 @@ Not confirmable today (the entry stays `Offerable`, nothing is offered, the find
 | RP-15, RP-19, RP-28 | The application pool (NDES, Online Responder, CES/CEP) is stopped | The answer came from the HTTP driver and not from the application (HTTP 503 with the `Microsoft-HTTPAPI` server header), or the pool state read on the host with rights |
 | RP-17 | A service's templates are not published on its CA | Read since FIX-6 (B4-15: the NDES registry, administrator, remote; Fail, Confirmed). The stamp is held until a recorded lab finding proves RP-17 on it: the lab NDES issues from a CA in the second forest, which may not be changed |
 | RP-20 | A CRL file is missing from the web folder | The same folder serves another file of the CA to this run, and the file name needs no double escaping |
-| RP-24 | The web site that serves the publication folder is stopped | The host answers on another port of the same address and refuses TCP 80, or the site state read on the host with rights |
+| RP-24 | The web site that serves the publication folder is stopped | The site state read on the host with rights. (FIX-6 stamped it when the host refused TCP 80 while another port of the same address answered; FIX-7, V1-22, stopped that: no web server, a moved binding and a moved role look the same. The observation stays in the evidence.) |
 
 ### 12.9 Tests
 

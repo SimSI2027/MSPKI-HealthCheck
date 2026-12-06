@@ -1251,7 +1251,7 @@ function Add-MspkiOcspServiceState {
         if ($caHosts -notcontains $h) { continue }
         $s = Get-MspkiCaServiceState -HostName $h -ServiceName 'OCSPSvc' -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
         if ($s.Read) { $line = 'Online Responder service (OCSPSvc) on {0}: {1} (read from the host''s service manager in this run).' -f $h, $s.State }
-        else { $line = 'Online Responder service (OCSPSvc) on {0}: could not be read with this account ({1}). Reading it needs rights on that host; the error has a cause this run cannot see.' -f $h, ([string]$s.Detail).TrimEnd('.') }
+        else { $line = 'Online Responder service (OCSPSvc) on {0}: could not be read with this account ({1}). Reading it needs rights on that host; the error has a cause this run cannot see.' -f $h, (ConvertTo-MspkiServiceReadReason -Detail ([string]$s.Detail)) }
         if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
         if ($s.Read -and [string]$s.State -eq 'Stopped') {
             Add-MspkiConfirmedCause -Finding $f -Cause 'ocsp-service-stopped' -Evidence ('The OCSP responder on {0} answered a valid OCSP request with an error, and the state of its Online Responder service was read on that host in this run: Stopped.' -f $h)

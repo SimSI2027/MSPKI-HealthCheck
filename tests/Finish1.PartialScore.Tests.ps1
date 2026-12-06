@@ -78,7 +78,7 @@ Describe 'The audit''s example: the same PKI, an administrator and a normal user
         @($g.Items)[0].Key | Should -Be 'caside'
         @(@($g.Items)[0].Cas).Count | Should -Be 4
         $g.Text | Should -Be 'Not read: the CA-side settings of 4 CAs (needs an administrator of the CA hosts).'
-        $g.HeadlineTail | Should -Be '1 check needs an administrator: the CA-side settings of 4 CAs.'
+        $g.HeadlineTail | Should -Be '1 check was refused to this account: the CA-side settings of 4 CAs.'
         $a = Get-MspkiAdminOnlyGap -Findings @($script:Admin.Findings)
         $a.NotRead | Should -Be 0
         $a.Text | Should -BeNullOrEmpty
@@ -128,11 +128,11 @@ Describe 'The audit''s example: the same PKI, an administrator and a normal user
         $g.NotRead | Should -Be 2
         $g.NeedsRights | Should -Be 2
         $g.Text | Should -Be 'Not read: the CA-side settings of 4 CAs (needs an administrator of the CA hosts); the CA database of Example-Sub-CA2 (needs the right to read the CA database).'
-        $g.HeadlineTail | Should -Be '2 checks need an administrator: the CA-side settings of 4 CAs; the CA database of Example-Sub-CA2.'
+        $g.HeadlineTail | Should -Be '2 checks were refused to this account: the CA-side settings of 4 CAs; the CA database of Example-Sub-CA2.'
     }
 }
 
-Describe 'The headline ends with how many checks need an administrator' {
+Describe 'The headline ends with how many checks were refused to this account (FIX-7 V1-23 wording)' {
     BeforeAll {
         $script:Actions = [pscustomobject]@{ Total = 2; Items = @([pscustomobject]@{ Title = 'Repair the chain of Example-Sub-CA3' }, [pscustomobject]@{ Title = 'Renew a certificate' }) }
         $script:HeadOf = { param($Data, $Score, $Actions) Get-MspkiGuiHeadline -Actions $Actions -Score $Score -Completed $true -HasCa $true -AdRead $true -Coverage (Get-MspkiGuiCoverageOf -Data $Data) }
@@ -140,7 +140,7 @@ Describe 'The headline ends with how many checks need an administrator' {
     It 'with actions to name' {
         $h = & $script:HeadOf $script:User $script:UserScore $script:Actions
         $h | Should -Match '^2 actions need attention\. Most urgent: Repair the chain of Example-Sub-CA3\.'
-        $h | Should -Match ' 1 check needs an administrator: the CA-side settings of 4 CAs\.$'
+        $h | Should -Match ' 1 check was refused to this account: the CA-side settings of 4 CAs\.$'
         # Said once: the general "also not checked" note does not repeat it.
         ([regex]::Matches($h, 'CA-side settings')).Count | Should -Be 1
     }
@@ -148,13 +148,13 @@ Describe 'The headline ends with how many checks need an administrator' {
         $clean = & $script:Data (@(& $script:UserFindings) | Where-Object { $_.Status -notin @('Fail', 'Warning') }) 'CORP\user' '2026-12-05T10:00:00Z'
         $h = & $script:HeadOf $clean (& $script:ScoreOf $clean) $null
         $h | Should -Match 'not enough was checked to call it healthy'
-        $h | Should -Match ' 1 check needs an administrator: the CA-side settings of 4 CAs\.$'
+        $h | Should -Match ' 1 check was refused to this account: the CA-side settings of 4 CAs\.$'
     }
     It 'not for the administrator, and it stays in the detail line of the Overview' {
         (& $script:HeadOf $script:Admin $script:AdminScore $script:Actions) | Should -Not -Match 'administrator'
         $parts = Split-MspkiGuiHeadline -Text (& $script:HeadOf $script:User $script:UserScore $script:Actions)
         $parts.Title | Should -Be '2 actions need attention. Most urgent: Repair the chain of Example-Sub-CA3.'
-        $parts.Detail | Should -Match '1 check needs an administrator'
+        $parts.Detail | Should -Match '1 check was refused to this account'
     }
 }
 

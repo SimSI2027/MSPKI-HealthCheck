@@ -108,6 +108,21 @@ function Get-MspkiCaServiceState {
     return $res
 }
 
+function ConvertTo-MspkiServiceReadReason {
+    <#
+    .SYNOPSIS
+    FIX-7 (VERIFY-1 V1-13): why a service-state read failed, in plain words instead of the system's own text. Get-Service reports a
+    service manager that hides its services from the account as "Cannot find any service with service name ...", and a refusal as
+    "Cannot open Service Control Manager ..."; other texts (a time limit, an empty answer) are already plain and are kept. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][AllowNull()][string]$Detail)
+    $d = ([string]$Detail).Trim().TrimEnd('.')
+    if ($d -match '(?i)^Cannot find any service with service name') { return 'the host''s service manager did not show the service to this account: the account may not read services there, or the service is not installed' }
+    if ($d -match '(?i)Cannot open Service Control Manager|Access is denied') { return 'the host''s service manager refused this account' }
+    return $d
+}
+
 function Get-MspkiCaServiceEvidenceLine {
     <#
     .SYNOPSIS
@@ -117,7 +132,7 @@ function Get-MspkiCaServiceEvidenceLine {
     param([AllowNull()]$ServiceState)
     if ($null -eq $ServiceState) { return 'Certificate Services service state on the CA host: not asked.' }
     if ($ServiceState.Read) { return ('Certificate Services service state on the CA host {0}: {1} (read from the host''s service manager in this run).' -f $ServiceState.HostName, $ServiceState.State) }
-    return ('Certificate Services service state on the CA host {0}: could not be read with this account ({1}). Reading it needs rights on the CA host, or its service manager is not reachable from this computer; the tool cannot tell which.' -f $ServiceState.HostName, ([string]$ServiceState.Detail).TrimEnd('.'))
+    return ('Certificate Services service state on the CA host {0}: could not be read with this account ({1}). Reading it needs rights on the CA host, or its service manager is not reachable from this computer; the tool cannot tell which.' -f $ServiceState.HostName, (ConvertTo-MspkiServiceReadReason -Detail ([string]$ServiceState.Detail)))
 }
 
 function Get-MspkiCaServiceExitLine {

@@ -12,6 +12,18 @@ $script:MspkiEnrollmentAuthVariant = @('Kerberos', 'UsernamePassword', 'Certific
 # gives for every path (even a removed service), so they prove only that something answers (audit 2 M2).
 $script:MspkiRespondingStatus = @(200, 400, 405)
 
+function Get-MspkiEnrollmentStateText {
+    <#
+    .SYNOPSIS
+    FIX-7 (VERIFY-1 V1-21): the state of one enrollment address as an evidence text. A path that answered HTTP 404 or 410 is recorded as
+    state Unreachable (it is no enrollment service), but the host answered, so the text says that the path does not exist. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$State, [AllowEmptyString()][string]$Summary)
+    if ($State -eq 'Unreachable' -and $Summary -match '^HTTP (404|410)$') { return ('answers, but the path does not exist ({0})' -f $Summary) }
+    return ('{0} ({1})' -f $State, $Summary)
+}
+
 function Test-MspkiServiceResponseBody {
     <#
     .SYNOPSIS
@@ -296,7 +308,7 @@ function Test-MspkiEnrollmentEndpoint {
         $layers['HttpStatus'] = 'Fail'
         if (-not $constructed) {
             $code = $http.Code; if ($status -eq 410) { $code = 'HTTP_404' }
-            [void]$out.Findings.Add((& $mk 'Fail' $code ('{0} endpoint {1} does not answer as an enrollment service: {2} {3} (Unreachable).' -f $label, $n.Host, $(if ($status -gt 0) { 'HTTP ' + $status } else { $http.Code }), $http.Error).Trim() @()))
+            [void]$out.Findings.Add((& $mk 'Fail' $code $(if ($status -eq 404 -or $status -eq 410) { ('{0} endpoint {1} answers, but the path does not exist: HTTP {2}. It is not an enrollment service at this address.' -f $label, $n.Host, $status) } else { ('{0} endpoint {1} does not answer as an enrollment service: {2} {3} (Unreachable).' -f $label, $n.Host, $http.Code, $http.Error).Trim() }) @()))
         }
         return $out
     }
@@ -528,7 +540,7 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
                     foreach ($rc in @($lead.RelatedCAs)) { if ($rc -and $authReq[$h].CAs -notcontains $rc) { [void]$authReq[$h].CAs.Add($rc) } }
                 }
                 elseif ($r.State -ne 'NotTested') {
-                    [void]$silent.Add(('{0}: {1} ({2})' -f $url, $r.State, $r.Summary))
+                    [void]$silent.Add(('{0}: {1}' -f $url, (Get-MspkiEnrollmentStateText -State ([string]$r.State) -Summary ([string]$r.Summary))))
                     $h = (ConvertTo-MspkiNormalizedUrl -Url $url).Host
                     if (-not $hostOther.ContainsKey($h)) { $hostOther[$h] = New-Object System.Collections.ArrayList }
                     [void]$hostOther[$h].Add([string]$r.Summary)
@@ -548,7 +560,7 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
         $parts = @(); $failing = @(); $lines = @()
         foreach ($row in $u.Rows) {
             $nm = & $nameOf $row.Url
-            $lines += ('{0}: {1} ({2})' -f $row.Url, $row.State, $row.Summary)
+            $lines += ('{0}: {1}' -f $row.Url, (Get-MspkiEnrollmentStateText -State ([string]$row.State) -Summary ([string]$row.Summary)))
             switch ($row.State) {
                 'ConfirmedResponding' { $parts += ('{0} answers ({1})' -f $nm, $row.Summary) }
                 'AuthRequired' { $parts += ('{0} asks for sign-in ({1})' -f $nm, $row.Summary) }
