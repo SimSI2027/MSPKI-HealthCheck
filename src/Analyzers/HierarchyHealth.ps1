@@ -34,7 +34,10 @@ function Test-MspkiPublicationProtocol {
         [Parameter(Mandatory = $true)][ValidateSet('AIA', 'CDP')][string]$Kind,
         [AllowEmptyCollection()][string[]]$Urls = @(),
         [string[]]$Sources = @('Analysis:Hierarchy'),
-        [string[]]$EntityIds = @()
+        [string[]]$EntityIds = @(),
+        # FIX-7 V1-19: the outcome per URL in this run (Get-MspkiRetrievalOutcome). When given, "clients outside the domain can fetch it"
+        # is said only when an HTTP address returned the object in this run; otherwise the design is stated and the fetch is "not shown".
+        [AllowNull()][hashtable]$UrlOutcome = $null
     )
     $ldap = @($Urls | Where-Object { $_ -match '^(?i)ldaps?://' })
     $http = @($Urls | Where-Object { $_ -match '^(?i)https?://' })
@@ -43,6 +46,21 @@ function Test-MspkiPublicationProtocol {
     $ev = @($Urls | ForEach-Object { 'URL: {0}' -f $_ })
     $p = @{ Category = $Kind; Role = $(if ($Kind -eq 'AIA') { 'AIAEndpoint' } else { 'CDPEndpoint' }); Target = $IssuerName; RelatedCA = $IssuerName
         Sources = $Sources; Confidence = 'Confirmed'; Evidence = $ev }
+    if ($http.Count -gt 0 -and $null -ne $UrlOutcome) {
+        $known = @{}
+        foreach ($k in $UrlOutcome.Keys) { $known[(Get-MspkiRetrievalUrlKey -Url ([string]$k))] = [string]$UrlOutcome[$k] }
+        $states = @($http | ForEach-Object { $key = Get-MspkiRetrievalUrlKey -Url $_; if ($known.ContainsKey($key)) { $known[$key] } else { 'NotTested' } })
+        if (@($states | Where-Object { $_ -eq 'Usable' }).Count -eq 0) {
+            $failedN = @($states | Where-Object { $_ -eq 'Failed' }).Count
+            $why = $(if ($failedN -gt 0) { 'no HTTP address returned it from here (see the retrieval-order finding)' } else { 'no HTTP address was fetched in this run' })
+            $p.Confidence = 'Referenced'
+            $p.Evidence = [string[]](@($ev) + @(for ($i = 0; $i -lt $http.Count; $i++) { 'In this run: {0} -> {1}' -f $http[$i], $states[$i] }))
+            $p += @{ Status = 'Information'; StatusCode = 'NOT_TESTED'
+                Message = ('{0} publishes its {1} over HTTP ({2} of {3} URLs), but {4}, so this run does not show that clients outside the domain can fetch it.' -f $IssuerName, $what, $http.Count, ($ldap.Count + $http.Count), $why)
+                Notes = 'The design is read from the addresses; whether the file is really there is shown only by fetching it. When the CA itself is down, its published HTTP CRL is what clients depend on until the CRL''s next update passes.' }
+            return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
+        }
+    }
     if ($http.Count -gt 0) {
         $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('{0} publishes its {1} over HTTP ({2} of {3} URLs), so clients that are not in the domain can fetch it.' -f $IssuerName, $what, $http.Count, ($ldap.Count + $http.Count)) }
         return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
@@ -663,7 +681,7 @@ function Invoke-MspkiHierarchyAnalysis {
         $caId = Get-MspkiCAIdByName -Name $iname
         foreach ($k in @('AIA', 'CDP')) {
             $ids = @(@($caId) + @($i[$k] | ForEach-Object { Get-MspkiEndpointEntityId -Url $_ }) | Where-Object { $_ })
-            $f = Test-MspkiPublicationProtocol -IssuerName $iname -Kind $k -Urls @($i[$k]) -Sources @('Analysis:Hierarchy', $i.From) -EntityIds $ids
+            $f = Test-MspkiPublicationProtocol -IssuerName $iname -Kind $k -Urls @($i[$k]) -Sources @('Analysis:Hierarchy', $i.From) -EntityIds $ids -UrlOutcome $urlOutcome
             if ($null -ne $f) { $f.Evidence = [string[]](@($f.Evidence) + ('From: {0}' -f $i.From)); [void]$out.Add($f) }
             $f = Test-MspkiRetrievalOrder -IssuerName $iname -Kind $k -Urls @($i[$k]) -UrlOutcome $urlOutcome -From $i.From -EntityIds $ids
             if ($null -ne $f) { [void]$out.Add($f) }
