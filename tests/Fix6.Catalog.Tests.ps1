@@ -369,3 +369,64 @@ Describe 'RP-18 (start the Online Responder service): AUDIT-6B A6B-10' {
         $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
     }
 }
+
+Describe 'The CA-side scripts that restart Certificate Services (RP-05, 06, 07, 08, 26, 36): AUDIT-6B A6B-11' {
+    It '<Id> refuses when Certificate Services is not running, says so, backs up durably, prints an undo and repairs <Cause>' -ForEach @(
+        @{ Id = 'RP-05'; Cause = 'ca-dcom-limits-missing-entry' }, @{ Id = 'RP-06'; Cause = 'ca-audit-filter-incomplete' }, @{ Id = 'RP-07'; Cause = 'ca-esc6-flag-set' },
+        @{ Id = 'RP-08'; Cause = 'ca-esc11-not-enforced' }, @{ Id = 'RP-26'; Cause = 'ca-esc16-sid-extension-disabled' }, @{ Id = 'RP-36'; Cause = 'ca-kbr-flag-missing' }) {
+        $e = & $script:Entry $Id
+        [string]$e.Script | Should -Match "\`$svc\.Status -ne 'Running'"
+        [string]$e.Script | Should -Match 'Certificate Services is not running'
+        [string]$e.Safety | Should -Match 'not running'
+        [string](& $script:Param $e 'BackupFolder').Default | Should -Match '\$env:ProgramData'
+        [string]$e.Script | Should -Match "'Undo: "
+        [string]$e.Repairs | Should -Be $Cause
+        [string]$e.StateWhy | Should -Match 'FIX-6'
+        $t = & $script:Shape $e
+        $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
+    }
+    It '<_> refuses a CA whose active policy module is not the Microsoft default (it writes that module''s key)' -ForEach @('RP-07', 'RP-26', 'RP-36') {
+        [string](& $script:Entry $_).Script | Should -Match 'is not the Microsoft default policy module'
+    }
+    It 'RP-06 reads the audit policy without depending on the display language, and says it replaces a chosen subset' {
+        $e = & $script:Entry 'RP-06'
+        [string]$e.Script | Should -Not -Match "-(eq|ne) 'Success and Failure'"
+        [string]$e.Script | Should -Match 'Setting Value'
+        [string]$e.Safety | Should -Match 'every CA event category'
+    }
+    It 'RP-05 repairs a cause the engine cannot confirm (needs an owner decision), so it is never offered' {
+        $c = $script:Causes['ca-dcom-limits-missing-entry']
+        $c.Confirmable | Should -BeFalse
+        [string]$c.Needs | Should -Match 'D11'
+    }
+}
+
+Describe 'The engine confirms the CA-side causes where it read the value (D11, D23)' {
+    BeforeAll {
+        $script:Cfg2 = { param([hashtable]$Over = @{}) $o = [ordered]@{ CA = 'Example-Sub-CA'; HostName = 'sub-ca01.corp.example.test'; Outcome = 'Read'; Detail = ''; ActiveCa = 'Example-Sub-CA'
+                AuditFilter = [int64]127; AuditFilterRead = $true; AuditFilterMissing = $false; InterfaceFlags = [int64]0x641; InterfaceFlagsRead = $true
+                PolicyModule = 'CertificateAuthority_MicrosoftDefault.Policy'; EditFlags = [int64]0x11014e; EditFlagsRead = $true
+                DisableExtensionList = @(); DisableExtensionListRead = $true; Security = (& $script:Sd $script:Dflt); SecurityRead = $true; ElapsedMs = 10 }
+            foreach ($k in $Over.Keys) { $o[$k] = $Over[$k] }; [pscustomobject]$o }
+        $script:Sd = { param([string]$Sddl) $raw = New-Object System.Security.AccessControl.RawSecurityDescriptor -ArgumentList $Sddl; $b = New-Object byte[] ($raw.BinaryLength); $raw.GetBinaryForm($b, 0); return , $b }
+        $script:Dflt = 'O:BAG:BAD:(A;;0x200;;;AU)(A;;0x3;;;S-1-5-21-1-2-3-512)(A;;0x3;;;S-1-5-21-1-2-3-519)(A;;0x3;;;BA)'
+        $script:Ca2 = [pscustomobject]@{ Name = 'Example-Sub-CA'; DnsHostName = 'sub-ca01.corp.example.test'; Config = 'sub-ca01.corp.example.test\Example-Sub-CA'; Properties = $null
+            EnrollmentServers = @([pscustomobject]@{ Url = 'https://enroll.corp.example.test/Example-Sub-CA_CES_Certificate/service.svc/CES'; KeyBasedRenewal = $true }) }
+        $script:All = { param($c) @(& (Get-Module MspkiHealthCheck) { param($a, $b) Test-MspkiCaConfiguration -CA $a -Configuration $b } $script:Ca2 $c) | ForEach-Object { & $script:CausesOf $_ } }
+    }
+    It 'a healthy CA confirms nothing' {
+        @(& $script:All (& $script:Cfg2 @{ EditFlags = [int64](0x11014e -bor 0x04000000) })) | Should -BeNullOrEmpty
+    }
+    It 'confirms <Cause> when the value was read' -ForEach @(
+        @{ Cause = 'ca-audit-filter-incomplete'; Over = @{ AuditFilter = [int64]0 } },
+        @{ Cause = 'ca-audit-filter-incomplete'; Over = @{ AuditFilter = [int64]3 } },
+        @{ Cause = 'ca-esc6-flag-set'; Over = @{ EditFlags = [int64](0x11014e -bor 0x40000 -bor 0x04000000) } },
+        @{ Cause = 'ca-kbr-flag-missing'; Over = @{ EditFlags = [int64]0x11014e } },
+        @{ Cause = 'ca-esc11-not-enforced'; Over = @{ InterfaceFlags = [int64]0x441 } },
+        @{ Cause = 'ca-esc16-sid-extension-disabled'; Over = @{ DisableExtensionList = @('1.3.6.1.4.1.311.25.2') } }) {
+        @(& $script:All (& $script:Cfg2 $Over)) | Should -Contain $Cause
+    }
+    It 'does not confirm a policy-module cause for another policy module (the scripts write the Microsoft default module''s key)' {
+        @(& $script:All (& $script:Cfg2 @{ PolicyModule = 'Example.Policy'; EditFlags = [int64](0x11014e -bor 0x40000) })) | Should -Not -Contain 'ca-esc6-flag-set'
+    }
+}

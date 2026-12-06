@@ -854,26 +854,26 @@ Write-Output ('Result: fixed - {0} publishes {1} again. The CA picks the change 
             Title          = 'Let the CA accept key-based renewals (renew on behalf of another subject)'
             ScriptName     = 'Fix-CaRenewOnBehalfFlag.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running and for a policy module other than the Microsoft default; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ca-kbr-flag-missing'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CA_KBR_FLAG_MISSING' })
             WhyItHappens   = 'The flag was never set when key-based renewal was built, or it was lost when the policy module settings were reset, the CA was restored from an older configuration, or edit flags were cleaned up.'
             WhyTheFixWorks = 'In key-based renewal mode CES submits each renewal in the name of the client whose existing key signed it; the CA''s default policy module accepts such requests only with EDITF_ENABLERENEWONBEHALFOF (Microsoft''s key-based renewal guide).'
-            Safety         = 'It changes only this one flag, exports the policy module registry key first, refuses on a computer that is not a CA, and restarts Certificate Services.'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). It changes only this one flag, exports the policy module registry key first, refuses on a computer that is not a CA, and restarts Certificate Services.'
             RightsNeeded   = 'Local administrator (CA administrator) on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window. Afterwards run RP-28 -Recycle on the CES server.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
             Parameters     = @(
-                @{ Default = '(Join-Path $env:TEMP (''CaKbrFlagFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the policy module registry key (created when needed).'; Required = $false },
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaKbrFlagFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the policy module registry key (created when needed).'; Required = $false },
                 @{ Default = '60'; Name = 'TimeoutSeconds'; Description = 'Time limit in seconds for the CA to answer after the restart.'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the flag is set and the CA answers after its restart; a second run says "Result: nothing to do". Then RP-28 -Recycle on the CES server, and a key-based renewal is issued; the health check''s Warning is gone (administrator run).'
-            HowToUndo      = 'certutil -setreg policy\EditFlags -EDITF_ENABLERENEWONBEHALFOF and a restart of Certificate Services, or import the exported key (only for a test).'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It imports the saved policy module key and restarts Certificate Services.'
             RiskLevel      = 'Medium: the CA restarts, and it then accepts renewals signed by a client''s existing key for templates that allow key-based renewal (which is what the published CES is for).'
             RestartImpact  = 'Restarts Certificate Services: about 2 seconds in the lab; a request or CRL signing in that moment fails and is retried.'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the flag removed again and the CA restarted (the same action as the inject), then this script and RP-28 -Recycle; a key-based renewal failed before and was issued after' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run' }
             Script         = @'
 <#
 Fix: a CES is published for key-based renewal, but its CA does not accept renewals on behalf of another subject (policy module flag
@@ -887,12 +887,12 @@ Why the fix works: in key-based renewal mode CES submits each renewal in the nam
 default policy module accepts such requests only with this flag (Microsoft's key-based renewal guide).
 Safety: the script changes only this one flag, exports the policy module registry key first, and restarts Certificate Services (a few
 seconds without issuance); it refuses on a computer that is not a CA.
-Undo: certutil -setreg policy\EditFlags -EDITF_ENABLERENEWONBEHALFOF and a restart of Certificate Services, or import the exported key.
+Undo: the script prints the exact command at the end ("Undo: ..."): it imports the saved policy module key and restarts Certificate Services.
 #>
 [CmdletBinding()]
 param(
     # Folder for the export of the policy module registry key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaKbrFlagFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaKbrFlagFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for the CA to answer after the restart.
     [int]$TimeoutSeconds = 60
 )
@@ -900,10 +900,13 @@ $ErrorActionPreference = 'Stop'
 $flag = 0x04000000
 # 1. Precheck (read-only).
 $cfgKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration'
-if (-not (Test-Path $cfgKey) -or -not (Get-Service CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer is not a CA host (no Certificate Services configuration).' }
+if (-not (Test-Path $cfgKey) -or -not (Get-Service CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer is not a CA host (no Certificate Services configuration). Nothing was changed.' }
+$svc = Get-Service -Name CertSvc
+if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svc.Status) }
 $ca = (Get-ItemProperty $cfgKey).Active
 $pm = (Get-ItemProperty ('{0}\{1}\PolicyModules' -f $cfgKey, $ca)).Active
 $polKey = '{0}\{1}\PolicyModules\{2}' -f $cfgKey, $ca, $pm
+if ($pm -ne 'CertificateAuthority_MicrosoftDefault.Policy') { throw ('Result: not fixed - the active policy module of this CA is {0}, which is not the Microsoft default policy module this script changes. Nothing was changed.' -f $pm) }
 $ef = [int64](Get-ItemProperty $polKey).EditFlags
 Write-Output ('Before: CA {0}, policy module {1}, EditFlags 0x{2:X}; EDITF_ENABLERENEWONBEHALFOF set: {3}' -f $ca, $pm, $ef, (($ef -band $flag) -ne 0))
 if (($ef -band $flag) -ne 0) { Write-Output 'Result: nothing to do - the CA accepts renewals on behalf of another subject.'; return }
@@ -913,6 +916,7 @@ $reg = Join-Path $BackupFolder 'policy-module.reg'
 & reg.exe export ($polKey -replace '^HKLM:', 'HKLM') $reg /y | Out-Null
 if (-not (Test-Path $reg)) { throw 'Result: not fixed - the registry export failed; nothing was changed.' }
 Write-Output ('Backup: {0}' -f $reg)
+$undo = 'Undo: reg.exe import "{0}"; Restart-Service -Name CertSvc' -f $reg
 # 3. Change (certutil writes the value the CA reads), then restart the CA so it reads its policy again.
 & certutil.exe -setreg policy\EditFlags +EDITF_ENABLERENEWONBEHALFOF | Out-Null
 Restart-Service CertSvc
@@ -921,8 +925,9 @@ while (-not $ok -and $sw.Elapsed.TotalSeconds -lt $TimeoutSeconds) { Start-Sleep
 # 4. Verify.
 $ef2 = [int64](Get-ItemProperty $polKey).EditFlags
 Write-Output ('After: EditFlags 0x{0:X}; EDITF_ENABLERENEWONBEHALFOF set: {1}; the CA answers: {2}' -f $ef2, (($ef2 -band $flag) -ne 0), $ok)
-if (($ef2 -band $flag) -eq 0 -or -not $ok) { throw 'Result: not fixed - the flag is not set or the CA does not answer after the restart.' }
+if (($ef2 -band $flag) -eq 0 -or -not $ok) { Write-Output $undo; throw 'Result: not fixed - the flag is not set or the CA does not answer after the restart.' }
 Write-Output 'Result: fixed - the CA accepts key-based renewals again. On the CES server run Fix-EnrollmentWebPools.ps1 -Recycle (a renewal-only CES keeps what it read from the CA at its start), then renew.'
+Write-Output $undo
 '@
         }
     )

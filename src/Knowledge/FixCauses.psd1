@@ -50,6 +50,32 @@
             Statement = 'The Online Responder service (OCSPSvc) on the responder''s host is stopped.'
             Evidence  = 'The responder answered a valid OCSP request with an error in this run, and the state of its service was read on that host (an Enterprise CA host) as Stopped.'
         }
+        # FIX-6 (A6B-11): CA-side settings read on the CA host (owner decision D11); the policy-module ones only for the Microsoft default module.
+        'ca-audit-filter-incomplete'    = @{
+            Class     = 'Repair'
+            Statement = 'The CA''s audit filter does not select every CA event category, so the CA records no audit events (or only some).'
+            Evidence  = 'The audit filter (AuditFilter) was read in the CA''s configuration on the CA host in this run and is not 127.'
+        }
+        'ca-esc6-flag-set'              = @{
+            Class     = 'Repair'
+            Statement = 'The CA accepts subject alternative names from request attributes (policy flag EDITF_ATTRIBUTESUBJECTALTNAME2, ESC6).'
+            Evidence  = 'The policy flags of the Microsoft default policy module were read on the CA host in this run and the flag is set.'
+        }
+        'ca-kbr-flag-missing'           = @{
+            Class     = 'Repair'
+            Statement = 'A CES is published for key-based renewal, but the CA does not accept renewals on behalf of another subject (EDITF_ENABLERENEWONBEHALFOF).'
+            Evidence  = 'The policy flags of the Microsoft default policy module were read on the CA host in this run without the flag, and the CA''s Enrollment Services object names a key-based-renewal CES.'
+        }
+        'ca-esc11-not-enforced'         = @{
+            Class     = 'Repair'
+            Statement = 'The CA does not require encrypted certificate requests over RPC (interface flag IF_ENFORCEENCRYPTICERTREQUEST, ESC11).'
+            Evidence  = 'The interface flags were read in the CA''s configuration on the CA host in this run and the flag is not set.'
+        }
+        'ca-esc16-sid-extension-disabled' = @{
+            Class     = 'Repair'
+            Statement = 'The CA leaves the SID security extension out of every certificate it issues (DisableExtensionList, ESC16).'
+            Evidence  = 'The DisableExtensionList of the Microsoft default policy module was read on the CA host in this run and names the SID extension.'
+        }
         # FIX-6 (A6B-07): only a broad group; a named delegate may be intended, which a run cannot read (guided steps).
         'ca-manager-broad-group'        = @{
             Class     = 'Repair'
@@ -132,6 +158,14 @@
             Statement   = 'The web site that serves the PKI publication folder is stopped.'
             Evidence    = 'The host answers on another port of the same address and refuses TCP 80, or the site state was read on the host.'
             Needs       = 'A second fact beside the refused connection on TCP 80: the same address accepts a connection on another port in this run (the host is up and reachable), or the site state read on the host with rights. A firewall and a switched-off host refuse or time out too.'
+        }
+        # FIX-6 (RP-05): "access denied" over DCOM is a symptom; the machine-wide DCOM limits are not a CA-side setting of D11.
+        'ca-dcom-limits-missing-entry'  = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The machine-wide DCOM limits of the CA host lack the "Certificate Service DCOM Access" entry, so a normal user''s DCOM call to the CA is refused.'
+            Evidence    = 'The machine-wide DCOM limits (MachineAccessRestriction, MachineLaunchRestriction) were read on the CA host in this run without that entry.'
+            Needs       = 'The machine-wide DCOM limits read on the CA host with rights (HKLM\SOFTWARE\Microsoft\Ole). That read is outside owner decision D11 (CA-side settings) and needs an owner decision first. An "access denied" from the CA alone is a symptom: the CA''s own security gives the same.'
         }
         # FIX-6 (A6B-09): a timeout on TCP 135 is a symptom; the rule itself is on the CA host, outside the reads D11 allows.
         'ca-host-firewall-block'        = @{

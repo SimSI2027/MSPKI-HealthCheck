@@ -141,6 +141,9 @@ function Test-MspkiCaConfiguration {
     $clean = New-Object System.Collections.ArrayList
     # FIX-5 B6: the raw values behind each clean check go to the Pass's evidence, not into its message.
     $cleanEv = New-Object System.Collections.ArrayList
+    # FIX-6 (D23): the cause each CA-side repair script fixes is confirmed on the finding just added: the value was read on the CA host.
+    $stamp = { param([string]$Cause, [string]$Ev) Add-MspkiConfirmedCause -Finding $findings[$findings.Count - 1] -Cause $Cause -Evidence $Ev }
+    $msPolicy = ([string]$c.PolicyModule -eq 'CertificateAuthority_MicrosoftDefault.Policy')
     # Auditing.
     $af = $null; if ($c.AuditFilterRead) { $af = [int64]$c.AuditFilter }
     $afText = $(if ($c.AuditFilterMissing -or $null -eq $af) { 'not set' } else { '{0} (0x{0:X})' -f $af })
@@ -150,11 +153,13 @@ function Test-MspkiCaConfiguration {
         [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'Medium' -Layers @{ DiscoveryStatus = 'Pass' } `
             -Message ('CA auditing is off on {0}: its audit filter is {1}, so the CA records no audit events for certificate requests, issuance, revocation, or changes to its security and configuration.' -f $name, $afText) `
             -Evidence @($readEv, ('AuditFilter: {0}' -f $afText)) -Notes $auditNote))
+        & $stamp -Cause 'ca-audit-filter-incomplete' -Ev ('The audit filter of {0} was read on {1} in this run: {2}.' -f $name, $hostName, $afText)
     }
     elseif ($missing.Count -gt 0) {
         [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'Low' -Layers @{ DiscoveryStatus = 'Pass' } `
             -Message ('CA auditing on {0} covers only part of the CA events (audit filter {1}); not audited: {2}.' -f $name, $afText, ($missing -join '; ')) `
             -Evidence @($readEv, ('AuditFilter: {0}' -f $afText)) -Notes $auditNote))
+        & $stamp -Cause 'ca-audit-filter-incomplete' -Ev ('The audit filter of {0} was read on {1} in this run: {2}; not audited: {3}.' -f $name, $hostName, $afText, ($missing -join '; '))
     }
     else { [void]$clean.Add('CA auditing: every CA event category is selected'); [void]$cleanEv.Add(('AuditFilter: {0}' -f $afText)) }
     # ESC6.
@@ -165,6 +170,7 @@ function Test-MspkiCaConfiguration {
                 -Message ('{0} accepts subject alternative names from request attributes (policy flag EDITF_ATTRIBUTESUBJECTALTNAME2 is set): review pattern ESC6.' -f $name) `
                 -Evidence @($readEv, ('Policy module: {0}; EditFlags: 0x{1:X} (EDITF_ATTRIBUTESUBJECTALTNAME2 = 0x40000 set)' -f $c.PolicyModule, $ef)) `
                 -Notes 'With this flag any requester can name any identity in a request for any template that allows enrollment and client authentication. Since the May 2022 updates (KB5014754) strong certificate mapping limits sign-in abuse on domain controllers in Full Enforcement mode, but the flag still lets certificates carry names the template does not allow.'))
+            if ($msPolicy) { & $stamp -Cause 'ca-esc6-flag-set' -Ev ('The policy flags of {0} (Microsoft default policy module) were read on {1} in this run: EditFlags 0x{2:X}, EDITF_ATTRIBUTESUBJECTALTNAME2 set.' -f $name, $hostName, $ef) }
         }
         else { [void]$clean.Add('ESC6: the CA does not accept subject alternative names from request attributes (EDITF_ATTRIBUTESUBJECTALTNAME2 is not set)'); [void]$cleanEv.Add(('Policy module: {0}; EditFlags: 0x{1:X}' -f $c.PolicyModule, $ef)) }
         # BUILD-3 C3-17: a CES published for key-based renewal needs the CA to accept renewals on behalf of another subject.
@@ -177,6 +183,7 @@ function Test-MspkiCaConfiguration {
                     -Message ('{0} has a CES published for key-based renewal, but the CA does not accept renewals on behalf of another subject (policy flag EDITF_ENABLERENEWONBEHALFOF is not set): every key-based renewal through it fails.' -f $name) `
                     -Evidence @(@($readEv, ('Policy module: {0}; EditFlags: 0x{1:X} (EDITF_ENABLERENEWONBEHALFOF = 0x4000000 not set)' -f $c.PolicyModule, $ef)) + @($kbrUrls | ForEach-Object { 'Key-based renewal CES published on the CA''s Enrollment Services object: ' + $_ })) `
                     -Notes 'In key-based renewal mode the CES submits the renewal itself, signed with the client''s existing key, in the client''s name (MS-WCCE: renewal on behalf of another subject). Without the flag the CA refuses those requests; new enrolments through other endpoints are not affected.'))
+                if ($msPolicy) { & $stamp -Cause 'ca-kbr-flag-missing' -Ev ('The policy flags of {0} (Microsoft default policy module) were read on {1} in this run: EditFlags 0x{2:X}, EDITF_ENABLERENEWONBEHALFOF not set, and a key-based-renewal CES is published for it.' -f $name, $hostName, $ef) }
             }
         }
         else {
@@ -192,6 +199,7 @@ function Test-MspkiCaConfiguration {
                 -Message ('{0} does not require encrypted certificate requests over RPC (interface flag IF_ENFORCEENCRYPTICERTREQUEST is not set): review pattern ESC11.' -f $name) `
                 -Evidence @($readEv, ('InterfaceFlags: 0x{0:X} (IF_ENFORCEENCRYPTICERTREQUEST = 0x200 not set)' -f $ifl)) `
                 -Notes 'Without this flag an NTLM sign-in relayed from another computer can be used to request certificates over RPC (as ESC8 does over HTTP).'))
+            & $stamp -Cause 'ca-esc11-not-enforced' -Ev ('The interface flags of {0} were read on {1} in this run: InterfaceFlags 0x{2:X}, IF_ENFORCEENCRYPTICERTREQUEST not set.' -f $name, $hostName, $ifl)
         }
         else { [void]$clean.Add('ESC11: encrypted certificate requests over RPC are required'); [void]$cleanEv.Add(('InterfaceFlags: 0x{0:X} (IF_ENFORCEENCRYPTICERTREQUEST = 0x200 set)' -f $ifl)) }
     }
@@ -202,6 +210,7 @@ function Test-MspkiCaConfiguration {
                 -Message ('{0} leaves the security identifier (SID) extension out of every certificate it issues (DisableExtensionList names {1}): review pattern ESC16.' -f $name, $script:MspkiSidExtensionOid) `
                 -Evidence @($readEv, ('Policy module: {0}; DisableExtensionList: {1}' -f $c.PolicyModule, (@($c.DisableExtensionList) -join ', '))) `
                 -Notes 'Domain controllers in Full Enforcement mode refuse certificates without the SID extension for sign-in unless an explicit strong mapping exists; in Compatibility mode this acts like ESC9 for every template.'))
+            if ($msPolicy) { & $stamp -Cause 'ca-esc16-sid-extension-disabled' -Ev ('The DisableExtensionList of {0} (Microsoft default policy module) was read on {1} in this run and names {2}.' -f $name, $hostName, $script:MspkiSidExtensionOid) }
         }
         else { [void]$clean.Add('ESC16: the SID security extension is not disabled') }
     }

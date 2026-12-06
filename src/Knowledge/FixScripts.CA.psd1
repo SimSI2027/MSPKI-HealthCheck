@@ -88,27 +88,27 @@ Write-Output 'Result: fixed - Certificate Services runs and the CA answers.'
             Title          = 'Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host'
             ScriptName     = 'Fix-CaDcomLimits.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11; not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the DCOM limits needs an owner decision) (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ca-dcom-limits-missing-entry'
             Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'PERMISSION_DENIED'; Topic = 'RPC_ACCESS_DENIED' }
             )
             WhyItHappens   = 'AD CS setup writes that group (S-1-5-32-574) into the machine-wide limits (HKLM\SOFTWARE\Microsoft\Ole, MachineAccessRestriction and MachineLaunchRestriction) once, and records that in the CA''s SetupStatus flag SETUP_DCOM_SECURITY_UPDATED_FLAG. If the limits are later replaced (an in-place upgrade, a policy, a hand edit), the flag stays set and the CA never writes them again.'
             WhyTheFixWorks = 'Clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.'
-            Safety         = 'The script stops without a change when both limits already carry the group''s entry, when this is not a CA host, or when the group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default).'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script stops without a change when both limits already carry the group''s entry, when this is not a CA host, or when the group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default).'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaDcomFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed).' }
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaDcomFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads both machine-wide limits (both carry the group''s entry) and checks that CertSvc runs. Then run the health check as a normal user about a minute later: the "turned down this account''s request to read the CA" finding is gone and the CA is read (in the lab both accounts'' runs equalled the baseline).'
-            HowToUndo      = 'reg import <backup folder>\ole-before.reg, then Restart-Service CertSvc (only for a test).'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It imports the saved Ole and CA configuration keys and restarts Certificate Services.'
             RiskLevel      = 'High: it changes machine-wide COM security of a CA host (through the CA''s own setup step) and restarts the CA; it refuses when this is not a CA host or when the group lacks Authenticated Users (then the group is the cause).'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried (here the script waits 10 seconds).'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'reg import of the script backup and a CertSvc restart: the normal user is refused again; the script again' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run' }
             Script         = @'
 <#
 Fix: the machine-wide DCOM limits of a CA host lack the "Certificate Service DCOM Access" entries, so normal users are refused
@@ -123,12 +123,12 @@ the CA never writes them again.
 Why the fix works: clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.
 Safety: the script stops without a change when both limits already carry the group's entry, when this is not a CA host, or when the
 group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default).
-Undo: reg import <backup folder>\ole-before.reg, then Restart-Service CertSvc (only for a test).
+Undo: the script prints the exact command at the end ("Undo: ..."): it imports the saved keys and restarts Certificate Services.
 #>
 [CmdletBinding()]
 param(
     # Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaDcomFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaDcomFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $sid = 'S-1-5-32-574'
@@ -142,7 +142,9 @@ function Test-LimitEntry {
     return $r
 }
 # 1. Precheck (read-only): a CA host; the limits lack the entry; the group holds Authenticated Users.
-if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
+$svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
+if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
+if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svc.Status) }
 $before = Test-LimitEntry
 Write-Output ('Before: MachineAccessRestriction has the entry: {0}; MachineLaunchRestriction has the entry: {1}' -f $before.MachineAccessRestriction, $before.MachineLaunchRestriction)
 if ($before.MachineAccessRestriction -and $before.MachineLaunchRestriction) { Write-Output 'Result: nothing to do - both machine-wide limits already carry the Certificate Service DCOM Access entry.'; return }
@@ -157,6 +159,7 @@ reg.exe export 'HKLM\SOFTWARE\Microsoft\Ole' (Join-Path $BackupFolder 'ole-befor
 reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration' (Join-Path $BackupFolder 'certsvc-config-before.reg') /y | Out-Null
 if (-not (Test-Path (Join-Path $BackupFolder 'ole-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
+$undo = 'Undo: reg.exe import "{0}"; reg.exe import "{1}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupFolder 'ole-before.reg'), (Join-Path $BackupFolder 'certsvc-config-before.reg')
 # 3. Change: clear the setup flag, then restart the CA service so that it writes its DCOM security again.
 certutil -setreg SetupStatus -SETUP_DCOM_SECURITY_UPDATED_FLAG | Out-Null
 Restart-Service -Name CertSvc
@@ -164,9 +167,10 @@ Start-Sleep -Seconds 10
 # 4. Verify: both limits now carry the entry; the service runs.
 $after = Test-LimitEntry
 Write-Output ('After: MachineAccessRestriction has the entry: {0}; MachineLaunchRestriction has the entry: {1}; SetupStatus 0x{2:x}; CertSvc {3}' -f $after.MachineAccessRestriction, $after.MachineLaunchRestriction, (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus, (Get-Service CertSvc).Status)
-if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction)) { throw 'Result: not fixed - the entries were not written: restore the backup (reg import) and use Component Services > My Computer > COM Security > Edit Limits instead.' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log (source CertificationAuthority).' }
+if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction)) { Write-Output $undo; throw 'Result: not fixed - the entries were not written: restore the backup (reg import) and use Component Services > My Computer > COM Security > Edit Limits instead.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - CertSvc did not start again: see the Application log (source CertificationAuthority).' }
 Write-Output 'Result: fixed - both machine-wide DCOM limits carry the Certificate Service DCOM Access entry and the CA runs; normal users can read the CA again.'
+Write-Output $undo
 '@
         },
         @{
@@ -174,27 +178,27 @@ Write-Output 'Result: fixed - both machine-wide DCOM limits carry the Certificat
             Title          = 'Turn on CA auditing (audit filter and the "Certification Services" audit subcategory)'
             ScriptName     = 'Fix-CaAuditing.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-11 and A6B-12: the precheck must refuse when Certificate Services is not running; the audit policy must be read without depending on the display language of Windows; the entry must say that a chosen subset of audit categories is replaced by all of them. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 and A6B-12 (refused while Certificate Services is not running; the audit policy is read as a number from an auditpol backup, the same in every display language; the entry says that a chosen subset of categories is replaced by all of them; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ca-audit-filter-incomplete'
             Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'CA_AUDIT_OFF' }
             )
             WhyItHappens   = 'AD CS setup leaves auditing off. Two switches are needed: the CA decides what to audit (AuditFilter, 127 = all seven event groups: start/stop, backup/restore, certificate requests, revocation and CRLs, CA security, key archival, CA configuration), and Windows decides whether the Security log records it (the Object Access subcategory "Certification Services"). Either one off = no events.'
             WhyTheFixWorks = 'Both switches on, then a service restart so the CA reads its filter.'
-            Safety         = 'The script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy Configuration), set the subcategory there instead: the script reports when its setting did not stick.'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). It sets the audit filter to 127 (every CA event category): a filter chosen to audit only some categories is replaced by all of them. The script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy Configuration), set the subcategory there instead: the script reports when its setting did not stick.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaAuditFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old AuditFilter value and of the audit policy (created when needed).' }
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaAuditFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old AuditFilter value and of the audit policy (created when needed).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads AuditFilter (127) and the audit subcategory (Success and Failure) and looks for event 4880 in the Security log. Then run the health check as an administrator: the Warning "CA auditing is off" is gone for that CA (a normal user gets "needs rights" either way).'
-            HowToUndo      = 'Remove the AuditFilter value (or certutil -setreg CA\AuditFilter <the old value in the backup>), auditpol /restore /file:<backup folder>\auditpol-before.csv, then Restart-Service CertSvc (only for a test).'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It puts the old audit filter back (or removes it when it was not set), restores the saved audit policy and restarts Certificate Services.'
             RiskLevel      = 'Low: it turns on auditing that Microsoft recommends; the CA restarts for about a second and the Security log receives more events.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
-            ProvenOn       = '2026-11-30 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the script backup restored (AuditFilter removed, auditpol /restore, CertSvc restart): the real fault is back' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run' }
             Script         = @'
 <#
 Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is
@@ -208,25 +212,40 @@ Windows decides whether the Security log records it (the Object Access subcatego
 Why the fix works: both switches on, then a service restart so the CA reads its filter.
 Safety: the script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy
 Configuration), set the subcategory there instead: the script reports when its setting did not stick.
-Undo: certutil -setreg CA\AuditFilter <the old value from the backup> (or delete the value when it was absent), auditpol /restore
-/file:<backup folder>\auditpol-before.csv, then Restart-Service CertSvc.
+Undo: the script prints the exact command at the end ("Undo: ..."): it puts the old audit filter and the saved audit policy back and restarts Certificate Services.
 #>
 [CmdletBinding()]
 param(
     # Folder for the backup of the old AuditFilter value and of the audit policy (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaAuditFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaAuditFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $subGuid = '{0CCE9221-69AE-11D9-BED3-505054503030}'   # the "Certification Services" subcategory (same in every Windows language)
-if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
+$svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
+if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
+if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svc.Status) }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
-function Get-SubSetting { (auditpol /get /subcategory:"$subGuid" /r | ConvertFrom-Csv | Select-Object -First 1).'Inclusion Setting' }
+# The audit policy is read from an auditpol backup file: its "Setting Value" column is a number (0 none, 1 success, 2 failure, 3 both) in every
+# Windows display language, unlike the text auditpol prints.
+function Get-SubSetting {
+    $t = Join-Path $env:TEMP ('auditpol-read-{0}.csv' -f [guid]::NewGuid())
+    try {
+        auditpol /backup "/file:$t" | Out-Null
+        $rows = @(Import-Csv -LiteralPath $t)
+        if ($rows.Count -eq 0 -or $null -eq $rows[0].PSObject.Properties['Setting Value'] -or $null -eq $rows[0].PSObject.Properties['Subcategory GUID']) { throw 'Result: not fixed - the audit policy could not be read in a form this script understands. Nothing was changed.' }
+        $row = @($rows | Where-Object { ([string]$_.'Subcategory GUID').Trim('{}') -eq $subGuid.Trim('{}') }) | Select-Object -First 1
+        if ($null -eq $row) { return 0 }
+        return [int]$row.'Setting Value'
+    }
+    finally { Remove-Item -LiteralPath $t -ErrorAction SilentlyContinue }
+}
+$names = @('No Auditing', 'Success', 'Failure', 'Success and Failure')
 # 1. Precheck (read-only).
 $filter = (Get-ItemProperty $key).AuditFilter
 $sub = Get-SubSetting
-Write-Output ('Before: AuditFilter = {0}; audit subcategory = {1}' -f $(if ($null -eq $filter) { '(not set)' } else { $filter }), $sub)
-if ($filter -eq 127 -and $sub -eq 'Success and Failure') { Write-Output 'Result: nothing to do - CA auditing is already complete.'; return }
+Write-Output ('Before: AuditFilter = {0}; audit subcategory Certification Services = {1}' -f $(if ($null -eq $filter) { '(not set)' } else { $filter }), $names[$sub])
+if ($filter -eq 127 -and $sub -eq 3) { Write-Output 'Result: nothing to do - CA auditing is already complete.'; return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 ('AuditFilter={0}' -f $(if ($null -eq $filter) { 'absent' } else { $filter })) | Out-File (Join-Path $BackupFolder 'auditfilter-before.txt')
@@ -234,6 +253,8 @@ $bp = Join-Path $BackupFolder 'auditpol-before.csv'
 auditpol /backup "/file:$bp" | Out-Null
 if (-not (Test-Path $bp)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
+$undoAf = $(if ($null -eq $filter) { 'Remove-ItemProperty -Path ''{0}'' -Name AuditFilter' -f $key } else { 'Set-ItemProperty -Path ''{0}'' -Name AuditFilter -Type DWord -Value {1}' -f $key, $filter })
+$undo = 'Undo: {0}; auditpol /restore "/file:{1}"; Restart-Service -Name CertSvc' -f $undoAf, $bp
 # 3. Change.
 certutil -setreg CA\AuditFilter 127 | Out-Null
 auditpol /set /subcategory:"$subGuid" /success:enable /failure:enable | Out-Null
@@ -243,11 +264,12 @@ Start-Sleep -Seconds 5
 $f2 = (Get-ItemProperty $key).AuditFilter
 $s2 = Get-SubSetting
 $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4880; StartTime = (Get-Date).AddMinutes(-2) } -MaxEvents 1 -ErrorAction SilentlyContinue
-Write-Output ('After: AuditFilter = {0}; audit subcategory = {1}; CertSvc {2}; event 4880 (service started) logged: {3}' -f $f2, $s2, (Get-Service CertSvc).Status, [bool]$ev)
-if ($f2 -ne 127) { throw 'Result: not fixed - AuditFilter was not set.' }
-if ($s2 -ne 'Success and Failure') { throw 'Result: not fixed - the audit subcategory did not stick (a Group Policy probably sets the audit policy: set "Audit Certification Services" there).' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
+Write-Output ('After: AuditFilter = {0}; audit subcategory Certification Services = {1}; CertSvc {2}; event 4880 (service started) logged: {3}' -f $f2, $names[$s2], (Get-Service CertSvc).Status, [bool]$ev)
+if ($f2 -ne 127) { Write-Output $undo; throw 'Result: not fixed - AuditFilter was not set.' }
+if ($s2 -ne 3) { Write-Output $undo; throw 'Result: not fixed - the audit subcategory did not stick (a Group Policy probably sets the audit policy: set "Audit Certification Services" there).' }
+if ((Get-Service CertSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
 Write-Output 'Result: fixed - the CA audits all seven event groups and the Security log records them.'
+Write-Output $undo
 '@
         },
         @{
@@ -255,27 +277,27 @@ Write-Output 'Result: fixed - the CA audits all seven event groups and the Secur
             Title          = 'Clear the ESC6 policy flag (subject alternative names from request attributes)'
             ScriptName     = 'Fix-CaSanAttributeFlag.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ca-esc6-flag-set'
             Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC6' }
             )
             WhyItHappens   = 'The flag is set by hand, usually after an old guide for adding names to web server certificates. It turns every template into one where the requester chooses the name. (Microsoft''s May 2022 update makes the CA put the requester''s SID into the certificate, which limits but does not remove the risk.)'
             WhyTheFixWorks = 'Clearing the flag makes the CA ignore SAN request attributes; names come only from the template rules again.'
-            Safety         = 'The script changes nothing when the flag is clear. Requests that relied on SAN attributes (rare, old web server procedures) must use a template that lets the requester supply the name instead.'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script changes nothing when the flag is clear. Requests that relied on SAN attributes (rare, old web server procedures) must use a template that lets the requester supply the name instead.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc6Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaEsc6Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads EditFlags (the flag is clear, the other flags are unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Fail "accepts subject alternative names from request attributes" is gone.'
-            HowToUndo      = 'reg import <backup folder>\policy-before.reg, then Restart-Service CertSvc (only for a test).'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.'
             RiskLevel      = 'Medium: the CA restarts, and any request that relied on putting names into request attributes (an old web server procedure) stops working, which is the point.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
-            ProvenOn       = '2026-11-30 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'reg import of the script backup and a CertSvc restart: the flag is back' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run' }
             Script         = @'
 <#
 Fix: the CA's policy module has EDITF_ATTRIBUTESUBJECTALTNAME2 set (the "ESC6" pattern): any requester may put a subject alternative name
@@ -290,18 +312,22 @@ certificate, which limits but does not remove the risk.)
 Why the fix works: clearing the flag makes the CA ignore SAN request attributes; names come only from the template rules again.
 Safety: the script changes nothing when the flag is clear. Requests that relied on SAN attributes (rare, old web server procedures)
 must use a template that lets the requester supply the name instead.
-Undo: reg import <backup folder>\policy-before.reg, then Restart-Service CertSvc (only for a test).
+Undo: the script prints the exact command at the end ("Undo: ..."): it puts the saved value back and restarts Certificate Services.
 #>
 [CmdletBinding()]
 param(
     # Folder for the backup of the CA's policy-module registry key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc6Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc6Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $flag = 0x40000
-if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
+$svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
+if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
+if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svc.Status) }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $pk = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}\PolicyModules\CertificateAuthority_MicrosoftDefault.Policy' -f $ca
+$active = [string](Get-ItemProperty ('HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}\PolicyModules' -f $ca)).Active
+if ($active -ne 'CertificateAuthority_MicrosoftDefault.Policy') { throw ('Result: not fixed - the active policy module of this CA is {0}, which is not the Microsoft default policy module this script changes. Nothing was changed.' -f $active) }
 # 1. Precheck (read-only).
 $ef = [int64](Get-ItemProperty $pk).EditFlags
 Write-Output ('Before: EditFlags 0x{0:x}; EDITF_ATTRIBUTESUBJECTALTNAME2 set: {1}' -f $ef, (($ef -band $flag) -ne 0))
@@ -312,6 +338,7 @@ $pkReg = $pk -replace '^HKLM:\\', 'HKLM\'
 reg.exe export $pkReg (Join-Path $BackupFolder 'policy-before.reg') /y | Out-Null
 if (-not (Test-Path (Join-Path $BackupFolder 'policy-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
+$undo = 'Undo: reg.exe import "{0}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupFolder 'policy-before.reg')
 # 3. Change.
 certutil -setreg policy\EditFlags -EDITF_ATTRIBUTESUBJECTALTNAME2 | Out-Null
 Restart-Service -Name CertSvc
@@ -319,10 +346,11 @@ Start-Sleep -Seconds 5
 # 4. Verify.
 $ef2 = [int64](Get-ItemProperty $pk).EditFlags
 Write-Output ('After: EditFlags 0x{0:x}; flag set: {1}; CertSvc {2}' -f $ef2, (($ef2 -band $flag) -ne 0), (Get-Service CertSvc).Status)
-if (($ef2 -band $flag) -ne 0) { throw 'Result: not fixed - the flag is still set.' }
-if (($ef2 -bor $flag) -ne ($ef -bor $flag)) { throw 'Result: not fixed - other EditFlags changed too: restore the backup and check by hand.' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
+if (($ef2 -band $flag) -ne 0) { Write-Output $undo; throw 'Result: not fixed - the flag is still set.' }
+if (($ef2 -bor $flag) -ne ($ef -bor $flag)) { Write-Output $undo; throw 'Result: not fixed - other EditFlags changed too: restore the backup and check by hand.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
 Write-Output 'Result: fixed - the CA no longer takes subject alternative names from request attributes.'
+Write-Output $undo
 '@
         },
         @{
@@ -330,27 +358,27 @@ Write-Output 'Result: fixed - the CA no longer takes subject alternative names f
             Title          = 'Enforce encrypted certificate requests on the CA (ESC11)'
             ScriptName     = 'Fix-CaRequestEncryption.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ca-esc11-not-enforced'
             Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC11' }
             )
             WhyItHappens   = 'The flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before the default changed and never updated.'
             WhyTheFixWorks = 'With the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.'
-            Safety         = 'The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist).'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist).'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc11Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old InterfaceFlags value (created when needed).' }
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaEsc11Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old InterfaceFlags value (created when needed).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads InterfaceFlags (the flag is set, the others unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Warning "does not require encrypted certificate requests over RPC" is gone.'
-            HowToUndo      = 'certutil -setreg CA\InterfaceFlags <the old value in the backup>, then Restart-Service CertSvc (only for a test).'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.'
             RiskLevel      = 'Medium: the CA restarts, and clients older than Windows Vista can no longer enroll over RPC.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
-            ProvenOn       = '2026-11-30 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the old value from the script backup set again with certutil -setreg and a CertSvc restart: the flag is clear again' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run' }
             Script         = @'
 <#
 Fix: the CA does not require encrypted (packet privacy) RPC for certificate requests: IF_ENFORCEENCRYPTICERTREQUEST (0x200) is clear in
@@ -363,16 +391,18 @@ Why the fault happens: the flag is cleared by hand for very old clients (Windows
 the default changed and never updated.
 Why the fix works: with the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.
 Safety: the script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist).
-Undo: certutil -setreg CA\InterfaceFlags <the old value from the backup>, then Restart-Service CertSvc (only for a test).
+Undo: the script prints the exact command at the end ("Undo: ..."): it puts the saved value back and restarts Certificate Services.
 #>
 [CmdletBinding()]
 param(
     # Folder for the backup of the old InterfaceFlags value (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc11Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc11Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $flag = 0x200
-if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
+$svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
+if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
+if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svc.Status) }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
 # 1. Precheck (read-only).
@@ -384,6 +414,7 @@ New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 ('InterfaceFlags=0x{0:x}' -f $f) | Out-File (Join-Path $BackupFolder 'interfaceflags-before.txt')
 if (-not (Test-Path (Join-Path $BackupFolder 'interfaceflags-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
+$undo = 'Undo: Set-ItemProperty -Path ''{0}'' -Name InterfaceFlags -Type DWord -Value {1}; Restart-Service -Name CertSvc' -f $k, $f
 # 3. Change.
 certutil -setreg CA\InterfaceFlags +IF_ENFORCEENCRYPTICERTREQUEST | Out-Null
 Restart-Service -Name CertSvc
@@ -391,10 +422,11 @@ Start-Sleep -Seconds 5
 # 4. Verify.
 $f2 = [int64](Get-ItemProperty $k).InterfaceFlags
 Write-Output ('After: InterfaceFlags 0x{0:x}; enforced: {1}; CertSvc {2}' -f $f2, (($f2 -band $flag) -ne 0), (Get-Service CertSvc).Status)
-if (($f2 -band $flag) -eq 0) { throw 'Result: not fixed - the flag is still clear.' }
-if ($f2 -ne ($f -bor $flag)) { throw 'Result: not fixed - other InterfaceFlags changed too: check by hand.' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
+if (($f2 -band $flag) -eq 0) { Write-Output $undo; throw 'Result: not fixed - the flag is still clear.' }
+if ($f2 -ne ($f -bor $flag)) { Write-Output $undo; throw 'Result: not fixed - other InterfaceFlags changed too: check by hand.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
 Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests.'
+Write-Output $undo
 '@
         },
         @{
@@ -508,27 +540,27 @@ Write-Output $undo
             Title          = 'Let the CA write the SID security extension again (ESC16)'
             ScriptName     = 'Fix-CaSidExtension.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ca-esc16-sid-extension-disabled'
             Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC16' }
             )
             WhyItHappens   = 'The OID was added to the list by hand, usually to work around clients or devices that failed on the new extension after the May 2022 update, and never removed. Without the extension, domain controllers in full enforcement mode reject the certificates for sign-in, and in compatibility mode they fall back to weak name mapping, which is what ESC16 abuses.'
             WhyTheFixWorks = 'Removing exactly that OID from DisableExtensionList makes the CA write the SID extension again into certificates it issues from now on; the other entries of the list stay as they are. Certificates issued before keep lacking it until they are renewed.'
-            Safety         = 'The script changes nothing when the OID is not in the list, and it removes only that one entry.'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script changes nothing when the OID is not in the list, and it removes only that one entry.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc16Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaEsc16Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes (the OID is gone from DisableExtensionList, the other entries are unchanged and CertSvc runs); a second run says "Result: nothing to do". Then run the health check as an administrator: the finding "leaves the security identifier (SID) extension out of every certificate it issues" is gone.'
-            HowToUndo      = 'reg import <backup folder>\policy-before.reg, then Restart-Service CertSvc (only for a test).'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.'
             RiskLevel      = 'Medium: the CA restarts, and a client or device that failed on the SID extension (the reason it was disabled) may fail again with new certificates; test such devices first.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after a restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'reg import of the script backup and a CertSvc restart: the OID is back in the list; the script again' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run' }
             Script         = @'
 <#
 Fix: the CA leaves the security identifier (SID) extension (1.3.6.1.4.1.311.25.2) out of every certificate it issues, because the OID is
@@ -543,18 +575,22 @@ for sign-in, and in compatibility mode they fall back to weak name mapping, whic
 Why the fix works: removing exactly that OID from DisableExtensionList makes the CA write the SID extension again into certificates it
 issues from now on; the other entries of the list stay as they are. Certificates issued before keep lacking it until they are renewed.
 Safety: the script changes nothing when the OID is not in the list, and it removes only that one entry.
-Undo: reg import <backup folder>\policy-before.reg, then Restart-Service CertSvc (only for a test).
+Undo: the script prints the exact command at the end ("Undo: ..."): it puts the saved value back and restarts Certificate Services.
 #>
 [CmdletBinding()]
 param(
     # Folder for the backup of the CA's policy-module registry key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc16Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc16Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $oid = '1.3.6.1.4.1.311.25.2'
-if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
+$svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
+if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
+if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svc.Status) }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $pk = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}\PolicyModules\CertificateAuthority_MicrosoftDefault.Policy' -f $ca
+$active = [string](Get-ItemProperty ('HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}\PolicyModules' -f $ca)).Active
+if ($active -ne 'CertificateAuthority_MicrosoftDefault.Policy') { throw ('Result: not fixed - the active policy module of this CA is {0}, which is not the Microsoft default policy module this script changes. Nothing was changed.' -f $active) }
 # 1. Precheck (read-only).
 $list = @((Get-ItemProperty $pk).DisableExtensionList | Where-Object { $_ })
 Write-Output ('Before: DisableExtensionList = [{0}]' -f ($list -join ', '))
@@ -565,6 +601,7 @@ $pkReg = $pk -replace '^HKLM:\\', 'HKLM\'
 reg.exe export $pkReg (Join-Path $BackupFolder 'policy-before.reg') /y | Out-Null
 if (-not (Test-Path (Join-Path $BackupFolder 'policy-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
+$undo = 'Undo: reg.exe import "{0}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupFolder 'policy-before.reg')
 # 3. Change: remove that one OID (certutil writes the list the CA reads), then restart the CA so it reads its policy again.
 certutil -setreg policy\DisableExtensionList -$oid | Out-Null
 Restart-Service -Name CertSvc
@@ -572,10 +609,11 @@ Start-Sleep -Seconds 5
 # 4. Verify.
 $now = @((Get-ItemProperty $pk).DisableExtensionList | Where-Object { $_ })
 Write-Output ('After: DisableExtensionList = [{0}]; CertSvc {1}' -f ($now -join ', '), (Get-Service CertSvc).Status)
-if (@($now | Where-Object { ([string]$_).Trim() -eq $oid }).Count -gt 0) { throw 'Result: not fixed - the OID is still in the list.' }
-if (@($list | Where-Object { ([string]$_).Trim() -ne $oid -and $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - another entry of the list is missing now: restore the backup and check by hand.' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
+if (@($now | Where-Object { ([string]$_).Trim() -eq $oid }).Count -gt 0) { Write-Output $undo; throw 'Result: not fixed - the OID is still in the list.' }
+if (@($list | Where-Object { ([string]$_).Trim() -ne $oid -and $now -notcontains $_ }).Count -gt 0) { Write-Output $undo; throw 'Result: not fixed - another entry of the list is missing now: restore the backup and check by hand.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
 Write-Output 'Result: fixed - the CA writes the SID extension into the certificates it issues from now on.'
+Write-Output $undo
 '@
         },
         @{
