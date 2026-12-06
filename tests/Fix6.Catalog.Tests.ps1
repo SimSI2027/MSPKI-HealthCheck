@@ -1,4 +1,4 @@
-# FIX-6 Part A (docs/AUDIT-6B.md Part B2, the per-script table): the entries under revision, repaired one by one. For each entry this file
+﻿# FIX-6 Part A (docs/AUDIT-6B.md Part B2, the per-script table): the entries under revision, repaired one by one. For each entry this file
 # holds what the audit asked of its text (read as DATA, never run) and, where the entry gets a cause, the place in the engine that confirms
 # it. An entry repaired here stays UnderRevision (docs/FIX-MODE.md 12.5: another session verifies it before an owner decision moves it).
 
@@ -110,5 +110,42 @@ Describe 'Engine: the cause aia-missing-ca-certificate is confirmed only by what
         $f = & $script:AiaFinding (& $script:Inv @((& $script:Root), (& $script:Ent @{ Sources = @('AD:EnrollmentServices') })))
         $f | Should -Not -BeNullOrEmpty
         & $script:CausesOf $f | Should -Not -Contain 'aia-missing-ca-certificate'
+    }
+}
+
+Describe 'RP-16 (Web Enrollment over HTTPS with Extended Protection): AUDIT-6B A6B-06' {
+    It 'sets and verifies Extended Protection (Required) on /CertSrv as well as Require SSL' {
+        $s = [string](& $script:Entry 'RP-16').Script
+        $s | Should -Match 'extendedProtection\.tokenChecking:"?Require'
+        $s | Should -Match 'windowsAuthentication'
+        $s | Should -Match "Result: nothing to do - SSL is required and Extended Protection is Required"
+        $s | Should -Match "\('Undo: "
+    }
+    It 'refuses a site without an HTTPS binding, and says "Extended Protection" in why the fix works only because it sets it' {
+        $e = & $script:Entry 'RP-16'
+        [string]$e.Script | Should -Match 'has no https binding'
+        [string]$e.WhyTheFixWorks | Should -Match 'sets Extended Protection'
+        [string]$e.HowToUndo | Should -Match 'Undo:'
+        [string]$e.Repairs | Should -Be 'web-enrollment-windows-signin-http'
+        [string]$e.StateWhy | Should -Match 'FIX-6'
+        $t = & $script:Shape $e
+        $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
+    }
+    It 'the engine confirms the cause on the ESC8 finding from the challenge it received over plain HTTP, and only there' {
+        $http401 = [pscustomobject]@{ Url = 'http://ca01.corp.example.test/certsrv/'; HttpStatus = 401; AuthSchemes = @('Negotiate', 'NTLM'); Code = 'HTTP_401_403'; Server = 'Microsoft-IIS/10.0' }
+        $f = @(& (Get-Module MspkiHealthCheck) { param($h) Test-MspkiWebEnrollment -HostName 'ca01.corp.example.test' -Http $h -CAName 'Example-Root-CA' } $http401)
+        $w = @($f | Where-Object { $_.StatusCode -eq 'CONFIG_RISK' })[0]
+        $w.Confidence | Should -Be 'Confirmed'
+        & $script:CausesOf $w | Should -Contain 'web-enrollment-windows-signin-http'
+        $i = @($f | Where-Object { $_.Status -eq 'Information' })[0]
+        & $script:CausesOf $i | Should -BeNullOrEmpty
+        $basic = [pscustomobject]@{ Url = 'http://ca01.corp.example.test/certsrv/'; HttpStatus = 401; AuthSchemes = @('Basic'); Code = 'HTTP_401_403' }
+        @(& (Get-Module MspkiHealthCheck) { param($h) Test-MspkiWebEnrollment -HostName 'ca01.corp.example.test' -Http $h } $basic | Where-Object { $_.StatusCode -eq 'CONFIG_RISK' }).Count | Should -Be 0
+    }
+    It 'says that Extended Protection on HTTPS was not checked when Web Enrollment answers there' {
+        $http403 = [pscustomobject]@{ Url = 'http://ca01.corp.example.test/certsrv/'; HttpStatus = 403; AuthSchemes = @(); Code = 'HTTP_401_403' }
+        $https401 = [pscustomobject]@{ Url = 'https://ca01.corp.example.test/certsrv/'; HttpStatus = 401; AuthSchemes = @('Negotiate'); Code = 'HTTP_401_403' }
+        $g = @(& (Get-Module MspkiHealthCheck) { param($a, $b) Test-MspkiWebEnrollment -HostName 'ca01.corp.example.test' -Http $a -Https $b } $http403 $https401)
+        ($g[0].Evidence -join "`n") | Should -Match 'Extended Protection on HTTPS: not checked'
     }
 }

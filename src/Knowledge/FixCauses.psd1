@@ -32,6 +32,12 @@
             Statement = 'The current certificate of an Enterprise subordinate CA is missing from its object in the AIA container.'
             Evidence  = 'The AIA container answered in this run, the CA listed the certificate as current and its Enrollment Services object carries it, and no AIA object holds it.'
         }
+        # FIX-6 (A6B-06): the answer itself is the fault (not a symptom of another cause); the script also sets Extended Protection on HTTPS.
+        'web-enrollment-windows-signin-http' = @{
+            Class     = 'Repair'
+            Statement = 'Web Enrollment on a CA host accepts a Windows sign-in (NTLM or Negotiate) over plain HTTP, the NTLM relay target known as ESC8.'
+            Evidence  = 'The standard Web Enrollment path on the CA host answered an anonymous request over plain HTTP with HTTP 401 and a Windows sign-in challenge in this run.'
+        }
         'template-name-without-object'  = @{
             Class     = 'Repair'
             Statement = 'A CA publishes a template name for which Active Directory holds no template object.'

@@ -99,6 +99,9 @@ function Test-MspkiWebEnrollment {
         if ($res.Server) { $line += ('; Server: {0}' -f $res.Server) }
         [void]$ev.Add($line)
     }
+    # FIX-6 (A6B-06): an anonymous request cannot see whether HTTPS binds the Windows sign-in to the TLS channel (Extended Protection);
+    # say so whenever Web Enrollment answers over HTTPS, so a reader never takes "HTTPS answers" for "ESC8 closed".
+    if ($null -ne $ss) { [void]$ev.Add('Extended Protection on HTTPS: not checked (an anonymous request cannot see it; KB5005413 asks for HTTPS with Extended Protection set to Required)') }
     $base = @{ Category = 'WebEnrollment'; Role = 'WebEnrollmentEndpoint'; Target = ('http(s)://{0}{1}' -f $HostName, (Get-MspkiWebEnrollmentPath)); Sources = @('HTTP:StandardPath', 'AD:EnrollmentServices:dNSHostName')
         Confidence = 'Inferred'; RelatedCA = $CAName; Stage = 'Probe'; Scope = 'Local' }
     $p = $base.Clone()
@@ -121,12 +124,18 @@ function Test-MspkiWebEnrollment {
     if ($null -ne $sh -and $sh.WindowsSignIn) {
         $p = $base.Clone()
         $p.Target = (New-MspkiWebEnrollmentUrl -HostName $HostName -Scheme http)
+        # FIX-6 (A6B-06, D23): what this finding states, a Windows sign-in challenge at the standard path over plain HTTP on the host of
+        # an Enterprise CA, is the answer this run received, so it is Confirmed; that the application there is Web Enrollment is the
+        # standard path on a proven CA host (the page itself is not read, the notes say so).
+        $p.Confidence = 'Confirmed'
         $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Medium'
             Message = ('Web Enrollment on {0} offers Windows sign-in ({1}) over plain HTTP: an NTLM relay target (ESC8).' -f $HostName, ($sh.AuthSchemes -join ', '))
             Evidence = [string[]]$ev
-            Notes = 'Over HTTP there is no TLS channel to bind the sign-in to, so Extended Protection cannot work: an attacker who makes a computer (for example a domain controller) authenticate to them can relay that NTLM sign-in to this page and get a certificate for that computer. Seen from the anonymous challenge only (no sign-in was attempted).'
+            Notes = 'Over HTTP there is no TLS channel to bind the sign-in to, so Extended Protection cannot work: an attacker who makes a computer (for example a domain controller) authenticate to them can relay that NTLM sign-in to this page and get a certificate for that computer. Seen from the anonymous challenge only (no sign-in was attempted); the application at the standard path of this CA host is taken to be Web Enrollment (the page was not read).'
             Remediation = ('On the CA host, in IIS Manager > Default Web Site > the {0} application: require SSL, and under Authentication > Windows Authentication > Advanced Settings set Extended Protection to Required; or remove the Web Enrollment role service if nobody uses it. Afterwards http://<host>{0} should answer 403 (SSL required) or 404.' -f (Get-MspkiWebEnrollmentPath)) }
-        [void]$out.Add((New-MspkiFinding @p -EntityIds $EntityIds))
+        $esc8 = New-MspkiFinding @p -EntityIds $EntityIds
+        Add-MspkiConfirmedCause -Finding $esc8 -Cause 'web-enrollment-windows-signin-http' -Evidence ('{0} answered an anonymous request over plain HTTP with HTTP 401 and a Windows sign-in challenge ({1}) in this run.' -f $p.Target, ($sh.AuthSchemes -join ', '))
+        [void]$out.Add($esc8)
     }
     return $out.ToArray()
 }

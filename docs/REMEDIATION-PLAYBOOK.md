@@ -1348,21 +1348,23 @@ if ($code -ne 200) { throw ('Result: not fixed - SCEP answers HTTP {0}: if the p
 Write-Output 'Result: fixed - NDES answers SCEP requests again.'
 ```
 
-### RP-16: Require SSL on Web Enrollment (ESC8) (`Fix-WebEnrollmentRequireSsl.ps1`)
-- Offered by the product: no, under revision: AUDIT-6B A6B-06: the script must set and verify Extended Protection as well as Require SSL, as its own text promises. Then the entry is proven again.
-- Applies to:        `CONFIG_RISK`, topic `ESC8`.
+### RP-16: Web Enrollment: require HTTPS with Extended Protection (ESC8) (`Fix-WebEnrollmentRequireSsl.ps1`)
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-06 (the script sets and verifies Extended Protection as well as Require SSL, refuses a site without an HTTPS binding, prints an undo command) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Repairs (cause):  `web-enrollment-windows-signin-http`; class Repair
+- Applies to:        `CONFIG_RISK`, category `WebEnrollment`, topic `ESC8`.
 - Where to run:      On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.
 - Rights needed:     Local administrator on that host.
-- Why it happens:    "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP.
-- Why the fix works: With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and over HTTPS Extended Protection binds the sign-in to the TLS channel, which a relay cannot reproduce. Microsoft's guidance (KB5005413) is HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.
-- Safety:            The script changes nothing when SSL is already required, and it refuses when HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable).
-- Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /CertSrv. · `-SslFlags` (optional; default `'Ssl, Ssl128'`): The SSL flags to set on /CertSrv ("Ssl, Ssl128" = require SSL with 128-bit encryption, the value IIS writes for "Require SSL"). · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the old setting (an IIS configuration backup is made as well). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
-- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that HTTP /certsrv/ answers 403 with no sign-in offered and that HTTPS still answers. Then run the health check: the Warning "offers Windows sign-in (Negotiate, NTLM) over plain HTTP: an NTLM relay target (ESC8)" is gone.
-- How to undo:       appcmd restore backup <the name the script printed> (only for a test). Note: restoring an IIS backup reloads the whole IIS configuration of that server.
-- Risk:              Medium: users who open Web Enrollment over HTTP must use HTTPS afterwards; the script refuses when HTTPS does not answer.
-- Restart impact:    None: IIS applies the setting to /CertSrv by itself (within 5 seconds in the lab). Undoing it with appcmd restore backup reloads all of IIS on that server, which in the lab also emptied the Online Responder response cache there.
-- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: sslFlags None again; the script again)
+- Why it happens:    "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP; Extended Protection is off unless someone turned it on.
+- Why the fix works: With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and the script sets Extended Protection to Required for Windows Authentication on /CertSrv, which binds the sign-in to the TLS channel so a relayed sign-in is refused. That is Microsoft's guidance (KB5005413): HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.
+- Safety:            The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no https binding or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.
+- Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /CertSrv. Â· `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the old settings (an IIS configuration backup is made as well). Â· `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
+- How to verify:     The script ends with "Result: fixed" only after it has read both settings back and HTTP /certsrv/ answers 403 with no sign-in offered while HTTPS still answers; a second run says "Result: nothing to do". Then run the health check: the Warning "offers Windows sign-in ... over plain HTTP: an NTLM relay target (ESC8)" is gone.
+- How to undo:       Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS.
+- Risk:              Medium: people and tools that use Web Enrollment over plain HTTP, or a client that cannot send Extended Protection (channel binding), can no longer sign in there; the script refuses when HTTPS does not answer.
+- Restart impact:    None: IIS applies both settings to /CertSrv by itself within a few seconds; nothing restarts.
+- Proven in lab (FIX-6): inject 2026-12-05 Â· detect 2026-12-05 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed, cause `web-enrollment-windows-signin-http` confirmed by the run (administrator and normal user); the fault: Require SSL off and Extended Protection off on /CertSrv) Â· fix 2026-12-05 Â· verify 2026-12-05 Â· undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a site without /CertSrv, a second run)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: sslFlags None again; the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject ("Require SSL" cleared on /certsrv of `root-ca01`) · detect (both accounts, ESC8 `CONFIG_RISK`) · fix · verify (HTTP 403 with no sign-in offered; both runs equal the baseline) · rollback = the inject. The verify step first ran before IIS had applied the change; a 5-second wait was added and the amended script was run again against the same inject
 
 ```powershell
@@ -1374,58 +1376,75 @@ binding with a trusted certificate must exist first.
 Example: .\Fix-WebEnrollmentRequireSsl.ps1
 
 Why the fault happens: "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in
-challenge over HTTP.
-Why the fix works: with "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and over HTTPS Extended Protection binds the sign-in
-to the TLS channel, which a relay cannot reproduce. Microsoft's guidance (KB5005413) is HTTPS with Extended Protection, or removing Web
-Enrollment if nobody uses it.
-Safety: the script changes nothing when SSL is already required, and it refuses when HTTPS does not answer on this host (requiring SSL
-then would only make Web Enrollment unusable).
-Undo: "%windir%\System32\inetsrv\appcmd.exe restore backup <name the script printed>", or appcmd set config "<site>/CertSrv"
-/section:access /sslFlags:None /commit:apphost (only for a test).
+challenge over HTTP; Extended Protection is off unless someone turned it on.
+Why the fix works: with "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and Extended Protection (Required) on Windows
+Authentication binds the sign-in to the TLS channel, so a relayed sign-in is refused. Microsoft's guidance (KB5005413) is HTTPS with
+Extended Protection, or removing Web Enrollment if nobody uses it.
+Safety: only /CertSrv of the site named; nothing changes when both settings are right already; refused when the site has no https binding
+or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable).
+Security tools: the script runs appcmd.exe to change IIS settings on a CA host; that is expected.
+Undo: the script prints the exact command at the end ("Undo: ..."): it sets both settings back to the values they had before. An IIS
+configuration backup is made as well (appcmd restore backup <name> reloads all of IIS: a last resort).
 #>
 [CmdletBinding()]
 param(
     # The IIS web site that hosts /CertSrv.
     [string]$SiteName = 'Default Web Site',
-    # The SSL flags to set on /CertSrv ("Ssl, Ssl128" = require SSL with 128-bit encryption, the value IIS writes for "Require SSL").
-    [string]$SslFlags = 'Ssl, Ssl128',
-    # Folder for the record of the old setting (an IIS configuration backup is made as well).
+    # Folder for the record of the old settings (an IIS configuration backup is made as well).
     [string]$BackupFolder = (Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
 $ac = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $ac)) { throw 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host.' }
+if (-not (Test-Path $ac)) { throw 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host. Nothing was changed.' }
 $loc = '{0}/CertSrv' -f $SiteName
+$win = 'system.webServer/security/authentication/windowsAuthentication'
 $fqdn = [Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName
 function Get-Answer([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
     try { $resp = $r.GetResponse(); $o = @{ Code = [int]$resp.StatusCode; Auth = [string]$resp.Headers['WWW-Authenticate'] }; $resp.Close(); return $o }
     catch [Net.WebException] { if ($_.Exception.Response) { $x = $_.Exception.Response; return @{ Code = [int]$x.StatusCode; Auth = [string]$x.Headers['WWW-Authenticate'] } } return @{ Code = -1; Auth = '' } }
 }
-# 1. Precheck (read-only): /CertSrv exists, SSL is not required yet, and HTTPS works here.
-$flags = (& $ac list config $loc /section:access /text:sslFlags)
-if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - {0} does not exist on this server. Nothing was changed.' -f $loc) }
-Write-Output ('Before: sslFlags on {0}: {1}; http://{2}/certsrv/ answers {3}' -f $loc, $flags, $fqdn, (Get-Answer ('http://{0}/certsrv/' -f $fqdn)).Code)
-if ($flags -match 'Ssl') { Write-Output 'Result: nothing to do - SSL is already required.'; return }
+function Get-Ssl { $v = [string](& $ac list config $loc /section:access /text:sslFlags); if ($LASTEXITCODE -ne 0) { return $null }; if (-not $v.Trim()) { return 'None' }; return $v.Trim() }
+function Get-Epa {
+    $x = [xml]((& $ac list config $loc /section:$win /config:* /xml) -join "`n")
+    $n = $x.SelectSingleNode('//extendedProtection')
+    if ($null -eq $n -or -not $n.GetAttribute('tokenChecking')) { return 'None' }
+    return $n.GetAttribute('tokenChecking')
+}
+function Get-Literal([string]$s) { "'" + $s.Replace("'", "''") + "'" }
+# 1. Precheck (read-only): /CertSrv exists; the site has an https binding and HTTPS answers here; what is not right yet.
+$ssl = Get-Ssl
+if ($null -eq $ssl) { throw ('Result: not fixed - {0} does not exist on this server. Nothing was changed.' -f $loc) }
+$epa = Get-Epa
+Write-Output ('Before: {0}: sslFlags {1}; Extended Protection {2}; http://{3}/certsrv/ answers {4}' -f $loc, $ssl, $epa, $fqdn, (Get-Answer ('http://{0}/certsrv/' -f $fqdn)).Code)
+$needSsl = ($ssl -notmatch '\bSsl\b')
+$needEpa = ($epa -ne 'Require')
+if (-not $needSsl -and -not $needEpa) { Write-Output 'Result: nothing to do - SSL is required and Extended Protection is Required on /CertSrv.'; return }
+if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { throw ('Result: not fixed - the site {0} has no https binding: add HTTPS with a trusted certificate first. Nothing was changed.' -f $SiteName) }
 $https = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
 if ($https.Code -lt 0) { throw 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
-# 2. Backup.
+# 2. Backup: the two old values and an IIS configuration backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $name = 'WebEnrollSsl-{0:yyyyMMddHHmmss}' -f (Get-Date)
 & $ac add backup $name | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
-('sslFlags={0}' -f $flags) | Out-File (Join-Path $BackupFolder 'sslflags-before.txt')
+('sslFlags={0}' -f $ssl), ('extendedProtection.tokenChecking={0}' -f $epa), ('IIS backup={0}' -f $name) | Out-File (Join-Path $BackupFolder 'webenroll-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'webenroll-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0} and IIS configuration backup {1}' -f $BackupFolder, $name)
-# 3. Change.
-& $ac set config $loc /section:access /sslFlags:$SslFlags /commit:apphost | Out-Null
-# 4. Verify: HTTP answers 403 without a sign-in challenge (IIS applies the change within a few seconds); HTTPS still offers Web Enrollment.
+# 3. Change: Require SSL and Extended Protection (Required) on /CertSrv only.
+if ($needSsl) { & $ac set config $loc /section:access /sslFlags:"Ssl, Ssl128" /commit:apphost | Out-Null }
+if ($needEpa) { & $ac set config $loc -section:$win /extendedProtection.tokenChecking:"Require" /commit:apphost | Out-Null }
+# 4. Verify: both settings read back; HTTP answers 403 without a sign-in challenge; HTTPS still answers.
 Start-Sleep -Seconds 5
 $h = Get-Answer ('http://{0}/certsrv/' -f $fqdn); $s = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
-Write-Output ('After: sslFlags {0}; HTTP /certsrv/ answers {1}, sign-in offered over HTTP: {2}; HTTPS /certsrv/ answers {3}' -f (& $ac list config $loc /section:access /text:sslFlags), $h.Code, $(if ($h.Auth) { $h.Auth } else { 'none' }), $s.Code)
-if ($h.Auth -or $h.Code -ne 403) { throw ('Result: not fixed - HTTP still answers {0}{1}; restore with: appcmd restore backup {2}' -f $h.Code, $(if ($h.Auth) { ' with a sign-in challenge' } else { '' }), $name) }
-Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in over plain HTTP; HTTPS works as before.'
+$ssl2 = Get-Ssl; $epa2 = Get-Epa
+Write-Output ('After: sslFlags {0}; Extended Protection {1}; HTTP /certsrv/ answers {2}, sign-in offered over HTTP: {3}; HTTPS /certsrv/ answers {4}' -f $ssl2, $epa2, $h.Code, $(if ($h.Auth) { $h.Auth } else { 'none' }), $s.Code)
+$undo = ('Undo: & {0} set config {1} /section:access /sslFlags:"{2}" /commit:apphost; & {0} set config {1} -section:{3} /extendedProtection.tokenChecking:"{4}" /commit:apphost' -f (Get-Literal $ac), (Get-Literal $loc), $ssl, $win, $epa)
+if ($ssl2 -notmatch '\bSsl\b' -or $epa2 -ne 'Require' -or $h.Auth -or $h.Code -ne 403 -or $s.Code -lt 0) { Write-Output $undo; throw ('Result: not fixed - HTTP answers {0}{1}, HTTPS {2}; settings {3} / {4}. Put the old values back with the Undo line above.' -f $h.Code, $(if ($h.Auth) { ' with a sign-in challenge' } else { '' }), $s.Code, $ssl2, $epa2) }
+Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in over plain HTTP, and over HTTPS the sign-in is bound to the TLS channel.'
+Write-Output $undo
 ```
 
 ### RP-17: Publish templates that a service depends on (for example the NDES RA templates) (`Fix-PublishTemplates.ps1`)
