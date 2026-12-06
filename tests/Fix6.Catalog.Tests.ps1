@@ -605,3 +605,40 @@ Describe 'RP-32 (the TLS certificate of the enrollment web services): AUDIT-6B A
         (& $script:Shape $script:e32).Offerable | Should -BeTrue
     }
 }
+
+Describe 'RP-38, RP-39, RP-40 (leftover objects of a retired CA): AUDIT-6B A6B-01, A6B-20, A6B-50a' {
+    It 'repairs ca-host-retired, a Retirement cause, and stays a Removal entry' {
+        foreach ($id in 'RP-38', 'RP-39', 'RP-40') {
+            $e = & $script:Entry $id
+            [string]$e.Repairs | Should -Be 'ca-host-retired' -Because $id
+            [string]$e.Class | Should -Be 'Removal' -Because $id
+            $script:Causes['ca-host-retired'].Class | Should -Be 'Retirement'
+            (& $script:Shape $e).Offerable | Should -BeTrue -Because $id
+        }
+    }
+    It 'proves retirement in itself from the domain''s DNS servers and the directory, never from this computer''s lookup or a port' {
+        foreach ($id in 'RP-38', 'RP-39', 'RP-40') {
+            $s = [string](& $script:Entry $id).Script
+            $s | Should -Match 'function Get-RetirementProof' -Because $id
+            $s | Should -Match 'NativeErrorCode -eq 9003' -Because $id
+            $s | Should -Match "Resolve-DnsName -Name \`$h -Type A -Server \`$dc -DnsOnly -NoHostsFile" -Because $id
+            $s | Should -Match "GC://" -Because $id
+            $s | Should -Match 'the search sees computer accounts' -Because $id
+            $s | Should -Not -Match 'GetHostEntry|BeginConnect|Test-CaHostAnswers|TimeoutSeconds' -Because $id
+            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ throw' -Because $id
+            $s | Should -Match 'Remove the Enrollment Services object last' -Because $id
+        }
+    }
+    It 'writes every value to files, prints an undo that re-creates the object, and keeps the backup under ProgramData' {
+        foreach ($id in 'RP-38', 'RP-39', 'RP-40') {
+            $e = & $script:Entry $id; $s = [string]$e.Script
+            $s | Should -Match '"Undo: \{0\}`\$n = \(\[adsi\]' -Because $id
+            $s | Should -Match 'MspkiFixBackup\\RetiredCa' -Because $id
+            [string]$e.HowToUndo | Should -Match 'Undo:' -Because $id
+        }
+        [string](& $script:Entry 'RP-39').Script | Should -Match "'deltaRevocationList'"
+        [string](& $script:Entry 'RP-39').Script | Should -Match 'is not the container of the host'
+        [string](& $script:Entry 'RP-38').Script | Should -Match 'NoValidCertificateLeft'
+        [string](& $script:Entry 'RP-40').Script | Should -Not -Match '\$aia'
+    }
+}
