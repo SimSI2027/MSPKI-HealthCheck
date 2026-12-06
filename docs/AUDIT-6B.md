@@ -782,3 +782,31 @@ retired for a leftover certificate of an earlier installation ("confirm that the
 retired now comes from the cause (`docs/FIX-MODE.md` 12.12). The fix-script jobs were driven by keyboard on the real window: the
 clipboard and the saved file equal the catalog text plus the header for every script offered on the estate sample (a repair and a
 removal) and on an administrator lab run (two repairs).
+
+## Status after FIX-6 (2026-12-06): fixed, awaiting final verification
+
+Written by the session that built the fixes (unattended, owner-approved, write-ahead ledger kept privately); not verified by a second
+session. **No entry changed state** (D26: a state changes only with an owner decision): 16 offerable, 25 under revision, 3 withdrawn.
+"Re-proven" means inject, detect, fix as offered, verify and undo on the lab, recorded in the entry's "Proven in lab (FIX-6)" line of
+`docs/REMEDIATION-PLAYBOOK.md`.
+
+| ID | Status | What changed, or why it is left |
+|---|---|---|
+| A6B-04, 06 to 14, 20 | Scripts repaired and re-proven; state unchanged | RP-11, RP-16, RP-09, RP-34, RP-43, RP-18, the CA-side scripts (RP-05 to 08, 26, 36), RP-44, RP-23, RP-22. They stay under revision until the owner moves them |
+| A6B-02, 03 | Scripts rebuilt and proven on test objects; still withdrawn | RP-33, RP-37, RP-41 take a positive proof of retirement; RP-38 to RP-40 repaired; all proven on test objects of a CA that does not exist |
+| A6B-15 | Re-proven | RP-30, RP-31, RP-35 (and RP-25, RP-29, RP-32) |
+| A6B-21, 28, 46 | Fixed | An HTTP 500 from a responder no longer ranks "service stopped" first; an answer is "correct" only after a client's checks; every CA behind one responder address is asked about (ruling G4) |
+| A6B-23 | Fixed | Decommission readiness says "Not known" when nothing blocks but the issued certificates were not read |
+| A6B-25, 26, 29, 32, 39 | Fixed | CA audit wording and "not judged"; CES delegation only for Kerberos; remote CIM reads use Kerberos; a disabled CES account is a Warning. Open: A6B-39 part 1 (domain SIDs) |
+| A6B-27, 49 | Fixed | An administrator-only check that got no answer does not make a run incomplete |
+| A6B-40, 41 | Fixed (unit-tested) | A CA that is down is judged from a certificate it issued and ranked by its own exit code; no CA was stopped for a live proof |
+| A6B-42, 47 | Fixed | Coverage counts a CA check per CA ("for N of M CAs") and the NDES database reasons one by one |
+| A6B-44 | Fixed; one point open | Wording and two ranking signals (80094012, 80094800). Open: merging events 13 and 82 |
+| A6B-45 | Fixed (unit-tested) | A stopped CA names the service addresses that serve it in this run |
+| A6B-48 | Partly | A host that does not resolve ranks the name first for "CA settings not read". The other side findings are open |
+| A6B-18, 24, 30, 31, 33 to 38, 50 (b), 51 to 54 | Open | Not in this session's scope. A6B-30 is started: findings can carry a rule name (ruling G1-3), six use one |
+
+Part G rulings built in FIX-6: G1-1 (one finding per LDAP object), G1-2 (group members probed only with an HTTP service name, at most
+five), G1-3 (rule names before wording; infrastructure and six rules), G1-6 (the standard SCEP path on each Enterprise CA host), B4-15
+(the templates NDES uses; the RP-17 offer is held until a lab proof, FIX-MODE). Results of earlier builds still open, and History
+matches them (the merge and the rule names only add fields).

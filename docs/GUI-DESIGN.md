@@ -1149,6 +1149,11 @@ Responsiveness:
   the show returns, so the end of a run has to become a two-step hand-over. That is one change of its own, listed in ROADMAP; the
   test bounds the pause (4 s) so it cannot grow unseen. Typing in a filter still runs the predicate once per row (about 0.2 ms a
   row: 50 ms at 250 findings, more above).
+  **FIX-6 D5 (2026-12-06), awaiting final verification:** done. A deferred show asks the background worker for the Overview's pure
+  part (`Invoke-MspkiGuiStageJob`, stage Overview; `Get-MspkiGuiMissionData`) and returns at once; the answer is applied in one step
+  (51 to 56 ms on that estate) unless a newer show came since, and what was on screen stays until then. The status line says
+  "Working out the results..."; the "Finished" line, the toast and the celebration follow the Overview (`Complete-MspkiGuiRunShown`).
+  The live run's read-back of the object graph is still on the window's thread.
 ## 14. Views from the old tool: one built, four backlog (FIX-5 C2 data; FINISH-1 Part C, 2026-12-05)
 
 ### 14.1 The "Addresses" view (parity PW-3 and PW-4, rows 4 and 5). Built in FINISH-1 Part C. Fixed, awaiting final verification

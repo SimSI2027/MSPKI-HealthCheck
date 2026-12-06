@@ -439,3 +439,19 @@ table were not touched.
 rendered twice with the repaired tool (32 sets each). A6A-15: the second half (zoom bar and mini-map over the map at the minimum
 size) is still visible. A6A-04: `tests/Fix1.Report.Tests.ps1` now reads the "not covered" lines of both areas, because the CA-side
 settings moved to "CA hierarchy" with this fix (found by the full suite, not by the targeted runs of Part B).
+
+## Status after FIX-6 (2026-12-06): fixed, awaiting final verification
+
+Written by the session that built the fixes (unattended, owner-approved); not verified by a second session. Each row is a commit of
+FIX-6 with a test that failed on the old behaviour (`docs/PROGRESS.md`, FIX-6).
+
+| ID | Status | What changed, or why it is left |
+|---|---|---|
+| A6A-17 | Fixed | A certificate name of another forest that this computer cannot resolve is an Information note (`SAN_NAME_OUTSIDE_FOREST`), not a Warning |
+| A6A-19 | Partly | The release package ships `docs/USER-GUIDE.md` and `docs/CHANGELOG.md` and checks the relative links of the shipped pages. Open: the README's links to pages that are not shipped |
+| A6A-24 | Fixed | REQUIREMENTS marks `-CertificateFile` and `-IncludeCertUtilVerify` as planned; GUI-DESIGN says "the catalog's text, with every line ending CRLF" |
+| A6A-26 | Fixed | The test name of `tests/Fix1.ExitCode.Tests.ps1` says what its body checks |
+| A6A-27 | Fixed | A CA service that is starting, stopping or paused is read again after 3 s and, if still pending, is a Warning ("was starting"), Inferred, never "down" (`tests/Fix6.ServicePending.Tests.ps1`; unit-tested, no live proof) |
+| A6A-33 | Fixed | A Fail without a severity becomes Medium when it is made; History reads an older file the same way (`tests/Fix6.FailSeverity.Tests.ps1`); no score moves |
+| A6A-34 | Fixed | The Overview's computation (graph index, summary, score, actions) runs in the background worker; the synchronous part of a show is 0 ms and applying the answer 51 to 56 ms on the 245-finding estate (`tests/Finish1.StageTimes.Tests.ps1`, `tests/Fix6.OverviewOffThread.Tests.ps1`) |
+| A6A-22, 25, 32 | Open | Suite duration, frames in the documents, identical frames in the review set |

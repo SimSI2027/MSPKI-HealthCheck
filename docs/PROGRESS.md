@@ -1397,3 +1397,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Next session (script repair and engine): repair and re-prove the 25 entries under revision, close the seven engine gaps of ROADMAP
   "FINISH-1: engine gaps", the exit-code findings A6B-27 and A6B-49, a severity for every Fail (A6A-33), the Overview off the
   window's thread. Needs a person: screen reader, real high contrast, DPI above 100 percent, the window as a normal user.
+
+## FIX-6 (2026-12-05 to 06): script repair and engine, unattended and owner-approved. Fixed, awaiting final verification; no release
+- Parts A to C: 25 scripts repaired and re-proven on the lab (inject, detect, fix as offered, verify, undo; one fault at a time,
+  write-ahead ledger kept privately); RP-33, RP-37, RP-41 rebuilt with a positive proof of retirement and proven on test objects (still
+  withdrawn). No entry changed state (D26: owner decision). Causes confirmed live: pool stopped, web site stopped, DNS name missing.
+- D1 to D3: the AUDIT-6B engine findings, AUDIT-6A A6A-17, 19 (part), 24, 26, 27, 33, TF-01, 02, 04. D4: Part G rulings G1-1, G1-2,
+  G1-3 (infrastructure and six rules), G1-6, B4-15 (RP-17 offer held until a lab proof). D5: the Overview off the window's thread,
+  Enter to Copy in the removal confirmation, two pane wordings. Status tables: AUDIT-6A and AUDIT-6B, "Status after FIX-6".
+- E1: every test object and backup removed from the lab; PKI container equal to its snapshot; final runs exit 3 for both accounts as
+  at the start. Open for the owner: the 25 state decisions, RP-17 lab proof, TF-03, A6B-18/24/30/31/33 to 38/44 (13/82)/48/50b/51 to 54.

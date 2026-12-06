@@ -531,23 +531,22 @@ Screens (docs/GUI-DESIGN.md section 14.2; data ready; in this order):
 5. **Addresses, second part** (PW-3, PW-4): "Check again" for one address, and the list filling live during a run.
 
 Responsiveness:
-- **The Overview is built on the window's thread** when the results of a run appear: about 1.4 s for 245 findings (graph index,
-  summary, score, actions). Move the four pure computations to the background worker and make the end of a run a two-step
-  hand-over (the status line, the toast and the tests read the summary the moment the show returns). Measured and bounded by
-  `tests/Finish1.StageTimes.Tests.ps1`; described in GUI-DESIGN 13.1.
+- ~~**The Overview is built on the window's thread**~~ FIX-6 D5, awaiting final verification: the graph index, summary, score and
+  actions run in the background worker; the end of a run is a two-step hand-over (`Complete-MspkiGuiRunShown`). Show 0 ms, apply
+  51 to 56 ms on 245 findings (`tests/Finish1.StageTimes.Tests.ps1`).
 - Typing in the Findings or Objects search runs a script per row (about 0.2 ms a row); a native filter, as the Addresses view has,
   removes it.
 
 From the AUDIT-6A judge, still open after FINISH-1 (page, why): Welcome at 1920 x 1080 (large empty area, A6A-31); History rows of
 older files ("forest unknown", "not scored"); the issued-certificates table and the Timeline at the minimum size (A6A-29); the Learn
 card at 1920; the zoom bar and the mini-map over the lower right corner of the map at the minimum size (second half of A6A-15); the
-Addresses filters take two lines at the minimum size (six rows on show). Engine: a severity for every Fail (A6A-33), a service that
-is "starting" (A6A-27). Tooling and documents: A6A-19, 22, 24, 25, 26, 32 (A6A-10, the review-set tool, was repaired in Part D).
+Addresses filters take two lines at the minimum size (six rows on show). Engine: A6A-33 and A6A-27 done in FIX-6. Tooling and
+documents: A6A-22, 25, 32 and the README links of A6A-19 open (A6A-19 in part, 24 and 26 done in FIX-6; A6A-10 in FINISH-1 Part D).
 
 From the keyboard run of Part D (real window, tester harness), still open:
-- **Removal script, after the name is typed:** 19 Tab presses from the confirmation box to "Copy script" (the screen's read-only
-  boxes lie between them). Enter in the box, once the name is right, should move the keyboard to "Copy script".
+- ~~**Removal script, after the name is typed:** 19 Tab presses to "Copy script".~~ FIX-6 D5: Enter in the box moves there once the
+  name is right; until then the foot says why.
 - **After Esc from a fix-script screen that the palette opened on the Overview,** the keyboard is on the window, not on a control
   (from the Findings page it returns to the table).
-- **Addresses pane:** the fact "Status code: OK" is a code; say the result in words there as the table does.
-- **Decommission readiness:** the fact label "Certificate" appears twice in the certificate section.
+- ~~**Addresses pane:** "Status code: OK"~~ FIX-6 D5: "Result: <words> (code X)".
+- ~~**Decommission readiness:** "Certificate" twice~~ FIX-6 D5: each certificate under its subject.
