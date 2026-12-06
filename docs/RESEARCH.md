@@ -1,4 +1,4 @@
-﻿# Lab research: what exists, how it was found, how the product can find it in-box
+# Lab research: what exists, how it was found, how the product can find it in-box
 
 Sanitised: roles only ("Root CA", "Sub CA", "NDES host", "dev computer"). Real names live in a private file outside the repo.
 Research used admin rights and in-box tools (`certutil`, `pktmon`, `sc.exe`, `nltest`, `Get-WinEvent`, ADSI). The product must reach the
@@ -211,6 +211,14 @@ nothing an attacker tool would need beyond these reads: no request, no enrollmen
 
 **Not covered.** The Windows audit policy subcategory "Certification Services" lives in the host's local security policy, which
 `StdRegProv` cannot read without SYSTEM rights; the finding names the read-only `auditpol` check for the owner (source S48).
+
+**The same read on an NDES host (FIX-6, ruling B4-15 of AUDIT-6B Part G).** On a host that answered GetCACaps and GetCACert in the
+same run and whose RA certificates name the CA it issues from, an administrator's run reads three values with `GetStringValue`
+only: `EncryptionTemplate`, `GeneralPurposeTemplate` and `SignatureTemplate` under `HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP`
+(`src/Discovery/NdesConfiguration.ps1`). Same session type, same rights, same traces as above (a WinRM logon and WMI method calls on
+`root/default:StdRegProv`); a normal user is refused and the finding says "needs rights" without changing the exit code (D19, D27).
+Measured in the lab on 2026-12-06: the administrator read the template name and the run compared it with the published list of the
+CA the NDES issues from; the normal user got "needs rights" and the same exit code as before.
 
 ## The direct question to the domain's DNS servers (FINISH-1 A4, ruling B4-16; measured 2026-12-05, Domain Admin on the dev VM, sanitised)
 Why: "this computer cannot resolve the CA host" was read as "the host is gone" (AUDIT-6B A6B-01). Whether a name exists is a question for

@@ -596,6 +596,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `HTTP_CONTENT_LABEL` | Offerable fix script | RP-21 |
 | `HTTP_NOT_FOUND` | Offerable fix script | RP-20 (For a CRL file missing from the web folder; a missing CA certificate file is guided.) |
 | `NDES_RA_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-17 |
+| `NDES_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-17 |
 | `NDES_SERVER_ERROR` | Offerable fix script | RP-15 (For a stopped NDES application pool (HTTP 503); other server errors are guided.) |
 | `NDES_UNREACHABLE` | Offerable fix script | RP-15 (For a stopped NDES web site or pool; a firewall or a switched-off host is guided.) |
 | `NTAUTH_AIA_MISMATCH` | Offerable fix script | RP-04 (For a leftover of an earlier installation that the CA itself does not list; a current certificate missing from AIA is guided.) |

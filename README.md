@@ -176,8 +176,18 @@ The window only shows and filters what the engine found; it checks nothing itsel
   recorded and not followed, and a redirect is followed only to the same port or to the standard web ports 80 and 443. The TLS versions offered are set explicitly (1.2, 1.1 and 1.0, and 1.3 where
   the .NET Framework has it) for the run only and restored afterwards.
 - The Intune Certificate Connector is detected on the local computer only.
+- Remote registry reads (administrator only, AUDIT-6B A6B-51): an administrator's run opens one remote management session
+  (WS-Management, WinRM, TCP 5985, Kerberos as the running account) to each Enterprise CA host that AD names, and reads, with the
+  read methods of the in-box WMI registry provider `StdRegProv` only, the CA's settings under
+  `HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\<CA>` (auditing, policy and interface flags, and the CA's own
+  security). On a host that answered as NDES in the same run, it reads the three template names under
+  `HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP` (ruling B4-15). Nothing is written and no command, process or service is created on
+  those hosts; a normal user is refused and the report says "needs rights". Security software sees a WinRM logon of the running
+  account and WMI method calls on `root/default:StdRegProv` (event logs such as Microsoft-Windows-WinRM/Operational and
+  Microsoft-Windows-WMI-Activity/Operational on the CA or NDES host).
 - Warn your security team before a run. The tool reads every template with its security descriptor, the CA properties,
-  the CA database view and SCEP capabilities; directory and CA monitoring may see that as reconnaissance.
+  the CA database view and SCEP capabilities, and, for an administrator, the remote registry reads above; directory and CA monitoring
+  may see that as reconnaissance.
 
 ## Testing on a real domain
 

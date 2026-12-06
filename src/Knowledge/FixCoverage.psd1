@@ -105,6 +105,7 @@
         NDES_RA_EXPIRED = @{ Coverage = 'Guided'; Why = 'RA certificates hold keys: renewal is never a script.' }
         NDES_RA_TEMPLATE_MISSING = @{ Coverage = 'Guided'; Why = 'Creating templates is a design decision.' }
         NDES_RA_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
+        NDES_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
         NDES_SERVER_ERROR = @{ Coverage = 'Offerable'; When = 'For a stopped NDES application pool (HTTP 503); other server errors are guided.' }
         NDES_UNREACHABLE = @{ Coverage = 'Offerable'; When = 'For a stopped NDES web site or pool; a firewall or a switched-off host is guided.' }
         NETWORK_PATH_FAIL = @{ Coverage = 'Guided'; Why = 'A network path outside the PKI.' }

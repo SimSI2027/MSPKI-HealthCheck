@@ -400,6 +400,75 @@ function Test-MspkiNdesCaDependency {
     return @($out)
 }
 
+function Test-MspkiNdesTemplatePublication {
+    <#
+    .SYNOPSIS
+    FIX-6 (ruling B4-15; cause service-template-unpublished, RP-17): reads the templates each NDES server is configured to use
+    (Get-MspkiNdesTemplateConfig, administrator, remote, read-only) and checks that the CA it issues from publishes them. Only hosts
+    proven to be NDES in this run are read: the links of Get-MspkiNdesCaLink (the host answered SCEP and its RA certificates name the
+    CA). A template the CA does not publish is a Fail with the cause; without the rights the finding says "needs rights".
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Links = @(), [AllowNull()]$Inventory, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    $out = New-Object System.Collections.ArrayList
+    if ($SkipNetwork) { return @($out) }
+    $src = @('NDES:GetCACert', $script:MspkiNdesConfigSource, 'AD:EnrollmentServices:certificateTemplates')
+    $what = 'the template names NDES asks its CA for (HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP: EncryptionTemplate, GeneralPurposeTemplate, SignatureTemplate)'
+    foreach ($hostName in @($Links | Where-Object { $null -ne $_ -and [string]$_.Host } | ForEach-Object { [string]$_.Host } | Sort-Object -Unique)) {
+        $cas = @($Links | Where-Object { [string]$_.Host -eq $hostName } | ForEach-Object { [string]$_.CA } | Where-Object { $_ } | Sort-Object -Unique)
+        $common = @{ Stage = 'Analysis'; Category = 'NDES'; Role = 'NDESEndpoint'; Target = $hostName; RelatedCA = ($cas -join ', '); Sources = $src; Scope = 'Local' }
+        $c = Get-MspkiNdesTemplateConfig -HostName $hostName -TimeoutSeconds $TimeoutSeconds
+        $readEv = ('Read tried: WMI registry provider (StdRegProv) over WinRM on {0}, read-only, only {1}; answer: {2}' -f $hostName, $what, $(if ([string]$c.Outcome -eq 'Read') { 'read' } else { ([string]$c.Detail).TrimEnd('.') }))
+        switch ([string]$c.Outcome) {
+            'Read' { }
+            'Denied' {
+                [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'PermissionDenied' } `
+                    -Message ('Needs rights: the templates NDES on {0} is configured to use were not read: the host refused this account remote management (WinRM) access.' -f $hostName) `
+                    -Evidence @($readEv) -Notes 'Reading them needs remote management rights on the NDES host: by default only its local administrators. Run as an administrator to check that the CA publishes every template NDES asks for.'))
+                continue
+            }
+            default {
+                $why = $(if ([string]$c.Outcome -eq 'NoKey') { 'the host holds no NDES template names' } elseif ([string]$c.Outcome -eq 'NoAnswer') { 'remote management (WinRM) on the host did not answer' } else { [string]$c.Detail })
+                [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
+                    -Message ('The templates NDES on {0} is configured to use were not read: {1}.' -f $hostName, $why) -Evidence @($readEv) `
+                    -Notes 'Whether the CA publishes the templates NDES asks for was not judged.'))
+                continue
+            }
+        }
+        $byName = @{}
+        foreach ($k in @('EncryptionTemplate', 'GeneralPurposeTemplate', 'SignatureTemplate')) {
+            $v = [string]$c.Templates[$k]
+            if (-not $v) { continue }
+            if (-not $byName.ContainsKey($v)) { $byName[$v] = New-Object System.Collections.ArrayList }
+            [void]$byName[$v].Add($k)
+        }
+        $published = @{}
+        foreach ($cn in $cas) {
+            $ca = @($Inventory.EnterpriseCAs | Where-Object { $null -ne $_ -and [string]$_.Name -ieq $cn }) | Select-Object -First 1
+            if ($null -ne $ca) { $published[$cn] = @($ca.Templates | ForEach-Object { [string]$_ }) }
+        }
+        if ($published.Count -eq 0) { continue }
+        $missing = New-Object System.Collections.ArrayList
+        foreach ($tpl in @($byName.Keys | Sort-Object)) {
+            $on = @($published.Keys | Where-Object { @($published[$_]) -icontains $tpl })
+            if ($on.Count -gt 0) { continue }
+            [void]$missing.Add($tpl)
+            $uses = (@($byName[$tpl]) -join ', ')
+            $caText = (@($published.Keys | Sort-Object) -join ', ')
+            $ev = ('NDES on {0} is configured to use the template {1} ({2}, read from its registry in this run), and {3}, the CA it issues from, does not publish it (its published list, read from AD in this run, holds {4} templates).' -f $hostName, $tpl, $uses, $caText, (@($published.Values | ForEach-Object { @($_) }) | Measure-Object).Count)
+            $f = New-MspkiFinding @common -Status 'Fail' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'High' -Layers @{ DiscoveryStatus = 'Pass'; ContentStatus = 'Fail' } `
+                -Message ('NDES on {0} is configured to use the template {1}, which its CA {2} does not publish: every device request that NDES passes on for it is refused.' -f $hostName, $tpl, $caText) `
+                -Evidence @($readEv, $ev) -Notes 'NDES names one template per purpose (encryption, signature, both). The CA refuses a request for a template it does not publish. Publish the template on that CA again, or point NDES at a template the CA publishes.'
+            Add-MspkiConfirmedCause -Finding $f -Cause 'service-template-unpublished' -Evidence $ev
+            [void]$out.Add($f)
+        }
+        if ($missing.Count -eq 0 -and $byName.Count -gt 0) {
+            [void]$out.Add((New-MspkiFinding @common -Status 'Pass' -StatusCode 'OK' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Pass'; ContentStatus = 'Pass' } `
+                -Message ('NDES on {0} is configured to use {1}; {2} publishes every one.' -f $hostName, (@($byName.Keys | Sort-Object) -join ', '), (@($published.Keys | Sort-Object) -join ', ')) -Evidence @($readEv)))
+        }
+    }
+    return @($out)
+}
 function Get-MspkiNdesTemplateAccessFinding {
     <#
     .SYNOPSIS

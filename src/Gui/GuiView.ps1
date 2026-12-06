@@ -742,7 +742,7 @@ $script:MspkiGuiMethodWords = [ordered]@{
     'AD:RootDSE' = 'Finding the forest and domain controller'; 'AD:PublicKeyServices' = 'Reading the Public Key Services containers'
     'AD:Forest' = 'Reading the forest'; 'AD:Partitions' = 'Reading the domain names'; 'AD:Sites' = 'Reading the sites'; 'AD:Trusts' = 'Reading the trusts'
     'AD:EnrollmentServices' = 'Reading the Enrollment Services objects'; 'AD:KRA' = 'Reading the key recovery agents'; 'AD:OID' = 'Reading the issuance policies'
-    'AD:ComputerSite' = 'Finding this computer''s site'; 'CA:GetCAProperty' = 'Reading the CA''s properties'; 'CAHost:ServiceState' = 'Reading the state of Certificate Services on the CA host'; 'CAHost:Configuration' = 'Reading the CA-side settings on the CA host';'CA:CertificateAuthority.View' = 'Reading the CA database view'
+    'AD:ComputerSite' = 'Finding this computer''s site'; 'CA:GetCAProperty' = 'Reading the CA''s properties'; 'CAHost:ServiceState' = 'Reading the state of Certificate Services on the CA host'; 'CAHost:Configuration' = 'Reading the CA-side settings on the CA host'; 'NdesHost:Configuration' = 'Reading the templates NDES uses on the NDES host';'CA:CertificateAuthority.View' = 'Reading the CA database view'
     'Local:EventLog' = 'Reading this computer''s event log'; 'Local:Win32_ComputerSystem' = 'Reading this computer''s domain membership'
 }
 

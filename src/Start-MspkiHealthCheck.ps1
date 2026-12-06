@@ -323,6 +323,8 @@ function Start-MspkiHealthCheck {
             $sw = Start-MspkiStageTimer -Stage 'Analysis:NdesCa'
             try {
                 foreach ($f in @(Test-MspkiNdesCaDependency -Links @(Get-MspkiNdesCaLink) -Findings @($findings))) { [void]$findings.Add($f) }
+                # FIX-6 (ruling B4-15): the templates each proven NDES asks for, read from its registry (administrator), against its CA's list.
+                foreach ($f in @(Test-MspkiNdesTemplatePublication -Links @(Get-MspkiNdesCaLink) -Inventory $inventory -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork)) { [void]$findings.Add($f) }
             }
             catch {
                 Write-MspkiLog -Level Error -Message ('NDES to CA review stopped: {0}' -f $_.Exception.Message)

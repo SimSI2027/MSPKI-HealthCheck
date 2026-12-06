@@ -105,6 +105,8 @@ function Get-MspkiAdminOnlyGap {
     $has = { param($f, [string]$s) @($f.Sources | ForEach-Object { [string]$_ }) -contains $s }
     & $add 'caside' 'the CA-side settings' @($all | Where-Object { [string]$_.Category -eq 'CA' -and (& $has $_ 'CAHost:WMI:StdRegProv') }) 'needs an administrator of the CA hosts'
     & $add 'cadb' 'the CA database' @($all | Where-Object { & $has $_ 'CA:CertificateAuthority.View' }) 'needs the right to read the CA database'
+    # FIX-6 (B4-15): the templates an NDES server uses, read from its registry.
+    & $add 'ndesside' 'the NDES template settings' @($all | Where-Object { [string]$_.Category -eq 'NDES' -and (& $has $_ 'NdesHost:WMI:StdRegProv') }) 'needs an administrator of the NDES hosts'
     $list = @($items.ToArray())
     $rightsItems = @($list | Where-Object { $_.NeedsRights })
     $text = ''; $short = ''; $tail = ''

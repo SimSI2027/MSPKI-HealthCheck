@@ -35,7 +35,7 @@ $script:MspkiIncompleteCodes = @('UNSUPPORTED', 'CA_NO_ANSWER', 'NOT_TESTED')
 # BUILD-4 B4-09: 'Local:Win32_Service' too. Windows lets interactive and service sign-ins and administrators list the services
 # (Service Control Manager security: enumerate for IU, SU, BA); a normal user's batch sign-in (a scheduled task) is refused. In an
 # interactive session the read succeeds, so the refusal only appears where a normal user cannot complete it.
-$script:MspkiAdminOnlySources = @('CAHost:WMI:StdRegProv', 'CA:CertificateAuthority.View', 'Local:Win32_Service')
+$script:MspkiAdminOnlySources = @('CAHost:WMI:StdRegProv', 'CA:CertificateAuthority.View', 'Local:Win32_Service', 'NdesHost:WMI:StdRegProv')
 
 function Test-MspkiAdminOnlyFinding {
     <#

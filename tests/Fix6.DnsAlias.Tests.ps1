@@ -11,7 +11,7 @@ BeforeAll {
         InModuleScope MspkiHealthCheck -Parameters @{ S = $State; U = $Url; C = $Category; K = [bool]$SkipNetwork; D = $Code } { param($S, $U, $C, $K, $D)
             $script:asked = New-Object System.Collections.ArrayList
             Mock Get-MspkiForestDnsAnswer { [void]$script:asked.Add($HostName); [pscustomobject]@{ HostName = $HostName; Zone = 'corp.example.test'; State = $S; Servers = @('dc01.corp.example.test'); Answers = @([pscustomobject]@{ Server = 'dc01.corp.example.test'; State = $S; Detail = 'NXDOMAIN (authoritative for corp.example.test)' }); Detail = 'asked dc01.corp.example.test' } }
-            $inv = [pscustomobject]@{ AdContext = [pscustomobject]@{ DomainController = 'dc01.corp.example.test'; ForestDomains = @('corp.example.test', 'example.test') } }
+            $inv = [pscustomobject]@{ AdContext = [pscustomobject]@{ DomainController = 'dc01.corp.example.test'; ForestDomains = @('corp.example.test') } }
             $h = ([uri]$U).Host
             $f = New-MspkiFinding -Stage 'Probe' -Category $C -Role 'CDPEndpoint' -Target $h -Endpoint $U -RelatedCA 'Example-CA' -Status 'Fail' -StatusCode $D -Confidence 'Referenced' `
                 -Sources @('Cert:CDP') -Message ('CDP endpoint: {0} does not resolve in DNS (Unreachable).' -f $h)
@@ -38,7 +38,7 @@ Describe 'dns-alias-missing: the forest''s own DNS servers say the name does not
         }
     }
     It 'asks nothing for a name outside the forest, with -SkipNetwork, for another failure or another kind of address' {
-        $r = & $script:Run -Url 'http://pki.other.example/pki/Example-CA.crl'
+        $r = & $script:Run -Url 'http://pki.example.test/pki/Example-CA.crl'
         $r.Asked.Count | Should -Be 0; $r.Causes.Count | Should -Be 0
         $r = & $script:Run -SkipNetwork
         $r.Asked.Count | Should -Be 0; $r.Causes.Count | Should -Be 0

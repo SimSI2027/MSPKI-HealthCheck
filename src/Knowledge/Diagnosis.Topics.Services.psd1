@@ -221,6 +221,18 @@
                    Fix = @('If NDES is retired: remove its service account, SPN and the RA template permissions so it is not found again.') }
             ) }
 
+        'NDES_TEMPLATE_UNPUBLISHED' = @{
+            Title = 'NDES asks its CA for a template the CA does not publish'
+            What = 'An NDES server names, in its registry, the template it requests device certificates with (one per purpose: encryption, signature, both). Its CA refuses every request for a template it does not publish, so devices that enrol through NDES get no certificate. The product read the names on the NDES server and the CA''s published list in this run.'
+            Sources = @('S04', 'S05')
+            Causes = @(
+                @{ Id = 'unpublished-in-cleanup'; Cause = 'The template was unpublished from the CA (often in a template clean-up that did not know NDES uses it).'
+                   Confirm = @('On the CA (owner): certutil -CATemplates lists the published templates; is the one NDES names there?', 'On the NDES server (owner): reg query HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP shows the three template names.')
+                   Fix = @('Publish the template on the CA that NDES issues from (Certificate Templates > New > Certificate Template to Issue).') }
+                @{ Id = 'ndes-points-at-wrong-template'; Cause = 'NDES was pointed at a new or renamed template that was never published on this CA.'
+                   Confirm = @('Compare the template names in the NDES registry with the templates the device profiles expect.')
+                   Fix = @('Either publish that template, or set the NDES registry values to a template the CA publishes and restart IIS on the NDES server (iisreset), in a change window.') }
+            ) }
         'NDES_CANDIDATE_UNCONFIRMED' = @{
             Title = 'A possible NDES host was found from evidence but not confirmed'
             What = 'Certificates issued from NDES templates, or accounts allowed to enroll for them, name a host, but no name could be built or it does not resolve, so no SCEP request was sent to it. It is a lead, not a finding.'

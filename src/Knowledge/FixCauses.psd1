@@ -199,10 +199,8 @@
         }
         'service-template-unpublished'  = @{
             Class       = 'Repair'
-            Confirmable = $false
             Statement   = 'A template that a running service depends on is not published on its CA.'
-            Evidence    = 'The service names the template in its own configuration, and the CA''s published list, read in this run, does not hold it.'
-            Needs       = 'The template names the NDES server is configured to use, read from its registry (administrator, remote; ruling B4-15), so that templates of a retired NDES are not published again.'
+            Evidence    = 'The NDES server names the template in its own registry (read in this run, administrator, ruling B4-15) and the CA it issues from, whose published list was read in this run, does not hold it (FIX-6, Test-MspkiNdesTemplatePublication).'
         }
         'crl-file-missing-on-web'       = @{
             Class     = 'Repair'

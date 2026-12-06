@@ -152,6 +152,7 @@
         @{ Category = 'NDES'; Match = 'no NDES / SCEP server'; Topic = 'NDES_NOT_DISCOVERED' }
         @{ Category = 'NDES'; Match = 'No certificate template in AD has the NDES RA purpose'; Topic = 'NDES_RA_TEMPLATE_MISSING' }
         @{ Category = 'NDES'; Match = 'no Enterprise CA publishes them'; Topic = 'NDES_RA_TEMPLATE_UNPUBLISHED' }
+        @{ Category = 'NDES'; StatusCode = 'NOT_CONFIGURED'; Match = 'is configured to use the template'; Topic = 'NDES_TEMPLATE_UNPUBLISHED' }
         @{ Category = 'NDES'; Match = 'UnconfirmedCandidate'; Topic = 'NDES_CANDIDATE_UNCONFIRMED' }
         @{ Category = 'IntuneConnector'; StatusCode = 'UNSUPPORTED'; Topic = 'INTUNE_REMOTE_NOT_CHECKED' }
         @{ Category = 'IntuneConnector'; StatusCode = 'NOT_APPLICABLE'; Match = 'was not checked'; Topic = 'INTUNE_REMOTE_NOT_CHECKED' }

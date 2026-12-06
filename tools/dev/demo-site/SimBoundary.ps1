@@ -469,6 +469,12 @@ function Invoke-MspkiTimeLimitedScript {
         Assert-MspkiSimKnown (@($script:MspkiSim.Cas.Keys | Where-Object { $_.StartsWith($h + '\') }).Count -gt 0) ('the CA-side settings of the host {0}' -f $h)
         $res.Output = @(@{ Outcome = 'Denied'; Detail = 'Access is denied.'; ErrorClass = 'AccessDenied'; ActiveCa = ''; KeyFound = $false; Values = @{} })
     }
+    elseif ($null -ne $script:MspkiNdesConfigReader -and [object]::ReferenceEquals($ScriptBlock, $script:MspkiNdesConfigReader)) {
+        # FIX-6 (B4-15): the templates an NDES server uses (WMI registry provider over WinRM on a host proven to be NDES). As for the
+        # CA-side settings, the simulated account is a normal user, so the host refuses it and the run reports "needs rights".
+        Step-MspkiSimClock (Get-MspkiSimLatency 'Com')
+        $res.Output = @(@{ Outcome = 'Denied'; Detail = 'Access is denied.'; Templates = @{} })
+    }
     elseif ($ScriptBlock.ToString() -match 'Resolve-DnsName') {
         # The engine's own lookup script runs unchanged, here, with Resolve-DnsName answered from the world (below).
         $res.Output = @(& $ScriptBlock @ArgumentList | ForEach-Object { $_ })

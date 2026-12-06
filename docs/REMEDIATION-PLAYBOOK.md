@@ -1507,7 +1507,8 @@ Write-Output $undo
 
 ### RP-17: Publish templates that a service depends on (for example the NDES RA templates) (`Fix-PublishTemplates.ps1`)
 - Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`service-template-unpublished`; docs/FIX-MODE.md section 12).
-- Applies to:        `NOT_CONFIGURED`, topic `NDES_RA_TEMPLATE_UNPUBLISHED`.
+- Repairs (cause):  `service-template-unpublished`; class Repair
+- Applies to:        `NOT_CONFIGURED`, topic `NDES_RA_TEMPLATE_UNPUBLISHED`; or `NOT_CONFIGURED`, topic `NDES_TEMPLATE_UNPUBLISHED`.
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1. The template names are in the finding; choose the CA that the service uses.
 - Rights needed:     Enterprise Admins (or write rights on the CA's Enrollment Services object).
 - Why it happens:    A template cleanup removed them from the CA's list ("nobody enrolls for these") while the NDES server still holds RA certificates from them; it keeps working until those certificates expire, then stops.

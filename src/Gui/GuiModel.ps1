@@ -694,6 +694,7 @@ function Test-MspkiGuiExpectedGap {
         $src = @($Finding.Sources | ForEach-Object { [string]$_ })
         # FIX-2 B1: the CA-side settings need rights on the CA host that a standard user does not have (expected, like the database view).
         if ($src -contains 'CAHost:WMI:StdRegProv') { return $true }
+        # FIX-6 (B4-15): so do the templates an NDES server uses (its registry, remote).
         return ($src -contains 'CA:CertificateAuthority.View' -and $src -notcontains 'CA:GetCAProperty')
     }
     return $false
