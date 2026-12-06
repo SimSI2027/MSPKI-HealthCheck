@@ -20,12 +20,33 @@ BeforeAll {
 }
 
 Describe 'FIX-2 B5 (N1-05): a stopped subordinate CA' {
-    It 'does not rank the start-up revocation failure first when its issuer''s CRL is current in this run' {
+    It 'FIX-6 (AUDIT-6B A6B-41): a CRL that is current now says nothing about the failed start, so it pushes no cause down and backs none' {
         $s = & $script:stopped
         $d = & $script:diagAfterLink @($s, (& $script:crl 'Pass' 'OK' ('base CRL of {0} at ldap:///CN=Example-Root-CA,CN=CDP: 10% of its lifetime used' -f $script:issuer)))
         ($s.Evidence -join "`n") | Should -Match 'Linked: the base CRL of the issuing CA .* is current'
-        @($d.Causes)[0].Id | Should -Not -Be 'startup-revocation'
+        @($d.Causes)[0].Id | Should -Be 'startup-revocation'
         @($d.Causes | Where-Object { $_.Likelihood -eq 'Most likely' }).Count | Should -Be 0
+    }
+    It 'FIX-6 (A6B-41): the service''s own exit code, read on the CA host, decides between the start-up check and a normal stop' {
+        $s = & $script:stopped
+        $s.Evidence = [string[]](@($s.Evidence) + 'Certificate Services on sub-ca01.corp.example.test stopped with the service-specific exit code 0x80092013 (the revocation server was offline), start mode Auto (read on the CA host in this run).')
+        $d = InModuleScope MspkiHealthCheck -Parameters @{ F = $s } { param($F) Get-MspkiFindingDiagnosis -Finding $F -Recompute }
+        @($d.Causes)[0].Id | Should -Be 'startup-revocation'
+        @($d.Causes)[0].Likelihood | Should -Be 'Most likely'
+        $s = & $script:stopped
+        $s.Evidence = [string[]](@($s.Evidence) + 'Certificate Services on sub-ca01.corp.example.test stopped with exit code 0 (a normal stop), start mode Manual (read on the CA host in this run).')
+        $d = InModuleScope MspkiHealthCheck -Parameters @{ F = $s } { param($F) Get-MspkiFindingDiagnosis -Finding $F -Recompute }
+        @($d.Causes)[0].Id | Should -Be 'stopped-by-hand'
+    }
+    It 'FIX-6 (A6B-41): the exit-code line says what was read, or that it was not read' {
+        InModuleScope MspkiHealthCheck {
+            $st = [pscustomobject]@{ HostName = 'sub-ca01.corp.example.test'; Read = $true; State = 'Stopped'; Running = $false; ExitRead = $true; ExitCode = 1066; SpecificExitCode = 2148081683; StartMode = 'Auto'; ExitDetail = '' }
+            Get-MspkiCaServiceExitLine -ServiceState $st | Should -Match 'service-specific exit code 0x80092013 \(the revocation server was offline\), start mode Auto'
+            $st.ExitCode = 0; $st.SpecificExitCode = 0; $st.StartMode = 'Manual'
+            Get-MspkiCaServiceExitLine -ServiceState $st | Should -Match 'stopped with exit code 0 \(a normal stop\), start mode Manual'
+            $st.ExitRead = $false; $st.ExitDetail = 'Access is denied.'
+            Get-MspkiCaServiceExitLine -ServiceState $st | Should -Match 'exit code .* not read'
+        }
     }
     It 'ranks it first, "Most likely", when the issuer''s CRL has expired in this run' {
         $s = & $script:stopped
@@ -49,5 +70,32 @@ Describe 'FIX-2 B5 (N1-12): the current CA certificate missing from AIA' {
         $d.Topic | Should -Be 'NTAUTH_AIA_MISMATCH'
         @($d.Causes)[0].Id | Should -Be 'current-not-in-aia'
         @($d.Causes)[0].Likelihood | Should -Be 'Most likely'
+    }
+}
+
+Describe 'FIX-6 (A6B-41): the exit code is read only for a Certificate Services that is not running, read-only' {
+    It 'reads it after the state Stopped, not after Running, and never for the Online Responder' {
+        $n = InModuleScope MspkiHealthCheck {
+            $script:calls = New-Object System.Collections.ArrayList
+            Mock Invoke-MspkiTimeLimitedScript {
+                [void]$script:calls.Add($(if ([object]::ReferenceEquals($ScriptBlock, $script:MspkiCaServiceExitReader)) { 'exit' } else { 'state:' + $ArgumentList[1] }))
+                if ([object]::ReferenceEquals($ScriptBlock, $script:MspkiCaServiceExitReader)) { return [pscustomobject]@{ Completed = $true; TimedOut = $false; ElapsedMs = 5; Errors = @(); Output = @(@{ Read = $true; ExitCode = [int64]1066; SpecificExitCode = [int64]2148081683; StartMode = 'Auto'; Error = '' }) } }
+                $st = $(if ($ArgumentList[0] -like 'down*') { 'Stopped' } else { 'Running' })
+                [pscustomobject]@{ Completed = $true; TimedOut = $false; ElapsedMs = 5; Errors = @(); Output = @(@{ Read = $true; State = $st; Error = '' }) }
+            }
+            Reset-MspkiProbeCache
+            $a = Get-MspkiCaServiceState -HostName 'down01.corp.example.test'
+            $b = Get-MspkiCaServiceState -HostName 'up01.corp.example.test'
+            $c = Get-MspkiCaServiceState -HostName 'down02.corp.example.test' -ServiceName 'OCSPSvc'
+            [pscustomobject]@{ Calls = @($script:calls); A = $a; Line = (Get-MspkiCaServiceExitLine -ServiceState $a) }
+        }
+        @($n.Calls | Where-Object { $_ -eq 'exit' }).Count | Should -Be 1
+        $n.A.ExitRead | Should -BeTrue
+        $n.Line | Should -Match '0x80092013 \(the revocation server was offline\)'
+    }
+    It 'the reader only queries Win32_Service for CertSvc (no method call, no other class)' {
+        $src = [System.IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot -Parent) 'src\Discovery\CAServiceState.ps1'))
+        $src | Should -Match "Get-CimInstance -CimSession \`$s -ClassName 'Win32_Service' -Filter ""Name='CertSvc'"""
+        $src | Should -Not -Match 'Invoke-CimMethod|Set-CimInstance|Start-Service|Stop-Service|Set-Service|Invoke-Command'
     }
 }

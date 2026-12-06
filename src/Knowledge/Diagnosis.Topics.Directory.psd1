@@ -120,10 +120,15 @@
                    Signals = @(@{ When = 'is a root CA: its certificate on the Enrollment Services object is self-signed'; Weight = -100; Because = 'this CA is a root: a self-signed CA certificate is never checked for revocation, so this cause does not apply' }
                                # FIX-2 B5 (N1-05): the issuer's CRL as this run saw it.
                                @{ When = 'Linked: a CRL of the issuing CA .* is not usable in this run'; Weight = 30; Because = 'a CRL of the issuing CA that this check needs is expired or overdue in this run' }
-                               @{ When = 'Linked: the base CRL of the issuing CA .* is current'; Weight = -15; Because = 'the issuing CA''s CRL was current in this run, so a start now would pass the check (it may still have failed at an earlier start)' }) }
+                               # FIX-6 (AUDIT-6B A6B-41): a CRL that is current now says nothing about the moment of the failed start, so it no
+                               # longer pushes this cause down. The service's own exit code, read on the CA host with rights, decides.
+                               @{ When = 'service-specific exit code 0x8009201[23]'; Weight = 80; Because = 'the service''s own exit code, read on the CA host in this run, is the error of its start-up revocation check' }
+                               @{ When = 'stopped with exit code 0 \(a normal stop\)'; Weight = -40; Because = 'the service stopped normally (exit code 0, read on the CA host in this run), not with a start-up error' }) }
                 @{ Id = 'stopped-by-hand'; Cause = 'The service was stopped for maintenance (a backup, a restore, a configuration change, an update) and not started again, or its start type is Manual or Disabled.'
                    Confirm = @('On the CA host (owner): sc.exe qc CertSvc  (START_TYPE).', 'System log, source Service Control Manager: events 7036 and 7040 show who stopped it or changed the start type, and when.')
-                   Fix = @('Start Certificate Services and set the start type back to Automatic.') }
+                   Fix = @('Start Certificate Services and set the start type back to Automatic.')
+                   Signals = @(@{ When = 'stopped with exit code 0 \(a normal stop\)'; Weight = 40; Because = 'the service stopped normally (exit code 0, read on the CA host in this run)' }
+                               @{ When = 'start mode (Manual|Disabled)'; Weight = 20; Because = 'the service''s start mode, read on the CA host in this run, is not automatic' }) }
                 @{ Id = 'key-or-database'; Cause = 'The service cannot start because its private key (for example on a hardware security module that is offline) or its database is not available.'
                    Confirm = @('On the CA host (owner): Application log, source CertificationAuthority and ESENT, at the failed start.', 'certutil -verifystore My on the CA host (read only): is the CA certificate''s private key reachable?')
                    Fix = @('Bring the key store or the database volume back, then start the service; restore from backup only with the PKI owner.') }

@@ -471,6 +471,12 @@ function Invoke-MspkiTimeLimitedScript {
         Assert-MspkiSimKnown (@($script:MspkiSim.Cas.Keys | Where-Object { $_.StartsWith($h + '\') }).Count -gt 0) ('the CA-side settings of the host {0}' -f $h)
         $res.Output = @(@{ Outcome = 'Denied'; Detail = 'Access is denied.'; ErrorClass = 'AccessDenied'; ActiveCa = ''; KeyFound = $false; Values = @{} })
     }
+    elseif ($null -ne $script:MspkiCaServiceExitReader -and [object]::ReferenceEquals($ScriptBlock, $script:MspkiCaServiceExitReader)) {
+        # FIX-6 (A6B-41): why a stopped Certificate Services stopped (WMI over WinRM on the CA host). The simulated account is a normal user,
+        # so the host refuses it, as for the CA-side settings.
+        Step-MspkiSimClock (Get-MspkiSimLatency 'Com')
+        $res.Output = @(@{ Read = $false; ExitCode = [int64]-1; SpecificExitCode = [int64]0; StartMode = ''; Error = 'Access is denied.' })
+    }
     elseif ($null -ne $script:MspkiNdesConfigReader -and [object]::ReferenceEquals($ScriptBlock, $script:MspkiNdesConfigReader)) {
         # FIX-6 (B4-15): the templates an NDES server uses (WMI registry provider over WinRM on a host proven to be NDES). As for the
         # CA-side settings, the simulated account is a normal user, so the host refuses it and the run reports "needs rights".

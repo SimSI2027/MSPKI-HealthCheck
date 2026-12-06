@@ -10,7 +10,8 @@ BeforeAll {
 }
 
 Describe 'C3-15: a stopped sub CA whose issuer''s CRL is current (CRL findings name the CA since FIX-5 B4)' {
-    It 'links the current base CRL of the issuer, so "stopped by hand" ranks above "stopped itself at start-up"' {
+    # FIX-6 (AUDIT-6B A6B-41): a CRL that is current now says nothing about the failed start; it is linked as evidence and moves no cause.
+    It 'links the current base CRL of the issuer as evidence; it neither backs nor pushes down a cause' {
         $issuerDn = 'CN=Example-Root-CA2'
         $stopped = New-MspkiFinding -Category 'CA' -Target 'Example-Sub-CA2' -Status 'Fail' -StatusCode 'SERVICE_STOPPED' -Confidence 'Confirmed' -Sources @('AD:EnrollmentServices', 'CA:GetCAProperty', 'CAHost:ServiceState') `
             -Message 'Certificate Services on the CA host sub-ca02.corp.example.test is not running (service state: Stopped), so the CA Example-Sub-CA2 was not read.' `
@@ -18,7 +19,8 @@ Describe 'C3-15: a stopped sub CA whose issuer''s CRL is current (CRL findings n
         $crl = New-MspkiFinding -Category 'CRL' -Target 'Example-Root-CA2' -Status 'Pass' -StatusCode 'OK' -Confidence 'Confirmed' -Sources @('LDAP') -Message 'base CRL of Example-Root-CA2 at ldap:///CN=Example-Root-CA2,CN=root-ca02,CN=CDP: 1% of its lifetime used, 4338 h left.'
         $d = InModuleScope MspkiHealthCheck -Parameters @{ Fs = @($stopped, $crl) } { param($Fs) $null = Add-MspkiFindingCorrelation -Findings $Fs; Get-MspkiFindingDiagnosis -Finding $Fs[0] -Recompute }
         ($stopped.Evidence -join ' ') | Should -Match 'Linked: the base CRL of the issuing CA'
-        @($d.Causes)[0].Id | Should -Be 'stopped-by-hand'
+        @($d.Causes)[0].Id | Should -Be 'startup-revocation'
+        @($d.Causes | Where-Object { $_.Likelihood -eq 'Most likely' }).Count | Should -Be 0
     }
 }
 

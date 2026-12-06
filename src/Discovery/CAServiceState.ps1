@@ -22,6 +22,25 @@ $script:MspkiCaServiceStateReader = {
     return $result
 }
 
+# FIX-6 (AUDIT-6B A6B-41): why a stopped Certificate Services stopped. One read-only WMI query of the one service on the CA host over
+# WinRM (the session type of the CA-side settings, owner decision D11): its exit code, its service-specific exit code and its start mode.
+# Made only after the service state was read as not running. Needs the rights of the CA-side settings; otherwise "not read".
+# Runs inside a separate runspace (Invoke-MspkiTimeLimitedScript), so it must be self-contained.
+$script:MspkiCaServiceExitReader = {
+    param([string]$HostName, [int]$OperationSeconds)
+    $r = @{ Read = $false; ExitCode = [int64]-1; SpecificExitCode = [int64]0; StartMode = ''; Error = '' }
+    $s = $null
+    try {
+        $s = New-CimSession -ComputerName $HostName -SessionOption (New-CimSessionOption -Protocol Wsman) -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+        $x = Get-CimInstance -CimSession $s -ClassName 'Win32_Service' -Filter "Name='CertSvc'" -Property @('Name', 'ExitCode', 'ServiceSpecificExitCode', 'StartMode') -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+        if ($null -ne $x) { $r.Read = $true; $r.ExitCode = [int64]$x.ExitCode; $r.SpecificExitCode = [int64]$x.ServiceSpecificExitCode; $r.StartMode = [string]$x.StartMode }
+        else { $r.Error = 'the host has no service CertSvc' }
+    }
+    catch { $r.Error = ([string]$_.Exception.Message).Trim() }
+    finally { if ($null -ne $s) { try { Remove-CimSession -CimSession $s -ErrorAction SilentlyContinue } catch { $null = $_ } } }
+    return $r
+}
+
 function Get-MspkiCaServiceState {
     <#
     .SYNOPSIS
@@ -58,7 +77,20 @@ function Get-MspkiCaServiceState {
         $o.Read = $true; $o.State = [string]$raw.State; $o.Running = ([string]$raw.State -eq 'Running')
     }
     else { $o.Detail = $(if ([string]$raw.Error) { [string]$raw.Error } else { 'the query returned no state' }) }
-    $res = [pscustomobject]$o
+    # FIX-6 (A6B-41): for a Certificate Services that is not running, why it stopped (read-only, with rights; otherwise "not read").
+    $o.ExitRead = $false; $o.ExitCode = [int64]-1; $o.SpecificExitCode = [int64]0; $o.StartMode = ''; $o.ExitDetail = ''
+    if ($o.Read -and -not $o.Running -and $ServiceName -eq 'CertSvc') {
+        $op = [math]::Max(10, [math]::Min(60, [int]($TimeoutSeconds / 2)))
+        $x = Invoke-MspkiTimeLimitedScript -ScriptBlock $script:MspkiCaServiceExitReader -TimeoutSeconds $TimeoutSeconds -ArgumentList @($HostName, $op) -ProgressText 'Reading why Certificate Services stopped'
+        $xr = $null
+        if ($x.Completed) { $xr = @($x.Output | Where-Object { $_ -is [hashtable] -and $_.ContainsKey('Read') -and $_.ContainsKey('ExitCode') }) | Select-Object -First 1 }
+        if ($null -ne $xr -and $xr.Read) { $o.ExitRead = $true; $o.ExitCode = [int64]$xr.ExitCode; $o.SpecificExitCode = [int64]$xr.SpecificExitCode; $o.StartMode = [string]$xr.StartMode }
+        elseif ($x.TimedOut) { $o.ExitDetail = ('no answer within {0} s' -f $TimeoutSeconds) }
+        elseif ($null -ne $xr) { $o.ExitDetail = [string]$xr.Error }
+        else { $o.ExitDetail = $(if (@($x.Errors).Count -gt 0) { (@($x.Errors) -join '; ') } else { 'the query returned nothing' }) }
+        Add-MspkiMethodOutcome -Method 'CAHost:ServiceExitCode' -Outcome $(if ($o.ExitRead) { 'Success' } elseif ($x.TimedOut) { 'Timeout' } else { 'NotRead' }) -ElapsedMs ([int64]$x.ElapsedMs) `
+            -Detail $(if ($o.ExitRead) { '{0}: Certificate Services exit code {1}, service-specific 0x{2:X8}' -f $HostName, $o.ExitCode, ([uint32]($o.SpecificExitCode -band 0xFFFFFFFFL)) } else { '{0}: {1}' -f $HostName, $o.ExitDetail })
+    }    $res = [pscustomobject]$o
     $outcome = $(if ($res.Read) { 'Success' } elseif ($run.TimedOut) { 'Timeout' } else { 'NotRead' })
     Add-MspkiMethodOutcome -Method 'CAHost:ServiceState' -Outcome $outcome -ElapsedMs $res.ElapsedMs `
         -Detail $(if ($res.Read) { '{0}: {1} is {2}' -f $HostName, $script:MspkiServiceDisplayName[$ServiceName], $res.State } else { '{0}: {1}' -f $HostName, $res.Detail })
@@ -76,4 +108,28 @@ function Get-MspkiCaServiceEvidenceLine {
     if ($null -eq $ServiceState) { return 'Certificate Services service state on the CA host: not asked.' }
     if ($ServiceState.Read) { return ('Certificate Services service state on the CA host {0}: {1} (read from the host''s service manager in this run).' -f $ServiceState.HostName, $ServiceState.State) }
     return ('Certificate Services service state on the CA host {0}: could not be read with this account ({1}). Reading it needs rights on the CA host, or its service manager is not reachable from this computer; the tool cannot tell which.' -f $ServiceState.HostName, ([string]$ServiceState.Detail).TrimEnd('.'))
+}
+
+function Get-MspkiCaServiceExitLine {
+    <#
+    .SYNOPSIS
+    FIX-6 (A6B-41): the evidence line for why a stopped Certificate Services stopped: its exit code as read on the CA host, or that it was
+    not read and why. '' when the state was not read or the service runs.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$ServiceState)
+    if ($null -eq $ServiceState -or -not $ServiceState.Read -or $ServiceState.Running) { return '' }
+    if ($null -eq $ServiceState.PSObject.Properties['ExitRead']) { return '' }
+    if (-not $ServiceState.ExitRead) {
+        return ('Why Certificate Services stopped on {0}: its exit code was not read ({1}). Reading it needs remote management rights on the CA host (as for the CA-side settings).' -f $ServiceState.HostName, ([string]$ServiceState.ExitDetail).TrimEnd('.'))
+    }
+    $spec = [uint32]([int64]$ServiceState.SpecificExitCode -band 0xFFFFFFFFL)
+    $mode = $(if ([string]$ServiceState.StartMode) { ', start mode {0}' -f $ServiceState.StartMode } else { '' })
+    $known = @{ [uint32]2148081683 = 'the revocation server was offline'; [uint32]2148081682 = 'no revocation check could be made' }
+    if ([int64]$ServiceState.ExitCode -eq 1066 -and $spec -ne 0) {
+        $what = $(if ($known.ContainsKey($spec)) { ' ({0})' -f $known[$spec] } else { '' })
+        return ('Certificate Services on {0} stopped with the service-specific exit code 0x{1:X8}{2}{3} (read on the CA host in this run).' -f $ServiceState.HostName, $spec, $what, $mode)
+    }
+    if ([int64]$ServiceState.ExitCode -eq 0) { return ('Certificate Services on {0} stopped with exit code 0 (a normal stop){1} (read on the CA host in this run).' -f $ServiceState.HostName, $mode) }
+    return ('Certificate Services on {0} stopped with exit code {1}{2} (read on the CA host in this run).' -f $ServiceState.HostName, $ServiceState.ExitCode, $mode)
 }
