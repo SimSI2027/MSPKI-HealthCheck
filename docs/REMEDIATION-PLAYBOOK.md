@@ -2995,14 +2995,15 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it adds the address again exactly as it was.
 - Risk:              High: it removes an address clients use to enrol. It acts only when the host of the address is proven gone; a service whose name only this computer cannot resolve is refused.
 - Restart impact:    None: clients read the list at their next policy refresh.
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Fail `DNS_FAIL`, topic `DNS_NO_ANSWER` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the stale value added again (the same action as the inject), then the script again; it refused the live address)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Fail `DNS_FAIL`, category `CES`, Referenced, no cause (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (on a test address of a nonexistent host: the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address, also while this computer could not resolve the CA; not offered by the product (cause not confirmable: the CES analyzer makes no proof of retirement))
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Fail `DNS_FAIL`, topic `DNS_NO_ANSWER` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the stale value added again (the same action as the inject), then the script again; it refused the live address)
 
 ```powershell
 <#
 Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (playbook RP-33).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the value is in the Configuration partition).
-Example: .\Remove-StaleCesAddress.ps1 -CAName Example-Sub-CA -Url https://old-enroll.corp.example.test/Example-Sub-CA_CES_Kerberos/service.svc/CES
+Example: .\Remove-StaleEnrollmentServerUrl.ps1 -CAName Example-Sub-CA -Url https://old-enroll.corp.example.test/Example-Sub-CA_CES_Kerberos/service.svc/CES
 
 Why the fault happens: removing a CES server without removing its address from the CA's Enrollment Services object leaves the address
 published; clients try it first and wait for it to fail.
@@ -3060,7 +3061,7 @@ function Get-RetirementProof([string]$HostName) {
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
 $dn = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - no Enrollment Services object {0}. Nothing was changed.' -f $CAName) }
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no Enrollment Services object {0}, so it publishes no address.' -f $CAName); return }
 $e = [ADSI]('LDAP://' + $dn)
 # 1. Precheck (read-only).
 $vals = @($e.Properties['msPKI-Enrollment-Servers'] | ForEach-Object { [string]$_ })
@@ -3407,8 +3408,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it re-creates the object with its values and access list.
 - Risk:              High: it deletes the object that makes clients see an Enterprise CA. It acts only when the host is proven gone; a CA that is only switched off, behind a firewall or missing from DNS is refused.
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `DNS_FAIL`, topic `STALE_CA_OBJECT` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again; it refused a live Enterprise CA)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Warning `DNS_FAIL`, category `StaleRef`, Confirmed, cause `ca-host-retired` (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (on test objects of a nonexistent CA: the printed undo line re-created the object with its values and access list, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it; the product offered nothing for that live CA)
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `DNS_FAIL`, topic `STALE_CA_OBJECT` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again; it refused a live Enterprise CA)
 
 ```powershell
 <#
@@ -3510,7 +3512,7 @@ Write-Output $undo
 ```
 
 ### RP-38: Remove a leftover AIA object of a retired CA (`Remove-RetiredCaAiaObject.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA's host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run's proof of retirement. Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA's host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run's proof of retirement. Re-proven in the lab in FIX-6 on test objects of a nonexistent CA. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `STALE_REFERENCE`, category `StaleRef`, topic `CA_LEFTOVER_AIA`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the Enrollment Services object of the CA last: its host name is what the proof of retirement is made for.
@@ -3523,8 +3525,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it re-creates the object with every value it had.
 - Risk:              Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, clients could fail to build their chains).
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_AIA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported certificate, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_AIA`, Confirmed, cause `ca-host-retired` (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_AIA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported certificate, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
 
 ```powershell
 <#
@@ -3633,7 +3636,7 @@ Write-Output $undo
 ```
 
 ### RP-39: Remove a leftover CDP object of a retired CA (`Remove-RetiredCaCdpObject.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA's host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run's proof of retirement. Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA's host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run's proof of retirement. Re-proven in the lab in FIX-6 on test objects of a nonexistent CA. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `STALE_REFERENCE`, category `StaleRef`, topic `CA_LEFTOVER_CDP`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the Enrollment Services object of the CA last: its host name is what the proof of retirement is made for.
@@ -3646,8 +3649,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it re-creates the object with every value it had (and its host container when the script removed it).
 - Risk:              Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, revocation checks through LDAP could fail).
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_CDP` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported CRL, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_CDP`, Confirmed, cause `ca-host-retired` (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the host container and the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_CDP` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported CRL, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
 
 ```powershell
 <#
@@ -3763,7 +3767,7 @@ Write-Output $undo
 ```
 
 ### RP-40: Remove a leftover KRA object of a retired CA (`Remove-RetiredCaKraObject.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA's host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run's proof of retirement. Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA's host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run's proof of retirement. Re-proven in the lab in FIX-6 on test objects of a nonexistent CA. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `STALE_REFERENCE`, category `StaleRef`, topic `CA_LEFTOVER_KRA`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the Enrollment Services object of the CA last: its host name is what the proof of retirement is made for.
@@ -3776,8 +3780,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it re-creates the object with every value it had.
 - Risk:              Low: a retired CA cannot use it.
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_KRA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_KRA`, Confirmed, cause `ca-host-retired` (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_KRA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again)
 
 ```powershell
 <#
@@ -3891,15 +3896,16 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it adds the certificate to NTAuth again.
 - Risk:              High: logon with certificates the CA issued stops working. It acts only when the CA's host is proven gone, and refuses while the certificate is valid unless you confirm that no certificate it issued is still valid.
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `STALE_REFERENCE`, topic `CA_LEFTOVER_NTAUTH` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported certificate, then the script again; it refused the certificate of a live CA)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Warning `STALE_REFERENCE`, topic `CA_LEFTOVER_NTAUTH`, Confirmed, cause `ca-host-retired` (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (on test objects of a nonexistent CA: the printed undo line put the certificate back into NTAuth, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: the valid certificate without -NoValidCertificateLeft, and the live sub CA's certificate, also while this computer could not resolve it)
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `STALE_REFERENCE`, topic `CA_LEFTOVER_NTAUTH` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported certificate, then the script again; it refused the certificate of a live CA)
 
 ```powershell
 <#
 Fix: NTAuth still trusts the CA certificate of a retired CA (its host no longer exists) for smart card and certificate logon
 (playbook RP-41).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (NTAuth is in the Configuration partition).
-Example: .\Remove-RetiredCaNtAuthEntry.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
+Example: .\Remove-RetiredCaNtAuthCertificate.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
 Why the fault happens: uninstalling a CA does not take its certificate out of NTAuth.
 Why the fix works: NTAuth is the list of CAs whose certificates domain controllers accept for logon; a retired CA does not belong there.

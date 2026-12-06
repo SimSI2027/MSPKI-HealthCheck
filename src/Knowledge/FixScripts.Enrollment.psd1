@@ -586,13 +586,13 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:": it adds the address again exactly as it was.'
             RiskLevel      = 'High: it removes an address clients use to enrol. It acts only when the host of the address is proven gone; a service whose name only this computer cannot resolve is refused.'
             RestartImpact  = 'None: clients read the list at their next policy refresh.'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the stale value added again (the same action as the inject), then the script again; it refused the live address' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'on a test address of a nonexistent host: the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address, also while this computer could not resolve the CA; not offered by the product (cause not confirmable: the CES analyzer makes no proof of retirement)' }
             Script         = @'
 <#
 Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (playbook RP-33).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the value is in the Configuration partition).
-Example: .\Remove-StaleCesAddress.ps1 -CAName Example-Sub-CA -Url https://old-enroll.corp.example.test/Example-Sub-CA_CES_Kerberos/service.svc/CES
+Example: .\Remove-StaleEnrollmentServerUrl.ps1 -CAName Example-Sub-CA -Url https://old-enroll.corp.example.test/Example-Sub-CA_CES_Kerberos/service.svc/CES
 
 Why the fault happens: removing a CES server without removing its address from the CA's Enrollment Services object leaves the address
 published; clients try it first and wait for it to fail.
@@ -650,7 +650,7 @@ function Get-RetirementProof([string]$HostName) {
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
 $dn = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - no Enrollment Services object {0}. Nothing was changed.' -f $CAName) }
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no Enrollment Services object {0}, so it publishes no address.' -f $CAName); return }
 $e = [ADSI]('LDAP://' + $dn)
 # 1. Precheck (read-only).
 $vals = @($e.Properties['msPKI-Enrollment-Servers'] | ForEach-Object { [string]$_ })

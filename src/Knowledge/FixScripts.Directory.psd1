@@ -689,8 +689,8 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with its values and access list.'
             RiskLevel      = 'High: it deletes the object that makes clients see an Enterprise CA. It acts only when the host is proven gone; a CA that is only switched off, behind a firewall or missing from DNS is refused.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the object re-created from the export (ADSI), then the script again; it refused a live Enterprise CA' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'on test objects of a nonexistent CA: the printed undo line re-created the object with its values and access list, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it; the product offered nothing for that live CA' }
             Script         = @'
 <#
 Fix: the Enrollment Services object of a retired CA (its host no longer exists) is still in Active Directory: clients still see it as an
@@ -795,7 +795,7 @@ Write-Output $undo
             Title          = 'Remove a leftover AIA object of a retired CA'
             ScriptName     = 'Remove-RetiredCaAiaObject.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA''s host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run''s proof of retirement. Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA''s host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run''s proof of retirement. Re-proven in the lab in FIX-6 on test objects of a nonexistent CA. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_AIA' })
@@ -813,8 +813,8 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with every value it had.'
             RiskLevel      = 'Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, clients could fail to build their chains).'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'certutil -dspublish of the exported certificate, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed)' }
             Script         = @'
 <#
 Fix: the AIA object of a retired CA (its host no longer exists) is still in Active Directory (playbook RP-38).
@@ -926,7 +926,7 @@ Write-Output $undo
             Title          = 'Remove a leftover CDP object of a retired CA'
             ScriptName     = 'Remove-RetiredCaCdpObject.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA''s host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run''s proof of retirement. Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA''s host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run''s proof of retirement. Re-proven in the lab in FIX-6 on test objects of a nonexistent CA. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_CDP' })
@@ -945,8 +945,8 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with every value it had (and its host container when the script removed it).'
             RiskLevel      = 'Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, revocation checks through LDAP could fail).'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'certutil -dspublish of the exported CRL, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line re-created the host container and the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed)' }
             Script         = @'
 <#
 Fix: the CDP object of a retired CA (its host no longer exists) is still in Active Directory; nobody publishes a new CRL there
@@ -1065,7 +1065,7 @@ Write-Output $undo
             Title          = 'Remove a leftover KRA object of a retired CA'
             ScriptName     = 'Remove-RetiredCaKraObject.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA''s host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run''s proof of retirement. Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA''s host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run''s proof of retirement. Re-proven in the lab in FIX-6 on test objects of a nonexistent CA. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_KRA' })
@@ -1082,8 +1082,8 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with every value it had.'
             RiskLevel      = 'Low: a retired CA cannot use it.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the object re-created from the export (ADSI), then the script again' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed)' }
             Script         = @'
 <#
 Fix: the KRA object of a retired CA (its host no longer exists) is still in Active Directory (playbook RP-40).
@@ -1205,14 +1205,14 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:": it adds the certificate to NTAuth again.'
             RiskLevel      = 'High: logon with certificates the CA issued stops working. It acts only when the CA''s host is proven gone, and refuses while the certificate is valid unless you confirm that no certificate it issued is still valid.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'certutil -dspublish of the exported certificate, then the script again; it refused the certificate of a live CA' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'on test objects of a nonexistent CA: the printed undo line put the certificate back into NTAuth, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: the valid certificate without -NoValidCertificateLeft, and the live sub CA''s certificate, also while this computer could not resolve it' }
             Script         = @'
 <#
 Fix: NTAuth still trusts the CA certificate of a retired CA (its host no longer exists) for smart card and certificate logon
 (playbook RP-41).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (NTAuth is in the Configuration partition).
-Example: .\Remove-RetiredCaNtAuthEntry.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
+Example: .\Remove-RetiredCaNtAuthCertificate.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
 Why the fault happens: uninstalling a CA does not take its certificate out of NTAuth.
 Why the fix works: NTAuth is the list of CAs whose certificates domain controllers accept for logon; a retired CA does not belong there.
