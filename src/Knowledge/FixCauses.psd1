@@ -101,6 +101,14 @@
             RemovalRisk = 'This script removes a published enrollment address of {0}. A service that is only switched off, behind a firewall or missing from DNS is not retired, and removing its address stops clients from using it. Copy and Save stay off until you confirm in words.'
             Needs       = 'The proof of retirement (Get-MspkiCaRetirementProof -Kind HostRetired) made by the CES analyzer for the host of a published CES address whose name does not resolve; today it is made for CA hosts only.'
         }
+        # FIX-6 (RP-45): not confirmable: no check reads a member's time source yet (B4-17).
+        'member-time-source-manual'     = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'A domain member takes its time from a manually set source instead of the domain hierarchy.'
+            Evidence    = 'The member''s time service is set to a manual peer list (Type NTP) with no Group Policy setting it, and its source is not a domain controller.'
+            Needs       = 'A read of the member''s time service settings and current source (B4-17, AUDIT-6B Part G: an administrator read on a remote member, or a local read of this computer); FIX-6 did not reach it.'
+        }
         # FIX-6 (RP-44): not confirmable: the run reads no NRPT rule of this computer.
         'local-nrpt-rule-wrong'         = @{
             Class       = 'Repair'

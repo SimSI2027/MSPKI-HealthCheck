@@ -4393,18 +4393,21 @@ Write-Output $undo
 
 ### RP-45: Make a domain member take its time from the domain hierarchy again (`Fix-MemberTimeSource.ps1`)
 - Offered by the product: no, under revision: No check of the product finds this fault yet (docs/SCENARIOS.md section 2.3, B4-17): the script returns once a check finds a member that follows a manual time source and the cycle is proven again.
-- Applies to:        nothing yet (see "Offered by the product").
+- Repairs (cause):  `member-time-source-manual`; class Repair
+- Applies to:        .
 - Where to run:      On the member named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the member.
 - Why it happens:    Someone ran "w32tm /config /manualpeerlist:... /syncfromflags:manual" on the member (copied from the steps for the forest root PDC emulator, or to work around a time problem), or an image carried that setting.
 - Why the fix works: With /syncfromflags:DOMHIER the Windows Time service (type NT5DS) takes its time from a domain controller of its domain, which follows the forest's time hierarchy, as Microsoft documents for every domain member.
 - Safety:            It changes only the local Windows Time configuration of this member, after exporting the W32Time registry key; it refuses on a domain controller and when Group Policy sets the time source; it never sets the clock by hand.
-- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('TimeSourceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the W32Time registry key (created when needed). · `-TimeoutSeconds` (optional; default `60`): How long to wait for the first synchronisation with a domain controller, in seconds.
+- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:ProgramData ('MspkiFixBackup\TimeSourceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the W32Time registry key (created when needed). · `-TimeoutSeconds` (optional; default `60`): How long to wait for the first synchronisation with a domain controller, in seconds.
 - How to verify:     The script ends with "Result: fixed" only when the time source is a domain controller of the computer's domain; a second run says "Result: nothing to do". Also: w32tm /query /source, and w32tm /stripchart /computer:<domain controller> /samples:3.
-- How to undo:       reg import "<exported .reg file>", then w32tm /config /update and w32tm /resync; only for a test.
+- How to undo:       Run the line the script printed after "Undo:": it imports the saved time service settings and tells the service to read them; only for a test.
 - Risk:              Low: the member follows the time of its domain controllers, as Microsoft documents for every member; the clock is never set by hand.
 - Restart impact:    None: the Windows Time service reads the new setting at once (w32tm /config /update); nothing restarts.
-- Proven in lab (BUILD-4): inject 2026-12-02 · detect: not detected by the product (B4-17; both accounts) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (reg import of the script's own backup brought the manual source back; the script fixed it again; it refused on a domain controller before changing anything)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect not detected: no check yet (B4-17) (no check yet (B4-17); the fault was read with w32tm /query /source) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (on a member: the printed undo line put the manual peer back (Type NTP), then the script again; a second run said nothing to do; the source after the fix is a domain controller of the domain)
+- Earlier sessions:
+  - Proven in lab (BUILD-4): inject 2026-12-02 · detect: not detected by the product (B4-17; both accounts) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (reg import of the script's own backup brought the manual source back; the script fixed it again; it refused on a domain controller before changing anything)
 
 ```powershell
 <#
@@ -4420,12 +4423,12 @@ Why the fix works: with /syncfromflags:DOMHIER the Windows Time service (type NT
 domain, which follows the forest's time hierarchy, as Microsoft documents for every domain member.
 Safety: it changes only the local Windows Time configuration of this member, after exporting the W32Time registry key; it refuses on a
 domain controller and when Group Policy sets the time source (then fix the GPO). It never sets the clock by hand.
-Undo: reg import "<exported .reg file>", then w32tm /config /update and w32tm /resync.
+Undo: the script prints the exact command at the end ("Undo: reg import ..."): it puts the saved time settings back.
 #>
 [CmdletBinding()]
 param(
     # Folder for the export of the W32Time registry key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('TimeSourceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\TimeSourceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # How long to wait for the first synchronisation with a domain controller, in seconds.
     [int]$TimeoutSeconds = 60
 )
@@ -4453,6 +4456,7 @@ $file = Join-Path $BackupFolder 'W32Time-before.reg'
 & reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\W32Time' $file /y | Out-Null
 if (-not (Test-Path -LiteralPath $file)) { throw 'Result: not fixed - the registry export failed.' }
 Write-Output ('Backup: {0}' -f $file)
+$undo = 'Undo: reg import "{0}"; w32tm /config /update; w32tm /resync' -f $file
 # 3. Change.
 & w32tm.exe /config /syncfromflags:DOMHIER /update | Out-Null
 & w32tm.exe /resync /rediscover | Out-Null
@@ -4465,10 +4469,11 @@ do {
 } until ($fromDc -or (Get-Date) -gt $deadline)
 $type = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters').Type
 Write-Output ('After: Type={0}; source now: {1}' -f $type, $src)
-if ($type -ne 'NT5DS' -or -not $fromDc) { throw 'Result: not fixed - the member does not take its time from a domain controller yet (check that UDP 123 to the domain controllers is open: w32tm /stripchart /computer:<DC> /samples:3).' }
+if ($type -ne 'NT5DS' -or -not $fromDc) { Write-Output $undo; throw 'Result: not fixed - the member does not take its time from a domain controller yet (check that UDP 123 to the domain controllers is open: w32tm /stripchart /computer:<DC> /samples:3).' }
 $off = @(& w32tm.exe /stripchart /computer:$srcHost /samples:1 /dataonly 2>$null | Where-Object { $_ -match ',\s*[+-]' } | Select-Object -Last 1)
 if ($off.Count) { Write-Output ('Offset to {0}: {1}' -f $srcHost, ($off[0] -split ',')[1].Trim()) }
 Write-Output ('Result: fixed - this member takes its time from the domain controller {0}.' -f $srcHost)
+Write-Output $undo
 ```
 
 ## Candidates (not proven; do not present as proven)
