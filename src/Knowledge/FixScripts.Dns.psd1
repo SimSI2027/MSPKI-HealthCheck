@@ -114,8 +114,8 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
             Id             = 'RP-03'
             Title          = 'Add the DNS alias that a certificate or a published address names'
             ScriptName     = 'Fix-MissingAlias.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'dns-alias-missing'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -138,8 +138,8 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
             HowToUndo      = 'Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).'
             RiskLevel      = 'Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when the zone is not on that server or the target does not resolve.'
             RestartImpact  = 'None: no service restarts.'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the record removed again (the same action as the inject), then the script again'; Note = 'second fault proven the same day: the publication alias of the second hierarchy removed (DNS_NO_ANSWER on CDP and AIA)' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the HowToUndo (the CNAME removed again: the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (playbook RP-03).

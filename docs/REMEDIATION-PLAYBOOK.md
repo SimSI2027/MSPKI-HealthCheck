@@ -357,7 +357,7 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
 ```
 
 ### RP-03: Add the DNS alias that a certificate or a published address names (`Fix-MissingAlias.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`dns-alias-missing`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `dns-alias-missing`; class Repair
 - Applies to:        `DNS_FAIL`, topic `SAN_NO_DNS`; or `DNS_FAIL`, category `CDP`, topic `DNS_NO_ANSWER`; or `DNS_FAIL`, category `AIA`, topic `DNS_NO_ANSWER`.
 - Where to run:      On the DNS server that holds the zone (a domain controller), in an elevated Windows PowerShell 5.1 window.
@@ -370,8 +370,9 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
 - How to undo:       Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).
 - Risk:              Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when the zone is not on that server or the target does not resolve.
 - Restart impact:    None: no service restarts.
-- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the record removed again (the same action as the inject), then the script again)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the HowToUndo (the CNAME removed again: the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the record removed again (the same action as the inject), then the script again)
   - Proven in lab (NIGHT-1): inject 2026-11-30 (CNAME deleted) · detect 2026-11-30 (`DNS_FAIL`, Warning, Confirmed) · fix · verify · rollback = the inject · `dc01`
 
 ```powershell
