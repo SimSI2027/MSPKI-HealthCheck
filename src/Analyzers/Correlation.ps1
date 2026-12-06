@@ -130,3 +130,33 @@ function Add-MspkiFindingCorrelation {
     }
     return $added
 }
+
+function Merge-MspkiLdapObjectFinding {
+    <#
+    .SYNOPSIS
+    FIX-6 (AUDIT-6B ruling G1-1, A5-19): one CRL or CA-certificate object in AD read through two spellings of its LDAP address is one
+    finding. Findings of the categories CRL, AIA and CDP whose endpoints are LDAP addresses of the same object (DN) and attribute (the
+    attribute part, or the one the category reads when the address has none), with the same status and code, are merged into the first:
+    it keeps its Id and Key and names the other addresses in its evidence; the others are removed from the list. Two spellings that gave
+    different results are two facts and stay. Returns the number of findings removed.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.ArrayList]$Findings)
+    $first = @{}; $drop = New-Object System.Collections.ArrayList
+    foreach ($f in @($Findings)) {
+        if ($null -eq $f -or [string]$f.Category -notin @('CRL', 'AIA', 'CDP')) { continue }
+        $ep = [string]$f.Endpoint
+        if ($ep -notmatch '^(?i)ldaps?://') { continue }
+        $u = $null; try { $u = ConvertFrom-MspkiLdapUrl -Url $ep } catch { continue }
+        $attr = [string]$u.Attribute
+        if (-not $attr) { $attr = $(if ([string]$f.Category -eq 'AIA') { 'cACertificate' } else { 'certificateRevocationList' }) }
+        $k = '{0}|{1}|{2}|{3}|{4}' -f [string]$f.Category, ([string]$u.DN).ToLowerInvariant(), $attr.ToLowerInvariant(), [string]$f.Status, [string]$f.StatusCode
+        if (-not $first.ContainsKey($k)) { $first[$k] = $f; continue }
+        $keep = $first[$k]
+        $line = 'The same object was also read through: {0}' -f $ep
+        if (@($keep.Evidence) -notcontains $line) { $keep.Evidence = @(@($keep.Evidence) + $line) }
+        [void]$drop.Add($f)
+    }
+    foreach ($d in $drop) { $Findings.Remove($d) }
+    return $drop.Count
+}

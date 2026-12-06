@@ -348,6 +348,9 @@ function Start-MspkiHealthCheck {
         # Also runs on Ctrl+C, so a partial results.json is still written.
         Restore-MspkiClientTlsProtocol -State $tlsState
         Complete-MspkiRun -Completed $completed
+        # FIX-6 (AUDIT-6B ruling G1-1): one finding per LDAP object read through two spellings of its address. Never stops the run.
+        try { $nMerged = Merge-MspkiLdapObjectFinding -Findings $findings; if ($nMerged -gt 0) { Write-MspkiLog -Message ('{0} finding(s) about an LDAP object already reported through another spelling of its address were merged.' -f $nMerged) } }
+        catch { Write-MspkiLog -Level Warning -Message ('LDAP object findings not merged: {0}' -f $_.Exception.Message) }
         $exitCode = Get-MspkiExitCode -Findings @($findings) -Incomplete:(-not $completed)
         # "Probable causes and next steps" for every non-passing finding (docs/KNOWLEDGE-SOURCES.md). A failure here never stops the run.
         $nDiag = Add-MspkiFindingDiagnosis -Findings @($findings)
