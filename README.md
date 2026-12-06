@@ -181,7 +181,8 @@ The window only shows and filters what the engine found; it checks nothing itsel
   read methods of the in-box WMI registry provider `StdRegProv` only, the CA's settings under
   `HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\<CA>` (auditing, policy and interface flags, and the CA's own
   security). On a host that answered as NDES in the same run, it reads the three template names under
-  `HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP` (ruling B4-15). Nothing is written and no command, process or service is created on
+  `HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP` (ruling B4-15). When Certificate Services was read as not running, the same session
+  type reads why it stopped: one `Win32_Service` query of `CertSvc` (exit codes and start mode; A6B-41). Nothing is written and no command, process or service is created on
   those hosts; a normal user is refused and the report says "needs rights". Security software sees a WinRM logon of the running
   account and WMI method calls on `root/default:StdRegProv` (event logs such as Microsoft-Windows-WinRM/Operational and
   Microsoft-Windows-WMI-Activity/Operational on the CA or NDES host).

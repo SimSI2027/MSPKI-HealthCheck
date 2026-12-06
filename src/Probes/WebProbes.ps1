@@ -442,6 +442,8 @@ function Test-MspkiTlsEndpoint {
         Probe = 'TLS'; Target = ('{0}:{1}' -f $h, $Port); Status = 'Fail'; Code = 'TLS_HANDSHAKE_FAIL'; Protocol = ''
         NameMatch = $null; ChainErrors = @(); Subject = ''; Issuer = ''; Thumbprint = ''; NotAfter = ''; Error = ''; ElapsedMs = 0; FromCache = $false
         DnsNames = @(); ServerClosed = $false
+        # FIX-6 (A6B-40): the server certificate itself (public), so a CA that cannot be read can be judged from a certificate it issued.
+        ServerCertificate = $null
         OfferedProtocols = ''
     }
     $sw = (New-MspkiStopwatch)
@@ -490,6 +492,7 @@ function Test-MspkiTlsEndpoint {
                 $r.Subject = $state.Cert.Subject; $r.Issuer = $state.Cert.Issuer; $r.Thumbprint = $state.Cert.Thumbprint
                 $r.NotAfter = $state.Cert.NotAfter.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
                 $r.DnsNames = @(Get-MspkiCertificateDnsName -Certificate $state.Cert)
+                $r.ServerCertificate = $state.Cert
             }
             $r.Code = Get-MspkiTlsChainCode -ChainErrors @($r.ChainErrors) -NameMatch ([bool]$r.NameMatch)
             if ($r.Code -eq 'OK') { $r.Status = 'Pass' }

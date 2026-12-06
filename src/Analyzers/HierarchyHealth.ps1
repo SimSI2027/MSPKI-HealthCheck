@@ -531,6 +531,42 @@ function Get-MspkiLocalIssuedCertificate {
     return @($list)
 }
 
+function Get-MspkiIssuedCertificateUrlSource {
+    <#
+    .SYNOPSIS
+    FIX-6 (AUDIT-6B A6B-40): the AIA and CDP addresses of a CA that could not be read, taken from a certificate it issued that this run
+    holds (this computer's certificates, server certificates seen in TLS handshakes): only one whose signature verifies with a
+    certificate of that CA, the newest such one. $null when there is none. Pure.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$CAName,
+        [AllowEmptyCollection()][object[]]$CACertificates = @(),
+        # { Certificate; Where }
+        [AllowEmptyCollection()][object[]]$Candidates = @()
+    )
+    $cas = @($CACertificates | Where-Object { $null -ne $_ })
+    if ($cas.Count -eq 0) { return $null }
+    $byKey = @{}
+    foreach ($c in $cas) { $k = ConvertTo-MspkiKeyIdHex (Get-MspkiCertificateSubjectKeyId -Certificate $c); if ($k) { $byKey[$k] = $c } }
+    foreach ($x in @($Candidates | Where-Object { $null -ne $_ -and $null -ne $_.Certificate } | Sort-Object -Property @{ Expression = { $_.Certificate.NotBefore }; Descending = $true })) {
+        $c = $x.Certificate
+        if (@($cas | Where-Object { $_.Thumbprint -eq $c.Thumbprint }).Count -gt 0) { continue }
+        $aki = ConvertTo-MspkiKeyIdHex (Get-MspkiCertificateAuthorityKeyId -Certificate $c)
+        $issuers = $(if ($aki -and $byKey.ContainsKey($aki)) { @($byKey[$aki]) } else { @($cas | Where-Object { $_.Subject -eq $c.Issuer }) })
+        $ok = $null
+        foreach ($i in $issuers) { $v = Test-MspkiSignature -SignedBytes $c.RawData -Issuer $i; if ($v.Valid -eq $true) { $ok = $i; break } }
+        if ($null -eq $ok) { continue }
+        $u = @(Get-MspkiCertificateUrl -Certificate $c | ForEach-Object { $_ })
+        $aia = @($u | Where-Object { $_.Kind -eq 'AIA' } | ForEach-Object { [string]$_.Url } | Select-Object -Unique)
+        $cdp = @($u | Where-Object { $_.Kind -eq 'CDP' } | ForEach-Object { [string]$_.Url } | Select-Object -Unique)
+        if ($aia.Count + $cdp.Count -eq 0) { continue }
+        return [pscustomobject]@{ AIA = $aia; CDP = $cdp; Ids = @()
+            From = ('certificate {0} ({1}) issued by {2}, {3}; its signature verified with the CA certificate in this run (the CA itself could not be read)' -f $c.Subject, $c.Thumbprint, $CAName, $x.Where) }
+    }
+    return $null
+}
+
 function Invoke-MspkiHierarchyAnalysis {
     <#
     .SYNOPSIS
@@ -596,11 +632,30 @@ function Invoke-MspkiHierarchyAnalysis {
     }
     # FIX-2 B7 (N1-04): an Enterprise CA that could not be read and issued no certificate this run saw has no URL list to judge. Say so,
     # so a run with a CA down does not look as if its AIA/CDP design were fine.
+    # FIX-6 (AUDIT-6B A6B-40): before saying so, look for a certificate it issued that this run holds (this computer's certificates, server
+    # certificates seen in TLS handshakes) and whose signature verifies with the CA's certificate: it carries the same addresses.
+    $down = @(@($inv.EnterpriseCAs) | Where-Object { $_ -and $_.Name -and -not $live.ContainsKey($_.Name) -and -not $issuers.ContainsKey($_.Name) })
+    if ($down.Count -gt 0) {
+        $cand = New-Object System.Collections.ArrayList
+        foreach ($t in @(Get-MspkiProbeCacheEntryList -Prefix 'tls|')) {
+            if ($null -ne $t.PSObject.Properties['ServerCertificate'] -and $null -ne $t.ServerCertificate) { [void]$cand.Add([pscustomobject]@{ Certificate = $t.ServerCertificate; Where = ('served by {0} in this run' -f $t.Target) }) }
+        }
+        try {
+            $keys = @($gens | Where-Object { $n = $_.CAName; @($down | Where-Object { $_.Name -eq $n }).Count -gt 0 } | ForEach-Object { $_.Ski } | Where-Object { $_ })
+            foreach ($c in @(Get-MspkiLocalIssuedCertificate -IssuerKeyIds $keys)) { [void]$cand.Add([pscustomobject]@{ Certificate = $c; Where = 'found in LocalMachine\My on this computer' }) }
+        }
+        catch { Write-MspkiLog -Level Warning -Message ('Local machine certificates not read: {0}' -f $_.Exception.Message) }
+        foreach ($ca in $down) {
+            $cc = @($gens | Where-Object { $_.CAName -eq $ca.Name } | ForEach-Object { $_.Certificate } | Where-Object { $null -ne $_ })
+            $src = Get-MspkiIssuedCertificateUrlSource -CAName $ca.Name -CACertificates $cc -Candidates @($cand)
+            if ($null -ne $src) { $issuers[$ca.Name] = @{ AIA = @($src.AIA); CDP = @($src.CDP); From = $src.From; Ids = @() } }
+        }
+    }
     foreach ($ca in @($inv.EnterpriseCAs | Where-Object { $_ -and $_.Name })) {
         if ($live.ContainsKey($ca.Name) -or $issuers.ContainsKey($ca.Name)) { continue }
         [void]$out.Add((New-MspkiHierarchyFinding -P @{ Category = 'AIA'; Role = 'AIAEndpoint'; Target = [string]$ca.Name; RelatedCA = [string]$ca.Name
             Status = 'Information'; StatusCode = 'NOT_TESTED'; Confidence = 'Confirmed'; Sources = @('Analysis:Hierarchy')
-            Message = ('The AIA and CDP design of {0} was not judged in this run: the addresses it writes into new certificates are read from the CA itself, which could not be read (see the CA finding), and no certificate it issued was found.' -f $ca.Name)
+            Message = ('The AIA and CDP design of {0} was not judged in this run: the addresses it writes into new certificates are read from the CA itself, which could not be read (see the CA finding), and no certificate it issued, with a signature that verifies, was found on this computer or among the server certificates this run saw.' -f $ca.Name)
             Evidence = @('Needed: the CA''s URL settings (read from the CA) or a certificate the CA issued (it carries the addresses).', 'Earlier runs, when the CA could be read, show the design; it does not change while the CA is down.') }))
     }
     foreach ($iname in @($issuers.Keys | Sort-Object)) {

@@ -220,6 +220,11 @@ only: `EncryptionTemplate`, `GeneralPurposeTemplate` and `SignatureTemplate` und
 Measured in the lab on 2026-12-06: the administrator read the template name and the run compared it with the published list of the
 CA the NDES issues from; the normal user got "needs rights" and the same exit code as before.
 
+**Why a stopped CA stopped (FIX-6, AUDIT-6B A6B-41).** Only after Certificate Services was read as not running, an administrator's run
+makes one more read on that CA host over the same session type: `Get-CimInstance Win32_Service -Filter "Name='CertSvc'"` (ExitCode,
+ServiceSpecificExitCode, StartMode). A start-up revocation failure leaves exit code 1066 with the service-specific code 0x80092013;
+a normal stop leaves 0. Same traces as above (a WinRM logon, a WMI query); a normal user is refused and the evidence says so.
+
 ## The direct question to the domain's DNS servers (FINISH-1 A4, ruling B4-16; measured 2026-12-05, Domain Admin on the dev VM, sanitised)
 Why: "this computer cannot resolve the CA host" was read as "the host is gone" (AUDIT-6B A6B-01). Whether a name exists is a question for
 the DNS servers of its own domain. What the product does, read-only: `Resolve-DnsName -Server <domain controller> -DnsOnly -NoHostsFile

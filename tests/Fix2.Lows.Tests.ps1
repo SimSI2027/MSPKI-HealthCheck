@@ -87,3 +87,34 @@ Describe 'FIX-2 B7 (N1-06): no reverse zone, a DNS alias' {
         ($p[0].Evidence -join "`n") | Should -Match 'PTR 192\.0\.2\.12: no record \((web01|pki)\.corp\.example\.test, (web01|pki)\.corp\.example\.test\)'
     }
 }
+
+Describe 'FIX-6 (AUDIT-6B A6B-40): a CA that cannot be read, judged from a certificate it issued' {
+    BeforeAll {
+        $script:ca = New-TestCertificate -Subject 'CN=Example-Sub-CA'
+        $script:other = New-TestCertificate -Subject 'CN=Example-Sub-CA'
+        $script:leaf = New-TestCertificate -Subject 'CN=web01.corp.example.test' -Signer $script:ca.Full -CdpUrls @('ldap:///CN=Example-Sub-CA,CN=sub-ca01,CN=CDP,CN=Public Key Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test?certificateRevocationList?base?objectClass=cRLDistributionPoint') -AiaUrls @('ldap:///CN=Example-Sub-CA,CN=AIA,CN=Public Key Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test?cACertificate?base?objectClass=certificationAuthority')
+        $script:forged = New-TestCertificate -Subject 'CN=web02.corp.example.test' -Signer $script:other.Full -CdpUrls @('http://pki.example.test/x.crl')
+    }
+    It 'takes the AIA and CDP addresses from a certificate whose signature verifies with the CA certificate, and says where it was found' {
+        $r = InModuleScope MspkiHealthCheck -Parameters @{ C = $script:ca.Public; L = $script:leaf.Public; F = $script:forged.Public } { param($C, $L, $F)
+            Get-MspkiIssuedCertificateUrlSource -CAName 'Example-Sub-CA' -CACertificates @($C) -Candidates @([pscustomobject]@{ Certificate = $F; Where = 'served by web02.corp.example.test:443' }, [pscustomobject]@{ Certificate = $L; Where = 'LocalMachine\My on this computer' }) }
+        $r | Should -Not -BeNullOrEmpty
+        @($r.CDP)[0] | Should -Match '^ldap:///CN=Example-Sub-CA'
+        @($r.AIA).Count | Should -Be 1
+        $r.From | Should -Match 'web01\.corp\.example\.test.*LocalMachine\\My on this computer.*signature verified'
+    }
+    It 'uses nothing when no candidate verifies with the CA certificate' {
+        $r = InModuleScope MspkiHealthCheck -Parameters @{ C = $script:ca.Public; F = $script:forged.Public } { param($C, $F)
+            Get-MspkiIssuedCertificateUrlSource -CAName 'Example-Sub-CA' -CACertificates @($C) -Candidates @([pscustomobject]@{ Certificate = $F; Where = 'x' }) }
+        $r | Should -BeNullOrEmpty
+    }
+    It 'the "not judged" note says exactly where it looked' {
+        $f = @(InModuleScope MspkiHealthCheck {
+                Reset-MspkiLeadRegistry
+                $ca = [pscustomobject]@{ Name = 'Example-Sub-CA'; DnsHostName = 'sub-ca01.corp.example.test'; Certificates = @(); Templates = @() }
+                $inv = [pscustomobject]@{ EnterpriseCAs = @($ca); Leads = @(); CertificationAuthorities = @(); NTAuth = @(); CACertificates = @() }
+                Invoke-MspkiHierarchyAnalysis -Discovery ([pscustomobject]@{ Inventory = $inv; CAProperties = @{}; Certificates = @{} }) -Findings @() -SkipNetwork
+            })
+        @($f | Where-Object { $_.Message -match 'was not judged' })[0].Message | Should -Match 'no certificate it issued, with a signature that verifies, was found on this computer or among the server certificates'
+    }
+}
