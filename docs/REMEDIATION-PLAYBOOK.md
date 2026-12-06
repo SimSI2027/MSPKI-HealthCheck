@@ -2859,7 +2859,7 @@ Write-Output $undo
 ```
 
 ### RP-32: Bind a valid TLS certificate for every name to the enrollment web services (`Fix-EnrollmentWebTlsBinding.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-12 (the certificate's names are read as DER and its chain with Test-Certificate, the same in every display language; the key is proven by the binding and a handshake; any failure of the change or the check puts the old binding back; an undo command is printed; the backup is kept under ProgramData). Not offerable while its cause is not confirmed by the run (docs/ROADMAP.md, engine gaps). Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-12 (the certificate's names are read as DER and its chain with Test-Certificate, the same in every display language; the key is proven by the binding and a handshake; any failure of the change or the check puts the old binding back; an undo command is printed; the backup is kept under ProgramData). Not offerable while its cause is not confirmed by the run (docs/ROADMAP.md, engine gaps). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
 - Repairs (cause):  `enrollment-web-tls-certificate-wrong`; class Repair
 - Applies to:        `TLS_NAME_MISMATCH`, category `CES`; or `TLS_HANDSHAKE_FAIL`, category `CES`.
 - Where to run:      On the CES/CEP server named in the finding, in an elevated Windows PowerShell 5.1 window. A valid certificate for the names must already be in the computer's Personal store.
@@ -2872,8 +2872,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it binds the old certificate again (or removes the binding when there was none). The script itself puts the old binding back when its change or check fails.
 - Risk:              Low: it only rebinds HTTPS to a certificate that passes the same checks clients make.
 - Restart impact:    None: the new binding is used for the next connection (within 2 seconds in the lab).
-- Proven in lab (BUILD-3): inject 2026-12-01 · detect 2026-12-02 (Warning `TLS_NAME_MISMATCH`, topic `CES_CEP_ENDPOINT_FAIL` (administrator and normal user); Warning `TLS_HANDSHAKE_FAIL`, topic `CES_CEP_ENDPOINT_FAIL` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (a certificate naming only the server bound again (the inject of D4), then deleted while bound and the server restarted (D3), and the script again)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Warning `CHAIN_INVALID` on the three CES endpoints, category `CES` (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (a certificate naming only the server (no Server Authentication purpose) bound; the printed undo line run on the CES server, the fault back and detected again (Warning CHAIN_INVALID), then the script again; a second run said nothing to do; refused a name that no certificate covers (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run)
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-01 · detect 2026-12-02 (Warning `TLS_NAME_MISMATCH`, topic `CES_CEP_ENDPOINT_FAIL` (administrator and normal user); Warning `TLS_HANDSHAKE_FAIL`, topic `CES_CEP_ENDPOINT_FAIL` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (a certificate naming only the server bound again (the inject of D4), then deleted while bound and the server restarted (D3), and the script again)
 
 ```powershell
 <#
