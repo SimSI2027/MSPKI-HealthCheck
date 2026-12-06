@@ -1255,6 +1255,9 @@ function Add-MspkiWebSiteStateEvidence {
         if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
         $stopped = @(@($m.Sites) | Where-Object { [string]$_.State -eq 'Stopped' })
         if ($stopped.Count -gt 0 -and $stopped.Count -eq @($m.Sites).Count) {
+            # FIX-8 (live cycle L1): a refused port of an address named by a certificate, CRL or AD is Referenced; the web server's own
+            # state, read in this run, confirms it (as the IIS substatus 404.11 does, FIX-6). An Inferred finding stays as it is.
+            if ([string]$f.Confidence -eq 'Referenced') { $f.Confidence = 'Confirmed' }
             Add-MspkiConfirmedCause -Finding $f -Cause 'web-site-stopped' -Evidence ('The IIS site ''{0}'' on {1}, which binds {2} port {3} of this address, was read in this run as Stopped ({4}).' -f $stopped[0].Name, $where, $u.Scheme, $u.Port, $how)
         }
     }

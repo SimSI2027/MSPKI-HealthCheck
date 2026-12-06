@@ -30,6 +30,7 @@ BeforeAll {
             $after = Get-MspkiExitCode -Findings @($f)
             $views = @(Get-MspkiFixScriptView -Finding $f | Where-Object { $null -ne $_ })
             [pscustomobject]@{ N = $n; Finding = $f; Calls = @($script:Fix8Calls); Before = $before; After = $after; Views = $views
+                Confidence = [string]$f.Confidence
                 Causes = @(@($f.ConfirmedCauses) | Where-Object { $_ } | ForEach-Object { [string]$_.Cause }); Evidence = (@($f.Evidence) -join "`n") }
         }
     }
@@ -93,6 +94,20 @@ Describe 'D31: "Could not check", never a guess' {
             $r = & $script:Run -State $s -Target $script:Remote
             $r.After | Should -Be $r.Before
         }
+    }
+    It 'confirms a Referenced finding (an address named by a certificate, CRL or AD) when the read saw the site Stopped, as the 404.11 read does' {
+        # FIX-8 live cycle L1: every refused-port finding of a real run is Referenced; the server's own state is what confirms it.
+        $r = & $script:Run -State (& $script:Site 'Stopped') -Target $script:Remote -Confidence 'Referenced'
+        $r.Causes | Should -Contain 'web-site-stopped'
+        $r.Confidence | Should -Be 'Confirmed'
+        @($r.Views | Where-Object { [string]$_.Id -eq 'RP-24' }).Count | Should -Be 1
+    }
+    It 'leaves a Referenced finding Referenced when the site was read Started or could not be read' {
+        $r = & $script:Run -State (& $script:Site 'Started') -Target $script:Remote -Confidence 'Referenced'
+        $r.Confidence | Should -Be 'Referenced'
+        $r2 = & $script:Run -State @{ Read = $false; Method = ''; Service = ''; ServiceError = ''; Error = 'refused'; Sites = @(); Pools = @{} } -Target $script:Remote -Confidence 'Referenced'
+        $r2.Confidence | Should -Be 'Referenced'
+        @($r2.Causes).Count | Should -Be 0
     }
     It 'gives an inferred finding no cause' {
         $r = & $script:Run -State (& $script:Site 'Stopped') -Target $script:Remote -Confidence 'Inferred'
@@ -162,6 +177,16 @@ Describe 'D31: picking the site for an address (pure)' {
             $m = Select-MspkiWebSiteForAddress -State $s -Url 'http://web01.corp.example.test/ocsp/'
             $m.Pool | Should -Be 'OcspPool'
             $m.PoolState | Should -Be 'Stopped'
+        }
+    }
+}
+
+Describe 'D31: why a read failed, in plain words (pure)' {
+    It 'says that this account may not read the IIS configuration when the module asks for elevation (live cycle L1, normal user)' {
+        InModuleScope MspkiHealthCheck {
+            ConvertTo-MspkiWebReadReason -Detail 'Process should have elevated status to access IIS configuration data.' -Local $true | Should -Be 'this account may not read the IIS configuration of this computer'
+            ConvertTo-MspkiWebReadReason -Detail 'Access is denied.' -Local $false | Should -Be 'the web server refused this account'
+            ConvertTo-MspkiWebReadReason -Detail 'Invalid namespace' | Should -Match 'not installed'
         }
     }
 }

@@ -80,7 +80,7 @@ function ConvertTo-MspkiWebReadReason {
     param([AllowEmptyString()][AllowNull()][string]$Detail, [bool]$Local = $false)
     $d = ([string]$Detail).Trim().TrimEnd('.')
     if ($d -match '(?i)Invalid namespace|0x8004100e') { return 'the IIS management provider (WMI namespace root/WebAdministration) is not installed on that web server' }
-    if ($d -match '(?i)insufficient permissions|Access is denied|access denied|0x80070005|refused') {
+    if ($d -match '(?i)insufficient permissions|Access is denied|access denied|0x80070005|refused|elevated status') {
         return $(if ($Local) { 'this account may not read the IIS configuration of this computer' } else { 'the web server refused this account' })
     }
     if ($d -match '(?i)WebAdministration.*(not loaded|was not found|no valid module)|module .*WebAdministration') { return 'the IIS management tools are not installed on this computer' }

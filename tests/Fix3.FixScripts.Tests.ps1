@@ -49,13 +49,13 @@ Describe 'D1, D3: the catalog loads and every entry is complete' {
                 [string]$e[$k] | Should -Not -BeNullOrEmpty -Because ('{0}.{1}' -f $e.Id, $k)
             }
             $e.Id | Should -Match '^RP-\d\d$'
-            if (@($e.AppliesTo).Count -gt 0) { $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2|FIX-4|FIX-5|BUILD-3|BUILD-4|FIX-6)(, FIX-5)?\)$' }
+            if (@($e.AppliesTo).Count -gt 0) { $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2|FIX-4|FIX-5|BUILD-3|BUILD-4|FIX-6|FIX-8)(, FIX-5)?\)$' }
         }
     }
     It 'holds only fixes the playbook records as proven end to end (inject, detect, fix, verify, undo) among the offered ones' {
         # FIX-4: the five dates themselves are compared in tests/Fix4.Offerable.Tests.ps1; here the playbook line must name every step.
         foreach ($e in @($script:Catalog | Where-Object { @($_.AppliesTo).Count -gt 0 })) {
-            $line = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:(?!### )[^\n]*\n)*?- Proven in lab \((FIX-4|FIX-5|BUILD-3|BUILD-4|FIX-6)\)[^\n]*')
+            $line = [regex]::Match($script:Playbook, '(?m)^### ' + [regex]::Escape($e.Id) + '[: ][^\n]*\n(?:(?!### )[^\n]*\n)*?- Proven in lab \((FIX-4|FIX-5|BUILD-3|BUILD-4|FIX-6|FIX-8)\)[^\n]*')
             $line.Success | Should -BeTrue -Because $e.Id
             foreach ($w in 'inject', 'detect', 'fix', 'verify', 'undo') { $line.Value | Should -Match ('\b' + $w + '\b') -Because ('{0}: {1}' -f $e.Id, $w) }
             $line.Value | Should -Not -Match 'undo: (nothing to undo|not run)' -Because $e.Id

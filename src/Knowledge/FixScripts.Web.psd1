@@ -874,8 +874,8 @@ Write-Output $undo
             Id             = 'RP-24'
             Title          = 'Start the web site that serves the PKI publication folder'
             ScriptName     = 'Fix-PkiWebSite.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'web-site-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -896,8 +896,8 @@ Write-Output $undo
             HowToUndo      = 'Stop-Website -Name <site> (only for a test).'
             RiskLevel      = 'Low: it only starts what is stopped and changes no setting.'
             RestartImpact  = 'None: the site was not running; starting it took about 4 to 6 seconds in the lab.'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Stop-Website (the same action as the inject), then the script again' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'Stop-Website (the printed undo, the same action as the inject), then the script again; the site state read by the product (D31) confirmed the cause; backup folder under %ProgramData% with access for Administrators and SYSTEM only; a second run said nothing to do' }
             Script         = @'
 <#
 Fix: the web site that serves a PKI publication folder (CRLs and CA certificates over HTTP) is stopped: the host answers, but nothing
