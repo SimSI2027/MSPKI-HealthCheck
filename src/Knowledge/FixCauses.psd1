@@ -179,10 +179,8 @@
         # (the same list is in docs/ROADMAP.md, "FINISH-1: engine gaps").
         'dns-alias-missing'             = @{
             Class       = 'Repair'
-            Confirmable = $false
             Statement   = 'The DNS alias that a published address or a certificate names is missing from the domain''s DNS zone.'
             Evidence    = 'The DNS servers of the domain, asked directly, say the name does not exist, and the name lies in a DNS zone of this forest.'
-            Needs       = 'The direct question to the domain''s DNS servers (Get-MspkiDomainDnsAnswer, built for CA hosts) asked for the host of a failing CDP, AIA or SAN address, plus the check that the name lies in a zone of this forest. A lookup that fails on this computer is not this evidence.'
         }
         'ndes-pool-stopped'             = @{
             Class       = 'Repair'

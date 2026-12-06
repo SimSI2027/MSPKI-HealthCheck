@@ -1030,6 +1030,43 @@ function Test-MspkiCrlConsistency {
     return , $out.ToArray()
 }
 
+function Add-MspkiDnsAliasMissingCause {
+    <#
+    .SYNOPSIS
+    FIX-6 C (D23, cause dns-alias-missing, RP-03): a CDP or AIA address whose name did not resolve on this computer is a missing name in
+    the forest's DNS only when the DNS servers of this forest, asked directly (Get-MspkiForestDnsAnswer: at most three domain controllers,
+    read-only, cached), say the name does not exist, and the name lies in a DNS domain of this forest. A failure on this computer alone
+    is never this evidence. Asks nothing with -SkipNetwork or for a name outside the forest. Returns how many findings got the cause.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @(), [AllowNull()]$Inventory, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    if ($SkipNetwork) { return 0 }
+    $roots = @()
+    if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['AdContext'] -and $null -ne $Inventory.AdContext) {
+        $roots = @($Inventory.AdContext.ForestDomains | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant().TrimEnd('.') })
+    }
+    if ($roots.Count -eq 0) { return 0 }
+    $answers = @{}
+    $n = 0
+    foreach ($f in @($Findings | Where-Object { $null -ne $_ })) {
+        if ([string]$f.Stage -ne 'Probe' -or [string]$f.Category -notin @('AIA', 'CDP', 'FreshestCRL') -or [string]$f.StatusCode -ne 'DNS_FAIL' -or -not [string]$f.Endpoint) { continue }
+        $u = $null
+        if (-not [System.Uri]::TryCreate([string]$f.Endpoint, [System.UriKind]::Absolute, [ref]$u) -or ($u.Scheme -ne 'http' -and $u.Scheme -ne 'https')) { continue }
+        $h = ConvertTo-MspkiHostName $u.Host
+        if (@($roots | Where-Object { $h.EndsWith('.' + $_) }).Count -eq 0) { continue }
+        if (-not $answers.ContainsKey($h)) { $answers[$h] = Get-MspkiForestDnsAnswer -HostName $h -Inventory $Inventory -TimeoutSeconds $TimeoutSeconds }
+        $d = $answers[$h]
+        if ($null -eq $d -or [string]$d.State -ne 'NoSuchName') { continue }
+        $said = (@($d.Answers) | Where-Object { $null -ne $_ } | ForEach-Object { '{0}: {1}' -f $_.Server, $_.Detail }) -join '; '
+        $ev = ('The DNS servers of this forest, asked directly ({0}), say that {1} does not exist{2}; the name lies in a DNS domain of this forest, so the record that this address needs is missing from the zone, not only from this computer''s view.' -f (@($d.Servers) -join ', '), $h, $(if ($said) { ' (' + $said + ')' } else { '' }))
+        $f.Evidence = [string[]](@($f.Evidence) + $ev)
+        # The failed lookup and the authoritative "no such name" are both this run's own observations.
+        $f.Confidence = 'Confirmed'
+        Add-MspkiConfirmedCause -Finding $f -Cause 'dns-alias-missing' -Evidence $ev
+        $n++
+    }
+    return $n
+}
 function Add-MspkiWebSiteStoppedCause {
     <#
     .SYNOPSIS
@@ -1260,6 +1297,8 @@ function Invoke-MspkiEndpointAnalysis {
     catch { Write-MspkiLog -Level Warning -Message ('Online Responder service state not read: {0}' -f $_.Exception.Message) }
     try { $null = Add-MspkiWebFileMissingCause -Findings @($findings) }
     catch { Write-MspkiLog -Level Warning -Message ('Missing web file check not made: {0}' -f $_.Exception.Message) }
+    try { $null = Add-MspkiDnsAliasMissingCause -Findings @($findings) -Inventory $Discovery.Inventory -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork }
+    catch { Write-MspkiLog -Level Warning -Message ('Missing DNS name check not made: {0}' -f $_.Exception.Message) }
     try { $null = Add-MspkiWebSiteStoppedCause -Findings @($findings) }
     catch { Write-MspkiLog -Level Warning -Message ('Stopped web site check not made: {0}' -f $_.Exception.Message) }
     $left = @(Get-MspkiLead | Where-Object { $kinds -contains $_.Kind -and -not $done.ContainsKey($_.Key) })

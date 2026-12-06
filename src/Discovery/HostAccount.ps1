@@ -63,18 +63,33 @@ function Get-MspkiCaHostFact {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$CA, [AllowNull()]$Inventory, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    $selected = ''
+    if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['AdContext'] -and $null -ne $Inventory.AdContext) { $selected = [string]$Inventory.AdContext.DomainController }
+    $hostName = ConvertTo-MspkiHostName ([string]$CA.DnsHostName)
+    $dns = Get-MspkiForestDnsAnswer -HostName $hostName -Inventory $Inventory -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+    $dir = Get-MspkiHostComputerAccount -HostName $hostName -Server $selected -TimeoutSeconds ([Math]::Max(5, $TimeoutSeconds * 2)) -SkipNetwork:$SkipNetwork
+    return [pscustomobject]@{ Dns = $dns; Directory = $dir }
+}
+
+function Get-MspkiForestDnsAnswer {
+    <#
+    .SYNOPSIS
+    What the DNS servers of this forest say about a host name when asked directly (Get-MspkiDomainDnsAnswer): the domain controllers
+    of the host's own domain first, then the selected one, then the rest of the forest (at most three are asked). The forest's DNS
+    domains bound what can be proven. Read-only; contacts only domain controllers of this forest. Shared by the CA host facts and the
+    missing-alias cause (FIX-6).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$HostName, [AllowNull()]$Inventory, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
     $ctx = $null
     if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['AdContext']) { $ctx = $Inventory.AdContext }
     $selected = ''; $roots = @()
     if ($null -ne $ctx) { $selected = [string]$ctx.DomainController; $roots = @($ctx.ForestDomains | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
-    $hostName = ConvertTo-MspkiHostName ([string]$CA.DnsHostName)
+    $h = ConvertTo-MspkiHostName $HostName
     $zone = ''
-    $i = $hostName.IndexOf('.')
-    if ($i -gt 0) { $zone = $hostName.Substring($i + 1) }
-    # Domain controllers of the host's own domain first, then the selected one, then the rest of the forest.
+    $i = $h.IndexOf('.')
+    if ($i -gt 0) { $zone = $h.Substring($i + 1) }
     $dcs = @(Get-MspkiLeadDomainController | ForEach-Object { $_ } | Where-Object { $_ } | ForEach-Object { ConvertTo-MspkiHostName ([string]$_) })
     $servers = @(@($dcs | Where-Object { $zone -and $_.EndsWith('.' + $zone) }) + @($(if ($selected) { ConvertTo-MspkiHostName $selected })) + @($dcs) | Where-Object { $_ } | Select-Object -Unique)
-    $dns = Get-MspkiDomainDnsAnswer -HostName $hostName -Servers $servers -Roots $roots -TimeoutMs ($TimeoutSeconds * 1000) -SkipNetwork:$SkipNetwork
-    $dir = Get-MspkiHostComputerAccount -HostName $hostName -Server $selected -TimeoutSeconds ([Math]::Max(5, $TimeoutSeconds * 2)) -SkipNetwork:$SkipNetwork
-    return [pscustomobject]@{ Dns = $dns; Directory = $dir }
+    return (Get-MspkiDomainDnsAnswer -HostName $h -Servers $servers -Roots $roots -TimeoutMs ($TimeoutSeconds * 1000) -SkipNetwork:$SkipNetwork)
 }
