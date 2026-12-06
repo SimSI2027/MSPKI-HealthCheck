@@ -130,10 +130,12 @@
             What = 'The tool sent the responder one anonymous, valid OCSP request for a certificate of the CA that names it, and got an error instead of a signed answer. Every client that asks this responder gets the same: it waits, then falls back to the CRLs (when the certificate names them) or fails the revocation check.'
             Sources = @('S54', 'S25', 'S36')
             Causes = @(
-                @{ Id = 'service-stopped'; Cause = 'The Online Responder service (OCSPSvc) is stopped. IIS and the /ocsp application still run, so the address answers, but every request fails: HTTP 500 or an empty HTTP 200 answer (both seen in the lab).'
+                @{ Id = 'service-stopped'; Cause = 'The Online Responder service (OCSPSvc) is stopped. IIS and the /ocsp application still run, so the address answers, but every request fails: HTTP 500 or an empty HTTP 200 answer (both seen in the lab). The same answers come from a broken revocation configuration or signing certificate, so the answer alone does not tell them apart.'
                    Confirm = @('On the responder host: Get-Service OCSPSvc (read-only).', 'Look for Online Responder service stop events in the System log.')
                    Fix = @('Start the Online Responder service and set it to start automatically (a tested script is in the remediation playbook, RP-18).')
-                   Signals = @(@{ When = 'HTTP 500'; Weight = 40; Because = 'the responder answered HTTP 500 to a valid request' }, @{ When = 'returns an empty answer'; Weight = 40; Because = 'the responder answered with an empty body (seen in the lab with the Online Responder service stopped)' }) }
+                   # FIX-6 (AUDIT-6B A6B-21): an HTTP status is not evidence of a service state. Only the state read on the host in this run
+                   # (Add-MspkiOcspServiceState) moves this cause.
+                   Signals = @(@{ When = 'OCSPSvc\) on \S+: Stopped'; Weight = 60; Because = 'the state of the Online Responder service was read on its host in this run: Stopped' }) }
                 @{ Id = 'no-revocation-config'; Cause = 'The responder has no revocation configuration for this CA (answer "unauthorized"): it was never added, was deleted, or names another CA certificate (for example after the CA was renewed with a new key).'
                    Confirm = @('Online Responder Management on the responder host: Revocation Configuration lists this CA and its current certificate.')
                    Fix = @('Add (or update) the revocation configuration for this CA certificate in Online Responder Management.')
@@ -141,7 +143,7 @@
                 @{ Id = 'config-broken'; Cause = 'The revocation configuration for this CA exists but cannot answer: its OCSP signing certificate is missing, expired or its key is not usable, or it cannot download the CA''s CRL (answer "tryLater" or "internalError").'
                    Confirm = @('Online Responder Management: the status of the revocation configuration and of its signing certificate.', 'The Application log of the responder host (source Microsoft-Windows-OnlineResponder*).')
                    Fix = @('Renew or re-enroll the OCSP signing certificate and make sure the CA''s CRL addresses in the revocation configuration answer.')
-                   Signals = @(@{ When = 'tryLater|internalError'; Weight = 40; Because = 'the responder answered "tryLater" or "internalError"' }) }
+                   Signals = @(@{ When = 'tryLater|internalError'; Weight = 40; Because = 'the responder answered "tryLater" or "internalError"' }, @{ When = 'OCSPSvc\) on \S+: Running'; Weight = 30; Because = 'the Online Responder service was read on its host in this run as running, so the fault is in what it serves' }) }
                 @{ Id = 'request-refused'; Cause = 'The responder refuses this kind of request (answer "malformedRequest" or "sigRequired"): it may not accept the GET form or a SHA-1 CertID, or it demands signed requests.'
                    Confirm = @('Run certutil -url <a certificate that names this responder> and choose OCSP: a working Windows client request succeeds where this one fails.')
                    Fix = @('Allow unsigned requests in the responder settings; for a third-party responder check its request policy.')

@@ -135,12 +135,23 @@ Describe 'F2-01: the responder check' {
         $d.Topic | Should -Be 'OCSP_ERROR_STATUS'
         @($d.Causes)[0].Id | Should -Be 'no-revocation-config'
     }
-    It 'reports HTTP 500 (the responder service stopped) as Fail with "service stopped" first' {
+    It 'reports HTTP 500 as Fail; "service stopped" is first only when the run read the service as stopped (AUDIT-6B A6B-21)' {
         $script:routes[$script:path] = @{ Status = 500; Body = [Text.Encoding]::ASCII.GetBytes('error'); Headers = @{} }
         $f = & $script:check
         $f.Status | Should -Be 'Fail'
         $f.Message | Should -Match 'returns an error to a valid OCSP request'
-        @((& $script:diag $f).Causes)[0].Id | Should -Be 'service-stopped'
+        # An HTTP status is not evidence of a service state: no cause is "most likely" on it alone.
+        $c = @((& $script:diag $f).Causes)
+        @($c | Where-Object { $_.Supported }).Count | Should -Be 0
+        $c[0].Likelihood | Should -Not -Be 'Most likely'
+        # The service state read on the host in this run decides.
+        $f.Evidence = [string[]](@($f.Evidence) + 'Online Responder service (OCSPSvc) on ocsp.corp.example.test: Stopped (read from the host''s service manager in this run).')
+        $c = @((& $script:diag $f).Causes)
+        $c[0].Id | Should -Be 'service-stopped'
+        $c[0].Likelihood | Should -Be 'Most likely'
+        $f.Evidence = [string[]](@($f.Evidence | Where-Object { $_ -notmatch 'OCSPSvc' }) + 'Online Responder service (OCSPSvc) on ocsp.corp.example.test: Running (read from the host''s service manager in this run).')
+        $c = @((& $script:diag $f).Causes)
+        $c[0].Id | Should -Not -Be 'service-stopped'
     }
     It 'reports HTTP 503 with the "service unavailable" topic' {
         $script:routes[$script:path] = @{ Status = 503; Body = [Text.Encoding]::ASCII.GetBytes('unavailable'); Headers = @{} }
