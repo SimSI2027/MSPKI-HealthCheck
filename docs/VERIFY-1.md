@@ -91,3 +91,44 @@ Verdicts: **ready** = ready to offer once the owner decides (FIX-MODE 12.5); **a
 Shared proof of retirement (six removal entries): if the host's domain lists no domain controller, `$dcs[0]` is empty and the
 script stops with a PowerShell error instead of a "Result:" line (no change is made). The engine's own proof (FIX-MODE 12.6) uses
 the same two facts.
+
+## Part B2: live proofs, as a user would get them
+
+Method. One fault at a time, each written in the private ledger with its exact restore command before it was made, backed up first,
+restored and checked afterwards. For each fault the product ran as both accounts (administrator and `CORP\std-user`, about 85 s per
+pair). Every entry under test is UnderRevision or Withdrawn, so the shipped product offers none of them; this was checked every time.
+To take the script "as a user would get it", the entry under test was treated as Offerable **in the memory of one checking process
+only**. The product's own gate then had to find the confirmed cause on the real run's finding. The product's own view built the text
+of "Copy script", which was saved as the product saves it. A removal script was saved through the window's fix sheet with the CA name
+typed, and the window's own Save. The saved file was run on the host its header names, with the command line it prints. Then:
+verify (a new run, both accounts), the printed undo, a check that the fault was back, the script again, and a second run on the
+healthy target.
+
+| Entry | Fault (generic names) | Found by admin / user | Cause stamped | Saved file run | Verify | Undo, again, healthy | Restored | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| RP-11 | `sub-ca02`'s AIA object deleted; then a second variant: the object holds only another CA's certificate | Both (exit 4: one Fail, two Warnings) | Both, same evidence | On `web01`: fixed (both variants; the other value kept) | Both: the three findings gone, exit 3 | Undo deletes the object (variant 1) or removes exactly the added value from the ProgramData backup (variant 2); fixed again; healthy: "nothing to do" | Values and access list equal to the backup | **Ready** |
+| RP-16 | Web Enrollment on `root-ca01`: Require SSL and Extended Protection off | Both | Both (401 plus Windows sign-in over HTTP) | On `root-ca01`: fixed; HTTP 403, HTTPS 401; IIS configuration byte-identical to before the fault | Both: warning gone | Undo brings the fault back; fixed again; healthy: "nothing to do" | Hash equal to the backup | **Ready** |
+| RP-09 | Authenticated Users given Manage CA on `sub-ca02` (CA restarted) | Admin only (Fail, exit 4); the user sees "needs rights" for the CA-side settings and is offered nothing | Admin | On `sub-ca02`: fixed (only the manager bit removed, CA restarted) | Admin: Fail gone | The printed undo failed once with "could not find a part of the path" although the file was there; the identical line in a new session worked. Fixed again; healthy: "nothing to do"; `-Sid` of BUILTIN\Administrators refused before any change | Security value equal to the backup | **Ready** (admin-only detection) |
+| RP-34 | `cepces01`: an HTTP binding, the firewall rule, and Require SSL plus Extended Protection off on the CES application | Both | Both | On `cepces01` (host value filled from the finding: the alias): fixed, only the changed application touched, HTTP binding kept | Both: warning gone | Undo (three commands, web.config from ProgramData) brings the fault back; fixed again; healthy: "nothing to do" | Configuration and web.config hashes equal to the backup | **Ready** |
+| RP-43 | A firewall rule on `sub-ca02` blocking RPC from `web01` only | Both: Fail TIMEOUT, Referenced, "does not accept RPC connections (TCP 135) from this computer"; the diagnosis ranks a firewall first | **None** (by design: a timeout is a symptom) | Nothing offered, even with the entry forced Offerable | n/a | n/a | Rule removed | **Not ready** (guided steps only, as shipped) |
+| RP-18 | Online Responder service stopped on `root-ca01` | Both (three Fails: empty HTTP 200, once HTTP 500) | Admin only: "OCSPSvc ... Stopped (read in this run)". The user: "could not be read with this account", no cause, and the diagnosis ranks a stopped service first as Typical | On `root-ca01`: fixed; every revocation configuration 0x0 | Both: 0 OCSP Fails | Undo (Stop-Service) brings the fault back; fixed again; healthy: "nothing to do" | Running, all configurations 0x0 | **Ready** (admin-only cause) |
+| RP-29 (newest ten) | The HTTP SPN of the enrolment alias removed from the CES service account | Both (Warning) | Both | The printed line holds `<REPLACE-ME:ServiceAccount>`: run as it stands, it does not parse and nothing runs. Filled in: fixed | Both: warning gone | Undo brings the fault back; fixed again; healthy: "nothing to do" | SPN list equal to the backup | **After change** (V1-04) |
+| RP-35 (newest ten) | A template in use on `web01` taken off `sub-ca02`'s list | Both (Warning, from a certificate on this computer) | Both | CAName must be filled (the finding cannot name the CA). Filled with the right CA: fixed | Both: warning gone | Undo brings the fault back; fixed again; healthy: "nothing to do" | List equal to the backup | **Ready** |
+| RP-41 (removal) | Test CA `TEST-VERIFY1-GhostCA` (host `test-v1ghost.corp.example.test`: no DNS record, no computer account): Enrollment Services, AIA, CDP and KRA objects, one NTAuth value, one CES address | Both: `ca-host-retired` with proof on the Enrollment Services, AIA, CDP, KRA and NTAuth findings | Both | As shipped nothing is offered (Withdrawn). Forced Offerable: the sheet holds no script (0 characters) until the CA name is typed. The printed command refuses (the certificate is still valid) until `-NoValidCertificateLeft` is added, although the sheet says "Nothing to fill" (V1-12). Then fixed, with the proof printed | Both: the NTAuth finding gone | Undo restores the value; fixed again; healthy: "nothing to do"; refuses the live sub CA's certificate (DNS answers, account exists) | Configuration partition equal to the snapshot (136 objects), NTAuth 4 values as before | **Ready** (removal class; owner decision) |
+| RP-37 (removal) | As above | As above | As above | Fixed, with the proof printed. It does not refuse while the CA's AIA, CDP and KRA objects remain, and its note names only AIA and KRA | Both: the Enrollment Services finding gone, **and the remaining AIA, CDP and KRA objects are no longer reported as leftovers at all** (the CA now shows as a standalone root) | Undo restores the object (values and access list); fixed again; healthy: "nothing to do"; refuses the live sub CA | As above | **After change** (V1-02) |
+| RP-33 (removal) | The test CA's CES address | Both: Fail DNS_FAIL on the CES endpoint | **None**: `ces-host-retired` is never stamped | Never offered, even forced. The catalog text, run directly: fixed on the test address; undo restores it. Run read-only against the live CES address, it refused **only because DNS answered**: its directory half reported "0 computer accounts named" the live alias | n/a | n/a | As above | **Not ready** (V1-03, now shown live) |
+
+What B2 showed beyond the table:
+
+- Both accounts get byte-identical scripts for the same cause (only the finding id in the header differs). A normal user is offered
+  nothing for a cause that only an administrator can read (RP-09, RP-18): honest.
+- Every saved repair script did what its header promised, printed a working undo, and said "nothing to do" on a healthy target. The
+  ProgramData backup that the RP-11 undo reads (the change FIX-6 made after its proof) works.
+- RP-16, RP-19 and RP-34 leave one IIS configuration backup per run on the host (named in their output). Earlier sessions left 20 such
+  backups on `root-ca01` and 23 on `cepces01`, including one dated during FIX-6 on each, although FIX-6 recorded "every backup
+  removed" (V1-14).
+- After the RP-18 restart, the user's run a minute later saw HTTP 500 from the responder for one CA (a real, short-lived state; it was
+  gone in the next run).
+- One unplanned step: the saved RP-35 script was run once with the wrong CA (a CA of another domain of this forest), to see whether it
+  refuses. It wrote its backup and stopped without changing anything (checked on every domain controller: unchanged since 2 December).
+  The error text was not captured. It is in the private ledger.
