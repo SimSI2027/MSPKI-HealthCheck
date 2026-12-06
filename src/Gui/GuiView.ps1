@@ -548,11 +548,29 @@ function Test-MspkiGuiOptionalRead {
     True for a finding that only says an OPTIONAL read of a CA's database was not made (SCENARIOS B2-02): the issued-certificate inventory
     (opt-in) or the NDES rows, skipped because the component is not on this computer, the right is missing or the option was off. Such a
     finding is listed and counted like any other; it is not a check of the CA, so it never becomes the CA's headline status.
+    FIX-7 V1-25: the same for the administrator-only CA-side settings that this account was not allowed to read (Test-MspkiGuiNeedsRightsRead,
+    owner decisions D19 and D27: "needs rights"). The CA answered; a normal user must not see a healthy CA as "Could not check". The
+    CA's state then carries a "needs rights" note instead.
     #>
     [CmdletBinding()]
     param([AllowNull()]$Finding)
     if ($null -eq $Finding -or [string]$Finding.Status -ne 'Skipped') { return $false }
+    if (Test-MspkiGuiNeedsRightsRead -Finding $Finding) { return $true }
     return (@($Finding.Sources) -contains 'CA:CertificateAuthority.View')
+}
+
+function Test-MspkiGuiNeedsRightsRead {
+    <#
+    .SYNOPSIS
+    FIX-7 V1-25: true for the finding that says the administrator-only CA-side settings of a CA (auditing, ESC6, ESC7, ESC11, ESC16, read
+    on the CA host) were not read because this account lacks the rights ("needs rights", owner decision D19). It is the same set that
+    Get-MspkiAdminOnlyGap counts as "the CA-side settings" (CA category, source CAHost:WMI:StdRegProv), narrowed to the refusal. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowNull()]$Finding)
+    if ($null -eq $Finding -or [string]$Finding.Status -ne 'Skipped' -or [string]$Finding.StatusCode -ne 'PERMISSION_DENIED' -or [string]$Finding.Category -ne 'CA') { return $false }
+    return (@($Finding.Sources | ForEach-Object { [string]$_ }) -contains 'CAHost:WMI:StdRegProv')
 }
 
 function Get-MspkiGuiOptionalReadMark {
@@ -612,13 +630,16 @@ function Get-MspkiGuiCaStatusPill {
     worst status; "No findings" when there are none. Pure.
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$Findings = @())
+    param([AllowEmptyCollection()][object[]]$Findings = @(),
+        # FIX-7 V1-25: the CA-side settings of this CA need rights this account does not have: said beside a healthy state.
+        [switch]$NeedsRights)
     $worst = Get-MspkiGuiWorstStatus -Findings $Findings
-    if (-not $worst) { return (New-MspkiGuiPill -Text 'No findings' -Tone Neutral -Code 0xE738) }
+    $rights = $(if ($NeedsRights) { $script:MspkiGuiDot + 'needs rights' } else { '' })
+    if (-not $worst) { return (New-MspkiGuiPill -Text ('No findings' + $rights) -Tone Neutral -Code 0xE738) }
     if ($worst -in @('Pass', 'Information')) {
         $notes = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Status -eq 'Information' }).Count
         $text = $(if ($notes -gt 0) { 'Healthy' + $script:MspkiGuiDot + (Format-MspkiGuiCount -Count $notes -Singular 'note') } else { 'Healthy' })
-        return (New-MspkiGuiPill -Text $text -Tone Good -Code 0xE73E)
+        return (New-MspkiGuiPill -Text ($text + $rights) -Tone Good -Code 0xE73E)
     }
     return (Get-MspkiGuiStatusPill -Value $worst)
 }
@@ -723,9 +744,11 @@ function Get-MspkiGuiCaCard {
         if ($st.Count -gt 0) { $crlPill = New-MspkiGuiPill -Text ('CRL state: {0}' -f $st[0].CrlState) -Tone Info -Code 0xE946 }
     }
     # SCENARIOS B2-02: an optional read of the CA's database that was not made is not a check of the CA: a healthy CA stays "Pass".
+    # FIX-7 V1-25: nor are the administrator-only CA-side settings this account may not read; the state says "needs rights" instead.
     $counted = @($mine | Where-Object { -not (Test-MspkiGuiOptionalRead -Finding $_) })
+    $needsRights = (@($mine | Where-Object { Test-MspkiGuiNeedsRightsRead -Finding $_ }).Count -gt 0)
     $worst = Get-MspkiGuiWorstStatus -Findings $counted
-    $statusPill = Get-MspkiGuiCaStatusPill -Findings $counted
+    $statusPill = Get-MspkiGuiCaStatusPill -Findings $counted -NeedsRights:$needsRights
     $tplCount = @($CA.Templates | Where-Object { $_ }).Count
     $cesCount = @($CA.EnrollmentServers | Where-Object { $_ }).Count
     $hostName = [string]$CA.DnsHostName

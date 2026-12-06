@@ -318,10 +318,12 @@ function Get-MspkiGuiObjectList {
         # FINISH-1 B2 (AUDIT-6A A6A-13): one rule for a CA's state, the hierarchy's and the map's. An optional read of the CA's
         # database that was not made (Test-MspkiGuiOptionalRead) is listed and counted, and is never the CA's status; a CA whose
         # findings are passes and notes is "healthy", with the number of notes.
-        $isCa = ([string]$_.Type -eq 'CA'); $notes = 0
+        # FIX-7 V1-25: so are the administrator-only CA-side settings this account may not read ("needs rights", said in the state).
+        $isCa = ([string]$_.Type -eq 'CA'); $notes = 0; $needsRights = $false
         foreach ($f in $fids) {
             if (-not $RowById.ContainsKey($f)) { continue }
             $fr = $RowById[$f]
+            if ($isCa -and $null -ne $fr.PSObject.Properties['Finding'] -and (Test-MspkiGuiNeedsRightsRead -Finding $fr.Finding)) { $needsRights = $true }
             if ($isCa -and $null -ne $fr.PSObject.Properties['Finding'] -and (Test-MspkiGuiOptionalRead -Finding $fr.Finding)) { continue }
             if ([string]$fr.Status -eq 'Information') { $notes++ }
             if ([int]$fr.StatusRank -gt $rank) { $rank = [int]$fr.StatusRank; $worst = [string]$fr.StatusKey; if (-not $worst) { $worst = [string]$fr.Status } }
@@ -343,6 +345,7 @@ function Get-MspkiGuiObjectList {
         if ($hm.Success) { $hostPart = $hm.Groups[1].Value }
         elseif ($null -ne $_.Properties -and $null -ne $_.Properties.PSObject.Properties['DnsHostName'] -and $_.Properties.DnsHostName) { $hostPart = [string]$_.Properties.DnsHostName }
         $stateWord = $(if ($caHealthy) { 'healthy' + $(if ($notes -gt 0) { ', ' + (Format-MspkiGuiCount -Count $notes -Singular 'note') } else { '' }) } elseif ($worst) { (Get-MspkiGuiStatusLabel -Value $worst).ToLowerInvariant() } elseif ($nf -eq 0) { 'no findings' } else { '' })
+        if ($needsRights) { $stateWord = (@($stateWord, 'needs rights') | Where-Object { $_ }) -join ', ' }
         if ($miss -gt 0) { $stateWord = (@($stateWord, ('{0} missing' -f $miss)) | Where-Object { $_ }) -join ', ' }
         $sub = (@($t.Label, $hostPart, $stateWord) | Where-Object { $_ }) -join (' ' + [string][char]0x00B7 + ' ')
         [pscustomobject][ordered]@{ Id = $id; SubText = $sub; Name = (Get-MspkiGuiReadableName -Name (Get-MspkiGuiEntityName -Index $Index -Id $id)); Type = [string]$_.Type; TypeText = $t.Label; Glyph = $t.Glyph; TypeOrder = [Math]::Max(0, [array]::IndexOf($order, [string]$_.Type))
