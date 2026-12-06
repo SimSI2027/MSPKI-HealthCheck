@@ -638,29 +638,23 @@ function Update-MspkiGuiMission {
     when the canvas has a width (the Overview may not be on screen yet); -Animate plays the build once it is drawn.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Data, [switch]$Animate)
+    param([Parameter(Mandatory = $true)]$Data, [switch]$Animate, $Prepared = $null)
     $g = $script:MspkiGui
     $ui = $g.Ui
-    $findings = @($Data.Findings | Where-Object { $null -ne $_ })
-    $completed = $true
-    if ($null -ne $Data.RunInfo -and $null -ne $Data.RunInfo.PSObject.Properties['Completed']) { $completed = [bool]$Data.RunInfo.Completed }
-    $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0)
-    $g.Coverage = Get-MspkiGuiCoverageOf -Data $Data
-    $g.Score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead (Test-MspkiGuiAdRead -Data $Data) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage $g.Coverage
+    # FIX-6 D5: the pure part comes from the background worker (Show-MspkiGuiResult -Defer); without it, it is worked out here.
+    $m = $(if ($null -ne $Prepared) { $Prepared } else { Get-MspkiGuiMissionData -Data $Data -Index $g.Index })
+    $g.Coverage = $m.Coverage
+    $g.Score = $m.Score
     # GUI-2 B2: which findings are offered a fix script is worked out by the background worker (Complete-MspkiGuiFixJob then marks the
     # actions, the Findings rows and the palette); until it answers nothing is marked.
     $g.FixMap = @{}; $g.FixStates = $null
-    $g.Actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000 -AdRead (Test-MspkiGuiAdRead -Data $Data) -FixIds $g.FixMap
+    $g.Actions = $m.Actions
     $g.ActionsExpanded = $false
     Update-MspkiGuiScoreView -Score $g.Score
     Update-MspkiGuiActionView -Actions $g.Actions
     # The headline: one sentence that answers "is my PKI healthy?" (journey J2).
-    Set-MspkiGuiHeadlineText -Text (Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed $completed -HasCa $hasCa -AsOf ([string]$g.ShownAsOf) -AdRead (Test-MspkiGuiAdRead -Data $Data) -UnreadCa (Get-MspkiGuiUnreadCa -Findings $findings) -AdIssue (Get-MspkiGuiAdReadIssue -Data $Data) -Coverage $g.Coverage)
-    $status = @{}
-    foreach ($f in $findings) { $status[[string]$f.Id] = [string]$f.Status }
-    # SCENARIOS B2-02: optional reads of a CA database that were not made are marked, so a CA node leaves them out of its colour.
-    $marks = Get-MspkiGuiOptionalReadMark -Findings $findings
-    foreach ($k in $marks.Keys) { $status[$k] = $marks[$k] }
+    Set-MspkiGuiHeadlineText -Text (Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed ([bool]$m.Completed) -HasCa ([bool]$m.HasCa) -AsOf ([string]$g.ShownAsOf) -AdRead ([bool]$m.AdRead) -UnreadCa $m.UnreadCa -AdIssue ([string]$m.AdIssue) -Coverage $g.Coverage)
+    $status = $m.Status
     # The map is computed by the background map worker (GuiMapPage.ps1); a new generation drops anything still pending for the last results.
     Reset-MspkiGuiMapPage
     $g.MapStatus = $status
@@ -670,8 +664,7 @@ function Update-MspkiGuiMission {
     # A map that was built live during the run is not built a second time: only the health colours settle (Replay plays the full build).
     $g.MapNoMapOnce = ([bool]$Animate -and [bool]$g.LiveWasShown)
     $g.LiveWasShown = $false
-    $hasMap = $false
-    if ($null -ne $g.Index) { foreach ($e in $g.Index.Entities.Values) { if ([string]$e.Type -in @('CA', 'CACertificate', 'Endpoint')) { $hasMap = $true; break } } }
+    $hasMap = [bool]$m.HasMap
     $g.MapHas = $hasMap
     $ui.MapCanvas.Children.Clear()
     $ui.MapCanvas.Height = $(if ($hasMap) { 240 } else { 0 })
@@ -680,7 +673,7 @@ function Update-MspkiGuiMission {
     $ui.TxtMapEmpty.Text = $(if ($null -eq $g.Index) { 'These results were written by an older version of the tool, without the object graph, so there is no map. Run the health check again to see it.' } else { 'This run found no CA certificate or published address to draw.' })
     $ui.BtnReplay.IsEnabled = $hasMap
     # F-18: without Active Directory the map holds only what this computer has; it says so instead of leaving two nodes unexplained.
-    $ui.TxtMapSub.Text = Get-MspkiGuiMapSubtitle -Data $Data
+    $ui.TxtMapSub.Text = [string]$m.MapSubtitle
     $ui.MapLegend.Visibility = $(if ($hasMap) { 'Visible' } else { 'Collapsed' })
     $ui.TxtMapStats.Text = ''
     Invoke-MspkiGuiMapDraw -Force

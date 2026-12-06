@@ -36,6 +36,23 @@ function Invoke-MspkiGuiStageJob {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $out = [ordered]@{ Kind = 'Stage'; Gen = $Request.Gen; ShowGen = [int]$o.ShowGen; Stage = [string]$o.Stage }
     switch ([string]$o.Stage) {
+        'Overview' {
+            # FIX-6 D5: the Overview's pure part (it held the window's thread for about 1.4 s on a large run): the graph index, the summary
+            # with each CA card's link, and the mission data. Show-MspkiGuiResult applies it.
+            $d = $o.Data
+            $fs = @($d.Findings | Where-Object { $null -ne $_ })
+            $graph = $(if ($null -ne $d.PSObject.Properties['Graph']) { $d.Graph } else { $null })
+            $index = New-MspkiGuiGraphIndex -Graph $graph -Findings $fs
+            $s = Get-MspkiGuiSummary -RunInfo $d.RunInfo -Inventory $d.Inventory -Findings $fs -ExitCode $d.ExitCode -Graph $graph
+            foreach ($card in @($s.CAs)) {
+                $cid = @(Find-MspkiGuiEntityId -Index $index -Name ([string]$card.Name) -Type 'CA') | Select-Object -First 1
+                $card | Add-Member -NotePropertyName Tag -NotePropertyValue $(if ($cid) { 'ent:' + $cid } else { '' }) -Force
+                $card | Add-Member -NotePropertyName Place -NotePropertyValue '' -Force
+            }
+            $out.Index = $index
+            $out.Summary = $s
+            $out.Mission = Get-MspkiGuiMissionData -Data $d -Index $index
+        }
         'Findings' {
             $out.Rows = (ConvertTo-MspkiGuiRowList -Findings @($o.Findings))
             # FINISH-1 B4: the choices of the three filter lists are pure data too (they were worked out on the window's thread).

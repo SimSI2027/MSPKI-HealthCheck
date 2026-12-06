@@ -122,11 +122,14 @@ Describe 'B-9: the end of a run does not block the window' {
             $sync = @(foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Show-MspkiGuiResult -Data $d -Defer; $sw.ElapsedMilliseconds; [void](Wait-MspkiGuiResultShown) })
             $r.FullMs = ($full | Measure-Object -Minimum).Minimum
             $r.SyncMs = ($sync | Measure-Object -Minimum).Minimum
-            # Right after a deferred show only the Overview is built; once idle every page is.
+            # Right after a deferred show nothing is built yet (FIX-6 D5: even the Overview is worked out by the background worker);
+            # once idle every page is.
+            # (What was on screen stays until the worker's answer is applied: the rows are emptied here so that "nothing built" shows.)
+            $g.Rows = (New-Object 'System.Collections.Generic.List[object]')
             Show-MspkiGuiResult -Data $d -Defer
             $r.RowsAtOnce = $g.Rows.Count
-            $r.Headline = [string]$g.Summary.Health.Title
             [void](Wait-MspkiGuiResultShown)   # FIX-5 B5: part of each page is computed by the background worker
+            $r.Headline = [string]$g.Summary.Health.Title
             $r.Rows = $g.Rows.Count; $r.Obj = @($g.ObjRows).Count; $r.Svc = @($ui.SvcList.ItemsSource).Count; $r.Palette = @($g.PaletteItems).Count
             # AUDIT-5 A5-28: how long each stage held the window's thread (the best of three deferred shows), for an absolute budget.
             $stageBest = @{}
@@ -137,7 +140,7 @@ Describe 'B-9: the end of a run does not block the window' {
             $r.StageMs = $stageBest
             # A newer result cancels the steps still queued for the older one.
             Show-MspkiGuiResult -Data $d -Defer
-            $g.Data = $null; $g.ShowGeneration = 1 + [int]$g.ShowGeneration
+            $g.Data = $null; $g.ShowGeneration = 1 + [int]$g.ShowGeneration; $g.Rows = (New-Object 'System.Collections.Generic.List[object]')
             Wait-MspkiGuiIdle -Rounds 8
             $r.StaleSkipped = ($g.Rows.Count -eq 0)
             # B-16: the words of a "What to do next" action title find its finding in the command palette.

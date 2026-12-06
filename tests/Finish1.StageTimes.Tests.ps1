@@ -90,14 +90,17 @@ Describe 'A6A-34: the 50 ms rule on a results file of real size, on every show' 
     It 'no step of <_> held the window''s thread for more than 50 ms on any of the ten shows' -Tag 'Perf' -ForEach @('Findings', 'Tree', 'Objects', 'Services', 'Timeline', 'Pki') {
         [double]$script:Worst[$_] | Should -BeLessThan (Get-TestPerfBudget 50) -Because ('{0}: worst of {1} samples' -f $_, @($script:Samples[$_]).Count)
     }
-    It 'OPEN, measured and bounded, NOT under the 50 ms rule: the Overview itself is still built on the window''s thread' -Tag 'Perf' {
-        # Found while measuring A6A-34 (the audit timed the pages after the Overview, not the Overview). When the results of a run
-        # appear, the graph index, the summary, the score and the actions are worked out on the window's thread before anything is
-        # shown: about 1.4 s for this estate (245 findings, 300 objects) on the development computer, once per run. What a user
-        # notices: the window does not answer for that long at the moment the results appear (keys and clicks are kept and handled
-        # afterwards). docs/GUI-DESIGN.md section 13.1 says why it is not fixed here. This test only keeps it from growing unseen.
+    It 'FIX-6 D5: the synchronous part of a deferred show is under the 50 ms rule (the Overview is worked out by the worker)' -Tag 'Perf' {
+        # FINISH-1 found the graph index, the summary, the score and the actions worked out on the window's thread at the moment the
+        # results appear (about 1.4 s for this estate). They run in the background worker now; the show itself only asks for them.
         $worst = ($script:T.SyncMs | Measure-Object -Maximum).Maximum
-        $worst | Should -BeLessThan (Get-TestPerfBudget 4000)
+        $worst | Should -BeLessThan (Get-TestPerfBudget 50)
+    }
+    It 'FIX-6 D5: applying the Overview''s answer on the window''s thread is measured and bounded' -Tag 'Perf' {
+        # Putting the computed Overview on screen (lists, banner, the map request) is one step on the window's thread; it is kept from
+        # growing unseen. The 50 ms rule is for the steps of the pages above.
+        $script:Samples.ContainsKey('Overview') | Should -BeTrue
+        [double]$script:Worst['Overview'] | Should -BeLessThan (Get-TestPerfBudget 600)
     }
     It 'the Findings and Objects views carry no row predicate while no filter is on (pure rule)' {
         . (Join-Path $script:GuiFolder 'GuiModel.ps1')

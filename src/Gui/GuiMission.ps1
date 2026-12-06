@@ -441,6 +441,39 @@ function Get-MspkiGuiNextAction {
     return [pscustomobject]@{ Total = $sorted.Count; Items = @($sorted | Select-Object -First $Max) }
 }
 
+function Get-MspkiGuiMissionData {
+    <#
+    .SYNOPSIS
+    FIX-6 D5: the pure part of the Overview's mission control for one results set: coverage, score, actions, the health of each finding for
+    the map, and whether there is a map. Worked out in the window's background worker (Invoke-MspkiGuiStageJob, Stage Overview) or inline;
+    Update-MspkiGuiMission only applies it. No window object is made here.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Data, $Index = $null)
+    $findings = @($Data.Findings | Where-Object { $null -ne $_ })
+    $completed = $true
+    if ($null -ne $Data.RunInfo -and $null -ne $Data.RunInfo.PSObject.Properties['Completed']) { $completed = [bool]$Data.RunInfo.Completed }
+    $hasCa = $false
+    if ($null -ne $Data.Inventory -and $null -ne $Data.Inventory.PSObject.Properties['EnterpriseCAs']) { $hasCa = (@($Data.Inventory.EnterpriseCAs | Where-Object { $null -ne $_ }).Count -gt 0) }
+    $adRead = Test-MspkiGuiAdRead -Data $Data
+    $adIssue = Get-MspkiGuiAdReadIssue -Data $Data
+    $coverage = Get-MspkiGuiCoverageOf -Data $Data
+    $score = Get-MspkiGuiHealthScore -Findings $findings -Completed $completed -HasCa $hasCa -AdRead $adRead -AdIssue $adIssue -Coverage $coverage
+    # GUI-2 B2: which findings are offered a fix script is worked out later by the Fix job; until then nothing is marked.
+    $actions = Get-MspkiGuiNextAction -Findings $findings -Max 1000 -AdRead $adRead -FixIds @{}
+    $status = @{}
+    foreach ($f in $findings) { $status[[string]$f.Id] = [string]$f.Status }
+    # SCENARIOS B2-02: optional reads of a CA database that were not made are marked, so a CA node leaves them out of its colour.
+    $marks = Get-MspkiGuiOptionalReadMark -Findings $findings
+    foreach ($k in $marks.Keys) { $status[$k] = $marks[$k] }
+    $hasMap = $false
+    if ($null -ne $Index) { foreach ($e in $Index.Entities.Values) { if ([string]$e.Type -in @('CA', 'CACertificate', 'Endpoint')) { $hasMap = $true; break } } }
+    return [pscustomobject][ordered]@{
+        Completed = $completed; HasCa = $hasCa; AdRead = $adRead; AdIssue = $adIssue; Coverage = $coverage; Score = $score; Actions = $actions
+        Status = $status; HasMap = $hasMap; UnreadCa = (Get-MspkiGuiUnreadCa -Findings $findings); MapSubtitle = (Get-MspkiGuiMapSubtitle -Data $Data)
+    }
+}
+
 function Get-MspkiGuiUnreadCa {
     <#
     .SYNOPSIS

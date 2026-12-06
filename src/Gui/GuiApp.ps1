@@ -979,20 +979,35 @@ function Show-MspkiGuiResult {
         [string]$Banner = '',
         # B-9 (test round 0): after a live run the Overview is built at once and the other pages one by one at background priority, so the
         # window keeps answering while they are built. Without it every page is built before this returns (opening a file, tests).
-        [switch]$Defer
+        [switch]$Defer,
+        # FIX-6 D5: what runs once the Overview is on screen (the end of a live run: status line, toast); arguments of Complete-MspkiGuiRunShown.
+        [hashtable]$After = $null,
+        # FIX-6 D5: the Overview's pure part, worked out by the background worker (Invoke-MspkiGuiStageJob, Stage Overview).
+        $Prepared = $null,
+        [int]$Generation = 0
     )
     $g = $script:MspkiGui
     $ui = $g.Ui
+    if ($Defer -and $null -eq $Prepared) {
+        # FIX-6 D5: a two-step hand-over. The graph index, the summary, the score and the actions held the window's thread for about
+        # 1.4 s on a large run; the worker works them out now, and the answer is applied when it arrives (Complete-MspkiGuiStageJob).
+        # A newer show drops the answer for this one. What is on screen stays until then.
+        $g.ShowGeneration = 1 + [int]$g.ShowGeneration
+        $gen = [int]$g.ShowGeneration
+        $g.ShowPending = @{ Gen = $gen; Data = $Data; Banner = $Banner; After = $After }
+        Request-MspkiGuiMapJob -Kind Stage -Options @{ Stage = 'Overview'; ShowGen = $gen; Data = $Data }
+        return
+    }
     Clear-MspkiGuiResult
     $g.Data = $Data
     $g.CheckState = New-MspkiGuiCheckState -ResultsPath ([string]$Data.ResultsPath) -AllowedRoot $g.OutputRoot
     $findings = @($Data.Findings | Where-Object { $null -ne $_ })
     $graph = $null
     if ($null -ne $Data.PSObject.Properties['Graph']) { $graph = $Data.Graph }
-    $g.Index = New-MspkiGuiGraphIndex -Graph $graph -Findings $findings
+    $g.Index = $(if ($null -ne $Prepared) { $Prepared.Index } else { New-MspkiGuiGraphIndex -Graph $graph -Findings $findings })
 
     # Summary
-    $s = Get-MspkiGuiSummary -RunInfo $Data.RunInfo -Inventory $Data.Inventory -Findings $findings -ExitCode $Data.ExitCode -Graph $Data.Graph
+    $s = $(if ($null -ne $Prepared) { $Prepared.Summary } else { Get-MspkiGuiSummary -RunInfo $Data.RunInfo -Inventory $Data.Inventory -Findings $findings -ExitCode $Data.ExitCode -Graph $Data.Graph })
     $g.Summary = $s
     [void](Update-MspkiGuiHeader -Summary $s)
     $h = $s.Health
@@ -1013,10 +1028,12 @@ function Show-MspkiGuiResult {
     $hasSeverity = (@($s.SeverityTiles | Where-Object { $_.Status -ne 'Information' -and $_.Count -gt 0 }).Count -gt 0)
     $ui.SevTileList.Visibility = $(if ($hasSeverity) { 'Visible' } else { 'Collapsed' })
     $ui.TxtNoSeverity.Visibility = $(if ($hasSeverity) { 'Collapsed' } else { 'Visible' })
-    foreach ($card in @($s.CAs)) {
-        $cid = @(Find-MspkiGuiEntityId -Index $g.Index -Name ([string]$card.Name) -Type 'CA') | Select-Object -First 1
-        $card | Add-Member -NotePropertyName Tag -NotePropertyValue $(if ($cid) { 'ent:' + $cid } else { '' }) -Force
-        $card | Add-Member -NotePropertyName Place -NotePropertyValue '' -Force
+    if ($null -eq $Prepared) {
+        foreach ($card in @($s.CAs)) {
+            $cid = @(Find-MspkiGuiEntityId -Index $g.Index -Name ([string]$card.Name) -Type 'CA') | Select-Object -First 1
+            $card | Add-Member -NotePropertyName Tag -NotePropertyValue $(if ($cid) { 'ent:' + $cid } else { '' }) -Force
+            $card | Add-Member -NotePropertyName Place -NotePropertyValue '' -Force
+        }
     }
     $ui.CaList.ItemsSource = @($s.CAs)
     $ui.BtnOpenHierarchy.Visibility = 'Collapsed'
@@ -1059,16 +1076,20 @@ function Show-MspkiGuiResult {
     if ($s.Duration) { $ui.TxtElapsed.Text = 'Took {0}' -f $s.Duration } else { $ui.TxtElapsed.Text = '' }
 
     # Mission control: score, areas, what to do next, and the discovery map (built on screen once the Overview has a size).
-    Update-MspkiGuiMission -Data $Data -Animate
+    Update-MspkiGuiMission -Data $Data -Animate -Prepared $(if ($null -ne $Prepared) { $Prepared.Mission } else { $null })
     Request-MspkiGuiExplainUpdate
     Request-MspkiGuiTourOffer
 
     # History (GX8): the run on show changed; the list and the comparison follow it when the page is shown.
     Set-MspkiGuiHistoryStale
 
+    # FIX-6 D5: the end of a live run (status line, toast) once its Overview is on screen.
+    if ($null -ne $After) { Complete-MspkiGuiRunShown @After }
+
     # The other pages, in an order where each step has what it needs (the Timeline uses the finding rows). A newer result cancels the rest.
-    $g.ShowGeneration = 1 + [int]$g.ShowGeneration
-    $gen = $g.ShowGeneration
+    # A deferred show already took its generation when it asked the worker for the Overview.
+    if ($Generation -gt 0) { $gen = $Generation }
+    else { $g.ShowGeneration = 1 + [int]$g.ShowGeneration; $gen = $g.ShowGeneration }
     if ($Defer) {
         # FIX-5 B5: the heavy part of each page in the background worker, applied in short steps (Start-MspkiGuiDeferredStage).
         $g.StageMs = @{}; $g.StageSteps = New-Object System.Collections.ArrayList
@@ -1369,6 +1390,20 @@ function Complete-MspkiGuiStageJob {
     param([Parameter(Mandatory = $true)]$Result)
     $g = $script:MspkiGui
     $gen = [int]$Result.ShowGen
+    if ([string]$Result.Stage -eq 'Overview') {
+        # FIX-6 D5: the worker's answer for a deferred show; applied unless a newer show came since (then it is dropped).
+        $p = $g.ShowPending
+        if ($null -eq $p -or [int]$p.Gen -ne $gen -or [int]$g.ShowGeneration -ne $gen) { return }
+        $g.ShowPending = $null
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        Show-MspkiGuiResult -Data $p.Data -Banner ([string]$p.Banner) -Defer -After $p.After -Prepared $Result -Generation $gen
+        $ms = [double]$sw.Elapsed.TotalMilliseconds
+        if ($null -eq $g.StageMs) { $g.StageMs = @{} }
+        $g.StageMs['Overview'] = $ms
+        if ($null -eq $g.StageSteps) { $g.StageSteps = New-Object System.Collections.ArrayList }
+        [void]$g.StageSteps.Add(('Overview:{0}' -f $ms.ToString('0.0', [System.Globalization.CultureInfo]::InvariantCulture)))
+        return
+    }
     if ($null -eq $g.Data -or [int]$g.ShowGeneration -ne $gen) { return }
     switch ([string]$Result.Stage) {
         'Findings' {
@@ -1724,23 +1759,11 @@ function Complete-MspkiGuiRun {
             OutputFolder = [string]$result.OutputFolder; ResultsPath = [string]$result.ResultsPath; ReportPath = [string]$result.ReportPath; LogPath = $log
             Coverage = (Get-MspkiRunCoverage -Findings @($result.Findings) -RunInfo $result.RunInfo -Inventory $result.Inventory)
         }
-        Show-MspkiGuiResult -Data $data -Defer
-        Update-MspkiGuiLogView -Scroll
         $g.LastFolder = [string]$result.OutputFolder
-        $state = 'Done'
-        if ($g.Summary.Health.Level -ne 'Green') { $state = 'Warn' }
-        if ($cancelled) {
-            Set-MspkiGuiState -Text 'Cancelled. Partial results are shown and were saved.' -State Warn
-            if (-not $g.CloseRequested) { [void](Show-MspkiGuiToast -Title 'Run cancelled' -Text 'What was found so far is shown and was saved.' -Tone Warn) }
-        }
-        else {
-            $ui.Progress.Value = 100; Set-MspkiGuiState -Text ('Finished: {0}' -f $g.Summary.Health.Title) -State $state
-            $tone = 'Good'; if ($state -ne 'Done') { $tone = 'Info' }
-            if (-not $g.CloseRequested) { [void](Show-MspkiGuiToast -Title 'Run finished' -Text ('{0}. The results are on the Overview.' -f $g.Summary.Health.Title) -Tone $tone) }
-            # GX9: once per healthy live run, a short celebration (the toast says what it does and does not mean).
-            if (-not $g.CloseRequested) { try { [void](Invoke-MspkiGuiCelebration -RunKey ([string]$result.OutputFolder)) } catch { $null = $_ } }
-        }
-        if (-not $g.CloseRequested) { $ui.Tabs.SelectedItem = $ui.TabSummary }
+        # FIX-6 D5: the Overview is worked out by the background worker; the status line and the toast follow once it is on screen.
+        Set-MspkiGuiState -Text 'Working out the results...' -State Running
+        Show-MspkiGuiResult -Data $data -Defer -After @{ Cancelled = [bool]$cancelled; RunKey = [string]$result.OutputFolder }
+        Update-MspkiGuiLogView -Scroll
     }
     else {
         Clear-MspkiGuiResult
@@ -1751,6 +1774,33 @@ function Complete-MspkiGuiRun {
     if ($g.CloseRequested) { $g.Window.Close(); return }
     # B-18: an Open results asked for during the run opens now.
     if ($g.OpenAfterRun) { $g.OpenAfterRun = $false; [void]$g.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{ Invoke-MspkiGuiOpenDialog }) }
+}
+
+function Complete-MspkiGuiRunShown {
+    <#
+    .SYNOPSIS
+    FIX-6 D5: the end of a live run once its Overview is on screen: the status line, the toast, the celebration of a healthy run, and the
+    Overview selected. (These read the summary, which the background worker works out.)
+    #>
+    [CmdletBinding()]
+    param([bool]$Cancelled = $false, [string]$RunKey = '')
+    $g = $script:MspkiGui
+    $ui = $g.Ui
+    if ($null -eq $g.Summary) { return }
+    $state = 'Done'
+    if ($g.Summary.Health.Level -ne 'Green') { $state = 'Warn' }
+    if ($Cancelled) {
+        Set-MspkiGuiState -Text 'Cancelled. Partial results are shown and were saved.' -State Warn
+        if (-not $g.CloseRequested) { [void](Show-MspkiGuiToast -Title 'Run cancelled' -Text 'What was found so far is shown and was saved.' -Tone Warn) }
+    }
+    else {
+        $ui.Progress.Value = 100; Set-MspkiGuiState -Text ('Finished: {0}' -f $g.Summary.Health.Title) -State $state
+        $tone = 'Good'; if ($state -ne 'Done') { $tone = 'Info' }
+        if (-not $g.CloseRequested) { [void](Show-MspkiGuiToast -Title 'Run finished' -Text ('{0}. The results are on the Overview.' -f $g.Summary.Health.Title) -Tone $tone) }
+        # GX9: once per healthy live run, a short celebration (the toast says what it does and does not mean).
+        if (-not $g.CloseRequested) { try { [void](Invoke-MspkiGuiCelebration -RunKey $RunKey) } catch { $null = $_ } }
+    }
+    if (-not $g.CloseRequested) { $ui.Tabs.SelectedItem = $ui.TabSummary }
 }
 
 function Show-MspkiGuiRunError {
