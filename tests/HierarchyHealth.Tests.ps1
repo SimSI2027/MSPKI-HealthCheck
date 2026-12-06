@@ -172,6 +172,19 @@ Describe 'Certificate SAN names without DNS' {
         $fs[0].Target | Should -Be 'app.corp.example.test'
         $fs[0].DnsStatus | Should -Be 'Fail'
     }
+    It 'FIX-6 (AUDIT-6A A6A-17): a name outside this forest''s DNS domains that this computer cannot resolve is Information, not a Warning' {
+        $fs = @(InModuleScope MspkiHealthCheck {
+            Test-MspkiSanDnsName -Subject 'CN=client01' -Thumbprint ('A' * 40) -Where 'LocalMachine\My on this computer' -Names @('client01.partner.example.test', 'app.corp.example.test') -ForestDomains @('corp.example.test') `
+                -Dns @{ 'client01.partner.example.test' = [pscustomobject]@{ StatusCode = 'DNS_FAIL'; Error = 'No such host is known.' }; 'app.corp.example.test' = [pscustomobject]@{ StatusCode = 'OK'; Error = '' } } })
+        $fs.Count | Should -Be 1
+        $fs[0].Status | Should -Be 'Information'
+        $fs[0].Message | Should -Match 'outside this forest''s DNS domains'
+        (InModuleScope MspkiHealthCheck -Parameters @{ F = $fs[0] } { param($F) (Get-MspkiFindingDiagnosis -Finding $F -Recompute).Topic }) | Should -Be 'SAN_NAME_OUTSIDE_FOREST'
+        # Inside the forest it stays a Warning.
+        $fs = @(InModuleScope MspkiHealthCheck {
+            Test-MspkiSanDnsName -Subject 'CN=web01' -Thumbprint ('A' * 40) -Where 'x' -Names @('app.corp.example.test') -ForestDomains @('corp.example.test') -Dns @{ 'app.corp.example.test' = [pscustomobject]@{ StatusCode = 'DNS_FAIL'; Error = 'No such host is known.' } } })
+        $fs[0].Status | Should -Be 'Warning'
+    }
     It 'passes when every name resolves, and ignores wildcard names' {
         $fs = @(InModuleScope MspkiHealthCheck {
             Test-MspkiSanDnsName -Subject 'CN=web01' -Thumbprint ('A' * 40) -Where 'x' -Names @('web01.corp.example.test', '*.corp.example.test') -Dns @{ 'web01.corp.example.test' = [pscustomobject]@{ StatusCode = 'OK' } } })

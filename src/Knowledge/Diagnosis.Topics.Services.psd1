@@ -593,6 +593,18 @@
                    Fix = @('Point the alias at the current server, or delete the alias.') }
             ) }
 
+        'SAN_NAME_OUTSIDE_FOREST' = @{
+            Title = 'A certificate names a host outside this forest that this computer cannot resolve'
+            What = 'A certificate on this computer or served to it lists a DNS name that lies outside the DNS domains of this forest, and the name does not resolve from here. That is normal for a name of a partner or of the other forest of a trust: it resolves only in its own DNS. Nothing is judged; it is listed so the name is known.'
+            Sources = @('S14', 'S42')
+            Causes = @(
+                @{ Id = 'other-forest-name'; Cause = 'The name belongs to another forest or a partner and resolves only in its own DNS (normal; not a fault).'
+                   Confirm = @('Resolve-DnsName <Name> -DnsOnly on a computer of that forest or partner.')
+                   Fix = @('Nothing, while the certificate is used there.') }
+                @{ Id = 'leftover-certificate'; Cause = 'A test or leftover certificate that names a computer of another domain.'
+                   Confirm = @('Check who requested the certificate and whether anything on this computer uses it (its template and its issue date).')
+                   Fix = @('Remove the certificate from this computer if nothing uses it, or reissue it without the name.') }
+            ) }
         'SAN_NO_DNS' = @{
             Title = 'A certificate names a host that has no DNS record'
             What = 'A certificate lists a DNS name in its Subject Alternative Name that does not resolve. The name is an alias or a retired host. Clients that use the name fail before they ever see the certificate.'

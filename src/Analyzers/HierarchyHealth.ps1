@@ -471,15 +471,27 @@ function Test-MspkiSanDnsName {
         [AllowEmptyCollection()][string[]]$Names = @(),
         # name -> DNS result { Status, StatusCode, Addresses, Error }
         [hashtable]$Dns = @{},
-        [string]$EntityId = ''
+        [string]$EntityId = '',
+        # FIX-6 (AUDIT-6A A6A-17): the DNS domains of this forest. A name outside them that this computer cannot resolve (a partner or the
+        # other forest of a trust, resolvable only there) is Information, not a Warning: its failure here proves no fault.
+        [string[]]$ForestDomains = @()
     )
     $out = New-Object System.Collections.ArrayList
     $names = @($Names | Where-Object { $_ -and $_ -notlike '*`**' })
     if ($names.Count -eq 0) { return , $out.ToArray() }
     $missing = @($names | Where-Object { $Dns.ContainsKey($_) -and $Dns[$_].StatusCode -eq 'DNS_FAIL' })
+    $roots = @($ForestDomains | Where-Object { $_ } | ForEach-Object { ([string]$_).Trim().TrimEnd('.').ToLowerInvariant() })
     $base = @{ Category = 'Hierarchy'; Role = 'Computer'; Sources = @('Certificate:SubjectAltName', 'DNS'); Confidence = 'Confirmed' }
     foreach ($n in $missing) {
         $p = $base.Clone()
+        $ln = ([string]$n).ToLowerInvariant()
+        if ($roots.Count -gt 0 -and $ln.Contains('.') -and @($roots | Where-Object { $ln -eq $_ -or $ln.EndsWith('.' + $_) }).Count -eq 0) {
+            $p += @{ Target = $n; Status = 'Information'; StatusCode = 'DNS_FAIL'; Layers = @{ DnsStatus = 'Fail' }
+                Message = ('The certificate {0} ({1}) names {2}, a name outside this forest''s DNS domains ({3}) that this computer cannot resolve. Not judged: such a name usually belongs to a partner or to the other forest of a trust and resolves only there.' -f $Subject, $Where, $n, ($roots -join ', '))
+                Evidence = @(('Certificate: {0} [{1}]' -f $Subject, $Thumbprint), ('Where: {0}' -f $Where), ('All SAN DNS names: {0}' -f ($names -join ', ')), ('DNS {0}: {1}' -f $n, $Dns[$n].Error), ('DNS domains of this forest: {0}' -f ($roots -join ', '))) }
+            [void]$out.Add((New-MspkiHierarchyFinding -P $p -EntityIds @(@($EntityId, (Get-MspkiEntityId -Type 'Host' -Key $n)) | Where-Object { $_ })))
+            continue
+        }
         $p += @{ Target = $n; Status = 'Warning'; StatusCode = 'DNS_FAIL'; Severity = 'Low'; Layers = @{ DnsStatus = 'Fail' }
             Message = ('The certificate {0} ({1}) names {2} in its Subject Alternative Name, but {2} has no DNS record.' -f $Subject, $Where, $n)
             Evidence = @(('Certificate: {0} [{1}]' -f $Subject, $Thumbprint), ('Where: {0}' -f $Where), ('All SAN DNS names: {0}' -f ($names -join ', ')), ('DNS {0}: {1}' -f $n, $Dns[$n].Error))
@@ -674,7 +686,7 @@ function Invoke-MspkiHierarchyAnalysis {
                 if ($dns[$n].StatusCode -eq 'DNS_FAIL') { Add-MspkiObservation -EntityId $aid -Kind 'ExpectedMissing' -Source 'DNS' -Location $n -Confidence 'Confirmed' -Detail ('Named in the SAN of {0}; no DNS record' -f $c.Thumbprint) }
             }
         }
-        foreach ($f in (Test-MspkiSanDnsName -Subject $c.Subject -Thumbprint $c.Thumbprint -Where $c.Where -Names @($c.Names) -Dns $dns -EntityId $eid)) { [void]$out.Add($f) }
+        foreach ($f in (Test-MspkiSanDnsName -Subject $c.Subject -Thumbprint $c.Thumbprint -Where $c.Where -Names @($c.Names) -Dns $dns -EntityId $eid -ForestDomains @($inv.AdContext.ForestDomains))) { [void]$out.Add($f) }
     }
     return $out.ToArray()
 }

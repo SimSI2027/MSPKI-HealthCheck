@@ -182,6 +182,7 @@
         @{ Category = 'Identity'; StatusCode = 'CONFIG_MISMATCH'; Match = 'gives only the short name'; Topic = 'PTR_SHORT_NAME' }
         @{ Category = 'Identity'; StatusCode = 'CONFIG_MISMATCH'; Match = 'names another host'; Topic = 'PTR_OTHER_HOST' }
         @{ StatusCode = 'DNS_FAIL'; Match = 'alias \(CNAME\)|leads nowhere'; Topic = 'CNAME_DANGLING' }
+        @{ StatusCode = 'DNS_FAIL'; Match = 'a name outside this forest''s DNS domains'; Topic = 'SAN_NAME_OUTSIDE_FOREST' }
         @{ StatusCode = 'DNS_FAIL'; Match = 'Subject Alternative Name'; Topic = 'SAN_NO_DNS' }
         @{ StatusCode = 'TLS_NAME_MISMATCH'; Match = 'alias'; Topic = 'TLS_NAME_ALIAS' }
         @{ Category = 'OCSP'; StatusCode = 'CONFIG_MISMATCH'; Match = 'no client will ever ask'; Topic = 'OCSP_UNUSED' }

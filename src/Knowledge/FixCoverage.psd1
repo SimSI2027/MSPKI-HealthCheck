@@ -141,6 +141,7 @@
         REVERSE_ZONE_MISSING = @{ Coverage = 'Offerable'; When = '' }
         RPC_ACCESS_DENIED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         RPC_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'Dynamic RPC ports or a firewall between the hosts: owned by the network or server team.' }
+        SAN_NAME_OUTSIDE_FOREST = @{ Coverage = 'NothingToRepair'; Why = 'A name of another forest or partner that resolves only there; not a fault in this forest.' }
         SAN_NO_DNS = @{ Coverage = 'Offerable'; When = '' }
         SERVICE_NOT_TESTED = @{ Coverage = 'NothingToRepair'; Why = 'Could not be tested; the finding names what blocked it.' }
         SIGNATURE_INVALID = @{ Coverage = 'Guided'; Why = 'A wrong file or a wrong key: a person must find which.' }
