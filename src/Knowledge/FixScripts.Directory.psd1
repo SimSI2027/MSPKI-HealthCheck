@@ -203,7 +203,7 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
             Parameters     = @(
                 @{ Name = 'CAName'; Required = $true; Default = ''; Description = 'The CA''s name (the name of its Enrollment Services object), from the finding, for example Example-Sub-CA.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^(.+)$' } },
                 @{ Name = 'CertificateFile'; Required = $false; Default = ''; Description = 'Optional: a CA certificate file; it is used only when it is the certificate the CA''s Enrollment Services object carries.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''AiaAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the AIA object''s values and of the added certificate as .cer files (created when needed).' }
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\AiaAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the AIA object''s values and of the added certificate as .cer files (created when needed). Under ProgramData, not TEMP: the undo reads the added certificate from it, and TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after it has read the AIA object again and found the certificate and every earlier value; a second run says "Result: nothing to do". Then run the health check: the Warning "was not found in the AIA container" is gone (certutil -pulse refreshes this computer''s CA store).'
             HowToUndo      = 'Run the line the script printed after "Undo:". It removes exactly the value the script added, from the copy in the backup folder, or deletes the AIA object when the script created it.'
@@ -237,8 +237,8 @@ param(
     [Parameter(Mandatory = $true)][string]$CAName,
     # Optional: a CA certificate file; it is used only when it is the certificate the CA's Enrollment Services object carries.
     [string]$CertificateFile = '',
-    # Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    # Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed). Under ProgramData, not TEMP: the undo reads the added certificate from it, and TEMP is per account and cleaned by tools.
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }

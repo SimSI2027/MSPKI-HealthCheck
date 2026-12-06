@@ -215,9 +215,14 @@ function Test-MspkiCaConfiguration {
         $deny = @($entries | Where-Object { $_.Type -eq 'Deny' } | ForEach-Object { 'Deny: ' + (& $fmt $_) })
         $ev = @($readEv, 'CA permissions holding Manage CA or Issue and Manage Certificates:') + @($allow | ForEach-Object { '  ' + (& $fmt $_) }) + $deny
         if ($broad.Count -gt 0) {
-            [void]$findings.Add((New-MspkiFinding @common -Status 'Fail' -StatusCode 'CONFIG_RISK' -Confidence 'Confirmed' -Severity 'High' -Layers @{ DiscoveryStatus = 'Pass' } `
-                -Message ('Broad groups hold CA management rights on {0}: {1}: review pattern ESC7.' -f $name, (($broad | ForEach-Object { '{0} ({1})' -f $_.Name, $_.Rights }) -join '; ')) `
-                -Evidence $ev -Notes 'Manage CA lets the holder change any CA setting (for example turn on the ESC6 flag or add certificate managers); Issue and Manage Certificates lets the holder approve pending requests.'))
+            # FIX-6 (A6B-07, D23): each broad group is named with its SID (the repair script takes one SID), and the cause "a broad group
+            # holds CA management rights" is confirmed: the CA's own security was read and a group that holds everyone of the domain or
+            # more is never an intended CA manager. A named delegate (the Warning below) is not: whether it is intended cannot be read.
+            $broadFail = New-MspkiFinding @common -Status 'Fail' -StatusCode 'CONFIG_RISK' -Confidence 'Confirmed' -Severity 'High' -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('Broad groups hold CA management rights on {0}: {1}: review pattern ESC7.' -f $name, (($broad | Sort-Object Sid -Unique | ForEach-Object { $s = $_.Sid; '{0} [{1}] ({2})' -f $_.Name, $s, ((@($broad | Where-Object { $_.Sid -eq $s } | ForEach-Object { $_.Rights -split ', ' }) | Sort-Object -Unique) -join ', ') }) -join '; ')) `
+                -Evidence $ev -Notes 'Manage CA lets the holder change any CA setting (for example turn on the ESC6 flag or add certificate managers); Issue and Manage Certificates lets the holder approve pending requests.'
+            Add-MspkiConfirmedCause -Finding $broadFail -Cause 'ca-manager-broad-group' -Evidence ('The CA''s own security (registry value Security on {0}) was read in this run: {1} hold(s) {2}.' -f $hostName, ((@($broad | ForEach-Object { '{0} ({1})' -f $_.Name, $_.Sid }) | Sort-Object -Unique) -join ', '), ((@($broad | ForEach-Object { $_.Rights -split ', ' }) | Sort-Object -Unique) -join ' and '))
+            [void]$findings.Add($broadFail)
         }
         $manage = @($other | Where-Object { $_.Mask -band $script:MspkiCaRightManage })
         $officer = @($other | Where-Object { -not ($_.Mask -band $script:MspkiCaRightManage) })

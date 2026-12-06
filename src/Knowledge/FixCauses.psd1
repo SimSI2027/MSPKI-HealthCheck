@@ -38,6 +38,12 @@
             Statement = 'Web Enrollment on a CA host accepts a Windows sign-in (NTLM or Negotiate) over plain HTTP, the NTLM relay target known as ESC8.'
             Evidence  = 'The standard Web Enrollment path on the CA host answered an anonymous request over plain HTTP with HTTP 401 and a Windows sign-in challenge in this run.'
         }
+        # FIX-6 (A6B-07): only a broad group; a named delegate may be intended, which a run cannot read (guided steps).
+        'ca-manager-broad-group'        = @{
+            Class     = 'Repair'
+            Statement = 'A broad group (everyone of a domain, or more) holds Manage CA or Issue and Manage Certificates in the CA''s own security.'
+            Evidence  = 'The CA''s own security was read on the CA host in this run and an Allow entry of the broad group carries a management right.'
+        }
         'template-name-without-object'  = @{
             Class     = 'Repair'
             Statement = 'A CA publishes a template name for which Active Directory holds no template object.'

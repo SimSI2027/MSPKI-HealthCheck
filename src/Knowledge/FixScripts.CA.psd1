@@ -399,91 +399,108 @@ Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests
         },
         @{
             Id             = 'RP-09'
-            Title          = 'Remove an unwanted CA manager (ESC7)'
+            Title          = 'Take the CA management rights from a broad group (ESC7)'
             ScriptName     = 'Fix-CaSecurityEntry.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-07 and A6B-11: an access entry that holds other rights beside the manager rights must keep them (today the whole entry is removed); the precheck must refuse when Certificate Services is not running. Then the entry is proven again with a combined entry.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-07 and A6B-11 (only the two manager bits are taken from an entry, its other rights stay; refused while Certificate Services is not running; an undo command) and re-proven in the lab in FIX-6 with a combined entry. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ca-manager-broad-group'
             Class          = 'Repair'
             AppliesTo      = @(
-                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC7'; MessageLike = '* hold Manage CA on *' }
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC7'; MessageLike = '* hold Manage CA on *' },
+                @{ StatusCode = 'CONFIG_RISK'; Topic = 'ESC7'; MessageLike = 'Broad groups hold CA management rights on *' }
             )
-            WhyItHappens   = 'CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.'
-            WhyTheFixWorks = 'Removing that principal''s Allow entries for the two management rights leaves the CA''s other entries untouched (its Read and Request rights too); the CA reads its security at start.'
-            Safety         = 'The script refuses the CA''s default administrators (local Administrators, Domain Admins, Enterprise Admins) and refuses a change that would leave nobody with "Manage CA". It changes nothing when the principal holds neither right.'
+            HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
+            WhyItHappens   = 'A broad group was given Manage CA or Issue and Manage Certificates by mistake (often while testing, or to "make enrollment work"), usually on the same entry that gives it Request Certificates.'
+            WhyTheFixWorks = 'The CA reads its own security when it starts. The script takes only Manage CA and Issue and Manage Certificates from the group''s Allow entries and keeps every other right of those entries (Read and Request Certificates stay), then restarts the CA so the new security applies.'
+            Safety         = 'The script refuses the CA''s default administrators (local Administrators, Domain Admins, Enterprise Admins), a change that would leave nobody with "Manage CA", and a CA whose Certificate Services is not running (a restart would start a CA that may be stopped on purpose). It changes nothing when the principal holds neither right. Security tools: it rewrites the CA''s security value in the registry of a CA host and restarts Certificate Services; monitoring of tier-0 servers may report both, which is expected.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
-            HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'Sid'; Required = $true; Default = ''; Description = 'The SID of the account or group to take the CA management rights from, from the finding (S-1-5-...).' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaEsc7Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s security value (created when needed).' }
+                @{ Name = 'Sid'; Required = $true; Default = ''; Description = 'The SID of the group to take the CA management rights from, from the finding (S-1-5-...); filled only when the finding names exactly one group.'; FillFrom = @{ Field = 'Message'; Pattern = 'management rights on [^:]+: [^;\[]+\[(S-1-[0-9-]+)\] \([^)]*\): review pattern ESC7' } },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaEsc7Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s security value (created when needed). Under ProgramData, not TEMP: the undo needs this file, and TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed.' }
             )
-            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA security (the principal holds neither management right; every other entry is unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Warning naming that principal ("review pattern ESC7") is gone.'
-            HowToUndo      = 'Write back <backup folder>\ca-security-before.bin as the Security value of the CA configuration key (Set-ItemProperty -Type Binary), then Restart-Service CertSvc (only for a test).'
-            RiskLevel      = 'Medium: the principal loses its CA management rights (that is the point) and the CA restarts; the script refuses the default administrator groups and a change that would leave nobody with "Manage CA".'
+            HowToVerify    = 'The script ends with "Result: fixed" only after it has read the CA security again: the group holds neither management right, every other right of its entries is still there, every other entry is unchanged, and CertSvc runs. A second run says "Result: nothing to do". Then run the health check as an administrator: the Fail naming that group ("review pattern ESC7") is gone.'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It writes the saved security value back and restarts Certificate Services.'
+            RiskLevel      = 'Medium: the group loses its CA management rights (that is the point) and the CA restarts; its other rights stay, and the script refuses the default administrator groups, a change that leaves nobody with "Manage CA", and a stopped CA.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
-            ProvenOn       = '2026-11-30 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the saved Security value from the script backup written back and a CertSvc restart: the entry is back' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; a combined entry (Request Certificates and Manage CA) kept Request Certificates; refused: Domain Admins, a stopped CA, a second run' }
             Script         = @'
 <#
-Fix: a principal that should not manage the CA holds "Manage CA" or "Issue and Manage Certificates" in the CA's own security (the "ESC7"
-pattern): it can change the CA's configuration, approve pending requests or issue failed ones (playbook RP-09).
+Fix: a broad group (Authenticated Users, Domain Users, Everyone and the like) holds "Manage CA" or "Issue and Manage Certificates" in the
+CA's own security (the "ESC7" pattern): anyone in it can change the CA's configuration, approve pending requests or issue failed ones
+(playbook RP-09).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (seconds).
-Example: .\Fix-CaSecurityEntry.ps1 -Sid S-1-5-21-1111111111-2222222222-3333333333-4444
+Example: .\Fix-CaSecurityEntry.ps1 -Sid S-1-5-11
 
-Why the fault happens: CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.
-Why the fix works: removing that principal's Allow entries for the two management rights leaves the CA's other entries untouched (its
-Read and Request rights too); the CA reads its security at start.
-Safety: the script refuses the CA's default administrators (local Administrators, Domain Admins, Enterprise Admins) and refuses a change
-that would leave nobody with "Manage CA". It changes nothing when the principal holds neither right.
-Undo: write back the saved value: Set-ItemProperty <CA configuration key> -Name Security -Type Binary -Value ([IO.File]::ReadAllBytes(
-'<backup folder>\ca-security-before.bin')), then Restart-Service CertSvc (only for a test).
+Why the fault happens: a broad group was given Manage CA or Issue and Manage Certificates by mistake, usually on the same entry that gives
+it Request Certificates.
+Why the fix works: the CA reads its own security when it starts. The script takes only the two management rights from the group's Allow
+entries; the other rights of those entries are kept (Read and Request Certificates stay); then the CA restarts.
+Safety: refused for the CA's default administrators (local Administrators, Domain Admins, Enterprise Admins), for a change that would
+leave nobody with "Manage CA", and while Certificate Services is not running (a restart would start a CA that may be stopped on purpose).
+Nothing changes when the group holds neither right.
+Security tools: the script rewrites the CA's security value in the registry and restarts Certificate Services; monitoring of tier-0
+servers may report both, which is expected.
+Undo: the script prints the exact command at the end ("Undo: ..."): it writes the saved value back and restarts Certificate Services.
 #>
 [CmdletBinding()]
 param(
-    # The SID of the account or group to take the CA management rights from, from the finding (S-1-5-...).
-    [Parameter(Mandatory = $true)][ValidatePattern('^S-1-5-')][string]$Sid,
-    # Folder for the backup of the CA's security value (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    # The SID of the group to take the CA management rights from, from the finding (S-1-5-...); filled only when the finding names exactly one group.
+    [Parameter(Mandatory = $true)][ValidatePattern('^S-1-[0-9-]+$')][string]$Sid,
+    # Folder for the backup of the CA's security value (created when needed). Under ProgramData, not TEMP: the undo needs this file, and TEMP is per account and cleaned by tools.
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
-if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
+$svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
+if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
 function Get-Name([string]$s) { try { (New-Object System.Security.Principal.SecurityIdentifier($s)).Translate([System.Security.Principal.NTAccount]).Value } catch { $s } }
 function Get-Text($sd) { @($sd.DiscretionaryAcl | ForEach-Object { '{0} {1} mask 0x{2:x}' -f $_.AceQualifier, (Get-Name $_.SecurityIdentifier.Value), $_.AccessMask }) -join '; ' }
 function Test-Manage($a) { $a.AceQualifier -eq 'AccessAllowed' -and (($a.AccessMask -band 3) -ne 0) }
-# 1. Precheck (read-only).
-if ($Sid -eq 'S-1-5-32-544' -or $Sid -match '^S-1-5-21-\d+-\d+-\d+-(512|519)$') { throw ('Result: not fixed - {0} is one of the CA''s default administrators: remove it in the CA console only if you really mean it. Nothing was changed.' -f (Get-Name $Sid)) }
+function Get-Rest($sd) { @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid } | ForEach-Object { '{0}:0x{1:x}' -f $_.AceQualifier, ($_.AccessMask -band (-bnot 3)) } | Where-Object { $_ -notmatch ':0x0$' } | Sort-Object) -join ',' }
+function Get-Others($sd) { @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -ne $Sid } | ForEach-Object { '{0}|{1}|0x{2:x}|{3}' -f $_.AceQualifier, $_.SecurityIdentifier.Value, $_.AccessMask, $_.AceFlags }) -join ';' }
+# 1. Precheck (read-only): not a default administrator; Certificate Services runs; the group holds a management right; somebody else keeps "Manage CA".
+if ($Sid -eq 'S-1-5-32-544' -or $Sid -eq 'S-1-5-18' -or $Sid -match '^S-1-5-21-\d+-\d+-\d+-(512|519)$') { throw ('Result: not fixed - {0} is one of the CA''s default administrators: remove it in the CA console only if you really mean it. Nothing was changed.' -f (Get-Name $Sid)) }
+if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first, or change its security in the CA console. Nothing was changed.' -f $svc.Status) }
 $bytes = [byte[]](Get-ItemProperty $k).Security
 $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor($bytes, 0)
 Write-Output ('Before: {0}' -f (Get-Text $sd))
 $hits = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $_) })
 if ($hits.Count -eq 0) { Write-Output ('Result: nothing to do - {0} holds no CA management right.' -f (Get-Name $Sid)); return }
 $otherManagers = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -ne $Sid -and $_.AceQualifier -eq 'AccessAllowed' -and (($_.AccessMask -band 1) -ne 0) })
-if ($otherManagers.Count -eq 0) { throw 'Result: not fixed - nobody else holds "Manage CA": removing this entry would leave the CA without a manager. Nothing was changed.' }
+if ($otherManagers.Count -eq 0) { throw 'Result: not fixed - nobody else holds "Manage CA": this change would leave the CA without a manager. Nothing was changed.' }
+$keep = Get-Rest $sd; $others = Get-Others $sd
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-[IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ca-security-before.bin'), $bytes)
+$bin = Join-Path $BackupFolder 'ca-security-before.bin'
+[IO.File]::WriteAllBytes($bin, $bytes)
 (Get-Text $sd) | Out-File (Join-Path $BackupFolder 'ca-security-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'ca-security-before.bin'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path $bin)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
-# 3. Change: remove that principal's Allow entries that grant Manage CA or Issue and Manage Certificates.
+$undo = 'Undo: Set-ItemProperty -Path ''{0}'' -Name Security -Type Binary -Value ([IO.File]::ReadAllBytes(''{1}'')); Restart-Service -Name CertSvc' -f $k.Replace("'", "''"), $bin.Replace("'", "''")
+# 3. Change: take Manage CA (1) and Issue and Manage Certificates (2) from the group's Allow entries; the other rights of that entry are kept.
 for ($i = $sd.DiscretionaryAcl.Count - 1; $i -ge 0; $i--) {
     $a = $sd.DiscretionaryAcl[$i]
-    if ($a.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $a)) { $sd.DiscretionaryAcl.RemoveAce($i) }
+    if ($a.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $a)) {
+        $rest = $a.AccessMask -band (-bnot 3)
+        if ($rest -eq 0) { $sd.DiscretionaryAcl.RemoveAce($i) } else { $a.AccessMask = $rest }
+    }
 }
 $out = New-Object byte[] $sd.BinaryLength; $sd.GetBinaryForm($out, 0)
 Set-ItemProperty -Path $k -Name Security -Value $out -Type Binary
 Restart-Service -Name CertSvc
 Start-Sleep -Seconds 5
-# 4. Verify.
+# 4. Verify: no management right for the group; its other rights and every other entry unchanged; the CA runs.
 $sd2 = New-Object System.Security.AccessControl.RawSecurityDescriptor([byte[]](Get-ItemProperty $k).Security, 0)
 Write-Output ('After: {0}; CertSvc {1}' -f (Get-Text $sd2), (Get-Service CertSvc).Status)
-if (@($sd2.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $_) }).Count -gt 0) { throw 'Result: not fixed - the entry is still there.' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: restore the backup and see the Application log.' }
-Write-Output ('Result: fixed - {0} no longer manages the CA.' -f (Get-Name $Sid))
+if (@($sd2.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $_) }).Count -gt 0) { Write-Output $undo; throw 'Result: not fixed - the group still holds a management right.' }
+if ((Get-Rest $sd2) -ne $keep -or (Get-Others $sd2) -ne $others) { Write-Output $undo; throw 'Result: not fixed - another right or entry changed: put the saved value back with the Undo line above.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - CertSvc did not start again: put the saved value back with the Undo line above and see the Application log.' }
+Write-Output ('Result: fixed - {0} no longer manages the CA; its other rights are kept ({1}).' -f (Get-Name $Sid), $(if ($keep) { $keep } else { 'none' }))
+Write-Output $undo
 '@
         },
         @{

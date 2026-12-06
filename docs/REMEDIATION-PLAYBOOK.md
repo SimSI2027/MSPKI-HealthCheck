@@ -757,84 +757,102 @@ if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Cer
 Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests.'
 ```
 
-### RP-09: Remove an unwanted CA manager (ESC7) (`Fix-CaSecurityEntry.ps1`)
-- Offered by the product: no, under revision: AUDIT-6B A6B-07 and A6B-11: an access entry that holds other rights beside the manager rights must keep them (today the whole entry is removed); the precheck must refuse when Certificate Services is not running. Then the entry is proven again with a combined entry.
-- Applies to:        `CONFIG_RISK`, topic `ESC7`, message like "* hold Manage CA on *".
+### RP-09: Take the CA management rights from a broad group (ESC7) (`Fix-CaSecurityEntry.ps1`)
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-07 and A6B-11 (only the two manager bits are taken from an entry, its other rights stay; refused while Certificate Services is not running; an undo command) and re-proven in the lab in FIX-6 with a combined entry. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Repairs (cause):  `ca-manager-broad-group`; class Repair
+- Applies to:        `CONFIG_RISK`, topic `ESC7`, message like "* hold Manage CA on *"; or `CONFIG_RISK`, topic `ESC7`, message like "Broad groups hold CA management rights on *".
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
-- Why it happens:    CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.
-- Why the fix works: Removing that principal's Allow entries for the two management rights leaves the CA's other entries untouched (its Read and Request rights too); the CA reads its security at start.
-- Safety:            The script refuses the CA's default administrators (local Administrators, Domain Admins, Enterprise Admins) and refuses a change that would leave nobody with "Manage CA". It changes nothing when the principal holds neither right.
-- Parameters:        `-Sid` (required): The SID of the account or group to take the CA management rights from, from the finding (S-1-5-...). · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the CA's security value (created when needed).
-- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA security (the principal holds neither management right; every other entry is unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Warning naming that principal ("review pattern ESC7") is gone.
-- How to undo:       Write back <backup folder>\ca-security-before.bin as the Security value of the CA configuration key (Set-ItemProperty -Type Binary), then Restart-Service CertSvc (only for a test).
-- Risk:              Medium: the principal loses its CA management rights (that is the point) and the CA restarts; the script refuses the default administrator groups and a change that would leave nobody with "Manage CA".
+- Why it happens:    A broad group was given Manage CA or Issue and Manage Certificates by mistake (often while testing, or to "make enrollment work"), usually on the same entry that gives it Request Certificates.
+- Why the fix works: The CA reads its own security when it starts. The script takes only Manage CA and Issue and Manage Certificates from the group's Allow entries and keeps every other right of those entries (Read and Request Certificates stay), then restarts the CA so the new security applies.
+- Safety:            The script refuses the CA's default administrators (local Administrators, Domain Admins, Enterprise Admins), a change that would leave nobody with "Manage CA", and a CA whose Certificate Services is not running (a restart would start a CA that may be stopped on purpose). It changes nothing when the principal holds neither right. Security tools: it rewrites the CA's security value in the registry of a CA host and restarts Certificate Services; monitoring of tier-0 servers may report both, which is expected.
+- Parameters:        `-Sid` (required): The SID of the group to take the CA management rights from, from the finding (S-1-5-...); filled only when the finding names exactly one group. · `-BackupFolder` (optional; default `(Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the CA's security value (created when needed). Under ProgramData, not TEMP: the undo needs this file, and TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed.
+- How to verify:     The script ends with "Result: fixed" only after it has read the CA security again: the group holds neither management right, every other right of its entries is still there, every other entry is unchanged, and CertSvc runs. A second run says "Result: nothing to do". Then run the health check as an administrator: the Fail naming that group ("review pattern ESC7") is gone.
+- How to undo:       Run the line the script printed after "Undo:". It writes the saved security value back and restarts Certificate Services.
+- Risk:              Medium: the group loses its CA management rights (that is the point) and the CA restarts; its other rights stay, and the script refuses the default administrator groups, a change that leaves nobody with "Manage CA", and a stopped CA.
 - Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.
-- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_RISK`, topic `ESC7` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved Security value from the script backup written back and a CertSvc restart: the entry is back)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (The run as an administrator reads the CA's own security on the CA host: a Fail "Broad groups hold CA management rights on <CA>: <group> [<SID>] (<rights>): review pattern ESC7" with the cause confirmed. A normal user sees "needs rights" for that CA.) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; a combined entry (Request Certificates and Manage CA) kept Request Certificates; refused: Domain Admins, a stopped CA, a second run)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_RISK`, topic `ESC7` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved Security value from the script backup written back and a CertSvc restart: the entry is back)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (empty test group given Manage CA on `sub-ca01`) · not detected (CA-side ESC7, listed as not checked) · fix · verify (security descriptor exactly as before) · rollback (script backup written back: entry back) · restore
   - FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` ReviewRequired naming the test group, topic ESC7, first cause "test or leftover entry" (the name is test-like); a normal user gets "Needs rights". Fixed by this script, descriptor byte-equal to the backup.
 
 ```powershell
 <#
-Fix: a principal that should not manage the CA holds "Manage CA" or "Issue and Manage Certificates" in the CA's own security (the "ESC7"
-pattern): it can change the CA's configuration, approve pending requests or issue failed ones (playbook RP-09).
+Fix: a broad group (Authenticated Users, Domain Users, Everyone and the like) holds "Manage CA" or "Issue and Manage Certificates" in the
+CA's own security (the "ESC7" pattern): anyone in it can change the CA's configuration, approve pending requests or issue failed ones
+(playbook RP-09).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (seconds).
-Example: .\Fix-CaSecurityEntry.ps1 -Sid S-1-5-21-1111111111-2222222222-3333333333-4444
+Example: .\Fix-CaSecurityEntry.ps1 -Sid S-1-5-11
 
-Why the fault happens: CA roles are granted to a project group or a helpdesk group and never removed, or a broad group got the right by mistake.
-Why the fix works: removing that principal's Allow entries for the two management rights leaves the CA's other entries untouched (its
-Read and Request rights too); the CA reads its security at start.
-Safety: the script refuses the CA's default administrators (local Administrators, Domain Admins, Enterprise Admins) and refuses a change
-that would leave nobody with "Manage CA". It changes nothing when the principal holds neither right.
-Undo: write back the saved value: Set-ItemProperty <CA configuration key> -Name Security -Type Binary -Value ([IO.File]::ReadAllBytes(
-'<backup folder>\ca-security-before.bin')), then Restart-Service CertSvc (only for a test).
+Why the fault happens: a broad group was given Manage CA or Issue and Manage Certificates by mistake, usually on the same entry that gives
+it Request Certificates.
+Why the fix works: the CA reads its own security when it starts. The script takes only the two management rights from the group's Allow
+entries; the other rights of those entries are kept (Read and Request Certificates stay); then the CA restarts.
+Safety: refused for the CA's default administrators (local Administrators, Domain Admins, Enterprise Admins), for a change that would
+leave nobody with "Manage CA", and while Certificate Services is not running (a restart would start a CA that may be stopped on purpose).
+Nothing changes when the group holds neither right.
+Security tools: the script rewrites the CA's security value in the registry and restarts Certificate Services; monitoring of tier-0
+servers may report both, which is expected.
+Undo: the script prints the exact command at the end ("Undo: ..."): it writes the saved value back and restarts Certificate Services.
 #>
 [CmdletBinding()]
 param(
-    # The SID of the account or group to take the CA management rights from, from the finding (S-1-5-...).
-    [Parameter(Mandatory = $true)][ValidatePattern('^S-1-5-')][string]$Sid,
-    # Folder for the backup of the CA's security value (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    # The SID of the group to take the CA management rights from, from the finding (S-1-5-...); filled only when the finding names exactly one group.
+    [Parameter(Mandatory = $true)][ValidatePattern('^S-1-[0-9-]+$')][string]$Sid,
+    # Folder for the backup of the CA's security value (created when needed). Under ProgramData, not TEMP: the undo needs this file, and TEMP is per account and cleaned by tools.
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
-if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding.' }
+$svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
+if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
 function Get-Name([string]$s) { try { (New-Object System.Security.Principal.SecurityIdentifier($s)).Translate([System.Security.Principal.NTAccount]).Value } catch { $s } }
 function Get-Text($sd) { @($sd.DiscretionaryAcl | ForEach-Object { '{0} {1} mask 0x{2:x}' -f $_.AceQualifier, (Get-Name $_.SecurityIdentifier.Value), $_.AccessMask }) -join '; ' }
 function Test-Manage($a) { $a.AceQualifier -eq 'AccessAllowed' -and (($a.AccessMask -band 3) -ne 0) }
-# 1. Precheck (read-only).
-if ($Sid -eq 'S-1-5-32-544' -or $Sid -match '^S-1-5-21-\d+-\d+-\d+-(512|519)$') { throw ('Result: not fixed - {0} is one of the CA''s default administrators: remove it in the CA console only if you really mean it. Nothing was changed.' -f (Get-Name $Sid)) }
+function Get-Rest($sd) { @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid } | ForEach-Object { '{0}:0x{1:x}' -f $_.AceQualifier, ($_.AccessMask -band (-bnot 3)) } | Where-Object { $_ -notmatch ':0x0$' } | Sort-Object) -join ',' }
+function Get-Others($sd) { @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -ne $Sid } | ForEach-Object { '{0}|{1}|0x{2:x}|{3}' -f $_.AceQualifier, $_.SecurityIdentifier.Value, $_.AccessMask, $_.AceFlags }) -join ';' }
+# 1. Precheck (read-only): not a default administrator; Certificate Services runs; the group holds a management right; somebody else keeps "Manage CA".
+if ($Sid -eq 'S-1-5-32-544' -or $Sid -eq 'S-1-5-18' -or $Sid -match '^S-1-5-21-\d+-\d+-\d+-(512|519)$') { throw ('Result: not fixed - {0} is one of the CA''s default administrators: remove it in the CA console only if you really mean it. Nothing was changed.' -f (Get-Name $Sid)) }
+if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first, or change its security in the CA console. Nothing was changed.' -f $svc.Status) }
 $bytes = [byte[]](Get-ItemProperty $k).Security
 $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor($bytes, 0)
 Write-Output ('Before: {0}' -f (Get-Text $sd))
 $hits = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $_) })
 if ($hits.Count -eq 0) { Write-Output ('Result: nothing to do - {0} holds no CA management right.' -f (Get-Name $Sid)); return }
 $otherManagers = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -ne $Sid -and $_.AceQualifier -eq 'AccessAllowed' -and (($_.AccessMask -band 1) -ne 0) })
-if ($otherManagers.Count -eq 0) { throw 'Result: not fixed - nobody else holds "Manage CA": removing this entry would leave the CA without a manager. Nothing was changed.' }
+if ($otherManagers.Count -eq 0) { throw 'Result: not fixed - nobody else holds "Manage CA": this change would leave the CA without a manager. Nothing was changed.' }
+$keep = Get-Rest $sd; $others = Get-Others $sd
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-[IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ca-security-before.bin'), $bytes)
+$bin = Join-Path $BackupFolder 'ca-security-before.bin'
+[IO.File]::WriteAllBytes($bin, $bytes)
 (Get-Text $sd) | Out-File (Join-Path $BackupFolder 'ca-security-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'ca-security-before.bin'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path $bin)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
-# 3. Change: remove that principal's Allow entries that grant Manage CA or Issue and Manage Certificates.
+$undo = 'Undo: Set-ItemProperty -Path ''{0}'' -Name Security -Type Binary -Value ([IO.File]::ReadAllBytes(''{1}'')); Restart-Service -Name CertSvc' -f $k.Replace("'", "''"), $bin.Replace("'", "''")
+# 3. Change: take Manage CA (1) and Issue and Manage Certificates (2) from the group's Allow entries; the other rights of that entry are kept.
 for ($i = $sd.DiscretionaryAcl.Count - 1; $i -ge 0; $i--) {
     $a = $sd.DiscretionaryAcl[$i]
-    if ($a.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $a)) { $sd.DiscretionaryAcl.RemoveAce($i) }
+    if ($a.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $a)) {
+        $rest = $a.AccessMask -band (-bnot 3)
+        if ($rest -eq 0) { $sd.DiscretionaryAcl.RemoveAce($i) } else { $a.AccessMask = $rest }
+    }
 }
 $out = New-Object byte[] $sd.BinaryLength; $sd.GetBinaryForm($out, 0)
 Set-ItemProperty -Path $k -Name Security -Value $out -Type Binary
 Restart-Service -Name CertSvc
 Start-Sleep -Seconds 5
-# 4. Verify.
+# 4. Verify: no management right for the group; its other rights and every other entry unchanged; the CA runs.
 $sd2 = New-Object System.Security.AccessControl.RawSecurityDescriptor([byte[]](Get-ItemProperty $k).Security, 0)
 Write-Output ('After: {0}; CertSvc {1}' -f (Get-Text $sd2), (Get-Service CertSvc).Status)
-if (@($sd2.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $_) }).Count -gt 0) { throw 'Result: not fixed - the entry is still there.' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not start again: restore the backup and see the Application log.' }
-Write-Output ('Result: fixed - {0} no longer manages the CA.' -f (Get-Name $Sid))
+if (@($sd2.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.Value -eq $Sid -and (Test-Manage $_) }).Count -gt 0) { Write-Output $undo; throw 'Result: not fixed - the group still holds a management right.' }
+if ((Get-Rest $sd2) -ne $keep -or (Get-Others $sd2) -ne $others) { Write-Output $undo; throw 'Result: not fixed - another right or entry changed: put the saved value back with the Undo line above.' }
+if ((Get-Service CertSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - CertSvc did not start again: put the saved value back with the Undo line above and see the Application log.' }
+Write-Output ('Result: fixed - {0} no longer manages the CA; its other rights are kept ({1}).' -f (Get-Name $Sid), $(if ($keep) { $keep } else { 'none' }))
+Write-Output $undo
 ```
 
 ### RP-10: Add an Enterprise CA's current certificate to NTAuth (`Fix-NtAuthMissing.ps1`)
@@ -921,12 +939,12 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
 - Why it happens:    A cleanup removed the value or the object, or a renewed CA certificate was never published (the CA publishes at install and renewal only when the account has the rights).
 - Why the fix works: Certutil -dspublish with the type SubCA writes exactly that certificate to the CA's AIA object and to no other container; nothing else changes. When the object itself was deleted, certutil creates it again and gives Full Control to the Cert Publishers group, which lets the CA renew.
 - Safety:            The script takes the certificate from the CA's own Enrollment Services object (a file is accepted only when it is that same certificate), refuses a CA name that is not exactly one Enterprise CA of this forest, an expired certificate and a self-signed one: it never publishes a root, because a root decides forest-wide trust. Nothing is removed. Security tools: directory monitoring records one change on the AIA object, made with certutil; that is expected.
-- Parameters:        `-CAName` (required): The CA's name (the name of its Enrollment Services object), from the finding, for example Example-Sub-CA. Â· `-CertificateFile` (optional): Optional: a CA certificate file; it is used only when it is the certificate the CA's Enrollment Services object carries. Â· `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed).
+- Parameters:        `-CAName` (required): The CA's name (the name of its Enrollment Services object), from the finding, for example Example-Sub-CA. · `-CertificateFile` (optional): Optional: a CA certificate file; it is used only when it is the certificate the CA's Enrollment Services object carries. · `-BackupFolder` (optional; default `(Join-Path $env:ProgramData ('MspkiFixBackup\AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed). Under ProgramData, not TEMP: the undo reads the added certificate from it, and TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed.
 - How to verify:     The script ends with "Result: fixed" only after it has read the AIA object again and found the certificate and every earlier value; a second run says "Result: nothing to do". Then run the health check: the Warning "was not found in the AIA container" is gone (certutil -pulse refreshes this computer's CA store).
 - How to undo:       Run the line the script printed after "Undo:". It removes exactly the value the script added, from the copy in the backup folder, or deletes the AIA object when the script created it.
 - Risk:              Medium: it writes to a forest-wide directory object that every client reads when it builds chains over LDAP; it adds only the current, unexpired certificate of an Enterprise subordinate CA of this forest, as that CA's own object carries it, and never a root.
 - Restart impact:    None: no service restarts.
-- Proven in lab (FIX-6): inject 2026-12-05 Â· detect 2026-12-05 (Warning `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED`, cause `aia-missing-ca-certificate` confirmed by the run (administrator and normal user); two variants: the AIA object deleted, and the object holding only another certificate) Â· fix 2026-12-05 Â· verify 2026-12-05 Â· undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a self-signed root, a file of another CA, an unknown CA name, a second run)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Warning `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED`, cause `aia-missing-ca-certificate` confirmed by the run (administrator and normal user); two variants: the AIA object deleted, and the object holding only another certificate) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a self-signed root, a file of another CA, an unknown CA name, a second run)
 - Earlier sessions:
   - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED` (administrator and normal user); Warning `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the added value removed again, then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (the AIA object held only the older generation; AD refuses an empty value) · detect (both accounts) · fix · verify · rollback = the inject
@@ -958,8 +976,8 @@ param(
     [Parameter(Mandatory = $true)][string]$CAName,
     # Optional: a CA certificate file; it is used only when it is the certificate the CA's Enrollment Services object carries.
     [string]$CertificateFile = '',
-    # Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    # Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed). Under ProgramData, not TEMP: the undo reads the added certificate from it, and TEMP is per account and cleaned by tools.
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
@@ -1357,12 +1375,12 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
 - Why it happens:    "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP; Extended Protection is off unless someone turned it on.
 - Why the fix works: With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and the script sets Extended Protection to Required for Windows Authentication on /CertSrv, which binds the sign-in to the TLS channel so a relayed sign-in is refused. That is Microsoft's guidance (KB5005413): HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.
 - Safety:            The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no https binding or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.
-- Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /CertSrv. Â· `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the old settings (an IIS configuration backup is made as well). Â· `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
+- Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /CertSrv. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the old settings (an IIS configuration backup is made as well). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
 - How to verify:     The script ends with "Result: fixed" only after it has read both settings back and HTTP /certsrv/ answers 403 with no sign-in offered while HTTPS still answers; a second run says "Result: nothing to do". Then run the health check: the Warning "offers Windows sign-in ... over plain HTTP: an NTLM relay target (ESC8)" is gone.
 - How to undo:       Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS.
 - Risk:              Medium: people and tools that use Web Enrollment over plain HTTP, or a client that cannot send Extended Protection (channel binding), can no longer sign in there; the script refuses when HTTPS does not answer.
 - Restart impact:    None: IIS applies both settings to /CertSrv by itself within a few seconds; nothing restarts.
-- Proven in lab (FIX-6): inject 2026-12-05 Â· detect 2026-12-05 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed, cause `web-enrollment-windows-signin-http` confirmed by the run (administrator and normal user); the fault: Require SSL off and Extended Protection off on /CertSrv) Â· fix 2026-12-05 Â· verify 2026-12-05 Â· undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a site without /CertSrv, a second run)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed, cause `web-enrollment-windows-signin-http` confirmed by the run (administrator and normal user); the fault: Require SSL off and Extended Protection off on /CertSrv) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a site without /CertSrv, a second run)
 - Earlier sessions:
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: sslFlags None again; the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject ("Require SSL" cleared on /certsrv of `root-ca01`) · detect (both accounts, ESC8 `CONFIG_RISK`) · fix · verify (HTTP 403 with no sign-in offered; both runs equal the baseline) · rollback = the inject. The verify step first ran before IIS had applied the change; a 5-second wait was added and the amended script was run again against the same inject

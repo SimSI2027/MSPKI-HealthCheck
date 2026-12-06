@@ -149,3 +149,64 @@ Describe 'RP-16 (Web Enrollment over HTTPS with Extended Protection): AUDIT-6B A
         ($g[0].Evidence -join "`n") | Should -Match 'Extended Protection on HTTPS: not checked'
     }
 }
+
+Describe 'RP-09 (take the manager rights from a broad group, ESC7): AUDIT-6B A6B-07 and A6B-11' {
+    BeforeAll {
+        $script:Sd = { param([string]$Sddl) $raw = New-Object System.Security.AccessControl.RawSecurityDescriptor -ArgumentList $Sddl; $b = New-Object byte[] ($raw.BinaryLength); $raw.GetBinaryForm($b, 0); return , $b }
+        $script:Dflt = 'O:BAG:BAD:(A;;0x3;;;S-1-5-21-1-2-3-512)(A;;0x3;;;S-1-5-21-1-2-3-519)(A;;0x3;;;BA)'
+        $script:Ca = [pscustomobject]@{ Name = 'Example-Sub-CA'; DnsHostName = 'sub-ca01.corp.example.test'; Config = 'sub-ca01.corp.example.test\Example-Sub-CA'; Properties = $null }
+        $script:Cfg = { param([string]$Sddl) [pscustomobject]@{ CA = 'Example-Sub-CA'; HostName = 'sub-ca01.corp.example.test'; Outcome = 'Read'; Detail = ''; ActiveCa = 'Example-Sub-CA'
+                AuditFilter = [int64]127; AuditFilterRead = $true; AuditFilterMissing = $false; InterfaceFlags = [int64]0x641; InterfaceFlagsRead = $true
+                PolicyModule = 'CertificateAuthority_MicrosoftDefault.Policy'; EditFlags = [int64]0x11014e; EditFlagsRead = $true
+                DisableExtensionList = @(); DisableExtensionListRead = $true; Security = (& $script:Sd $Sddl); SecurityRead = $true; ElapsedMs = 10 } }
+        $script:Judge = { param($c) @(& (Get-Module MspkiHealthCheck) { param($a, $b) Test-MspkiCaConfiguration -CA $a -Configuration $b } $script:Ca $c) }
+    }
+    It 'keeps the other rights of a combined entry: only the two manager bits are taken away' {
+        $s = [string](& $script:Entry 'RP-09').Script
+        $s | Should -Match '-band \(-bnot 3\)'
+        $s | Should -Match 'AccessMask = '
+        $s | Should -Match 'other rights of that entry are kept'
+        [string](& $script:Entry 'RP-09').WhyTheFixWorks | Should -Match 'keeps every other right'
+    }
+    It 'refuses when Certificate Services is not running (A6B-11), and says so in the entry' {
+        $e = & $script:Entry 'RP-09'
+        [string]$e.Script | Should -Match "Status -ne 'Running'"
+        [string]$e.Script | Should -Match 'is not running'
+        [string]$e.Safety | Should -Match 'not running'
+    }
+    It 'fills the SID from the finding when exactly one broad group is named, and repairs the cause ca-manager-broad-group' {
+        $e = & $script:Entry 'RP-09'
+        [string]$e.Repairs | Should -Be 'ca-manager-broad-group'
+        $p = & $script:Param $e 'Sid'
+        $p.FillFrom.Field | Should -Be 'Message'
+        $f = @(& $script:Judge (& $script:Cfg ($script:Dflt + '(A;;0x201;;;AU)')) | Where-Object { $_.Status -eq 'Fail' })[0]
+        $f.Message | Should -Match '\[S-1-5-11\]'
+        & (Get-Module MspkiHealthCheck) { param($x, $r) Get-MspkiFixScriptFill -Finding $x -Rule $r } $f $p.FillFrom | Should -Be 'S-1-5-11'
+        $t = & $script:Shape $e
+        $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
+        [string]$e.StateWhy | Should -Match 'FIX-6'
+    }
+    It 'the engine confirms the cause on the Fail for a broad group, and never on a named delegate (intent cannot be read)' {
+        $f = @(& $script:Judge (& $script:Cfg ($script:Dflt + '(A;;0x201;;;AU)')))
+        $fail = @($f | Where-Object { $_.Status -eq 'Fail' })[0]
+        & $script:CausesOf $fail | Should -Contain 'ca-manager-broad-group'
+        $g = @(& $script:Judge (& $script:Cfg ($script:Dflt + '(A;;0x1;;;S-1-5-21-1-2-3-4242)')))
+        $w = @($g | Where-Object { $_.Status -eq 'Warning' -and $_.Message -like '*ESC7*' })[0]
+        $w | Should -Not -BeNullOrEmpty
+        & $script:CausesOf $w | Should -BeNullOrEmpty
+    }
+    It 'does not fill a SID when two broad groups are named (the user chooses)' {
+        $p = & $script:Param (& $script:Entry 'RP-09') 'Sid'
+        $f = @(& $script:Judge (& $script:Cfg ($script:Dflt + '(A;;0x1;;;AU)(A;;0x2;;;S-1-1-0)')) | Where-Object { $_.Status -eq 'Fail' })[0]
+        & (Get-Module MspkiHealthCheck) { param($x, $r) Get-MspkiFixScriptFill -Finding $x -Rule $r } $f $p.FillFrom | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'FIX-6: a backup the undo needs is kept where it survives (found in the lab: a TEMP folder of a remote session was gone)' {
+    It 'defaults the backup folder of <_> to ProgramData, not TEMP' -ForEach @('RP-09', 'RP-11') {
+        $e = & $script:Entry $_
+        $p = & $script:Param $e 'BackupFolder'
+        [string]$p.Default | Should -Match '\$env:ProgramData'
+        [string]$e.Script | Should -Not -Match 'BackupFolder = \(Join-Path \$env:TEMP'
+    }
+}
