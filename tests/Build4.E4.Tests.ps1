@@ -62,8 +62,14 @@ Describe 'B4-12: an Enterprise CA missing from the Cert Publishers group of a do
         $i = @(InModuleScope MspkiHealthCheck -Parameters @{ C = $script:cas; G = $g } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G } | Where-Object { $_.StatusCode -eq 'CONFIG_MISMATCH' })
         $i[0].Status | Should -Be 'Information'
         $i[0].Message | Should -Match 'nothing is lost yet'
-        # Its own domain: setup adds it there, so missing is always a Warning.
-        $own = @(InModuleScope MspkiHealthCheck -Parameters @{ C = $script:cas; G = @((& $script:grp 'branch.example.test' @())) } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G } | ForEach-Object { $_ })
+        # Its own domain: setup adds it there, so missing is always a Warning. FIX-6 (AUDIT-6B A6B-32): Confirmed only when the CA
+        # computer's token groups (nested membership) were read; with direct members alone it is Inferred and carries no cause.
+        $noTok = @(InModuleScope MspkiHealthCheck -Parameters @{ C = $script:cas; G = @((& $script:grp 'branch.example.test' @())) } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G } | ForEach-Object { $_ })
+        $noTok[0].Status | Should -Be 'Warning'
+        $noTok[0].Confidence | Should -Be 'Inferred'
+        $noTok[0].PSObject.Properties['ConfirmedCauses'] | Should -BeNullOrEmpty
+        $casTok = @([pscustomobject]@{ Name = 'Example-Sub-CA3'; Host = 'sub-ca03.branch.example.test'; ComputerDN = $script:caDn; Error = ''; TokenSids = @('S-1-5-21-9-9-9-515') })
+        $own = @(InModuleScope MspkiHealthCheck -Parameters @{ C = $casTok; G = @((& $script:grp 'branch.example.test' @())) } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G } | ForEach-Object { $_ })
         $own[0].Status | Should -Be 'Warning'
         $own[0].Message | Should -Match 'own domain'
         $d = InModuleScope MspkiHealthCheck -Parameters @{ F = $w[0] } { param($F) Get-MspkiFindingDiagnosis -Finding $F }
@@ -79,6 +85,13 @@ Describe 'B4-12: an Enterprise CA missing from the Cert Publishers group of a do
         [string]@($own[0].ConfirmedCauses)[0].Evidence | Should -Match 'direct members of the Cert Publishers group of .* were read in this run'
         @(InModuleScope MspkiHealthCheck -Parameters @{ F = $own[0] } { param($F) Get-MspkiFixScriptMatch -Finding $F | ForEach-Object { $_.Id } }) | Should -Be @('RP-42')
         @($f | Where-Object { $_.Status -eq 'Pass' -or $_.StatusCode -eq 'NOT_TESTED' } | Where-Object { $null -ne $_.PSObject.Properties['ConfirmedCauses'] }).Count | Should -Be 0
+    }
+    It 'FIX-6 (A6B-32): a CA that is a member through a nested group (its token groups hold the group''s SID) is a member' {
+        $g = [pscustomobject]@{ Domain = 'branch.example.test'; Status = 'Found'; GroupDN = 'CN=Cert Publishers,CN=Users,DC=branch,DC=example,DC=test'; Name = 'Cert Publishers'; Members = @('CN=PKI Servers,CN=Users,DC=branch,DC=example,DC=test'); Error = ''; Sid = 'S-1-5-21-9-9-9-517' }
+        $c = @([pscustomobject]@{ Name = 'Example-Sub-CA3'; Host = 'sub-ca03.branch.example.test'; ComputerDN = $script:caDn; Error = ''; TokenSids = @('S-1-5-21-9-9-9-515', 'S-1-5-21-9-9-9-517') })
+        $f = @(InModuleScope MspkiHealthCheck -Parameters @{ C = $c; G = @($g) } { param($C, $G) Test-MspkiCertPublishersMembership -CAs $C -Groups $G })
+        @($f | Where-Object { $_.Status -eq 'Warning' }).Count | Should -Be 0
+        @($f | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 1
     }
     It 'passes when every group read holds the CA, and says what was not checked' {
         $g = @((& $script:grp 'branch.example.test' @($script:caDn)), (& $script:grp 'corp.example.test' @($script:caDn)),

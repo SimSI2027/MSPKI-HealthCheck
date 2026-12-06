@@ -60,6 +60,7 @@ Describe 'B4-15: the templates an NDES server uses, read from its registry' {
             $f = @((& $script:Run -Outcome $o).Findings)[0]
             $f.Status | Should -Be 'Skipped' -Because $o
             $f.StatusCode | Should -Be 'NOT_TESTED' -Because $o
+            $f.Topic | Should -Be 'NDES_TEMPLATES_NOT_READ' -Because $o
         }
     }
     It 'reads nothing with -SkipNetwork, and only on hosts that answered as NDES (the links), once per host' {
@@ -78,5 +79,16 @@ Describe 'B4-15: the remote read stays read-only and narrow' {
         $src | Should -Match ([regex]::Escape('SOFTWARE\Microsoft\Cryptography\MSCEP'))
         foreach ($v in 'EncryptionTemplate', 'GeneralPurposeTemplate', 'SignatureTemplate') { $src | Should -Match $v }
         $src | Should -Not -Match 'Invoke-Command|New-PSSession|OpenRemoteBaseKey|Set\w*Value'
+    }
+}
+
+Describe 'FIX-6 (AUDIT-6B A6B-48): checks that could not be made get their own topic, never "HTTPS of the host is broken"' {
+    It 'the Cert Publishers check of a CA whose computer account was not found' {
+        $t = InModuleScope MspkiHealthCheck {
+            $f = New-MspkiFinding -Stage 'Analysis' -Category 'CA' -Target 'Example-Old-CA' -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Unknown' -Sources @('AD:EnrollmentServices') -Scope 'Local' `
+                -Message 'Whether Example-Old-CA is a member of the Cert Publishers group of each domain was not checked: its computer account (old-ca01.corp.example.test) was not found: no computer with that host name'
+            (Get-MspkiFindingDiagnosis -Finding $f).Topic
+        }
+        $t | Should -Be 'CERT_PUBLISHERS_NOT_CHECKED'
     }
 }

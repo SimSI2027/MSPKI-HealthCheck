@@ -96,6 +96,9 @@
         @{ StatusCode = 'CONTENT_WRONG_TYPE'; Match = 'is served with Content-Type|is Base64 text, not DER'; Topic = 'HTTP_CONTENT_LABEL' }
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA-side settings of .* could not be read'; Topic = 'CA_SETTINGS_NOT_READ' }
+        @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA auditing on .* was not judged'; Topic = 'CA_AUDIT_NOT_READ' }
+        @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'member of the Cert Publishers group .* was not checked'; Topic = 'CERT_PUBLISHERS_NOT_CHECKED' }
+        @{ Category = 'NDES'; StatusCode = 'NOT_TESTED'; Match = 'NDES on .* is configured to use were not read'; Topic = 'NDES_TEMPLATES_NOT_READ' }
         @{ Category = 'CA'; StatusCode = 'NOT_CONFIGURED'; Match = '^CA auditing'; Topic = 'CA_AUDIT_OFF' }
         @{ Category = 'CA'; StatusCode = 'CONFIG_MISMATCH'; Match = 'is not a member of the Cert Publishers group of'; Topic = 'CA_NOT_CERT_PUBLISHER' }
         @{ Category = 'CA'; StatusCode = 'CONFIG_MISMATCH'; Match = 'published for key-based renewal, but the CA does not accept renewals'; Topic = 'CA_KBR_FLAG_MISSING' }

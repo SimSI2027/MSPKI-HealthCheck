@@ -11,6 +11,9 @@
         CA_CERT_EXPIRED = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
         CA_CERT_EXPIRING = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
         CA_CERT_WEAK = @{ Coverage = 'Guided'; Why = 'A new key is a ceremony and a hierarchy decision.' }
+        CA_AUDIT_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'A value that could not be read; the check was not made.' }
+        CERT_PUBLISHERS_NOT_CHECKED = @{ Coverage = 'NothingToRepair'; Why = 'A check that could not be made: the CA''s computer account was not found.' }
+        NDES_TEMPLATES_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'A read of the NDES server that could not be made.' }
         CA_COM_CLASS_MISSING = @{ Coverage = 'NothingToRepair'; Why = 'A component missing on the computer that runs the check.' }
         CA_DB_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'An optional read that was not made.' }
         CA_GENERATION_UNKNOWN = @{ Coverage = 'NothingToRepair'; Why = 'A note that the generation could not be told apart; nothing is broken.' }

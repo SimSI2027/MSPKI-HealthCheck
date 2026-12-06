@@ -245,6 +245,20 @@
                    Fix = @('If NDES is retired: remove its service account, SPN and the RA template permissions so it is not found again.') }
             ) }
 
+        'NDES_TEMPLATES_NOT_READ' = @{
+            Title = 'The templates an NDES server uses could not be read'
+            What = 'An administrator''s run reads the three template names NDES asks its CA for, from the NDES server''s registry over remote management (WinRM). The read did not answer or found no NDES settings, so whether the CA publishes those templates was not judged.'
+            Sources = @('S04', 'S49')
+            Causes = @(
+                @{ Id = 'winrm-closed'; Cause = 'WinRM is turned off on the NDES server, or a firewall between this computer and it blocks TCP 5985.'
+                   Confirm = @('From this computer: Test-NetConnection <NDES host> -Port 5985 (read only).')
+                   Fix = @('Allow remote management from administration computers if your design permits it, or run the tool on the NDES server.')
+                   Signals = @(@{ When = 'did not answer'; Weight = 20; Because = 'remote management on the host did not answer' }) }
+                @{ Id = 'ndes-not-configured'; Cause = 'The host holds no NDES template settings: NDES was removed, or the SCEP answers come from another product.'
+                   Confirm = @('On the NDES host (owner): reg query HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP (read only).')
+                   Fix = @('Nothing to repair if NDES is no longer used here; otherwise reconfigure NDES.')
+                   Signals = @(@{ When = 'holds no NDES template names'; Weight = 40; Because = 'the host answered and holds no NDES template names' }) }
+            ) }
         'NDES_TEMPLATE_UNPUBLISHED' = @{
             Title = 'NDES asks its CA for a template the CA does not publish'
             What = 'An NDES server names, in its registry, the template it requests device certificates with (one per purpose: encryption, signature, both). Its CA refuses every request for a template it does not publish, so devices that enrol through NDES get no certificate. The product read the names on the NDES server and the CA''s published list in this run.'

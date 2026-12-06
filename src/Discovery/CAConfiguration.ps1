@@ -26,7 +26,7 @@ $script:MspkiCaConfigReader = {
     $s = $null
     try {
         $opt = New-CimSessionOption -Protocol Wsman
-        $s = New-CimSession -ComputerName $HostName -SessionOption $opt -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+        $s = New-CimSession -ComputerName $HostName -Authentication Kerberos -SessionOption $opt -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
         $hklm = [uint32]2147483650
         $root = 'SYSTEM\CurrentControlSet\Services\CertSvc\Configuration'
         $get = {

@@ -156,11 +156,14 @@ function Test-MspkiCesServiceAccount {
         $caNames = (@($cas | ForEach-Object { $_.Name }) -join ', ')
         $epText = (@($eps | ForEach-Object { '{0}{1}' -f $_.Auth, $(if ($_.RenewalOnly) { ' (renewal only)' } else { '' }) }) -join ', ')
         $kerberos = @($eps | Where-Object { $_.Auth -eq 'Kerberos' }).Count -gt 0
-        $needsDelegation = @($eps | Where-Object { -not $_.RenewalOnly }).Count -gt 0
+        # FIX-6 (AUDIT-6B A6B-26): an endpoint with user name and password authentication needs no delegation (the CES signs in to the CA
+        # with the user's own credentials; Microsoft Learn, Certificate Enrollment Web Service overview), nor does a renewal-only one.
+        $needsDelegation = @($eps | Where-Object { -not $_.RenewalOnly -and $_.Auth -ne 'user name and password' }).Count -gt 0
         $needsTransition = @($eps | Where-Object { $_.Auth -eq 'client certificate' -and -not $_.RenewalOnly }).Count -gt 0
         $src = @('AD:EnrollmentServices:msPKI-Enrollment-Servers', 'AD:GC:servicePrincipalName', 'AD:Account:userAccountControl/msDS-AllowedToDelegateTo')
         $ev = New-Object System.Collections.ArrayList
         [void]$ev.Add(('CES addresses on {0} published by {1}: {2}' -f $h, $caNames, $epText))
+        if (@($eps | Where-Object { $_.Auth -eq 'user name and password' }).Count -gt 0) { [void]$ev.Add('Endpoints with user name and password authentication need no delegation: the CES passes the user''s own credentials to the CA (Microsoft Learn, Certificate Enrollment Web Service overview).') }
         $mk = {
             param([string]$St, [string]$Code, [string]$Conf, [string]$Msg, [string]$Notes, [string]$Sev = '')
             $p = @{ Stage = 'Analysis'; Category = 'CES'; Role = 'CESEndpoint'; Target = $h; RelatedCA = $caNames; Status = $St; StatusCode = $Code; Confidence = $Conf
@@ -212,7 +215,8 @@ function Test-MspkiCesServiceAccount {
         $locked = (($acct.UacComputed -band 0x10) -ne 0)
         if ($disabled -or $locked) {
             $why = $(if ($disabled) { 'disabled' } else { 'locked out' })
-            [void]$out.Add((& $mk 'Fail' 'SERVICE_FAILING' 'Inferred' ('The account {0} that holds {1} for the CES of {2} is {3}: application pools that run as it cannot start, and Kerberos tickets for it are refused, so the CES (and a policy service under the same account) stops working.' -f $acct.Sam, $via, $caNames, $why) ('That this account runs the application pools is inferred from the SPN it holds (Kerberos only works when it does). ' + 'A disabled or locked-out pool identity shows as HTTP 503 at the service addresses.') 'High'))
+            # FIX-6 (AUDIT-6B A6B-32): the account's role is inferred from a service name, so this is a Warning, not a Fail.
+            [void]$out.Add((& $mk 'Warning' 'SERVICE_FAILING' 'Inferred' ('The account {0} that holds {1} for the CES of {2} is {3}: application pools that run as it cannot start, and Kerberos tickets for it are refused, so the CES (and a policy service under the same account) stops working.' -f $acct.Sam, $via, $caNames, $why) ('That this account runs the application pools is inferred from the SPN it holds (Kerberos only works when it does). ' + 'A disabled or locked-out pool identity shows as HTTP 503 at the service addresses.') 'High'))
             continue
         }
         $risks = New-Object System.Collections.ArrayList
@@ -223,7 +227,7 @@ function Test-MspkiCesServiceAccount {
             $caHost = ([string]$ca.DnsHostName).ToLowerInvariant()
             if (-not $caHost) { [void]$problems.Add(('the host of {0} is not known, so delegation to it cannot be checked' -f $ca.Name)); continue }
             if ($caHost -eq $h -or (($acct.Classes -contains 'computer') -and $acct.DnsHostName -and $acct.DnsHostName.ToLowerInvariant() -eq $caHost)) { [void]$good.Add(('{0}: the CES runs on the CA host itself, no delegation needed' -f $ca.Name)); continue }
-            if (-not $needsDelegation) { [void]$good.Add(('{0}: only renewal-only endpoints, which need no delegation' -f $ca.Name)); continue }
+            if (-not $needsDelegation) { [void]$good.Add(('{0}: only renewal-only or user-name-and-password endpoints, which need no delegation' -f $ca.Name)); continue }
             $short = ($caHost -split '\.')[0]
             $has = { param($svc) @($acct.DelegateTo | Where-Object { $_ -ieq ('{0}/{1}' -f $svc, $caHost) -or $_ -ieq ('{0}/{1}' -f $svc, $short) }).Count -gt 0 }
             $hostOk = & $has 'HOST'; $rpcOk = & $has 'rpcss'

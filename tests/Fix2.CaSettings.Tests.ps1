@@ -35,6 +35,20 @@ Describe 'FIX-2 B1: CA-side settings are judged when read' {
         $f[0].Message | Should -Match 'ESC6'; $f[0].Message | Should -Match 'ESC7'; $f[0].Message | Should -Match 'ESC11'; $f[0].Message | Should -Match 'ESC16'
         @($f[0].Sources) | Should -Contain 'CAHost:WMI:StdRegProv'
     }
+    It 'FIX-6 (AUDIT-6B A6B-25): the auditing part of the Pass says the Windows audit policy was not read, and the evidence says how to check it' {
+        $f = @(& $script:judge (& $script:cfg))
+        $f[0].Message | Should -Match 'audit policy that must also be on was not read'
+        ($f[0].Evidence -join "`n") | Should -Match 'auditpol'
+    }
+    It 'FIX-6 (AUDIT-6B A6B-39): an audit filter that could not be read is "not judged", never "auditing is off"' {
+        $f = @(& $script:judge (& $script:cfg @{ AuditFilter = $null; AuditFilterRead = $false; AuditFilterMissing = $false }))
+        @($f | Where-Object { $_.Message -match 'auditing is off' }).Count | Should -Be 0
+        $n = @($f | Where-Object { $_.StatusCode -eq 'NOT_TESTED' })
+        $n.Count | Should -Be 1
+        $n[0].Message | Should -Match 'was not judged: its audit filter could not be read'
+        (& $script:diag $n[0]).Topic | Should -Be 'CA_AUDIT_NOT_READ'
+        @($n[0].ConfirmedCauses | Where-Object { $_ }).Count | Should -Be 0
+    }
     It 'auditing off (no audit filter) is a Warning with its own topic (N1-10)' {
         $f = @(& $script:judge (& $script:cfg @{ AuditFilter = $null; AuditFilterRead = $false; AuditFilterMissing = $true }))
         $a = @($f | Where-Object { $_.StatusCode -eq 'NOT_CONFIGURED' })

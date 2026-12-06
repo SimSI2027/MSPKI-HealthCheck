@@ -301,6 +301,28 @@
                    Fix = @('Use an account that the CA host''s remote management allows, or run the tool on the CA host itself.') }
             ) }
 
+        'CA_AUDIT_NOT_READ' = @{
+            Title = 'The audit filter of a CA could not be read'
+            What = 'The tool read the CA-side settings on the CA host, but the one value that holds the CA''s audit filter did not come back. Whether CA auditing is on was not judged. This is not a finding about auditing; it says the check could not be made.'
+            Sources = @('S48', 'S49')
+            Causes = @(
+                @{ Id = 'value-refused'; Cause = 'The registry provider refused that value (a permission on the CA''s configuration key was changed), or the value has an unexpected type.'
+                   Confirm = @('On the CA host (owner): certutil -getreg CA\AuditFilter (read only).')
+                   Fix = @('Nothing to repair for the check itself; run the tool on the CA host, or read the value there with certutil.') }
+            ) }
+
+        'CERT_PUBLISHERS_NOT_CHECKED' = @{
+            Title = 'Cert Publishers membership of a CA was not checked'
+            What = 'The tool checks that the computer account of each Enterprise CA is a member of the Cert Publishers group of each domain (it publishes certificates and CRLs to AD through that group). The CA''s computer account was not found, so the membership was not checked.'
+            Sources = @('S01', 'S03')
+            Causes = @(
+                @{ Id = 'ca-host-gone'; Cause = 'The host named on the CA''s Enrollment Services object no longer has a computer account: the CA was retired or moved and its AD objects were left behind (see the finding about that CA).'
+                   Confirm = @('The other findings of this CA in this run (does its host resolve, does it answer?).')
+                   Fix = @('Follow the finding about the CA itself; nothing to change in Cert Publishers for a host that is gone.') }
+                @{ Id = 'host-name-differs'; Cause = 'The host name on the Enrollment Services object differs from the computer''s DNS host name in AD (a renamed host).'
+                   Confirm = @('Compare dNSHostName on the Enrollment Services object with the CA computer''s dNSHostName (read only).')
+                   Fix = @('Correct the host name on the Enrollment Services object with the PKI owner.') }
+            ) }
         'CA_SETTINGS_NOT_READ' = @{
             Title = 'The CA-side settings could not be read: remote management did not answer'
             What = 'The tool reads CA auditing, the request flags and the CA permissions through WinRM (TCP 5985) on the CA host. It did not answer in time or could not be reached, so these settings were not judged.'

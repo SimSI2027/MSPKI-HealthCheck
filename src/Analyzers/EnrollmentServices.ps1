@@ -599,7 +599,7 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
         [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category $cat -Role $(if ($cat -eq 'CES') { 'CESEndpoint' } else { 'CEPEndpoint' }) -Target $h -RelatedCA (@($u.CAs) -join ', ') `
             -Status 'Information' -StatusCode 'HTTP_401_403' -Confidence 'Inferred' -Sources 'Constructed:CAHost' -Scope 'Local' `
             -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; TlsStatus = 'Pass'; HttpStatus = 'Pass' } `
-            -Message ('Enrollment web services found answering on the CA host {0}: {1} ask for sign-in (HTTP 401) at their standard addresses; not tested further. Nothing in Active Directory or in policy on this computer publishes them, so clients do not use them.' -f $h, (@($u.Kinds) -join ', ')) `
+            -Message ('Enrollment web services found answering on the CA host {0}: {1} ask for sign-in (HTTP 401) at their standard addresses; not tested further. Nothing in Active Directory or in policy on this computer publishes them, so nothing found here sends clients to them (policy on other computers is not seen).' -f $h, (@($u.Kinds) -join ', ')) `
             -Evidence $ev `
             -Notes 'Owner decision D12: an enrollment endpoint that asks for sign-in is reported as found and answering, and is not tested further; the tool never sends credentials to it. An installed but unpublished CES or CEP on a CA host is often a leftover or a pilot: decide whether to publish it or remove the role service.'))
     }

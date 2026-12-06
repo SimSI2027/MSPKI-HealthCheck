@@ -75,9 +75,16 @@ Describe 'C3-05: the account behind a published CES' {
         $f[0].Message | Should -Match 'may not act for clients at the CA'
         $f[0].Topic | Should -Be 'CES_DELEGATION_MISSING'
     }
-    It 'D7: the account disabled (or locked out) is a Fail with the account topic' {
+    It 'FIX-6 (AUDIT-6B A6B-26): user name and password endpoints need no delegation (Microsoft Learn, CES overview): no warning' {
+        $eps = @([pscustomobject]@{ Url = 'https://enroll.corp.example.test/Example-Sub-CA2_CES_UsernamePassword/service.svc/CES'; AuthName = 'UserName'; AuthType = 4; Priority = 1; RenewalOnly = $false })
+        $f = @(& $script:Run @($script:Svc) @{ DelegateTo = @(); Uac = 0x10200 } $eps)
+        @($f | Where-Object { $_.Message -match 'may not act for clients at the CA' }).Count | Should -Be 0
+        ($f.Evidence -join "`n") | Should -Match 'user name and password .* no delegation'
+    }
+    # FIX-6 (AUDIT-6B A6B-32): the account's role is inferred from a service name: a Warning, not a Fail.
+    It 'D7: the account disabled (or locked out) is a Warning with the account topic' {
         $f = @(& $script:Run @($script:Svc) @{ Uac = 0x1010202 })
-        $f[0].Status | Should -Be 'Fail'
+        $f[0].Status | Should -Be 'Warning'
         $f[0].Message | Should -Match 'is disabled'
         $f[0].Topic | Should -Be 'CES_ACCOUNT_DISABLED'
         $g = @(& $script:Run @($script:Svc) @{ UacComputed = 0x10 })

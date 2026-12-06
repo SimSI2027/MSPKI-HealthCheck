@@ -31,7 +31,7 @@ $script:MspkiCaServiceExitReader = {
     $r = @{ Read = $false; ExitCode = [int64]-1; SpecificExitCode = [int64]0; StartMode = ''; Error = '' }
     $s = $null
     try {
-        $s = New-CimSession -ComputerName $HostName -SessionOption (New-CimSessionOption -Protocol Wsman) -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+        $s = New-CimSession -ComputerName $HostName -Authentication Kerberos -SessionOption (New-CimSessionOption -Protocol Wsman) -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
         $x = Get-CimInstance -CimSession $s -ClassName 'Win32_Service' -Filter "Name='CertSvc'" -Property @('Name', 'ExitCode', 'ServiceSpecificExitCode', 'StartMode') -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
         if ($null -ne $x) { $r.Read = $true; $r.ExitCode = [int64]$x.ExitCode; $r.SpecificExitCode = [int64]$x.ServiceSpecificExitCode; $r.StartMode = [string]$x.StartMode }
         else { $r.Error = 'the host has no service CertSvc' }

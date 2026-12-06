@@ -149,7 +149,13 @@ function Test-MspkiCaConfiguration {
     $afText = $(if ($c.AuditFilterMissing -or $null -eq $af) { 'not set' } else { '{0} (0x{0:X})' -f $af })
     $missing = @($script:MspkiCaAuditBits | Where-Object { $null -eq $af -or -not ($af -band [int64]$_[0]) } | ForEach-Object { [string]$_[1] })
     $auditNote = 'The CA writes its audit events only when the Windows audit policy "Audit Certification Services" (Object Access) is also on for Success and Failure on the CA host. That policy cannot be read from here; check it on the CA host with: auditpol /get /subcategory:"Certification Services".'
-    if ($null -eq $af -or $af -eq 0) {
+    if (-not $c.AuditFilterRead -and -not $c.AuditFilterMissing) {
+        # FIX-6 (AUDIT-6B A6B-39): a value that could not be read is not a value that is not set.
+        [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
+            -Message ('CA auditing on {0} was not judged: its audit filter could not be read on the CA host (the registry provider did not return that one value).' -f $name) `
+            -Evidence @($readEv, 'AuditFilter: not read') -Notes $auditNote))
+    }
+    elseif ($null -eq $af -or $af -eq 0) {
         [void]$findings.Add((New-MspkiFinding @common -Status 'Warning' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'Medium' -Layers @{ DiscoveryStatus = 'Pass' } `
             -Message ('CA auditing is off on {0}: its audit filter is {1}, so the CA records no audit events for certificate requests, issuance, revocation, or changes to its security and configuration.' -f $name, $afText) `
             -Evidence @($readEv, ('AuditFilter: {0}' -f $afText)) -Notes $auditNote))
@@ -161,7 +167,11 @@ function Test-MspkiCaConfiguration {
             -Evidence @($readEv, ('AuditFilter: {0}' -f $afText)) -Notes $auditNote))
         & $stamp -Cause 'ca-audit-filter-incomplete' -Ev ('The audit filter of {0} was read on {1} in this run: {2}; not audited: {3}.' -f $name, $hostName, $afText, ($missing -join '; '))
     }
-    else { [void]$clean.Add('CA auditing: every CA event category is selected'); [void]$cleanEv.Add(('AuditFilter: {0}' -f $afText)) }
+    else {
+        # FIX-6 (AUDIT-6B A6B-25): the CA's own filter is complete; the Windows audit policy that must also be on was not read.
+        [void]$clean.Add('CA auditing: every CA event category is selected in the CA''s audit filter (the Windows audit policy that must also be on was not read)')
+        [void]$cleanEv.Add(('AuditFilter: {0}' -f $afText)); [void]$cleanEv.Add($auditNote)
+    }
     # ESC6.
     if ($c.EditFlagsRead) {
         $ef = [int64]$c.EditFlags

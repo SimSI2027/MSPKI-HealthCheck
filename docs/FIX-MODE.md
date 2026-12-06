@@ -705,7 +705,10 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `TLS_PARTIAL` | Guided steps only | The repair is publishing a CA certificate or fixing a chain: a person checks which. |
 | `TLS_UNTRUSTED` | Guided steps only | Changing trust is High risk; the normal repair is a policy refresh or the right root. |
 | `WEB_ENROLLMENT_UNUSABLE` | Guided steps only | Usually the HTTPS certificate or binding: never a script. |
+| `CA_AUDIT_NOT_READ` | Nothing to repair | A value that could not be read; the check was not made. |
 | `CA_COM_CLASS_MISSING` | Nothing to repair | A component missing on the computer that runs the check. |
+| `CERT_PUBLISHERS_NOT_CHECKED` | Nothing to repair | A check that could not be made: the CA's computer account was not found. |
+| `NDES_TEMPLATES_NOT_READ` | Nothing to repair | A read of the NDES server that could not be made. |
 | `SAN_NAME_OUTSIDE_FOREST` | Nothing to repair | A name of another forest or partner that resolves only there; not a fault in this forest (FIX-6, A6A-17). |
 | `CA_DB_NOT_READ` | Nothing to repair | An optional read that was not made. |
 | `CA_GENERATION_UNKNOWN` | Nothing to repair | A note that the generation could not be told apart; nothing is broken. |

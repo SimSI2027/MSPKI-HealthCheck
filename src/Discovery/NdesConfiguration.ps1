@@ -21,7 +21,7 @@ $script:MspkiNdesConfigReader = {
     $s = $null
     try {
         $opt = New-CimSessionOption -Protocol Wsman
-        $s = New-CimSession -ComputerName $HostName -SessionOption $opt -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+        $s = New-CimSession -ComputerName $HostName -Authentication Kerberos -SessionOption $opt -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
         $hklm = [uint32]2147483650
         $key = 'SOFTWARE\Microsoft\Cryptography\MSCEP'
         $found = $false
