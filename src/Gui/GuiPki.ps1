@@ -1308,7 +1308,7 @@ function Get-MspkiGuiRetirePane {
     reads Inventory.DecommissionReadiness as the run wrote it. Nothing here changes anything, and the pane offers no action that does.
 
     .DESCRIPTION
-    State: NotReady, ReadyExcept, NothingFound (the model's verdicts); NotInResult (the file has no readiness, or not for this CA);
+    State: NotReady, NotKnown, ReadyExcept, NothingFound (the model's verdicts); NotInResult (the file has no readiness, or not for this CA);
     NotAsked (the run was asked about other CAs only); NotCovered (the run worked it out for all of its CAs and holds no data on this one). Partial is true when a part that a user can close was not checked.
     #>
     [CmdletBinding()]
@@ -1350,8 +1350,8 @@ function Get-MspkiGuiRetirePane {
     else {
         $state = [string]$entry.Verdict
         $verdictText = [string]$entry.VerdictText
-        $tone = $(switch ($state) { 'NotReady' { 'Warn' } 'ReadyExcept' { 'Info' } default { 'Good' } })
-        $code = $(switch ($state) { 'NotReady' { 0xE7BA } 'ReadyExcept' { 0xE946 } default { 0xE73E } })
+        $tone = $(switch ($state) { 'NotReady' { 'Warn' } 'NotKnown' { 'Warn' } 'ReadyExcept' { 'Info' } default { 'Good' } })
+        $code = $(switch ($state) { 'NotReady' { 0xE7BA } 'NotKnown' { 0xE9CE } 'ReadyExcept' { 0xE946 } default { 0xE73E } })
         [void]$pills.Add((New-MspkiGuiPill -Text $verdictText -Tone $tone -Code $code))
         $gaps = @($entry.NotChecked | Where-Object { $_ } | ForEach-Object { Get-MspkiGuiRetireGap -Line ([string]$_) })
         $closable = @($gaps | Where-Object { $_.State -ne 'Outside this tool' }).Count

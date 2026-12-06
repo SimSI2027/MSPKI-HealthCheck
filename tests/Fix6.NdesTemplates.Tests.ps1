@@ -21,7 +21,7 @@ BeforeAll {
 }
 
 Describe 'B4-15: the templates an NDES server uses, read from its registry' {
-    It 'a template the CA does not publish: Fail, Confirmed, cause service-template-unpublished, its own topic, RP-17 offered' {
+    It 'a template the CA does not publish: Fail, Confirmed, its own topic; the cause is not stamped and RP-17 not offered until proven in the lab' {
         $r = & $script:Run
         $f = @($r.Findings | Where-Object { $_.Status -eq 'Fail' })
         $f.Count | Should -Be 1
@@ -30,9 +30,12 @@ Describe 'B4-15: the templates an NDES server uses, read from its registry' {
         $f[0].RelatedCA | Should -Be 'Example-Sub-CA'
         $f[0].Message | Should -Match 'Example-Device'
         $f[0].Topic | Should -Be 'NDES_TEMPLATE_UNPUBLISHED'
-        @(@($f[0].ConfirmedCauses) | ForEach-Object { [string]$_.Cause }) | Should -Be @('service-template-unpublished')
+        # The cause is shown in the evidence but not stamped until a recorded lab finding proves RP-17 here (protect production).
+        ($f[0].Evidence -join ' ') | Should -Match 'Example-Device'
+        @(@($f[0].ConfirmedCauses) | Where-Object { $_ }).Count | Should -Be 0
         $ids = @(InModuleScope MspkiHealthCheck -Parameters @{ F = $f[0] } { param($F) Get-MspkiFixScriptMatch -Finding $F | ForEach-Object { [string]$_.Id } })
-        $ids | Should -Contain 'RP-17'
+        # FIX-6: no recorded lab finding proves RP-17 on this topic yet (its CA is in the second forest): not offered until one does.
+        $ids | Should -Not -Contain 'RP-17'
     }
     It 'every template published: one Pass naming them, no cause' {
         $r = & $script:Run -Published @('Example-Device', 'Example-Other')

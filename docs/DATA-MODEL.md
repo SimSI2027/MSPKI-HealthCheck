@@ -201,7 +201,7 @@ written by earlier builds still open, and History and compare still pair their f
 - report.html "Which right unlocks which check": `src/Knowledge/Rights.psd1` (data only) joined with the run's coverage states.
 
 ## Decommission readiness (BUILD-3 F3)
-- `Inventory.DecommissionReadiness { SchemaVersion = 1; Requested; CAs[] { CA; Host; Enterprise; Verdict (NotReady / ReadyExcept /
+- `Inventory.DecommissionReadiness { SchemaVersion = 1; Requested; CAs[] { CA; Host; Enterprise; Verdict (NotReady / NotKnown (FIX-6) / ReadyExcept /
   NothingFound); VerdictText; Meaning; Reasons[]; Items[] { Kind; Name; Detail; Blocking }; NotChecked[] } }`. Kinds: ValidCertificates,
   IssuedCA, TemplatesOnlyHere, LocalCertificates, Services (blocking) and DirectoryEntries (clean-up); texts in
   `src/Knowledge/Decommission.psd1`. Built by `Get-MspkiDecommissionReadiness` (`src/Model/DecommissionReadiness.ps1`), pure.

@@ -1,7 +1,7 @@
 # BUILD-3 F3: "Decommission readiness" of a CA, from the data the run already has (read-only, no new probe): valid certificates it issued
 # (the issued-certificate inventory, when it was read), CA certificates it issued, templates that only it publishes, this computer's
 # certificates from it, services that depend on it or run on its host, the directory entries that name it, and an honest list of what
-# could not be checked. Verdict: NotReady (something blocks), ReadyExcept (only clean-up, or a part not checked), NothingFound.
+# could not be checked. Verdict: NotReady (something blocks), NotKnown (nothing blocks, but the certificates it issued were not read; FIX-6 A6B-23), ReadyExcept (only clean-up, or a part not checked), NothingFound.
 # Advice texts: src/Knowledge/Decommission.psd1. Staged plan: docs/SCENARIOS.md section 10.
 
 function Get-MspkiDecommissionKnowledge {
@@ -45,7 +45,7 @@ function Get-MspkiDecommissionReadiness {
         $caHost = $(if ($null -ne $eca) { ([string]$eca.DnsHostName).ToLowerInvariant() } else { '' })
         $mine = @($certs | Where-Object { $_.CAName -eq $n })
         $skis = @($mine | ForEach-Object { ([string]$_.Info.SubjectKeyId).ToUpperInvariant() } | Where-Object { $_ })
-        $latest = ''
+        $latest = ''; $issuedKnown = $false
         # 1. Valid certificates it issued (issued-certificate inventory).
         $ic = $null; if ($null -ne $issued) { $ic = @($issued.CAs | Where-Object { $_.CA -eq $n }) | Select-Object -First 1 }
         if ($null -eq $eca) { [void]$notChecked.Add('The certificates it issued: it is not an Enterprise CA of this forest, so its database cannot be read from here (look on the CA itself).') }
@@ -55,6 +55,7 @@ function Get-MspkiDecommissionReadiness {
             $sum = $ic.Summary
             $valid = [int](& $prop $sum 'Valid')
             $latest = [string](& $prop $sum 'LatestValidNotAfter')
+            if ($null -ne $sum.PSObject.Properties['Valid']) { $issuedKnown = $true }
             if ($null -eq $sum.PSObject.Properties['Valid']) { [void]$notChecked.Add('The certificates it issued: this result was written by an older version without the count of valid certificates.') }
             elseif ($valid -gt 0) {
                 $byT = (@($sum.ValidByTemplate) | ForEach-Object { '{0} {1} (until {2})' -f $_.Template, $_.Count, ([string]$_.LatestNotAfter).Substring(0, 10) }) -join '; '
@@ -101,7 +102,8 @@ function Get-MspkiDecommissionReadiness {
         # 7. What this run cannot see at all.
         [void]$notChecked.Add('Certificates held on other computers and devices, and Group Policy settings that name its templates (for example Remote Desktop), are not read by this tool: the issued-certificate inventory is the list to work from.')
         $block = @($items | Where-Object { $_.Blocking })
-        $verdict = $(if ($block.Count -gt 0) { 'NotReady' } elseif ($items.Count -gt 0 -or $notChecked.Count -gt 1) { 'ReadyExcept' } else { 'NothingFound' })
+        # FIX-6 (AUDIT-6B A6B-23): without the count of valid certificates it issued there is no "ready" wording: Not known.
+        $verdict = $(if ($block.Count -gt 0) { 'NotReady' } elseif (-not $issuedKnown) { 'NotKnown' } elseif ($items.Count -gt 0 -or $notChecked.Count -gt 1) { 'ReadyExcept' } else { 'NothingFound' })
         $reasons = @($items | Group-Object Kind | ForEach-Object { '{0}: {1}' -f $kb.Kinds[$_.Name].Title, (@($_.Group | ForEach-Object { $_.Name }) -join '; ') })
         [void]$out.Add([pscustomobject][ordered]@{ CA = $n; Host = $caHost; Enterprise = ($null -ne $eca); Verdict = $verdict; VerdictText = [string]$kb.Verdicts[$verdict].Text
                 Meaning = [string]$kb.Verdicts[$verdict].Meaning; Reasons = @($reasons); Items = @($items); NotChecked = @($notChecked) })

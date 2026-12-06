@@ -116,7 +116,7 @@ function New-MspkiHtmlDecommission {
     $kb = Get-MspkiDecommissionKnowledge
     [void]$sb.AppendFormat('<p class="muted">What still depends on each CA before it can be retired ({0}), from what this run read. Read-only: nothing is changed. Items marked "blocks retirement" break when the CA goes; the others are clean-up. The same rows are in decommission-readiness.csv.</p>', (& $e $d.Requested))
     if (@($d.CAs).Count -eq 0) { [void]$sb.Append('<div class="card muted">No CA of this run matches the names asked for.</div></section>'); return $sb.ToString() }
-    $badge = @{ NotReady = 'Fail'; ReadyExcept = 'Warning'; NothingFound = 'Pass' }
+    $badge = @{ NotReady = 'Fail'; NotKnown = 'Warning'; ReadyExcept = 'Warning'; NothingFound = 'Pass' }
     foreach ($c in @($d.CAs)) {
         [void]$sb.AppendFormat('<div class="card"><h3>{0} <span class="badge st-{1}">{2}</span></h3><p class="small muted">{3}{4}</p>', (& $e $c.CA), $badge[[string]$c.Verdict], (& $e $c.VerdictText), (& $e $c.Meaning), $(if ($c.Host) { ' Host: ' + (& $e $c.Host) + '.' } else { '' }))
         if (@($c.Items).Count -gt 0) {

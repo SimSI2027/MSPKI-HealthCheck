@@ -277,7 +277,7 @@ Describe 'Decommission readiness: the real window (keyboard routes, links, Copy,
     It 'the link shows the view on the same page, with Back to the CA, the verdict in words and no nameless button' {
         $p = $script:W.FromLink
         $p.Sub | Should -Be 'Retire'
-        $p.State | Should -BeIn @('NotReady', 'ReadyExcept', 'NothingFound')
+        $p.State | Should -BeIn @('NotReady', 'NotKnown', 'ReadyExcept', 'NothingFound')
         $p.CanGoBack | Should -BeTrue
         $p.BackText | Should -Match '^Back to '
         $p.Sections | Should -Match 'What could not be checked'
@@ -306,7 +306,7 @@ Describe 'Decommission readiness: the real window (keyboard routes, links, Copy,
     }
     It 'the palette entry of each CA opens the view of that CA, in the hierarchy, with Back to the CA' {
         @($script:W.PaletteStates).Count | Should -Be $script:W.CaCount
-        foreach ($s in $script:W.PaletteStates) { $s | Should -Match '^(.+)=Retire/(NotReady|ReadyExcept|NothingFound)/Back to \1$' }
+        foreach ($s in $script:W.PaletteStates) { $s | Should -Match '^(.+)=Retire/(NotReady|NotKnown|ReadyExcept|NothingFound)/Back to \1$' }
         $script:W.PaletteMode | Should -Be 'Hierarchy'
     }
     It '"Show them in Issued certificates" shows the table with this CA''s certificates only' {

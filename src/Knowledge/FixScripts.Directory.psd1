@@ -597,7 +597,6 @@ Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the acc
             Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'NDES_RA_TEMPLATE_UNPUBLISHED' }
-                @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'NDES_TEMPLATE_UNPUBLISHED' }
             )
             WhyItHappens   = 'A template cleanup removed them from the CA''s list ("nobody enrolls for these") while the NDES server still holds RA certificates from them; it keeps working until those certificates expire, then stops.'
             WhyTheFixWorks = 'Adding the names back to the CA''s list (certificateTemplates on its Enrollment Services object; the same as "Certificate Template to Issue" in the CA console) lets the CA issue them again; the CA reloads its list within minutes.'

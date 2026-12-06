@@ -60,8 +60,21 @@ Describe 'F3: decommission readiness' {
         $r = & $script:Run (& $script:Inv -IssuedRead $false)
         foreach ($c in $r.CAs) {
             $c.Verdict | Should -Not -Be 'NothingFound'
+            # FIX-6 (AUDIT-6B A6B-23): no "ready" wording without the inventory: Not known, unless something already blocks.
+            $c.Verdict | Should -BeIn @('NotReady', 'NotKnown')
+            if ($c.Verdict -eq 'NotKnown') { $c.VerdictText | Should -Match '^Not known: the certificates it issued were not read' }
             ($c.NotChecked -join ' ') | Should -Match 'issued-certificate inventory was not asked for'
         }
+    }
+    It 'FIX-6 (AUDIT-6B A6B-23): a CA with nothing blocking whose issued certificates were not read is "Not known", never "ready"' {
+        $inv = [pscustomobject]@{
+            EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Lone-CA'; DnsHostName = 'lone-ca.corp.example.test'; DistinguishedName = 'CN=Example-Lone-CA,CN=Enrollment Services,CN=Public Key Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test'; Templates = @(); EnrollmentServers = @() })
+            CACertificates = @(); CdpObjects = @(); Kra = @(); TemplateMatrix = [pscustomobject]@{ Templates = @() }; LocalCertificates = [pscustomobject]@{ Rows = @() }; IssuedCertificates = $null }
+        $c = @((InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; T = $script:Now } { param($I, $T) Get-MspkiDecommissionReadiness -Inventory $I -Findings @() -Now $T }).CAs)[0]
+        @($c.Items | Where-Object Blocking).Count | Should -Be 0
+        $c.Verdict | Should -Be 'NotKnown'
+        $c.VerdictText | Should -Match '^Not known: the certificates it issued were not read'
+        $c.Meaning | Should -Not -Match 'Nothing found that this CA must keep serving'
     }
     It 'limits the result to the CA names asked for' {
         $r = & $script:Run (& $script:Inv) @('example-sub-ca2')

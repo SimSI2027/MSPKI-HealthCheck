@@ -4,6 +4,7 @@
 @{
     Verdicts = @{
         NotReady     = @{ Text = 'Not ready'; Meaning = 'Something still depends on this CA: retiring it now breaks the items marked "blocks retirement".' }
+        NotKnown     = @{ Text = 'Not known: the certificates it issued were not read'; Meaning = 'Nothing found here blocks the retirement, but the deciding fact, how many valid certificates this CA issued, was not read. Read the CA''s own database (or run with -IncludeIssuedCertificates as an account that may read it) before planning anything.' }
         ReadyExcept  = @{ Text = 'Ready except for the listed items'; Meaning = 'Nothing found that this CA must keep serving, but there is clean-up to plan, or a part could not be checked.' }
         NothingFound = @{ Text = 'Nothing found'; Meaning = 'This run found nothing that depends on this CA. The list of what could not be checked says how far that goes.' }
     }

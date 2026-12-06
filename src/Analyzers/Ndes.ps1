@@ -459,7 +459,8 @@ function Test-MspkiNdesTemplatePublication {
             $f = New-MspkiFinding @common -Status 'Fail' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'High' -Layers @{ DiscoveryStatus = 'Pass'; ContentStatus = 'Fail' } `
                 -Message ('NDES on {0} is configured to use the template {1}, which its CA {2} does not publish: every device request that NDES passes on for it is refused.' -f $hostName, $tpl, $caText) `
                 -Evidence @($readEv, $ev) -Notes 'NDES names one template per purpose (encryption, signature, both). The CA refuses a request for a template it does not publish. Publish the template on that CA again, or point NDES at a template the CA publishes.'
-            Add-MspkiConfirmedCause -Finding $f -Cause 'service-template-unpublished' -Evidence $ev
+            # FIX-6: the cause is read and shown (Fail, Confirmed, its evidence above), but not stamped: no recorded lab finding proves RP-17
+            # on this finding yet (the lab NDES issues from a CA that may not be changed). Stamp it here after that proof (docs/ROADMAP.md).
             [void]$out.Add($f)
         }
         if ($missing.Count -eq 0 -and $byName.Count -gt 0) {
