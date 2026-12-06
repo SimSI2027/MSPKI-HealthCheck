@@ -607,7 +607,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `REVERSE_ZONE_MISSING` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-02 under revision, FIX-8: docs/FIX-8.md) |
 | `RPC_ACCESS_DENIED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-05 under revision, A6B-11) |
 | `SAN_NO_DNS` | Offerable fix script | RP-03 |
-| `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server; a firewall or a switched-off host is guided. Since FIX-7, V1-22, the engine no longer confirms this cause: a refused port is a fit, so the window shows the guided steps until the site state can be read, section 12.8.) |
+| `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server; a firewall or a switched-off host is guided. FIX-7, V1-22, stopped confirming it from a refused port; since FIX-8 (owner decision D31) the engine reads the site state on that host, administrator only, and confirms the cause only when that read saw the site stopped, section 12.8.) |
 | `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
 | `CA_KBR_FLAG_MISSING` | Offerable fix script | RP-36 |
 | `CA_NOT_CERT_PUBLISHER` | Offerable fix script | RP-42 |
@@ -868,6 +868,13 @@ may move an entry **away** from `Offerable` on its own when it finds a danger, a
 
 ### 12.8 What is offered today, and the engine gaps
 
+FIX-8 (2026-12-06, owner decisions D31 to D33): 23 `Offerable`, 18 `UnderRevision`, 3 `Withdrawn`. Every script that takes a backup
+writes it under `%ProgramData%\MSPKI-HealthCheck\Backups` for Administrators and SYSTEM only (D32), so every changed entry went under
+revision and came back only after a passed live cycle of this build (D33): RP-01, 03, 04, 07 to 13, 16, 18 to 20, 24, 26, 28, 34 to 36
+and 42. RP-02, RP-14, RP-15 and RP-17 had no passed live cycle and stay under revision; the rebuilds RP-29, RP-33 and RP-37 keep their
+states. RP-24 is reachable again: the engine reads the IIS site state on a host that this run saw serving a PKI address (D31). The
+reasons per entry: `docs/FIX-8.md`.
+
 FIX-7 (2026-12-06, owner decision D29 after VERIFY-1): 22 `Offerable`, 19 `UnderRevision`, 3 `Withdrawn`. RP-07, RP-08, RP-09, RP-11,
 RP-22 and RP-34 became `Offerable`; the engine already confirms their causes (the CA-side settings and the CA security, administrator;
 the AIA object; the IIS substatus 404.11; the enrollment web services' bindings). RP-16, RP-18 and RP-35 wait for script changes
@@ -896,9 +903,9 @@ Not confirmable today (the entry stays `Offerable`, nothing is offered, the find
 |---|---|---|
 | RP-03 | The DNS alias of a published address is missing from the domain's zone | The domain's DNS servers asked directly say the name does not exist, and the name lies in a zone of this forest (the direct query of 12.6, applied to published addresses) |
 | RP-15, RP-19, RP-28 | The application pool (NDES, Online Responder, CES/CEP) is stopped | The answer came from the HTTP driver and not from the application (HTTP 503 with the `Microsoft-HTTPAPI` server header), or the pool state read on the host with rights |
-| RP-17 | A service's templates are not published on its CA | Read since FIX-6 (B4-15: the NDES registry, administrator, remote; Fail, Confirmed). The stamp is held until a recorded lab finding proves RP-17 on it: the lab NDES issues from a CA in the second forest, which may not be changed |
+| RP-17 | A service's templates are not published on its CA | Read since FIX-6 (B4-15: the NDES registry, administrator, remote; Fail, Confirmed). The stamp is held until a recorded lab finding proves RP-17 on it: the lab NDES issues from a CA of another domain tree, outside the host of its earlier proof (FIX-8) |
 | RP-20 | A CRL file is missing from the web folder | The same folder serves another file of the CA to this run, and the file name needs no double escaping |
-| RP-24 | The web site that serves the publication folder is stopped | The site state read on the host with rights. (FIX-6 stamped it when the host refused TCP 80 while another port of the same address answered; FIX-7, V1-22, stopped that: no web server, a moved binding and a moved role look the same. The observation stays in the evidence.) |
+| RP-24 | The web site that serves the publication folder is stopped | The site state read on the host with rights. (FIX-6 stamped it when the host refused TCP 80 while another port of the same address answered; FIX-7, V1-22, stopped that: no web server, a moved binding and a moved role look the same. The observation stays in the evidence. FIX-8, D31: the site state is read on the host with rights again, and the cause is stamped only when that read saw the site stopped.) |
 
 ### 12.9 Tests
 
