@@ -34,9 +34,11 @@ The rules in `CLAUDE.md` apply everywhere and take priority over anything below.
   **Admin-only checks (owner decision D19, 2026-12-01; FIX-5 B1, `tests/Fix5.ExitCode.Tests.ps1`).** A check that only an
   administrator can complete is reported as "needs rights" (`Skipped`, `PERMISSION_DENIED`) in the findings, the coverage and the
   report, but it does not by itself give `6` or `5`. Today these are the CA-side settings (source `CAHost:WMI:StdRegProv`: remote
-  management rights on the CA host) and the CA database reads (source `CA:CertificateAuthority.View`: Read on the CA, for CA
-  administrators and certificate managers). The exit-code explanation (report, window) says how many such checks were not made. A
-  CA-side read that got **no answer** is an infrastructure failure, not rights, and stays `5` (`NOT_TESTED`). Precedence cases, each
+  management rights on the CA host), the templates NDES uses (`NdesHost:WMI:StdRegProv`, FIX-6), the local service list
+  (`Local:Win32_Service`) and the CA database reads (source `CA:CertificateAuthority.View`: Read on the CA, for CA
+  administrators and certificate managers). The exit-code explanation (report, window) says how many such checks were not made.
+  FIX-6 (AUDIT-6B A6B-27, D27): the same holds when such a check got **no answer** or an error (remote management closed, a host
+  that does not resolve): it is reported (`NOT_TESTED`), counted in the explanation, and does not give `5`. Precedence cases, each
   tested: a Fail gives `4` whatever else is there; a refusal a normal user should not get gives `6` (also with `NOT_TESTED` or an
   interrupted run); without one, `NOT_TESTED`, `UNSUPPORTED`, `CA_NO_ANSWER`, Error or an interrupted run give `5`; then a Warning `3`;
   then a non-`OK` Information `2`; else `0`, also when admin-only checks were refused. Result in the lab (FIX-5): a normal user's

@@ -60,9 +60,17 @@ Describe 'D19: the full precedence 4 > 6 > 5 > 3 > 2 > 0' {
         & $script:Exit @((& $script:InfoF), (& $script:Pass)) | Should -Be 2
         & $script:Exit @((& $script:Pass)) | Should -Be 0
     }
-    It 'a CA-side read that got no answer (not a refusal) is still incomplete: an infrastructure failure, not rights' {
+    It 'FIX-6 (AUDIT-6B A6B-27, D19, D27): a CA-side read that got no answer does not make the run incomplete; the note counts it' {
+        # Remote management of CA hosts is commonly closed from a workstation; a check a normal user could never complete must not hide
+        # the real warnings' exit code for every account.
         $f = & $script:Mk 'Skipped' 'NOT_TESTED' @('AD:EnrollmentServices', 'CAHost:WMI:StdRegProv')
-        & $script:Exit @((& $script:Warn), $f) | Should -Be 5
+        & $script:Exit @((& $script:Warn), $f) | Should -Be 3
+        $g = & $script:Mk 'Skipped' 'NOT_TESTED' @('NdesHost:WMI:StdRegProv')
+        & $script:Exit @((& $script:Warn), $g) | Should -Be 3
+        $i = & $script:Info 3 @((& $script:Warn), $f, $g)
+        $i.Note | Should -Match '2 checks that only an administrator can complete'
+        # A check a normal user is expected to complete that got no answer still does.
+        & $script:Exit @((& $script:Warn), (& $script:Mk 'Skipped' 'NOT_TESTED' @('Probe:HTTP'))) | Should -Be 5
     }
 }
 

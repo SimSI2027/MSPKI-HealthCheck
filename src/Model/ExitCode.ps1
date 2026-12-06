@@ -51,6 +51,20 @@ function Test-MspkiAdminOnlyFinding {
     return $false
 }
 
+function Test-MspkiAdminOnlyGapFinding {
+    <#
+    .SYNOPSIS
+    FIX-6 (AUDIT-6B A6B-27; D19, D27): True for any finding of a check that only an administrator can complete that was not completed
+    (needs rights, no answer, not tested, an error). No such finding changes the exit code; the exit-code note counts them.
+    #>
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding) { return $false }
+    if ([string]$Finding.Status -notin @('Skipped', 'Error') -and [string]$Finding.StatusCode -notin @('PERMISSION_DENIED', 'NOT_TESTED', 'CA_NO_ANSWER', 'UNSUPPORTED')) { return $false }
+    foreach ($s in @($Finding.Sources)) { if ($script:MspkiAdminOnlySources -contains [string]$s) { return $true } }
+    return $false
+}
+
 function Test-MspkiUserRefusedFinding {
     <#
     .SYNOPSIS
@@ -86,6 +100,8 @@ function Test-MspkiIncompleteFinding {
     if ($null -eq $Finding) { return $false }
     $st = [string]$Finding.Status
     if ($st -eq 'NotApplicable') { return $false }
+    # FIX-6 (A6B-27): an administrator-only check that was not completed never makes the run incomplete (D19, D27).
+    if (Test-MspkiAdminOnlyGapFinding -Finding $Finding) { return $false }
     if ($st -eq 'Error') { return $true }
     if (Test-MspkiReaderMissingFinding -Finding $Finding) { return $false }
     return ($script:MspkiIncompleteCodes -contains [string]$Finding.StatusCode)
@@ -135,6 +151,10 @@ function Get-MspkiExitCodeInfo {
     $adminOnly = @($all | Where-Object { Test-MspkiAdminOnlyFinding -Finding $_ }).Count
     if ($adminOnly -eq 1) { $notes.Add('1 check that only an administrator can complete was not made with this account ("needs rights"); it does not change the exit code.') }
     elseif ($adminOnly -gt 1) { $notes.Add(('{0} checks that only an administrator can complete were not made with this account ("needs rights"); they do not change the exit code.' -f $adminOnly)) }
+    # FIX-6 (A6B-27): the same checks when they got no answer (for example remote management closed): not counted either, and said.
+    $adminGap = @($all | Where-Object { (Test-MspkiAdminOnlyGapFinding -Finding $_) -and -not (Test-MspkiAdminOnlyFinding -Finding $_) }).Count
+    if ($adminGap -eq 1) { $notes.Add('1 check that only an administrator can complete could not be completed (no answer, or an error); it does not change the exit code.') }
+    elseif ($adminGap -gt 1) { $notes.Add(('{0} checks that only an administrator can complete could not be completed (no answer, or an error); they do not change the exit code.' -f $adminGap)) }
     $readerMissing = @($all | Where-Object { Test-MspkiReaderMissingFinding -Finding $_ }).Count
     if ($readerMissing -gt 0) { $notes.Add(('The issued-certificate inventory was not read for {0} CA(s): the CA database reader is not installed on this computer; this does not change the exit code.' -f $readerMissing)) }
     $note = ($notes -join ' ')
