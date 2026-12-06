@@ -13,8 +13,8 @@
             Id             = 'RP-15'
             Title          = 'Start the NDES (SCEP) application pool or web site'
             ScriptName     = 'Fix-NdesAppPool.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ndes-pool-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -30,7 +30,7 @@
             Parameters     = @(
                 @{ Name = 'PoolName'; Required = $false; Default = '''SCEP'''; Description = 'The IIS application pool that runs NDES (SCEP is the name NDES setup gives it).' },
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /certsrv/mscep.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NdesPoolFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed).' },
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-15-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '20'; Description = 'Time limit in seconds for the local SCEP test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that pool and site run and that GetCACaps answers HTTP 200 locally. Then run the health check: the NDES Fail (HTTP 503) or the Warning "SCEP is not reachable on this NDES server" is gone.'
@@ -60,7 +60,7 @@ param(
     # The IIS web site that hosts /certsrv/mscep.
     [string]$SiteName = 'Default Web Site',
     # Folder for the record of the state before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('NdesPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-15-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for the local SCEP test request.
     [int]$TimeoutSeconds = 20
 )
@@ -80,10 +80,21 @@ $site = (Get-WebsiteState -Name $SiteName).Value
 Write-Output ('Before: pool {0} {1}; site {2} {3}; GetCACaps HTTP {4}' -f $PoolName, $pool, $SiteName, $site, (Get-UrlStatus $caps))
 if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Result: nothing to do - pool and site are running (if SCEP still fails, the cause is elsewhere: its CA, the RA certificates, the service account).'; return }
 # 2. Backup (a record of the state; no setting is changed).
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-('Pool {0}={1}; Site {2}={3}' -f $PoolName, $pool, $SiteName, $site) | Out-File (Join-Path $BackupFolder 'state-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+('Pool {0}={1}; Site {2}={3}' -f $PoolName, $pool, $SiteName, $site) | Out-File (Join-Path $BackupPath 'state-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change.
 if ($site -ne 'Started') { Start-Website -Name $SiteName }
 if ($pool -ne 'Started') { Start-WebAppPool -Name $PoolName }
@@ -114,7 +125,7 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
             WhereToRun     = 'On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.'
             Parameters     = @(
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /CertSrv.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''WebEnrollSslFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the old settings (an IIS configuration backup is made as well).' },
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the old settings (an IIS configuration backup is made as well) (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each local test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after it has read both settings back and HTTP /certsrv/ answers 403 with no sign-in offered while HTTPS still answers; a second run says "Result: nothing to do". Then run the health check: the Warning "offers Windows sign-in ... over plain HTTP: an NTLM relay target (ESC8)" is gone.'
@@ -147,7 +158,7 @@ param(
     # The IIS web site that hosts /CertSrv.
     [string]$SiteName = 'Default Web Site',
     # Folder for the record of the old settings (an IIS configuration backup is made as well).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('WebEnrollSslFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 15
 )
@@ -182,13 +193,24 @@ if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { thr
 $https = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
 if ($https.Code -lt 0) { throw 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
 # 2. Backup: the two old values and an IIS configuration backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $name = 'WebEnrollSsl-{0:yyyyMMddHHmmss}' -f (Get-Date)
 & $ac add backup $name | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
-('sslFlags={0}' -f $ssl), ('extendedProtection.tokenChecking={0}' -f $epa), ('IIS backup={0}' -f $name) | Out-File (Join-Path $BackupFolder 'webenroll-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'webenroll-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0} and IIS configuration backup {1}' -f $BackupFolder, $name)
+('sslFlags={0}' -f $ssl), ('extendedProtection.tokenChecking={0}' -f $epa), ('IIS backup={0}' -f $name) | Out-File (Join-Path $BackupPath 'webenroll-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'webenroll-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0} and IIS configuration backup {1}' -f $BackupPath, $name)
 # 3. Change: Require SSL and Extended Protection (Required) on /CertSrv only.
 if ($needSsl) { & $ac set config $loc /section:access /sslFlags:"Ssl, Ssl128" /commit:apphost | Out-Null }
 if ($needEpa) { & $ac set config $loc -section:$win /extendedProtection.tokenChecking:"Require" /commit:apphost | Out-Null }
@@ -218,11 +240,11 @@ Write-Output $undo
             HostFrom       = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
             WhyItHappens   = 'The Online Responder runs as the Windows service OCSPSvc behind the IIS application /ocsp. When the service is stopped (maintenance, a failed update, a manual stop), IIS still accepts the connection but the /ocsp application cannot get an answer from the service, so every OCSP request fails (HTTP 500 or an empty answer).'
             WhyTheFixWorks = 'Starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its revocation configurations at start.'
-            Safety         = 'The script changes nothing when the service runs, and refuses a service that is DISABLED (a responder switched off on purpose). It changes no setting. Security tools: it starts a service on a PKI server; that is expected.'
+            Safety         = 'The script changes nothing when the service runs, waits up to 30 seconds for a service that is starting or stopping, and refuses a service that is DISABLED or PAUSED (a responder switched off on purpose). It changes no setting. Every path ends with a Result line. Security tools: it starts a service on a PKI server; that is expected.'
             RightsNeeded   = 'Local administrator on the OCSP host.'
             WhereToRun     = 'On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\OcspSvcFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the service state before the change (created when needed). Delete it when no longer needed.' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-18-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the service state before the change. Delete it when no longer needed (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after it has checked that OCSPSvc runs and that every revocation configuration reports error code 0; a second run says "Result: nothing to do". Then run the health check as an administrator: the Fail "returns an error to a valid OCSP request" is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:" (Stop-Service OCSPSvc), only if the responder must be off on purpose.'
@@ -242,14 +264,15 @@ stopped (maintenance, a failed update, a manual stop), IIS still accepts the con
 from the service, so every OCSP request fails (HTTP 500 or an empty answer).
 Why the fix works: starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its
 revocation configurations at start.
-Safety: the script changes nothing when the service runs; it refuses a service that is DISABLED (a responder switched off on purpose).
+Safety: the script changes nothing when the service runs; it waits up to 30 seconds for a service that is starting or stopping; it refuses
+a service that is DISABLED or PAUSED (a responder switched off on purpose); every path ends with a Result line.
 Security tools: the script starts a service on a PKI server; that is expected.
 Undo: the script prints the exact command at the end ("Undo: ..."); run it only if the responder must be off on purpose.
 #>
 [CmdletBinding()]
 param(
     # Folder for the record of the service state before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\OcspSvcFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-18-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 # 1. Precheck (read-only).
@@ -257,24 +280,49 @@ $s = Get-Service OCSPSvc -ErrorAction SilentlyContinue
 if ($null -eq $s) { throw 'Result: not fixed - this computer has no Online Responder (OCSPSvc): run the script on the OCSP host named in the finding. Nothing was changed.' }
 $start = (Get-CimInstance Win32_Service -Filter "Name='OCSPSvc'").StartMode
 Write-Output ('Before: OCSPSvc {0}, start mode {1}' -f $s.Status, $start)
+# A service that is starting or stopping is given 30 seconds to settle first (VERIFY-1 V1-09: every path ends with a Result line).
+if ([string]$s.Status -match 'Pending') {
+    $deadline = (Get-Date).AddSeconds(30)
+    do { Start-Sleep -Seconds 2; $s = Get-Service OCSPSvc } while ([string]$s.Status -match 'Pending' -and (Get-Date) -lt $deadline)
+    Write-Output ('Settled: OCSPSvc {0}' -f $s.Status)
+    if ([string]$s.Status -match 'Pending') { throw ('Result: not fixed - OCSPSvc stays {0} after 30 seconds: see the Application log (source Microsoft-Windows-OnlineRevocationServices). Nothing was changed.' -f $s.Status) }
+}
 if ($s.Status -eq 'Running') { Write-Output 'Result: nothing to do - the service already runs.'; return }
+if ($s.Status -eq 'Paused') { throw 'Result: not fixed - OCSPSvc is PAUSED, which someone did on purpose: resume it with Resume-Service OCSPSvc if the responder must answer. Nothing was changed.' }
 if ($start -eq 'Disabled') { throw 'Result: not fixed - OCSPSvc is DISABLED, which is usually on purpose. Nothing was changed; enable it yourself only if the responder must run.' }
 # 2. Backup (a record of the state).
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-('Status={0}; StartMode={1}' -f $s.Status, $start) | Out-File (Join-Path $BackupFolder 'ocspsvc-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'ocspsvc-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+('Status={0}; StartMode={1}' -f $s.Status, $start) | Out-File (Join-Path $BackupPath 'ocspsvc-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'ocspsvc-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 $undo = 'Undo: Stop-Service -Name OCSPSvc'
 # 3. Change.
-Start-Service OCSPSvc
-Start-Sleep -Seconds 5
+try { Start-Service OCSPSvc } catch { Write-Output $undo; throw ('Result: not fixed - OCSPSvc could not be started ({0}): see the Application log (source Microsoft-Windows-OnlineRevocationServices).' -f $_.Exception.Message) }
+$deadline = (Get-Date).AddSeconds(60)
+do { Start-Sleep -Seconds 2 } while ((Get-Service OCSPSvc).Status -ne 'Running' -and (Get-Date) -lt $deadline)
+Start-Sleep -Seconds 3
 # 4. Verify.
 # A bare GET of /ocsp/ answers 500 even when the responder works (it is not an OCSP request), so the check is the responder's own state:
 # each revocation configuration must report error code 0.
-$a = New-Object -ComObject CertAdm.OCSPAdmin
-$a.GetConfiguration($env:COMPUTERNAME, $true)
 $bad = 0
-$states = @(foreach ($c in $a.OCSPCAConfigurationCollection) { if ([int64]$c.ErrorCode -ne 0) { $bad++ }; '{0}: error code 0x{1:x}' -f $c.Identifier, [int64]$c.ErrorCode })
+$states = @()
+try {
+    $a = New-Object -ComObject CertAdm.OCSPAdmin
+    $a.GetConfiguration($env:COMPUTERNAME, $true)
+    $states = @(foreach ($c in $a.OCSPCAConfigurationCollection) { if ([int64]$c.ErrorCode -ne 0) { $bad++ }; '{0}: error code 0x{1:x}' -f $c.Identifier, [int64]$c.ErrorCode })
+}
+catch { Write-Output $undo; throw ('Result: not fixed - OCSPSvc is {0}, but its revocation configurations could not be read ({1}): open Online Responder Management to check them.' -f (Get-Service OCSPSvc).Status, $_.Exception.Message) }
 Write-Output ('After: OCSPSvc {0}; revocation configurations: {1}' -f (Get-Service OCSPSvc).Status, ($states -join '; '))
 if ((Get-Service OCSPSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - OCSPSvc did not start: see the Application log (source Microsoft-Windows-OnlineRevocationServices).' }
 if ($bad -gt 0) { Write-Output $undo; throw ('Result: not fixed - the service runs but {0} revocation configuration(s) report an error: open Online Responder Management for the reason.' -f $bad) }
@@ -286,8 +334,8 @@ Write-Output $undo
             Id             = 'RP-19'
             Title          = 'Start the Online Responder''s IIS application pool'
             ScriptName     = 'Fix-OcspAppPool.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ocsp-pool-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -302,7 +350,7 @@ Write-Output $undo
             Parameters     = @(
                 @{ Name = 'PoolName'; Required = $false; Default = '''OCSPISAPIAppPool'''; Description = 'The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).' },
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /ocsp.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''OcspPoolFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (an IIS configuration backup is made as well).' },
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-19-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (an IIS configuration backup is made as well) (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for the local test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that pool and site run and that /ocsp/ no longer answers 503. Then run the health check: the OCSP findings "answers HTTP 503 (service unavailable)" are gone.'
@@ -332,7 +380,7 @@ param(
     # The IIS web site that hosts /ocsp.
     [string]$SiteName = 'Default Web Site',
     # Folder for the record of the state before the change (an IIS configuration backup is made as well).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('OcspPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-19-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for the local test request.
     [int]$TimeoutSeconds = 15
 )
@@ -352,11 +400,22 @@ $site = (Get-WebsiteState -Name $SiteName).Value
 Write-Output ('Before: pool {0} {1}; site {2} {3}; GET /ocsp/ -> HTTP {4}' -f $PoolName, $pool, $SiteName, $site, (Get-UrlStatus 'http://localhost/ocsp/'))
 if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Result: nothing to do - pool and site already run.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-('Pool={0}; Site={1}' -f $pool, $site) | Out-File (Join-Path $BackupFolder 'state-before.txt')
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+('Pool={0}; Site={1}' -f $pool, $site) | Out-File (Join-Path $BackupPath 'state-before.txt')
 & "$env:windir\system32\inetsrv\appcmd.exe" add backup ('OcspPoolFix-{0:yyyyMMddHHmmss}' -f (Get-Date)) | Out-Null
-if (-not (Test-Path (Join-Path $BackupFolder 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0} (and an IIS configuration backup)' -f $BackupFolder)
+if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0} (and an IIS configuration backup)' -f $BackupPath)
 # 3. Change.
 if ($site -ne 'Started') { Start-Website -Name $SiteName }
 if ($pool -ne 'Started') { Start-WebAppPool -Name $PoolName }
@@ -372,8 +431,8 @@ Write-Output 'Result: fixed - IIS hands OCSP requests to the responder again.'
             Id             = 'RP-20'
             Title          = 'Publish a CRL again when its file is missing from the web publication folder (HTTP 404)'
             ScriptName     = 'Fix-WebCrlMissing.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'crl-file-missing-on-web'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -386,7 +445,7 @@ Write-Output 'Result: fixed - IIS hands OCSP requests to the responder again.'
             WhereToRun     = 'On the CA host whose CRL the address names, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'CrlUrl'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^(http://[^\s''"]+\.crl)$' }; Required = $true; Default = ''; Description = 'The HTTP CRL address that answers 404, from the finding.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''WebCrlFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for a copy of the CA''s current CRL files before the new publication (created when needed).' },
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-20-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for a copy of the CA''s current CRL files before the new publication (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the address answers HTTP 200 after the CA published. Then run the health check: the Fail "The CRL could not be downloaded: HTTP 404" is gone.'
@@ -417,7 +476,7 @@ param(
     # The HTTP CRL address that answers 404, from the finding.
     [Parameter(Mandatory = $true)][string]$CrlUrl,
     # Folder for a copy of the CA's current CRL files before the new publication (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('WebCrlFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-20-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each test request.
     [int]$TimeoutSeconds = 15
 )
@@ -443,10 +502,21 @@ if ($targets.Count -eq 0) { throw 'Result: not fixed - the CA publishes CRLs to 
 if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Certificate Services is not running: start it first (RP-01). Nothing was changed.' }
 Write-Output ('Before: {0} -> {1}; the CA publishes to: {2}' -f $CrlUrl, $before, ($targets -join ' ; '))
 # 2. Backup: the CA's current CRL files (the new publication replaces them in every location).
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-Copy-Item -Path (Join-Path $env:windir 'System32\CertSrv\CertEnroll\*.crl') -Destination $BackupFolder
-if (@(Get-ChildItem $BackupFolder -Filter *.crl).Count -eq 0) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup of the current CRL files written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+Copy-Item -Path (Join-Path $env:windir 'System32\CertSrv\CertEnroll\*.crl') -Destination $BackupPath
+if (@(Get-ChildItem $BackupPath -Filter *.crl).Count -eq 0) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup of the current CRL files written to {0}' -f $BackupPath)
 # 3. Change: publish a new base and delta CRL; the CA writes them to every location in its list.
 & certutil.exe -crl | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Result: not fixed - certutil -crl failed with exit code $LASTEXITCODE (see the Application log, events 65/66)." }
@@ -684,7 +754,7 @@ Write-Output $undo
                 @{ Name = 'ShareName'; Required = $true; Default = ''; Description = 'The share the CA publishes to, for example PKI$ (from the CA''s CRL publication list).' },
                 @{ Name = 'CaName'; Required = $true; Default = ''; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^([^,]+)$' }; Description = 'The CA''s name as AD lists it under Enrollment Services, from the finding. The script reads the CA''s computer account from AD.' },
                 @{ Name = 'CaHost'; Required = $false; Default = ''''''; Description = 'Optional: the CA host''s DNS name; it must be the host AD names for the CA. With it the script asks the CA to publish a CRL at once (CA administrator rights and PowerShell remoting to the CA host). Without it, run "certutil -crl" on the CA yourself.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\PkiShareFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the share rights and the folder ACL (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-23-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the share rights and the folder ACL (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the share and folder rights and, with -CaHost, checks that the CA rewrote its CRL files on the share. Then run the health check: the Warnings "serves base (or delta) CRL number ... but the CA holds number ..." on the HTTP addresses are gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it puts the CA account''s share entry back as it was and restores the folder ACL from the backup (icacls restores it on the parent folder).'
@@ -720,7 +790,7 @@ param(
     # at once (needs CA administrator rights and PowerShell remoting to the CA host). Without it, run "certutil -crl" on the CA yourself.
     [string]$CaHost = '',
     # Folder for the backup of the share rights and the folder ACL (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\PkiShareFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-23-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 # 1. Precheck (read-only).
@@ -755,12 +825,23 @@ $r = Test-Rights
 Write-Output ('Before: share {0} ({1}): {2} (the computer account of {3}, from AD): share Change = {4}; NTFS Modify = {5}' -f $ShareName, $share.Path, $account, $CaName, $r.Share, $r.Ntfs)
 if ($r.Share -and $r.Ntfs) { Write-Output 'Result: nothing to do - the CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).'; return }
 # 2. Backup: the share rights and the folder ACL.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-Get-SmbShareAccess -Name $ShareName | Export-Clixml (Join-Path $BackupFolder 'share-access.xml')
-$aclFile = Join-Path $BackupFolder 'folder-acl.txt'
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+Get-SmbShareAccess -Name $ShareName | Export-Clixml (Join-Path $BackupPath 'share-access.xml')
+$aclFile = Join-Path $BackupPath 'folder-acl.txt'
 & icacls.exe $share.Path /save $aclFile | Out-Null
 if (-not (Test-Path $aclFile)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # The undo puts back exactly what this run changes: the share entry as it was, and the folder ACL (icacls restores it on the parent).
 $parts = @()
 if (-not $r.Share) {
@@ -793,8 +874,8 @@ Write-Output $undo
             Id             = 'RP-24'
             Title          = 'Start the web site that serves the PKI publication folder'
             ScriptName     = 'Fix-PkiWebSite.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'web-site-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -808,7 +889,7 @@ Write-Output $undo
             Parameters     = @(
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that serves the publication folder.' },
                 @{ Name = 'TestUrl'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^(http://[^\s''"]+\.crl)$' }; Required = $true; Default = ''; Description = 'One CRL address on that site, from the finding.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''PkiSiteFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed).' },
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-24-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the CRL address answers HTTP 200. Then run the health check: the Fails "does not accept connections on TCP 80" are gone.'
@@ -838,7 +919,7 @@ param(
     # One CRL address on that site, from the finding.
     [Parameter(Mandatory = $true)][string]$TestUrl,
     # Folder for the record of the state before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('PkiSiteFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-24-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each test request.
     [int]$TimeoutSeconds = 15
 )
@@ -858,10 +939,21 @@ $poolState = (Get-WebAppPoolState -Name $pool).Value
 Write-Output ('Before: W3SVC {0}; site {1} {2}; pool {3} {4}; {5} -> {6}' -f $svc, $SiteName, $siteState, $pool, $poolState, $TestUrl, (Get-UrlStatus $TestUrl))
 if ($svc -eq 'Running' -and $siteState -eq 'Started' -and $poolState -eq 'Started') { Write-Output 'Result: nothing to do - web service, site and pool are running: the cause is elsewhere (firewall, binding, DNS).'; return }
 # 2. Backup (a record of the state; no setting is changed).
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-('W3SVC={0}; Site {1}={2}; Pool {3}={4}' -f $svc, $SiteName, $siteState, $pool, $poolState) | Out-File (Join-Path $BackupFolder 'state-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+('W3SVC={0}; Site {1}={2}; Pool {3}={4}' -f $svc, $SiteName, $siteState, $pool, $poolState) | Out-File (Join-Path $BackupPath 'state-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: start what is stopped.
 if ($svc -ne 'Running') { Start-Service W3SVC }
 if ((Get-WebAppPoolState -Name $pool).Value -ne 'Started') { Start-WebAppPool -Name $pool }
@@ -895,7 +987,7 @@ Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
                 @{ Name = 'IssuerFile'; Required = $false; Default = ''''''; Description = 'Path of the issuing CA''s certificate; when empty, it is looked up in this computer''s certificate stores.' },
                 @{ Name = 'ResponderUrl'; Required = $false; Default = ''''''; Description = 'The responder address; when empty, the OCSP address in the certificate is used.' },
                 @{ Name = 'PoolName'; Required = $false; Default = '''OCSPISAPIAppPool'''; Description = 'The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\OcspStaleFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the answers and CRL check before the change (created when needed).' },
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-25-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the answers and CRL check before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after the same OCSP question is answered "revoked"; a second run says "Result: nothing to do". Then check a client: certutil -verify -urlfetch <certificate> must no longer report "Verified OCSP" for it.'
@@ -933,7 +1025,7 @@ param(
     # The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).
     [string]$PoolName = 'OCSPISAPIAppPool',
     # Folder for the record of the answers and CRL check before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\OcspStaleFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-25-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each request.
     [int]$TimeoutSeconds = 15
 )
@@ -1040,10 +1132,21 @@ foreach ($u in $crlUrls) {
 Write-Output ('The CA''s current CRL lists the certificate as revoked: {0}' -f $(if ($revokedIn) { $revokedIn -join ', ' } else { 'no' }))
 if ($revokedIn.Count -eq 0) { Write-Output 'Result: nothing to do - the CA''s current CRLs do not list this certificate as revoked, so "good" is the right answer (publish the CRL first if the revocation is new).'; return }
 # 2. Backup (a record of the state; a recycle changes no setting).
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-('{0}: responder {1} answered "{2}" (produced {3}); revoked in: {4}' -f (Get-Date).ToUniversalTime().ToString('o'), $ResponderUrl, $before.Status, $before.ProducedAt, ($revokedIn -join ', ')) | Out-File (Join-Path $BackupFolder 'answer-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'answer-before.txt'))) { throw 'Result: not fixed - the record could not be written; nothing was changed.' }
-Write-Output ('Record written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+('{0}: responder {1} answered "{2}" (produced {3}); revoked in: {4}' -f (Get-Date).ToUniversalTime().ToString('o'), $ResponderUrl, $before.Status, $before.ProducedAt, ($revokedIn -join ', ')) | Out-File (Join-Path $BackupPath 'answer-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'answer-before.txt'))) { throw 'Result: not fixed - the record could not be written; nothing was changed.' }
+Write-Output ('Record written to {0}' -f $BackupPath)
 # 3. Change: recycle the responder's application pool (empties its response cache).
 Restart-WebAppPool -Name $PoolName
 Start-Sleep -Seconds 5

@@ -165,6 +165,11 @@ function Get-MspkiFixScriptView {
             $kindText = 'You must fill this'
             $value = Get-MspkiFixScriptFill -Finding $f -Rule $p['FillFrom']
             if ($null -ne $value) { $kind = 'Finding'; $kindText = 'From this finding'; $shown = ConvertTo-MspkiFixScriptLiteral -Value $value }
+            elseif ([bool]$p['Decide'] -and [regex]::IsMatch([string]$e['Script'], ('(?i)\[switch\]\s*\$' + [regex]::Escape($name) + '\b'))) {
+                # FIX-8 (VERIFY-1 V1-12): a switch the user must decide (the script refuses without it while the condition it confirms
+                # cannot be read). Written -Name:<REPLACE-ME:...> so the line does not run until the user writes $true or $false.
+                $kind = 'Decide'; $kindText = 'You must decide'; $shown = '<REPLACE-ME:$true or $false>'
+            }
             elseif (-not [bool]$p['Required']) {
                 # Not on the command line: the script's own default applies. A value without a default is said in words, never shown
                 # as an empty string (AUDIT-6A A6A-23): a switch is off, another optional value is not set.
@@ -173,8 +178,9 @@ function Get-MspkiFixScriptView {
                 elseif ([regex]::IsMatch([string]$e['Script'], ('(?i)\[switch\]\s*\$' + [regex]::Escape($name) + '\b'))) { $kindText = 'Optional switch'; $shown = 'Off unless you add -{0}' -f $name }
                 else { $kindText = 'Optional value'; $shown = 'Not set unless you add -{0}' -f $name }
             }
-            if ($kind -eq 'Fill') { [void]$left.Add($name) }
-            if ($kind -ne 'Default') { [void]$cmdArgs.Add(('-{0} {1}' -f $name, $shown)) }
+            if ($kind -eq 'Fill' -or $kind -eq 'Decide') { [void]$left.Add($name) }
+            if ($kind -eq 'Decide') { [void]$cmdArgs.Add(('-{0}:{1}' -f $name, $shown)) }
+            elseif ($kind -ne 'Default') { [void]$cmdArgs.Add(('-{0} {1}' -f $name, $shown)) }
             [void]$params.Add([pscustomobject][ordered]@{
                     Name = $name; Kind = $kind; Shown = $shown; Description = [string]$p['Description']; Required = [bool]$p['Required']
                     KindText = $kindText

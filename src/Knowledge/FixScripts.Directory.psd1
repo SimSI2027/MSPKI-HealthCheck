@@ -13,8 +13,8 @@
             Id             = 'RP-04'
             Title          = 'Remove a leftover CA certificate of an earlier installation from NTAuth'
             ScriptName     = 'Fix-NtAuthLeftover.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ca-installation-retired'
             Class          = 'Removal'
             AppliesTo      = @(
@@ -27,7 +27,7 @@
             WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1.'
             Parameters     = @(
                 @{ Name = 'Thumbprint'; FillFrom = @{ Field = 'Target'; Pattern = '\(([0-9A-Fa-f]{40})\)\s*$' }; Required = $true; Default = ''; Description = 'Thumbprint (SHA-1, 40 hex characters) of the leftover certificate, from the finding.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NtAuthFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of every NTAuth value as a .cer file (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-04-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of every NTAuth value as a .cer file (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads NTAuthCertificates: the value is gone and every other value is still there. Then run the health check: the Warning "... is in NTAuth but not in the AIA container: a leftover of an earlier installation" is gone; a computer that still holds it locally drops it at its next policy refresh (certutil -pulse to hurry; in the lab the run then equalled the baseline).'
             HowToUndo      = 'certutil -dspublish -f <backup folder>\ntauth-<thumbprint>.cer NTAuthCA (only for a test).'
@@ -55,7 +55,7 @@ param(
     # Thumbprint (SHA-1, 40 hex characters) of the leftover certificate, from the finding.
     [Parameter(Mandatory = $true)][ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$Thumbprint,
     # Folder for the backup of every NTAuth value as a .cer file (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-04-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $tp = $Thumbprint.ToUpperInvariant()
@@ -84,10 +84,21 @@ foreach ($a in ([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children) {
 }
 Write-Output ('Before: NTAuthCertificates holds {0} value(s); the leftover is {1} (valid {2:yyyy-MM-dd} to {3:yyyy-MM-dd})' -f $vals.Count, $old.Subject, $old.NotBefore, $old.NotAfter)
 # 2. Backup: every NTAuth value as a .cer file.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
-if (-not (Test-Path (Join-Path $BackupFolder ('ntauth-{0}.cer' -f $tp)))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup of {0} value(s) written to {1}' -f $vals.Count, $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupPath ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+if (-not (Test-Path (Join-Path $BackupPath ('ntauth-{0}.cer' -f $tp)))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup of {0} value(s) written to {1}' -f $vals.Count, $BackupPath)
 # 3. Change: remove that one value.
 [void]$o.Properties['cACertificate'].Remove($match[0])
 $o.CommitChanges()
@@ -103,8 +114,8 @@ Write-Output 'Result: fixed - the leftover certificate is no longer in NTAuthCer
             Id             = 'RP-10'
             Title          = 'Add an Enterprise CA''s current certificate to NTAuth'
             ScriptName     = 'Fix-NtAuthMissing.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ntauth-missing-ca-certificate'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -117,7 +128,7 @@ Write-Output 'Result: fixed - the leftover certificate is no longer in NTAuthCer
             WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1, with the CA certificate exported to a file first.'
             Parameters     = @(
                 @{ Name = 'CertificateFile'; Required = $true; Default = ''; Description = 'Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''NtAuthAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of every NTAuth value as a .cer file (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-10-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of every NTAuth value as a .cer file (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads NTAuthCertificates: the certificate is there and every earlier value too. Then run the health check: the Warning "The current CA certificate of ... was not found in NTAuthCertificates" is gone (certutil -pulse refreshes this computer''s copy; in the lab the run then equalled the baseline).'
             HowToUndo      = 'Remove that one value from cACertificate of CN=NTAuthCertificates again (certutil -viewdelstore on that object and pick the certificate; only for a test).'
@@ -147,7 +158,7 @@ param(
     # Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.
     [Parameter(Mandatory = $true)][string]$CertificateFile,
     # Folder for the backup of every NTAuth value as a .cer file (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('NtAuthAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-10-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
@@ -168,11 +179,22 @@ foreach ($ca in ([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children) 
 if (-not $owner) { throw 'Result: not fixed - no Enterprise CA of this forest carries this certificate: adding another CA to NTAuth would let it issue sign-in certificates. Nothing was changed.' }
 if ($cert.NotAfter -lt (Get-Date)) { throw ('Result: not fixed - the certificate expired on {0:yyyy-MM-dd}. Nothing was changed.' -f $cert.NotAfter) }
 # 2. Backup: the current values.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-foreach ($v in @($o.Properties['cACertificate'])) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
-('NTAuth before: {0}' -f ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'ntauth-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'ntauth-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup of {0} value(s) written to {1}' -f $tps.Count, $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+foreach ($v in @($o.Properties['cACertificate'])) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupPath ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+('NTAuth before: {0}' -f ($tps -join ', ')) | Out-File (Join-Path $BackupPath 'ntauth-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'ntauth-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup of {0} value(s) written to {1}' -f $tps.Count, $BackupPath)
 # 3. Change.
 certutil -dspublish -f $file NTAuthCA | Out-Null
 # 4. Verify.
@@ -187,8 +209,8 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
             Id             = 'RP-11'
             Title          = 'Add the current certificate of a subordinate CA to its AIA object in Active Directory'
             ScriptName     = 'Fix-AiaMissing.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'aia-missing-ca-certificate'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -203,7 +225,7 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
             Parameters     = @(
                 @{ Name = 'CAName'; Required = $true; Default = ''; Description = 'The CA''s name (the name of its Enrollment Services object), from the finding, for example Example-Sub-CA.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^(.+)$' } },
                 @{ Name = 'CertificateFile'; Required = $false; Default = ''; Description = 'Optional: a CA certificate file; it is used only when it is the certificate the CA''s Enrollment Services object carries.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\AiaAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the AIA object''s values and of the added certificate as .cer files (created when needed). Under ProgramData, not TEMP: the undo reads the added certificate from it, and TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed.' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-11-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the AIA object''s values and of the added certificate as .cer files. Under ProgramData, not TEMP: the undo reads the added certificate from it, and TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after it has read the AIA object again and found the certificate and every earlier value; a second run says "Result: nothing to do". Then run the health check: the Warning "was not found in the AIA container" is gone (certutil -pulse refreshes this computer''s CA store).'
             HowToUndo      = 'Run the line the script printed after "Undo:". It removes exactly the value the script added, from the copy in the backup folder, or deletes the AIA object when the script created it.'
@@ -238,7 +260,7 @@ param(
     # Optional: a CA certificate file; it is used only when it is the certificate the CA's Enrollment Services object carries.
     [string]$CertificateFile = '',
     # Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed). Under ProgramData, not TEMP: the undo reads the added certificate from it, and TEMP is per account and cleaned by tools.
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-11-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
@@ -270,13 +292,24 @@ $tps = @($vals | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
 Write-Output ('Before: AIA object {0} exists: {1}; values: {2}; certificate of {0}: {3} (valid to {4:yyyy-MM-dd})' -f $CAName, $exists, $(if ($tps) { $tps -join ', ' } else { 'none' }), $cert.Thumbprint, $cert.NotAfter)
 if ($tps -contains $cert.Thumbprint) { Write-Output 'Result: nothing to do - the certificate is already in its AIA object.'; return }
 # 2. Backup: every value the object holds now, and the certificate that will be added.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('aia-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
-$added = Join-Path $BackupFolder ('added-{0}.cer' -f $cert.Thumbprint)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupPath ('aia-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
+$added = Join-Path $BackupPath ('added-{0}.cer' -f $cert.Thumbprint)
 [IO.File]::WriteAllBytes($added, $cert.RawData)
-('AIA object {0} existed: {1}; values: {2}; added: {3}' -f $dn, $exists, ($tps -join ', '), $cert.Thumbprint) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'aia-before.txt')) -or -not (Test-Path $added)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+('AIA object {0} existed: {1}; values: {2}; added: {3}' -f $dn, $exists, ($tps -join ', '), $cert.Thumbprint) | Out-File (Join-Path $BackupPath 'aia-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'aia-before.txt')) -or -not (Test-Path $added)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: the certificate from the CA's own object, published as a subordinate CA certificate (AIA container only).
 & certutil.exe -dspublish -f $added SubCA | Out-Null
 $code = $LASTEXITCODE
@@ -294,8 +327,8 @@ else { Write-Output ('Undo: ([ADSI]{0}).Delete(''certificationAuthority'', {1})'
             Id             = 'RP-12'
             Title          = 'Remove a published template name that has no template object'
             ScriptName     = 'Fix-TemplateNameWithoutObject.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'template-name-without-object'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -309,7 +342,7 @@ else { Write-Output ('Undo: ([ADSI]{0}).Delete(''certificationAuthority'', {1})'
             Parameters     = @(
                 @{ Name = 'CaName'; FillFrom = @{ Field = 'Message'; Pattern = '^(.+?) publishes \d+ template name' }; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
                 @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template name on that CA''s list that has no template object, from the finding.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplNameFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-12-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA''s list: the name is gone and nothing else changed. Then run the health check: the Warning "publishes 1 template name(s) for which no template object exists" is gone.'
             HowToUndo      = 'Add the name back to certificateTemplates of the Enrollment Services object (only for a test).'
@@ -337,7 +370,7 @@ param(
     # The template name on that CA's list that has no template object, from the finding.
     [Parameter(Mandatory = $true)][string]$TemplateName,
     # Folder for the backup of the CA's template list (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('TplNameFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-12-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -350,10 +383,21 @@ Write-Output ('Before: {0} lists {1} template name(s)' -f $CaName, $list.Count)
 if ($list -notcontains $TemplateName) { Write-Output ('Result: nothing to do - {0} does not list {1}.' -f $CaName, $TemplateName); return }
 if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { throw ('Result: not fixed - a template object {0} exists: this is not a name without an object. Nothing was changed.' -f $TemplateName) }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$list | Out-File (Join-Path $BackupFolder 'certificateTemplates-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'certificateTemplates-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup of {0} name(s) written to {1}' -f $list.Count, $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$list | Out-File (Join-Path $BackupPath 'certificateTemplates-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'certificateTemplates-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup of {0} name(s) written to {1}' -f $list.Count, $BackupPath)
 # 3. Change.
 [void]$es.Properties['certificateTemplates'].Remove($TemplateName)
 $es.CommitChanges()
@@ -369,8 +413,8 @@ Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list 
             Id             = 'RP-13'
             Title          = 'Write the CA''s current CRL back into Active Directory when AD serves an older one'
             ScriptName     = 'Fix-StaleCrlInAd.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ad-crl-older-than-ca'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -384,7 +428,7 @@ Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list 
             Parameters     = @(
                 @{ Name = 'CaHost'; Required = $true; Default = ''; Description = 'The CA host''s DNS name, from the finding (its CertEnroll folder is read over \\<host>\ADMIN$).' },
                 @{ Name = 'CaName'; FillFrom = @{ Field = 'Message'; Pattern = '^ldap:///CN=([^,]+),CN=[^,]+,CN=CDP,'; UrlDecode = $true }; Required = $true; Default = ''; Description = 'The CA''s name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CrlAdFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CRLs that AD serves now (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-13-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CRLs that AD serves now (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CDP object: AD holds the same base and delta CRL as the CA (numbers shown in hexadecimal, as in the finding). Then run the health check: the Warning "ldap:///... serves delta CRL number ... but the CA holds number ..." is gone.'
             HowToUndo      = 'certutil -dspublish -f <backup folder>\ad-delta-before.crl (or ad-base-before.crl) <CA host short name> (only for a test).'
@@ -416,7 +460,7 @@ param(
     # The CA's name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA.
     [Parameter(Mandatory = $true)][string]$CaName,
     # Folder for the backup of the CRLs that AD serves now (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CrlAdFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-13-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $short = ($CaHost -split '\.')[0]
@@ -444,12 +488,23 @@ $doBase = -not (Test-SameBytes $adBase $caBase) -and $n.CaBase -gt $n.AdBase
 $doDelta = ($null -ne $caDelta) -and -not (Test-SameBytes $adDelta $caDelta) -and $n.CaDelta -gt $n.AdDelta
 if (-not $doBase -and -not $doDelta) { Write-Output 'Result: nothing to do - AD does not hold an older CRL than the CA''s own files.'; return }
 # 2. Backup: what AD serves now.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-if ($adBase) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-base-before.crl'), $adBase) }
-if ($adDelta) { [IO.File]::WriteAllBytes((Join-Path $BackupFolder 'ad-delta-before.crl'), $adDelta) }
-('AD base {0}, delta {1}; CA base {2}, delta {3}' -f (Format-No $n.AdBase), (Format-No $n.AdDelta), (Format-No $n.CaBase), (Format-No $n.CaDelta)) | Out-File (Join-Path $BackupFolder 'crl-numbers-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'crl-numbers-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+if ($adBase) { [IO.File]::WriteAllBytes((Join-Path $BackupPath 'ad-base-before.crl'), $adBase) }
+if ($adDelta) { [IO.File]::WriteAllBytes((Join-Path $BackupPath 'ad-delta-before.crl'), $adDelta) }
+('AD base {0}, delta {1}; CA base {2}, delta {3}' -f (Format-No $n.AdBase), (Format-No $n.AdDelta), (Format-No $n.CaBase), (Format-No $n.CaDelta)) | Out-File (Join-Path $BackupPath 'crl-numbers-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'crl-numbers-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: write the CA's current files into its CDP object.
 if ($doBase) { certutil -dspublish -f $fBase $short | Out-Null }
 if ($doDelta) { certutil -dspublish -f $fDelta $short | Out-Null }
@@ -466,8 +521,8 @@ Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
             Id             = 'RP-14'
             Title          = 'Remove a broad group''s enroll or write rights from a risky template'
             ScriptName     = 'Fix-TemplateBroadRights.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'template-broad-rights'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -486,7 +541,7 @@ Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
             WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1.'
             Parameters     = @(
                 @{ Name = 'TemplateName'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^CN=([^,]+),CN=Certificate Templates,' }; Required = $true; Default = ''; Description = 'The template''s name (cn, as in the finding; not the display name with spaces), for example ExampleWebServerCopy.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''TplRightsFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the template''s access rules (SDDL) (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-14-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the template''s access rules (SDDL) (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the template''s security: no broad group may write, and (when a dangerous setting exists) none may enroll. Then run the health check: the template''s "review pattern ESC..." finding is gone.'
             HowToUndo      = 'Write back the saved security: $o = [ADSI]''LDAP://<template DN>''; $o.ObjectSecurity.SetSecurityDescriptorSddlForm((Get-Content ''<backup folder>\<template>-dacl-before.sddl.txt''), ''Access''); $o.CommitChanges() (only for a test).'
@@ -518,7 +573,7 @@ param(
     # The template's name (cn, as in the finding; not the display name with spaces), for example ExampleWebServerCopy.
     [Parameter(Mandatory = $true)][string]$TemplateName,
     # Folder for the backup of the template's access rules (SDDL) (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('TplRightsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-14-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -570,11 +625,22 @@ elseif ($enrollRules.Count -gt 0) { Write-Output 'The broad enroll grant(s) stay
 if ($remove.Count -eq 0) { Write-Output 'Result: nothing to do - no broad group may write to this template, and broad enrollment is not dangerous here.'; return }
 Write-Output ('To remove: {0}' -f (@($remove | ForEach-Object { & $name $_ }) -join '; '))
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$bf = Join-Path $BackupFolder ('{0}-dacl-before.sddl.txt' -f $TemplateName)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$bf = Join-Path $BackupPath ('{0}-dacl-before.sddl.txt' -f $TemplateName)
 $sec.GetSecurityDescriptorSddlForm('Access') | Out-File $bf
 if (-not (Test-Path $bf)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: remove exactly those grants.
 foreach ($r in $remove) { [void]$sec.RemoveAccessRuleSpecific($r) }
 $o.ObjectSecurity = $sec
@@ -591,8 +657,8 @@ Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the acc
             Id             = 'RP-17'
             Title          = 'Publish templates that a service depends on (for example the NDES RA templates)'
             ScriptName     = 'Fix-PublishTemplates.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'service-template-unpublished'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -606,7 +672,7 @@ Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the acc
             Parameters     = @(
                 @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
                 @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template names (cn, not display names) to publish, from the finding; several may be given, separated by commas.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''PublishTpl-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-17-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA''s list: every named template is there and nothing else changed. Then run the health check: the Warning "Templates with the NDES RA purpose exist ... but no Enterprise CA publishes them" is gone.'
             HowToUndo      = 'Remove the added names again (CA console: Certificate Templates > Delete; only for a test).'
@@ -636,7 +702,7 @@ param(
     # The template names (cn, not display names) to publish, from the finding; several may be given, separated by commas.
     [Parameter(Mandatory = $true)][string[]]$TemplateName,
     # Folder for the backup of the CA's template list (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('PublishTpl-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-17-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $TemplateName = @($TemplateName | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -651,10 +717,21 @@ $missing = @($TemplateName | Where-Object { $list -notcontains $_ })
 Write-Output ('Before: {0} lists {1} template(s); to publish: {2}' -f $CaName, $list.Count, $(if ($missing.Count) { $missing -join ', ' } else { 'none' }))
 if ($missing.Count -eq 0) { Write-Output 'Result: nothing to do - every named template is already published.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$list | Out-File (Join-Path $BackupFolder 'certificateTemplates-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'certificateTemplates-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$list | Out-File (Join-Path $BackupPath 'certificateTemplates-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'certificateTemplates-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change.
 foreach ($t in $missing) { [void]$es.Properties['certificateTemplates'].Add($t) }
 $es.CommitChanges()
@@ -683,7 +760,7 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Run it last: the removal scripts of the CA''s AIA, CDP, KRA and NTAuth entries read the host name in this object.'
             Parameters     = @(
                 @{ Default = ''; Name = 'CAName'; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^([^,]+)$' }; Required = $true },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\RetiredCaObjectFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the object (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-37-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the object (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the CA and its "registered in AD, but its host does not answer" finding are gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with its values and access list.'
@@ -710,7 +787,7 @@ param(
     # The CA's name (the Enrollment Services object's name), from the finding.
     [Parameter(Mandatory = $true)][string]$CAName,
     # Folder for the export of the object (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\RetiredCaObjectFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-37-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -729,7 +806,10 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name })
+    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    $dcs = @()
+    try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
+    if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
     $nx = 0; $exists = 0
     foreach ($dc in $dcs) {
         try {
@@ -762,16 +842,27 @@ Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven 
 $others = @('AIA', 'KRA' | Where-Object { [ADSI]::Exists(('LDAP://CN={0},CN={1},{2}' -f $CAName, $_, $pks)) })
 if ($others.Count -gt 0) { Write-Output ('Note: the {0} object(s) of {1} are still there; their removal scripts need this object (its host name is their proof), so remove them first if they are to go.' -f ($others -join ' and '), $CAName) }
 # 2. Backup: every value to files, the access list as SDDL; the undo re-creates the object with them.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, ([string]$v -replace "`n", ' | ') } } }
-@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupFolder ('EnrollmentServices-{0}.txt' -f $CAName))
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('EnrollmentServices-{0}.txt' -f $CAName))
 $sddl = $o.ObjectSecurity.GetSecurityDescriptorSddlForm('Access')
-[IO.File]::WriteAllText((Join-Path $BackupFolder 'access.sddl'), $sddl)
+[IO.File]::WriteAllText((Join-Path $BackupPath 'access.sddl'), $sddl)
 $set = New-Object System.Collections.ArrayList; $i = 0
 foreach ($n in @('cACertificate', 'cACertificateDN', 'dNSHostName', 'displayName', 'flags', 'certificateTemplates', 'msPKI-Enrollment-Servers', 'msPKI-Site-Name', 'signatureAlgorithms', 'enrollmentProviders', 'description')) {
     foreach ($v in @($o.Properties[$n])) {
         if ($null -eq $v) { continue }
-        $i++; $f = Join-Path $BackupFolder ('EnrollmentServices-{0}-{1}-{2}' -f $CAName, $n, $i)
+        $i++; $f = Join-Path $BackupPath ('EnrollmentServices-{0}-{1}-{2}' -f $CAName, $n, $i)
         if ($v -is [byte[]]) { $f += '.bin'; [IO.File]::WriteAllBytes($f, [byte[]]$v); $read = "[byte[]][IO.File]::ReadAllBytes('{0}')" -f ($f -replace "'", "''") }
         elseif ($v -is [int]) { $read = '[int]{0}' -f $v }
         else { $f += '.txt'; [IO.File]::WriteAllText($f, [string]$v); $read = "[IO.File]::ReadAllText('{0}')" -f ($f -replace "'", "''") }
@@ -779,8 +870,8 @@ foreach ($n in @('cACertificate', 'cACertificateDN', 'dNSHostName', 'displayName
         [void]$set.Add(("[void]`$n.Properties['{0}'].Add({1})" -f $n, $read))
     }
 }
-Write-Output ('Backup: {0} ({1} value(s) and the access list)' -f $BackupFolder, $i)
-$undo = "Undo: `$n = ([adsi]'LDAP://CN=Enrollment Services,{0}').Create('pKIEnrollmentService', 'CN={1}'); {2}; `$n.CommitChanges(); `$n.ObjectSecurity.SetSecurityDescriptorSddlForm([IO.File]::ReadAllText('{3}'), 'Access'); `$n.CommitChanges()" -f ($pks -replace "'", "''"), ($CAName -replace "'", "''"), ($set -join '; '), ((Join-Path $BackupFolder 'access.sddl') -replace "'", "''")
+Write-Output ('Backup: {0} ({1} value(s) and the access list)' -f $BackupPath, $i)
+$undo = "Undo: `$n = ([adsi]'LDAP://CN=Enrollment Services,{0}').Create('pKIEnrollmentService', 'CN={1}'); {2}; `$n.CommitChanges(); `$n.ObjectSecurity.SetSecurityDescriptorSddlForm([IO.File]::ReadAllText('{3}'), 'Access'); `$n.CommitChanges()" -f ($pks -replace "'", "''"), ($CAName -replace "'", "''"), ($set -join '; '), ((Join-Path $BackupPath 'access.sddl') -replace "'", "''")
 # 3. Change.
 $o.DeleteTree()
 # 4. Verify.
@@ -807,7 +898,7 @@ Write-Output $undo
             Parameters     = @(
                 @{ Default = ''; Name = 'CAName'; Description = 'The CA''s name (the AIA object''s name), from the finding.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^([^,]+)$' }; Required = $true },
                 @{ Default = ''; Name = 'NoValidCertificateLeft'; Description = 'Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).'; Required = $false },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\RetiredCaAiaFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the object (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-38-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the object (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover AIA finding is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with every value it had.'
@@ -839,7 +930,7 @@ param(
     # Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).
     [switch]$NoValidCertificateLeft,
     # Folder for the export of the object (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\RetiredCaAiaFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-38-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -858,7 +949,10 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name })
+    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    $dcs = @()
+    try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
+    if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
     $nx = 0; $exists = 0
     foreach ($dc in $dcs) {
         try {
@@ -896,21 +990,32 @@ if ([ADSI]::Exists(('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks))) { $aia = @(([
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
 if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need this entry. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $cls = [string]@($o.Properties['objectClass'])[-1]
 $lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
-@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupFolder ('{0}-{1}.txt' -f $Kind, $CAName))
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $CAName))
 $set = New-Object System.Collections.ArrayList; $i = 0
 foreach ($n in @($ByteAttributes)) {
     foreach ($v in @($o.Properties[$n])) {
         if ($v -isnot [byte[]]) { continue }
-        $i++; $f = Join-Path $BackupFolder ('{0}-{1}-{2}-{3}.bin' -f $Kind, $CAName, $n, $i)
+        $i++; $f = Join-Path $BackupPath ('{0}-{1}-{2}-{3}.bin' -f $Kind, $CAName, $n, $i)
         [IO.File]::WriteAllBytes($f, [byte[]]$v)
         if (-not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne $v.Length) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
         [void]$set.Add(("[void]`$n.Properties['{0}'].Add([byte[]][IO.File]::ReadAllBytes('{1}'))" -f $n, ($f -replace "'", "''")))
     }
 }
-Write-Output ('Backup: {0} ({1} value(s) as files)' -f $BackupFolder, $i)
+Write-Output ('Backup: {0} ({1} value(s) as files)' -f $BackupPath, $i)
 $undo = "Undo: {0}`$n = ([adsi]'LDAP://{1}').Create('{2}', 'CN={3}'); {4}; `$n.CommitChanges()" -f $UndoPrefix, ($parent -replace "'", "''"), $cls, ($CAName -replace "'", "''"), ($set -join '; ')
 # 3. Change.
 $o.DeleteTree()
@@ -939,7 +1044,7 @@ Write-Output $undo
                 @{ Default = ''; Name = 'CAName'; Description = 'The CA''s name (the CDP object''s name), from the finding.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^([^,]+)$' }; Required = $true },
                 @{ Default = ''; Name = 'HostName'; Description = 'The CDP host container the object is in (the CA host''s short name), from the finding.'; FillFrom = @{ Field = 'Target'; Pattern = '^CN=[^,]+,CN=([^,]+),CN=CDP,' }; Required = $true },
                 @{ Default = ''; Name = 'NoValidCertificateLeft'; Description = 'Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).'; Required = $false },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\RetiredCaCdpFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the object (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-39-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the object (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover CDP finding and the CRL findings of that object are gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with every value it had (and its host container when the script removed it).'
@@ -975,7 +1080,7 @@ param(
     # Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).
     [switch]$NoValidCertificateLeft,
     # Folder for the export of the object (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\RetiredCaCdpFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-39-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -994,7 +1099,10 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name })
+    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    $dcs = @()
+    try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
+    if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
     $nx = 0; $exists = 0
     foreach ($dc in $dcs) {
         try {
@@ -1034,21 +1142,32 @@ if ([ADSI]::Exists(('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks))) { $aia = @(([
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
 if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need this entry. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $cls = [string]@($o.Properties['objectClass'])[-1]
 $lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
-@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupFolder ('{0}-{1}.txt' -f $Kind, $CAName))
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $CAName))
 $set = New-Object System.Collections.ArrayList; $i = 0
 foreach ($n in @($ByteAttributes)) {
     foreach ($v in @($o.Properties[$n])) {
         if ($v -isnot [byte[]]) { continue }
-        $i++; $f = Join-Path $BackupFolder ('{0}-{1}-{2}-{3}.bin' -f $Kind, $CAName, $n, $i)
+        $i++; $f = Join-Path $BackupPath ('{0}-{1}-{2}-{3}.bin' -f $Kind, $CAName, $n, $i)
         [IO.File]::WriteAllBytes($f, [byte[]]$v)
         if (-not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne $v.Length) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
         [void]$set.Add(("[void]`$n.Properties['{0}'].Add([byte[]][IO.File]::ReadAllBytes('{1}'))" -f $n, ($f -replace "'", "''")))
     }
 }
-Write-Output ('Backup: {0} ({1} value(s) as files)' -f $BackupFolder, $i)
+Write-Output ('Backup: {0} ({1} value(s) as files)' -f $BackupPath, $i)
 $undo = "Undo: {0}`$n = ([adsi]'LDAP://{1}').Create('{2}', 'CN={3}'); {4}; `$n.CommitChanges()" -f $UndoPrefix, ($parent -replace "'", "''"), $cls, ($CAName -replace "'", "''"), ($set -join '; ')
 # 3. Change.
 $o.DeleteTree()
@@ -1076,7 +1195,7 @@ Write-Output $undo
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the Enrollment Services object of the CA last: its host name is what the proof of retirement is made for.'
             Parameters     = @(
                 @{ Default = ''; Name = 'CAName'; Description = 'The CA''s name (the KRA object''s name), from the finding.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^([^,]+)$' }; Required = $true },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\RetiredCaKraFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the object (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-40-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the object (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover KRA finding is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with every value it had.'
@@ -1103,7 +1222,7 @@ param(
     # The CA's name (the object's name), from the finding.
     [Parameter(Mandatory = $true)][string]$CAName,
     # Folder for the export of the object (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\RetiredCaKraFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-40-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -1122,7 +1241,10 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name })
+    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    $dcs = @()
+    try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
+    if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
     $nx = 0; $exists = 0
     foreach ($dc in $dcs) {
         try {
@@ -1157,21 +1279,32 @@ foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $cls = [string]@($o.Properties['objectClass'])[-1]
 $lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
-@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupFolder ('{0}-{1}.txt' -f $Kind, $CAName))
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $CAName))
 $set = New-Object System.Collections.ArrayList; $i = 0
 foreach ($n in @($ByteAttributes)) {
     foreach ($v in @($o.Properties[$n])) {
         if ($v -isnot [byte[]]) { continue }
-        $i++; $f = Join-Path $BackupFolder ('{0}-{1}-{2}-{3}.bin' -f $Kind, $CAName, $n, $i)
+        $i++; $f = Join-Path $BackupPath ('{0}-{1}-{2}-{3}.bin' -f $Kind, $CAName, $n, $i)
         [IO.File]::WriteAllBytes($f, [byte[]]$v)
         if (-not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne $v.Length) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
         [void]$set.Add(("[void]`$n.Properties['{0}'].Add([byte[]][IO.File]::ReadAllBytes('{1}'))" -f $n, ($f -replace "'", "''")))
     }
 }
-Write-Output ('Backup: {0} ({1} value(s) as files)' -f $BackupFolder, $i)
+Write-Output ('Backup: {0} ({1} value(s) as files)' -f $BackupPath, $i)
 $undo = "Undo: {0}`$n = ([adsi]'LDAP://{1}').Create('{2}', 'CN={3}'); {4}; `$n.CommitChanges()" -f $UndoPrefix, ($parent -replace "'", "''"), $cls, ($CAName -replace "'", "''"), ($set -join '; ')
 # 3. Change.
 $o.DeleteTree()
@@ -1198,8 +1331,8 @@ Write-Output $undo
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first, and run it before the CA''s Enterprise CA object is removed (its host name is the proof).'
             Parameters     = @(
                 @{ Default = ''; Name = 'Thumbprint'; Description = 'The thumbprint of the CA certificate to remove from NTAuth, from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = 'CA certificate ([0-9A-F]{40})' }; Required = $true },
-                @{ Default = ''; Name = 'NoValidCertificateLeft'; Description = 'Switch: you confirm that no certificate this CA issued is still valid (needed while the CA certificate has not expired).'; Required = $false },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\RetiredCaNtAuthFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the NTAuth values (created when needed).'; Required = $false }
+                @{ Default = ''; Name = 'NoValidCertificateLeft'; Decide = $true; Description = 'A switch you must decide (VERIFY-1 V1-12): write $true only when you know that no certificate this CA issued is still valid; with $false the script refuses while the CA certificate has not expired, and nothing is changed.'; Required = $false },
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-41-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the NTAuth values (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the value is gone; a second run says "Result: nothing to do". Then run the health check: the leftover NTAuth finding is gone (a client''s local NTAuth copy follows at its next autoenrolment refresh).'
             HowToUndo      = 'Run the line the script printed after "Undo:": it adds the certificate to NTAuth again.'
@@ -1230,7 +1363,7 @@ param(
     # Switch: you confirm that no certificate this CA issued is still valid (needed while the CA certificate has not expired).
     [switch]$NoValidCertificateLeft,
     # Folder for the NTAuth export (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\RetiredCaNtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-41-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -1249,7 +1382,10 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name })
+    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    $dcs = @()
+    try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
+    if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
     $nx = 0; $exists = 0
     foreach ($dc in $dcs) {
         try {
@@ -1291,11 +1427,22 @@ foreach ($hd in $holders) {
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$match[0])
 if ($cert.NotAfter -gt (Get-Date) -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - the CA certificate {0} is valid until {1:yyyy-MM-dd}, so logon certificates the CA issued may still be valid and stop working. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $want, $cert.NotAfter) }
 # 2. Backup: every NTAuth certificate as a file.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$i = 0; foreach ($v in $vals) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('NTAuth-{0}-{1}.cer' -f $i, (Get-Thumb $v))), [byte[]]$v) }
-$mine = Join-Path $BackupFolder ('removed-{0}.cer' -f $want); [IO.File]::WriteAllBytes($mine, [byte[]]$match[0])
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$i = 0; foreach ($v in $vals) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupPath ('NTAuth-{0}-{1}.cer' -f $i, (Get-Thumb $v))), [byte[]]$v) }
+$mine = Join-Path $BackupPath ('removed-{0}.cer' -f $want); [IO.File]::WriteAllBytes($mine, [byte[]]$match[0])
 if (-not (Test-Path -LiteralPath $mine)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
-Write-Output ('Backup: {0} ({1} file(s))' -f $BackupFolder, $i)
+Write-Output ('Backup: {0} ({1} file(s))' -f $BackupPath, $i)
 $undo = "Undo: `$nt = [adsi]'LDAP://CN=NTAuthCertificates,{0}'; `$nt.PutEx(3, 'cACertificate', @(,[byte[]][IO.File]::ReadAllBytes('{1}'))); `$nt.SetInfo()" -f ($pks -replace "'", "''"), ($mine -replace "'", "''")
 # 3. Change.
 foreach ($m in $match) { [void]$nt.PutEx(4, 'cACertificate', @(, [byte[]]$m)) }
@@ -1314,8 +1461,8 @@ Write-Output $undo
             Id             = 'RP-42'
             Title          = 'Add an Enterprise CA to the Cert Publishers group of another domain of the forest'
             ScriptName     = 'Add-CaToCertPublishers.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ca-not-in-cert-publishers'
             Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CA'; StatusCode = 'CONFIG_MISMATCH'; Topic = 'CA_NOT_CERT_PUBLISHER' })
@@ -1327,7 +1474,7 @@ Write-Output $undo
             Parameters     = @(
                 @{ Default = ''; Description = 'The CA''s name (its Enrollment Services object), from the finding, for example Example-Sub-CA3.'; FillFrom = @{ Field = 'Target'; Pattern = '^(.+)$' }; Name = 'CAName'; Required = $true },
                 @{ Default = ''; Description = 'The DNS name of the domain whose Cert Publishers group should hold the CA, from the finding, for example corp.example.test.'; FillFrom = @{ Field = 'Message'; Pattern = 'Cert Publishers group of ([A-Za-z0-9.-]+?):' }; Name = 'Domain'; Required = $true },
-                @{ Default = '(Join-Path $env:TEMP (''CertPublishersFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the member list written before the change (created when needed).'; Name = 'BackupFolder'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-42-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the member list written before the change (created when needed).'; Name = 'BackupPath'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the CA is a member; a second run says "Result: nothing to do". The CA uses the membership after a restart of Certificate Services (or within about 10 hours); then a certificate it issues to a user or computer of that domain is published to the object (no event 80 on the CA).'
             HowToUndo      = 'Remove the CA computer account from that domain''s Cert Publishers group again (Active Directory Users and Computers); only for a test.'
@@ -1359,7 +1506,7 @@ param(
     # The DNS name of the domain whose Cert Publishers group should hold the CA, from the finding.
     [Parameter(Mandatory = $true)][string]$Domain,
     # Folder for the member list written before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CertPublishersFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-42-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -1383,8 +1530,19 @@ $members = @($group.Properties['member'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: CA {0} on {1} = {2}; {3}\Cert Publishers has {4} member(s); the CA is a member: {5}' -f $CAName, $caHost, $caDn, $Domain, $members.Count, ($members -contains $caDn))
 if ($members -contains $caDn) { Write-Output 'Result: nothing to do - the CA is already a member.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$file = Join-Path $BackupFolder ('CertPublishers-{0}-before.txt' -f $Domain)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$file = Join-Path $BackupPath ('CertPublishers-{0}-before.txt' -f $Domain)
 Set-Content -Path $file -Value $members -Encoding UTF8
 Write-Output ('Backup: {0}' -f $file)
 # 3. Change.
@@ -1412,7 +1570,7 @@ Write-Output ('Result: fixed - {0} may publish certificates to the objects of {1
             RightsNeeded   = 'Local administrator on the member.'
             WhereToRun     = 'On the member named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\TimeSourceFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the export of the W32Time registry key (created when needed).'; Name = 'BackupFolder'; Required = $false },
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-45-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the export of the W32Time registry key (created when needed).'; Name = 'BackupPath'; Required = $false },
                 @{ Default = '60'; Description = 'How long to wait for the first synchronisation with a domain controller, in seconds.'; Name = 'TimeoutSeconds'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the time source is a domain controller of the computer''s domain; a second run says "Result: nothing to do". Also: w32tm /query /source, and w32tm /stripchart /computer:<domain controller> /samples:3.'
@@ -1440,7 +1598,7 @@ Undo: the script prints the exact command at the end ("Undo: reg import ..."): i
 [CmdletBinding()]
 param(
     # Folder for the export of the W32Time registry key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\TimeSourceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-45-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # How long to wait for the first synchronisation with a domain controller, in seconds.
     [int]$TimeoutSeconds = 60
 )
@@ -1463,8 +1621,19 @@ $fromDc = ($dcs -contains $srcHost) -or (@($dcs | Where-Object { $_.Split('.')[0
 Write-Output ('Before: Type={0}; NtpServer={1}; source now: {2} (a domain controller of this domain: {3})' -f $par.Type, $par.NtpServer, $src, $fromDc)
 if ($par.Type -eq 'NT5DS' -and $fromDc) { Write-Output 'Result: nothing to do - this member follows the domain hierarchy.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$file = Join-Path $BackupFolder 'W32Time-before.reg'
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$file = Join-Path $BackupPath 'W32Time-before.reg'
 & reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\W32Time' $file /y | Out-Null
 if (-not (Test-Path -LiteralPath $file)) { throw 'Result: not fixed - the registry export failed.' }
 Write-Output ('Backup: {0}' -f $file)

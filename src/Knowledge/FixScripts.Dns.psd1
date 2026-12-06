@@ -13,8 +13,8 @@
             Id             = 'RP-02'
             Title          = 'Create the reverse lookup zone of the PKI hosts'' subnet and their PTR records'
             ScriptName     = 'Fix-ReverseZone.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'reverse-zone-missing'
             Class          = 'Repair'
             Optional       = $true
@@ -30,7 +30,7 @@
                 @{ Name = 'Subnet24'; FillFrom = @{ Field = 'Target'; Pattern = '^Subnet (\d{1,3}\.\d{1,3}\.\d{1,3})\.x$' }; Required = $true; Default = ''; Description = 'The first three octets of the subnet, for example 192.0.2 (the zone 2.0.192.in-addr.arpa is created).' },
                 @{ Name = 'Hosts'; Required = $true; Default = ''; Description = 'The PKI hosts to add a PTR record for: last octet => full DNS name, for example @{ 20 = ''sub-ca01.corp.example.test'' }.' },
                 @{ Name = 'ReplicationScope'; Required = $false; Default = '''Forest'''; Description = 'Where AD replicates the new zone: Forest (every DNS server of the forest) or Domain (the DNS servers of this domain).' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''ReverseZoneFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the reverse zones before the change (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-02-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the reverse zones before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that every address answers with its host name. Then run the health check: the Information "hold no reverse lookup zone for the subnet" is gone (in the lab the run equalled the baseline).'
             HowToUndo      = 'Remove-DnsServerZone -Name <the zone the script printed> -Force (only for a test).'
@@ -60,7 +60,7 @@ param(
     # Where AD replicates the new zone: Forest (every DNS server of the forest) or Domain (the DNS servers of this domain).
     [ValidateSet('Forest', 'Domain')][string]$ReplicationScope = 'Forest',
     # Folder for the record of the reverse zones before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('ReverseZoneFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-02-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 Import-Module DnsServer
@@ -79,10 +79,21 @@ foreach ($k in $Hosts.Keys) {
 }
 Write-Output ('Before: no reverse zone for {0}.0/24 on this server; {1} host(s) to add' -f $Subnet24, $Hosts.Count)
 # 2. Backup (the list of reverse zones as they are now; the change only adds).
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-Get-DnsServerZone | Where-Object IsReverseLookupZone | Select-Object ZoneName, ZoneType, IsDsIntegrated, ReplicationScope | Export-Clixml (Join-Path $BackupFolder 'reverse-zones-before.xml')
-if (-not (Test-Path (Join-Path $BackupFolder 'reverse-zones-before.xml'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+Get-DnsServerZone | Where-Object IsReverseLookupZone | Select-Object ZoneName, ZoneType, IsDsIntegrated, ReplicationScope | Export-Clixml (Join-Path $BackupPath 'reverse-zones-before.xml')
+if (-not (Test-Path (Join-Path $BackupPath 'reverse-zones-before.xml'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: create the zone, then one PTR per host.
 Add-DnsServerPrimaryZone -NetworkId ('{0}.0/24' -f $Subnet24) -ReplicationScope $ReplicationScope -DynamicUpdate Secure
 Write-Output ('Created {0}' -f $zone)
@@ -103,8 +114,8 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
             Id             = 'RP-03'
             Title          = 'Add the DNS alias that a certificate or a published address names'
             ScriptName     = 'Fix-MissingAlias.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'dns-alias-missing'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -121,7 +132,7 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
                 @{ Name = 'ZoneName'; Required = $true; Default = ''; Description = 'The DNS zone that holds the alias, for example corp.example.test.' },
                 @{ Name = 'Alias'; Required = $true; Default = ''; Description = 'The alias relative to the zone, for example app for app.corp.example.test (the name from the finding).' },
                 @{ Name = 'TargetHost'; Required = $true; Default = ''; Description = 'The full name of the host that really serves the alias, for example web01.corp.example.test.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''AliasFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-03-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the alias resolves to the target. Then run the health check: the Warning "names ... in its Subject Alternative Name, but ... does not resolve" is gone (in the lab the run equalled the baseline). Clients that cached the failed lookup may need ipconfig /flushdns.'
             HowToUndo      = 'Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).'
@@ -151,7 +162,7 @@ param(
     # The full name of the host that really serves the alias, for example web01.corp.example.test.
     [Parameter(Mandatory = $true)][string]$TargetHost,
     # Folder for the record of the state before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('AliasFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-03-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 Import-Module DnsServer
@@ -164,9 +175,20 @@ if ($null -ne (Resolve-DnsName $fqdn -DnsOnly -ErrorAction SilentlyContinue)) { 
 if ($null -eq (Resolve-DnsName $TargetHost -DnsOnly -ErrorAction SilentlyContinue)) { throw ('Result: not fixed - the target {0} does not resolve: nothing was changed.' -f $TargetHost) }
 Write-Output ('Before: no record named {0} in {1}' -f $Alias, $ZoneName)
 # 2. Backup (the name has no record, so nothing can be overwritten; the state is written down).
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-('{0}: no record before the change (zone {1})' -f $fqdn, $ZoneName) | Out-File (Join-Path $BackupFolder 'alias-before.txt')
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+('{0}: no record before the change (zone {1})' -f $fqdn, $ZoneName) | Out-File (Join-Path $BackupPath 'alias-before.txt')
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change.
 Add-DnsServerResourceRecordCName -ZoneName $ZoneName -Name $Alias -HostNameAlias $TargetHost
 # 4. Verify.
@@ -193,7 +215,7 @@ Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
             Parameters     = @(
                 @{ Default = ''; Description = 'The DNS name that fails on this computer, from the finding, for example pki.corp.example.test.'; FillFrom = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9][A-Za-z0-9.-]*)$' }; Name = 'Name'; Required = $true },
                 @{ Default = ''''''; Description = 'A DNS server that answers for the domain; empty means a domain controller of this computer''s domain, found by the DC locator.'; Name = 'DnsServer'; Required = $false },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\DnsClientViewFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the copy of the removed rules (created when needed).'; Name = 'BackupFolder'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-44-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the copy of the removed rules (created when needed).'; Name = 'BackupPath'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the name resolves as the domain''s DNS server answers it; a second run says "Result: nothing to do". Then run the health check again on this computer: the addresses on that host answer.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it adds the removed rule(s) again with the same namespace, name servers, comment, display name and encoding.'
@@ -226,7 +248,7 @@ param(
     # A DNS server that answers for the domain (default: a domain controller of this computer's domain, found by the DC locator).
     [string]$DnsServer = '',
     # Folder for the copy of the removed rules (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\DnsClientViewFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-44-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $Name = $Name.Trim().TrimEnd('.').ToLowerInvariant()
@@ -308,8 +330,19 @@ if ($wrong.Count -eq 0) {
     throw 'Result: not fixed - no local NRPT rule sends the name to a server that answers differently; fix the item(s) listed above (a stale cache entry clears itself, or with Clear-DnsClientCache).'
 }
 # 2. Backup: every property of each rule to remove, and the command that puts it back.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$file = Join-Path $BackupFolder 'nrpt-rules-removed.xml'
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$file = Join-Path $BackupPath 'nrpt-rules-removed.xml'
 $wrong | Export-Clixml -LiteralPath $file
 if (-not (Test-Path -LiteralPath $file)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup: {0}' -f $file)

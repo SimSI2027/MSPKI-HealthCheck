@@ -208,9 +208,9 @@ Describe 'RP-09 (take the manager rights from a broad group, ESC7): AUDIT-6B A6B
 Describe 'FIX-6: a backup the undo needs is kept where it survives (found in the lab: a TEMP folder of a remote session was gone)' {
     It 'defaults the backup folder of <_> to ProgramData, not TEMP' -ForEach @('RP-09', 'RP-11') {
         $e = & $script:Entry $_
-        $p = & $script:Param $e 'BackupFolder'
+        $p = & $script:Param $e 'BackupPath'
         [string]$p.Default | Should -Match '\$env:ProgramData'
-        [string]$e.Script | Should -Not -Match 'BackupFolder = \(Join-Path \$env:TEMP'
+        [string]$e.Script | Should -Not -Match 'BackupPath = \(Join-Path \$env:TEMP'
     }
 }
 
@@ -256,7 +256,7 @@ Describe 'RP-34 (HTTPS and Extended Protection on CES/CEP): AUDIT-6B A6B-08' {
         [string]$e.RiskLevel | Should -Match 'RemoveHttpBinding'
         [string]$e.RiskLevel | Should -Match 'CRL'
         [string]$e.RestartImpact | Should -Match '^Restarts '
-        [string](& $script:Param $e 'BackupFolder').Default | Should -Match '\$env:ProgramData'
+        [string](& $script:Param $e 'BackupPath').Default | Should -Match '\$env:ProgramData'
         [string]$e.Script | Should -Match "'Undo: "
         [string]$e.Repairs | Should -Be 'enrollment-web-windows-signin-http'
         & $script:StateOk $e
@@ -302,7 +302,7 @@ Describe 'RP-43 (a firewall block on the CA host): AUDIT-6B A6B-09' {
         $e = & $script:Entry 'RP-43'
         [string]$e.RiskLevel | Should -Match '^High: '
         [string]$e.RiskLevel | Should -Match 'deliberate'
-        [string](& $script:Param $e 'BackupFolder').Default | Should -Match '\$env:ProgramData'
+        [string](& $script:Param $e 'BackupPath').Default | Should -Match '\$env:ProgramData'
         [string]$e.Script | Should -Match "'Undo: "
         @($e.Parameters | ForEach-Object { $_.Name }) | Should -Contain 'RuleName'
     }
@@ -381,7 +381,7 @@ Describe 'The CA-side scripts that restart Certificate Services (RP-05, 06, 07, 
         [string]$e.Script | Should -Match "\`$svc\.Status -ne 'Running'"
         [string]$e.Script | Should -Match 'Certificate Services is not running'
         [string]$e.Safety | Should -Match 'not running'
-        [string](& $script:Param $e 'BackupFolder').Default | Should -Match '\$env:ProgramData'
+        [string](& $script:Param $e 'BackupPath').Default | Should -Match '\$env:ProgramData'
         [string]$e.Script | Should -Match "'Undo: "
         [string]$e.Repairs | Should -Be $Cause
         & $script:StateOk $e
@@ -498,7 +498,7 @@ Describe 'RP-23 (the CA''s write right on the publication share): AUDIT-6B A6B-1
         $s | Should -Match '/restore'
         $s | Should -Match 'Revoke-SmbShareAccess'
         [string]$script:e23.HowToUndo | Should -Match 'Undo:'
-        [string]$script:e23.Script | Should -Match 'MspkiFixBackup'
+        [string]$script:e23.Script | Should -Match 'MSPKI-HealthCheck\\Backups\\'
     }
 }
 
@@ -520,7 +520,7 @@ Describe 'RP-25 (empty the responder''s cache after a revocation): AUDIT-6B A6B-
     It 'checks the pool first and keeps its record where it survives' {
         $s = [string]$script:e25.Script
         $s | Should -Match '\.State -ne ''Started'''
-        $s | Should -Match 'MspkiFixBackup\\OcspStaleFix-'
+        $s | Should -Match 'MSPKI-HealthCheck\\Backups\\RP-25-'
     }
 }
 
@@ -540,7 +540,7 @@ Describe 'RP-29 (register the CES SPN): AUDIT-6B A6B-16' {
         $s = [string]$script:e29.Script
         $s | Should -Match 'is already held by'
         $s | Should -Match "[""']Undo: "
-        $s | Should -Match 'MspkiFixBackup\\EnrollWebSpnFix-'
+        $s | Should -Match 'MSPKI-HealthCheck\\Backups\\RP-29-'
         [string]$script:e29.HowToUndo | Should -Match 'Undo:'
     }
 }
@@ -553,7 +553,7 @@ Describe 'RP-30, RP-31, RP-35 (the CES account and a template publication): AUDI
         [string]$e35.RiskLevel | Should -Match '^Medium: '
         foreach ($e in @($e30, $e31, $e35)) {
             [string]$e.Script | Should -Match '"Undo: '
-            [string]$e.Script | Should -Match 'MspkiFixBackup\\'
+            [string]$e.Script | Should -Match 'MSPKI-HealthCheck\\Backups\\'
             [string]$e.HowToUndo | Should -Match 'Undo:'
             [string]$e.StateWhy | Should -Match 'FIX-6'
             (& $script:Shape $e).Offerable | Should -BeTrue
@@ -571,7 +571,9 @@ Describe 'RP-30, RP-31, RP-35 (the CES account and a template publication): AUDI
         $s = [string](& $script:Entry 'RP-30').Script
         $s | Should -Match 'CN=Enrollment Services,CN=Public Key Services'
         $s | Should -Match 'is not the host of an Enterprise CA of this forest'
-        $s | Should -Match '\(sAMAccountName=\{0\}\)'' -f \(\$ServiceAccount -replace'
+        # FIX-8 (VERIFY-1 V1-09): the full RFC 4515 escape (backslash first, then *, (, ) and NUL).
+        $s | Should -Match ([regex]::Escape("('(sAMAccountName={0})' -f ([string]`$ServiceAccount).Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29').Replace([string][char]0, '\00'))"))
+        $s | Should -Match ([regex]::Escape("('(dNSHostName={0})' -f ([string]`$fq).Replace('\', '\5c')"))
     }
     It 'RP-35 refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is needed' {
         $s = [string](& $script:Entry 'RP-35').Script
@@ -636,7 +638,7 @@ Describe 'RP-38, RP-39, RP-40 (leftover objects of a retired CA): AUDIT-6B A6B-0
         foreach ($id in 'RP-38', 'RP-39', 'RP-40') {
             $e = & $script:Entry $id; $s = [string]$e.Script
             $s | Should -Match '"Undo: \{0\}`\$n = \(\[adsi\]' -Because $id
-            $s | Should -Match 'MspkiFixBackup\\RetiredCa' -Because $id
+            $s | Should -Match 'MSPKI-HealthCheck\\Backups\\RP-' -Because $id
             [string]$e.HowToUndo | Should -Match 'Undo:' -Because $id
         }
         [string](& $script:Entry 'RP-39').Script | Should -Match "'deltaRevocationList'"
@@ -665,7 +667,7 @@ Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of ret
             $s | Should -Match 'if \(-not \$proof\.Proven\) \{ throw' -Because $id
             $s | Should -Not -Match 'GetHostEntry|BeginConnect|Test-CaHostAnswers|TimeoutSeconds' -Because $id
             $s | Should -Match '"Undo: ' -Because $id
-            $s | Should -Match 'MspkiFixBackup\\' -Because $id
+            $s | Should -Match 'MSPKI-HealthCheck\\Backups\\' -Because $id
         }
     }
     It 'RP-41 refuses a certificate that no Enterprise CA object holds, and a valid one without the switch; RP-37 restores the access list' {

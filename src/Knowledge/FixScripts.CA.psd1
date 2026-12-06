@@ -13,8 +13,8 @@
             Id             = 'RP-01'
             Title          = 'Start Certificate Services on a CA host'
             ScriptName     = 'Fix-CaServiceStopped.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ca-service-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -27,7 +27,7 @@
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''CaServiceFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the service state before the change (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-01-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the service state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It waits until CertSvc runs and certutil -ping answers. Then run the health check: the Fail "Certificate Services on the CA host ... is not running" is gone and the CA is read again (in the lab the run equalled the healthy baseline).'
             HowToUndo      = 'Stop-Service CertSvc on the CA host (puts back the stopped state; only for a test).'
@@ -52,7 +52,7 @@ Undo: Stop-Service CertSvc (puts back the stopped state; only for a test).
 [CmdletBinding()]
 param(
     # Folder for the record of the service state before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaServiceFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-01-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 # 1. Precheck (read-only): this is a CA host, the service is stopped, and it is not disabled on purpose.
@@ -63,12 +63,23 @@ $mode = (Get-CimInstance -ClassName Win32_Service -Filter "Name='CertSvc'").Star
 if ($mode -eq 'Disabled') { throw 'Result: not fixed - CertSvc is DISABLED, which is usually on purpose (a retired or replaced CA). Nothing was changed; enable it yourself only if this CA must run.' }
 Write-Output ('Before: CertSvc {0}, start mode {1}' -f $svc.Status, $mode)
 # 2. Backup (a record of the service state and settings; nothing in them is changed).
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-sc.exe query CertSvc | Out-File (Join-Path $BackupFolder 'certsvc-query.txt')
-sc.exe qc CertSvc | Out-File (Join-Path $BackupFolder 'certsvc-config.txt')
-sc.exe qfailure CertSvc | Out-File (Join-Path $BackupFolder 'certsvc-failure.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'certsvc-config.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+sc.exe query CertSvc | Out-File (Join-Path $BackupPath 'certsvc-query.txt')
+sc.exe qc CertSvc | Out-File (Join-Path $BackupPath 'certsvc-config.txt')
+sc.exe qfailure CertSvc | Out-File (Join-Path $BackupPath 'certsvc-failure.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'certsvc-config.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: start the service.
 Start-Service -Name CertSvc
 # 4. Verify: running, and the CA answers on its request interface.
@@ -101,7 +112,7 @@ Write-Output 'Result: fixed - Certificate Services runs and the CA answers.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaDcomFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-05-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads both machine-wide limits (both carry the group''s entry) and checks that CertSvc runs. Then run the health check as a normal user about a minute later: the "turned down this account''s request to read the CA" finding is gone and the CA is read (in the lab both accounts'' runs equalled the baseline).'
             HowToUndo      = 'Run the line the script printed after "Undo:". It imports the saved Ole and CA configuration keys and restarts Certificate Services.'
@@ -128,7 +139,7 @@ Undo: the script prints the exact command at the end ("Undo: ..."): it imports t
 [CmdletBinding()]
 param(
     # Folder for the backup of HKLM\SOFTWARE\Microsoft\Ole and of the CA configuration key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaDcomFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-05-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $sid = 'S-1-5-32-574'
@@ -154,12 +165,23 @@ if ($members -notcontains 'S-1-5-11') { throw 'Result: not fixed - the group "Ce
 $status = [int64](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus
 Write-Output ('SetupStatus 0x{0:x}; SETUP_DCOM_SECURITY_UPDATED_FLAG set: {1}' -f $status, (($status -band 0x2000) -ne 0))
 # 2. Backup: the Ole key and the CA configuration key.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-reg.exe export 'HKLM\SOFTWARE\Microsoft\Ole' (Join-Path $BackupFolder 'ole-before.reg') /y | Out-Null
-reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration' (Join-Path $BackupFolder 'certsvc-config-before.reg') /y | Out-Null
-if (-not (Test-Path (Join-Path $BackupFolder 'ole-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
-$undo = 'Undo: reg.exe import "{0}"; reg.exe import "{1}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupFolder 'ole-before.reg'), (Join-Path $BackupFolder 'certsvc-config-before.reg')
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+reg.exe export 'HKLM\SOFTWARE\Microsoft\Ole' (Join-Path $BackupPath 'ole-before.reg') /y | Out-Null
+reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration' (Join-Path $BackupPath 'certsvc-config-before.reg') /y | Out-Null
+if (-not (Test-Path (Join-Path $BackupPath 'ole-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
+$undo = 'Undo: reg.exe import "{0}"; reg.exe import "{1}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupPath 'ole-before.reg'), (Join-Path $BackupPath 'certsvc-config-before.reg')
 # 3. Change: clear the setup flag, then restart the CA service so that it writes its DCOM security again.
 certutil -setreg SetupStatus -SETUP_DCOM_SECURITY_UPDATED_FLAG | Out-Null
 Restart-Service -Name CertSvc
@@ -185,13 +207,13 @@ Write-Output $undo
                 @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'CA_AUDIT_OFF' }
             )
             WhyItHappens   = 'AD CS setup leaves auditing off. Two switches are needed: the CA decides what to audit (AuditFilter, 127 = all seven event groups: start/stop, backup/restore, certificate requests, revocation and CRLs, CA security, key archival, CA configuration), and Windows decides whether the Security log records it (the Object Access subcategory "Certification Services"). Either one off = no events.'
-            WhyTheFixWorks = 'Both switches on, then a service restart so the CA reads its filter.'
+            WhyTheFixWorks = 'Both switches on, then a service restart so the CA reads its filter. The filter becomes 127 (all seven event groups): a filter chosen on purpose to audit only some groups is replaced by all of them; the script says so before the change and its undo puts the old value back.'
             Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). It sets the audit filter to 127 (every CA event category): a filter chosen to audit only some categories is replaced by all of them. The script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy Configuration), set the subcategory there instead: the script reports when its setting did not stick.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaAuditFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old AuditFilter value and of the audit policy (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-06-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old AuditFilter value and of the audit policy (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads AuditFilter (127) and the audit subcategory (Success and Failure) and looks for event 4880 in the Security log. Then run the health check as an administrator: the Warning "CA auditing is off" is gone for that CA (a normal user gets "needs rights" either way).'
             HowToUndo      = 'Run the line the script printed after "Undo:". It puts the old audit filter back (or removes it when it was not set), restores the saved audit policy and restarts Certificate Services.'
@@ -209,15 +231,18 @@ Example: .\Fix-CaAuditing.ps1
 Why the fault happens: AD CS setup leaves auditing off. Two switches are needed: the CA decides what to audit (AuditFilter, 127 = all seven
 event groups: start/stop, backup/restore, certificate requests, revocation and CRLs, CA security, key archival, CA configuration), and
 Windows decides whether the Security log records it (the Object Access subcategory "Certification Services"). Either one off = no events.
-Why the fix works: both switches on, then a service restart so the CA reads its filter.
+Why the fix works: both switches on, then a service restart so the CA reads its filter. The filter becomes 127 (all seven groups): an audit
+filter that was chosen on purpose to audit only some groups is REPLACED by all of them (the script says so before the change; the undo puts
+the old value back).
 Safety: the script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy
-Configuration), set the subcategory there instead: the script reports when its setting did not stick.
+Configuration), set the subcategory there instead: the script reports when its setting did not stick right after the change; a Group Policy
+that overrides it later is not seen by the script (run the health check again after the next policy refresh).
 Undo: the script prints the exact command at the end ("Undo: ..."): it puts the old audit filter and the saved audit policy back and restarts Certificate Services.
 #>
 [CmdletBinding()]
 param(
     # Folder for the backup of the old AuditFilter value and of the audit policy (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaAuditFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-06-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $subGuid = '{0CCE9221-69AE-11D9-BED3-505054503030}'   # the "Certification Services" subcategory (same in every Windows language)
@@ -247,12 +272,24 @@ $sub = Get-SubSetting
 Write-Output ('Before: AuditFilter = {0}; audit subcategory Certification Services = {1}' -f $(if ($null -eq $filter) { '(not set)' } else { $filter }), $names[$sub])
 if ($filter -eq 127 -and $sub -eq 3) { Write-Output 'Result: nothing to do - CA auditing is already complete.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-('AuditFilter={0}' -f $(if ($null -eq $filter) { 'absent' } else { $filter })) | Out-File (Join-Path $BackupFolder 'auditfilter-before.txt')
-$bp = Join-Path $BackupFolder 'auditpol-before.csv'
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+('AuditFilter={0}' -f $(if ($null -eq $filter) { 'absent' } else { $filter })) | Out-File (Join-Path $BackupPath 'auditfilter-before.txt')
+$bp = Join-Path $BackupPath 'auditpol-before.csv'
 auditpol /backup "/file:$bp" | Out-Null
 if (-not (Test-Path $bp)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+Write-Output ('Backup written to {0}' -f $BackupPath)
+if ($null -ne $filter -and [int]$filter -ne 0 -and [int]$filter -ne 127) { Write-Output ('Note: the audit filter {0} audits only some event groups (a choice someone may have made on purpose); it is REPLACED by 127 (all seven groups). The undo below puts {0} back.' -f $filter) }
 $undoAf = $(if ($null -eq $filter) { 'Remove-ItemProperty -Path ''{0}'' -Name AuditFilter' -f $key } else { 'Set-ItemProperty -Path ''{0}'' -Name AuditFilter -Type DWord -Value {1}' -f $key, $filter })
 $undo = 'Undo: {0}; auditpol /restore "/file:{1}"; Restart-Service -Name CertSvc' -f $undoAf, $bp
 # 3. Change.
@@ -276,8 +313,8 @@ Write-Output $undo
             Id             = 'RP-07'
             Title          = 'Clear the ESC6 policy flag (subject alternative names from request attributes)'
             ScriptName     = 'Fix-CaSanAttributeFlag.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ca-esc6-flag-set'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -290,7 +327,7 @@ Write-Output $undo
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaEsc6Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-07-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads EditFlags (the flag is clear, the other flags are unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Fail "accepts subject alternative names from request attributes" is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.'
@@ -317,7 +354,7 @@ Undo: the script prints the exact command at the end ("Undo: ..."): it puts the 
 [CmdletBinding()]
 param(
     # Folder for the backup of the CA's policy-module registry key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc6Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-07-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $flag = 0x40000
@@ -333,12 +370,23 @@ $ef = [int64](Get-ItemProperty $pk).EditFlags
 Write-Output ('Before: EditFlags 0x{0:x}; EDITF_ATTRIBUTESUBJECTALTNAME2 set: {1}' -f $ef, (($ef -band $flag) -ne 0))
 if (($ef -band $flag) -eq 0) { Write-Output 'Result: nothing to do - the flag is not set.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $pkReg = $pk -replace '^HKLM:\\', 'HKLM\'
-reg.exe export $pkReg (Join-Path $BackupFolder 'policy-before.reg') /y | Out-Null
-if (-not (Test-Path (Join-Path $BackupFolder 'policy-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
-$undo = 'Undo: reg.exe import "{0}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupFolder 'policy-before.reg')
+reg.exe export $pkReg (Join-Path $BackupPath 'policy-before.reg') /y | Out-Null
+if (-not (Test-Path (Join-Path $BackupPath 'policy-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
+$undo = 'Undo: reg.exe import "{0}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupPath 'policy-before.reg')
 # 3. Change.
 certutil -setreg policy\EditFlags -EDITF_ATTRIBUTESUBJECTALTNAME2 | Out-Null
 Restart-Service -Name CertSvc
@@ -357,8 +405,8 @@ Write-Output $undo
             Id             = 'RP-08'
             Title          = 'Enforce encrypted certificate requests on the CA (ESC11)'
             ScriptName     = 'Fix-CaRequestEncryption.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ca-esc11-not-enforced'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -371,7 +419,7 @@ Write-Output $undo
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaEsc11Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old InterfaceFlags value (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-08-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the old InterfaceFlags value (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads InterfaceFlags (the flag is set, the others unchanged) and checks that CertSvc runs. Then run the health check as an administrator: the Warning "does not require encrypted certificate requests over RPC" is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.'
@@ -396,7 +444,7 @@ Undo: the script prints the exact command at the end ("Undo: ..."): it puts the 
 [CmdletBinding()]
 param(
     # Folder for the backup of the old InterfaceFlags value (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc11Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-08-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $flag = 0x200
@@ -410,10 +458,21 @@ $f = [int64](Get-ItemProperty $k).InterfaceFlags
 Write-Output ('Before: InterfaceFlags 0x{0:x}; IF_ENFORCEENCRYPTICERTREQUEST set: {1}' -f $f, (($f -band $flag) -ne 0))
 if (($f -band $flag) -ne 0) { Write-Output 'Result: nothing to do - encryption is already enforced.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-('InterfaceFlags=0x{0:x}' -f $f) | Out-File (Join-Path $BackupFolder 'interfaceflags-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'interfaceflags-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+('InterfaceFlags=0x{0:x}' -f $f) | Out-File (Join-Path $BackupPath 'interfaceflags-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'interfaceflags-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 $undo = 'Undo: Set-ItemProperty -Path ''{0}'' -Name InterfaceFlags -Type DWord -Value {1}; Restart-Service -Name CertSvc' -f $k, $f
 # 3. Change.
 certutil -setreg CA\InterfaceFlags +IF_ENFORCEENCRYPTICERTREQUEST | Out-Null
@@ -433,8 +492,8 @@ Write-Output $undo
             Id             = 'RP-09'
             Title          = 'Take the CA management rights from a broad group (ESC7)'
             ScriptName     = 'Fix-CaSecurityEntry.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ca-manager-broad-group'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -449,7 +508,7 @@ Write-Output $undo
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'Sid'; Required = $true; Default = ''; Description = 'The SID of the group to take the CA management rights from, from the finding (S-1-5-...); filled only when the finding names exactly one group.'; FillFrom = @{ Field = 'Message'; Pattern = 'management rights on [^:]+: [^;\[]+\[(S-1-[0-9-]+)\] \([^)]*\): review pattern ESC7' } },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaEsc7Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s security value (created when needed). Under ProgramData, not TEMP: the undo needs this file, and TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed.' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-09-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s security value. Under ProgramData, not TEMP: the undo needs this file, and TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after it has read the CA security again: the group holds neither management right, every other right of its entries is still there, every other entry is unchanged, and CertSvc runs. A second run says "Result: nothing to do". Then run the health check as an administrator: the Fail naming that group ("review pattern ESC7") is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:". It writes the saved security value back and restarts Certificate Services.'
@@ -482,7 +541,7 @@ param(
     # The SID of the group to take the CA management rights from, from the finding (S-1-5-...); filled only when the finding names exactly one group.
     [Parameter(Mandatory = $true)][ValidatePattern('^S-1-[0-9-]+$')][string]$Sid,
     # Folder for the backup of the CA's security value (created when needed). Under ProgramData, not TEMP: the undo needs this file, and TEMP is per account and cleaned by tools.
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc7Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-09-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
@@ -506,12 +565,23 @@ $otherManagers = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.V
 if ($otherManagers.Count -eq 0) { throw 'Result: not fixed - nobody else holds "Manage CA": this change would leave the CA without a manager. Nothing was changed.' }
 $keep = Get-Rest $sd; $others = Get-Others $sd
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$bin = Join-Path $BackupFolder 'ca-security-before.bin'
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$bin = Join-Path $BackupPath 'ca-security-before.bin'
 [IO.File]::WriteAllBytes($bin, $bytes)
-(Get-Text $sd) | Out-File (Join-Path $BackupFolder 'ca-security-before.txt')
+(Get-Text $sd) | Out-File (Join-Path $BackupPath 'ca-security-before.txt')
 if (-not (Test-Path $bin)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
+Write-Output ('Backup written to {0}' -f $BackupPath)
 $undo = 'Undo: Set-ItemProperty -Path ''{0}'' -Name Security -Type Binary -Value ([IO.File]::ReadAllBytes(''{1}'')); Restart-Service -Name CertSvc' -f $k.Replace("'", "''"), $bin.Replace("'", "''")
 # 3. Change: take Manage CA (1) and Issue and Manage Certificates (2) from the group's Allow entries; the other rights of that entry are kept.
 for ($i = $sd.DiscretionaryAcl.Count - 1; $i -ge 0; $i--) {
@@ -553,7 +623,7 @@ Write-Output $undo
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaEsc16Fix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed).' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-26-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s policy-module registry key (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes (the OID is gone from DisableExtensionList, the other entries are unchanged and CertSvc runs); a second run says "Result: nothing to do". Then run the health check as an administrator: the finding "leaves the security identifier (SID) extension out of every certificate it issues" is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.'
@@ -580,7 +650,7 @@ Undo: the script prints the exact command at the end ("Undo: ..."): it puts the 
 [CmdletBinding()]
 param(
     # Folder for the backup of the CA's policy-module registry key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaEsc16Fix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-26-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $oid = '1.3.6.1.4.1.311.25.2'
@@ -596,12 +666,23 @@ $list = @((Get-ItemProperty $pk).DisableExtensionList | Where-Object { $_ })
 Write-Output ('Before: DisableExtensionList = [{0}]' -f ($list -join ', '))
 if (@($list | Where-Object { ([string]$_).Trim() -eq $oid }).Count -eq 0) { Write-Output 'Result: nothing to do - the SID extension is not disabled.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $pkReg = $pk -replace '^HKLM:\\', 'HKLM\'
-reg.exe export $pkReg (Join-Path $BackupFolder 'policy-before.reg') /y | Out-Null
-if (-not (Test-Path (Join-Path $BackupFolder 'policy-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0}' -f $BackupFolder)
-$undo = 'Undo: reg.exe import "{0}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupFolder 'policy-before.reg')
+reg.exe export $pkReg (Join-Path $BackupPath 'policy-before.reg') /y | Out-Null
+if (-not (Test-Path (Join-Path $BackupPath 'policy-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
+$undo = 'Undo: reg.exe import "{0}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupPath 'policy-before.reg')
 # 3. Change: remove that one OID (certutil writes the list the CA reads), then restart the CA so it reads its policy again.
 certutil -setreg policy\DisableExtensionList -$oid | Out-Null
 Restart-Service -Name CertSvc
@@ -633,7 +714,7 @@ Write-Output $undo
             Parameters     = @(
                 @{ Name = 'FromAddress'; Required = $true; Default = ''; Description = 'The IPv4 address of a computer that cannot reach the CA (for example the computer the health check ran on).' },
                 @{ Name = 'RuleName'; Required = $false; Default = ''; Description = 'The name (not the display name) of each rule to change, from the list the first run prints. Without it the script only lists the rules.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaFirewallFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the firewall policy export (created when needed). Under ProgramData, not TEMP: TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed.' }
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-43-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the firewall policy export. Under ProgramData, not TEMP: TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'Without -RuleName the script lists the rules and ends with "Result: nothing changed". With it, it ends with "Result: fixed" only when the named rules are in their new state, no other local rule still blocks that address and the endpoint mapper listens; a second run says "Result: nothing to do". Then, on the computer that failed: certutil -config "<host>\<CA name>" -ping, and run the health check: the CA is read again.'
             HowToUndo      = 'Run the line the script printed after "Undo:". It turns each rule the script changed back to its old state. The whole policy export (netsh advfirewall import) is a last resort: it replaces every rule.'
@@ -669,7 +750,7 @@ param(
     # The name (not the display name) of each rule to change, from the list the first run prints. Without it the script only lists the rules.
     [string[]]$RuleName = @(),
     # Folder for the firewall policy export (created when needed). Under ProgramData, not TEMP: TEMP is per account and cleaned by tools.
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaFirewallFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-43-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $from = [Net.IPAddress]::Parse($FromAddress)
@@ -762,8 +843,19 @@ foreach ($n in @($RuleName)) {
 }
 if ($toDisable.Count -eq 0 -and $toEnable.Count -eq 0) { Write-Output 'Result: nothing to do - the rules named are in that state already.'; return }
 # 2. Backup: the whole firewall policy.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$file = Join-Path $BackupFolder 'firewall-before.wfw'
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$file = Join-Path $BackupPath 'firewall-before.wfw'
 $out = & netsh.exe advfirewall export $file
 if (-not (Test-Path -LiteralPath $file)) { throw ('Result: not fixed - the firewall export failed: {0}. Nothing was changed.' -f ($out -join ' ')) }
 Write-Output ('Backup: {0}' -f $file)

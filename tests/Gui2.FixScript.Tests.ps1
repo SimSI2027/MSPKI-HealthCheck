@@ -61,7 +61,7 @@ Describe 'B4: a value is filled from the finding only when it is certain' {
         $v.LeftToFill | Should -Be 0
         $v.LeftText | Should -Be 'Nothing to fill: every value comes from this finding or has a default in the script.'
         $v.Command | Should -Be ".\Fix-NtAuthLeftover.ps1 -Thumbprint 'A9037C6D6F4F37B052FB8E101F5798E86495D108'"
-        @($v.Parameters | Where-Object { $_.Name -eq 'BackupFolder' })[0].Kind | Should -Be 'Default'
+        @($v.Parameters | Where-Object { $_.Name -eq 'BackupPath' })[0].Kind | Should -Be 'Default'
     }
     It 'takes the CA from the finding''s own sentence and leaves the template name as a placeholder that is counted' {
         $v = (& $script:View 'RP-12' (& $script:AsFinding (& $script:Of 'RP-12')))[0]

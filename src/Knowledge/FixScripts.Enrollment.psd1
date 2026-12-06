@@ -8,8 +8,8 @@
             Id             = 'RP-28'
             Title          = 'Start the application pools and web site of the enrollment web services (CES/CEP)'
             ScriptName     = 'Fix-EnrollmentWebPools.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'ces-pool-stopped'
             Class          = 'Repair'
             AppliesTo      = @(@{ MessageLike = '*503*'; StatusCode = 'HTTP_500'; Topic = 'CES_CEP_ENDPOINT_FAIL' }, @{ Category = 'CES'; MessageLike = '*does not accept connections on TCP 443*'; Topic = 'CES_CEP_ENDPOINT_FAIL' })
@@ -26,7 +26,7 @@
                 @{ Default = ''; Name = 'PoolCredential'; Description = 'Only when the identity''s password was changed in Active Directory: a credential object with the account and its current password.'; Required = $false },
                 @{ Default = ''; Name = 'PurgeKerberosTickets'; Description = 'Switch: after a change to the identity''s delegation or service names, empty the Kerberos ticket caches of its logon sessions on this server.'; Required = $false },
                 @{ Default = ''; Name = 'Recycle'; Description = 'Switch: restart running pools too (after a change on the CA that a renewal-only CES read at its start).'; Required = $false },
-                @{ Default = '(Join-Path $env:TEMP (''EnrollWebPoolFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the state before the change (created when needed).'; Required = $false },
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-28-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false },
                 @{ Default = '20'; Name = 'TimeoutSeconds'; Description = 'Time limit in seconds for each local test request.'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after every CES and CEP address of the site answers without a server error (400, 401 or 403 are the normal answers to an unsigned request); a second run says "Result: nothing to do". Then run the health check: the HTTP 503 Fails (or "does not accept connections on TCP 443") of the CES addresses and the CEP Warning are gone.'
@@ -70,7 +70,7 @@ param(
     # Restart running pools too (after a change on the CA that a renewal-only CES read at its start, such as the renew-on-behalf-of flag).
     [switch]$Recycle,
     # Folder for the record of the state before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('EnrollWebPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-28-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 20
 )
@@ -120,12 +120,23 @@ foreach ($p in $pools) {
     }
 }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $bk = 'EnrollWebPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)
 & $appcmd add backup $bk | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
-(@("Site $SiteName=$site") + @($pools | ForEach-Object { '{0}={1}' -f $_, $state[$_] })) | Out-File (Join-Path $BackupFolder 'state-before.txt')
-Write-Output ('Backup: IIS configuration backup {0}; state in {1}' -f $bk, $BackupFolder)
+(@("Site $SiteName=$site") + @($pools | ForEach-Object { '{0}={1}' -f $_, $state[$_] })) | Out-File (Join-Path $BackupPath 'state-before.txt')
+Write-Output ('Backup: IIS configuration backup {0}; state in {1}' -f $bk, $BackupPath)
 # 3. Change.
 if ($PoolCredential) {
     foreach ($p in $pools) {
@@ -182,7 +193,7 @@ Write-Output 'Result: fixed - the enrollment web services answer again.'
             Parameters     = @(
                 @{ Default = ''; Name = 'HostName'; Description = 'The host name in the CES/CEP addresses (the alias clients use), from the finding.'; FillFrom = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }; Required = $true },
                 @{ Default = ''; Name = 'ServiceAccount'; Description = 'The sAMAccountName of the account that runs the CES and CEP application pools (IIS Manager > Application Pools > Identity on the CES server).'; Required = $true },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\EnrollWebSpnFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the SPN lists before the change (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-29-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the SPN lists before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the global catalog shows exactly one owner, the service account; a second run says "Result: nothing to do". Then run the health check: "No account in Active Directory holds the service name" is gone and the CES service-account finding passes.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it removes the name it added from the service account.'
@@ -214,7 +225,7 @@ param(
     # The sAMAccountName of the account that runs the CES and CEP application pools.
     [Parameter(Mandatory = $true)][string]$ServiceAccount,
     # Folder for the export of the SPN list before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebSpnFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-29-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $spn = 'HTTP/{0}' -f $HostName.ToLowerInvariant()
@@ -241,10 +252,21 @@ $others = @($owners | Where-Object { $_.Sam -ne $ServiceAccount })
 if ($others.Count -gt 0) { throw ('Result: not fixed - the name is already held by {0}: find out which account really runs the service and resolve it by hand; this script never removes a name. Nothing was changed.' -f (($others | ForEach-Object { $_.Sam }) -join ', ')) }
 if (@($owners | Where-Object { $_.Sam -eq $ServiceAccount }).Count -gt 0) { Write-Output ('Result: nothing to do - {0} belongs to {1} only.' -f $spn, $ServiceAccount); return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-@($svc.Properties['servicePrincipalName']) | Out-File (Join-Path $BackupFolder ('spn-{0}.txt' -f $ServiceAccount))
-if (-not (Test-Path (Join-Path $BackupFolder ('spn-{0}.txt' -f $ServiceAccount)))) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
-Write-Output ('Backup: the SPN list of {0} in {1}' -f $ServiceAccount, $BackupFolder)
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+@($svc.Properties['servicePrincipalName']) | Out-File (Join-Path $BackupPath ('spn-{0}.txt' -f $ServiceAccount))
+if (-not (Test-Path (Join-Path $BackupPath ('spn-{0}.txt' -f $ServiceAccount)))) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+Write-Output ('Backup: the SPN list of {0} in {1}' -f $ServiceAccount, $BackupPath)
 $dn = [string]$svc.Properties['distinguishedName'][0]
 $undo = "Undo: `$e = [adsi]'LDAP://{0}'; [void]`$e.Properties['servicePrincipalName'].Remove('{1}'); `$e.CommitChanges()" -f ($dn -replace "'", "''"), $spn
 # 3. Change: add the one name to the service account.
@@ -277,7 +299,7 @@ Write-Output $undo
                 @{ Default = ''; Name = 'ServiceAccount'; Description = 'The sAMAccountName of the account that runs the CES application pool, from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = '^The account (\S+) that runs the CES' }; Required = $true },
                 @{ Default = ''; Name = 'CAHostName'; Description = 'The DNS name of the CA host that the CES fronts, from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = 'rpcss of ([A-Za-z0-9.-]+) \(' }; Required = $true },
                 @{ Default = ''; Name = 'AnyProtocol'; Description = 'Switch: set "use any authentication protocol" (protocol transition), needed for client-certificate or user-name endpoints.'; Required = $false },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\EnrollWebDelegationFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the old values (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-30-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the old values (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the four entries (and, with -AnyProtocol, protocol transition) are set; a second run says "Result: nothing to do". Then run RP-28 -PurgeKerberosTickets on the CES server and enrol a test certificate through the CES; the health check''s delegation Warning is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it writes back the delegation list and userAccountControl as they were.'
@@ -310,17 +332,17 @@ param(
     # Set "use any authentication protocol" (protocol transition): needed for client-certificate or user-name endpoints.
     [switch]$AnyProtocol,
     # Folder for the export of the old values (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebDelegationFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-30-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
-$s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f ($ServiceAccount -replace '([\\*()])', '\$1')))
+$s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f ([string]$ServiceAccount).Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29').Replace([string][char]0, '\00')))
 $r = $s.FindOne(); if ($null -eq $r) { throw ('Result: not fixed - no account {0} in this domain.' -f $ServiceAccount) }
 $e = $r.GetDirectoryEntry()
 $fq = $CAHostName.ToLowerInvariant(); $short = ($fq -split '\.')[0].ToUpperInvariant()
 try { [void][Net.Dns]::GetHostEntry($fq) } catch { throw ('Result: not fixed - {0} does not resolve: give the DNS name of the CA host.' -f $CAHostName) }
 # The CA host must be one AD names for an Enterprise CA (its Enrollment Services object), never any computer.
 $cfgNc = [string]([adsi]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$esS = New-Object DirectoryServices.DirectorySearcher([adsi]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,' + $cfgNc), ('(dNSHostName={0})' -f ($fq -replace '([\\*()])', '\$1')))
+$esS = New-Object DirectoryServices.DirectorySearcher([adsi]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,' + $cfgNc), ('(dNSHostName={0})' -f ([string]$fq).Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29').Replace([string][char]0, '\00')))
 if ($null -eq $esS.FindOne()) { throw ('Result: not fixed - {0} is not the host of an Enterprise CA of this forest (no Enrollment Services object names it): give the CA host. Nothing was changed.' -f $CAHostName) }
 $want = @(('HOST/{0}' -f $short), ('HOST/{0}' -f $fq), ('rpcss/{0}' -f $short), ('rpcss/{0}' -f $fq))
 # 1. Precheck (read-only).
@@ -332,9 +354,20 @@ $missing = @($want | Where-Object { $w = $_; @($have | Where-Object { $_ -ieq $w
 $needT = $AnyProtocol -and (($uac -band 0x1000000) -eq 0)
 if ($missing.Count -eq 0 -and -not $needT) { Write-Output 'Result: nothing to do - the delegation to HOST and rpcss of the CA host is set.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-@(('userAccountControl={0}' -f $uac)) + @($have | ForEach-Object { 'msDS-AllowedToDelegateTo=' + $_ }) | Out-File (Join-Path $BackupFolder ('delegation-{0}.txt' -f $ServiceAccount))
-Write-Output ('Backup: {0}' -f (Join-Path $BackupFolder ('delegation-{0}.txt' -f $ServiceAccount)))
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+@(('userAccountControl={0}' -f $uac)) + @($have | ForEach-Object { 'msDS-AllowedToDelegateTo=' + $_ }) | Out-File (Join-Path $BackupPath ('delegation-{0}.txt' -f $ServiceAccount))
+Write-Output ('Backup: {0}' -f (Join-Path $BackupPath ('delegation-{0}.txt' -f $ServiceAccount)))
 $dn = ([string]$e.Properties['distinguishedName'][0]) -replace "'", "''"
 $undo = "Undo: `$a = [adsi]'LDAP://{0}'; `$a.Properties['msDS-AllowedToDelegateTo'].Clear(); {1}`$a.Properties['userAccountControl'].Value = {2}; `$a.CommitChanges()" -f $dn, (($have | ForEach-Object { "[void]`$a.Properties['msDS-AllowedToDelegateTo'].Add('{0}'); " -f $_ }) -join ''), $uac
 # 3. Change.
@@ -368,7 +401,7 @@ Write-Output $undo
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Afterwards run RP-28 on the CES server.'
             Parameters     = @(
                 @{ Default = ''; Name = 'ServiceAccount'; Description = 'The sAMAccountName of the account that runs the CES and CEP application pools, from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = '^The account (\S+) that holds' }; Required = $true },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\EnrollWebAccountFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the state before the change (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-31-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the account is enabled and not locked out; a second run says "Result: nothing to do". Then RP-28 on the CES server starts the pools, and the health check''s account Fail and HTTP 503 Fails are gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it writes back userAccountControl as it was (disabled again). A cleared lockout is not put back.'
@@ -398,10 +431,12 @@ param(
     # The sAMAccountName of the account that runs the CES and CEP application pools.
     [Parameter(Mandatory = $true)][string]$ServiceAccount,
     # Folder for the record of the state before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebAccountFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-31-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
-$s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f $ServiceAccount))
+# The name goes into an LDAP filter: escaped as RFC 4515 says (VERIFY-1 V1-09), so a name with * ( ) or \ cannot widen the search.
+$q = ([string]$ServiceAccount).Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29').Replace([string][char]0, '\00')
+$s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f $q))
 $r = $s.FindOne(); if ($null -eq $r) { throw ('Result: not fixed - no account {0} in this domain.' -f $ServiceAccount) }
 $e = $r.GetDirectoryEntry()
 # 1. Precheck (read-only).
@@ -414,9 +449,20 @@ Write-Output ('Before: {0} disabled={1} lockedOut={2}; HTTP names: {3}' -f $Serv
 if ($http.Count -eq 0) { throw ('Result: not fixed - {0} holds no HTTP/ service name, so it is not the account of an enrollment web service: check the name.' -f $ServiceAccount) }
 if (-not $disabled -and -not $locked) { Write-Output 'Result: nothing to do - the account is enabled and not locked out (if the pools still fail, run Fix-EnrollmentWebPools.ps1 on the server).'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-('userAccountControl={0}; lockedOut={1}' -f $uac, $locked) | Out-File (Join-Path $BackupFolder ('account-{0}.txt' -f $ServiceAccount))
-Write-Output ('Backup: {0}' -f (Join-Path $BackupFolder ('account-{0}.txt' -f $ServiceAccount)))
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+('userAccountControl={0}; lockedOut={1}' -f $uac, $locked) | Out-File (Join-Path $BackupPath ('account-{0}.txt' -f $ServiceAccount))
+Write-Output ('Backup: {0}' -f (Join-Path $BackupPath ('account-{0}.txt' -f $ServiceAccount)))
 $undo = "Undo: `$a = [adsi]'LDAP://{0}'; `$a.Properties['userAccountControl'].Value = {1}; `$a.CommitChanges()" -f (([string]$e.Properties['distinguishedName'][0]) -replace "'", "''"), $uac
 # 3. Change.
 if ($disabled) { $e.Properties['userAccountControl'].Value = ($uac -band (-bnot 2)) }
@@ -450,7 +496,8 @@ Write-Output $undo
                 @{ Default = ''; Name = 'HostName'; Description = 'Every DNS name clients use for the CES/CEP addresses (the alias from the finding first; add the server''s own name, separated by commas).'; FillFrom = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }; Required = $true },
                 @{ Default = '''Default Web Site'''; Name = 'SiteName'; Description = 'The IIS web site that hosts CES and CEP.'; Required = $false },
                 @{ Default = '443'; Name = 'Port'; Description = 'The HTTPS port of the site.'; Required = $false },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the old binding (created when needed).'; Required = $false }
+                @{ Default = ''''''; Name = 'BindingInformation'; Description = 'Only when the site has several https bindings on that port: the one to repair, as IIS writes it (address:port:host name).'; Required = $false },
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-32-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the record of the old binding (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after a handshake with every name gets the new certificate and passes the name and chain checks; a second run says "Result: nothing to do". Then run the health check: the TLS Warnings of the CES addresses (and "closes every TLS handshake") are gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it binds the old certificate again (or removes the binding when there was none). The script itself puts the old binding back when its change or check fails.'
@@ -482,8 +529,10 @@ param(
     [string]$SiteName = 'Default Web Site',
     # The HTTPS port of the site.
     [int]$Port = 443,
+    # Only when the site has several https bindings on that port: the one to repair, as IIS writes it (address:port:host name), for example *:443:enroll.corp.example.test.
+    [string]$BindingInformation = '',
     # Folder for the record of the old binding (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-32-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 Import-Module WebAdministration
@@ -509,18 +558,29 @@ function Test-Covers($Cert, [string]$Name) {
 function Get-Handshake([string]$Name) {
     $c = New-Object Net.Sockets.TcpClient
     try {
-        $c.Connect('localhost', $Port)
+        $c.Connect($connectTo, $Port)
         $ssl = New-Object Net.Security.SslStream($c.GetStream(), $false)
         try { $ssl.AuthenticateAsClient($Name); return ('OK {0}' -f $ssl.RemoteCertificate.GetCertHashString()) } catch { return ('FAIL {0}' -f $_.Exception.InnerException.Message) } finally { $ssl.Dispose() }
     } catch { return ('FAIL {0}' -f $_.Exception.Message) } finally { $c.Close() }
 }
 # 1. Precheck (read-only).
-$binding = Get-WebBinding -Name $SiteName -Protocol https | Where-Object { $_.bindingInformation -like ('*:{0}:*' -f $Port) } | Select-Object -First 1
-if ($null -eq $binding) { throw ('Result: not fixed - the site {0} has no https binding on port {1}.' -f $SiteName, $Port) }
-$sslEntry = Get-Item ('IIS:\SslBindings\0.0.0.0!{0}' -f $Port) -ErrorAction SilentlyContinue
+# The https binding on the port, and the certificate entry that belongs to it (VERIFY-1 V1-09): all addresses (0.0.0.0!port), one address
+# (address!port) or a host name with Server Name Indication (!port!host name). Several bindings on the port: name one with -BindingInformation.
+$all = @(Get-WebBinding -Name $SiteName -Protocol https | Where-Object { [string]$_.bindingInformation -match (':{0}:' -f $Port) })
+if ($BindingInformation) { $all = @($all | Where-Object { [string]$_.bindingInformation -eq $BindingInformation }) }
+if ($all.Count -eq 0) { throw ('Result: not fixed - the site {0} has no https binding on port {1}{2}.' -f $SiteName, $Port, $(if ($BindingInformation) { ' that reads ' + $BindingInformation } else { '' })) }
+if ($all.Count -gt 1) { throw ('Result: not fixed - the site {0} has {1} https bindings on port {2} ({3}): give the one to repair with -BindingInformation. Nothing was changed.' -f $SiteName, $all.Count, $Port, (($all | ForEach-Object { [string]$_.bindingInformation }) -join ', ')) }
+$binding = $all[0]
+$bm = [regex]::Match([string]$binding.bindingInformation, '^(.*):(\d+):(.*)$')
+$bindIp = $bm.Groups[1].Value; $bindHost = $bm.Groups[3].Value
+$sni = (([int]$binding.sslFlags) -band 1) -ne 0
+if ($sni) { $sslPath = 'IIS:\SslBindings\!{0}!{1}' -f $Port, $bindHost } elseif ($bindIp -in @('*', '', '0.0.0.0')) { $sslPath = 'IIS:\SslBindings\0.0.0.0!{0}' -f $Port } else { $sslPath = 'IIS:\SslBindings\{0}!{1}' -f $bindIp, $Port }
+# The handshake goes to the address the binding listens on (this computer for an all-addresses binding).
+$connectTo = $(if ($bindIp -in @('*', '', '0.0.0.0')) { 'localhost' } else { $bindIp })
+$sslEntry = Get-Item $sslPath -ErrorAction SilentlyContinue
 $oldHash = $(if ($sslEntry) { [string]$sslEntry.Thumbprint } else { '' })
 $oldCert = $(if ($oldHash) { Get-Item ('Cert:\LocalMachine\My\{0}' -f $oldHash) -ErrorAction SilentlyContinue } else { $null })
-Write-Output ('Before: binding https *:{0} uses {1} ({2})' -f $Port, $(if ($oldHash) { $oldHash } else { 'no certificate' }), $(if ($oldCert) { $oldCert.Subject } else { 'NOT in the computer store' }))
+Write-Output ('Before: binding https {0} ({3}) uses {1} ({2})' -f $binding.bindingInformation, $(if ($oldHash) { $oldHash } else { 'no certificate' }), $(if ($oldCert) { $oldCert.Subject } else { 'NOT in the computer store' }), $(if ($sni) { 'Server Name Indication' } elseif ($connectTo -eq 'localhost') { 'all addresses' } else { 'one address' }))
 foreach ($n in $HostName) { Write-Output ('  handshake as {0}: {1}' -f $n, (Get-Handshake $n)) }
 $now = Get-Date
 function Test-CertUsable($Cert) {
@@ -536,20 +596,31 @@ if ($null -ne $oldCert -and (& $fits $oldCert)) { Write-Output 'Result: nothing 
 $pick = Get-ChildItem Cert:\LocalMachine\My | Where-Object { & $fits $_ } | Sort-Object NotAfter -Descending | Select-Object -First 1
 if ($null -eq $pick) { throw ('Result: not fixed - no certificate in the computer''s Personal store is valid, allows Server Authentication, chains to a trusted root without a revoked certificate and covers {0}: request one (web server template) first.' -f ($HostName -join ', ')) }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $bk = 'EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)
 & $appcmd add backup $bk | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
-('old thumbprint {0}' -f $oldHash) | Out-File (Join-Path $BackupFolder 'binding-before.txt')
-Write-Output ('Backup: IIS configuration backup {0}; old thumbprint in {1}' -f $bk, $BackupFolder)
-$undo = $(if ($oldHash) { "Undo: Import-Module WebAdministration; Remove-Item 'IIS:\SslBindings\0.0.0.0!{0}'; (Get-WebBinding -Name '{1}' -Protocol https -Port {0}).AddSslCertificate('{2}', 'My')" -f $Port, $SiteName, $oldHash } else { "Undo: Import-Module WebAdministration; Remove-Item 'IIS:\SslBindings\0.0.0.0!{0}'" -f $Port })
+('old thumbprint {0}' -f $oldHash) | Out-File (Join-Path $BackupPath 'binding-before.txt')
+Write-Output ('Backup: IIS configuration backup {0}; old thumbprint in {1}' -f $bk, $BackupPath)
+$undo = $(if ($oldHash) { "Undo: Import-Module WebAdministration; Remove-Item '{3}'; (Get-WebBinding -Name '{1}' -Protocol https | Where-Object {{ $_.bindingInformation -eq '{4}' }}).AddSslCertificate('{2}', 'My')" -f $Port, $SiteName, $oldHash, $sslPath, $binding.bindingInformation } else { "Undo: Import-Module WebAdministration; Remove-Item '{0}'" -f $sslPath })
 # 3. Change: bind the chosen certificate to the https binding. Any failure puts the old binding back at once.
 $rollback = {
-    Remove-Item ('IIS:\SslBindings\0.0.0.0!{0}' -f $Port) -ErrorAction SilentlyContinue
+    Remove-Item $sslPath -ErrorAction SilentlyContinue
     if ($oldHash) { $binding.AddSslCertificate($oldHash, 'My') }
 }
 try {
-    if ($sslEntry) { Remove-Item ('IIS:\SslBindings\0.0.0.0!{0}' -f $Port) }
+    if ($sslEntry) { Remove-Item $sslPath }
     $binding.AddSslCertificate($pick.Thumbprint, 'My')
 }
 catch { & $rollback; throw ('Result: not fixed - binding the new certificate failed ({0}); the old binding was put back.' -f $_.Exception.Message) }
@@ -580,7 +651,7 @@ Write-Output $undo
             Parameters     = @(
                 @{ Default = ''; Name = 'CAName'; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^([^,]+)$' }; Required = $true },
                 @{ Default = ''; Name = 'Url'; Description = 'The stale CES address exactly as the finding shows it.'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^(https?://\S+)$' }; Required = $true },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\StaleCesUrlFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the old values (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-33-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the old values (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the value is gone; a second run says "Result: nothing to do". Then run the health check: the DNS Fail of that CES address is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it adds the address again exactly as it was.'
@@ -609,7 +680,7 @@ param(
     # The address of the retired service exactly as the finding shows it.
     [Parameter(Mandatory = $true)][string]$Url,
     # Folder for the export of the old values (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\StaleCesAddressFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-33-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -628,7 +699,10 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name })
+    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    $dcs = @()
+    try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
+    if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
     $nx = 0; $exists = 0
     foreach ($dc in $dcs) {
         try {
@@ -662,11 +736,22 @@ $proof = Get-RetirementProof $u.Host
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} is gone (see the lines "Proof:" above): a service whose host only this computer cannot resolve or reach is not retired; repair the name (DNS) or the service instead. Nothing was changed.' -f $u.Host) }
 # 2. Backup: every value, and each value to remove exactly as it is, as files.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$vals | ForEach-Object { $_ -replace "`n", ' | ' } | Out-File (Join-Path $BackupFolder ('msPKI-Enrollment-Servers-{0}.txt' -f $CAName))
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$vals | ForEach-Object { $_ -replace "`n", ' | ' } | Out-File (Join-Path $BackupPath ('msPKI-Enrollment-Servers-{0}.txt' -f $CAName))
 $set = New-Object System.Collections.ArrayList; $i = 0
-foreach ($m in $match) { $i++; $f = Join-Path $BackupFolder ('removed-{0}.txt' -f $i); [IO.File]::WriteAllText($f, $m); if (-not (Test-Path -LiteralPath $f)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }; [void]$set.Add(("[void]`$e.Properties['msPKI-Enrollment-Servers'].Add([IO.File]::ReadAllText('{0}'))" -f ($f -replace "'", "''"))) }
-Write-Output ('Backup: {0}' -f $BackupFolder)
+foreach ($m in $match) { $i++; $f = Join-Path $BackupPath ('removed-{0}.txt' -f $i); [IO.File]::WriteAllText($f, $m); if (-not (Test-Path -LiteralPath $f)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }; [void]$set.Add(("[void]`$e.Properties['msPKI-Enrollment-Servers'].Add([IO.File]::ReadAllText('{0}'))" -f ($f -replace "'", "''"))) }
+Write-Output ('Backup: {0}' -f $BackupPath)
 $undo = "Undo: `$e = [adsi]'LDAP://{0}'; {1}; `$e.CommitChanges()" -f ($dn -replace "'", "''"), ($set -join '; ')
 # 3. Change.
 foreach ($m in $match) { [void]$e.Properties['msPKI-Enrollment-Servers'].Remove($m) }
@@ -684,8 +769,8 @@ Write-Output $undo
             Id             = 'RP-34'
             Title          = 'HTTPS with Extended Protection on the enrollment web services (relay protection)'
             ScriptName     = 'Fix-EnrollmentWebEpa.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
             Repairs        = 'enrollment-web-windows-signin-http'
             Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CES'; StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' }, @{ Category = 'CEP'; StatusCode = 'CONFIG_RISK'; Topic = 'ESC8' })
@@ -699,7 +784,7 @@ Write-Output $undo
                 @{ Name = 'HostName'; Required = $false; Default = '([Net.Dns]::GetHostEntry([string]$env:COMPUTERNAME).HostName)'; Description = 'The name in the CES/CEP addresses that the TLS certificate covers (used for the local checks), from the finding.'; FillFrom = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' } },
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts CES and CEP.' },
                 @{ Name = 'RemoveHttpBinding'; Required = $false; Default = ''; Description = 'Switch: also remove the HTTP bindings of the site (refused when the site serves anything besides CES and CEP).' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\EnrollWebEpaFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for copies of the web.config files and the state before the change (created when needed). Under ProgramData, not TEMP: the undo needs these copies. Delete it when the undo is no longer needed.' },
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-34-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for copies of the web.config files and the state before the change. Under ProgramData, not TEMP: the undo needs these copies. Delete it when the undo is no longer needed (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each local test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after it has read the settings back on every Windows sign-in application (Require SSL, Extended Protection Required, web.config Always) and HTTP offers no Windows sign-in there while HTTPS answers; a second run says "Result: nothing to do". Then run the health check: the Warning "served over HTTP, not HTTPS, as well ... offers Windows sign-in" is gone.'
@@ -738,7 +823,7 @@ param(
     # Also remove the HTTP bindings of the site (refused when the site serves anything besides CES and CEP).
     [switch]$RemoveHttpBinding,
     # Folder for copies of the web.config files and the state before the change (created when needed). Under ProgramData, not TEMP: the undo needs these copies.
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebEpaFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-34-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 15
 )
@@ -783,21 +868,32 @@ if ($wrong -eq 0 -and ($http.Count -eq 0 -or -not $RemoveHttpBinding)) { Write-O
 $probe = 'https://{0}{1}/service.svc' -f $HostName, $apps[0].path
 if ((Get-Answer $probe).Code -lt 0) { throw ('Result: not fixed - HTTPS does not answer at {0} with a trusted certificate: repair HTTPS first (or give -HostName the name the certificate covers). Nothing was changed.' -f $probe) }
 # 2. Backup: an IIS configuration backup, every web.config, the old values.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
 $bk = 'EnrollWebEpaFix-{0:yyyyMMddHHmmss}' -f (Get-Date)
 & $appcmd add backup $bk | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
 $undo = New-Object System.Collections.Generic.List[string]
 foreach ($s in @($state | Where-Object { $_.Wrong })) {
-    $copy = Join-Path $BackupFolder ($s.Path.Trim('/') + '.web.config')
+    $copy = Join-Path $BackupPath ($s.Path.Trim('/') + '.web.config')
     Copy-Item -LiteralPath (Join-Path $s.Dir 'web.config') -Destination $copy
     if (-not (Test-Path -LiteralPath $copy)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
     $undo.Add(('& {0} set config {1} /section:system.webServer/security/access /sslFlags:"{2}" /commit:apphost' -f (Get-Literal $appcmd), (Get-Literal $s.Loc), $s.Ssl))
     $undo.Add(('& {0} set config {1} -section:{2} /extendedProtection.tokenChecking:"{3}" /commit:apphost' -f (Get-Literal $appcmd), (Get-Literal $s.Loc), $win, $s.Epa))
     $undo.Add(('Copy-Item -LiteralPath {0} -Destination {1} -Force' -f (Get-Literal $copy), (Get-Literal (Join-Path $s.Dir 'web.config'))))
 }
-$state | Format-List | Out-File (Join-Path $BackupFolder 'state-before.txt')
-Write-Output ('Backup: IIS configuration backup {0}; web.config copies in {1}' -f $bk, $BackupFolder)
+$state | Format-List | Out-File (Join-Path $BackupPath 'state-before.txt')
+Write-Output ('Backup: IIS configuration backup {0}; web.config copies in {1}' -f $bk, $BackupPath)
 # 3. Change, only where it is not right yet: Require SSL, Extended Protection Required and web.config Always on each Windows sign-in
 # application (an application already right is not touched, so it does not restart); HTTP only with -RemoveHttpBinding.
 foreach ($s in @($state | Where-Object { $_.Wrong })) {
@@ -846,17 +942,17 @@ Write-Output $undoLine
             AppliesTo      = @(@{ Topic = 'LOCAL_CERT_TEMPLATE_UNPUBLISHED' })
             WhyItHappens   = 'The template was removed from the CA''s "Certificate Templates" list during a clean-up or a migration, or by mistake, while certificates from it were still in use.'
             WhyTheFixWorks = 'A CA issues and renews only templates on its list, which it reads from the certificateTemplates attribute of its Enrollment Services object; putting the name back lets clients renew and enrol again once the CA has reloaded its list.'
-            Safety         = 'It refuses a template name that has no template object, a CA that has no Enrollment Services object and a template whose settings match a risk pattern (ESC1, ESC2, ESC3) unless every request needs approval or a signature. It adds only that one name and records the list before the change.'
+            Safety         = 'It refuses a template name that has no template object, a CA that has no Enrollment Services object, a template whose settings match a risk pattern the health check reports (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15) unless every request needs approval or a signature, and a template that a broad group may change (ESC4). It adds only that one name and records the list before the change.'
             RightsNeeded   = 'Enterprise Admin (or an account allowed to write the CA''s Enrollment Services object in the Configuration partition).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account.'
             Parameters     = @(
                 @{ Default = ''; Name = 'CAName'; Description = 'The CA that should issue the template (its Enrollment Services object''s name); the finding names the template, not the CA.'; Required = $true },
                 @{ Default = ''; Name = 'TemplateName'; Description = 'The template''s name (cn), from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = 'its template (\S+) is published by no' }; Required = $true },
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\PublishTemplateFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the list before the change (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-35-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the record of the list before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the name is on the list; a second run says "Result: nothing to do". Then run the health check: "cannot be renewed: its template ... is published by no Enterprise CA" is gone.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it takes the name off the CA''s list again.'
-            RiskLevel      = 'Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3); whether a template was unpublished on purpose (superseded) is for its owner to judge.'
+            RiskLevel      = 'Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13, ESC15); whether a template was unpublished on purpose (superseded) is for its owner to judge.'
             RestartImpact  = 'None: the CA picks the change up within minutes; a restart of Certificate Services (about 2 seconds) applies it at once.'
             ProvenOn       = '2026-12-05 (FIX-6)'
             Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused a template that matches ESC1 (nothing changed)' }
@@ -873,8 +969,10 @@ mistake, while certificates from it were still in use.
 Why the fix works: a CA issues (and renews) only templates on its list, which it reads from the certificateTemplates attribute of its
 Enrollment Services object in Active Directory; putting the name back lets clients renew and enrol again once the CA has reloaded its
 template list (within minutes, or at once after a restart of Certificate Services).
-Safety: the script refuses a template name that has no template object in Active Directory and a CA that has no Enrollment Services
-object, changes only that one attribute by adding one name, and records the list before the change.
+Safety: the script refuses a template name that has no template object in Active Directory, a CA that has no Enrollment Services object,
+a template that matches a risk pattern the health check reports (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15) unless every request needs approval or
+a signature, and a template that a broad group may change (ESC4); it changes only that one attribute by adding one name, and records the list
+before the change.
 Undo: the script prints the exact command at the end ("Undo: ..."): it takes the name off the CA's list again.
 #>
 [CmdletBinding()]
@@ -884,7 +982,7 @@ param(
     # The template's name (cn), as the finding shows it.
     [Parameter(Mandatory = $true)][string]$TemplateName,
     # Folder for the record of the list before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\PublishTemplateFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-35-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -894,26 +992,56 @@ $tDn = 'CN={0},CN=Certificate Templates,{1}' -f $TemplateName, $pks
 # 1. Precheck (read-only).
 if (-not [ADSI]::Exists('LDAP://' + $esDn)) { throw ('Result: not fixed - no Enrollment Services object {0}.' -f $CAName) }
 if (-not [ADSI]::Exists('LDAP://' + $tDn)) { throw ('Result: not fixed - no certificate template object {0} in Active Directory: check the name (the template''s cn, not its display name).' -f $TemplateName) }
-# The template must not match a known risk pattern (the same patterns the health check reports): ESC1 (the requester supplies the subject
-# of a certificate that can sign in), ESC2 (any purpose or no purpose given), ESC3 (a certificate request agent), unless every request
-# needs a CA manager's approval or an authorized signature.
+# The template must not match a known risk pattern (the patterns the health check reports; VERIFY-1 V1-09). Stricter than the health
+# check: a pattern counts here whoever may enrol, because publishing offers the template to everyone its own permissions allow.
+#   ESC1 the requester supplies the subject of a certificate that can sign in; ESC2 any purpose, or no purpose given; ESC3 a certificate
+#   request agent; ESC9 no security extension on a certificate that can sign in; ESC13 an issuance policy linked to a group; ESC15 a
+#   schema version 1 template whose requester supplies the subject: each unless every request needs a CA manager's approval or an
+#   authorized signature. ESC4 a broad group may change the template itself: always refused (approval does not help).
 $t = [ADSI]('LDAP://' + $tDn)
 $nameFlag = [int]$t.Properties['msPKI-Certificate-Name-Flag'].Value; $enrollFlag = [int]$t.Properties['msPKI-Enrollment-Flag'].Value; $ra = [int]$t.Properties['msPKI-RA-Signature'].Value
+$schema = [int]$t.Properties['msPKI-Template-Schema-Version'].Value
 $ekus = @($t.Properties['msPKI-Certificate-Application-Policy'] | ForEach-Object { [string]$_ }); if ($ekus.Count -eq 0) { $ekus = @($t.Properties['pKIExtendedKeyUsage'] | ForEach-Object { [string]$_ }) }
 $signIn = @($ekus | Where-Object { $_ -in @('1.3.6.1.5.5.7.3.2', '1.3.6.1.5.2.3.4', '1.3.6.1.4.1.311.20.2.2', '2.5.29.37.0') }).Count -gt 0
 $patterns = @()
 if (($nameFlag -band 1) -ne 0 -and ($signIn -or $ekus.Count -eq 0)) { $patterns += 'ESC1 (the requester supplies the subject of a certificate that can sign in)' }
 if ($ekus.Count -eq 0 -or $ekus -contains '2.5.29.37.0') { $patterns += 'ESC2 (any purpose, or no purpose given)' }
 if ($ekus -contains '1.3.6.1.4.1.311.20.2.1') { $patterns += 'ESC3 (certificate request agent)' }
+if (($enrollFlag -band 0x80000) -ne 0 -and ($signIn -or $ekus.Count -eq 0)) { $patterns += 'ESC9 (no security extension on a certificate that can sign in)' }
+if ($schema -eq 1 -and ($nameFlag -band 1) -ne 0) { $patterns += 'ESC15 (a schema version 1 template whose requester supplies the subject)' }
+foreach ($pol in @($t.Properties['msPKI-Certificate-Policy'] | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^[0-9.]+$' })) {
+    $s = New-Object System.DirectoryServices.DirectorySearcher([ADSI]('LDAP://CN=OID,' + $pks), ('(&(msPKI-Cert-Template-OID={0})(msDS-OIDToGroupLink=*))' -f $pol))
+    if ($null -ne $s.FindOne()) { $patterns += ('ESC13 (the issuance policy {0} is linked to a group)' -f $pol) }
+}
 if ($patterns.Count -gt 0 -and ($enrollFlag -band 2) -eq 0 -and $ra -eq 0) { throw ('Result: not fixed - {0} matches a risk pattern: {1}. Publishing it would offer that to everyone who may enrol: review the template first. Nothing was changed.' -f $TemplateName, ($patterns -join '; ')) }
+$broad = { param([string]$sid) $sid -in @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545') -or $sid -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$' }
+$writeRights = [System.DirectoryServices.ActiveDirectoryRights]'GenericAll, GenericWrite, WriteDacl, WriteOwner'
+$esc4 = @($t.ObjectSecurity.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | Where-Object {
+        $_.AccessControlType -eq 'Allow' -and (& $broad ([string]$_.IdentityReference)) -and (
+            ($_.ActiveDirectoryRights -band $writeRights) -ne 0 -or
+            (($_.ActiveDirectoryRights -band [System.DirectoryServices.ActiveDirectoryRights]::WriteProperty) -ne 0 -and $_.ObjectType -eq [guid]::Empty)) } |
+    ForEach-Object { [string]$_.IdentityReference } | Select-Object -Unique)
+if ($esc4.Count -gt 0) { throw ('Result: not fixed - {0} matches a risk pattern: ESC4 (a broad group may change the template itself: {1}). Fix the template''s permissions first. Nothing was changed.' -f $TemplateName, ($esc4 -join ', ')) }
 $e = [ADSI]('LDAP://' + $esDn)
 $list = @($e.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: {0} publishes {1} template(s): {2}' -f $CAName, $list.Count, ($list -join ', '))
 if (@($list | Where-Object { $_ -ieq $TemplateName }).Count -gt 0) { Write-Output ('Result: nothing to do - {0} already publishes {1}.' -f $CAName, $TemplateName); return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$list | Out-File (Join-Path $BackupFolder ('certificateTemplates-{0}.txt' -f $CAName))
-Write-Output ('Backup: {0}' -f (Join-Path $BackupFolder ('certificateTemplates-{0}.txt' -f $CAName)))
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$list | Out-File (Join-Path $BackupPath ('certificateTemplates-{0}.txt' -f $CAName))
+if (-not (Test-Path (Join-Path $BackupPath ('certificateTemplates-{0}.txt' -f $CAName)))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup: {0}' -f (Join-Path $BackupPath ('certificateTemplates-{0}.txt' -f $CAName)))
 $undo = "Undo: `$a = [adsi]'LDAP://{0}'; [void]`$a.Properties['certificateTemplates'].Remove('{1}'); `$a.CommitChanges()" -f ($esDn -replace "'", "''"), $TemplateName
 # 3. Change.
 [void]$e.Properties['certificateTemplates'].Add($TemplateName); $e.CommitChanges()
@@ -942,7 +1070,7 @@ Write-Output $undo
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window. Afterwards run RP-28 -Recycle on the CES server.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
             Parameters     = @(
-                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaKbrFlagFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the policy module registry key (created when needed).'; Required = $false },
+                @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-36-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the policy module registry key (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false },
                 @{ Default = '60'; Name = 'TimeoutSeconds'; Description = 'Time limit in seconds for the CA to answer after the restart.'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the flag is set and the CA answers after its restart; a second run says "Result: nothing to do". Then RP-28 -Recycle on the CES server, and a key-based renewal is issued; the health check''s Warning is gone (administrator run).'
@@ -969,7 +1097,7 @@ Undo: the script prints the exact command at the end ("Undo: ..."): it imports t
 [CmdletBinding()]
 param(
     # Folder for the export of the policy module registry key (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaKbrFlagFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-36-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for the CA to answer after the restart.
     [int]$TimeoutSeconds = 60
 )
@@ -988,8 +1116,19 @@ $ef = [int64](Get-ItemProperty $polKey).EditFlags
 Write-Output ('Before: CA {0}, policy module {1}, EditFlags 0x{2:X}; EDITF_ENABLERENEWONBEHALFOF set: {3}' -f $ca, $pm, $ef, (($ef -band $flag) -ne 0))
 if (($ef -band $flag) -ne 0) { Write-Output 'Result: nothing to do - the CA accepts renewals on behalf of another subject.'; return }
 # 2. Backup.
-New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$reg = Join-Path $BackupFolder 'policy-module.reg'
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+$reg = Join-Path $BackupPath 'policy-module.reg'
 & reg.exe export ($polKey -replace '^HKLM:', 'HKLM') $reg /y | Out-Null
 if (-not (Test-Path $reg)) { throw 'Result: not fixed - the registry export failed; nothing was changed.' }
 Write-Output ('Backup: {0}' -f $reg)
