@@ -2940,38 +2940,40 @@ Write-Output 'Result: fixed - the enrollment web services answer again.'
 ```
 
 ### RP-29: Register the Kerberos service name (SPN) of the enrollment web services on their account (`Fix-EnrollmentWebSpn.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-16 (the unproven -RemoveFrom branch is gone: a name held by another account is refused; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run's forest-wide SPN search. Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-16 (the unproven -RemoveFrom branch is gone: a name held by another account is refused; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run's forest-wide SPN search. Rebuilt in FIX-8 for VERIFY-1 V1-04: it reads on the CES server the identity the CES and CEP application pools run as and refuses any other account. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5; D33).
 - Repairs (cause):  `ces-spn-missing`; class Repair
 - Applies to:        topic `CES_SPN_MISSING`.
-- Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
-- Rights needed:     Domain administrator (or an account allowed to write servicePrincipalName on the accounts involved).
+- Where to run:      On a domain-joined management computer that can reach the CES server over Windows PowerShell remoting (WinRM), in Windows PowerShell 5.1, as that account.
+- Rights needed:     Domain administrator (or an account allowed to write servicePrincipalName on the accounts involved), and administrator on the CES server for the read of the application pool identity.
 - Why it happens:    The SPN was never registered on the account that runs the application pools, was removed by a clean-up, or was registered again on another account without removing it from the first.
 - Why the fix works: Clients ask a domain controller for a ticket to HTTP/<host name in the address>; with exactly one owner, the one whose key the application pools use, the ticket can be issued and read.
-- Safety:            It searches the whole forest first (global catalog) and refuses when the service account does not exist or another account already holds the name (a duplicate or a computer name is for a person to resolve). It exports the account's SPN list before the change and adds only this one name.
-- Parameters:        `-HostName` (required): The host name in the CES/CEP addresses (the alias clients use), from the finding. · `-ServiceAccount` (required): The sAMAccountName of the account that runs the CES and CEP application pools (IIS Manager > Application Pools > Identity on the CES server). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-29-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the SPN lists before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
+- Safety:            It reads on the CES server, over Windows PowerShell remoting, only the identity of the application pools that serve the CES and CEP applications (never their password) and refuses unless every one of them runs as the account given (compared by SID): a pool that runs as the computer, another account, or an identity it cannot read stops it before any change. It searches the whole forest first (global catalog) and refuses when the service account does not exist or another account already holds the name (a duplicate or a computer name is for a person to resolve). It exports the account's SPN list before the change and adds only this one name.
+- Parameters:        `-HostName` (required): The host name in the CES/CEP addresses (the alias clients use), from the finding. · `-ServiceAccount` (required): The sAMAccountName of the account that runs the CES and CEP application pools (IIS Manager > Application Pools > Identity on the CES server). · `-CesServer` (required): The computer name of the CES server (the server whose IIS runs the CES and CEP applications), for example ces01.corp.example.test. The script reads there which account the application pools run as. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-29-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the SPN lists before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only when the global catalog shows exactly one owner, the service account; a second run says "Result: nothing to do". Then run the health check: "No account in Active Directory holds the service name" is gone and the CES service-account finding passes.
 - How to undo:       Run the line the script printed after "Undo:": it removes the name it added from the service account.
 - Risk:              Low: it adds one service name to the account that runs the service, and only when no account in the forest holds it; it never removes a name.
 - Restart impact:    None: clients pick up the change with their next Kerberos ticket (klist purge on a test client shows it at once).
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused: an account that does not exist, and a name already held by another account (a CA host's own HOST/ name); nothing changed by a refusal)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run, the fault back, then the script again; a second run said nothing to do; refused: an existing account the application pools do not run as, and a server without CES; nothing changed by a refusal; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused: an account that does not exist, and a name already held by another account (a CA host's own HOST/ name); nothing changed by a refusal)
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `NOT_CONFIGURED`, topic `CES_SPN_MISSING` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the SPN removed again (the same action as the inject), then the script again; a duplicate could not be injected (the directory refuses a second owner: SPN uniqueness))
 
 ```powershell
 <#
 Fix: the Kerberos service name HTTP/<host> of a certificate enrollment web service (CES/CEP) is missing, or registered on two accounts,
 so Kerberos sign-in to its address fails (playbook RP-29).
-Run on a domain-joined management computer in Windows PowerShell 5.1, as a domain administrator (or an account allowed to write
-servicePrincipalName on both accounts).
-Example (missing): .\Fix-EnrollmentWebSpn.ps1 -HostName enroll.corp.example.test -ServiceAccount svc-cepces
+Run on a domain-joined management computer that can reach the CES server over Windows PowerShell remoting, in Windows PowerShell 5.1,
+as a domain administrator (or an account allowed to write servicePrincipalName on both accounts) who is administrator on the CES server.
+Example (missing): .\Fix-EnrollmentWebSpn.ps1 -HostName enroll.corp.example.test -ServiceAccount svc-cepces -CesServer ces01.corp.example.test
 
 Why the fault happens: the SPN was never registered on the account that runs the application pools, was removed by a clean-up, or was
 registered again on another account (a test account, a new service account) without removing it from the first one.
 Why the fix works: clients ask a domain controller for a ticket to HTTP/<host name in the address>; with exactly one owner, the one whose
 key the application pools use, the ticket can be issued and read.
-Safety: the script searches the whole forest first (global catalog) and refuses when the service account does not exist or another
-account already holds the name (a duplicate or a computer name is for a person to resolve: it never removes a name). It exports the
-account's SPN list before the change and adds only this one name.
+Safety: the script reads on the CES server only the identity of the application pools that serve the CES and CEP applications (never a
+password) and refuses unless every one of them runs as the account given, compared by SID. It searches the whole forest first (global
+catalog) and refuses when the service account does not exist or another account already holds the name (a duplicate or a computer name
+is for a person to resolve: it never removes a name). It exports the account's SPN list before the change and adds only this one name.
 Undo: the script prints the exact command at the end ("Undo: ..."): it removes the name it added.
 #>
 [CmdletBinding()]
@@ -2980,6 +2982,8 @@ param(
     [Parameter(Mandatory = $true)][string]$HostName,
     # The sAMAccountName of the account that runs the CES and CEP application pools.
     [Parameter(Mandatory = $true)][string]$ServiceAccount,
+    # The computer name of the CES server, where the script reads which account the application pools run as.
+    [Parameter(Mandatory = $true)][string]$CesServer,
     # Folder for the export of the SPN list before the change (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-29-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
@@ -3001,6 +3005,30 @@ function Get-Account([string]$Sam) {
 # 1. Precheck (read-only).
 $svc = Get-Account $ServiceAccount
 if ($null -eq $svc) { throw ('Result: not fixed - no account {0} in this domain: give the account that runs the application pools. Nothing was changed.' -f $ServiceAccount) }
+# The account must be the one the CES and CEP application pools run as (VERIFY-1 V1-04): Kerberos uses that account's key, so the name
+# on any other account would not help. Read on the CES server: the identity type and user name of each pool that serves a CES or CEP
+# application, nothing else (no password).
+try {
+    $poolIds = @(Invoke-Command -ComputerName $CesServer -ErrorAction Stop -ScriptBlock {
+            Import-Module WebAdministration -ErrorAction Stop
+            $names = @(Get-WebApplication | Where-Object { [string]$_.path -match '_CE[SP]_' } | ForEach-Object { [string]$_.applicationPool } | Select-Object -Unique)
+            foreach ($n in $names) {
+                $pm = Get-ItemProperty ('IIS:\AppPools\{0}' -f $n) -Name processModel
+                [pscustomobject]@{ Pool = $n; IdentityType = [string]$pm.identityType; UserName = [string]$pm.userName }
+            }
+        })
+}
+catch { throw ('Result: not fixed - the identity of the application pools on {0} could not be read ({1}): run the script where it reaches that server as an administrator, or check the pools by hand. Nothing was changed.' -f $CesServer, $_.Exception.Message) }
+if ($poolIds.Count -eq 0) { throw ('Result: not fixed - {0} has no CES or CEP application in IIS: give the CES server. Nothing was changed.' -f $CesServer) }
+$asComputer = @($poolIds | Where-Object { $_.IdentityType -ne 'SpecificUser' })
+if ($asComputer.Count -gt 0) { throw ('Result: not fixed - the application pool(s) {0} on {1} run as the computer ({2}): Kerberos then uses the computer account of {1}, and the name belongs on it, not on {3}. Nothing was changed.' -f (($asComputer | ForEach-Object { $_.Pool }) -join ', '), $CesServer, (($asComputer | ForEach-Object { $_.IdentityType } | Select-Object -Unique) -join ', '), $ServiceAccount) }
+$svcSid = New-Object System.Security.Principal.SecurityIdentifier(([byte[]]$svc.Properties['objectSid'][0]), 0)
+foreach ($p in $poolIds) {
+    try { $poolSid = (New-Object System.Security.Principal.NTAccount($p.UserName)).Translate([System.Security.Principal.SecurityIdentifier]) }
+    catch { throw ('Result: not fixed - the account {0} of the application pool {1} could not be found: check the pool identity. Nothing was changed.' -f $p.UserName, $p.Pool) }
+    if ($poolSid.Value -ne $svcSid.Value) { throw ('Result: not fixed - the application pool {0} on {1} runs as {2}, not {3}: give the account the pools run as. Nothing was changed.' -f $p.Pool, $CesServer, $p.UserName, $ServiceAccount) }
+}
+Write-Output ('Pools: {0} on {1} run as {2} (the account given)' -f (($poolIds | ForEach-Object { $_.Pool }) -join ', '), $CesServer, $ServiceAccount)
 $owners = @(Find-Owner @($spn, ('HOST/{0}' -f $HostName.ToLowerInvariant())))
 Write-Output ('Before: {0} (or HOST/{1}) is held by: {2}' -f $spn, $HostName, $(if ($owners.Count) { ($owners | ForEach-Object { $_.Sam }) -join ', ' } else { 'nobody' }))
 $others = @($owners | Where-Object { $_.Sam -ne $ServiceAccount })
