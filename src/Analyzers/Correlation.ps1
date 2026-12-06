@@ -86,6 +86,28 @@ function Add-MspkiFindingCorrelation {
             }
         }
     }
+    # FIX-6 (AUDIT-6B A6B-45): a stopped CA names the service addresses probed in this run that serve it (their RelatedCA names it), and
+    # each of them says that the CA behind it is not running. Only addresses whose own probe tied them to the CA; nothing is inferred.
+    $svcWord = @{ CES = 'enrollment web service (CES)'; CEP = 'enrollment policy web service (CEP)'; WebEnrollment = 'Web Enrollment'; NDES = 'NDES (SCEP)'; OCSP = 'OCSP responder' }
+    foreach ($n in @($caRead.Keys)) {
+        $c = $caRead[$n]
+        if ([string]$c.StatusCode -ne 'SERVICE_STOPPED') { continue }
+        $deps = @($all | Where-Object { [string]$_.Stage -eq 'Probe' -and $svcWord.ContainsKey([string]$_.Category) -and [string]$_.StatusCode -ne 'NOT_DISCOVERED' -and (& $namesOf $_) -contains $n })
+        if ($deps.Count -eq 0) { continue }
+        $listed = New-Object System.Collections.ArrayList
+        foreach ($d in $deps) {
+            $cat = [string]$d.Category
+            $addr = $(if ([string]$d.Endpoint) { [string]$d.Endpoint } else { [string]$d.Target })
+            $what = $(switch ($cat) {
+                    'OCSP' { 'this responder answers from the CA''s last published data, and a stopped CA publishes no new CRL: its answers for this CA go stale when that CRL expires' }
+                    'CEP' { 'the policy it hands out still lists this CA, and requests sent to it fail' }
+                    default { 'requests through it for this CA fail until the CA runs again' } })
+            if (Add-MspkiFindingEvidenceLine -Finding $d -Line ('Linked: the CA this address serves, {0}, {1} (finding {2}): {3}.' -f $n, (Get-MspkiCaReadStateText -CaFinding $c), [string]$c.Id, $what)) { $added++ }
+            $item = '{0} {1}' -f $svcWord[$cat], $addr
+            if ($listed -notcontains $item) { [void]$listed.Add($item) }
+        }
+        if (Add-MspkiFindingEvidenceLine -Finding $c -Line ('Linked: service addresses that serve this CA in this run: {0}. Each answers on its own, but nothing that needs this CA works through it while the CA is stopped.' -f ($listed -join '; '))) { $added++ }
+    }
     # FIX-2 B5 (N1-05): a stopped subordinate CA checks its own certificate against its issuer's CRL at start-up. The state of that CRL in
     # this run is evidence for or against "it stopped itself at start-up because the revocation check failed".
     foreach ($n in @($caRead.Keys)) {

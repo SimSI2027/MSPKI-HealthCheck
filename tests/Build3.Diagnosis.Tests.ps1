@@ -35,6 +35,20 @@ Describe 'C3-16: a CES in front of a CA that is not running says so' {
     }
 }
 
+Describe 'FIX-6 (AUDIT-6B A6B-45): a stopped CA names the service addresses that serve it' {
+    It 'links each probed CES, OCSP and NDES address of the stopped CA, and sums them up on the CA''s Fail; another CA''s addresses are left alone' {
+        $ca = New-MspkiFinding -Category 'CA' -Target 'Example-Sub-CA2' -Status 'Fail' -StatusCode 'SERVICE_STOPPED' -Confidence 'Confirmed' -Sources @('AD:EnrollmentServices', 'CA:GetCAProperty', 'CAHost:ServiceState') -Message 'Certificate Services on the CA host sub-ca02.corp.example.test is not running (service state: Stopped), so the CA Example-Sub-CA2 was not read.'
+        $ces = New-MspkiFinding -Stage 'Probe' -Category 'CES' -Target 'enroll.corp.example.test' -Endpoint 'https://enroll.corp.example.test/Example-Sub-CA2_CES_Kerberos/service.svc/CES' -RelatedCA 'Example-Sub-CA2' -Status 'Information' -StatusCode 'HTTP_401_403' -Confidence 'Confirmed' -Sources @('AD:EnrollmentServices') -Message 'Discovered CES endpoint asks for sign-in (HTTP 401), the expected answer.'
+        $ocsp = New-MspkiFinding -Stage 'Probe' -Category 'OCSP' -Target 'ocsp.corp.example.test' -Endpoint 'http://ocsp.corp.example.test/ocsp' -RelatedCA 'Example-Sub-CA2' -Status 'Pass' -StatusCode 'OK' -Confidence 'Confirmed' -Sources @('CA:AIA') -Message 'The OCSP responder answers correctly.'
+        $other = New-MspkiFinding -Stage 'Probe' -Category 'CES' -Target 'enroll1.corp.example.test' -Endpoint 'https://enroll1.corp.example.test/Example-Sub-CA_CES_Kerberos/service.svc/CES' -RelatedCA 'Example-Sub-CA' -Status 'Information' -StatusCode 'HTTP_401_403' -Confidence 'Confirmed' -Sources @('AD:EnrollmentServices') -Message 'Discovered CES endpoint asks for sign-in (HTTP 401), the expected answer.'
+        $null = InModuleScope MspkiHealthCheck -Parameters @{ Fs = @($ca, $ces, $ocsp, $other) } { param($Fs) Add-MspkiFindingCorrelation -Findings $Fs }
+        ($ces.Evidence -join ' ') | Should -Match 'Linked: the CA this address serves, Example-Sub-CA2, .*not running.*requests through it for this CA fail'
+        ($ocsp.Evidence -join ' ') | Should -Match 'Linked: .*Example-Sub-CA2.*not running.*publishes no new CRL'
+        ($other.Evidence -join ' ') | Should -Not -Match 'Linked'
+        ($ca.Evidence -join ' ') | Should -Match 'Linked: service addresses that serve this CA in this run: .*enrollment web service \(CES\) https://enroll\.corp\.example\.test/.*OCSP responder http://ocsp\.corp\.example\.test/ocsp'
+    }
+}
+
 Describe 'C3-11: a local enrolment that failed at an enrollment web service' {
     It 'ranks the enrollment web service first, not RPC to the CA' {
         $f = New-MspkiFinding -Category 'LocalEvidence' -Target 'Microsoft-Windows-CertificateServicesClient-CertEnroll event 13' -Status 'Warning' -StatusCode 'ENROLLMENT_FAIL' -Sources 'Local:EventLog' -Confidence 'Confirmed' `
