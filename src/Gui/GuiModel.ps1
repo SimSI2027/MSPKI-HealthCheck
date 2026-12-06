@@ -45,13 +45,15 @@ $script:MspkiGuiConfidenceStyle = @{
 }
 $script:MspkiGuiSeverityStyle = @{
     High = @('Bad', 0xE7BA); Medium = @('Warn', 0xE7BA); Low = @('Info', 0xE946); ReviewRequired = @('Admin', 0xE7B3); Information = @('Neutral', 0xE946); None = @('Neutral', 0xE738)
+    # FIX-7 W-32: a failing finding of an older results file whose severity was not recorded and cannot be derived.
+    NotRecorded = @('Neutral', 0xE897)
 }
 
 # The words the window uses for each status, severity and confidence value (GUI-DESIGN §9, sentence case). Values not listed show as
 # their own name with spaces between the words.
 $script:MspkiGuiStatusWord = @{
     Fail = 'Failing'; Error = 'Check failed'; CouldNotCheck = 'Could not check'; PermissionDenied = 'Could not check'; NotApplicable = 'Not applicable'
-    NotTested = 'Not tested'; Timeout = 'Timed out'; ReviewRequired = 'Review required'
+    NotTested = 'Not tested'; Timeout = 'Timed out'; ReviewRequired = 'Review required'; NotRecorded = 'Not recorded'
 }
 
 function Get-MspkiGuiStatusKey {
@@ -426,6 +428,25 @@ function ConvertTo-MspkiGuiLogRowFromLine {
     return (New-MspkiGuiLogRow -Text $Line -Level $level)
 }
 
+function Get-MspkiGuiRowSeverity {
+    <#
+    .SYNOPSIS
+    FIX-7 W-32: the severity a Findings row shows. The finding's own severity; for a failing finding (Fail, Critical) that has none (an
+    older results file): Medium for a Fail (the engine's rule since FIX-6, A6A-33, the one History compares with), else "NotRecorded".
+    Pure; the finding is not changed.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)]$Finding)
+    $s = [string]$Finding.Severity
+    if ($s -and $s -ne 'None') { return $s }
+    switch ([string]$Finding.Status) {
+        'Fail' { return 'Medium' }
+        'Critical' { return 'NotRecorded' }
+    }
+    return $s
+}
+
 function ConvertTo-MspkiGuiRow {
     <#
     .SYNOPSIS
@@ -439,8 +460,12 @@ function ConvertTo-MspkiGuiRow {
     $search = (@([string]$f.Id, [string]$f.Status, (Get-MspkiGuiStatusLabel -Value (Get-MspkiGuiFindingStatusKey -Finding $f)), [string]$f.Severity, [string]$f.Category, [string]$f.Role, [string]$f.Target, [string]$f.Endpoint,
         [string]$f.RelatedCA, [string]$f.Confidence, [string]$f.StatusCode, $source, $msg, [string]$f.Message, ((@($f.Evidence) | Where-Object { $_ }) -join ' ')) -join ' ').ToLowerInvariant()
     $key = Get-MspkiGuiFindingStatusKey -Finding $f
-    $sevText = Get-MspkiGuiStatusLabel -Value ([string]$f.Severity)
-    if ([string]$f.Severity -eq 'None') { $sevText = '' }
+    # FIX-7 W-32: a failing finding never shows a blank severity. A Fail written before FIX-6 gave every Fail one (None or empty) has
+    # the severity the engine gives it now, Medium (A6A-33; the one History compares with); any other failing finding without one says
+    # "Not recorded". The finding itself is not changed.
+    $sev = Get-MspkiGuiRowSeverity -Finding $f
+    $sevText = Get-MspkiGuiStatusLabel -Value $sev
+    if ($sev -eq 'None') { $sevText = '' }
     $readable = Get-MspkiGuiShortTarget -Target ([string]$f.Target)
     $qual = Get-MspkiGuiFindingQualifier -Finding $f
     return [pscustomobject][ordered]@{
@@ -449,9 +474,9 @@ function ConvertTo-MspkiGuiRow {
         StatusKey      = $key
         StatusWord     = (Get-MspkiGuiStatusLabel -Value $key)
         StatusRank     = (Get-MspkiGuiRank -Kind Status -Value ([string]$f.Status))
-        Severity       = [string]$f.Severity
+        Severity       = $sev
         SeverityText   = $sevText
-        SeverityRank   = (Get-MspkiGuiRank -Kind Severity -Value ([string]$f.Severity))
+        SeverityRank   = (Get-MspkiGuiRank -Kind Severity -Value $sev)
         Category       = [string]$f.Category
         # A5-17: the grid shows the category in words ("Web enrollment", "Directory access"); filters and grouping keep the engine's name.
         CategoryText   = (Get-MspkiGuiCategoryName -Category ([string]$f.Category))
@@ -467,11 +492,11 @@ function ConvertTo-MspkiGuiRow {
         ConfidenceRank = (Get-MspkiGuiRank -Kind Confidence -Value ([string]$f.Confidence))
         StatusPill     = (Get-MspkiGuiStatusPill -Value $key)
         ConfidencePill = (Get-MspkiGuiStatusPill -Value ([string]$f.Confidence) -Kind Confidence)
-        SeverityPill   = (Get-MspkiGuiStatusPill -Value ([string]$f.Severity) -Kind Severity)
+        SeverityPill   = (Get-MspkiGuiStatusPill -Value $sev -Kind Severity)
         StatusCode     = [string]$f.StatusCode
         Source         = $source
         Message        = $msg
-        SearchText     = $search
+        SearchText     = $(if ($sev -ne [string]$f.Severity) { $search + ' ' + $sevText.ToLowerInvariant() } else { $search })
         # GUI-2 B2: whether this finding is offered a fix script (the page sets it from Get-MspkiGuiFixMap), its mark and its words.
         HasFix         = $false
         FixGlyph       = ''

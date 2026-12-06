@@ -44,7 +44,10 @@ Describe 'D-03 / D-14: one status vocabulary' {
     }
     It 'hides a severity of None (D-29)' {
         (Get-MspkiGuiStatusPill -Value None -Kind Severity).Text | Should -Be ''
-        (ConvertTo-MspkiGuiRow -Finding (New-TestFinding -Status Fail)).SeverityText | Should -Be ''
+        # FIX-7 W-32: a FAILING row never shows a blank severity (a Fail without one is Medium, tests/Fix7.OldSeverity.Tests.ps1); D-29
+        # still hides None on every other row.
+        (ConvertTo-MspkiGuiRow -Finding (New-TestFinding -Status Warning)).SeverityText | Should -Be ''
+        (ConvertTo-MspkiGuiRow -Finding (New-TestFinding -Status Fail)).SeverityText | Should -Be 'Medium'
     }
 }
 
