@@ -72,7 +72,7 @@ $script:MspkiCaConfigReader = {
         $msgId = ''; try { $msgId = [string]$e.MessageId } catch { $msgId = '' }
         $r.ErrorClass = ('{0} {1} {2}' -f $native, $msgId, $hr).Trim()
         if ($native -eq 'AccessDenied' -or $r.Detail -match '(?i)access is denied|0x80070005|AccessDenied') { $r.Outcome = 'Denied' }
-        elseif ($r.Detail -match '(?i)cannot complete the operation|cannot connect|cannot find the computer|network path|timed out|timeout|WinRM cannot|no logon servers|0x80338012|0x803381|0x80072ee2') { $r.Outcome = 'NoAnswer' }
+        elseif ($r.Detail -match '(?i)cannot complete the operation|cannot connect|cannot find the computer|cannot be resolved|network path|timed out|timeout|WinRM cannot|no logon servers|0x80338012|0x803381|0x80072ee2') { $r.Outcome = 'NoAnswer' }
         else { $r.Outcome = 'Error' }
     }
     finally { if ($null -ne $s) { try { Remove-CimSession -CimSession $s -ErrorAction SilentlyContinue } catch { $null = $_ } } }

@@ -74,3 +74,25 @@ Describe 'F4 (C3-22): a CA host whose name does not exist is not blamed on WinRM
         $f[0].Message | Should -Not -Match 'WinRM'
     }
 }
+
+Describe 'FIX-6 (F6-04): WinRM''s own words for a name that does not resolve' {
+    It 'the CA-side reader calls "the server name cannot be resolved" no answer, and the finding says the host was not found' {
+        $o = InModuleScope MspkiHealthCheck {
+            Mock New-CimSession { throw 'The WinRM client cannot process the request because the server name cannot be resolved.' }
+            & $script:MspkiCaConfigReader 'old-ca01.corp.example.test' 'Example-Old-CA' 5
+        }
+        $o.Outcome | Should -Be 'NoAnswer'
+        $cfg = [pscustomobject]@{ CA = 'Example-Old-CA'; HostName = 'old-ca01.corp.example.test'; Outcome = 'NoAnswer'; Detail = $o.Detail }
+        $ca = [pscustomobject]@{ Name = 'Example-Old-CA'; DnsHostName = 'old-ca01.corp.example.test'; Properties = $null }
+        $f = @(InModuleScope MspkiHealthCheck -Parameters @{ CA = $ca; C = $cfg } { param($CA, $C) Test-MspkiCaConfiguration -CA $CA -Configuration $C })
+        $f[0].StatusCode | Should -Be 'NOT_TESTED'
+        $f[0].Message | Should -Match 'was not found: its name does not resolve'
+    }
+    It 'the NDES template reader calls it no answer too' {
+        $o = InModuleScope MspkiHealthCheck {
+            Mock New-CimSession { throw 'The WinRM client cannot process the request because the server name cannot be resolved.' }
+            & $script:MspkiNdesConfigReader 'ndes01.corp.example.test' 5
+        }
+        $o.Outcome | Should -Be 'NoAnswer'
+    }
+}
