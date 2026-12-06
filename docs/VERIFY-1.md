@@ -207,3 +207,56 @@ Windows shell (`Open-MspkiGuiPath`: the report, the output folder, the executive
 A source search found no `Invoke-Expression`, `[scriptblock]::Create`, `Start-Process` or dot-sourcing of a catalog path.
 `tests\Fix3.FixScripts.Tests.ps1` holds the static proof. Opening the output folder shows saved scripts in Explorer, where the default
 action for `.ps1` is to edit, not to run.
+
+## Part D: the engine work of the last session
+
+### D1. Code and tests, by risk
+
+| Item | What the code does | Verdict |
+|---|---|---|
+| Responder explanations (A6B-21, A6B-10) | `Add-MspkiOcspServiceState` reads the Online Responder service only on hosts that hold an Enterprise CA object, and only for a failing responder. The cause is stamped only when the state is read as Stopped. A running service adds weight to "configuration" instead; an unreadable state is said. Live (B2, RP-18): an empty HTTP 200 from a stopped responder triggered it. A responder on a host without a CA, the usual enterprise layout, is never read, so RP-18 can never be offered there; the product says so | Sound; limit honest |
+| The seven causes made confirmable | `dns-alias-missing` (RP-03): the forest's DNS servers, asked directly, must say "no such name" for a name in a forest zone; the NRPT test (C1) showed that a local rule gives "no answer", not this proof. **Confirmation** (it cannot tell a deleted alias from a misspelt URL, but RP-03 only adds a record the user names). `ndes-pool-stopped`, `ocsp-pool-stopped`, `ces-pool-stopped` (RP-15, RP-19, RP-28): HTTP 503 whose Server header is the Windows HTTP driver itself; a full request queue is named as the other reading. **Confirmation**. `crl-file-missing-on-web` (RP-20): a 404 while the same folder served another file of the same CA in this run, plus no double-escaping case or IIS 404.0. **Confirmation**. `web-site-stopped` (RP-24): TCP 80 refused while another port of the same address accepted. **A fit, not a confirmation**: no IIS, a binding moved to another port, or the web role moved elsewhere look the same. RP-24 only starts what is stopped and otherwise says "nothing to do: the cause is elsewhere", so the harm is small (V1-22). `ndes-template-unpublished` (RP-17): read but deliberately not stamped (held) | Six of seven sound; one fit |
+| Rule names on findings (ruling G1-3) | Four rule names in `src\`, each mapped to a topic; the rule is written to `results.json` (seen in the B2 runs) and comes before the text rules. Every other finding still uses text rules: the `does not resolve` text rule is what gives C1 its false "DNS answered" reason (V1-20) | Sound, narrow coverage |
+| Exit codes (A6B-27, A6B-49; D19, D27) | Every run of this session gave the code its findings call for: 3 with warnings only, 4 with a Fail, the same for both accounts, never changed by "needs rights" or by administrator-only checks (12 runs) | Holds |
+| NDES group members (ruling G1-2) | From the RA template's access list, group members are read (direct members, limited count); only member computers whose object carries an HTTP service name get the two anonymous SCEP requests, at most five per run; every other member is listed as not contacted, with its reason, in a finding and in the run limits. A broad group such as Domain Computers has no direct members, so nothing is contacted | Bounded and evidence-based |
+| Trust and forest items | Checked against the trust objects in the directory: the tree trust is bidirectional and inside the forest; the partner forest trust is inbound and forest-transitive; the partner forest's second tree is named from the trust information; Kerberos encryption types "not set" on both, as read | Correct |
+| Overview off the window thread (A6A-12) | The Overview's model is worked out in a worker and handed back with a version number; a stale answer is dropped. Read only: nothing visibly resets "Working out the results ..." when an answer is dropped and no newer one arrives, and a worker failure falls back to the window thread. The tests for this are a source search plus two pure tests (V1-06). Checked live in E5 | No race found in reading; untested paths |
+| A service that is starting (A6A-27) | See B3: unreachable for Certificate Services; the real start-up window gives a wrong "permission" answer (V1-18) | Ineffective |
+
+### D2. Test quality (30 tests of FIX-6 and FINISH-1 read)
+
+Strong: `Finish1.FixCause` (each gate condition false on its own; removal without proof; the chooser picks nothing), `Finish1.FixStates`
+(the pin of the entry states, D26's safety net), `Finish1.Retirement` (eight non-proof fact sets, including the exact Blocker case),
+`Fix6.RuleNames` (behaviour, and a two-way check that every rule name maps to a topic), `Fix6.PoolStopped`, `Fix6.DnsAlias` and
+`Fix6.WebSiteStopped` (both sides of each rule; a real refused loopback port), `Fix6.NdesTemplates` (rights path, `-SkipNetwork`, once
+per host), `Finish1.Honesty` (each case fails on the old behaviour).
+
+Weak, or able to pass while the feature is broken:
+- `Fix6.ServicePending` test 3 and `Fix6.OverviewOffThread` test 3 search the source for a comment or variable name; they prove nothing
+  about behaviour. The first read StartPending, second read Running path is untested, and it is exactly the case B3 found broken
+  (V1-18). A dropped Overview answer and a worker failure are untested (V1-07).
+- `Fix6.RemoteReads` is one regular expression on a single line (`New-CimSession [^\r\n]*`): a session built over two lines or by
+  splatting would pass it. Adequate for today's code.
+- `Fix6.PoolStopped`: the helper's `-Constructed` switch (an address the run built itself, which must get no cause) has no test.
+- `Fix6.Trusts` tests the formatting only; the directory read of the trust objects and a name mismatch are untested.
+- `Fix6.WebSiteStopped` does not test that RP-24 itself refuses a host without a web server (the script side).
+- `Finish1.FixCause` contains a test that the reader takes confirmed causes back from `results.json`. It is right for files the
+  product wrote, but no test checks that a hand-edited file is not trusted (V1-01).
+
+Expectations changed to fit new behaviour: `Fix6.NdesTemplates` test 1 now pins that the NDES template cause is not stamped (RP-17 held).
+That is right for the engine, but `docs\FIX-MODE.md` section 11 still lists that status code as "offerable RP-17" (V1-10).
+`Finish1.Honesty` keeps "Nothing is failing yet" for every CONFIG_MISMATCH warning, also for one whose message says the CA "cannot
+publish" now (V1-16, Low). No changed expectation was found that hides a regression.
+
+### D3. Accuracy of the A2 runs
+
+Every Warning and Fail of both A2 runs is true (administrator 10 Warnings, user 8; no Fail): the legacy hierarchy's LDAP-only AIA and
+CDP (four, a permanent fault by D7); auditing off on the two legacy CAs; the Cert Publishers gap across domains (Inferred, rightly);
+three enrolment failures on this computer (2 and 1 December, each event read); the administrator's "needs rights" for the second
+domain's CA (WinRM refused, measured). 25 other findings were checked against their own evidence and, where possible, against the
+directory: the domain controller used; four Enrollment Services objects; 50 template objects, 19 published by no CA (both recounted over
+LDAP); three templates on the legacy root (recounted); NTAuth with 4 certificates (recounted); four chain, CDP and AIA passes; the
+responder's signed answer; a base and a delta CRL's lifetime; the CES and CEP answers; the CA database reader not installed (true: D14);
+no Intune connector; a current reference "not confirmed"; a certificate's install event; Web Enrollment's 403/401; a host identity; the
+CA-side settings of two CAs (the audit filter 127 matches B2's restore); the sub CA's certificate dates; the trust summary. All 25 are
+supported. One wording (Low): the CEP evidence labels a 404 path "Unreachable (HTTP 404)" although the host answered (V1-21).
