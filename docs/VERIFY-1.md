@@ -260,3 +260,197 @@ responder's signed answer; a base and a delta CRL's lifetime; the CES and CEP an
 no Intune connector; a current reference "not confirmed"; a certificate's install event; Web Enrollment's 403/401; a host identity; the
 CA-side settings of two CAs (the audit filter 127 matches B2's restore); the sub CA's certificate dates; the trust summary. All 25 are
 supported. One wording (Low): the CEP evidence labels a 404 path "Unreachable (HTTP 404)" although the host answered (V1-21).
+
+## Part E: the window
+
+### E1. The render
+
+The review set was rendered with the developer tool (`tools\dev\Render-MspkiReviewSet.ps1`) from the two A2 runs (normal user and
+administrator), the simulator's estate sample (fictional names) and the five states of the issued-certificate view: 8 sources, each
+in the light and dark theme at the window's minimum size (1080 x 700) and at 1920 x 1080, so 32 sets and **1,408 frames** (372 normal
+user, 372 administrator, 388 sample, 276 issued-certificate states). The frames stay under `out\` (the lab sets show real names).
+
+### E2. Looking at the frames
+
+**Opened: 501 of 1,408 frames.** How:
+
+- As contact sheets: four variants of one frame (light and dark, both sizes) side by side at half scale, made with in-box
+  System.Drawing under `out\`. 125 sheets = 500 frames: normal user 58 sheets, administrator 29, sample 27, issued states 11.
+- At full size: about 20 frames, almost all also on a sheet; one frame only at full size (a sample templates frame, light, minimum).
+- Every frame of the key pages was opened for the normal-user, administrator and sample sets: the fix-script screens (25a to 25g and
+  the frames around them), "Can I retire this CA?" (45b, 45c), Addresses (48, 48a, 48b), the Overview with the partial score (10, 11,
+  50) and Findings (20 to 23). Every other page was opened in both themes at both sizes for the normal-user set. Issued states: the
+  issued view (47) in all five states; retire and Addresses in the "not requested" state and 45b in the "capped" state. For the other
+  states, a pixel comparison showed that their Addresses frames are identical to the "not requested" ones and that their retire frames
+  differ only in the issued column.
+- Not opened: 907 frames. Most are the administrator and sample copies of pages with the same layout as the normal-user set (map
+  variants, timeline variants, palette, tour steps 2 to 5, build frames) and the other copies in the issued states.
+
+**The render has no frame of the chooser (several scripts for one finding) or of the removal confirmation** (V1-28): the estate sample
+offers one script per finding and no removal. Both were seen and driven in the live window in E5.
+
+Four frames do not show what a user would see, because of how the review tool stages them (V1-24): History in the lab sets lists
+fixture runs, the "running" frame says "Ready. Press Run" under "Checking your PKI", the "no CA" frame still draws CAs on the map, and
+a live-map frame names a fixture address. They were not scored.
+
+### E3. Scores (19 categories, as a demanding enterprise user)
+
+Scored from the frames (E2) and the live drive (E5) before section 7 of `docs/GUI-DESIGN.md` was read. Said plainly: while E5 was
+being written up, one search of the documents for palette timings matched three lines of section 7 (palette and keyboard notes, no
+scores). After section 7 was read (E4), its list was checked against the frames: W-01 was corrected (two of the four Enterprise CAs, not
+all), and W-32 and W-33 were added. No score was changed.
+
+| # | Category | Score | What holds it back (scores below 9) |
+|---|---|---|---|
+| A1 | Visual hierarchy | 9 | |
+| A2 | Alignment and layout | 8 | At the minimum size: the action chip and its sentence on the Overview wrap raggedly; the Addresses filters take two rows; the fix-script link under the actions is cut off ("... Show th"). At 1920 x 1080 the Welcome card, Learn and the empty Issued view float in large blank areas. |
+| A3 | Typography | 8 | "Limits of this run" is set in body weight; long distinguished names and URLs break in the middle of a word in narrow detail columns (Objects, PKI services, retire pane). |
+| A4 | Colour and contrast | 9 | |
+| A5 | Density and white space | 8 | Very sparse detail panes at 1920 x 1080 (Learn, empty Issued); very dense Addresses at the minimum size (6 rows visible). |
+| A6 | Control consistency | 9 | |
+| A7 | Iconography | 8 | The lock glyph means "needs rights" and also "a component is missing on this computer"; three CEP and three CES nodes of the live map share one label and one icon. |
+| A8 | Empty, loading, error and partial states | 8 | For a normal user each Enterprise CA with no warning reads "Could not check" in the hierarchy and in Objects (lock, purple) although each CA answered and only administrator-only settings were unread; the administrator sees "Healthy - 6 notes" for the same CA. The error page's actions sit below the fold at the minimum size. |
+| A9 | Data readability | 8 | Messages cut to about 20 characters at the minimum size; "Found in" on Addresses is one run-on string of certificate names and thumbprints; an object is "Seen or named in 0 places" while its card says "Named in the SAN of ..."; Discovery coverage says "1 failed" with no failed item listed; some Failing rows have no severity (W-32). |
+| A10 | Polish | 7 | A clipped link on the main page at the minimum size; internal ids and a development session name in the fix sheet ("Fix script - RP-42", "For finding F0054", "session BUILD-4"); the administrator is told "1 check needs an administrator"; the catalog's example names sit under real values. Each small, together visible. |
+| B1 | First-run clarity | 9 | |
+| B2 | Findability | 9 | |
+| B3 | Task speed | 8 | The jobs are short (E5: chooser 26 key presses from Ctrl+K to the saved file; removal 79, of which 27 are the typed CA name; retire 13; Addresses 25), but after Enter in the palette the focus is on the window, so the chooser's buttons need four F6 presses (W-31), and one Tab from the page list changes the page (W-30). |
+| B4 | Error recovery | 8 | The error page is excellent in content, but at the minimum size its three actions are below the fold; "Export filtered view" stays enabled with no rows. |
+| B5 | Feedback and responsiveness | 8 | Every action says what happened, in words a screen reader is given ("Copied the script (54 lines).", "Saved to ... It was not opened and not run.", the removal box's locked and unlocked lines). But on the real lab files the Overview step is at the edge of the 50 ms rule (median 46 to 48 ms, worst 57 to 58 ms; V1-30). |
+| C1 | Engagement | 8 | The live map and the replay engage; but the live map's duplicate CEP/CES nodes and the dense map at the minimum size (minimap and zoom bar over the nodes) take away. |
+| C2 | Insight | 8 | Ranked causes, the retirement verdict and the chain proof are genuine insight; but the run's own reasons can be wrong (V1-19 a Pass for an address it never fetched while the CA was down; V1-20 "DNS answered" when it did not; V1-18 an administrator told "permission" for a CA that was starting), and the trend and the executive summary mix accounts (V1-05). |
+| C3 | Motion | 8 | Judged from the live drive only (no recording was made; a human should watch it, F4): views change at once and the sheet opens without a jump. Held back by the map's "Only problems", which leaves the remaining nodes at the top edge instead of moving them into view (W-28). |
+| C4 | Would show colleagues | 8 | Yes for the Overview, the map and the retire view at 1920 x 1080; no for a normal user's hierarchy, where the healthy CAs carry purple "Could not check" badges. |
+
+**Verdict: not a pass.** A10 is 7, and the window has defects a Fortune 500 customer would notice at a glance (W-01, W-03, W-04, W-09,
+W-30 for a keyboard user, and more below). No category is below 7.
+
+#### Defects seen in the window
+
+Severity is for a customer: Medium = misleads or alarms; Low = visibly unfinished or harder to read; nit = only a careful reader
+notices. "At a glance" = a customer would notice it in the first seconds on that page, without reading closely.
+
+| # | Page | Theme | Size | What | Severity | At a glance |
+|---|---|---|---|---|---|---|
+| W-01 | CAs and templates, Hierarchy; Objects (normal user) | both | both | Each Enterprise CA with no warning reads "Could not check" (lock, purple) although it answered (two of the four in the lab run; the two with warnings read Warning); the administrator sees "Healthy - 6 notes" for the same CA (V1-25) | Medium | Yes |
+| W-02 | History, "Score over time" | both | both | Plain points across an administrator run and a normal-user run (seen: "84 -> 84 over 37 scored runs" above a comparison that says "not comparable") (V1-05) | Medium | No |
+| W-03 | Overview (both accounts) | both | minimum | The fix-script link under the actions is cut off: "... Show th" (V1-26) | Low | Yes |
+| W-04 | Fix-script sheet | both | both | Internal ids in the header ("Fix script - RP-42", "For finding F0054") and a development session name in the proof box ("session BUILD-4") (V1-27) | Low | Yes |
+| W-05 | Overview (administrator) | both | both | "1 check needs an administrator" told to an administrator; the CA host refused remote management (V1-23) | Low | Yes, for an administrator |
+| W-06 | Overview, Discovery coverage | both | both | "Limits of this run" in body weight, two sentences in a row that start the same way | Low | Yes |
+| W-07 | Overview, Discovery coverage | both | both | "1 failed" in the summary line, but no item is marked failed (the badges say Unsupported and Access denied) | Low | No |
+| W-08 | Overview (normal user) | both | both | The headline says "2 checks need an administrator", the score column lists 3 things not read (the CA database is counted apart) | Low | No |
+| W-09 | Overview | both | minimum | The action's chip and its sentence wrap raggedly; the score column holds an 8-line "Held down by ... Not read ..." paragraph in a narrow column; the estate sample's "could not be read" sentence ends in an ellipsis | Low | Yes |
+| W-10 | Findings | both | minimum | Message column cut to about 20 characters; column header "Sure" for confidence | Low | Yes |
+| W-11 | Findings | both | both | "Export filtered view" stays enabled with 0 rows | Low | No |
+| W-12 | Fix-script sheet, Values | both | both | The backup folder defaults to the user's temporary folder (V1-08); the help under a real value repeats the catalog's example name; RP-03's Alias is left to fill although the finding names it | Low | No |
+| W-13 | Addresses | both | minimum | Filters take two rows; 6 rows visible; address and kind truncated | Low | Yes |
+| W-14 | Addresses, details | both | minimum | "Found in" is one run-on string of certificate names and thumbprints in a narrow column | Low | No |
+| W-15 | Can I retire this CA? | both | 1920 x 1080 | Certificate subjects break over 3 to 4 lines in a narrow column | Low | Yes |
+| W-16 | Objects, PKI services | both | minimum | Distinguished names and URLs break in the middle of a word ("DC=exa" / "mple"; "http://root-" / "ca01..." with the generic names) | Low | Yes |
+| W-17 | Several (coverage, findings) | both | both | The lock glyph means "needs rights" and also "a component is missing on this computer" | Low | No |
+| W-18 | Objects, missing object | both | both | "Seen or named in 0 places" while the card says "Named in the SAN of <certificate>" | Low | No |
+| W-19 | Live map (during a run); Overview map | both | both | Three CEP and three CES nodes carry the same label and icon; on the Overview map two "CDP over LDAP" nodes of one CA share one label | Low | Yes |
+| W-20 | Error page | both | minimum | Its three actions sit below the fold | Low | Yes |
+| W-21 | Welcome, Learn, Issued (empty) | both | 1920 x 1080 | A small card or three lines of text float in a large blank area | Low | Yes |
+| W-22 | Map | both | minimum | Zoom bar and minimap cover nodes in the lower right | Low | Yes |
+| W-23 | Timeline, chain | both | minimum | The chain picker's text is cut ("... on th") | Low | No |
+| W-24 | Templates, Issued certificates | both | minimum | Findings, CA and template columns cut ("No object i...") | Low | No |
+| W-28 | Map, "Only problems" | both | both | The view is not re-fitted: the remaining nodes sit at the top edge, partly cut off, over an empty canvas | Low | Yes |
+| W-29 | Timeline, "Runs out first" | both | both | Three rows read the same "Certificate on this computer - This computer"; nothing tells them apart | Low | No |
+| W-30 | Navigation (keyboard, E5) | both | both | F6 puts the focus on the page list; one Tab then selects the first page: the page changes on focus (WCAG 2.2, 3.2.1 On Focus). Seen live: Findings to Overview, and in a longer Tab walk an Overview button then opened a filtered Findings list (V1-29) | Medium | No |
+| W-31 | Palette (keyboard, E5) | both | both | After Enter on a finding in Ctrl+K, the keyboard focus is on the window, not on the finding or its details: four F6 presses reach the fix scripts (close to the open roadmap item on Esc from a fix sheet) | Low | No |
+| W-32 | Findings (a results file made before FIX-6, such as the estate sample) | both | both | Failing rows have an empty Severity cell beside rows that say High: FIX-6 gives a new Fail a severity and History compares old files that way (A6A-33), but the Findings table does not read an older file that way | Low | Yes |
+| W-33 | Addresses, details | both | both | "Result: Pass (code OK)": a code in brackets after the word | nit | No |
+| W-25 | Tour, step 1 | both | both | Mentions "Held down by", which is not on screen when no cap applies | nit | No |
+| W-26 | Discovery coverage | both | both | "Why and what to do" on some rows only | nit | No |
+| W-27 | Toasts | both | minimum | A toast covers part of the actions | nit | No |
+
+Not scored (the review tool stages them; V1-24): History in the lab sets (fixture runs), the "running" frames (fixture log and "Ready"
+stage line), the "no CA" map, a live-map status line with a fixture address.
+
+### E4. Beside the earlier scores
+
+Section 7 (FINISH-1) holds the AUDIT-6A judge's scores and the builder's after FINISH-1. Since then, FIX-6 moved the Overview off the
+window's thread, gave a new Fail a severity and changed two pane wordings.
+
+| # | Category | AUDIT-6A judge | Builder after FINISH-1 | VERIFY-1 | Why they differ (a point or more) |
+|---|---|---|---|---|---|
+| A1 | Visual hierarchy | 8 | 8 | 9 | The judge's item (Findings filters at the minimum size) is gone. The builder's remaining item (two filter lines in Addresses at the minimum size) is counted here under A2 and A5. Every page leads with one clear subject |
+| A2 | Alignment and spacing | 8 | 8 | 8 | |
+| A3 | Typography | 7 | 7 | 8 | The builder kept 7 for issued names cut at the minimum size. Here, a name cut with an ellipsis and a tooltip in a table is counted under data readability (A9, W-24). The type scale is consistent on every page; what holds A3 back is a body-weight heading and words broken mid-word |
+| A4 | Colour and contrast | 8 | 8 | 9 | Neither theme showed a contrast fault in any frame opened (501). The suite measures 43 pairs in each palette. Neither earlier score names a fault |
+| A5 | Information density | 6 | 7 | 8 | The judge's main item (eight Findings rows at the minimum size) is gone. The builder's remaining items (few issued rows at the minimum size, an empty Welcome at 1920) are still there and are the hold-backs here (W-21, W-24). They are on secondary views, so one point, not two |
+| A6 | Control consistency | 8 | 8 | 9 | The builder's remaining item ("Critical" and "Failing" share the Status column) is a single status scale, not an inconsistency. The one overloaded meaning seen (the lock, W-17) is counted under A7 |
+| A7 | Iconography | 8 | 8 | 8 | |
+| A8 | Empty, loading, error, partial states | 8 | 8 | 8 | Same score, a different reason: the purple "Could not check" on the normal user's healthy CAs (W-01, V1-25) |
+| A9 | Data readability | 6 | 8 | 8 | Judge: the three things named (both ends of every map-card link, the map at the minimum size opening on the CAs, the chosen CA's column first) are gone in the frames opened |
+| A10 | Polish | 6 | 7 | 7 | Judge: links leaving the card and cells cut without an ellipsis are gone. New since then: the cut "Show th" (V1-26) and internal ids on the fix sheet (V1-27) |
+| B1 | First-run clarity | 8 | 8 | 9 | The partial score names what was not read, in words. The welcome, the tour and Explain mode answer "where do I start". Neither earlier score names a fault |
+| B2 | Findability | 8 | 8 | 9 | In E5 the palette found every target on the first query (both fix-script findings, the retirement question, the Addresses view) |
+| B3 | Task-completion speed | 8 | 8 | 8 | |
+| B4 | Error recovery | 8 | 8 | 8 | |
+| B5 | Feedback and responsiveness | 8 (7) | 7 | 8 | The builder's 7 was for the Overview holding the window for about 1.4 s once per run. FIX-6 moved the Overview off the window's thread, and on the real files the part of a show on the window's thread now measures 0.3 ms. Held at 8 because the remaining Overview step is at the edge of 50 ms (V1-30) |
+| C1 | Engagement | 7 | 7 | 8 | The builder's remaining item (History's "unknown" rows for older files) was not seen: the sample's History frames show every run with a score or a partial score. The live map and the replay engage |
+| C2 | Moments of insight | 8 | 8 | 8 | |
+| C3 | Motion quality | 8 | 8 | 8 | |
+| C4 | Would users show it to colleagues | 7 | 8 | 8 | Judge: the map card and the cut severity are gone |
+
+**The builder's "defects still visible" list, checked:**
+- Gone: "Forest mode: Unknown" (now read, with the functional level); retire rows all labelled "Certificate" (now the subject); History
+  "unknown" rows (not seen).
+- Still there: zoom bar and minimap over the map (W-22); issued names cut at the minimum size (W-24); two Addresses filter lines (W-13);
+  the Overview action wrapping round its pill (W-09); empty Severity on Failing rows of an older file (W-32); "Status code: OK", now
+  "Pass (code OK)" (W-33).
+- Not compared: the 19 Tab presses of the removal confirmation. FIX-6 added Enter to Copy; the harness still tabs, so it still counts
+  79 key presses.
+
+### E5. The real window, by keyboard
+
+**Vehicle.** A copy of the estate sample (fictional names). Two causes were stamped into it by hand, so that one finding is offered two
+scripts (F0069: RP-20 "CRL file missing from the web folder" and RP-24 "web site stopped") and one finding a removal (F0127: RP-04, a
+leftover CA certificate of an earlier installation in NTAuth). This is the same hand edit as in C2, and it works only because a
+results file is trusted (V1-01). Driven with the developer harness (steps FIXJOBS, RETIRE, ADDR, unchanged). The harness has no
+chooser step (V1-31), so a private step reused its functions unchanged, plus one keyboard check of the page list. Evidence and
+screenshots are under `out\`.
+
+| Job | What happened (read with UI Automation) | Key presses from Ctrl+K |
+|---|---|---|
+| Find a finding with a proven fix | Ctrl+K "fix script": both findings are listed by name, first | - |
+| Choose among several | Enter on F0069 shows the card "2 fix scripts, each for a cause this run confirmed. Choose by the cause each one repairs. Nothing is chosen for you." No script opens. F6 (four presses) reaches the details pane. Tab reaches each "Open", read as "Open the fix script that repairs this cause: The web site that serves the PKI publication folder is stopped. Script: Start the web site ...". Enter on the second opens exactly RP-24, and its sheet reads the cause and "Confirmed by this run" first | 26, to the saved file |
+| Confirm a removal | Copy and Save are off and the sheet holds no script text. The box is read as "Name of the CA. Type <CA> to confirm that the earlier installation of <CA> is retired." Another text keeps it locked and says "That is not the name of the CA. Copy and Save are off." The name unlocks both and the screen says so | 79 (27 are the CA name) |
+| Copy | The clipboard equals the header (comment lines naming the finding, the cause and the confirmation) followed by the catalog script, unchanged (RP-24: 5,617 characters; RP-04 too). The screen says "Copied the script (54 lines)." | |
+| Save | One new file, equal to the clipboard; "Saved to <output root>\fix-scripts\Fix-PkiWebSite-F0069.ps1. It was not opened and not run." A results file opened from outside the output root saves under the output root, by design | |
+| Can I retire this CA? | A verdict in words, with no code or engine word in any text read; Alt+Left goes back | 13 |
+| Addresses | The palette opens the view with the keyboard in the table. A row is read as address, kind and result in words. Ctrl+C copies the address alone; Ctrl+F reaches the search and Esc clears it | 25 |
+
+**Counts.**
+- Harness: 18 pass, 2 fail, 1 information. Both failures are the tool's (V1-31): F.2 expects a sheet where the product correctly
+  shows the chooser; F.3-save looks for the file next to the results file on show.
+- Private chooser step: 6 of 6 pass.
+
+**Plain language.** Every answer was read as a plain sentence: the causes, the confirmations, the button names, the lock states, the
+status lines, the retirement verdict and the address rows. The only codes read are the sheet's header, "Fix script · RP-24" and "For
+finding F0069" (W-04, V1-27).
+
+**Found by driving:**
+- One Tab from the page list changes the page (W-30, V1-29).
+- After Enter in the palette the focus is on the window (W-31).
+- Timings the harness takes for the palette (0.9 to 2.1 s) include its own search of the UI Automation tree. They are not comparable
+  with the suite's in-process measurement (TEST-ROUND-0B says the same). The window was up 6.6 to 11.2 s after its process started.
+
+**The 50 ms rule, repeated.** The suite's own tests on their fixtures (`Finish1.StageTimes`, `Finish1.Addresses`) pass, 36 of 36.
+The same measurement was then run through the suite runner on the real A2 files: two warm-up shows, ten timed shows with every step
+kept, then the Addresses actions (filters, rows with their pane, view switches). The window was off screen at 1360 x 860. That test is
+kept privately: it names the private run folders. Worst values, two runs each:
+
+| Measured on the window's thread | Administrator (216 findings, 65 addresses) | Normal user (211, 65) |
+|---|---|---|
+| Synchronous part of a show | 0.3 ms | 0.3 ms |
+| Overview step | median 45.9 ms, worst 58.2 ms (2 of 10 over 50; the other run's worst 53.3) | median 47.9 ms, worst 57.3 ms (1 of 10 over 50; the other run's worst 56.2) |
+| Findings, Objects, PKI services, map tree, Timeline | worst 25.4 ms | worst 20.5 ms |
+| Addresses, 46 actions | median 17.6 ms, worst 36.7 ms (54.5 once in the other run) | median 16.6 ms, worst 27.2 ms |
+
+The 1.4 s hold that FINISH-1 measured is gone. The Overview step on real data sits at the limit and goes over it on some shows
+(V1-30). No user would feel 58 ms, but the stated rule is not met on lab-sized files, and the suite does not measure a file of that
+size.
