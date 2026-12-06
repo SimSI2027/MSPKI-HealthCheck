@@ -185,85 +185,109 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
         },
         @{
             Id             = 'RP-11'
-            Title          = 'Add a CA certificate to its AIA object in Active Directory'
+            Title          = 'Add the current certificate of a subordinate CA to its AIA object in Active Directory'
             ScriptName     = 'Fix-AiaMissing.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-04: the certificate file must be tied to the CA of the finding, and the script must never publish a file as a trusted root. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-04 (the certificate comes from the CA''s own Enrollment Services object, a root is never published, Medium risk, an undo command) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'aia-missing-ca-certificate'
             Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'NOT_DISCOVERED'; Topic = 'AD_CA_CERT_NOT_PUBLISHED'; MessageLike = '*not found in the AIA container*' },
                 @{ StatusCode = 'CONFIG_MISMATCH'; MessageLike = 'The current certificate of * is in NTAuth but not in the AIA container*' }
             )
             WhyItHappens   = 'A cleanup removed the value or the object, or a renewed CA certificate was never published (the CA publishes at install and renewal only when the account has the rights).'
-            WhyTheFixWorks = 'Certutil -dspublish writes exactly that certificate to the CA''s AIA object (a self-signed root also to Certification Authorities); nothing else changes. When the object itself was deleted, certutil creates it again; it then gives Full Control to the Cert Publishers group, which lets the CA renew (setup had given it to the CA''s computer account, a member of that group).'
-            Safety         = 'The script adds only a CA certificate (basic constraints say CA) that is not there yet; it chooses RootCA or SubCA itself (a self-signed certificate is a root).'
-            RightsNeeded   = 'Enterprise Admins (or write rights on that AIA object).'
-            WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1, with the CA certificate exported to a file first.'
+            WhyTheFixWorks = 'Certutil -dspublish with the type SubCA writes exactly that certificate to the CA''s AIA object and to no other container; nothing else changes. When the object itself was deleted, certutil creates it again and gives Full Control to the Cert Publishers group, which lets the CA renew.'
+            Safety         = 'The script takes the certificate from the CA''s own Enrollment Services object (a file is accepted only when it is that same certificate), refuses a CA name that is not exactly one Enterprise CA of this forest, an expired certificate and a self-signed one: it never publishes a root, because a root decides forest-wide trust. Nothing is removed. Security tools: directory monitoring records one change on the AIA object, made with certutil; that is expected.'
+            RightsNeeded   = 'Enterprise Admins (or write rights on that AIA object, and on the AIA container when the object must be created).'
+            WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1.'
             Parameters     = @(
-                @{ Name = 'CertificateFile'; Required = $true; Default = ''; Description = 'Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''AiaAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the AIA object''s values as .cer files (created when needed).' }
+                @{ Name = 'CAName'; Required = $true; Default = ''; Description = 'The CA''s name (the name of its Enrollment Services object), from the finding, for example Example-Sub-CA.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^(.+)$' } },
+                @{ Name = 'CertificateFile'; Required = $false; Default = ''; Description = 'Optional: a CA certificate file; it is used only when it is the certificate the CA''s Enrollment Services object carries.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''AiaAdd-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the AIA object''s values and of the added certificate as .cer files (created when needed).' }
             )
-            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the AIA object: the certificate is there and every earlier value too. Then run the health check: the Warnings "was not found in the AIA container" and "is in NTAuth but not in the AIA container" are gone (certutil -pulse refreshes this computer''s CA store).'
-            HowToUndo      = 'Remove that one value from cACertificate of the AIA object again (certutil -viewdelstore on that object and pick the certificate; only for a test).'
-            RiskLevel      = 'Low: it adds a CA certificate that is already public to the place clients look for it; nothing is removed.'
+            HowToVerify    = 'The script ends with "Result: fixed" only after it has read the AIA object again and found the certificate and every earlier value; a second run says "Result: nothing to do". Then run the health check: the Warning "was not found in the AIA container" is gone (certutil -pulse refreshes this computer''s CA store).'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It removes exactly the value the script added, from the copy in the backup folder, or deletes the AIA object when the script created it.'
+            RiskLevel      = 'Medium: it writes to a forest-wide directory object that every client reads when it builds chains over LDAP; it adds only the current, unexpired certificate of an Enterprise subordinate CA of this forest, as that CA''s own object carries it, and never a root.'
             RestartImpact  = 'None: no service restarts.'
-            ProvenOn       = '2026-11-30 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the added value removed again, then the script again' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a self-signed root, a file of another CA, an unknown CA name, a second run' }
             Script         = @'
 <#
-Fix: the current certificate of a CA is missing from its object in the AIA container (CN=<CA>,CN=AIA,CN=Public Key Services), so clients
-that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses) cannot find the issuer certificate (playbook RP-11).
+Fix: the current certificate of an Enterprise subordinate CA is missing from its object in the AIA container
+(CN=<CA>,CN=AIA,CN=Public Key Services), so clients that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses)
+cannot find the issuer certificate (playbook RP-11).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.
-Example: .\Fix-AiaMissing.ps1 -CertificateFile C:\Temp\Example-Sub-CA.cer
-(Export the CA certificate first, for example: certutil -ca.cert C:\Temp\Example-Sub-CA.cer on the CA host.)
+Example: .\Fix-AiaMissing.ps1 -CAName 'Example-Sub-CA'
+The certificate is taken from the CA's own Enrollment Services object; -CertificateFile is accepted only when it is that same certificate.
 
 Why the fault happens: a cleanup removed the value or the object, or a renewed CA certificate was never published (the CA publishes at
 install and renewal only when the account has the rights).
-Why the fix works: certutil -dspublish writes exactly that certificate to the CA's AIA object (a self-signed root also to Certification
-Authorities); nothing else changes. When the object itself was deleted, certutil creates it again; it then gives Full Control to the
-Cert Publishers group, which lets the CA renew (setup had given it to the CA's computer account, a member of that group).
-Safety: the script adds only a CA certificate (basic constraints say CA) that is not there yet; it chooses RootCA or SubCA itself
-(a self-signed certificate is a root).
-Undo: remove that value from the AIA object again, for example with certutil -viewdelstore "ldap:///<AIA object DN>?cACertificate?base?objectClass=certificationAuthority" (only for a test).
+Why the fix works: certutil -dspublish with the type SubCA writes exactly that certificate to the CA's AIA object and to no other
+container. When the object itself was deleted, certutil creates it again and gives Full Control to Cert Publishers, which lets the CA renew.
+Safety: only the current, unexpired certificate of an Enterprise CA of this forest, as that CA's own Enrollment Services object carries
+it, and only a subordinate CA's: a self-signed certificate is refused, because publishing a root decides forest-wide trust. A CA name that
+is not exactly one Enterprise CA, a file of another CA and a value that is already there are refused. Nothing is removed.
+Security tools: directory monitoring records one change on the AIA object, made with certutil; that is expected.
+Undo: the script prints the exact command at the end ("Undo: ..."): it removes the one value it added, from the copy in the backup
+folder, or deletes the object when the script created it.
 #>
 [CmdletBinding()]
 param(
-    # Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.
-    [Parameter(Mandatory = $true)][string]$CertificateFile,
-    # Folder for the backup of the AIA object's values as .cer files (created when needed).
+    # The CA's name (the name of its Enrollment Services object), from the finding, for example Example-Sub-CA.
+    [Parameter(Mandatory = $true)][string]$CAName,
+    # Optional: a CA certificate file; it is used only when it is the certificate the CA's Enrollment Services object carries.
+    [string]$CertificateFile = '',
+    # Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed).
     [string]$BackupFolder = (Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
-$file = (Resolve-Path -LiteralPath $CertificateFile).Path
-$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($file)
+function Get-Literal([string]$s) { "'" + $s.Replace("'", "''") + "'" }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$cn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-$dn = 'CN={0},CN=AIA,CN=Public Key Services,CN=Services,{1}' -f $cn, $cfg
-$kind = $(if ($cert.Subject -eq $cert.Issuer) { 'RootCA' } else { 'SubCA' })
-# 1. Precheck (read-only): a CA certificate, not in its AIA object yet.
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+# 1. Precheck (read-only): exactly one Enterprise CA of that name; the certificate its object carries; a subordinate CA; not expired;
+#    the AIA object of that name does not hold it yet.
+$es = @(([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children | Where-Object { [string]$_.Properties['cn'][0] -eq $CAName })
+if ($es.Count -ne 1) { throw ('Result: not fixed - no Enterprise CA of this forest is named "{0}" (objects found: {1}). Nothing was changed.' -f $CAName, $es.Count) }
+$carried = @($es[0].Properties['cACertificate'] | ForEach-Object { Get-Cert ([byte[]]$_) })
+if ($carried.Count -eq 0) { throw ('Result: not fixed - the Enrollment Services object of {0} carries no certificate. Nothing was changed.' -f $CAName) }
+$cert = @($carried | Sort-Object NotAfter -Descending)[0]
+if ($CertificateFile) {
+    $file = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $CertificateFile).Path)
+    $cert = @($carried | Where-Object { $_.Thumbprint -eq $file.Thumbprint })[0]
+    if ($null -eq $cert) { throw ('Result: not fixed - the file ({0}) is not the certificate the Enrollment Services object of {1} carries. Nothing was changed.' -f $file.Thumbprint, $CAName) }
+}
 $bc = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' }
-if ($null -eq $bc -or -not ([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc).CertificateAuthority) { throw 'Result: not fixed - the file is not a CA certificate. Nothing was changed.' }
+if ($null -eq $bc -or -not ([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc).CertificateAuthority) { throw 'Result: not fixed - the certificate is not a CA certificate. Nothing was changed.' }
+if ($cert.Subject -eq $cert.Issuer) { throw 'Result: not fixed - the certificate is self-signed (a root CA): publishing a root decides forest-wide trust, so this script never does it. Use the guided steps. Nothing was changed.' }
+if ($cert.NotAfter -lt (Get-Date)) { throw ('Result: not fixed - the certificate expired on {0:yyyy-MM-dd}. Nothing was changed.' -f $cert.NotAfter) }
+$sn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+if ($sn -ne $CAName) { throw ('Result: not fixed - the certificate''s name ({0}) differs from the CA''s object name ({1}), so certutil would write another object. Use the guided steps. Nothing was changed.' -f $sn, $CAName) }
+$dn = 'CN={0},CN=AIA,{1}' -f $CAName, $pks
 $exists = [ADSI]::Exists('LDAP://' + $dn)
 $vals = @(); if ($exists) { $vals = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate']) }
 $tps = @($vals | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
-Write-Output ('Before: AIA object {0} exists: {1}; values: {2}; certificate {3} ({4})' -f $cn, $exists, $(if ($tps) { $tps -join ', ' } else { 'none' }), $cert.Thumbprint, $kind)
+Write-Output ('Before: AIA object {0} exists: {1}; values: {2}; certificate of {0}: {3} (valid to {4:yyyy-MM-dd})' -f $CAName, $exists, $(if ($tps) { $tps -join ', ' } else { 'none' }), $cert.Thumbprint, $cert.NotAfter)
 if ($tps -contains $cert.Thumbprint) { Write-Output 'Result: nothing to do - the certificate is already in its AIA object.'; return }
-# 2. Backup.
+# 2. Backup: every value the object holds now, and the certificate that will be added.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('aia-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
-('AIA object {0} existed: {1}; values: {2}' -f $dn, $exists, ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'aia-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+$added = Join-Path $BackupFolder ('added-{0}.cer' -f $cert.Thumbprint)
+[IO.File]::WriteAllBytes($added, $cert.RawData)
+('AIA object {0} existed: {1}; values: {2}; added: {3}' -f $dn, $exists, ($tps -join ', '), $cert.Thumbprint) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'aia-before.txt')) -or -not (Test-Path $added)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
-# 3. Change.
-certutil -dspublish -f $file $kind | Out-Null
-# 4. Verify.
+# 3. Change: the certificate from the CA's own object, published as a subordinate CA certificate (AIA container only).
+& certutil.exe -dspublish -f $added SubCA | Out-Null
+$code = $LASTEXITCODE
+# 4. Verify: read the object again (certutil's text is not read; only its exit code).
 $now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
 Write-Output ('After: values {0}' -f ($now -join ', '))
-if ($now -notcontains $cert.Thumbprint) { throw 'Result: not fixed - the certificate was not added.' }
-if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - a value that was there before is missing now: restore from the backup folder.' }
-Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f $cn)
+if ($code -ne 0 -or $now -notcontains $cert.Thumbprint) { throw ('Result: not fixed - certutil ended with {0} and the certificate is {1} in the AIA object.' -f $code, $(if ($now -contains $cert.Thumbprint) { 'now' } else { 'not' })) }
+if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - a value that was there before is missing now: restore it from the backup folder.' }
+Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f $CAName)
+if ($exists) { Write-Output ('Undo: $o = [ADSI]{0}; $o.PutEx(4, ''cACertificate'', @(,[byte[]][IO.File]::ReadAllBytes({1}))); $o.SetInfo()' -f (Get-Literal ('LDAP://' + $dn)), (Get-Literal $added)) }
+else { Write-Output ('Undo: ([ADSI]{0}).Delete(''certificationAuthority'', {1})' -f (Get-Literal ('LDAP://CN=AIA,' + $pks)), (Get-Literal ('CN=' + $CAName))) }
 '@
         },
         @{

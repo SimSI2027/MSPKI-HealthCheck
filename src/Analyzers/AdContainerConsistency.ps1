@@ -145,6 +145,14 @@ function Test-MspkiAdContainerConsistency {
             if ($missing -contains 'NTAuthCertificates' -and $cur.InEnrollmentServices -and @($entries | Where-Object { $_.InNTAuth }).Count -gt 0) {
                 Add-MspkiConfirmedCause -Finding $pubFinding -Cause 'ntauth-missing-ca-certificate' -Evidence ('The NTAuth object and the Enrollment Services object of {0} were read in this run: the certificate the CA object carries ({1}) is not among the {2} certificate(s) in NTAuth.' -f $ca.Name, $cur.Thumbprint, @($entries | Where-Object { $_.InNTAuth }).Count)
             }
+            # FIX-6 (A6B-04, D23): "the current certificate of a subordinate CA is missing from its AIA object" is confirmed only when the
+            # AIA container answered in this run (it holds another CA certificate), the certificate is the one the CA's own Enrollment
+            # Services object carries and the CA itself listed as current (the finding is Confirmed), and it is not self-signed: the
+            # script that repairs it never publishes a root (a root decides forest-wide trust: guided steps only).
+            $aiaAnswered = @($entries | Where-Object { $_.InAIA }).Count
+            if ($missing -contains 'the AIA container' -and $cur.InEnrollmentServices -and $aiaAnswered -gt 0 -and -not [bool]$cur.Info.SelfIssued) {
+                Add-MspkiConfirmedCause -Finding $pubFinding -Cause 'aia-missing-ca-certificate' -Evidence ('The AIA container (it answered with {0} other CA certificate(s)) and the Enrollment Services object of {1} were read in this run, and the CA listed the certificate as current: the certificate the CA object carries ({2}) is not in the AIA container.' -f $aiaAnswered, $ca.Name, $cur.Thumbprint)
+            }
             [void]$findings.Add($pubFinding)
         }
 

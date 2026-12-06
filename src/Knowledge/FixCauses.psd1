@@ -26,6 +26,12 @@
             Statement = 'The current certificate of an Enterprise CA is missing from the NTAuth store in Active Directory.'
             Evidence  = 'The NTAuth object and the CA''s Enrollment Services object were read in this run: the certificate the CA object carries is not among the NTAuth values.'
         }
+        # FIX-6 (A6B-04): a subordinate CA only; a root's certificate decides forest-wide trust and stays on guided steps.
+        'aia-missing-ca-certificate'    = @{
+            Class     = 'Repair'
+            Statement = 'The current certificate of an Enterprise subordinate CA is missing from its object in the AIA container.'
+            Evidence  = 'The AIA container answered in this run, the CA listed the certificate as current and its Enrollment Services object carries it, and no AIA object holds it.'
+        }
         'template-name-without-object'  = @{
             Class     = 'Repair'
             Statement = 'A CA publishes a template name for which Active Directory holds no template object.'

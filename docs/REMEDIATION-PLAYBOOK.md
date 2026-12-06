@@ -185,10 +185,10 @@ CORP\std-user and as CORP\pki-admin, fixed by the script, verified on the server
 says), fixed again, and a final run compared with the baseline. Where a script refuses something that would harm a healthy system,
 that refusal was run in the lab too (for example RP-09 with the Domain Admins SID, RP-04 with the current CA certificate, RP-14 on a
 template meant for everybody). The block above each script is generated from the product catalog (src/Knowledge/FixScripts.*.psd1),
-so the playbook and the product say the same; the recorded findings that map each entry are in 	ests/fixtures/fix-findings.json.
+so the playbook and the product say the same; the recorded findings that map each entry are in tests/fixtures/fix-findings.json.
 
 ### RP-01: Start Certificate Services on a CA host (`Fix-CaServiceStopped.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-service-stopped`; docs/FIX-MODE.md section 12).
 - Applies to:        `SERVICE_STOPPED`, topic `CA_SERVICE_STOPPED`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
@@ -254,7 +254,7 @@ Write-Output 'Result: fixed - Certificate Services runs and the CA answers.'
 ```
 
 ### RP-02: Create the reverse lookup zone of the PKI hosts' subnet and their PTR records (`Fix-ReverseZone.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`reverse-zone-missing`; docs/FIX-MODE.md section 12).
 - Applies to:        `NOT_CONFIGURED`, topic `REVERSE_ZONE_MISSING`.
 - Where to run:      On the DNS server that holds the forest's zones (a domain controller), in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     DNS administrator (DnsAdmins or Domain Admins) on that DNS server.
@@ -332,7 +332,7 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
 ```
 
 ### RP-03: Add the DNS alias that a certificate or a published address names (`Fix-MissingAlias.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`dns-alias-missing`; docs/FIX-MODE.md section 12).
 - Applies to:        `DNS_FAIL`, topic `SAN_NO_DNS`; or `DNS_FAIL`, topic `DNS_NO_ANSWER`, category CDP; or `DNS_FAIL`, topic `DNS_NO_ANSWER`, category AIA.
 - Where to run:      On the DNS server that holds the zone (a domain controller), in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     DNS administrator (DnsAdmins or Domain Admins) on that DNS server.
@@ -396,7 +396,7 @@ Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
 ```
 
 ### RP-04: Remove a leftover CA certificate of an earlier installation from NTAuth (`Fix-NtAuthLeftover.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-installation-retired`; docs/FIX-MODE.md section 12).
 - Applies to:        `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH`, message like "* is in NTAuth but not in the AIA container: a leftover of an earlier installation*".
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1.
 - Rights needed:     Enterprise Admins (write on CN=NTAuthCertificates in the Configuration partition).
@@ -477,7 +477,7 @@ Write-Output 'Result: fixed - the leftover certificate is no longer in NTAuthCer
 ```
 
 ### RP-05: Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host (`Fix-CaDcomLimits.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.
 - Applies to:        `PERMISSION_DENIED`, topic `RPC_ACCESS_DENIED`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
@@ -554,7 +554,7 @@ Write-Output 'Result: fixed - both machine-wide DCOM limits carry the Certificat
 ```
 
 ### RP-06: Turn on CA auditing (audit filter and the "Certification Services" audit subcategory) (`Fix-CaAuditing.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-11 and A6B-12: the precheck must refuse when Certificate Services is not running; the audit policy must be read without depending on the display language of Windows; the entry must say that a chosen subset of audit categories is replaced by all of them. Then the entry is proven again.
 - Applies to:        `NOT_CONFIGURED`, topic `CA_AUDIT_OFF`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
@@ -627,7 +627,7 @@ Write-Output 'Result: fixed - the CA audits all seven event groups and the Secur
 ```
 
 ### RP-07: Clear the ESC6 policy flag (subject alternative names from request attributes) (`Fix-CaSanAttributeFlag.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.
 - Applies to:        `CONFIG_RISK`, topic `ESC6`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
@@ -694,7 +694,7 @@ Write-Output 'Result: fixed - the CA no longer takes subject alternative names f
 ```
 
 ### RP-08: Enforce encrypted certificate requests on the CA (ESC11) (`Fix-CaRequestEncryption.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.
 - Applies to:        `CONFIG_RISK`, topic `ESC11`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
@@ -758,7 +758,7 @@ Write-Output 'Result: fixed - the CA accepts only encrypted certificate requests
 ```
 
 ### RP-09: Remove an unwanted CA manager (ESC7) (`Fix-CaSecurityEntry.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-07 and A6B-11: an access entry that holds other rights beside the manager rights must keep them (today the whole entry is removed); the precheck must refuse when Certificate Services is not running. Then the entry is proven again with a combined entry.
 - Applies to:        `CONFIG_RISK`, topic `ESC7`, message like "* hold Manage CA on *".
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
@@ -838,7 +838,7 @@ Write-Output ('Result: fixed - {0} no longer manages the CA.' -f (Get-Name $Sid)
 ```
 
 ### RP-10: Add an Enterprise CA's current certificate to NTAuth (`Fix-NtAuthMissing.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ntauth-missing-ca-certificate`; docs/FIX-MODE.md section 12).
 - Applies to:        `NOT_DISCOVERED`, topic `NTAUTH_MISSING`.
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1, with the CA certificate exported to a file first.
 - Rights needed:     Enterprise Admins (write on CN=NTAuthCertificates in the Configuration partition).
@@ -912,82 +912,107 @@ if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result
 Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; domain controllers trust it for sign-in after their next policy refresh (gpupdate /force to hurry).' -f $owner)
 ```
 
-### RP-11: Add a CA certificate to its AIA object in Active Directory (`Fix-AiaMissing.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+### RP-11: Add the current certificate of a subordinate CA to its AIA object in Active Directory (`Fix-AiaMissing.ps1`)
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-04 (the certificate comes from the CA's own Enrollment Services object, a root is never published, Medium risk, an undo command) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Repairs (cause):  `aia-missing-ca-certificate`; class Repair
 - Applies to:        `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED`, message like "*not found in the AIA container*"; or `CONFIG_MISMATCH`, message like "The current certificate of * is in NTAuth but not in the AIA container*".
-- Where to run:      On any domain-joined computer, in Windows PowerShell 5.1, with the CA certificate exported to a file first.
-- Rights needed:     Enterprise Admins (or write rights on that AIA object).
+- Where to run:      On any domain-joined computer, in Windows PowerShell 5.1.
+- Rights needed:     Enterprise Admins (or write rights on that AIA object, and on the AIA container when the object must be created).
 - Why it happens:    A cleanup removed the value or the object, or a renewed CA certificate was never published (the CA publishes at install and renewal only when the account has the rights).
-- Why the fix works: Certutil -dspublish writes exactly that certificate to the CA's AIA object (a self-signed root also to Certification Authorities); nothing else changes. When the object itself was deleted, certutil creates it again; it then gives Full Control to the Cert Publishers group, which lets the CA renew (setup had given it to the CA's computer account, a member of that group).
-- Safety:            The script adds only a CA certificate (basic constraints say CA) that is not there yet; it chooses RootCA or SubCA itself (a self-signed certificate is a root).
-- Parameters:        `-CertificateFile` (required): Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding. · `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the AIA object's values as .cer files (created when needed).
-- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the AIA object: the certificate is there and every earlier value too. Then run the health check: the Warnings "was not found in the AIA container" and "is in NTAuth but not in the AIA container" are gone (certutil -pulse refreshes this computer's CA store).
-- How to undo:       Remove that one value from cACertificate of the AIA object again (certutil -viewdelstore on that object and pick the certificate; only for a test).
-- Risk:              Low: it adds a CA certificate that is already public to the place clients look for it; nothing is removed.
+- Why the fix works: Certutil -dspublish with the type SubCA writes exactly that certificate to the CA's AIA object and to no other container; nothing else changes. When the object itself was deleted, certutil creates it again and gives Full Control to the Cert Publishers group, which lets the CA renew.
+- Safety:            The script takes the certificate from the CA's own Enrollment Services object (a file is accepted only when it is that same certificate), refuses a CA name that is not exactly one Enterprise CA of this forest, an expired certificate and a self-signed one: it never publishes a root, because a root decides forest-wide trust. Nothing is removed. Security tools: directory monitoring records one change on the AIA object, made with certutil; that is expected.
+- Parameters:        `-CAName` (required): The CA's name (the name of its Enrollment Services object), from the finding, for example Example-Sub-CA. Â· `-CertificateFile` (optional): Optional: a CA certificate file; it is used only when it is the certificate the CA's Enrollment Services object carries. Â· `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed).
+- How to verify:     The script ends with "Result: fixed" only after it has read the AIA object again and found the certificate and every earlier value; a second run says "Result: nothing to do". Then run the health check: the Warning "was not found in the AIA container" is gone (certutil -pulse refreshes this computer's CA store).
+- How to undo:       Run the line the script printed after "Undo:". It removes exactly the value the script added, from the copy in the backup folder, or deletes the AIA object when the script created it.
+- Risk:              Medium: it writes to a forest-wide directory object that every client reads when it builds chains over LDAP; it adds only the current, unexpired certificate of an Enterprise subordinate CA of this forest, as that CA's own object carries it, and never a root.
 - Restart impact:    None: no service restarts.
-- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED` (administrator and normal user); Warning `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the added value removed again, then the script again)
+- Proven in lab (FIX-6): inject 2026-12-05 Â· detect 2026-12-05 (Warning `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED`, cause `aia-missing-ca-certificate` confirmed by the run (administrator and normal user); two variants: the AIA object deleted, and the object holding only another certificate) Â· fix 2026-12-05 Â· verify 2026-12-05 Â· undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a self-signed root, a file of another CA, an unknown CA name, a second run)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED` (administrator and normal user); Warning `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the added value removed again, then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (the AIA object held only the older generation; AD refuses an empty value) · detect (both accounts) · fix · verify · rollback = the inject
   - FIX-2 (2026-11-30, re-inject): the finding now says "The current certificate of ... is in NTAuth but not in the AIA container" and ranks "never published or removed" first, Most likely (N1-12 fixed). The `AD_CA_CERT_NOT_PUBLISHED` companion still ranks "never published (offline root ...)" first: noted.
 
 ```powershell
 <#
-Fix: the current certificate of a CA is missing from its object in the AIA container (CN=<CA>,CN=AIA,CN=Public Key Services), so clients
-that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses) cannot find the issuer certificate (playbook RP-11).
+Fix: the current certificate of an Enterprise subordinate CA is missing from its object in the AIA container
+(CN=<CA>,CN=AIA,CN=Public Key Services), so clients that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses)
+cannot find the issuer certificate (playbook RP-11).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.
-Example: .\Fix-AiaMissing.ps1 -CertificateFile C:\Temp\Example-Sub-CA.cer
-(Export the CA certificate first, for example: certutil -ca.cert C:\Temp\Example-Sub-CA.cer on the CA host.)
+Example: .\Fix-AiaMissing.ps1 -CAName 'Example-Sub-CA'
+The certificate is taken from the CA's own Enrollment Services object; -CertificateFile is accepted only when it is that same certificate.
 
 Why the fault happens: a cleanup removed the value or the object, or a renewed CA certificate was never published (the CA publishes at
 install and renewal only when the account has the rights).
-Why the fix works: certutil -dspublish writes exactly that certificate to the CA's AIA object (a self-signed root also to Certification
-Authorities); nothing else changes. When the object itself was deleted, certutil creates it again; it then gives Full Control to the
-Cert Publishers group, which lets the CA renew (setup had given it to the CA's computer account, a member of that group).
-Safety: the script adds only a CA certificate (basic constraints say CA) that is not there yet; it chooses RootCA or SubCA itself
-(a self-signed certificate is a root).
-Undo: remove that value from the AIA object again, for example with certutil -viewdelstore "ldap:///<AIA object DN>?cACertificate?base?objectClass=certificationAuthority" (only for a test).
+Why the fix works: certutil -dspublish with the type SubCA writes exactly that certificate to the CA's AIA object and to no other
+container. When the object itself was deleted, certutil creates it again and gives Full Control to Cert Publishers, which lets the CA renew.
+Safety: only the current, unexpired certificate of an Enterprise CA of this forest, as that CA's own Enrollment Services object carries
+it, and only a subordinate CA's: a self-signed certificate is refused, because publishing a root decides forest-wide trust. A CA name that
+is not exactly one Enterprise CA, a file of another CA and a value that is already there are refused. Nothing is removed.
+Security tools: directory monitoring records one change on the AIA object, made with certutil; that is expected.
+Undo: the script prints the exact command at the end ("Undo: ..."): it removes the one value it added, from the copy in the backup
+folder, or deletes the object when the script created it.
 #>
 [CmdletBinding()]
 param(
-    # Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding.
-    [Parameter(Mandatory = $true)][string]$CertificateFile,
-    # Folder for the backup of the AIA object's values as .cer files (created when needed).
+    # The CA's name (the name of its Enrollment Services object), from the finding, for example Example-Sub-CA.
+    [Parameter(Mandatory = $true)][string]$CAName,
+    # Optional: a CA certificate file; it is used only when it is the certificate the CA's Enrollment Services object carries.
+    [string]$CertificateFile = '',
+    # Folder for the backup of the AIA object's values and of the added certificate as .cer files (created when needed).
     [string]$BackupFolder = (Join-Path $env:TEMP ('AiaAdd-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
-$file = (Resolve-Path -LiteralPath $CertificateFile).Path
-$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($file)
+function Get-Literal([string]$s) { "'" + $s.Replace("'", "''") + "'" }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$cn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-$dn = 'CN={0},CN=AIA,CN=Public Key Services,CN=Services,{1}' -f $cn, $cfg
-$kind = $(if ($cert.Subject -eq $cert.Issuer) { 'RootCA' } else { 'SubCA' })
-# 1. Precheck (read-only): a CA certificate, not in its AIA object yet.
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+# 1. Precheck (read-only): exactly one Enterprise CA of that name; the certificate its object carries; a subordinate CA; not expired;
+#    the AIA object of that name does not hold it yet.
+$es = @(([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children | Where-Object { [string]$_.Properties['cn'][0] -eq $CAName })
+if ($es.Count -ne 1) { throw ('Result: not fixed - no Enterprise CA of this forest is named "{0}" (objects found: {1}). Nothing was changed.' -f $CAName, $es.Count) }
+$carried = @($es[0].Properties['cACertificate'] | ForEach-Object { Get-Cert ([byte[]]$_) })
+if ($carried.Count -eq 0) { throw ('Result: not fixed - the Enrollment Services object of {0} carries no certificate. Nothing was changed.' -f $CAName) }
+$cert = @($carried | Sort-Object NotAfter -Descending)[0]
+if ($CertificateFile) {
+    $file = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $CertificateFile).Path)
+    $cert = @($carried | Where-Object { $_.Thumbprint -eq $file.Thumbprint })[0]
+    if ($null -eq $cert) { throw ('Result: not fixed - the file ({0}) is not the certificate the Enrollment Services object of {1} carries. Nothing was changed.' -f $file.Thumbprint, $CAName) }
+}
 $bc = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.19' }
-if ($null -eq $bc -or -not ([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc).CertificateAuthority) { throw 'Result: not fixed - the file is not a CA certificate. Nothing was changed.' }
+if ($null -eq $bc -or -not ([System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]$bc).CertificateAuthority) { throw 'Result: not fixed - the certificate is not a CA certificate. Nothing was changed.' }
+if ($cert.Subject -eq $cert.Issuer) { throw 'Result: not fixed - the certificate is self-signed (a root CA): publishing a root decides forest-wide trust, so this script never does it. Use the guided steps. Nothing was changed.' }
+if ($cert.NotAfter -lt (Get-Date)) { throw ('Result: not fixed - the certificate expired on {0:yyyy-MM-dd}. Nothing was changed.' -f $cert.NotAfter) }
+$sn = $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+if ($sn -ne $CAName) { throw ('Result: not fixed - the certificate''s name ({0}) differs from the CA''s object name ({1}), so certutil would write another object. Use the guided steps. Nothing was changed.' -f $sn, $CAName) }
+$dn = 'CN={0},CN=AIA,{1}' -f $CAName, $pks
 $exists = [ADSI]::Exists('LDAP://' + $dn)
 $vals = @(); if ($exists) { $vals = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate']) }
 $tps = @($vals | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
-Write-Output ('Before: AIA object {0} exists: {1}; values: {2}; certificate {3} ({4})' -f $cn, $exists, $(if ($tps) { $tps -join ', ' } else { 'none' }), $cert.Thumbprint, $kind)
+Write-Output ('Before: AIA object {0} exists: {1}; values: {2}; certificate of {0}: {3} (valid to {4:yyyy-MM-dd})' -f $CAName, $exists, $(if ($tps) { $tps -join ', ' } else { 'none' }), $cert.Thumbprint, $cert.NotAfter)
 if ($tps -contains $cert.Thumbprint) { Write-Output 'Result: nothing to do - the certificate is already in its AIA object.'; return }
-# 2. Backup.
+# 2. Backup: every value the object holds now, and the certificate that will be added.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 foreach ($v in $vals) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('aia-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
-('AIA object {0} existed: {1}; values: {2}' -f $dn, $exists, ($tps -join ', ')) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
-if (-not (Test-Path (Join-Path $BackupFolder 'aia-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+$added = Join-Path $BackupFolder ('added-{0}.cer' -f $cert.Thumbprint)
+[IO.File]::WriteAllBytes($added, $cert.RawData)
+('AIA object {0} existed: {1}; values: {2}; added: {3}' -f $dn, $exists, ($tps -join ', '), $cert.Thumbprint) | Out-File (Join-Path $BackupFolder 'aia-before.txt')
+if (-not (Test-Path (Join-Path $BackupFolder 'aia-before.txt')) -or -not (Test-Path $added)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
-# 3. Change.
-certutil -dspublish -f $file $kind | Out-Null
-# 4. Verify.
+# 3. Change: the certificate from the CA's own object, published as a subordinate CA certificate (AIA container only).
+& certutil.exe -dspublish -f $added SubCA | Out-Null
+$code = $LASTEXITCODE
+# 4. Verify: read the object again (certutil's text is not read; only its exit code).
 $now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
 Write-Output ('After: values {0}' -f ($now -join ', '))
-if ($now -notcontains $cert.Thumbprint) { throw 'Result: not fixed - the certificate was not added.' }
-if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - a value that was there before is missing now: restore from the backup folder.' }
-Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f $cn)
+if ($code -ne 0 -or $now -notcontains $cert.Thumbprint) { throw ('Result: not fixed - certutil ended with {0} and the certificate is {1} in the AIA object.' -f $code, $(if ($now -contains $cert.Thumbprint) { 'now' } else { 'not' })) }
+if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - a value that was there before is missing now: restore it from the backup folder.' }
+Write-Output ('Result: fixed - the certificate is in the AIA object of {0}.' -f $CAName)
+if ($exists) { Write-Output ('Undo: $o = [ADSI]{0}; $o.PutEx(4, ''cACertificate'', @(,[byte[]][IO.File]::ReadAllBytes({1}))); $o.SetInfo()' -f (Get-Literal ('LDAP://' + $dn)), (Get-Literal $added)) }
+else { Write-Output ('Undo: ([ADSI]{0}).Delete(''certificationAuthority'', {1})' -f (Get-Literal ('LDAP://CN=AIA,' + $pks)), (Get-Literal ('CN=' + $CAName))) }
 ```
 
 ### RP-12: Remove a published template name that has no template object (`Fix-TemplateNameWithoutObject.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`template-name-without-object`; docs/FIX-MODE.md section 12).
 - Applies to:        `NOT_DISCOVERED`, topic `TEMPLATE_OBJECT_MISSING`.
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1. The template name is in the finding's evidence.
 - Rights needed:     Enterprise Admins (or write rights on the CA's Enrollment Services object).
@@ -1052,7 +1077,7 @@ Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list 
 ```
 
 ### RP-13: Write the CA's current CRL back into Active Directory when AD serves an older one (`Fix-StaleCrlInAd.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ad-crl-older-than-ca`; docs/FIX-MODE.md section 12).
 - Applies to:        `STALE_DATA`, topic `CRL_STALE`, message like "ldap:///*".
 - Where to run:      On an admin workstation or the CA host, in Windows PowerShell 5.1 (the CA's CertEnroll folder is read over \\<CA host>\ADMIN$).
 - Rights needed:     Local administrator on the CA host and Enterprise Admins (write on the CA's CDP object).
@@ -1139,7 +1164,7 @@ Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
 ```
 
 ### RP-14: Remove a broad group's enroll or write rights from a risky template (`Fix-TemplateBroadRights.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`template-broad-rights`; docs/FIX-MODE.md section 12).
 - Applies to:        `CONFIG_RISK`, topic `ESC1`; or `CONFIG_RISK`, topic `ESC2`; or `CONFIG_RISK`, topic `ESC3`; or `CONFIG_RISK`, topic `ESC4`; or `CONFIG_RISK`, topic `ESC9`; or `CONFIG_RISK`, topic `ESC13`; or `CONFIG_RISK`, topic `ESC15`.
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1.
 - Rights needed:     Enterprise Admins (or write rights on the template's security).
@@ -1250,7 +1275,7 @@ Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the acc
 ```
 
 ### RP-15: Start the NDES (SCEP) application pool or web site (`Fix-NdesAppPool.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ndes-pool-stopped`; docs/FIX-MODE.md section 12).
 - Applies to:        `SERVICE_FAILING`, category NDES, message like "*503*"; or topic `NDES_UNREACHABLE`.
 - Where to run:      On the NDES server named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the NDES server.
@@ -1324,7 +1349,7 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
 ```
 
 ### RP-16: Require SSL on Web Enrollment (ESC8) (`Fix-WebEnrollmentRequireSsl.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-06: the script must set and verify Extended Protection as well as Require SSL, as its own text promises. Then the entry is proven again.
 - Applies to:        `CONFIG_RISK`, topic `ESC8`.
 - Where to run:      On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.
 - Rights needed:     Local administrator on that host.
@@ -1404,7 +1429,7 @@ Write-Output 'Result: fixed - Web Enrollment no longer accepts a Windows sign-in
 ```
 
 ### RP-17: Publish templates that a service depends on (for example the NDES RA templates) (`Fix-PublishTemplates.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`service-template-unpublished`; docs/FIX-MODE.md section 12).
 - Applies to:        `NOT_CONFIGURED`, topic `NDES_RA_TEMPLATE_UNPUBLISHED`.
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1. The template names are in the finding; choose the CA that the service uses.
 - Rights needed:     Enterprise Admins (or write rights on the CA's Enrollment Services object).
@@ -1474,7 +1499,7 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
 ```
 
 ### RP-18: Start the Online Responder service (`Fix-OcspService.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-10 and A6B-21: the script starts a stopped Online Responder service, and an HTTP 500 answer is not evidence of a stopped service. It returns when the run can see the state of the service.
 - Applies to:        `HTTP_500`, topic `OCSP_ERROR_STATUS`, category OCSP; or `SERVICE_FAILING`, topic `OCSP_ERROR_STATUS`, category OCSP.
 - Where to run:      On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the OCSP host.
@@ -1540,7 +1565,7 @@ Write-Output 'Result: fixed - the Online Responder runs and every revocation con
 ```
 
 ### RP-19: Start the Online Responder's IIS application pool (`Fix-OcspAppPool.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ocsp-pool-stopped`; docs/FIX-MODE.md section 12).
 - Applies to:        `SERVICE_FAILING`, topic `OCSP_UNAVAILABLE`.
 - Where to run:      On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the OCSP host.
@@ -1623,7 +1648,7 @@ the AIA object with Full Control for **Cert Publishers**, while setup had given 
 (the CA computer is in Cert Publishers), and the lab restored the exported permissions to match the original exactly.
 
 ### RP-20: Publish a CRL again when its file is missing from the web publication folder (HTTP 404) (`Fix-WebCrlMissing.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`crl-file-missing-on-web`; docs/FIX-MODE.md section 12).
 - Applies to:        `HTTP_404`, topic `HTTP_NOT_FOUND`, category CDP.
 - Where to run:      On the CA host whose CRL the address names, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     CA administrator ("Manage CA") and local administrator on the CA host.
@@ -1703,7 +1728,7 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
 ```
 
 ### RP-21: Serve CRLs and CA certificates with the RFC content types (`Fix-WebCrlMimeType.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`http-content-type-wrong`; docs/FIX-MODE.md section 12).
 - Applies to:        `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL`.
 - Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the web server.
@@ -1779,7 +1804,7 @@ Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served
 ```
 
 ### RP-22: Allow the delta CRL's plus sign on the publication folder (IIS double escaping) (`Fix-WebDoubleEscaping.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-20: the safety text says the script acts only on an address that answers 404, the code acts on every answer that is not 200. Then the entry is proven again.
 - Applies to:        `HTTP_404`, message like "*delta CRL could not be downloaded*".
 - Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the web server.
@@ -1853,7 +1878,7 @@ Write-Output 'Result: fixed - the delta CRL downloads again.'
 ```
 
 ### RP-23: Give the CA back its write right on the publication share (web copy stale) (`Fix-CrlShareWrite.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-14: the account must come from the CA object and other accounts must be refused; the undo line must work as written. Then the entry is proven again.
 - Applies to:        `STALE_DATA`, topic `CRL_STALE`, message like "http*".
 - Where to run:      On the server that holds the publication share (the web server), in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on that server; with -CaHost also CA administrator on the CA and PowerShell remoting to it.
@@ -1938,7 +1963,7 @@ if ($CaHost) {
 ```
 
 ### RP-24: Start the web site that serves the PKI publication folder (`Fix-PkiWebSite.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`web-site-stopped`; docs/FIX-MODE.md section 12).
 - Applies to:        `TCP_FAIL`, message like "*does not accept connections on TCP 80*".
 - Where to run:      On the IIS web server named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the web server.
@@ -2012,7 +2037,7 @@ Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
 ```
 
 ### RP-25: Empty the Online Responder's response cache when it still answers "good" for a revoked certificate (`Fix-OcspStaleAnswer.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-12: the script reads the text output of a tool; on a server with another display language it reports a false result. Then the entry is proven again.
 - Applies to:        `STALE_DATA`, topic `OCSP_REVOKED_ANSWERED_GOOD`, category OCSP, message like "*comes from its response cache*".
 - Where to run:      On the OCSP host that answers, in an elevated Windows PowerShell 5.1 window, with the revoked certificate (public part) saved to a file: the finding names its serial number; the CA console (Revoked Certificates) can save it.
 - Rights needed:     Local administrator on the OCSP host.
@@ -2185,7 +2210,7 @@ Write-Output 'Result: fixed - the responder answers "revoked" for the certificat
 ## FIX-4 (2026-12-01): new fix scripts for rows of the coverage table that had nothing yet (FIX-MODE section 11)
 
 ### RP-26: Let the CA write the SID security extension again (ESC16) (`Fix-CaSidExtension.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.
 - Applies to:        `CONFIG_RISK`, topic `ESC16`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CA host.
@@ -2253,7 +2278,7 @@ Write-Output 'Result: fixed - the CA writes the SID extension into the certifica
 Proven in session BUILD-3 Part D on the build of `docs/LAB-BUILD.md` section 9 (`cepces01`, alias `enroll.corp.example.test`, account `svc-cepces`, CA `Example-Sub-CA2` on `sub-ca02`), with the NIGHT-1 procedure: write-ahead ledger, inject, check on the server, product runs as `CORP\std-user` and `CORP\pki-admin`, the script, the script again ("nothing to do"), the undo, the script again, a final run equal to the baseline. Results per scenario: `docs/SCENARIOS.md` section 3.7.
 
 ### RP-28: Start the application pools and web site of the enrollment web services (CES/CEP) (`Fix-EnrollmentWebPools.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ces-pool-stopped`; docs/FIX-MODE.md section 12).
 - Applies to:        `HTTP_500`, topic `CES_CEP_ENDPOINT_FAIL`, message like "*503*"; or topic `CES_CEP_ENDPOINT_FAIL`, category CES, message like "*does not accept connections on TCP 443*".
 - Where to run:      On the CES/CEP server named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the CES/CEP server.
@@ -2398,7 +2423,7 @@ Write-Output 'Result: fixed - the enrollment web services answer again.'
 ```
 
 ### RP-29: Register the Kerberos service name (SPN) of the enrollment web services on their account (`Fix-EnrollmentWebSpn.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-16: the -RemoveFrom branch was never run in a lab; it must leave the offered script. Then the entry is proven again.
 - Applies to:        topic `CES_SPN_MISSING`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
 - Rights needed:     Domain administrator (or an account allowed to write servicePrincipalName on the accounts involved).
@@ -2482,7 +2507,7 @@ Write-Output ('Result: fixed - {0} belongs to {1} only. Clients pick up the chan
 ```
 
 ### RP-30: Let the enrollment web service act for clients at its CA (constrained delegation) (`Fix-EnrollmentWebDelegation.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-15: the risk level understates -AnyProtocol (protocol transition), and the undo has no command. Then the entry is proven again.
 - Applies to:        topic `CES_DELEGATION_MISSING`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Afterwards run RP-28 with -PurgeKerberosTickets on the CES server.
 - Rights needed:     Domain administrator (setting delegation needs the right to enable accounts to be trusted for delegation).
@@ -2557,7 +2582,7 @@ Write-Output 'Result: fixed - the account may act for clients at the CA. On the 
 ```
 
 ### RP-31: Enable or unlock the account of the enrollment web services (`Enable-EnrollmentWebServiceAccount.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-15: the risk level understates enabling an account that may have been disabled on purpose. Then the entry is proven again.
 - Applies to:        topic `CES_ACCOUNT_DISABLED`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Afterwards run RP-28 on the CES server.
 - Rights needed:     Domain administrator (or an account allowed to enable and unlock that account).
@@ -2625,7 +2650,7 @@ Write-Output 'Result: fixed - the account can sign in again. Now start the pools
 ```
 
 ### RP-32: Bind a valid TLS certificate for every name to the enrollment web services (`Fix-EnrollmentWebTlsBinding.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-12: the script reads the text output of a tool, and it has no rollback when adding the binding fails. Then the entry is proven again.
 - Applies to:        `TLS_NAME_MISMATCH`, category CES; or `TLS_HANDSHAKE_FAIL`, category CES.
 - Where to run:      On the CES/CEP server named in the finding, in an elevated Windows PowerShell 5.1 window. A valid certificate for the names must already be in the computer's Personal store.
 - Rights needed:     Local administrator on the CES/CEP server.
@@ -2724,7 +2749,7 @@ Write-Output 'Result: fixed - HTTPS serves a valid certificate for every name cl
 ```
 
 ### RP-33: Remove a stale CES address from the CA's Enrollment Services object (`Remove-StaleEnrollmentServerUrl.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, withdrawn: AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again.
 - Applies to:        `DNS_FAIL`, topic `DNS_NO_ANSWER`, category CES.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
@@ -2796,7 +2821,7 @@ Write-Output 'Result: fixed - the stale CES address is no longer published.'
 ```
 
 ### RP-34: HTTPS only with Extended Protection on the enrollment web services (relay protection) (`Fix-EnrollmentWebEpa.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-08: HTTP must stay unless the user asks to remove it; a site with other content must be refused; the firewall rule must be found by its name. Then the entry is proven again.
 - Applies to:        `CONFIG_RISK`, topic `ESC8`, category CES; or `CONFIG_RISK`, topic `ESC8`, category CEP.
 - Where to run:      On the CES/CEP server named in the finding, in an elevated Windows PowerShell 5.1 window. A working HTTPS binding must exist.
 - Rights needed:     Local administrator on the CES/CEP server.
@@ -2914,7 +2939,7 @@ Write-Output 'Result: fixed - Windows sign-in to the enrollment web services is 
 ```
 
 ### RP-35: Publish a template on its CA again (`Publish-TemplateOnCa.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-15: the risk level is too low, and the script does not look at the risk findings of the template it publishes. Then the entry is proven again.
 - Applies to:        topic `LOCAL_CERT_TEMPLATE_UNPUBLISHED`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
 - Rights needed:     Enterprise Admin (or an account allowed to write the CA's Enrollment Services object in the Configuration partition).
@@ -2981,7 +3006,7 @@ Write-Output ('Result: fixed - {0} publishes {1} again. The CA picks the change 
 ```
 
 ### RP-36: Let the CA accept key-based renewals (renew on behalf of another subject) (`Fix-CaRenewOnBehalfFlag.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-11: the precheck must refuse, or ask, when Certificate Services is not running, and the entry must say so. Then the entry is proven again.
 - Applies to:        topic `CA_KBR_FLAG_MISSING`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window. Afterwards run RP-28 -Recycle on the CES server.
 - Rights needed:     Local administrator (CA administrator) on the CA host.
@@ -3047,7 +3072,7 @@ Write-Output 'Result: fixed - the CA accepts key-based renewals again. On the CE
 ```
 
 ### RP-37: Remove the Enrollment Services object of a retired CA (`Remove-RetiredCaEnrollmentObject.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, withdrawn: AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again.
 - Applies to:        `DNS_FAIL`, topic `STALE_CA_OBJECT`, category StaleRef; or `TCP_FAIL`, topic `STALE_CA_OBJECT`, category StaleRef; or `TIMEOUT`, topic `STALE_CA_OBJECT`, category StaleRef; or `STALE_REFERENCE`, topic `STALE_CA_OBJECT`, category StaleRef.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Confirm with the PKI owner first that the CA is retired.
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
@@ -3117,7 +3142,7 @@ Write-Output 'Result: fixed - the Enrollment Services object of the retired CA i
 ```
 
 ### RP-38: Remove a leftover AIA object of a retired CA (`Remove-RetiredCaAiaObject.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-01: the script must prove from a second place that the CA is retired (not only that its host does not answer from the computer that runs it). Then the entry is proven again.
 - Applies to:        `STALE_REFERENCE`, topic `CA_LEFTOVER_AIA`, category StaleRef.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the CDP object first (its check reads the CA certificate here).
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
@@ -3197,7 +3222,7 @@ Write-Output 'Result: fixed - the AIA object of the retired CA is removed.'
 ```
 
 ### RP-39: Remove a leftover CDP object of a retired CA (`Remove-RetiredCaCdpObject.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-01 and A6B-20: the script must prove from a second place that the CA is retired, and the delta CRL must be in the backup. Then the entry is proven again.
 - Applies to:        `STALE_REFERENCE`, topic `CA_LEFTOVER_CDP`, category StaleRef.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Run it before the AIA clean-up.
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
@@ -3281,7 +3306,7 @@ Write-Output 'Result: fixed - the CDP object of the retired CA is removed.'
 ```
 
 ### RP-40: Remove a leftover KRA object of a retired CA (`Remove-RetiredCaKraObject.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-01 and A6B-20: the script must prove from a second place that the CA is retired, and it must refuse while a CA certificate is still valid unless the user states that none is in use. Then the entry is proven again.
 - Applies to:        `STALE_REFERENCE`, topic `CA_LEFTOVER_KRA`, category StaleRef.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Keep the old CA's database backup as the key recovery policy says.
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
@@ -3357,7 +3382,7 @@ Write-Output 'Result: fixed - the KRA object of the retired CA is removed.'
 ```
 
 ### RP-41: Remove a retired CA's certificate from NTAuth (`Remove-RetiredCaNtAuthCertificate.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, withdrawn: AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again.
 - Applies to:        `STALE_REFERENCE`, topic `CA_LEFTOVER_NTAUTH`, category StaleRef.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first.
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
@@ -3441,7 +3466,7 @@ again on the new CA across the two trees, unchanged: RP-01 (its service stopped)
 device template unpublished). RP-45 is not offered yet: the product does not detect its fault (defect B4-17). RP-42 is offered since E4 added the Cert Publishers check (B4-12), proven live the same day.
 
 ### RP-42: Add an Enterprise CA to the Cert Publishers group of another domain of the forest (`Add-CaToCertPublishers.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-not-in-cert-publishers`; docs/FIX-MODE.md section 12).
 - Applies to:        `CONFIG_MISMATCH`, topic `CA_NOT_CERT_PUBLISHER`, category CA (BUILD-4 E4 added the check, B4-12).
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
 - Rights needed:     A Domain Admin of the domain whose group changes (or an account delegated to manage that group).
@@ -3518,7 +3543,7 @@ Write-Output ('Result: fixed - {0} may publish certificates to the objects of {1
 ```
 
 ### RP-43: Remove a Windows Firewall block on the CA host's RPC ports for the computers that cannot reach it (`Fix-CaFirewallBlock.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-09: the script must list the blocking rules and stop, act only on a rule the user names, and never disable a rule that covers more than the CA ports. Then the entry is proven again.
 - Applies to:        `TIMEOUT`, topic `NETWORK_TIMEOUT`, category CA, message like "*does not accept RPC connections*"
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window. When nothing on the CA host blocks the address, the block is in a network firewall between the two computers.
 - Rights needed:     Local administrator on the CA host.
@@ -3633,7 +3658,7 @@ Write-Output ('Result: fixed - this CA host no longer blocks {0} on the CA ports
 ```
 
 ### RP-44: Make this computer resolve a PKI name as the domain's DNS server does (a local rule sends the name elsewhere) (`Fix-DnsClientView.ps1`)
-- Offered by the product: yes ("Copy fix script"; REQUIREMENTS FS-06).
+- Offered by the product: no, under revision: AUDIT-6B A6B-13: the script must remove only rules that name DNS servers, export each rule in full, and clear the cache in the change step, not in the read-only precheck. Then the entry is proven again.
 - Applies to:        `DNS_FAIL`, topic `DNS_NO_ANSWER`, category CDP; `DNS_FAIL`, topic `DNS_NO_ANSWER`, category AIA
 - Where to run:      On the computer where the name fails (the one the health check ran on), in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the computer where the name fails.
@@ -3756,7 +3781,7 @@ Write-Output ('Result: fixed - {0} resolves on this computer as the domain''s DN
 ```
 
 ### RP-45: Make a domain member take its time from the domain hierarchy again (`Fix-MemberTimeSource.ps1`)
-- Offered by the product: no: The product does not check time sources yet (docs/SCENARIOS.md section 2.3, B4-17); the script is offered once a check finds a member that follows a manual time source and the cycle is proven again.
+- Offered by the product: no, under revision: No check of the product finds this fault yet (docs/SCENARIOS.md section 2.3, B4-17): the script returns once a check finds a member that follows a manual time source and the cycle is proven again.
 - Applies to:        nothing yet (see "Offered by the product").
 - Where to run:      On the member named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the member.
