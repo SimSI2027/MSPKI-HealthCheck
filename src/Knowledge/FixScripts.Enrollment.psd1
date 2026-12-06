@@ -667,13 +667,13 @@ Write-Output $undo
             Title          = 'Remove a stale CES address from the CA''s Enrollment Services object'
             ScriptName     = 'Remove-StaleEnrollmentServerUrl.ps1'
             State          = 'Withdrawn'
-            StateWhy       = 'AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).'
+            StateWhy       = 'AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-03: for an alias the directory half was always true; the proof now needs that no account of the forest holds HTTP/<host> or HOST/<host> and that a Kerberos address of the host is published. The health check still does not confirm the cause (ces-host-retired), so it is never offered. Stays withdrawn until verified by another session and an owner decision (D26, D33).'
             Repairs        = 'ces-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'CES'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' })
             WhyItHappens   = 'CES setup writes its address into msPKI-Enrollment-Servers of the CA''s Enrollment Services object; removing the role, renaming the host or moving the service does not always remove it.'
             WhyTheFixWorks = 'Clients and the policy service read the CES addresses from that attribute; without the stale value nobody is sent to the dead host.'
-            Safety         = 'It acts only when the host of the address is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it); "this computer cannot resolve or reach it" is never enough. It removes only that one address and writes every value to files first.'
+            Safety         = 'It acts only when the host of the address is proven gone: the DNS servers of its own domain have no such name, no account of the forest holds its Kerberos names HTTP/<host> or HOST/<host> (a live CES that signs clients in with Kerberos must hold one, so a CES whose DNS name was only deleted is refused), and a Kerberos address of that host is published; "this computer cannot resolve or reach it" is never enough. It removes only that one address and writes every value to files first.'
             RightsNeeded   = 'Enterprise Admin (the object is in the Configuration partition).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account.'
             Parameters     = @(
@@ -685,8 +685,8 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:": it adds the address again exactly as it was.'
             RiskLevel      = 'High: it removes an address clients use to enrol. It acts only when the host of the address is proven gone; a service whose name only this computer cannot resolve is refused.'
             RestartImpact  = 'None: clients read the list at their next policy refresh.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'on a test address of a nonexistent host: the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address, also while this computer could not resolve the CA; not offered by the product (cause not confirmable: the CES analyzer makes no proof of retirement)' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'on a test address of a nonexistent host (ghost CA): the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address (its DNS name and its HTTP/ name on the service account) and a nonexistent host with no Kerberos address; never offered by the product (cause not confirmable)' }
             Script         = @'
 <#
 Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (playbook RP-33).
@@ -696,9 +696,10 @@ Example: .\Remove-StaleEnrollmentServerUrl.ps1 -CAName Example-Sub-CA -Url https
 Why the fault happens: removing a CES server without removing its address from the CA's Enrollment Services object leaves the address
 published; clients try it first and wait for it to fail.
 Why the fix works: clients read the list of addresses from the object; without the dead one they go to a working one at once.
-Safety: it acts only when the host of the address is proven gone (the DNS servers of its own domain have no such name and the directory
-has no computer account for it; "this computer cannot resolve or reach it" is never enough). It removes only that one address and writes
-every value to files first.
+Safety: it acts only when the host of the address is proven gone: the DNS servers of its own domain have no such name, no account of the
+forest holds its Kerberos names HTTP/<host> or HOST/<host> (a live CES that signs clients in with Kerberos must hold one), and a
+Kerberos address of that host is published; "this computer cannot resolve or reach it" is never enough. It removes only that one
+address and writes every value to files first.
 Undo: the script prints the exact command at the end ("Undo: ..."): it adds the address again exactly as it was.
 #>
 [CmdletBinding()]
@@ -713,12 +714,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
-# it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
-# the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
-# no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
-# that cannot see computer accounts proves nothing by finding none).
-function Get-RetirementProof([string]$HostName) {
+# Proof of retirement, never "this computer cannot resolve or reach it". 1. The DNS servers of the host's own domain (its domain
+# controllers, at most three), asked directly, each one that answers says the name does not exist (DNS error 9003, the same in every
+# display language), and at least one answers. 2. No account of the forest (global catalog) holds HTTP/<host> or HOST/<host> and no
+# computer has that DNS name, and the same search finds a domain controller's own HOST/ name. 3. A Kerberos address of the host is
+# published, so a live service behind it would hold that name (VERIFY-1 V1-03).
+function Get-RetirementProof([string]$HostName, [bool]$KerberosPublished) {
     $lines = New-Object System.Collections.ArrayList
     $h = ([string]$HostName).Trim().TrimEnd('.').ToLowerInvariant()
     $no = { param($why) [void]$lines.Add($why); return [pscustomobject]@{ Proven = $false; Lines = @($lines) } }
@@ -742,13 +743,20 @@ function Get-RetirementProof([string]$HostName) {
             else { [void]$lines.Add(('DNS server {0}: no usable answer ({1})' -f $dc, $_.Exception.Message)) }
         }
     }
+    # VERIFY-1 V1-03: the host of a CES address is normally an alias, which never has a computer account, so "no computer account" proves
+    # nothing for it. What a live service cannot lack is its Kerberos name: a CES that signs clients in with Kerberos needs HTTP/<host> (or
+    # HOST/<host> on a computer of that name) on the account it runs as. So: no account of the forest (any kind) holds either name and no
+    # computer has that DNS name; the same search finds a domain controller's own HOST/ name (an account that cannot see service names
+    # proves nothing by finding none); and a Kerberos address of the host is published (without one the directory cannot tell).
     $gc = [ADSI]('GC://' + $forest.Name)
-    $s = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(|(dNSHostName={0})(servicePrincipalName=HOST/{0})))' -f $h))
-    $acc = @($s.FindAll())
-    $s2 = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(dNSHostName={0}))' -f $dcs[0].ToLowerInvariant()))
+    $s = New-Object DirectoryServices.DirectorySearcher($gc, ('(|(servicePrincipalName=HTTP/{0})(servicePrincipalName=HOST/{0})(dNSHostName={0}))' -f $h))
+    [void]$s.PropertiesToLoad.Add('sAMAccountName')
+    $holders = @($s.FindAll() | ForEach-Object { [string]$_.Properties['samaccountname'][0] })
+    $s2 = New-Object DirectoryServices.DirectorySearcher($gc, ('(servicePrincipalName=HOST/{0})' -f $dcs[0]))
     $seen = @($s2.FindAll()).Count
-    [void]$lines.Add(('Global catalog: {0} computer account(s) named {1}; the domain controller''s own account {2}' -f $acc.Count, $h, $(if ($seen -gt 0) { 'found (the search sees computer accounts)' } else { 'NOT found (the search proves nothing)' })))
-    $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
+    [void]$lines.Add(('Global catalog: {0} account(s) hold HTTP/{1} or HOST/{1} or are named {1}{2}; a domain controller''s own HOST/ name {3}' -f $holders.Count, $h, $(if ($holders.Count) { ' (' + ($holders -join ', ') + ')' } else { '' }), $(if ($seen -gt 0) { 'found (the search sees service names)' } else { 'NOT found (the search proves nothing)' })))
+    [void]$lines.Add($(if ($KerberosPublished) { ('Published: a Kerberos address of {0} (a live service behind it must hold HTTP/{0})' -f $h) } else { ('Published: no Kerberos address of {0}, so the directory cannot show whether a service still answers for that name' -f $h) }))
+    $proven = ($nx -ge 1 -and $exists -eq 0 -and $holders.Count -eq 0 -and $seen -gt 0 -and $KerberosPublished)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
 $dn = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
@@ -760,7 +768,9 @@ $match = @($vals | Where-Object { (($_ -split "`n") | Where-Object { $_ -like 'h
 Write-Output ('Before: {0} publishes {1} CES address(es); matching {2}' -f $CAName, $vals.Count, $match.Count)
 if ($match.Count -eq 0) { Write-Output 'Result: nothing to do - the address is not published (any more).'; return }
 $u = [Uri]$Url
-$proof = Get-RetirementProof $u.Host
+# A Kerberos address of the same host (authentication type 2, the second line of the value) makes the directory half of the proof real.
+$kerberos = @($vals | Where-Object { $kParts = @(([string]$_ -split "`n") | ForEach-Object { $_.Trim() }); $kUrl = @($kParts | Where-Object { $_ -like 'http*' } | Select-Object -First 1); $kParts.Count -ge 2 -and $kParts[1] -eq '2' -and $kUrl.Count -eq 1 -and ([Uri]$kUrl[0]).Host -ieq $u.Host }).Count -gt 0
+$proof = Get-RetirementProof $u.Host $kerberos
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} is gone (see the lines "Proof:" above): a service whose host only this computer cannot resolve or reach is not retired; repair the name (DNS) or the service instead. Nothing was changed.' -f $u.Host) }
 # 2. Backup: every value, and each value to remove exactly as it is, as files.

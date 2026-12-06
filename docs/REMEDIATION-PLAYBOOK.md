@@ -3395,21 +3395,22 @@ Write-Output $undo
 ```
 
 ### RP-33: Remove a stale CES address from the CA's Enrollment Services object (`Remove-StaleEnrollmentServerUrl.ps1`)
-- Offered by the product: no, withdrawn: AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).
+- Offered by the product: no, withdrawn: AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-03: for an alias the directory half was always true; the proof now needs that no account of the forest holds HTTP/<host> or HOST/<host> and that a Kerberos address of the host is published. The health check still does not confirm the cause (ces-host-retired), so it is never offered. Stays withdrawn until verified by another session and an owner decision (D26, D33).
 - Repairs (cause):  `ces-host-retired`; class Removal
 - Applies to:        `DNS_FAIL`, category `CES`, topic `DNS_NO_ANSWER`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
 - Why it happens:    CES setup writes its address into msPKI-Enrollment-Servers of the CA's Enrollment Services object; removing the role, renaming the host or moving the service does not always remove it.
 - Why the fix works: Clients and the policy service read the CES addresses from that attribute; without the stale value nobody is sent to the dead host.
-- Safety:            It acts only when the host of the address is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it); "this computer cannot resolve or reach it" is never enough. It removes only that one address and writes every value to files first.
+- Safety:            It acts only when the host of the address is proven gone: the DNS servers of its own domain have no such name, no account of the forest holds its Kerberos names HTTP/<host> or HOST/<host> (a live CES that signs clients in with Kerberos must hold one, so a CES whose DNS name was only deleted is refused), and a Kerberos address of that host is published; "this computer cannot resolve or reach it" is never enough. It removes only that one address and writes every value to files first.
 - Parameters:        `-CAName` (required): The CA's name (the Enrollment Services object's name), from the finding. · `-Url` (required): The stale CES address exactly as the finding shows it. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-33-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the old values (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only when the value is gone; a second run says "Result: nothing to do". Then run the health check: the DNS Fail of that CES address is gone.
 - How to undo:       Run the line the script printed after "Undo:": it adds the address again exactly as it was.
 - Risk:              High: it removes an address clients use to enrol. It acts only when the host of the address is proven gone; a service whose name only this computer cannot resolve is refused.
 - Restart impact:    None: clients read the list at their next policy refresh.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (on a test address of a nonexistent host: the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address, also while this computer could not resolve the CA; not offered by the product (cause not confirmable: the CES analyzer makes no proof of retirement))
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (on a test address of a nonexistent host (ghost CA): the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address (its DNS name and its HTTP/ name on the service account) and a nonexistent host with no Kerberos address; never offered by the product (cause not confirmable))
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (on a test address of a nonexistent host: the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address, also while this computer could not resolve the CA; not offered by the product (cause not confirmable: the CES analyzer makes no proof of retirement))
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Fail `DNS_FAIL`, topic `DNS_NO_ANSWER` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the stale value added again (the same action as the inject), then the script again; it refused the live address)
 
 ```powershell
@@ -3421,9 +3422,10 @@ Example: .\Remove-StaleEnrollmentServerUrl.ps1 -CAName Example-Sub-CA -Url https
 Why the fault happens: removing a CES server without removing its address from the CA's Enrollment Services object leaves the address
 published; clients try it first and wait for it to fail.
 Why the fix works: clients read the list of addresses from the object; without the dead one they go to a working one at once.
-Safety: it acts only when the host of the address is proven gone (the DNS servers of its own domain have no such name and the directory
-has no computer account for it; "this computer cannot resolve or reach it" is never enough). It removes only that one address and writes
-every value to files first.
+Safety: it acts only when the host of the address is proven gone: the DNS servers of its own domain have no such name, no account of the
+forest holds its Kerberos names HTTP/<host> or HOST/<host> (a live CES that signs clients in with Kerberos must hold one), and a
+Kerberos address of that host is published; "this computer cannot resolve or reach it" is never enough. It removes only that one
+address and writes every value to files first.
 Undo: the script prints the exact command at the end ("Undo: ..."): it adds the address again exactly as it was.
 #>
 [CmdletBinding()]
@@ -3438,12 +3440,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
-# it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
-# the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
-# no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
-# that cannot see computer accounts proves nothing by finding none).
-function Get-RetirementProof([string]$HostName) {
+# Proof of retirement, never "this computer cannot resolve or reach it". 1. The DNS servers of the host's own domain (its domain
+# controllers, at most three), asked directly, each one that answers says the name does not exist (DNS error 9003, the same in every
+# display language), and at least one answers. 2. No account of the forest (global catalog) holds HTTP/<host> or HOST/<host> and no
+# computer has that DNS name, and the same search finds a domain controller's own HOST/ name. 3. A Kerberos address of the host is
+# published, so a live service behind it would hold that name (VERIFY-1 V1-03).
+function Get-RetirementProof([string]$HostName, [bool]$KerberosPublished) {
     $lines = New-Object System.Collections.ArrayList
     $h = ([string]$HostName).Trim().TrimEnd('.').ToLowerInvariant()
     $no = { param($why) [void]$lines.Add($why); return [pscustomobject]@{ Proven = $false; Lines = @($lines) } }
@@ -3467,13 +3469,20 @@ function Get-RetirementProof([string]$HostName) {
             else { [void]$lines.Add(('DNS server {0}: no usable answer ({1})' -f $dc, $_.Exception.Message)) }
         }
     }
+    # VERIFY-1 V1-03: the host of a CES address is normally an alias, which never has a computer account, so "no computer account" proves
+    # nothing for it. What a live service cannot lack is its Kerberos name: a CES that signs clients in with Kerberos needs HTTP/<host> (or
+    # HOST/<host> on a computer of that name) on the account it runs as. So: no account of the forest (any kind) holds either name and no
+    # computer has that DNS name; the same search finds a domain controller's own HOST/ name (an account that cannot see service names
+    # proves nothing by finding none); and a Kerberos address of the host is published (without one the directory cannot tell).
     $gc = [ADSI]('GC://' + $forest.Name)
-    $s = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(|(dNSHostName={0})(servicePrincipalName=HOST/{0})))' -f $h))
-    $acc = @($s.FindAll())
-    $s2 = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(dNSHostName={0}))' -f $dcs[0].ToLowerInvariant()))
+    $s = New-Object DirectoryServices.DirectorySearcher($gc, ('(|(servicePrincipalName=HTTP/{0})(servicePrincipalName=HOST/{0})(dNSHostName={0}))' -f $h))
+    [void]$s.PropertiesToLoad.Add('sAMAccountName')
+    $holders = @($s.FindAll() | ForEach-Object { [string]$_.Properties['samaccountname'][0] })
+    $s2 = New-Object DirectoryServices.DirectorySearcher($gc, ('(servicePrincipalName=HOST/{0})' -f $dcs[0]))
     $seen = @($s2.FindAll()).Count
-    [void]$lines.Add(('Global catalog: {0} computer account(s) named {1}; the domain controller''s own account {2}' -f $acc.Count, $h, $(if ($seen -gt 0) { 'found (the search sees computer accounts)' } else { 'NOT found (the search proves nothing)' })))
-    $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
+    [void]$lines.Add(('Global catalog: {0} account(s) hold HTTP/{1} or HOST/{1} or are named {1}{2}; a domain controller''s own HOST/ name {3}' -f $holders.Count, $h, $(if ($holders.Count) { ' (' + ($holders -join ', ') + ')' } else { '' }), $(if ($seen -gt 0) { 'found (the search sees service names)' } else { 'NOT found (the search proves nothing)' })))
+    [void]$lines.Add($(if ($KerberosPublished) { ('Published: a Kerberos address of {0} (a live service behind it must hold HTTP/{0})' -f $h) } else { ('Published: no Kerberos address of {0}, so the directory cannot show whether a service still answers for that name' -f $h) }))
+    $proven = ($nx -ge 1 -and $exists -eq 0 -and $holders.Count -eq 0 -and $seen -gt 0 -and $KerberosPublished)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
 $dn = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
@@ -3485,7 +3494,9 @@ $match = @($vals | Where-Object { (($_ -split "`n") | Where-Object { $_ -like 'h
 Write-Output ('Before: {0} publishes {1} CES address(es); matching {2}' -f $CAName, $vals.Count, $match.Count)
 if ($match.Count -eq 0) { Write-Output 'Result: nothing to do - the address is not published (any more).'; return }
 $u = [Uri]$Url
-$proof = Get-RetirementProof $u.Host
+# A Kerberos address of the same host (authentication type 2, the second line of the value) makes the directory half of the proof real.
+$kerberos = @($vals | Where-Object { $kParts = @(([string]$_ -split "`n") | ForEach-Object { $_.Trim() }); $kUrl = @($kParts | Where-Object { $_ -like 'http*' } | Select-Object -First 1); $kParts.Count -ge 2 -and $kParts[1] -eq '2' -and $kUrl.Count -eq 1 -and ([Uri]$kUrl[0]).Host -ieq $u.Host }).Count -gt 0
+$proof = Get-RetirementProof $u.Host $kerberos
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} is gone (see the lines "Proof:" above): a service whose host only this computer cannot resolve or reach is not retired; repair the name (DNS) or the service instead. Nothing was changed.' -f $u.Host) }
 # 2. Backup: every value, and each value to remove exactly as it is, as files.
@@ -3887,21 +3898,22 @@ Write-Output $undo
 ```
 
 ### RP-37: Remove the Enrollment Services object of a retired CA (`Remove-RetiredCaEnrollmentObject.ps1`)
-- Offered by the product: no, withdrawn: AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).
+- Offered by the product: no, withdrawn: AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-02: it refuses while the CA's AIA, CDP or KRA objects or its NTAuth entry remain, so it runs last. Stays withdrawn until verified by another session and an owner decision (D26, D33).
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `DNS_FAIL`, category `StaleRef`, topic `STALE_CA_OBJECT`; or `TCP_FAIL`, category `StaleRef`, topic `STALE_CA_OBJECT`; or `TIMEOUT`, category `StaleRef`, topic `STALE_CA_OBJECT`; or `STALE_REFERENCE`, category `StaleRef`, topic `STALE_CA_OBJECT`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Run it last: the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries read the host name in this object.
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
 - Why it happens:    The CA's server was removed or rebuilt without uninstalling the role (uninstalling removes this object), or the object came back from an old backup.
 - Why the fix works: Clients and the enrollment policy service list Enterprise CAs from CN=Enrollment Services; without the object nobody is sent to the dead host, and its template list and CES addresses go with it.
-- Safety:            It acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it); "this computer cannot resolve or reach it" is never enough. It writes every value and the access list to files before it deletes the one object.
+- Safety:            It acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it); "this computer cannot resolve or reach it" is never enough. It refuses while the CA still has an AIA or KRA object, CDP objects or its certificate in NTAuthCertificates (their removal scripts read the host name in this object, so it goes last). It writes every value and the access list to files before it deletes the one object.
 - Parameters:        `-CAName` (required): The CA's name (the Enrollment Services object's name), from the finding. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-37-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the object (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the CA and its "registered in AD, but its host does not answer" finding are gone.
 - How to undo:       Run the line the script printed after "Undo:": it re-creates the object with its values and access list.
 - Risk:              High: it deletes the object that makes clients see an Enterprise CA. It acts only when the host is proven gone; a CA that is only switched off, behind a firewall or missing from DNS is refused.
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (on test objects of a nonexistent CA: the printed undo line re-created the object with its values and access list, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it; the product offered nothing for that live CA)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (ghost CA (test objects only); refused while its AIA, CDP and KRA objects remained; the printed undo re-created the Enrollment Services object with its values and access list; fixed again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (on test objects of a nonexistent CA: the printed undo line re-created the object with its values and access list, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it; the product offered nothing for that live CA)
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `DNS_FAIL`, topic `STALE_CA_OBJECT` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again; it refused a live Enterprise CA)
 
 ```powershell
@@ -3914,8 +3926,9 @@ Example: .\Remove-RetiredCaEnrollmentObject.ps1 -CAName Example-Old-CA
 Why the fault happens: a CA host that was switched off or rebuilt without uninstalling the role leaves its Enrollment Services object.
 Why the fix works: the object is what makes clients offer and contact the CA; once the CA is gone, removing it ends the failed attempts.
 Safety: it acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the
-directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It writes every value and the
-access list to files first. Run it last: the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries read the host name here.
+directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It refuses while the CA still
+has an AIA or KRA object, CDP objects or its certificate in NTAuthCertificates: their removal scripts read the host name here, so this
+object goes last. It writes every value and the access list to files first.
 Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object with its values and access list.
 #>
 [CmdletBinding()]
@@ -3975,8 +3988,19 @@ $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired; uninstall the role on it instead. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
-$others = @('AIA', 'KRA' | Where-Object { [ADSI]::Exists(('LDAP://CN={0},CN={1},{2}' -f $CAName, $_, $pks)) })
-if ($others.Count -gt 0) { Write-Output ('Note: the {0} object(s) of {1} are still there; their removal scripts need this object (its host name is their proof), so remove them first if they are to go.' -f ($others -join ' and '), $CAName) }
+# This object goes last (VERIFY-1 V1-02): the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries prove retirement from the host
+# name held here, and once it is gone the health check no longer names those entries as leftovers of a retired CA. Refused while any remains.
+$left = New-Object System.Collections.ArrayList
+foreach ($c in @('AIA', 'KRA')) { if ([ADSI]::Exists(('LDAP://CN={0},CN={1},{2}' -f $CAName, $c, $pks))) { [void]$left.Add(('its {0} object' -f $c)) } }
+$esc = ([string]$CAName).Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29').Replace([string][char]0, '\00')
+$cdpSearch = New-Object DirectoryServices.DirectorySearcher([ADSI]('LDAP://CN=CDP,' + $pks), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))' -f $esc))
+$cdpLeft = @($cdpSearch.FindAll())
+if ($cdpLeft.Count -gt 0) { [void]$left.Add(('{0} CDP object(s) ({1})' -f $cdpLeft.Count, ((@($cdpLeft | ForEach-Object { ([string]$_.Path -split ',')[1] -replace '^CN=', 'under ' })) -join ', '))) }
+$ntAuth = [ADSI]('LDAP://CN=NTAuthCertificates,' + $pks)
+$ntCerts = @($ntAuth.Properties['cACertificate'] | ForEach-Object { [BitConverter]::ToString([byte[]]$_) })
+$inNt = @($o.Properties['cACertificate'] | Where-Object { $ntCerts -contains [BitConverter]::ToString([byte[]]$_) })
+if ($inNt.Count -gt 0) { [void]$left.Add('its certificate in NTAuthCertificates') }
+if ($left.Count -gt 0) { throw ('Result: not fixed - {0} still has {1}: remove those first (their removal scripts prove retirement from the host name in this object), then run this script last. Nothing was changed.' -f $CAName, ($left -join ', ')) }
 # 2. Backup: every value to files, the access list as SDDL; the undo re-creates the object with them.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.

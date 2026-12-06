@@ -749,13 +749,13 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
             Title          = 'Remove the Enrollment Services object of a retired CA'
             ScriptName     = 'Remove-RetiredCaEnrollmentObject.ps1'
             State          = 'Withdrawn'
-                        StateWhy       = 'AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).'
+                        StateWhy       = 'AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-02: it refuses while the CA''s AIA, CDP or KRA objects or its NTAuth entry remain, so it runs last. Stays withdrawn until verified by another session and an owner decision (D26, D33).'
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'DNS_FAIL'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'TCP_FAIL'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'TIMEOUT'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'STALE_CA_OBJECT' })
             WhyItHappens   = 'The CA''s server was removed or rebuilt without uninstalling the role (uninstalling removes this object), or the object came back from an old backup.'
             WhyTheFixWorks = 'Clients and the enrollment policy service list Enterprise CAs from CN=Enrollment Services; without the object nobody is sent to the dead host, and its template list and CES addresses go with it.'
-            Safety         = 'It acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it); "this computer cannot resolve or reach it" is never enough. It writes every value and the access list to files before it deletes the one object.'
+            Safety         = 'It acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it); "this computer cannot resolve or reach it" is never enough. It refuses while the CA still has an AIA or KRA object, CDP objects or its certificate in NTAuthCertificates (their removal scripts read the host name in this object, so it goes last). It writes every value and the access list to files before it deletes the one object.'
             RightsNeeded   = 'Enterprise Admin (the object is in the Configuration partition).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Run it last: the removal scripts of the CA''s AIA, CDP, KRA and NTAuth entries read the host name in this object.'
             Parameters     = @(
@@ -766,8 +766,8 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with its values and access list.'
             RiskLevel      = 'High: it deletes the object that makes clients see an Enterprise CA. It acts only when the host is proven gone; a CA that is only switched off, behind a firewall or missing from DNS is refused.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'on test objects of a nonexistent CA: the printed undo line re-created the object with its values and access list, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it; the product offered nothing for that live CA' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'ghost CA (test objects only); refused while its AIA, CDP and KRA objects remained; the printed undo re-created the Enrollment Services object with its values and access list; fixed again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: the Enrollment Services object of a retired CA (its host no longer exists) is still in Active Directory: clients still see it as an
@@ -778,8 +778,9 @@ Example: .\Remove-RetiredCaEnrollmentObject.ps1 -CAName Example-Old-CA
 Why the fault happens: a CA host that was switched off or rebuilt without uninstalling the role leaves its Enrollment Services object.
 Why the fix works: the object is what makes clients offer and contact the CA; once the CA is gone, removing it ends the failed attempts.
 Safety: it acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the
-directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It writes every value and the
-access list to files first. Run it last: the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries read the host name here.
+directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It refuses while the CA still
+has an AIA or KRA object, CDP objects or its certificate in NTAuthCertificates: their removal scripts read the host name here, so this
+object goes last. It writes every value and the access list to files first.
 Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object with its values and access list.
 #>
 [CmdletBinding()]
@@ -839,8 +840,19 @@ $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired; uninstall the role on it instead. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
-$others = @('AIA', 'KRA' | Where-Object { [ADSI]::Exists(('LDAP://CN={0},CN={1},{2}' -f $CAName, $_, $pks)) })
-if ($others.Count -gt 0) { Write-Output ('Note: the {0} object(s) of {1} are still there; their removal scripts need this object (its host name is their proof), so remove them first if they are to go.' -f ($others -join ' and '), $CAName) }
+# This object goes last (VERIFY-1 V1-02): the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries prove retirement from the host
+# name held here, and once it is gone the health check no longer names those entries as leftovers of a retired CA. Refused while any remains.
+$left = New-Object System.Collections.ArrayList
+foreach ($c in @('AIA', 'KRA')) { if ([ADSI]::Exists(('LDAP://CN={0},CN={1},{2}' -f $CAName, $c, $pks))) { [void]$left.Add(('its {0} object' -f $c)) } }
+$esc = ([string]$CAName).Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29').Replace([string][char]0, '\00')
+$cdpSearch = New-Object DirectoryServices.DirectorySearcher([ADSI]('LDAP://CN=CDP,' + $pks), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))' -f $esc))
+$cdpLeft = @($cdpSearch.FindAll())
+if ($cdpLeft.Count -gt 0) { [void]$left.Add(('{0} CDP object(s) ({1})' -f $cdpLeft.Count, ((@($cdpLeft | ForEach-Object { ([string]$_.Path -split ',')[1] -replace '^CN=', 'under ' })) -join ', '))) }
+$ntAuth = [ADSI]('LDAP://CN=NTAuthCertificates,' + $pks)
+$ntCerts = @($ntAuth.Properties['cACertificate'] | ForEach-Object { [BitConverter]::ToString([byte[]]$_) })
+$inNt = @($o.Properties['cACertificate'] | Where-Object { $ntCerts -contains [BitConverter]::ToString([byte[]]$_) })
+if ($inNt.Count -gt 0) { [void]$left.Add('its certificate in NTAuthCertificates') }
+if ($left.Count -gt 0) { throw ('Result: not fixed - {0} still has {1}: remove those first (their removal scripts prove retirement from the host name in this object), then run this script last. Nothing was changed.' -f $CAName, ($left -join ', ')) }
 # 2. Backup: every value to files, the access list as SDDL; the undo re-creates the object with them.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.

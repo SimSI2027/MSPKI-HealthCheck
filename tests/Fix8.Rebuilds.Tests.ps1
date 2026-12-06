@@ -44,3 +44,59 @@ Describe 'RP-29 rebuilt for VERIFY-1 V1-04: the account given must be the one th
         [string]$script:e.StateWhy | Should -Match 'V1-04'
     }
 }
+
+Describe 'RP-37 rebuilt for VERIFY-1 V1-02: the Enrollment Services object goes last' {
+    BeforeAll { $script:e = & $script:Entry 'RP-37'; $script:s = [string]$script:e.Script }
+    It 'looks for the CA''s AIA and KRA objects, its CDP objects (every host container) and its certificate in NTAuthCertificates' {
+        $script:s | Should -Match "'AIA', 'KRA'"
+        $script:s | Should -Match "LDAP://CN=CDP,"
+        $script:s | Should -Match 'objectClass=cRLDistributionPoint'
+        $script:s | Should -Match 'CN=NTAuthCertificates,'
+    }
+    It 'escapes the CA name in the CDP search (RFC 4515)' {
+        $script:s | Should -Match ([regex]::Escape(".Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29')"))
+    }
+    It 'refuses while any of them remains, after the proof and before the backup and the change, and no longer only notes it' {
+        $refuse = & $script:At $script:s 'remove those first'
+        $proof = & $script:At $script:s 'if \(-not \$proof\.Proven\)'
+        $backup = & $script:At $script:s 'CreateDirectory\('
+        $refuse | Should -BeGreaterThan $proof
+        $refuse | Should -BeLessThan $backup
+        $script:s | Should -Not -Match 'Note: the \{0\} object'
+        [string]$script:e.Safety | Should -Match 'CDP'
+        [string]$script:e.Safety | Should -Match 'NTAuth'
+    }
+    It 'stays withdrawn' {
+        [string]$script:e.State | Should -Be 'Withdrawn'
+        [string]$script:e.StateWhy | Should -Match 'V1-02'
+    }
+}
+
+Describe 'RP-33 rebuilt for VERIFY-1 V1-03: a proof of retirement that does not rest on DNS alone' {
+    BeforeAll { $script:e = & $script:Entry 'RP-33'; $script:s = [string]$script:e.Script }
+    It 'searches the whole forest for any account that holds the service names of the host, not only computer accounts' {
+        $script:s | Should -Match 'servicePrincipalName=HTTP/\{0\}'
+        $script:s | Should -Match 'servicePrincipalName=HOST/\{0\}'
+        $script:s | Should -Not -Match '\(&\(objectCategory=computer\)\(\|\(dNSHostName=\{0\}\)\(servicePrincipalName=HOST/\{0\}\)\)\)'
+    }
+    It 'checks that the search can see service names (a domain controller''s own HOST/ name)' {
+        $script:s | Should -Match "'\(servicePrincipalName=HOST/\{0\}\)' -f \`$dcs\[0\]"
+    }
+    It 'needs a published Kerberos address of the host (authentication type 2), whose live service must hold HTTP/<host>' {
+        $script:s | Should -Match "-eq '2'"
+        $script:s | Should -Match 'KerberosPublished'
+        $script:s | Should -Match '\$proven = \(\$nx -ge 1 -and \$exists -eq 0 -and \$holders\.Count -eq 0 -and \$seen -gt 0 -and \$KerberosPublished\)'
+    }
+    It 'refuses before the backup and the change when not proven' {
+        $refuse = & $script:At $script:s 'if \(-not \$proof\.Proven\)'
+        $backup = & $script:At $script:s 'CreateDirectory\('
+        $refuse | Should -BeGreaterThan 0
+        $refuse | Should -BeLessThan $backup
+    }
+    It 'says so in its safety text and stays withdrawn' {
+        [string]$script:e.Safety | Should -Match 'HTTP/'
+        [string]$script:e.Safety | Should -Match 'Kerberos'
+        [string]$script:e.State | Should -Be 'Withdrawn'
+        [string]$script:e.StateWhy | Should -Match 'V1-03'
+    }
+}
