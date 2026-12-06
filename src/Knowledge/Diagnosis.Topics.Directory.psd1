@@ -334,7 +334,8 @@
                    Signals = @(@{ When = 'did not answer|cannot connect|cannot complete'; Weight = 15; Because = 'remote management did not answer' }) }
                 @{ Id = 'name-or-kerberos'; Cause = 'The host name in AD does not resolve to the CA host, or Kerberos cannot get a ticket for it (missing HTTP/WSMAN service name).'
                    Confirm = @('Resolve-DnsName <CA host> (read only); setspn -L <CA computer account> (read only).')
-                   Fix = @('Correct the DNS record or the service names of the CA host.') }
+                   Fix = @('Correct the DNS record or the service names of the CA host. A host name that no longer resolves at all usually belongs to a retired CA: see the finding about that CA''s stale objects.')
+                   Signals = @(@{ When = 'does not resolve|cannot be resolved|could not be resolved|No such host'; Weight = 40; Because = 'the CA host name does not resolve from this computer' }) }
             ) }
 
         'CA_DB_NOT_READ' = @{

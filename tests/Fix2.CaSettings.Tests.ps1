@@ -49,6 +49,13 @@ Describe 'FIX-2 B1: CA-side settings are judged when read' {
         (& $script:diag $n[0]).Topic | Should -Be 'CA_AUDIT_NOT_READ'
         @($n[0].ConfirmedCauses | Where-Object { $_ }).Count | Should -Be 0
     }
+    It 'FIX-6 (AUDIT-6B A6B-48): settings not read because the CA host name does not resolve rank the name first, not WinRM' {
+        $f = New-MspkiFinding -Stage 'Analysis' -Category 'CA' -Target 'Example-Old-CA' -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Unknown' -Sources @('CAHost:WMI:StdRegProv') -Scope 'Local' `
+            -Message 'The CA-side settings of Example-Old-CA could not be read: its name old-ca01.corp.example.test does not resolve.'
+        $d = & $script:diag $f
+        $d.Topic | Should -Be 'CA_SETTINGS_NOT_READ'
+        @($d.Causes)[0].Id | Should -Be 'name-or-kerberos'
+    }
     It 'auditing off (no audit filter) is a Warning with its own topic (N1-10)' {
         $f = @(& $script:judge (& $script:cfg @{ AuditFilter = $null; AuditFilterRead = $false; AuditFilterMissing = $true }))
         $a = @($f | Where-Object { $_.StatusCode -eq 'NOT_CONFIGURED' })
