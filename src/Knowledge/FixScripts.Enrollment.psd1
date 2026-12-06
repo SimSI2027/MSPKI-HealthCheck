@@ -14,7 +14,7 @@
             Class          = 'Repair'
             AppliesTo      = @(@{ MessageLike = '*503*'; StatusCode = 'HTTP_500'; Topic = 'CES_CEP_ENDPOINT_FAIL' }, @{ Category = 'CES'; MessageLike = '*does not accept connections on TCP 443*'; Topic = 'CES_CEP_ENDPOINT_FAIL' })
             WhyItHappens   = 'A pool or the site was stopped by hand, or IIS disabled a pool after repeated failures, typically because its identity cannot sign in: the account was disabled or locked out, or its password was changed in Active Directory but not in IIS.'
-            WhyTheFixWorks = 'Starting the site and the pools lets IIS load the CEP and CES applications again; giving the pools the account''s current password (-PoolCredential) lets them sign in. A disabled or locked-out identity is refused: enabling it is a directory change (RP-31).'
+            WhyTheFixWorks = 'Starting the site and the pools lets IIS load the CEP and CES applications again; giving the pools the account''s current password (-PoolCredential) lets them sign in. A disabled or locked-out identity is refused: enabling it is a directory change, made by hand (see the finding about the account).'
             Safety         = 'It only starts what is stopped (and, with -PoolCredential, stores the given password for pools that already run as that account), makes an IIS configuration backup first and refuses when the identity is disabled or locked out.'
             RightsNeeded   = 'Local administrator on the CES/CEP server.'
             WhereToRun     = 'On the CES/CEP server named in the finding, in an elevated Windows PowerShell 5.1 window.'

@@ -105,6 +105,29 @@ function Read-MspkiResponseBody {
     finally { $ms.Dispose(); $stream.Dispose() }
 }
 
+function Get-MspkiHttpDriverUnavailable {
+    <#
+    .SYNOPSIS
+    FIX-6 (Part C, D23): the evidence sentence when an HTTP 503 was sent by the HTTP driver of Windows (HTTP.sys) itself; '' otherwise.
+
+    .DESCRIPTION
+    IIS hands each request to a worker process of the application pool that serves the address. When that pool is not running (stopped
+    by hand, or stopped by rapid-fail protection), no worker takes the request and HTTP.sys answers 503 itself, naming itself in the
+    Server header ("Microsoft-HTTPAPI/2.0"). A 503 sent by IIS or by the application names IIS and is not this evidence; neither is an
+    answer without a Server header. It only reads an answer already received.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Http)
+    if ($null -eq $Http) { return '' }
+    $pr = $Http.PSObject.Properties
+    if ($null -eq $pr['HttpStatus'] -or [int]$Http.HttpStatus -ne 503) { return '' }
+    $srv = ''
+    if ($null -ne $pr['Server']) { $srv = [string]$Http.Server }
+    if ($srv -notmatch '^Microsoft-HTTPAPI/') { return '' }
+    $u = 'The address'
+    if ($null -ne $pr['Url'] -and [string]$Http.Url) { $u = [string]$Http.Url }
+    return ('{0} answered HTTP 503 with the Server header "{1}": the HTTP driver of Windows (HTTP.sys) answered itself because no worker process took the request, so the IIS application pool that serves this address is not running (an overloaded pool whose request queue is full answers the same way; a fix script then finds the pool running and changes nothing).' -f $u, $srv)
+}
 function Get-MspkiIisSubStatus {
     <#
     .SYNOPSIS

@@ -306,8 +306,15 @@ function Test-MspkiEnrollmentEndpoint {
         $out.State = 'Failing'; $out.Summary = ('HTTP {0}' -f $status)
         $layers['HttpStatus'] = 'Fail'
         [void]$ev.Add(('Reachability (HTTP): the host answered with HTTP {0}. A web server is there, but the service behind it is failing.' -f $status))
+        # FIX-6 (Part C): a 503 that the HTTP driver sent itself at an address AD publishes confirms that the pool behind it is not running
+        # (D23): the address is authoritative and the stopped pool is observed, so that finding is Confirmed and carries the cause.
+        $drv = Get-MspkiHttpDriverUnavailable -Http $http
+        if ($drv) { [void]$ev.Add($drv) }
         if (-not $constructed) {
-            [void]$out.Findings.Add((& $mk 'Fail' 'HTTP_500' ('{0} endpoint {1} is reachable but failing: HTTP {2} (Failing). The application pool or the service behind this URL may be stopped.' -f $label, $n.Host, $status) @()))
+            if ($drv -and $conf -eq 'Referenced') { $conf = 'Confirmed' }
+            $ff = & $mk 'Fail' 'HTTP_500' ('{0} endpoint {1} is reachable but failing: HTTP {2} (Failing). The application pool or the service behind this URL may be stopped.' -f $label, $n.Host, $status) @()
+            if ($drv) { Add-MspkiConfirmedCause -Finding $ff -Cause 'ces-pool-stopped' -Evidence $drv }
+            [void]$out.Findings.Add($ff)
         }
         return $out
     }

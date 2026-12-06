@@ -427,7 +427,11 @@ function Test-MspkiOcspResponderUse {
             Notes = ('HTTP {0} on the standard /ocsp/ path of a proven PKI host. Clients only use OCSP when the certificate''s AIA extension contains an OCSP URL; none does here. Either the role was installed and never finished, or the CA''s AIA OCSP setting was removed. A responder nobody uses still needs patching, its signing certificate renewed, and it can give a false sense that revocation is fast.' -f $Http.HttpStatus)
             Remediation = 'Either finish it: add http://<host>/ocsp to the CA''s Extensions tab ("Include in the online certificate status protocol (OCSP) extension"), configure a revocation configuration and an OCSP Response Signing template, and re-issue; or remove the Online Responder role from this host.' }
     }
-    return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
+    $f = New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds
+    # FIX-6 (Part C): a 503 that the HTTP driver sent itself confirms that the pool behind /ocsp is not running (D23).
+    $drv = $(if ($refs.Count -gt 0) { Get-MspkiHttpDriverUnavailable -Http $Http } else { '' })
+    if ($drv) { $f.Evidence = @($f.Evidence) + @($drv); Add-MspkiConfirmedCause -Finding $f -Cause 'ocsp-pool-stopped' -Evidence $drv }
+    return $f
 }
 
 function Test-MspkiTlsResetEndpoint {

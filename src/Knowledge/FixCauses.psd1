@@ -186,24 +186,18 @@
         }
         'ndes-pool-stopped'             = @{
             Class       = 'Repair'
-            Confirmable = $false
             Statement   = 'The application pool or the web site of the NDES (SCEP) service is stopped.'
-            Evidence    = 'The answer came from the HTTP driver and not from the application, or the pool state was read on the host.'
-            Needs       = 'The Server header of the HTTP 503 answer kept by the web probe ("Microsoft-HTTPAPI": the HTTP driver answered because no application pool took the request), or the pool state read on the host with rights. An HTTP status alone is a symptom.'
+            Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, for both SCEP requests on a host that a published SCEP address names (FIX-6, Get-MspkiHttpDriverUnavailable); a host only NDES template evidence names is not enough.'
         }
         'ocsp-pool-stopped'             = @{
             Class       = 'Repair'
-            Confirmable = $false
             Statement   = 'The application pool of the Online Responder is stopped.'
-            Evidence    = 'The answer came from the HTTP driver and not from the application, or the pool state was read on the host.'
-            Needs       = 'As for ndes-pool-stopped: the Server header of the HTTP 503 answer, or the pool state read on the host with rights.'
+            Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, at an address that authoritative evidence names (FIX-6, Get-MspkiHttpDriverUnavailable).'
         }
         'ces-pool-stopped'              = @{
             Class       = 'Repair'
-            Confirmable = $false
             Statement   = 'The application pools or the web site of the enrollment web services (CES/CEP) are stopped.'
-            Evidence    = 'The answer came from the HTTP driver and not from the application, or the pool state was read on the host.'
-            Needs       = 'As for ndes-pool-stopped: the Server header of the HTTP 503 answer, or the pool and site state read on the host with rights. A refused connection on TCP 443 alone is a symptom.'
+            Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, at an address that authoritative evidence names (FIX-6, Get-MspkiHttpDriverUnavailable).'
         }
         'service-template-unpublished'  = @{
             Class       = 'Repair'

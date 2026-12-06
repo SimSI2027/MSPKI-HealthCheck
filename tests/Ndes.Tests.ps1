@@ -262,6 +262,23 @@ Describe 'NDES requests: what a server really receives' {
         $w[0].Status | Should -Be 'Warning'
     }
 
+    It 'FIX-6 (ndes-pool-stopped): both SCEP requests answered 503 by the HTTP driver on a referenced NDES host: Confirmed with the cause; from IIS, or on a probable host: no cause' {
+        foreach ($case in @(@('Microsoft-HTTPAPI/2.0', 'Referenced', $true), @('Microsoft-IIS/10.0', 'Referenced', $false), @('Microsoft-HTTPAPI/2.0', 'Probable', $false))) {
+            $script:routes.Clear()
+            $script:routes[$script:capsPath] = @{ Status = 503; Body = [System.Text.Encoding]::ASCII.GetBytes('Service Unavailable'); Headers = @{ 'Content-Type' = 'text/html'; 'Server' = $case[0] } }
+            $script:routes[$script:certPath] = @{ Status = 503; Body = [System.Text.Encoding]::ASCII.GetBytes('Service Unavailable'); Headers = @{ 'Content-Type' = 'text/html'; 'Server' = $case[0] } }
+            $r = & $script:probe $case[1]
+            $f = @($r.Findings)[0]
+            $f.StatusCode | Should -Be 'SERVICE_FAILING'
+            $ids = @(@($f.ConfirmedCauses) | Where-Object { $_ } | ForEach-Object { [string]$_.Cause })
+            if ($case[2]) {
+                $f.Confidence | Should -Be 'Confirmed'
+                $ids | Should -Be @('ndes-pool-stopped')
+                ($f.Evidence -join "`n") | Should -Match 'Microsoft-HTTPAPI'
+            }
+            else { $ids.Count | Should -Be 0; $f.Confidence | Should -Not -Be 'Confirmed' }
+        }
+    }
     It 'B-3: reports a host named by NDES evidence that answers HTTP 500 to GetCACaps and GetCACert as a failing NDES service' {
         $script:routes.Clear()
         $script:routes[$script:capsPath] = @{ Status = 500; Body = [System.Text.Encoding]::ASCII.GetBytes('error'); Headers = @{ 'Content-Type' = 'text/html' } }

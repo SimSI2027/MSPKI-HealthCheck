@@ -650,8 +650,13 @@ function Test-MspkiOcspResponderAnswer {
         $msg = $(if ($http.HttpStatus -eq 503) { 'The OCSP responder at {0} answers HTTP 503 (service unavailable) to a valid OCSP request for {1}.' -f $Url, $ca }
             elseif ($http.HttpStatus -gt 0) { 'The OCSP responder at {0} returns an error to a valid OCSP request for {1}: HTTP {2}.' -f $Url, $ca, $http.HttpStatus }
             else { 'The OCSP responder at {0} gave no answer to a valid OCSP request for {1}: {2} {3}' -f $Url, $ca, $http.Code, $http.Error })
-        return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $(if ($http.HttpStatus -eq 503) { 'SERVICE_FAILING' } else { [string]$http.Code }) -Confidence 'Confirmed' `
-            -Layers $l -Evidence @($ev) -Message $msg.Trim() -Notes $fallback)
+        # FIX-6 (Part C): a 503 that the HTTP driver sent itself confirms that the responder's pool is not running (D23).
+        $drv = Get-MspkiHttpDriverUnavailable -Http $http
+        if ($drv) { [void]$ev.Add($drv) }
+        $f = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $(if ($http.HttpStatus -eq 503) { 'SERVICE_FAILING' } else { [string]$http.Code }) -Confidence 'Confirmed' `
+            -Layers $l -Evidence @($ev) -Message $msg.Trim() -Notes $fallback
+        if ($drv) { Add-MspkiConfirmedCause -Finding $f -Cause 'ocsp-pool-stopped' -Evidence $drv }
+        return $f
     }
     if (@($http.Bytes).Count -eq 0) {
         $l['HttpStatus'] = 'Pass'; $l['ContentStatus'] = 'Fail'

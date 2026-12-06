@@ -242,8 +242,16 @@ function Test-MspkiNdesHost {
     if ($caps.HttpStatus -ge 500 -and $cc.HttpStatus -ge 500 -and @('Referenced', 'Probable') -contains [string]$Info.Origin) {
         $result.Classification = 'FailingEndpoint'
         $ev[0] = 'Classification: FailingEndpoint (evidence classification before the probe: {0})' -f $initial
-        [void]$findings.Add((& $mk 'Fail' 'SERVICE_FAILING' ('NDES on {0} is failing: it answers every SCEP request with a server error (GetCACaps HTTP {1}, GetCACert HTTP {2}), so devices cannot get certificates through it.' -f $hostName, $caps.HttpStatus, $cc.HttpStatus) $conf @($extra) `
-            'A server error (HTTP 500) means the NDES application itself failed: the site and the SCEP path exist (a missing path answers 404). Only GetCACaps and GetCACert were sent; nothing was enrolled.'))
+        # FIX-6 (Part C): both SCEP requests answered 503 by the HTTP driver itself, on a host NDES evidence references, confirm that the
+        # pool behind /certsrv/mscep is not running (D23); a probable host or a 503 from IIS stays a symptom.
+        $d1 = Get-MspkiHttpDriverUnavailable -Http $caps; $d2 = Get-MspkiHttpDriverUnavailable -Http $cc
+        $drv = $(if ($d1 -and $d2 -and [string]$Info.Origin -eq 'Referenced') { $d1 } else { '' })
+        $cf = $(if ($drv) { 'Confirmed' } else { $conf })
+        $xe = @($extra); if ($d1 -and $d2) { $xe += $d1; $xe += $d2 }
+        $ff = & $mk 'Fail' 'SERVICE_FAILING' ('NDES on {0} is failing: it answers every SCEP request with a server error (GetCACaps HTTP {1}, GetCACert HTTP {2}), so devices cannot get certificates through it.' -f $hostName, $caps.HttpStatus, $cc.HttpStatus) $cf $xe `
+            $(if ($d1 -and $d2) { 'The HTTP driver of Windows answered both requests itself (HTTP 503): the IIS application pool that serves the SCEP path is not running. Only GetCACaps and GetCACert were sent; nothing was enrolled.' } else { 'A server error (HTTP 500) means the NDES application itself failed: the site and the SCEP path exist (a missing path answers 404). Only GetCACaps and GetCACert were sent; nothing was enrolled.' })
+        if ($drv) { Add-MspkiConfirmedCause -Finding $ff -Cause 'ndes-pool-stopped' -Evidence $drv }
+        [void]$findings.Add($ff)
         return $result
     }
     $st = 'Information'; if ($Info.Origin -eq 'Referenced') { $st = 'Fail' }
