@@ -1030,6 +1030,53 @@ function Test-MspkiCrlConsistency {
     return , $out.ToArray()
 }
 
+function Add-MspkiWebSiteStoppedCause {
+    <#
+    .SYNOPSIS
+    FIX-6 C (D23, cause web-site-stopped, RP-24): a CDP or AIA address whose TCP connection was refused is a stopped web site only when
+    the run has a second fact: the same host, or another name that resolved to the same address, accepted a connection on another port
+    in this run, so the computer is up and reachable and only that port has no listener. A timeout (a firewall drops), a refusal with no
+    other port seen, and other address kinds get nothing. Pure: it reads the findings and the probe results of this run, contacts nothing.
+    Returns how many findings got the cause.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    $tcp = @(Get-MspkiProbeCacheEntryList -Prefix 'tcp|' | Where-Object { $null -ne $_ -and [string]$_.Status -eq 'Pass' -and [string]$_.Target -match '^(.+):(\d+)$' })
+    $addrOf = {
+        param([string]$h)
+        $d = Get-MspkiProbeCacheEntry -Key ('dns|{0}' -f $h)
+        if ($null -eq $d -or [string]$d.Status -ne 'Pass') { return @() }
+        return @(@($d.Addresses) | ForEach-Object { [string]$_ } | Where-Object { $_ })
+    }
+    $n = 0
+    foreach ($f in @($Findings | Where-Object { $null -ne $_ })) {
+        if ([string]$f.Stage -ne 'Probe' -or [string]$f.Category -notin @('AIA', 'CDP', 'FreshestCRL') -or [string]$f.StatusCode -ne 'TCP_FAIL' -or -not [string]$f.Endpoint) { continue }
+        $u = $null
+        if (-not [System.Uri]::TryCreate([string]$f.Endpoint, [System.UriKind]::Absolute, [ref]$u) -or ($u.Scheme -ne 'http' -and $u.Scheme -ne 'https')) { continue }
+        $h = ConvertTo-MspkiHostName $u.Host
+        $own = Get-MspkiProbeCacheEntry -Key ('tcp|{0}|{1}' -f $h, $u.Port)
+        if ($null -eq $own -or $null -eq $own.PSObject.Properties['Refused'] -or -not [bool]$own.Refused) { continue }
+        $mine = @(& $addrOf $h)
+        $other = $null
+        foreach ($t in $tcp) {
+            $m = [regex]::Match([string]$t.Target, '^(.+):(\d+)$')
+            $oh = $m.Groups[1].Value; $op = [int]$m.Groups[2].Value
+            if ($op -eq $u.Port) { continue }
+            $same = ($oh -eq $h)
+            if (-not $same -and $mine.Count -gt 0) { $same = @(& $addrOf $oh | Where-Object { $mine -contains $_ }).Count -gt 0 }
+            if ($same) { $other = [pscustomobject]@{ Host = $oh; Port = $op }; break }
+        }
+        if ($null -eq $other) { continue }
+        $via = $(if ($other.Host -eq $h) { $h } else { '{0} (same address {1})' -f $other.Host, ($mine -join ', ') })
+        $ev = ('{0} refused the connection on TCP {1} (the computer answered: nothing listens on that port), while {2} accepted a connection on TCP {3} in this run: the computer is up and reachable, and the web site that served this address is not running.' -f $h, $u.Port, $via, $other.Port)
+        $f.Evidence = [string[]](@($f.Evidence) + $ev)
+        # The refusal is this run's own observation; with the second fact the claim "nothing listens there" is confirmed.
+        $f.Confidence = 'Confirmed'
+        Add-MspkiConfirmedCause -Finding $f -Cause 'web-site-stopped' -Evidence $ev
+        $n++
+    }
+    return $n
+}
 function Add-MspkiWebFileMissingCause {
     <#
     .SYNOPSIS
@@ -1213,6 +1260,8 @@ function Invoke-MspkiEndpointAnalysis {
     catch { Write-MspkiLog -Level Warning -Message ('Online Responder service state not read: {0}' -f $_.Exception.Message) }
     try { $null = Add-MspkiWebFileMissingCause -Findings @($findings) }
     catch { Write-MspkiLog -Level Warning -Message ('Missing web file check not made: {0}' -f $_.Exception.Message) }
+    try { $null = Add-MspkiWebSiteStoppedCause -Findings @($findings) }
+    catch { Write-MspkiLog -Level Warning -Message ('Stopped web site check not made: {0}' -f $_.Exception.Message) }
     $left = @(Get-MspkiLead | Where-Object { $kinds -contains $_.Kind -and -not $done.ContainsKey($_.Key) })
     if ($left.Count -gt 0) {
         Write-MspkiLog -Level Warning -Message ('Stopped after {0} rounds of link following; {1} lead(s) were not probed.' -f $round, $left.Count)

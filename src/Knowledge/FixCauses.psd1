@@ -227,10 +227,8 @@
         }
         'web-site-stopped'              = @{
             Class       = 'Repair'
-            Confirmable = $false
             Statement   = 'The web site that serves the PKI publication folder is stopped.'
-            Evidence    = 'The host answers on another port of the same address and refuses TCP 80, or the site state was read on the host.'
-            Needs       = 'A second fact beside the refused connection on TCP 80: the same address accepts a connection on another port in this run (the host is up and reachable), or the site state read on the host with rights. A firewall and a switched-off host refuse or time out too.'
+            Evidence    = 'The computer refused the connection on the port of a CDP or AIA address (nothing listens there), while the same host, or a name that resolved to the same address, accepted a connection on another port in this run (FIX-6, Add-MspkiWebSiteStoppedCause).'
         }
         # FIX-6 (RP-05): "access denied" over DCOM is a symptom; the machine-wide DCOM limits are not a CA-side setting of D11.
         'ca-dcom-limits-missing-entry'  = @{

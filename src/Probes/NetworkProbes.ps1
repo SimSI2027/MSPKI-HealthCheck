@@ -125,7 +125,7 @@ function Test-MspkiTcpPort {
     <#
     .SYNOPSIS
     Opens one TCP connection with a timeout and closes it. Status Pass/Fail/Timeout,
-    StatusCode OK/TCP_FAIL/TIMEOUT. Nothing is sent.
+    StatusCode OK/TCP_FAIL/TIMEOUT; Refused is true when the computer refused the connection (nothing listens on the port). Nothing is sent.
     #>
     [CmdletBinding()]
     param(
@@ -142,13 +142,20 @@ function Test-MspkiTcpPort {
     Send-MspkiProgress -Kind 'Target' -Text ('TCP {0}:{1}' -f $h, $Port)
     Send-MspkiProbeEvent -Phase Start -Probe TCP -Subject $h
     $r = New-MspkiProbeResult -Probe 'TCP' -Target ('{0}:{1}' -f $h, $Port)
+    # FIX-6 (web-site-stopped): a refusal (the computer answered: nothing listens on the port) is kept apart from other failures.
+    $r | Add-Member -NotePropertyName Refused -NotePropertyValue $false
     $sw = (New-MspkiStopwatch)
     $client = New-Object System.Net.Sockets.TcpClient
     try {
         $ar = $client.BeginConnect($h, $Port, $null, $null)
         if (Wait-MspkiAsyncResult -AsyncResult $ar -TimeoutMs $TimeoutMs) {
             try { $client.EndConnect($ar); $r.Status = 'Pass'; $r.StatusCode = 'OK' }
-            catch { $r.Status = 'Fail'; $r.StatusCode = 'TCP_FAIL'; $r.Error = (Get-MspkiErrorInfo $_).Message }
+            catch {
+                $r.Status = 'Fail'; $r.StatusCode = 'TCP_FAIL'; $r.Error = (Get-MspkiErrorInfo $_).Message
+                $se = $_.Exception
+                while ($null -ne $se -and -not ($se -is [System.Net.Sockets.SocketException])) { $se = $se.InnerException }
+                if ($null -ne $se -and $se.SocketErrorCode -eq [System.Net.Sockets.SocketError]::ConnectionRefused) { $r.Refused = $true }
+            }
         }
         else {
             $r.Status = 'Timeout'; $r.StatusCode = 'TIMEOUT'; $r.Error = ('No TCP connection within {0} ms.' -f $TimeoutMs)
