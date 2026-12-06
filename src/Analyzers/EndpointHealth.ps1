@@ -1141,11 +1141,12 @@ function Add-MspkiDnsAliasMissingCause {
 function Add-MspkiWebSiteStoppedCause {
     <#
     .SYNOPSIS
-    FIX-6 C (D23, cause web-site-stopped, RP-24): a CDP or AIA address whose TCP connection was refused is a stopped web site only when
-    the run has a second fact: the same host, or another name that resolved to the same address, accepted a connection on another port
-    in this run, so the computer is up and reachable and only that port has no listener. A timeout (a firewall drops), a refusal with no
-    other port seen, and other address kinds get nothing. Pure: it reads the findings and the probe results of this run, contacts nothing.
-    Returns how many findings got the cause.
+    FIX-6 C, changed by FIX-7 (VERIFY-1 V1-22): a CDP or AIA address whose TCP connection was refused, while the same host, or another
+    name that resolved to the same address, accepted a connection on another port in this run, gets that observation in its evidence:
+    the computer is up and reachable and only that port has no listener. That FITS a stopped web site, but no web server, a moved binding
+    and a moved role look the same, and the run cannot read the site's state, so the cause web-site-stopped (RP-24) is NOT stamped (D23).
+    A timeout (a firewall drops), a refusal with no other port seen, and other address kinds get nothing. Pure: it reads the findings and
+    the probe results of this run, contacts nothing. Returns how many findings got the observation.
     #>
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Findings = @())
@@ -1176,11 +1177,11 @@ function Add-MspkiWebSiteStoppedCause {
         }
         if ($null -eq $other) { continue }
         $via = $(if ($other.Host -eq $h) { $h } else { '{0} (same address {1})' -f $other.Host, ($mine -join ', ') })
-        $ev = ('{0} refused the connection on TCP {1} (the computer answered: nothing listens on that port), while {2} accepted a connection on TCP {3} in this run: the computer is up and reachable, and the web site that served this address is not running.' -f $h, $u.Port, $via, $other.Port)
+        $ev = ('{0} refused the connection on TCP {1} (the computer answered: nothing listens on that port), while {2} accepted a connection on TCP {3} in this run: the computer is up and reachable, and nothing listens on the port of this address. That fits a stopped web site, but no web server installed, a site binding moved to another port and the publication role moved to another computer look the same; this run cannot read the state of the site, so no cause is confirmed and no fix script is offered.' -f $h, $u.Port, $via, $other.Port)
         $f.Evidence = [string[]](@($f.Evidence) + $ev)
         # The refusal is this run's own observation; with the second fact the claim "nothing listens there" is confirmed.
         $f.Confidence = 'Confirmed'
-        Add-MspkiConfirmedCause -Finding $f -Cause 'web-site-stopped' -Evidence $ev
+        # FIX-7 V1-22: the stopped site itself is only a fit (D23), so the cause web-site-stopped (RP-24) is not stamped.
         $n++
     }
     return $n

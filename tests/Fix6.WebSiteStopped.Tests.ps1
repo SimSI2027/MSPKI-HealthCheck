@@ -2,6 +2,7 @@
 # site only with a second fact from this run: the same host, or an address it resolved to, accepted a connection on another port, so the
 # computer is up and reachable and only that port has no listener. A timeout (a firewall drops), a refusal with no other port seen, and
 # an OCSP or CES address stay symptoms (D23). The TCP probe records whether the connection was refused.
+# FIX-7 V1-22: even with the second fact it is a fit, not a confirmation: the observation goes into the evidence, no cause is stamped.
 
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
@@ -26,20 +27,21 @@ BeforeAll {
     }
 }
 
-Describe 'web-site-stopped: a refused port plus another port that accepted in this run' {
-    It 'stamps the cause when the same host accepted another port (the RPC port of a CA host), with both facts in the evidence' {
+Describe 'web-site-stopped: a refused port plus another port that accepted in this run (FIX-7 V1-22: an observation, no cause)' {
+    It 'records the observation when the same host accepted another port (the RPC port of a CA host), with both facts in the evidence, and stamps no cause' {
         $r = & $script:Run
         $r.N | Should -Be 1
-        $r.Causes | Should -Be @('web-site-stopped')
-        $ev = (@($r.Finding.ConfirmedCauses)[0].Evidence)
+        @($r.Causes).Count | Should -Be 0
+        $ev = (@($r.Finding.Evidence) -join ' ')
         $ev | Should -Match 'refused'
         $ev | Should -Match '135'
     }
-    It 'stamps it when another host name that resolved to the same address accepted another port' {
+    It 'records it when another host name that resolved to the same address accepted another port' {
         $r = & $script:Run -OtherKey 'tcp|pki-alias.corp.example.test|443' -OtherAddresses @('192.0.2.10')
-        $r.Causes | Should -Be @('web-site-stopped')
+        $r.N | Should -Be 1
+        @($r.Causes).Count | Should -Be 0
     }
-    It 'stamps nothing for a timeout, for a refusal with no other port seen, for another port that failed, or for another address' {
+    It 'records nothing for a timeout, for a refusal with no other port seen, for another port that failed, or for another address' {
         @((& $script:Run -Refused $false).Causes).Count | Should -Be 0
         @((& $script:Run -OtherKey '').Causes).Count | Should -Be 0
         @((& $script:Run -OtherStatus 'Timeout').Causes).Count | Should -Be 0
