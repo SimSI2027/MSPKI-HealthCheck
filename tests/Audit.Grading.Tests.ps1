@@ -228,7 +228,7 @@ Describe 'M5: a reference to another environment goes to review and is never a f
                 $lead = Add-MspkiLead -Url $u -Kind CDP -Source 'test' -Origin 'test'
                 (Test-MspkiLeadEndpoint -Lead $lead -Url $lead.Url).Findings[0] } }
         $r[0].Status | Should -Be 'Fail'
-        $r[0].Severity | Should -Be 'None'
+        $r[0].Severity | Should -Be 'Medium'   # FIX-6 (AUDIT-6A A6A-33): every Fail carries a severity
         foreach ($i in 1, 2) {
             $r[$i].Status | Should -Be 'Warning'
             $r[$i].Severity | Should -Be 'ReviewRequired'

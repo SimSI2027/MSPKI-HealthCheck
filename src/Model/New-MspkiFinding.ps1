@@ -79,6 +79,9 @@ function New-MspkiFinding {
     }
     foreach ($l in $layerValues.Keys) { $f[$l] = $layerValues[$l] }
     $f['Status']      = (Resolve-MspkiSchemaValue -Field 'Status' -Value $Status)
+    # FIX-6 (AUDIT-6A A6A-33): every Fail carries a severity. Without one a Fail is Medium (the neutral weight of the score, so no score
+    # moves); a stated severity is always kept. A Critical keeps its own weight.
+    if ($Severity -eq 'None' -and $Status -eq 'Fail') { $Severity = 'Medium' }
     $f['Severity']    = (Resolve-MspkiSchemaValue -Field 'Severity' -Value $Severity)
     $f['StatusCode']  = (Resolve-MspkiSchemaValue -Field 'StatusCode' -Value $StatusCode)
     $f['Scope']       = (Resolve-MspkiSchemaValue -Field 'Scope' -Value $Scope)

@@ -7,6 +7,21 @@ $script:MspkiGuiHistoryMaxRuns = 60
 $script:MspkiGuiHistoryProblem = @('Critical', 'Fail', 'Warning')
 $script:MspkiGuiHistoryRank = @{ Critical = 5; Fail = 4; Warning = 3; Error = 2; Skipped = 1; Information = 0; Pass = 0; NotApplicable = 0 }
 
+function Get-MspkiGuiHistorySeverity {
+    <#
+    .SYNOPSIS
+    FIX-6 (AUDIT-6A A6A-33): the severity History compares. A Fail written before every Fail carried a severity (None or empty) counts
+    as Medium, the default the engine now gives, so an older run and a newer one still match. Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Finding)
+    $s = [string]$Finding.Severity
+    if ($s -eq '' -or $s -eq 'None') {
+        if ([string]$Finding.Status -eq 'Fail') { return 'Medium' }
+        return 'None'
+    }
+    return $s
+}
 function Find-MspkiGuiRunFile {
     <#
     .SYNOPSIS
@@ -163,7 +178,7 @@ function Compare-MspkiGuiRun {
         if ($op -and -not $np) { [void]$listResolved.Add((& $item $o 'Resolved' ([string]$o.Status) ([string]$n.Status))); continue }
         if ($np -and -not $op) { [void]$listNew.Add((& $item $n 'New' ([string]$o.Status) ([string]$n.Status))); continue }
         if (-not $np) { continue }
-        $diff = ([string]$o.Status -ne [string]$n.Status) -or ([string]$o.StatusCode -ne [string]$n.StatusCode) -or ([string]$o.Severity -ne [string]$n.Severity)
+        $diff = ([string]$o.Status -ne [string]$n.Status) -or ([string]$o.StatusCode -ne [string]$n.StatusCode) -or ((Get-MspkiGuiHistorySeverity -Finding $o) -ne (Get-MspkiGuiHistorySeverity -Finding $n))
         if ($diff) {
             $ro = [int]$script:MspkiGuiHistoryRank[[string]$o.Status]; $rn = [int]$script:MspkiGuiHistoryRank[[string]$n.Status]
             $dir = $(if ($rn -gt $ro) { 'Worse' } elseif ($rn -lt $ro) { 'Better' } else { 'Changed' })
