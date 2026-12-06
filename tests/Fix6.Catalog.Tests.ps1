@@ -672,3 +672,20 @@ Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of ret
         [string](& $script:Entry 'RP-37').Script | Should -Match "SetSecurityDescriptorSddlForm\(\[IO\.File\]::ReadAllText\('\{3\}'\), 'Access'\)"
     }
 }
+
+Describe 'RP-44 (local DNS view): AUDIT-6B A6B-13' {
+    It 'changes nothing in the precheck, removes only a rule whose servers answer differently, refuses DNSSEC or DirectAccess rules' {
+        $s = [string](& $script:Entry 'RP-44').Script
+        $pre = $s.Substring($s.IndexOf('# 1. Precheck'), $s.IndexOf('# 2. Backup') - $s.IndexOf('# 1. Precheck'))
+        $pre | Should -Not -Match 'Clear-DnsClientCache\s*$|^\s*Clear-DnsClientCache' 
+        @([regex]::Matches($pre, '(?m)^\s*Clear-DnsClientCache')).Count | Should -Be 0
+        $s | Should -Match 'DnsSecEnabled -or \$r\.DirectAccessEnabled'
+        $s | Should -Match 'foreach \(\$r in \$wrong\) \{ Remove-DnsClientNrptRule'
+        $s | Should -Match 'Export-Clixml'
+        # @($null).Count is 1: a rule without DirectAccess servers must not count as special.
+        $s | Should -Not -Match '@\(\$r\.DirectAccessDnsServers\)\.Count'
+        $s | Should -Match "'Undo: ' \+"
+        [string](& $script:Entry 'RP-44').Repairs | Should -Be 'local-nrpt-rule-wrong'
+        $script:Causes['local-nrpt-rule-wrong'].Confirmable | Should -BeFalse
+    }
+}

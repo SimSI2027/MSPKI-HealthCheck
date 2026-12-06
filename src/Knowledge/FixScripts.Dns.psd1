@@ -181,26 +181,26 @@ Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
             Title          = 'Make this computer resolve a PKI name as the domain''s DNS server does (a local rule sends the name elsewhere)'
             ScriptName     = 'Fix-DnsClientView.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-13: the script must remove only rules that name DNS servers, export each rule in full, and clear the cache in the change step, not in the read-only precheck. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-13: the precheck changes nothing (no cache clear); only a local rule whose own name servers answer differently from the domain''s DNS server is removed; rules with DNSSEC or DirectAccess settings are refused; every property is backed up and an undo command is printed. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run reads no NRPT rule). Proven in the lab in FIX-6 (both accounts saw the name fail on this computer; the cause is not confirmable yet). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'local-nrpt-rule-wrong'
             Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CDP'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' }, @{ Category = 'AIA'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' })
             WhyItHappens   = 'A local Name Resolution Policy Table rule (often left from a VPN or DirectAccess test), a DNS server on a network adapter that forwards elsewhere, or a hosts file entry overrides the domain''s DNS on this one computer; other computers are fine, so it looks like a missing record.'
             WhyTheFixWorks = 'With no local rule that sends the name elsewhere, Windows asks the adapter''s DNS servers, which answer as the domain''s DNS server does.'
-            Safety         = 'It first proves with a direct query that the domain''s DNS server answers the name (otherwise the record is really missing and it changes nothing); it removes only local NRPT rules whose namespace covers the name, after saving them; Group Policy rules, adapter DNS servers and hosts entries are named, never changed.'
+            Safety         = 'It first proves with a direct query that the domain''s DNS server answers the name (otherwise the record is really missing and it changes nothing); the precheck changes nothing. It removes only a local NRPT rule that covers the name and whose own servers answer it differently, never one with DNSSEC or DirectAccess settings, after saving every property; Group Policy rules, adapter DNS servers and hosts entries are named, never changed.'
             RightsNeeded   = 'Local administrator on the computer where the name fails.'
             WhereToRun     = 'On the computer where the name fails (the one the health check ran on), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Default = ''; Description = 'The DNS name that fails on this computer, from the finding, for example pki.corp.example.test.'; FillFrom = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9][A-Za-z0-9.-]*)$' }; Name = 'Name'; Required = $true },
                 @{ Default = ''''''; Description = 'A DNS server that answers for the domain; empty means a domain controller of this computer''s domain, found by the DC locator.'; Name = 'DnsServer'; Required = $false },
-                @{ Default = '(Join-Path $env:TEMP (''DnsClientViewFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the copy of the removed rules (created when needed).'; Name = 'BackupFolder'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\DnsClientViewFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the copy of the removed rules (created when needed).'; Name = 'BackupFolder'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the name resolves as the domain''s DNS server answers it; a second run says "Result: nothing to do". Then run the health check again on this computer: the addresses on that host answer.'
-            HowToUndo      = 'Add-DnsClientNrptRule -Namespace <namespace> -NameServers <servers> for each rule in the backup file; only for a test.'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it adds the removed rule(s) again with the same namespace, name servers, comment, display name and encoding.'
             RiskLevel      = 'Low: it removes only local name-resolution rules for this one name on this one computer, after saving them.'
             RestartImpact  = 'None: the DNS client uses the change at once (the script clears its cache); nothing restarts.'
-            ProvenOn       = '2026-12-02 (BUILD-4)'
-            Proof          = @{ Detected = '2026-12-02'; Fixed = '2026-12-02'; Injected = '2026-12-02'; Session = 'BUILD-4'; UndoHow = 'the removed rule was added back from the backup file (the fault returned) and the script fixed it again'; Undone = '2026-12-02'; Verified = '2026-12-02' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line put the local rule back with every property, the fault back and seen again, then the script again; a second run and a healthy name said nothing to do; refused a rule with DNSSEC settings (named it, nothing changed) and a name the domain''s DNS server does not answer (RP-03)' }
             Script         = @'
 <#
 Fix: a PKI name (a CDP/AIA alias, a CA host) does not resolve, or resolves differently, on THIS computer, while the domain's DNS server
@@ -214,9 +214,10 @@ entry overrides the domain's DNS for this one computer; other computers are fine
 Why the fix works: with no local rule that sends the name elsewhere, Windows asks the adapter's DNS servers, which answer as the
 domain's DNS server does.
 Safety: it first proves that the domain's DNS server answers the name (otherwise the record is really missing and it changes
-nothing). It removes only LOCAL NRPT rules whose namespace covers the name, after writing them to a file; rules from Group Policy, adapter
+nothing). It removes only a LOCAL NRPT rule that covers the name and whose own servers answer it differently (never one with DNSSEC or
+DirectAccess settings), after writing every property to a file; rules from Group Policy, adapter
 DNS servers and hosts entries are named, never changed. It ends by clearing the DNS client cache.
-Undo: Add-DnsClientNrptRule -Namespace <namespace> -NameServers <servers> for each rule in the backup file.
+Undo: the script prints the exact command at the end ("Undo: ..."): it adds the removed rule(s) again.
 #>
 [CmdletBinding()]
 param(
@@ -225,7 +226,7 @@ param(
     # A DNS server that answers for the domain (default: a domain controller of this computer's domain, found by the DC locator).
     [string]$DnsServer = '',
     # Folder for the copy of the removed rules (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('DnsClientViewFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\DnsClientViewFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $Name = $Name.Trim().TrimEnd('.').ToLowerInvariant()
@@ -273,19 +274,27 @@ function Test-Covers([string]$Namespace) {
     if ($ns.StartsWith('.')) { return ($Name.EndsWith($ns) -or $Name -eq $ns.TrimStart('.')) }
     return ($Name -eq $ns)
 }
-# 1. Precheck (read-only).
+# 1. Precheck (read-only: nothing is cleared or changed here).
 if (-not $DnsServer) { $DnsServer = [string]([DirectoryServices.ActiveDirectory.Domain]::GetComputerDomain().FindDomainController().IPAddress) }
 $want = @(Get-Answer $DnsServer)
-Clear-DnsClientCache
 $have = @(Get-Answer '')
-Write-Output ('Before: {0} answers {1}; this computer answers {2}' -f $DnsServer, $(if ($want.Count) { $want -join ',' } else { 'nothing' }), $(if ($have.Count) { $have -join ',' } else { 'nothing' }))
+Write-Output ('Before: {0} answers {1}; this computer answers {2} (its cache included)' -f $DnsServer, $(if ($want.Count) { $want -join ',' } else { 'nothing' }), $(if ($have.Count) { $have -join ',' } else { 'nothing' }))
 if ($want.Count -eq 0) { throw ('Result: not fixed - the domain''s DNS server {0} does not answer {1} either: the record is missing (add it, see RP-03), this script changes nothing.' -f $DnsServer, $Name) }
-if (($have -join ',') -eq ($want -join ',')) { Write-Output 'Result: nothing to do - this computer resolves the name as the domain''s DNS server does.'; return }
 $local = @(Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { @($_.Namespace | Where-Object { Test-Covers $_ }).Count -gt 0 })
 $effective = @(Get-DnsClientNrptPolicy -ErrorAction SilentlyContinue | Where-Object { Test-Covers $_.Namespace })
 $localNs = @($local | ForEach-Object { $_.Namespace })
 $policy = @($effective | Where-Object { $localNs -notcontains $_.Namespace })
-foreach ($r in $local) { Write-Output ('  local NRPT rule {0}: {1} -> {2} ({3})' -f $r.Name, (@($r.Namespace) -join ','), (@($r.NameServers) -join ','), $r.Comment) }
+# A local rule is wrong only when its own name servers answer the name differently from the domain's DNS server (asked directly).
+$wrong = New-Object System.Collections.ArrayList; $special = New-Object System.Collections.ArrayList
+foreach ($r in $local) {
+    $ans = @(@($r.NameServers) | ForEach-Object { Get-Answer $_ } | Sort-Object -Unique)
+    $isWrong = (($ans -join ',') -ne ($want -join ','))
+    Write-Output ('  local NRPT rule {0}: {1} -> {2} ({3}); its servers answer {4}{5}' -f $r.Name, (@($r.Namespace) -join ','), (@($r.NameServers) -join ','), $r.Comment, $(if ($ans.Count) { $ans -join ',' } else { 'nothing' }), $(if ($isWrong) { ' (differs)' } else { ' (same)' }))
+    if (-not $isWrong) { continue }
+    # Rules for DNSSEC or DirectAccess carry settings this script does not restore: they are left for a person.
+    if ($r.DnsSecEnabled -or $r.DirectAccessEnabled -or @($r.DirectAccessDnsServers | Where-Object { $_ }).Count -gt 0) { [void]$special.Add($r); continue }
+    [void]$wrong.Add($r)
+}
 foreach ($p in $policy) { Write-Output ('  NRPT rule from Group Policy: {0} -> {1} (change it in the GPO)' -f $p.Namespace, (@($p.NameServers) -join ',')) }
 $hostsFile = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
 $hostsHits = @(Get-Content -LiteralPath $hostsFile -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch '^\s*#' -and (" $_ " -match ('\s' + [regex]::Escape($Name) + '\s')) })
@@ -293,20 +302,28 @@ foreach ($h in $hostsHits) { Write-Output ('  hosts file entry (remove it by han
 foreach ($a in @(Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.ServerAddresses })) {
     foreach ($s in $a.ServerAddresses) { $ans = @(Get-Answer $s); if (($ans -join ',') -ne ($want -join ',')) { Write-Output ('  adapter {0}: DNS server {1} answers {2} (set the adapter to the domain''s DNS servers)' -f $a.InterfaceAlias, $s, $(if ($ans.Count) { $ans -join ',' } else { 'nothing' })) } }
 }
-if ($local.Count -eq 0) { throw 'Result: not fixed - no local NRPT rule sends the name elsewhere; fix the item(s) listed above.' }
-# 2. Backup.
+if ($special.Count -gt 0) { throw ('Result: not fixed - the local NRPT rule(s) {0} send the name elsewhere but carry DNSSEC or DirectAccess settings: change them by hand. Nothing was changed.' -f (($special | ForEach-Object { $_.Name }) -join ', ')) }
+if ($wrong.Count -eq 0) {
+    if (($have -join ',') -eq ($want -join ',')) { Write-Output 'Result: nothing to do - this computer resolves the name as the domain''s DNS server does, and no local NRPT rule sends it elsewhere.'; return }
+    throw 'Result: not fixed - no local NRPT rule sends the name to a server that answers differently; fix the item(s) listed above (a stale cache entry clears itself, or with Clear-DnsClientCache).'
+}
+# 2. Backup: every property of each rule to remove, and the command that puts it back.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-$file = Join-Path $BackupFolder 'nrpt-rules-removed.csv'
-$local | Select-Object Name, @{ n = 'Namespace'; e = { @($_.Namespace) -join ';' } }, @{ n = 'NameServers'; e = { @($_.NameServers) -join ';' } }, Comment | Export-Csv -LiteralPath $file -NoTypeInformation -Encoding UTF8
+$file = Join-Path $BackupFolder 'nrpt-rules-removed.xml'
+$wrong | Export-Clixml -LiteralPath $file
+if (-not (Test-Path -LiteralPath $file)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup: {0}' -f $file)
-# 3. Change.
-foreach ($r in $local) { Remove-DnsClientNrptRule -Name $r.Name -Force; Write-Output ('Removed local NRPT rule {0}' -f $r.Name) }
+$q = { param($s) "'" + ([string]$s -replace "'", "''") + "'" }
+$undo = 'Undo: ' + (($wrong | ForEach-Object { 'Add-DnsClientNrptRule -Namespace {0} -NameServers {1}{2}{3} -NameEncoding {4}' -f ((@($_.Namespace) | ForEach-Object { & $q $_ }) -join ','), ((@($_.NameServers) | ForEach-Object { & $q $_ }) -join ','), $(if ($_.Comment) { ' -Comment ' + (& $q $_.Comment) } else { '' }), $(if ($_.DisplayName) { ' -DisplayName ' + (& $q $_.DisplayName) } else { '' }), $_.NameEncoding }) -join '; ') + '; Clear-DnsClientCache'
+# 3. Change: only the wrong rule(s); then the cache, so the next lookup uses the domain's servers.
+foreach ($r in $wrong) { Remove-DnsClientNrptRule -Name $r.Name -Force; Write-Output ('Removed local NRPT rule {0}' -f $r.Name) }
 Clear-DnsClientCache
 # 4. Verify.
 $after = @(Get-Answer '')
 Write-Output ('After: this computer answers {0}' -f $(if ($after.Count) { $after -join ',' } else { 'nothing' }))
-if (($after -join ',') -ne ($want -join ',')) { throw 'Result: not fixed - the name still resolves differently; fix the other item(s) listed above.' }
+if (($after -join ',') -ne ($want -join ',')) { Write-Output $undo; throw 'Result: not fixed - the name still resolves differently; fix the other item(s) listed above.' }
 Write-Output ('Result: fixed - {0} resolves on this computer as the domain''s DNS server answers it.' -f $Name)
+Write-Output $undo
 '@
         }
     )

@@ -101,6 +101,14 @@
             RemovalRisk = 'This script removes a published enrollment address of {0}. A service that is only switched off, behind a firewall or missing from DNS is not retired, and removing its address stops clients from using it. Copy and Save stay off until you confirm in words.'
             Needs       = 'The proof of retirement (Get-MspkiCaRetirementProof -Kind HostRetired) made by the CES analyzer for the host of a published CES address whose name does not resolve; today it is made for CA hosts only.'
         }
+        # FIX-6 (RP-44): not confirmable: the run reads no NRPT rule of this computer.
+        'local-nrpt-rule-wrong'         = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'A local name resolution policy rule (NRPT) of this computer sends the name to DNS servers that answer it differently from the domain''s DNS servers.'
+            Evidence    = 'The domain''s DNS servers, asked directly, answer the name; this computer does not, or differently; a local NRPT rule covers the name and its servers, asked directly, answer differently.'
+            Needs       = 'A read of this computer''s local NRPT rules (Get-DnsClientNrptRule, in-box, read-only) beside the direct query to the domain''s DNS servers, in the analyzer that reports a name this computer cannot resolve; FIX-6 did not reach it.'
+        }
         # FIX-6 (A6B-11): CA-side settings read on the CA host (owner decision D11); the policy-module ones only for the Microsoft default module.
         'ca-audit-filter-incomplete'    = @{
             Class     = 'Repair'
