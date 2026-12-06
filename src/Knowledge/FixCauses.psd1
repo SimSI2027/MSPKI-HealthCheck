@@ -91,6 +91,16 @@
             Evidence    = 'The TLS handshake of this run to the CES or CEP address got a server certificate that does not cover the host name or has expired.'
             Needs       = 'A CES or CEP TLS finding graded Confirmed that names the server certificate the handshake got and the host name it does not cover (the handshake already reads both); FIX-6 did not reach it.'
         }
+        # FIX-6 Part B (RP-33): not confirmable: the CES analyzer does not make the proof of retirement for the host of a published CES address.
+        'ces-host-retired'              = @{
+            Class       = 'Retirement'
+            Confirmable = $false
+            Statement   = 'The enrollment web service is retired: the host of its published address no longer exists.'
+            Evidence    = 'Two independent facts of this run agree for the host of the published CES address: the DNS servers of its own domain, asked directly, say the name does not exist, and the directory holds no computer account with that DNS host name. "This computer could not resolve or reach it" is not one of them.'
+            Retired     = 'the enrollment web service of {0} at that address'
+            RemovalRisk = 'This script removes a published enrollment address of {0}. A service that is only switched off, behind a firewall or missing from DNS is not retired, and removing its address stops clients from using it. Copy and Save stay off until you confirm in words.'
+            Needs       = 'The proof of retirement (Get-MspkiCaRetirementProof -Kind HostRetired) made by the CES analyzer for the host of a published CES address whose name does not resolve; today it is made for CA hosts only.'
+        }
         # FIX-6 (A6B-11): CA-side settings read on the CA host (owner decision D11); the policy-module ones only for the Microsoft default module.
         'ca-audit-filter-incomplete'    = @{
             Class     = 'Repair'

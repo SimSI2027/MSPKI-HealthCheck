@@ -642,3 +642,33 @@ Describe 'RP-38, RP-39, RP-40 (leftover objects of a retired CA): AUDIT-6B A6B-0
         [string](& $script:Entry 'RP-40').Script | Should -Not -Match '\$aia'
     }
 }
+
+Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of retirement (A6B-01, A6B-02, A6B-03)' {
+    It 'stay withdrawn (a state changes only with an owner decision, D26) and repair a Retirement cause' {
+        foreach ($id in 'RP-33', 'RP-37', 'RP-41') {
+            $e = & $script:Entry $id
+            [string]$e.State | Should -Be 'Withdrawn' -Because $id
+            [string]$e.Class | Should -Be 'Removal' -Because $id
+            $script:Causes[[string]$e.Repairs].Class | Should -Be 'Retirement' -Because $id
+            [string]$e.StateWhy | Should -Match 'Rebuilt in FIX-6 \(Part B\)' -Because $id
+        }
+        [string](& $script:Entry 'RP-33').Repairs | Should -Be 'ces-host-retired'
+        $script:Causes['ces-host-retired'].Confirmable | Should -BeFalse
+    }
+    It 'prove retirement in themselves and never test reachability from this computer' {
+        foreach ($id in 'RP-33', 'RP-37', 'RP-41') {
+            $s = [string](& $script:Entry $id).Script
+            $s | Should -Match 'function Get-RetirementProof' -Because $id
+            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ throw' -Because $id
+            $s | Should -Not -Match 'GetHostEntry|BeginConnect|Test-CaHostAnswers|TimeoutSeconds' -Because $id
+            $s | Should -Match '"Undo: ' -Because $id
+            $s | Should -Match 'MspkiFixBackup\\' -Because $id
+        }
+    }
+    It 'RP-41 refuses a certificate that no Enterprise CA object holds, and a valid one without the switch; RP-37 restores the access list' {
+        $s = [string](& $script:Entry 'RP-41').Script
+        $s | Should -Match 'no Enterprise CA object of this forest holds the certificate'
+        $s | Should -Match '-not \$NoValidCertificateLeft'
+        [string](& $script:Entry 'RP-37').Script | Should -Match "SetSecurityDescriptorSddlForm\(\[IO\.File\]::ReadAllText\('\{3\}'\), 'Access'\)"
+    }
+}

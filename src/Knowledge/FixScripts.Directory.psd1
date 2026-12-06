@@ -672,79 +672,122 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
             Title          = 'Remove the Enrollment Services object of a retired CA'
             ScriptName     = 'Remove-RetiredCaEnrollmentObject.ps1'
             State          = 'Withdrawn'
-            StateWhy       = 'AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again.'
-            Repairs        = ''
+                        StateWhy       = 'AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).'
+            Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'DNS_FAIL'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'TCP_FAIL'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'TIMEOUT'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'STALE_CA_OBJECT' })
             WhyItHappens   = 'The CA''s server was removed or rebuilt without uninstalling the role (uninstalling removes this object), or the object came back from an old backup.'
             WhyTheFixWorks = 'Clients and the enrollment policy service list Enterprise CAs from CN=Enrollment Services; without the object nobody is sent to the dead host, and its template list and CES addresses go with it.'
-            Safety         = 'It refuses while the host named in the object resolves and accepts connections on port 135 (then the CA is not gone), and exports every value (text, and the CA certificate as a .cer file) before it deletes the one object.'
+            Safety         = 'It acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it); "this computer cannot resolve or reach it" is never enough. It writes every value and the access list to files before it deletes the one object.'
             RightsNeeded   = 'Enterprise Admin (the object is in the Configuration partition).'
-            WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Confirm with the PKI owner first that the CA is retired.'
+            WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Run it last: the removal scripts of the CA''s AIA, CDP, KRA and NTAuth entries read the host name in this object.'
             Parameters     = @(
                 @{ Default = ''; Name = 'CAName'; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^([^,]+)$' }; Required = $true },
-                @{ Default = '(Join-Path $env:TEMP (''RetiredCaObjectFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the object (created when needed).'; Required = $false },
-                @{ Default = '5'; Name = 'TimeoutSeconds'; Description = 'Time limit in seconds for the reachability check.'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\RetiredCaObjectFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the object (created when needed).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the CA and its "registered in AD, but its host does not answer" finding are gone.'
-            HowToUndo      = 'Re-create the object from the export (ADSI: class pKIEnrollmentService with the exported values and certificate), or reinstall the CA; only for a test.'
-            RiskLevel      = 'Low: it refuses a host that answers, so it removes only the object of a CA that is gone; clients that still list the CA in a cached policy drop it at their next refresh.'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object with its values and access list.'
+            RiskLevel      = 'High: it deletes the object that makes clients see an Enterprise CA. It acts only when the host is proven gone; a CA that is only switched off, behind a firewall or missing from DNS is refused.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
             ProvenOn       = '2026-12-02 (BUILD-3)'
             Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the object re-created from the export (ADSI), then the script again; it refused a live Enterprise CA' }
             Script         = @'
 <#
-Fix: the Enrollment Services object of a CA whose host no longer exists or answers is still in Active Directory, so clients, the enrollment
-policy service and tools still offer that CA (playbook RP-37).
+Fix: the Enrollment Services object of a retired CA (its host no longer exists) is still in Active Directory: clients still see it as an
+Enterprise CA (playbook RP-37).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaEnrollmentObject.ps1 -CAName Example-Old-CA
 
-Why the fault happens: the CA's server was removed or rebuilt without uninstalling the role (uninstalling removes this object), or the
-object was restored from an old backup.
-Why the fix works: clients and the policy service list Enterprise CAs from CN=Enrollment Services; without the object nobody is sent to
-the dead host, and its templates and CES addresses go with it.
-Safety: it refuses while the host named in the object resolves and accepts connections on port 135 (then the CA is not gone); it exports
-every value (text, and the CA certificate as a .cer file) before it deletes the one object.
-Undo: re-create the object from the export (ADSI, the same attributes), or re-run "certutil -dspublish" of the CA certificate on a
-reinstalled CA; only for a test.
+Why the fault happens: a CA host that was switched off or rebuilt without uninstalling the role leaves its Enrollment Services object.
+Why the fix works: the object is what makes clients offer and contact the CA; once the CA is gone, removing it ends the failed attempts.
+Safety: it acts only when the host that the object names is proven gone (the DNS servers of its own domain have no such name and the
+directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It writes every value and the
+access list to files first. Run it last: the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries read the host name here.
+Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object with its values and access list.
 #>
 [CmdletBinding()]
 param(
     # The CA's name (the Enrollment Services object's name), from the finding.
     [Parameter(Mandatory = $true)][string]$CAName,
     # Folder for the export of the object (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('RetiredCaObjectFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
-    # Time limit in seconds for the reachability check.
-    [int]$TimeoutSeconds = 5
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\RetiredCaObjectFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-function Test-CaHostAnswers([string]$HostName, [int]$Seconds) {
-    if (-not $HostName) { return $false }
-    try { [void][Net.Dns]::GetHostEntry($HostName) } catch { return $false }
-    $t = New-Object Net.Sockets.TcpClient
-    try { $a = $t.BeginConnect($HostName, 135, $null, $null); return ($a.AsyncWaitHandle.WaitOne($Seconds * 1000) -and $t.Connected) } catch { return $false } finally { $t.Close() }
+# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
+# the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
+# no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
+# that cannot see computer accounts proves nothing by finding none).
+function Get-RetirementProof([string]$HostName) {
+    $lines = New-Object System.Collections.ArrayList
+    $h = ([string]$HostName).Trim().TrimEnd('.').ToLowerInvariant()
+    $no = { param($why) [void]$lines.Add($why); return [pscustomobject]@{ Proven = $false; Lines = @($lines) } }
+    if ($h -notmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$') { return (& $no ('"{0}" is not a DNS host name' -f $HostName)) }
+    $dom = $h.Substring($h.IndexOf('.') + 1)
+    $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
+    $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
+    if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
+    $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name })
+    $nx = 0; $exists = 0
+    foreach ($dc in $dcs) {
+        try {
+            $r = @(Resolve-DnsName -Name $h -Type A -Server $dc -DnsOnly -NoHostsFile -QuickTimeout -ErrorAction Stop)
+            $exists++; [void]$lines.Add(('DNS server {0}: the name exists' -f $dc))
+        }
+        catch {
+            if ($_.Exception.NativeErrorCode -eq 9003) { $nx++; [void]$lines.Add(('DNS server {0}: no such name' -f $dc)) }
+            else { [void]$lines.Add(('DNS server {0}: no usable answer ({1})' -f $dc, $_.Exception.Message)) }
+        }
+    }
+    $gc = [ADSI]('GC://' + $forest.Name)
+    $s = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(|(dNSHostName={0})(servicePrincipalName=HOST/{0})))' -f $h))
+    $acc = @($s.FindAll())
+    $s2 = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(dNSHostName={0}))' -f $dcs[0].ToLowerInvariant()))
+    $seen = @($s2.FindAll()).Count
+    [void]$lines.Add(('Global catalog: {0} computer account(s) named {1}; the domain controller''s own account {2}' -f $acc.Count, $h, $(if ($seen -gt 0) { 'found (the search sees computer accounts)' } else { 'NOT found (the search proves nothing)' })))
+    $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
+    return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
 $dn = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
 # 1. Precheck (read-only).
 if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no Enrollment Services object {0}.' -f $CAName); return }
 $o = [ADSI]('LDAP://' + $dn)
-$h = [string]$o.Properties['dNSHostName'].Value
-Write-Output ('Before: {0} is registered on host {1}' -f $CAName, $h)
-if (Test-CaHostAnswers $h $TimeoutSeconds) { throw ('Result: not fixed - {0} resolves and accepts connections on port 135: the CA is not gone. Uninstall the role on it instead.' -f $h) }
-# 2. Backup.
+$caHost = [string]$o.Properties['dNSHostName'].Value
+$proof = Get-RetirementProof $caHost
+foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
+if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired; uninstall the role on it instead. Nothing was changed.' -f $caHost, $CAName) }
+Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
+$others = @('AIA', 'KRA' | Where-Object { [ADSI]::Exists(('LDAP://CN={0},CN={1},{2}' -f $CAName, $_, $pks)) })
+if ($others.Count -gt 0) { Write-Output ('Note: the {0} object(s) of {1} are still there; their removal scripts need this object (its host name is their proof), so remove them first if they are to go.' -f ($others -join ' and '), $CAName) }
+# 2. Backup: every value to files, the access list as SDDL; the undo re-creates the object with them.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, ([string]$v -replace "`n", ' | ') } } }
-$lines | Out-File (Join-Path $BackupFolder ('EnrollmentServices-{0}.txt' -f $CAName))
-$i = 0; foreach ($v in @($o.Properties['cACertificate'])) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('EnrollmentServices-{0}-{1}.cer' -f $CAName, $i)), [byte[]]$v) }
-Write-Output ('Backup: {0}' -f $BackupFolder)
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupFolder ('EnrollmentServices-{0}.txt' -f $CAName))
+$sddl = $o.ObjectSecurity.GetSecurityDescriptorSddlForm('Access')
+[IO.File]::WriteAllText((Join-Path $BackupFolder 'access.sddl'), $sddl)
+$set = New-Object System.Collections.ArrayList; $i = 0
+foreach ($n in @('cACertificate', 'cACertificateDN', 'dNSHostName', 'displayName', 'flags', 'certificateTemplates', 'msPKI-Enrollment-Servers', 'msPKI-Site-Name', 'signatureAlgorithms', 'enrollmentProviders', 'description')) {
+    foreach ($v in @($o.Properties[$n])) {
+        if ($null -eq $v) { continue }
+        $i++; $f = Join-Path $BackupFolder ('EnrollmentServices-{0}-{1}-{2}' -f $CAName, $n, $i)
+        if ($v -is [byte[]]) { $f += '.bin'; [IO.File]::WriteAllBytes($f, [byte[]]$v); $read = "[byte[]][IO.File]::ReadAllBytes('{0}')" -f ($f -replace "'", "''") }
+        elseif ($v -is [int]) { $read = '[int]{0}' -f $v }
+        else { $f += '.txt'; [IO.File]::WriteAllText($f, [string]$v); $read = "[IO.File]::ReadAllText('{0}')" -f ($f -replace "'", "''") }
+        if ($f -match '\.(bin|txt)$' -and -not (Test-Path -LiteralPath $f)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+        [void]$set.Add(("[void]`$n.Properties['{0}'].Add({1})" -f $n, $read))
+    }
+}
+Write-Output ('Backup: {0} ({1} value(s) and the access list)' -f $BackupFolder, $i)
+$undo = "Undo: `$n = ([adsi]'LDAP://CN=Enrollment Services,{0}').Create('pKIEnrollmentService', 'CN={1}'); {2}; `$n.CommitChanges(); `$n.ObjectSecurity.SetSecurityDescriptorSddlForm([IO.File]::ReadAllText('{3}'), 'Access'); `$n.CommitChanges()" -f ($pks -replace "'", "''"), ($CAName -replace "'", "''"), ($set -join '; '), ((Join-Path $BackupFolder 'access.sddl') -replace "'", "''")
 # 3. Change.
 $o.DeleteTree()
 # 4. Verify.
-if ([ADSI]::Exists('LDAP://' + $dn)) { throw 'Result: not fixed - the object is still there.' }
+if ([ADSI]::Exists('LDAP://' + $dn)) { Write-Output $undo; throw 'Result: not fixed - the object is still there.' }
 Write-Output 'After: the object is gone'
 Write-Output 'Result: fixed - the Enrollment Services object of the retired CA is removed.'
+Write-Output $undo
 '@
         },
         @{
@@ -1144,59 +1187,90 @@ Write-Output $undo
             Title          = 'Remove a retired CA''s certificate from NTAuth'
             ScriptName     = 'Remove-RetiredCaNtAuthCertificate.ps1'
             State          = 'Withdrawn'
-            StateWhy       = 'AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again.'
-            Repairs        = ''
+            StateWhy       = 'AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).'
+            Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_NTAUTH' })
             WhyItHappens   = 'Uninstalling a CA does not remove its certificate from NTAuth.'
             WhyTheFixWorks = 'Domain controllers and clients read NTAuth from this object (clients copy it at their next autoenrolment refresh); without the value the retired CA is no longer trusted for smart card and certificate logon.'
-            Safety         = 'It removes only the one value with this thumbprint, refuses while an Enterprise CA object that holds the certificate is registered on a host that answers, and exports every NTAuth value as a .cer file first.'
+            Safety         = 'It removes only the one value with this thumbprint, and only when an Enterprise CA object of this forest holds the certificate and the host it names is proven gone (the DNS servers of its own domain and the directory); a certificate no Enterprise CA object holds is refused. It refuses while the certificate is valid unless you confirm with -NoValidCertificateLeft, and writes every NTAuth certificate to a file first.'
             RightsNeeded   = 'Enterprise Admin (the object is in the Configuration partition).'
-            WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first.'
+            WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first, and run it before the CA''s Enterprise CA object is removed (its host name is the proof).'
             Parameters     = @(
                 @{ Default = ''; Name = 'Thumbprint'; Description = 'The thumbprint of the CA certificate to remove from NTAuth, from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = 'CA certificate ([0-9A-F]{40})' }; Required = $true },
-                @{ Default = '(Join-Path $env:TEMP (''RetiredCaNtAuthFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the NTAuth values (created when needed).'; Required = $false },
-                @{ Default = '5'; Name = 'TimeoutSeconds'; Description = 'Time limit in seconds for the reachability check of the CA host.'; Required = $false }
+                @{ Default = ''; Name = 'NoValidCertificateLeft'; Description = 'Switch: you confirm that no certificate this CA issued is still valid (needed while the CA certificate has not expired).'; Required = $false },
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\RetiredCaNtAuthFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the NTAuth values (created when needed).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the value is gone; a second run says "Result: nothing to do". Then run the health check: the leftover NTAuth finding is gone (a client''s local NTAuth copy follows at its next autoenrolment refresh).'
-            HowToUndo      = 'certutil -dspublish -f <exported .cer> NTAuthCA; only for a test.'
-            RiskLevel      = 'Medium: logon with certificates the retired CA issued stops working; low when nobody still uses them.'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it adds the certificate to NTAuth again.'
+            RiskLevel      = 'High: logon with certificates the CA issued stops working. It acts only when the CA''s host is proven gone, and refuses while the certificate is valid unless you confirm that no certificate it issued is still valid.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
             ProvenOn       = '2026-12-02 (BUILD-3)'
             Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'certutil -dspublish of the exported certificate, then the script again; it refused the certificate of a live CA' }
             Script         = @'
 <#
-Fix: NTAuthCertificates still holds the CA certificate of a retired CA (its host no longer exists or answers), so domain controllers still
-accept smart card and certificate logon with certificates that CA issued, or that anyone with a copy of its key could issue (playbook RP-41).
-Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
-Example: .\Remove-RetiredCaNtAuthCertificate.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
+Fix: NTAuth still trusts the CA certificate of a retired CA (its host no longer exists) for smart card and certificate logon
+(playbook RP-41).
+Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (NTAuth is in the Configuration partition).
+Example: .\Remove-RetiredCaNtAuthEntry.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
-Why the fault happens: uninstalling a CA does not remove its certificate from NTAuth.
-Why the fix works: domain controllers and clients read NTAuth from this object (clients copy it at their next Group Policy autoenrolment
-refresh); without the value the retired CA is no longer trusted for logon.
-Safety: it removes only the one value with this thumbprint; it refuses while an Enterprise CA object that holds this certificate is
-registered on a host that answers; it exports every NTAuth value as a .cer file first.
-Undo: certutil -dspublish -f <exported file.cer> NTAuthCA; only for a test.
+Why the fault happens: uninstalling a CA does not take its certificate out of NTAuth.
+Why the fix works: NTAuth is the list of CAs whose certificates domain controllers accept for logon; a retired CA does not belong there.
+Safety: it acts only when an Enterprise CA object of this forest holds the certificate and the host it names is proven gone (the DNS
+servers of its own domain have no such name and the directory has no computer account for it; "this computer cannot resolve or reach
+it" is never enough); a certificate that no Enterprise CA object holds is refused. It refuses while the certificate is valid unless you
+confirm with -NoValidCertificateLeft, and writes every NTAuth certificate to a file first. Run it before the Enterprise CA object is
+removed (its host name is the proof).
+Undo: the script prints the exact command at the end ("Undo: ..."): it adds the certificate to NTAuth again.
 #>
 [CmdletBinding()]
 param(
     # The thumbprint of the CA certificate to remove from NTAuth, from the finding.
     [Parameter(Mandatory = $true)][string]$Thumbprint,
-    # Folder for the export of the NTAuth values (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('RetiredCaNtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
-    # Time limit in seconds for the reachability check of the CA host.
-    [int]$TimeoutSeconds = 5
+    # Switch: you confirm that no certificate this CA issued is still valid (needed while the CA certificate has not expired).
+    [switch]$NoValidCertificateLeft,
+    # Folder for the NTAuth export (created when needed).
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\RetiredCaNtAuthFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-function Test-CaHostAnswers([string]$HostName, [int]$Seconds) {
-    if (-not $HostName) { return $false }
-    try { [void][Net.Dns]::GetHostEntry($HostName) } catch { return $false }
-    $t = New-Object Net.Sockets.TcpClient
-    try { $a = $t.BeginConnect($HostName, 135, $null, $null); return ($a.AsyncWaitHandle.WaitOne($Seconds * 1000) -and $t.Connected) } catch { return $false } finally { $t.Close() }
+# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
+# the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
+# no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
+# that cannot see computer accounts proves nothing by finding none).
+function Get-RetirementProof([string]$HostName) {
+    $lines = New-Object System.Collections.ArrayList
+    $h = ([string]$HostName).Trim().TrimEnd('.').ToLowerInvariant()
+    $no = { param($why) [void]$lines.Add($why); return [pscustomobject]@{ Proven = $false; Lines = @($lines) } }
+    if ($h -notmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$') { return (& $no ('"{0}" is not a DNS host name' -f $HostName)) }
+    $dom = $h.Substring($h.IndexOf('.') + 1)
+    $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
+    $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
+    if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
+    $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name })
+    $nx = 0; $exists = 0
+    foreach ($dc in $dcs) {
+        try {
+            $r = @(Resolve-DnsName -Name $h -Type A -Server $dc -DnsOnly -NoHostsFile -QuickTimeout -ErrorAction Stop)
+            $exists++; [void]$lines.Add(('DNS server {0}: the name exists' -f $dc))
+        }
+        catch {
+            if ($_.Exception.NativeErrorCode -eq 9003) { $nx++; [void]$lines.Add(('DNS server {0}: no such name' -f $dc)) }
+            else { [void]$lines.Add(('DNS server {0}: no usable answer ({1})' -f $dc, $_.Exception.Message)) }
+        }
+    }
+    $gc = [ADSI]('GC://' + $forest.Name)
+    $s = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(|(dNSHostName={0})(servicePrincipalName=HOST/{0})))' -f $h))
+    $acc = @($s.FindAll())
+    $s2 = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(dNSHostName={0}))' -f $dcs[0].ToLowerInvariant()))
+    $seen = @($s2.FindAll()).Count
+    [void]$lines.Add(('Global catalog: {0} computer account(s) named {1}; the domain controller''s own account {2}' -f $acc.Count, $h, $(if ($seen -gt 0) { 'found (the search sees computer accounts)' } else { 'NOT found (the search proves nothing)' })))
+    $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
+    return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-function Get-Thumb([byte[]]$Der) { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,$Der)).Thumbprint }
+function Get-Thumb([byte[]]$B) { (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,$B)).Thumbprint }
 $want = ($Thumbprint -replace '[^0-9A-Fa-f]', '').ToUpperInvariant()
 $nt = [ADSI]('LDAP://CN=NTAuthCertificates,{0}' -f $pks)
 # 1. Precheck (read-only).
@@ -1204,15 +1278,25 @@ $vals = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and 
 $match = @($vals | Where-Object { (Get-Thumb $_) -eq $want })
 Write-Output ('Before: NTAuth holds {0} certificate(s); matching {1}' -f $vals.Count, $match.Count)
 if ($match.Count -eq 0) { Write-Output 'Result: nothing to do - the certificate is not in NTAuth (any more).'; return }
-$es = [ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)
-foreach ($c in @($es.Children)) {
-    $mine = @($c.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and (Get-Thumb $_) -eq $want })
-    if ($mine.Count -gt 0 -and (Test-CaHostAnswers ([string]$c.Properties['dNSHostName'].Value) $TimeoutSeconds)) { throw ('Result: not fixed - the CA {0} that holds this certificate answers on {1}: it is not retired.' -f $c.Properties['cn'].Value, $c.Properties['dNSHostName'].Value) }
+# The CA whose certificate this is must be an Enterprise CA of this forest whose host is proven gone. A certificate that no Enterprise
+# CA object holds (a third-party or standalone CA put into NTAuth on purpose) has no such proof: refused.
+$holders = @(([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children | Where-Object { @($_.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 -and (Get-Thumb $_) -eq $want }).Count -gt 0 })
+if ($holders.Count -eq 0) { throw ('Result: not fixed - no Enterprise CA object of this forest holds the certificate {0}, so nothing proves that its CA is retired (it may be a CA put into NTAuth on purpose). Nothing was changed.' -f $want) }
+foreach ($hd in $holders) {
+    $caName = [string]$hd.Properties['cn'].Value; $caHost = [string]$hd.Properties['dNSHostName'].Value
+    $proof = Get-RetirementProof $caHost
+    foreach ($l in $proof.Lines) { Write-Output ('Proof ({0}): {1}' -f $caName, $l) }
+    if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $caName) }
 }
-# 2. Backup.
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$match[0])
+if ($cert.NotAfter -gt (Get-Date) -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - the CA certificate {0} is valid until {1:yyyy-MM-dd}, so logon certificates the CA issued may still be valid and stop working. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $want, $cert.NotAfter) }
+# 2. Backup: every NTAuth certificate as a file.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $i = 0; foreach ($v in $vals) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupFolder ('NTAuth-{0}-{1}.cer' -f $i, (Get-Thumb $v))), [byte[]]$v) }
+$mine = Join-Path $BackupFolder ('removed-{0}.cer' -f $want); [IO.File]::WriteAllBytes($mine, [byte[]]$match[0])
+if (-not (Test-Path -LiteralPath $mine)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup: {0} ({1} file(s))' -f $BackupFolder, $i)
+$undo = "Undo: `$nt = [adsi]'LDAP://CN=NTAuthCertificates,{0}'; `$nt.PutEx(3, 'cACertificate', @(,[byte[]][IO.File]::ReadAllBytes('{1}'))); `$nt.SetInfo()" -f ($pks -replace "'", "''"), ($mine -replace "'", "''")
 # 3. Change.
 foreach ($m in $match) { [void]$nt.PutEx(4, 'cACertificate', @(, [byte[]]$m)) }
 [void]$nt.SetInfo()
@@ -1220,8 +1304,9 @@ foreach ($m in $match) { [void]$nt.PutEx(4, 'cACertificate', @(, [byte[]]$m)) }
 $nt.RefreshCache(@('cACertificate'))
 $left = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 -and (Get-Thumb $_) -eq $want })
 Write-Output ('After: NTAuth holds {0} certificate(s)' -f @($nt.Properties['cACertificate']).Count)
-if ($left.Count -gt 0) { throw 'Result: not fixed - the certificate is still in NTAuth.' }
+if ($left.Count -gt 0) { Write-Output $undo; throw 'Result: not fixed - the certificate is still in NTAuth.' }
 Write-Output 'Result: fixed - NTAuth no longer trusts the retired CA for logon. Clients drop it at their next autoenrolment refresh (certutil -pulse on a client starts one).'
+Write-Output $undo
 '@
         }
         # BUILD-3 F4 end

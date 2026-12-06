@@ -568,59 +568,89 @@ Write-Output $undo
             Title          = 'Remove a stale CES address from the CA''s Enrollment Services object'
             ScriptName     = 'Remove-StaleEnrollmentServerUrl.ps1'
             State          = 'Withdrawn'
-            StateWhy       = 'AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again.'
-            Repairs        = ''
+            StateWhy       = 'AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).'
+            Repairs        = 'ces-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'CES'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' })
             WhyItHappens   = 'CES setup writes its address into msPKI-Enrollment-Servers of the CA''s Enrollment Services object; removing the role, renaming the host or moving the service does not always remove it.'
             WhyTheFixWorks = 'Clients and the policy service read the CES addresses from that attribute; without the stale value nobody is sent to the dead host.'
-            Safety         = 'It removes only the one value whose URL equals -Url, refuses while that host still resolves and accepts connections (then it is not stale), and exports all values first.'
+            Safety         = 'It acts only when the host of the address is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it); "this computer cannot resolve or reach it" is never enough. It removes only that one address and writes every value to files first.'
             RightsNeeded   = 'Enterprise Admin (the object is in the Configuration partition).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account.'
             Parameters     = @(
                 @{ Default = ''; Name = 'CAName'; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^([^,]+)$' }; Required = $true },
                 @{ Default = ''; Name = 'Url'; Description = 'The stale CES address exactly as the finding shows it.'; FillFrom = @{ Field = 'Endpoint'; Pattern = '^(https?://\S+)$' }; Required = $true },
-                @{ Default = '(Join-Path $env:TEMP (''StaleCesUrlFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the old values (created when needed).'; Required = $false },
-                @{ Default = '5'; Name = 'TimeoutSeconds'; Description = 'Time limit in seconds for the reachability check.'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\StaleCesUrlFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the old values (created when needed).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the value is gone; a second run says "Result: nothing to do". Then run the health check: the DNS Fail of that CES address is gone.'
-            HowToUndo      = 'Write back the exported value (certutil -config "<CA host>\<CA>" -enrollmentServerURL <url> <auth> <priority>, or ADSI), only for a test.'
-            RiskLevel      = 'Low: it removes only an address that does not resolve or answer; it refuses a live one.'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it adds the address again exactly as it was.'
+            RiskLevel      = 'High: it removes an address clients use to enrol. It acts only when the host of the address is proven gone; a service whose name only this computer cannot resolve is refused.'
             RestartImpact  = 'None: clients read the list at their next policy refresh.'
             ProvenOn       = '2026-12-02 (BUILD-3)'
             Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the stale value added again (the same action as the inject), then the script again; it refused the live address' }
             Script         = @'
 <#
-Fix: a CA's Enrollment Services object in Active Directory still publishes a CES address on a host that no longer exists or answers (a
-leftover of a moved or retired enrollment web service), so clients that use the enrollment policy try it first and wait or fail
-(playbook RP-33).
-Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration
-partition).
-Example: .\Remove-StaleEnrollmentServerUrl.ps1 -CAName Example-Sub-CA2 -Url https://ces-old.corp.example.test/Example-Sub-CA2_CES_Kerberos/service.svc/CES
+Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (playbook RP-33).
+Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the value is in the Configuration partition).
+Example: .\Remove-StaleCesAddress.ps1 -CAName Example-Sub-CA -Url https://old-enroll.corp.example.test/Example-Sub-CA_CES_Kerberos/service.svc/CES
 
-Why the fault happens: CES setup writes its address into msPKI-Enrollment-Servers of the CA's Enrollment Services object; removing the role,
-renaming the host or moving the service does not always remove it.
-Why the fix works: clients and the policy service read the CES addresses from that attribute; without the stale value nobody is sent to
-the dead host.
-Safety: the script removes only the one value whose URL equals -Url, and refuses while that URL's host still resolves and accepts
-connections on its port (then it is not stale: repair the service instead); it exports all values first.
-Undo: write back the exported value (certutil -config "<CA host>\<CA>" -enrollmentServerURL <url> <auth> <priority>, or ADSI), only for a test.
+Why the fault happens: removing a CES server without removing its address from the CA's Enrollment Services object leaves the address
+published; clients try it first and wait for it to fail.
+Why the fix works: clients read the list of addresses from the object; without the dead one they go to a working one at once.
+Safety: it acts only when the host of the address is proven gone (the DNS servers of its own domain have no such name and the directory
+has no computer account for it; "this computer cannot resolve or reach it" is never enough). It removes only that one address and writes
+every value to files first.
+Undo: the script prints the exact command at the end ("Undo: ..."): it adds the address again exactly as it was.
 #>
 [CmdletBinding()]
 param(
-    # The CA's name (the Enrollment Services object's name).
+    # The CA's name (the Enrollment Services object's name), from the finding.
     [Parameter(Mandatory = $true)][string]$CAName,
-    # The stale CES address exactly as the finding shows it.
+    # The address of the retired service exactly as the finding shows it.
     [Parameter(Mandatory = $true)][string]$Url,
     # Folder for the export of the old values (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('StaleCesUrlFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
-    # Time limit in seconds for the reachability check.
-    [int]$TimeoutSeconds = 5
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\StaleCesAddressFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
-$dn = 'CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CAName, $cfg
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - no Enrollment Services object {0}.' -f $CAName) }
+$pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
+# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
+# the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
+# no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
+# that cannot see computer accounts proves nothing by finding none).
+function Get-RetirementProof([string]$HostName) {
+    $lines = New-Object System.Collections.ArrayList
+    $h = ([string]$HostName).Trim().TrimEnd('.').ToLowerInvariant()
+    $no = { param($why) [void]$lines.Add($why); return [pscustomobject]@{ Proven = $false; Lines = @($lines) } }
+    if ($h -notmatch '^[a-z0-9-]+(\.[a-z0-9-]+)+$') { return (& $no ('"{0}" is not a DNS host name' -f $HostName)) }
+    $dom = $h.Substring($h.IndexOf('.') + 1)
+    $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
+    $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
+    if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
+    $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name })
+    $nx = 0; $exists = 0
+    foreach ($dc in $dcs) {
+        try {
+            $r = @(Resolve-DnsName -Name $h -Type A -Server $dc -DnsOnly -NoHostsFile -QuickTimeout -ErrorAction Stop)
+            $exists++; [void]$lines.Add(('DNS server {0}: the name exists' -f $dc))
+        }
+        catch {
+            if ($_.Exception.NativeErrorCode -eq 9003) { $nx++; [void]$lines.Add(('DNS server {0}: no such name' -f $dc)) }
+            else { [void]$lines.Add(('DNS server {0}: no usable answer ({1})' -f $dc, $_.Exception.Message)) }
+        }
+    }
+    $gc = [ADSI]('GC://' + $forest.Name)
+    $s = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(|(dNSHostName={0})(servicePrincipalName=HOST/{0})))' -f $h))
+    $acc = @($s.FindAll())
+    $s2 = New-Object DirectoryServices.DirectorySearcher($gc, ('(&(objectCategory=computer)(dNSHostName={0}))' -f $dcs[0].ToLowerInvariant()))
+    $seen = @($s2.FindAll()).Count
+    [void]$lines.Add(('Global catalog: {0} computer account(s) named {1}; the domain controller''s own account {2}' -f $acc.Count, $h, $(if ($seen -gt 0) { 'found (the search sees computer accounts)' } else { 'NOT found (the search proves nothing)' })))
+    $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
+    return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
+}
+$dn = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - no Enrollment Services object {0}. Nothing was changed.' -f $CAName) }
 $e = [ADSI]('LDAP://' + $dn)
 # 1. Precheck (read-only).
 $vals = @($e.Properties['msPKI-Enrollment-Servers'] | ForEach-Object { [string]$_ })
@@ -628,13 +658,16 @@ $match = @($vals | Where-Object { (($_ -split "`n") | Where-Object { $_ -like 'h
 Write-Output ('Before: {0} publishes {1} CES address(es); matching {2}' -f $CAName, $vals.Count, $match.Count)
 if ($match.Count -eq 0) { Write-Output 'Result: nothing to do - the address is not published (any more).'; return }
 $u = [Uri]$Url
-$alive = $false
-try { [void][Net.Dns]::GetHostEntry($u.Host); $t = New-Object Net.Sockets.TcpClient; $a = $t.BeginConnect($u.Host, $u.Port, $null, $null); $alive = $a.AsyncWaitHandle.WaitOne($TimeoutSeconds * 1000) -and $t.Connected; $t.Close() } catch { $alive = $false }
-if ($alive) { throw ('Result: not fixed - {0} resolves and accepts connections on port {1}: the address is not stale. Repair the service, or remove the value by hand if it is really retired.' -f $u.Host, $u.Port) }
-# 2. Backup.
+$proof = Get-RetirementProof $u.Host
+foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
+if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} is gone (see the lines "Proof:" above): a service whose host only this computer cannot resolve or reach is not retired; repair the name (DNS) or the service instead. Nothing was changed.' -f $u.Host) }
+# 2. Backup: every value, and each value to remove exactly as it is, as files.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $vals | ForEach-Object { $_ -replace "`n", ' | ' } | Out-File (Join-Path $BackupFolder ('msPKI-Enrollment-Servers-{0}.txt' -f $CAName))
-Write-Output ('Backup: {0}' -f (Join-Path $BackupFolder ('msPKI-Enrollment-Servers-{0}.txt' -f $CAName)))
+$set = New-Object System.Collections.ArrayList; $i = 0
+foreach ($m in $match) { $i++; $f = Join-Path $BackupFolder ('removed-{0}.txt' -f $i); [IO.File]::WriteAllText($f, $m); if (-not (Test-Path -LiteralPath $f)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }; [void]$set.Add(("[void]`$e.Properties['msPKI-Enrollment-Servers'].Add([IO.File]::ReadAllText('{0}'))" -f ($f -replace "'", "''"))) }
+Write-Output ('Backup: {0}' -f $BackupFolder)
+$undo = "Undo: `$e = [adsi]'LDAP://{0}'; {1}; `$e.CommitChanges()" -f ($dn -replace "'", "''"), ($set -join '; ')
 # 3. Change.
 foreach ($m in $match) { [void]$e.Properties['msPKI-Enrollment-Servers'].Remove($m) }
 $e.CommitChanges()
@@ -642,8 +675,9 @@ $e.CommitChanges()
 $e.RefreshCache(@('msPKI-Enrollment-Servers'))
 $left = @($e.Properties['msPKI-Enrollment-Servers'] | Where-Object { ([string]$_) -match [regex]::Escape($Url.Trim()) })
 Write-Output ('After: {0} publishes {1} CES address(es)' -f $CAName, @($e.Properties['msPKI-Enrollment-Servers']).Count)
-if ($left.Count -gt 0) { throw 'Result: not fixed - the value is still there.' }
-Write-Output 'Result: fixed - the stale CES address is no longer published.'
+if ($left.Count -gt 0) { Write-Output $undo; throw 'Result: not fixed - the value is still there.' }
+Write-Output 'Result: fixed - the address of the retired service is no longer published.'
+Write-Output $undo
 '@
         },
         @{
