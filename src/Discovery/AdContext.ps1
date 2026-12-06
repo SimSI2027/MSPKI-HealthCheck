@@ -302,6 +302,57 @@ function Find-MspkiRootDse {
     return [pscustomobject]@{ Root = $null; Attempts = @($attempts); Method = ''; Constructed = $false }
 }
 
+function ConvertTo-MspkiForestModeText {
+    <#
+    .SYNOPSIS
+    FIX-6 (TF-04): the forest functional level in words. The .NET Framework enum has no member for level 10 (Windows Server 2025)
+    and says "Unknown"; the number (ForestModeLevel) is then named. Pure.
+    #>
+    [CmdletBinding()]
+    param([string]$Mode = '', [int]$Level = -1)
+    if ($Mode -and $Mode -ne 'Unknown') { return $Mode }
+    if ($Level -eq 10) { return 'Windows Server 2025 (functional level 10)' }
+    if ($Level -gt 10) { return ('functional level {0} (newer than this computer''s .NET Framework knows)' -f $Level) }
+    if ($Level -ge 0) { return ('functional level {0}' -f $Level) }
+    return $Mode
+}
+
+function Get-MspkiTrustEncryptionText {
+    <#
+    .SYNOPSIS
+    FIX-6 (TF-02): msDS-SupportedEncryptionTypes of a trusted domain object in words (bits: 0x1 DES-CBC-CRC, 0x2 DES-CBC-MD5, 0x4 RC4,
+    0x8 AES128, 0x10 AES256). Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Value)
+    if ($null -eq $Value -or [string]$Value -eq '') { return '' }
+    $v = [int64]$Value
+    if ($v -eq 0) { return '' }   # 0 is the same as not set: the domain controllers' defaults apply
+    $n = @()
+    if ($v -band 0x1) { $n += 'DES-CBC-CRC' }; if ($v -band 0x2) { $n += 'DES-CBC-MD5' }; if ($v -band 0x4) { $n += 'RC4' }
+    if ($v -band 0x8) { $n += 'AES128' }; if ($v -band 0x10) { $n += 'AES256' }
+    if ($n.Count -eq 0) { return ('0x{0:X}' -f $v) }
+    return ($n -join ', ')
+}
+
+function Format-MspkiTrustEvidence {
+    <#
+    .SYNOPSIS
+    FIX-6 (TF-01, TF-02): the evidence line of one trust: target, type, direction, the partner forest's namespaces (forest trusts) and
+    the trust's Kerberos encryption setting when it was read. A trust object written before has the old line. Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Trust)
+    $l = 'Trust ({0}): {1} {2} {3}' -f $Trust.Source, $Trust.TargetName, $Trust.TrustType, $Trust.TrustDirection
+    $ns = @(); if ($null -ne $Trust.PSObject.Properties['Namespaces']) { $ns = @($Trust.Namespaces | Where-Object { $_ }) }
+    if ($ns.Count -gt 0) { $l += ('; namespaces of the partner forest: {0}' -f ($ns -join ', ')) }
+    if ($null -ne $Trust.PSObject.Properties['EncryptionRead'] -and $Trust.EncryptionRead) {
+        $e = Get-MspkiTrustEncryptionText -Value $Trust.Encryption
+        $l += $(if ($e) { '; Kerberos encryption types: {0}' -f $e } else { '; Kerberos encryption types: not set on the trust object (msDS-SupportedEncryptionTypes), so the domain controllers'' defaults apply, which Microsoft is changing while it retires RC4' })
+    }
+    return $l
+}
+
 function Get-MspkiForestInfo {
     <#
     .SYNOPSIS
@@ -317,9 +368,11 @@ function Get-MspkiForestInfo {
         $trustErrors = New-Object System.Collections.ArrayList
         try {
             foreach ($t in $forest.GetAllTrustRelationships()) {
+                # FIX-6 (TF-01): the partner forest's namespaces, as this forest's own trust object holds them (no contact with the partner).
+                $ns = @(); try { $ns = @($t.TopLevelNames | ForEach-Object { ([string]$_.Name).ToLowerInvariant() } | Where-Object { $_ }) } catch { $ns = @() }
                 [void]$trusts.Add([pscustomobject]@{
                     Source = 'Forest'; TargetName = ([string]$t.TargetName).ToLowerInvariant()
-                    TrustType = [string]$t.TrustType; TrustDirection = [string]$t.TrustDirection
+                    TrustType = [string]$t.TrustType; TrustDirection = [string]$t.TrustDirection; Namespaces = @($ns)
                 })
             }
         }
@@ -340,7 +393,7 @@ function Get-MspkiForestInfo {
         return [pscustomobject]@{
             Name        = ([string]$forest.Name).ToLowerInvariant()
             RootDomain  = ([string]$forest.RootDomain.Name).ToLowerInvariant()
-            ForestMode  = [string]$forest.ForestMode
+            ForestMode  = (ConvertTo-MspkiForestModeText -Mode ([string]$forest.ForestMode) -Level $(try { [int]$forest.ForestModeLevel } catch { -1 }))
             Domains     = $domains
             Trusts      = @($trusts)
             TrustErrors = @($trustErrors)
@@ -484,7 +537,22 @@ function Get-MspkiAdContext {
         Set-MspkiRunValue -Name 'Forest' -Value $ctx.Forest
         $ev = @(('Forest root domain: {0}' -f $fi.RootDomain), ('Forest mode: {0}' -f $fi.ForestMode))
         $ev += @($fi.Domains | ForEach-Object { 'Domain: {0}' -f $_ })
-        $ev += @($fi.Trusts | ForEach-Object { 'Trust ({0}): {1} {2} {3}' -f $_.Source, $_.TargetName, $_.TrustType, $_.TrustDirection })
+        # FIX-6 (TF-02): the Kerberos encryption setting of each trust whose trusted domain object lives in this domain (read-only).
+        try {
+            $dnc = [string]$root.defaultNamingContext
+            if ($dnc -and @($fi.Trusts).Count -gt 0) {
+                $tdos = @(Get-MspkiLdapObject -Server $ctx.DomainController -BaseDN ('CN=System,' + $dnc) -Scope OneLevel -Filter '(objectClass=trustedDomain)' -Properties @('trustPartner', 'msDS-SupportedEncryptionTypes') -TimeoutSeconds 10)
+                foreach ($tr in @($fi.Trusts)) {
+                    $o = @($tdos | Where-Object { ([string]@($_['trustpartner'])[0]).ToLowerInvariant() -eq [string]$tr.TargetName }) | Select-Object -First 1
+                    if ($null -eq $o) { continue }
+                    $tr | Add-Member -NotePropertyName EncryptionRead -NotePropertyValue $true -Force
+                    $tr | Add-Member -NotePropertyName Encryption -NotePropertyValue $(if (@($o['msds-supportedencryptiontypes']).Count -gt 0) { [int64]@($o['msds-supportedencryptiontypes'])[0] } else { $null }) -Force
+                }
+            }
+        }
+        catch [System.OperationCanceledException] { throw }
+        catch { $ev += ('Trust encryption settings not read: {0}' -f (Get-MspkiErrorInfo $_).Message) }
+        $ev += @($fi.Trusts | ForEach-Object { Format-MspkiTrustEvidence -Trust $_ })
         foreach ($te in $fi.TrustErrors) {
             $ev += ('Trusts not fully read: {0} {1}' -f $te.Class, $te.Message)
             Add-MspkiMethodOutcome -Method 'AD:Trusts' -Outcome $te.Class -Detail $te.Message
