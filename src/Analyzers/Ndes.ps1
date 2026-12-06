@@ -429,7 +429,7 @@ function Test-MspkiNdesTemplatePublication {
             }
             default {
                 $why = $(if ([string]$c.Outcome -eq 'NoKey') { 'the host holds no NDES template names' } elseif ([string]$c.Outcome -eq 'NoAnswer') { 'remote management (WinRM) on the host did not answer' } else { [string]$c.Detail })
-                [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
+                [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Rule 'ndes-templates-not-read' -Layers @{ DiscoveryStatus = 'Skipped' } `
                     -Message ('The templates NDES on {0} is configured to use were not read: {1}.' -f $hostName, $why) -Evidence @($readEv) `
                     -Notes 'Whether the CA publishes the templates NDES asks for was not judged.'))
                 continue
@@ -456,7 +456,7 @@ function Test-MspkiNdesTemplatePublication {
             $uses = (@($byName[$tpl]) -join ', ')
             $caText = (@($published.Keys | Sort-Object) -join ', ')
             $ev = ('NDES on {0} is configured to use the template {1} ({2}, read from its registry in this run), and {3}, the CA it issues from, does not publish it (its published list, read from AD in this run, holds {4} templates).' -f $hostName, $tpl, $uses, $caText, (@($published.Values | ForEach-Object { @($_) }) | Measure-Object).Count)
-            $f = New-MspkiFinding @common -Status 'Fail' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'High' -Layers @{ DiscoveryStatus = 'Pass'; ContentStatus = 'Fail' } `
+            $f = New-MspkiFinding @common -Status 'Fail' -StatusCode 'NOT_CONFIGURED' -Confidence 'Confirmed' -Severity 'High' -Rule 'ndes-template-unpublished' -Layers @{ DiscoveryStatus = 'Pass'; ContentStatus = 'Fail' } `
                 -Message ('NDES on {0} is configured to use the template {1}, which its CA {2} does not publish: every device request that NDES passes on for it is refused.' -f $hostName, $tpl, $caText) `
                 -Evidence @($readEv, $ev) -Notes 'NDES names one template per purpose (encryption, signature, both). The CA refuses a request for a template it does not publish. Publish the template on that CA again, or point NDES at a template the CA publishes.'
             # FIX-6: the cause is read and shown (Fail, Confirmed, its evidence above), but not stamped: no recorded lab finding proves RP-17

@@ -69,6 +69,9 @@ ExpectedMissing is recorded only when the place was really checked:
 | `mayUse` | Account → Account | the computer is allowed to use the group managed service account (msDS-GroupMSAMembership; Confirmed) |
 
 ## Findings
+A finding may have `Rule` (string, FIX-6, AUDIT-6B ruling G1-3): the name of the rule that made it. The diagnosis picks the topic from
+`RuleTopics` in `src/Knowledge/Diagnosis.psd1` first and from the text rules only when there is no name (findings of earlier builds have none).
+
 Every finding has `EntityIds` (string[]): the entities it is about. Ids set when the finding is created are kept; the linker adds ids
 from RelatedCA, Endpoint (URL → endpoint and host; config string → CA), thumbprints in Target/Message, the template, container, host
 or domain named in Target, and for CRL findings the CRL served at that URL. A finding about the run itself links to the forest (or to

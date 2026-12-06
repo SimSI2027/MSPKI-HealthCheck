@@ -92,7 +92,9 @@ function Add-MspkiFindingCorrelation {
     foreach ($n in @($caRead.Keys)) {
         $c = $caRead[$n]
         if ([string]$c.StatusCode -ne 'SERVICE_STOPPED') { continue }
-        $deps = @($all | Where-Object { [string]$_.Stage -eq 'Probe' -and $svcWord.ContainsKey([string]$_.Category) -and [string]$_.StatusCode -ne 'NOT_DISCOVERED' -and (& $namesOf $_) -contains $n })
+        # An address that another link above already ties to this CA (NDES server error, CES account) is not linked twice.
+        $deps = @($all | Where-Object { [string]$_.Stage -eq 'Probe' -and $svcWord.ContainsKey([string]$_.Category) -and [string]$_.StatusCode -ne 'NOT_DISCOVERED' -and (& $namesOf $_) -contains $n } |
+            Where-Object { $d0 = $_; @(@($d0.Evidence) | Where-Object { [string]$_ -like ('Linked:*' + $n + '*') }).Count -eq 0 })
         if ($deps.Count -eq 0) { continue }
         $listed = New-Object System.Collections.ArrayList
         foreach ($d in $deps) {

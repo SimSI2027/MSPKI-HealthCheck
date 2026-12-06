@@ -151,7 +151,7 @@ function Test-MspkiCaConfiguration {
     $auditNote = 'The CA writes its audit events only when the Windows audit policy "Audit Certification Services" (Object Access) is also on for Success and Failure on the CA host. That policy cannot be read from here; check it on the CA host with: auditpol /get /subcategory:"Certification Services".'
     if (-not $c.AuditFilterRead -and -not $c.AuditFilterMissing) {
         # FIX-6 (AUDIT-6B A6B-39): a value that could not be read is not a value that is not set.
-        [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
+        [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Rule 'ca-audit-not-read' -Layers @{ DiscoveryStatus = 'Skipped' } `
             -Message ('CA auditing on {0} was not judged: its audit filter could not be read on the CA host (the registry provider did not return that one value).' -f $name) `
             -Evidence @($readEv, 'AuditFilter: not read') -Notes $auditNote))
     }

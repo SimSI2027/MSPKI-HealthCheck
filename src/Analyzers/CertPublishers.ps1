@@ -55,7 +55,7 @@ function Test-MspkiCertPublishersMembership {
     foreach ($ca in @($CAs | Where-Object { $null -ne $_ })) {
         $common = @{ Stage = 'Analysis'; Category = 'CA'; Role = 'IssuingCA'; Target = [string]$ca.Name; Endpoint = [string]$ca.Host; RelatedCA = [string]$ca.Name; Scope = 'Local'; Sources = $src; Layers = @{ DiscoveryStatus = 'Pass' } }
         if (-not $ca.ComputerDN) {
-            [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Unknown' `
+            [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Unknown' -Rule 'cert-publishers-not-checked' `
                 -Message ('Whether {0} is a member of the Cert Publishers group of each domain was not checked: its computer account ({1}) was not found: {2}' -f $ca.Name, $ca.Host, $(if ($ca.Error) { $ca.Error } else { 'no computer with that host name in the global catalog' })) `
                 -Evidence @(('CA host: {0}' -f $ca.Host))))
             continue
@@ -95,7 +95,7 @@ function Test-MspkiCertPublishersMembership {
             [void]$out.Add($cpFinding)
         }
         foreach ($u in $unread) {
-            [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Unknown' `
+            [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_TESTED' -Confidence 'Unknown' -Rule 'cert-publishers-not-checked' `
                 -Message ('Whether {0} is a member of the Cert Publishers group of {1} was not checked: {2}' -f $ca.Name, ($u -split ':', 2)[0], ($u -split ':', 2)[1].Trim()) `
                 -Evidence @(('CA computer account: {0}' -f $ca.ComputerDN))))
         }

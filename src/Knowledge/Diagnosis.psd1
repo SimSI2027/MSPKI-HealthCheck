@@ -92,6 +92,15 @@
         'PUBLICATION_OVERDUE' = 'CRL_PUBLICATION_OVERDUE'; 'NOT_TESTED' = 'SERVICE_NOT_TESTED'
     }
 
+    # FIX-6 (AUDIT-6B ruling G1-3): rule names given where a finding is made (New-MspkiFinding -Rule), matched before the text rules
+    # below. Every name here is used in src\ and every name used there is here (tests/Fix6.RuleNames.Tests.ps1). The text rules stay as
+    # the fallback, for findings without a name and for results written by earlier builds.
+    RuleTopics = @{
+        'cert-publishers-not-checked' = 'CERT_PUBLISHERS_NOT_CHECKED'
+        'ca-audit-not-read'           = 'CA_AUDIT_NOT_READ'
+        'ndes-templates-not-read'     = 'NDES_TEMPLATES_NOT_READ'
+        'ndes-template-unpublished'   = 'NDES_TEMPLATE_UNPUBLISHED'
+    }
     Rules = @(
         @{ StatusCode = 'CONTENT_WRONG_TYPE'; Match = 'is served with Content-Type|is Base64 text, not DER'; Topic = 'HTTP_CONTENT_LABEL' }
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }

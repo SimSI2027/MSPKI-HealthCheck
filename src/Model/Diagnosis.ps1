@@ -37,6 +37,7 @@ function Get-MspkiDiagnosisKnowledge {
         Sources   = $main.Sources
         Codes     = $main.Codes
         Rules     = @($main.Rules)
+        RuleTopics = $(if ($main.ContainsKey('RuleTopics')) { $main.RuleTopics } else { @{} })
         Topics    = $topics
         TopicFile = $topicFile
     }
@@ -99,6 +100,11 @@ function Resolve-MspkiDiagnosisTopic {
     if ($null -eq $Knowledge) { $Knowledge = Get-MspkiDiagnosisKnowledge }
     $cat = [string]$Finding.Category
     $code = [string]$Finding.StatusCode
+    # FIX-6 (AUDIT-6B ruling G1-3): the rule name given where the finding was made comes first; the text rules are the fallback.
+    if ($null -ne $Finding.PSObject.Properties['Rule'] -and [string]$Finding.Rule -and $null -ne $Knowledge.PSObject.Properties['RuleTopics'] -and $null -ne $Knowledge.RuleTopics) {
+        $rt = [string]$Knowledge.RuleTopics[[string]$Finding.Rule]
+        if ($rt -and $Knowledge.Topics.ContainsKey($rt)) { return [pscustomobject]@{ Topic = $rt; Match = 'RuleName' } }
+    }
     $text = ((@([string]$Finding.Message, [string]$Finding.Target, [string]$Finding.Notes) | Where-Object { $_ }) -join "`n")
     foreach ($r in @($Knowledge.Rules)) {
         if ($r.ContainsKey('Category') -and -not (@($r.Category) | Where-Object { [string]::Equals([string]$_, $cat, [System.StringComparison]::OrdinalIgnoreCase) })) { continue }

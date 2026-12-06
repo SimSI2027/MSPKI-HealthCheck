@@ -46,7 +46,10 @@ function New-MspkiFinding {
         [string]$Forest = $null,
         [string]$Domain = $null,
         [hashtable]$Layers = @{},
-        [string[]]$EntityIds = @()
+        [string[]]$EntityIds = @(),
+        # FIX-6 (AUDIT-6B ruling G1-3): the name of the rule that made the finding; the diagnosis picks its topic from this name first
+        # (RuleTopics in src\Knowledge\Diagnosis.psd1). Stored only when given, so other findings keep their shape.
+        [string]$Rule = ''
     )
 
     $srcList = @($Sources | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() } |
@@ -92,6 +95,7 @@ function New-MspkiFinding {
     $f['Remediation'] = $Remediation
     $f['Notes']       = $Notes
     $f['EntityIds']   = [string[]]@($EntityIds | Where-Object { $_ })
+    if ($Rule) { $f['Rule'] = $Rule }
     return [pscustomobject]$f
 }
 
