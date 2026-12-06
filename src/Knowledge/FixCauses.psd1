@@ -44,6 +44,12 @@
             Statement = 'A certificate enrollment web service (CES or CEP) with Windows sign-in accepts that sign-in over plain HTTP, an NTLM relay target (ESC8).'
             Evidence  = 'The plain-HTTP variant of the service''s published HTTPS address answered an anonymous request with HTTP 401 and a Windows sign-in challenge in this run.'
         }
+        # FIX-6 (A6B-10): an HTTP 500 alone is a symptom (seen with the service running); the state is read on Enterprise CA hosts only.
+        'ocsp-service-stopped'          = @{
+            Class     = 'Repair'
+            Statement = 'The Online Responder service (OCSPSvc) on the responder''s host is stopped.'
+            Evidence  = 'The responder answered a valid OCSP request with an error in this run, and the state of its service was read on that host (an Enterprise CA host) as Stopped.'
+        }
         # FIX-6 (A6B-07): only a broad group; a named delegate may be intended, which a run cannot read (guided steps).
         'ca-manager-broad-group'        = @{
             Class     = 'Repair'

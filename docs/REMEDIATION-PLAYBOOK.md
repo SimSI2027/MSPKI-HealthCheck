@@ -1536,20 +1536,22 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
 ```
 
 ### RP-18: Start the Online Responder service (`Fix-OcspService.ps1`)
-- Offered by the product: no, under revision: AUDIT-6B A6B-10 and A6B-21: the script starts a stopped Online Responder service, and an HTTP 500 answer is not evidence of a stopped service. It returns when the run can see the state of the service.
-- Applies to:        `HTTP_500`, topic `OCSP_ERROR_STATUS`, category OCSP; or `SERVICE_FAILING`, topic `OCSP_ERROR_STATUS`, category OCSP.
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-10: the engine now reads the state of the Online Responder service on an Enterprise CA host after its responder failed, and the cause is confirmed only when that state is Stopped (an HTTP 500 alone is a symptom); the script prints an undo command. Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Repairs (cause):  `ocsp-service-stopped`; class Repair
+- Applies to:        `HTTP_500`, category `OCSP`, topic `OCSP_ERROR_STATUS`; or `SERVICE_FAILING`, category `OCSP`, topic `OCSP_ERROR_STATUS`.
 - Where to run:      On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the OCSP host.
 - Why it happens:    The Online Responder runs as the Windows service OCSPSvc behind the IIS application /ocsp. When the service is stopped (maintenance, a failed update, a manual stop), IIS still accepts the connection but the /ocsp application cannot get an answer from the service, so every OCSP request fails (HTTP 500 or an empty answer).
 - Why the fix works: Starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its revocation configurations at start.
-- Safety:            The script changes nothing when the service runs; it refuses a service that is DISABLED (a responder switched off on purpose).
-- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:TEMP ('OcspSvcFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the service state before the change (created when needed).
-- How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that OCSPSvc runs and that every revocation configuration reports error code 0. Then run the health check: the Fail "returns an error to a valid OCSP request" is gone.
-- How to undo:       Stop-Service OCSPSvc (only for a test).
+- Safety:            The script changes nothing when the service runs, and refuses a service that is DISABLED (a responder switched off on purpose). It changes no setting. Security tools: it starts a service on a PKI server; that is expected.
+- Parameters:        `-BackupFolder` (optional; default `(Join-Path $env:ProgramData ('MspkiFixBackup\OcspSvcFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the service state before the change (created when needed). Delete it when no longer needed.
+- How to verify:     The script ends with "Result: fixed" only after it has checked that OCSPSvc runs and that every revocation configuration reports error code 0; a second run says "Result: nothing to do". Then run the health check as an administrator: the Fail "returns an error to a valid OCSP request" is gone.
+- How to undo:       Run the line the script printed after "Undo:" (Stop-Service OCSPSvc), only if the responder must be off on purpose.
 - Risk:              Low: it starts a stopped service and changes no setting; a disabled service is refused.
 - Restart impact:    None: the service was not running; starting it took about 6 seconds in the lab.
-- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `HTTP_500`, topic `OCSP_ERROR_STATUS` (administrator); Fail `SERVICE_FAILING`, topic `OCSP_ERROR_STATUS` (normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-Service OCSPSvc (the same action as the inject), then the script again)
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Fail `SERVICE_FAILING` or `HTTP_500` (OCSP), topic `OCSP_ERROR_STATUS`; as an administrator the run read OCSPSvc on the responder's host (an Enterprise CA host) as Stopped and confirmed `ocsp-service-stopped`; a normal user sees "could not be read" and no offer) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a host without the Online Responder, a second run)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `HTTP_500`, topic `OCSP_ERROR_STATUS` (administrator); Fail `SERVICE_FAILING`, topic `OCSP_ERROR_STATUS` (normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-Service OCSPSvc (the same action as the inject), then the script again)
   - Proven in lab (FIX-2, 2026-11-30): inject (OCSPSvc stopped on `root-ca01` after the OCSP build) · not detected by the product (F2-01: a plain request answers 500 either way) · fix · verify (service Running, revocation configuration error code 0) · rollback = the inject · run twice (the second run proved the amended verification step).
 
 ```powershell
@@ -1565,17 +1567,18 @@ from the service, so every OCSP request fails (HTTP 500 or an empty answer).
 Why the fix works: starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its
 revocation configurations at start.
 Safety: the script changes nothing when the service runs; it refuses a service that is DISABLED (a responder switched off on purpose).
-Undo: Stop-Service OCSPSvc (only if the responder must be off on purpose).
+Security tools: the script starts a service on a PKI server; that is expected.
+Undo: the script prints the exact command at the end ("Undo: ..."); run it only if the responder must be off on purpose.
 #>
 [CmdletBinding()]
 param(
     # Folder for the record of the service state before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('OcspSvcFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\OcspSvcFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 # 1. Precheck (read-only).
 $s = Get-Service OCSPSvc -ErrorAction SilentlyContinue
-if ($null -eq $s) { throw 'Result: not fixed - this computer has no Online Responder (OCSPSvc): run the script on the OCSP host named in the finding.' }
+if ($null -eq $s) { throw 'Result: not fixed - this computer has no Online Responder (OCSPSvc): run the script on the OCSP host named in the finding. Nothing was changed.' }
 $start = (Get-CimInstance Win32_Service -Filter "Name='OCSPSvc'").StartMode
 Write-Output ('Before: OCSPSvc {0}, start mode {1}' -f $s.Status, $start)
 if ($s.Status -eq 'Running') { Write-Output 'Result: nothing to do - the service already runs.'; return }
@@ -1585,6 +1588,7 @@ New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 ('Status={0}; StartMode={1}' -f $s.Status, $start) | Out-File (Join-Path $BackupFolder 'ocspsvc-before.txt')
 if (-not (Test-Path (Join-Path $BackupFolder 'ocspsvc-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
+$undo = 'Undo: Stop-Service -Name OCSPSvc'
 # 3. Change.
 Start-Service OCSPSvc
 Start-Sleep -Seconds 5
@@ -1596,9 +1600,10 @@ $a.GetConfiguration($env:COMPUTERNAME, $true)
 $bad = 0
 $states = @(foreach ($c in $a.OCSPCAConfigurationCollection) { if ([int64]$c.ErrorCode -ne 0) { $bad++ }; '{0}: error code 0x{1:x}' -f $c.Identifier, [int64]$c.ErrorCode })
 Write-Output ('After: OCSPSvc {0}; revocation configurations: {1}' -f (Get-Service OCSPSvc).Status, ($states -join '; '))
-if ((Get-Service OCSPSvc).Status -ne 'Running') { throw 'Result: not fixed - OCSPSvc did not start: see the Application log (source Microsoft-Windows-OnlineRevocationServices).' }
-if ($bad -gt 0) { throw ('Result: not fixed - the service runs but {0} revocation configuration(s) report an error: open Online Responder Management for the reason.' -f $bad) }
+if ((Get-Service OCSPSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - OCSPSvc did not start: see the Application log (source Microsoft-Windows-OnlineRevocationServices).' }
+if ($bad -gt 0) { Write-Output $undo; throw ('Result: not fixed - the service runs but {0} revocation configuration(s) report an error: open Online Responder Management for the reason.' -f $bad) }
 Write-Output 'Result: fixed - the Online Responder runs and every revocation configuration is healthy.'
+Write-Output $undo
 ```
 
 ### RP-19: Start the Online Responder's IIS application pool (`Fix-OcspAppPool.ps1`)

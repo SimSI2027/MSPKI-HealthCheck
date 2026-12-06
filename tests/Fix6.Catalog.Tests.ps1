@@ -313,3 +313,59 @@ Describe 'RP-43 (a firewall block on the CA host): AUDIT-6B A6B-09' {
         $e.State | Should -Be 'UnderRevision'
     }
 }
+
+Describe 'RP-18 (start the Online Responder service): AUDIT-6B A6B-10' {
+    BeforeAll {
+        $script:OcspRun = {
+            param([string]$Status, [string]$Code, [string]$TargetHost, $State, [switch]$Skip)
+            & (Get-Module MspkiHealthCheck) {
+                param($St, $Co, $Ho, $Sv, $Sk)
+                $asked = New-Object System.Collections.ArrayList
+                $f = New-MspkiFinding -Stage 'Probe' -Category 'OCSP' -Role 'OCSPEndpoint' -Target $Ho -Endpoint ('http://{0}/ocsp' -f $Ho) -Status $St -StatusCode $Co -Confidence 'Confirmed' -Sources @('Cert:AIA:OCSP') -Message 'The OCSP responder returns an error to a valid OCSP request.'
+                $inv = [pscustomobject]@{ EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA'; DnsHostName = 'sub-ca01.corp.example.test' }) }
+                $orig = ${function:Get-MspkiCaServiceState}
+                try {
+                    ${function:Get-MspkiCaServiceState} = { param($HostName, $TimeoutSeconds, $ServiceName) [void]$asked.Add(('{0}|{1}' -f $HostName, $ServiceName)); if ($null -eq $Sv) { [pscustomobject]@{ HostName = $HostName; Read = $false; State = ''; Detail = 'Access is denied' } } else { [pscustomobject]@{ HostName = $HostName; Read = $true; State = $Sv; Detail = '' } } }.GetNewClosure()
+                    $null = Add-MspkiOcspServiceState -Findings @($f) -Inventory $inv -TimeoutSeconds 2 -SkipNetwork:$Sk
+                }
+                finally { ${function:Get-MspkiCaServiceState} = $orig }
+                [pscustomobject]@{ Finding = $f; Asked = @($asked) }
+            } $Status $Code $TargetHost $State ([bool]$Skip)
+        }
+    }
+    It 'confirms the cause only when the service state was read as Stopped on the Enterprise CA host' {
+        $r = & $script:OcspRun 'Fail' 'HTTP_500' 'sub-ca01.corp.example.test' 'Stopped'
+        $r.Asked | Should -Be @('sub-ca01.corp.example.test|OCSPSvc')
+        & $script:CausesOf $r.Finding | Should -Contain 'ocsp-service-stopped'
+        ($r.Finding.Evidence -join ' ') | Should -Match 'OCSPSvc\) on sub-ca01\.corp\.example\.test: Stopped'
+    }
+    It 'names the running service and confirms nothing when the service runs (the case the audit saw)' {
+        $r = & $script:OcspRun 'Fail' 'HTTP_500' 'sub-ca01.corp.example.test' 'Running'
+        & $script:CausesOf $r.Finding | Should -BeNullOrEmpty
+        ($r.Finding.Evidence -join ' ') | Should -Match ': Running'
+    }
+    It 'says the state could not be read for an account without rights, and confirms nothing' {
+        $r = & $script:OcspRun 'Fail' 'SERVICE_FAILING' 'sub-ca01.corp.example.test' $null
+        & $script:CausesOf $r.Finding | Should -BeNullOrEmpty
+        ($r.Finding.Evidence -join ' ') | Should -Match 'could not be read with this account'
+    }
+    It 'asks nothing for a host that is not an Enterprise CA host, for a passing responder, or with -SkipNetwork' {
+        (& $script:OcspRun 'Fail' 'HTTP_500' 'ocsp.corp.example.test' 'Stopped').Asked | Should -BeNullOrEmpty
+        (& $script:OcspRun 'Pass' 'OK' 'sub-ca01.corp.example.test' 'Stopped').Asked | Should -BeNullOrEmpty
+        (& $script:OcspRun 'Fail' 'HTTP_500' 'sub-ca01.corp.example.test' 'Stopped' -Skip).Asked | Should -BeNullOrEmpty
+    }
+    It 'the reader reads only CertSvc or OCSPSvc' {
+        $p = (Get-Command -Module MspkiHealthCheck Get-MspkiCaServiceState -ErrorAction SilentlyContinue)
+        if ($null -eq $p) { $p = & (Get-Module MspkiHealthCheck) { Get-Command Get-MspkiCaServiceState } }
+        $v = $p.Parameters['ServiceName'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] }
+        @($v.ValidValues | Sort-Object) | Should -Be @('CertSvc', 'OCSPSvc')
+    }
+    It 'the entry repairs ocsp-service-stopped, says FIX-6 and prints an undo' {
+        $e = & $script:Entry 'RP-18'
+        [string]$e.Repairs | Should -Be 'ocsp-service-stopped'
+        [string]$e.StateWhy | Should -Match 'FIX-6'
+        [string]$e.Script | Should -Match "'Undo: "
+        $t = & $script:Shape $e
+        $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
+    }
+}

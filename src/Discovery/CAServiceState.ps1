@@ -3,8 +3,11 @@
 # Bounded: the host is an Enterprise CA host named by the Enrollment Services container in AD (an authoritative source), and the query is
 # made only after the read of that CA failed, to tell "the service is not running" from "this account is refused".
 # The query needs rights on the CA host that a normal domain user does not have; then the result is "not read", never a guess.
+# FIX-6 (A6B-10): the same read, on the same hosts, of the Online Responder service (OCSPSvc), made only after an OCSP responder on an
+# Enterprise CA host answered a valid OCSP request with an error, to tell "the service is stopped" from another fault behind /ocsp.
 
 $script:MspkiCaServiceName = 'CertSvc'
+$script:MspkiServiceDisplayName = @{ CertSvc = 'Certificate Services'; OCSPSvc = 'Online Responder service (OCSPSvc)' }
 
 # Runs inside a separate runspace (Invoke-MspkiTimeLimitedScript), so it must be self-contained.
 $script:MspkiCaServiceStateReader = {
@@ -36,14 +39,16 @@ function Get-MspkiCaServiceState {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)][string]$HostName,
-        [int]$TimeoutSeconds = 30
+        [int]$TimeoutSeconds = 30,
+        # CertSvc, or OCSPSvc on an Enterprise CA host after its OCSP responder failed (FIX-6). No other service is read.
+        [ValidateSet('CertSvc', 'OCSPSvc')][string]$ServiceName = 'CertSvc'
     )
-    $key = 'svc|{0}|{1}' -f $HostName, $script:MspkiCaServiceName
+    $key = 'svc|{0}|{1}' -f $HostName, $ServiceName
     $cached = Get-MspkiProbeCacheEntry -Key $key
     if ($null -ne $cached) { return $cached }
-    $o = [ordered]@{ HostName = $HostName; Read = $false; State = ''; Running = $false; Detail = ''; ElapsedMs = [int64]0 }
+    $o = [ordered]@{ HostName = $HostName; Service = $ServiceName; Read = $false; State = ''; Running = $false; Detail = ''; ElapsedMs = [int64]0 }
     $run = Invoke-MspkiTimeLimitedScript -ScriptBlock $script:MspkiCaServiceStateReader -TimeoutSeconds $TimeoutSeconds `
-        -ArgumentList @($HostName, $script:MspkiCaServiceName) -ProgressText 'Reading the CA service state'
+        -ArgumentList @($HostName, $ServiceName) -ProgressText 'Reading the CA service state'
     $o.ElapsedMs = [int64]$run.ElapsedMs
     $raw = $null
     if ($run.Completed) { $raw = @($run.Output | Where-Object { $_ -is [hashtable] -and $_.ContainsKey('Read') -and $_.ContainsKey('State') }) | Select-Object -First 1 }
@@ -56,7 +61,7 @@ function Get-MspkiCaServiceState {
     $res = [pscustomobject]$o
     $outcome = $(if ($res.Read) { 'Success' } elseif ($run.TimedOut) { 'Timeout' } else { 'NotRead' })
     Add-MspkiMethodOutcome -Method 'CAHost:ServiceState' -Outcome $outcome -ElapsedMs $res.ElapsedMs `
-        -Detail $(if ($res.Read) { '{0}: Certificate Services is {1}' -f $HostName, $res.State } else { '{0}: {1}' -f $HostName, $res.Detail })
+        -Detail $(if ($res.Read) { '{0}: {1} is {2}' -f $HostName, $script:MspkiServiceDisplayName[$ServiceName], $res.State } else { '{0}: {1}' -f $HostName, $res.Detail })
     Set-MspkiProbeCacheEntry -Key $key -Value $res
     return $res
 }

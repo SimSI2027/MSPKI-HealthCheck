@@ -1009,6 +1009,35 @@ function Test-MspkiCrlConsistency {
     return , $out.ToArray()
 }
 
+function Add-MspkiOcspServiceState {
+    <#
+    .SYNOPSIS
+    FIX-6 (AUDIT-6B A6B-10, owner decisions OD-11 and D23): for an OCSP responder on an Enterprise CA host (Enrollment Services in AD) that
+    answered a valid OCSP request with an error (HTTP 500 or a failing service), reads the state of the Online Responder service on that
+    host once (read-only, time-limited, cached; the same read as for Certificate Services) and adds it as evidence. The cause "the Online
+    Responder service is stopped" is confirmed only when the state was read as Stopped. Returns how many findings got a line.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @(), $Inventory = $null, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    if ($SkipNetwork -or $null -eq $Inventory) { return 0 }
+    $caHosts = @(@($Inventory.EnterpriseCAs) | Where-Object { $null -ne $_ -and $_.DnsHostName } | ForEach-Object { ([string]$_.DnsHostName).ToLowerInvariant() })
+    if ($caHosts.Count -eq 0) { return 0 }
+    $n = 0
+    foreach ($f in @($Findings | Where-Object { $null -ne $_ })) {
+        if ([string]$f.Category -ne 'OCSP' -or [string]$f.Stage -ne 'Probe' -or [string]$f.Status -ne 'Fail' -or [string]$f.StatusCode -notin @('HTTP_500', 'SERVICE_FAILING')) { continue }
+        $h = ([string]$f.Target).ToLowerInvariant()
+        if ($caHosts -notcontains $h) { continue }
+        $s = Get-MspkiCaServiceState -HostName $h -ServiceName 'OCSPSvc' -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
+        if ($s.Read) { $line = 'Online Responder service (OCSPSvc) on {0}: {1} (read from the host''s service manager in this run).' -f $h, $s.State }
+        else { $line = 'Online Responder service (OCSPSvc) on {0}: could not be read with this account ({1}). Reading it needs rights on that host; the error has a cause this run cannot see.' -f $h, ([string]$s.Detail).TrimEnd('.') }
+        if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
+        if ($s.Read -and [string]$s.State -eq 'Stopped') {
+            Add-MspkiConfirmedCause -Finding $f -Cause 'ocsp-service-stopped' -Evidence ('The OCSP responder on {0} answered a valid OCSP request with an error, and the state of its Online Responder service was read on that host in this run: Stopped.' -f $h)
+        }
+    }
+    return $n
+}
+
 function Invoke-MspkiEndpointAnalysis {
     <#
     .SYNOPSIS
@@ -1114,6 +1143,8 @@ function Invoke-MspkiEndpointAnalysis {
         $rec.LinksNotFollowed = @($rec.Crl.FreshestCrlUrls)
         Write-MspkiLog -Level Warning -Message ('CRL of {0} downloaded from {1}: its signature was not verified with a discovered CA certificate, so its {2} Freshest CRL link(s) were not followed.' -f $rec.Crl.Issuer, $rec.Url, @($rec.Crl.FreshestCrlUrls).Count)
     }
+    try { $null = Add-MspkiOcspServiceState -Findings @($findings) -Inventory $Discovery.Inventory -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork }
+    catch { Write-MspkiLog -Level Warning -Message ('Online Responder service state not read: {0}' -f $_.Exception.Message) }
     $left = @(Get-MspkiLead | Where-Object { $kinds -contains $_.Kind -and -not $done.ContainsKey($_.Key) })
     if ($left.Count -gt 0) {
         Write-MspkiLog -Level Warning -Message ('Stopped after {0} rounds of link following; {1} lead(s) were not probed.' -f $round, $left.Count)
