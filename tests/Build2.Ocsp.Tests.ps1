@@ -10,20 +10,22 @@ BeforeAll {
     $script:routes = [hashtable]::Synchronized(@{})
     $script:server = Start-TestHttpServer -Routes $script:routes
     $script:req = InModuleScope MspkiHealthCheck -Parameters @{ I = $script:sub.Public } { param($I) New-MspkiOcspRequest -IssuerCertificate $I -SerialHex '01' }
-    # A fake BasicOCSPResponse for the request above (the signature is not verified by the product, so its bytes are arbitrary).
-    $script:mkResp = { param([string]$Produced) InModuleScope MspkiHealthCheck -Parameters @{ Q = $script:req; P = $Produced } { param($Q, $P)
-        $t = { param([int]$tag, [byte[]]$c) New-MspkiDerTlv -Tag $tag -Content $c }
-        $time = { param([string]$s) New-MspkiDerTlv -Tag 0x18 -Content ([Text.Encoding]::ASCII.GetBytes($s)) }
-        $hex = { param([string]$h) [byte[]]@(for ($i = 0; $i -lt $h.Length; $i += 2) { [Convert]::ToByte($h.Substring($i, 2), 16) }) }
-        $alg = [byte[]](0x30, 0x09, 0x06, 0x05, 0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00)
-        $certId = & $t 0x30 (Join-MspkiBytes @($alg, (& $t 0x04 (& $hex $Q.NameHashHex)), (& $t 0x04 (& $hex $Q.KeyHashHex)), (& $t 0x02 ([byte[]](0x01)))))
-        $single = & $t 0x30 (Join-MspkiBytes @($certId, ([byte[]](0x80, 0x00)), (& $time '20261130120000Z'), (& $t 0xA0 (& $time '20261207120000Z'))))
-        $rd = & $t 0x30 (Join-MspkiBytes @((& $t 0xA1 ([byte[]](0x30, 0x00))), (& $time $P), (& $t 0x30 $single)))
-        $sigAlg = [byte[]](0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B, 0x05, 0x00)
-        $basic = & $t 0x30 (Join-MspkiBytes @($rd, $sigAlg, (& $t 0x03 ([byte[]](@(0) + @(1..16))))))
+    # A BasicOCSPResponse for the request above, signed with the CA's in-memory test key unless a test says otherwise (FIX-6, A6B-28: the
+    # product checks the signer as a client does). The next update is a week from today.
+    $script:mkResp = { param([string]$Produced, $Signer = $script:sub.Full, [object[]]$Include = @(), [switch]$Unsigned, [string]$Next = ((Get-Date).ToUniversalTime().AddDays(7).ToString('yyyyMMddHHmmss') + 'Z'), [string]$OidDer = '')
+        $rd = InModuleScope MspkiHealthCheck -Parameters @{ Q = $script:req; P = $Produced; N = $Next } { param($Q, $P, $N)
+            $t = { param([int]$tag, [byte[]]$c) New-MspkiDerTlv -Tag $tag -Content $c }
+            $time = { param([string]$s) New-MspkiDerTlv -Tag 0x18 -Content ([Text.Encoding]::ASCII.GetBytes($s)) }
+            $hex = { param([string]$h) [byte[]]@(for ($i = 0; $i -lt $h.Length; $i += 2) { [Convert]::ToByte($h.Substring($i, 2), 16) }) }
+            $alg = [byte[]](0x30, 0x09, 0x06, 0x05, 0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00)
+            $certId = & $t 0x30 (Join-MspkiBytes @($alg, (& $t 0x04 (& $hex $Q.NameHashHex)), (& $t 0x04 (& $hex $Q.KeyHashHex)), (& $t 0x02 ([byte[]](0x01)))))
+            $single = & $t 0x30 (Join-MspkiBytes @($certId, ([byte[]](0x80, 0x00)), (& $time '20261130120000Z'), (& $t 0xA0 (& $time $N))))
+            , (& $t 0x30 (Join-MspkiBytes @((& $t 0xA1 ([byte[]](0x30, 0x00))), (& $time $P), (& $t 0x30 $single))))
+        }
+        $basic = New-TestOcspBasicResponse -ResponseData ([byte[]]$rd) -Signer $Signer -Include $Include -Unsigned:$Unsigned -SignatureOidDer $OidDer
         $oid = [byte[]](0x06, 0x09, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01)
-        & $t 0x30 (Join-MspkiBytes @(([byte[]](0x0A, 0x01, 0x00)), (& $t 0xA0 (& $t 0x30 (Join-MspkiBytes @($oid, (& $t 0x04 $basic)))))))
-    } }
+        , (New-TestDer -Tag 0x30 -Content (Join-TestBytes @(([byte[]](0x0A, 0x01, 0x00)), (New-TestDer -Tag 0xA0 -Content (New-TestDer -Tag 0x30 -Content (Join-TestBytes @($oid, (New-TestDer -Tag 0x04 -Content $basic))))))))
+    }
     $script:goodResponse = & $script:mkResp '20261130121500Z'
     $script:path = InModuleScope MspkiHealthCheck -Parameters @{ Q = $script:req } { param($Q) ([Uri](Get-MspkiOcspGetUrl -ResponderUrl 'http://x/ocsp' -RequestBytes $Q.Bytes)).PathAndQuery }
     $script:check = {
@@ -175,5 +177,73 @@ Describe 'F2-01: the responder check' {
         $f = & $script:check 'Authoritative' $false
         $f.Status | Should -Be 'Information'
         $f.Message | Should -Match 'could not name its issuer'
+    }
+}
+
+Describe 'FIX-6 (AUDIT-6B A6B-28): the answer is checked as a client checks it' {
+    BeforeAll {
+        $script:ocspGood = New-TestCertificate -Subject 'CN=Example-OCSP-Signer' -Signer $script:sub.Full -Eku @('1.3.6.1.5.5.7.3.9')
+        $script:ocspOld = New-TestCertificate -Subject 'CN=Example-OCSP-Signer' -Signer $script:sub.Full -Eku @('1.3.6.1.5.5.7.3.9') -DaysBefore 40 -DaysValid -10
+        $script:ocspNoEku = New-TestCertificate -Subject 'CN=Example-OCSP-Signer' -Signer $script:sub.Full -Eku @('1.3.6.1.5.5.7.3.1')
+        $script:ocspForeign = New-TestCertificate -Subject 'CN=Example-OCSP-Signer' -Signer $script:root.Full -Eku @('1.3.6.1.5.5.7.3.9')
+        $script:serve = { param([byte[]]$Body) $script:routes[$script:path] = @{ Status = 200; Body = $Body; Headers = @{ 'Content-Type' = 'application/ocsp-response' } } }
+        $script:now = (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss') + 'Z'
+    }
+    AfterEach { $script:routes.Clear() }
+    It 'signed by the CA itself: Pass, "correctly", and says who signed it' {
+        & $script:serve (& $script:mkResp $script:now)
+        $f = & $script:check
+        $f.Status | Should -Be 'Pass'
+        $f.Message | Should -Match 'correctly: a successful response signed by the CA itself'
+    }
+    It 'signed by a delegated OCSP signing certificate of the CA that it carries: Pass, naming the certificate' {
+        & $script:serve (& $script:mkResp $script:now -Signer $script:ocspGood.Full -Include @($script:ocspGood.Public))
+        $f = & $script:check
+        $f.Status | Should -Be 'Pass'
+        $f.Message | Should -Match 'signed by its OCSP signing certificate CN=Example-OCSP-Signer'
+    }
+    It 'an expired signing certificate: Fail, OBJECT_EXPIRED, its own topic with "signing certificate expired" first' {
+        & $script:serve (& $script:mkResp $script:now -Signer $script:ocspOld.Full -Include @($script:ocspOld.Public))
+        $f = & $script:check
+        $f.Status | Should -Be 'Fail'
+        $f.StatusCode | Should -Be 'OBJECT_EXPIRED'
+        $f.Message | Should -Match 'clients reject the answer: its signing certificate .* expired on'
+        $d = & $script:diag $f
+        $d.Topic | Should -Be 'OCSP_ANSWER_REJECTED'
+        @($d.Causes)[0].Id | Should -Be 'signing-cert-expired'
+    }
+    It 'a signing certificate without the OCSP Signing purpose, or not issued by the CA: Fail, SIGNATURE_INVALID' {
+        & $script:serve (& $script:mkResp $script:now -Signer $script:ocspNoEku.Full -Include @($script:ocspNoEku.Public))
+        $f = & $script:check
+        $f.Status | Should -Be 'Fail'; $f.StatusCode | Should -Be 'SIGNATURE_INVALID'
+        $f.Message | Should -Match 'does not hold the OCSP Signing purpose'
+        @((& $script:diag $f).Causes)[0].Id | Should -Be 'wrong-signing-cert'
+        & $script:serve (& $script:mkResp $script:now -Signer $script:ocspForeign.Full -Include @($script:ocspForeign.Public))
+        $f = & $script:check
+        $f.Status | Should -Be 'Fail'
+        $f.Message | Should -Match 'was not issued by CN=Example-Sub-CA2'
+    }
+    It 'revocation data past its next update: Fail, STALE_DATA, "CRL not refreshed" first' {
+        & $script:serve (& $script:mkResp $script:now -Next '20261101120000Z')
+        $f = & $script:check
+        $f.Status | Should -Be 'Fail'; $f.StatusCode | Should -Be 'STALE_DATA'
+        $f.Message | Should -Match 'revocation data for Example-Sub-CA2 expired on 2026-11-01'
+        $d = & $script:diag $f
+        $d.Topic | Should -Be 'OCSP_ANSWER_REJECTED'
+        @($d.Causes)[0].Id | Should -Be 'crl-not-refreshed'
+    }
+    It 'a signature no known key verifies: Warning, the signer could not be identified' {
+        & $script:serve (& $script:mkResp $script:now -Signer $script:ocspGood.Full)
+        $f = & $script:check
+        $f.Status | Should -Be 'Warning'; $f.StatusCode | Should -Be 'SIGNATURE_INVALID'
+        $f.Message | Should -Match 'signer could not be identified'
+        @((& $script:diag $f).Causes)[0].Id | Should -Be 'signer-not-sent'
+    }
+    It 'an algorithm this computer cannot check: Pass that says so, never "correctly"' {
+        & $script:serve (& $script:mkResp $script:now -OidDer '300B0609608648016503040302')
+        $f = & $script:check
+        $f.Status | Should -Be 'Pass'
+        $f.Message | Should -Not -Match 'correctly'
+        $f.Message | Should -Match 'signature could not be checked'
     }
 }

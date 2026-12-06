@@ -678,6 +678,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `NETWORK_TIMEOUT` | Guided steps only | The cause is not known from here (a firewall on the host, a firewall on the network or a switched-off host); a person must look first. (RP-43 under revision, A6B-09) |
 | `OBJECT_EXPIRED` | Guided steps only | Renewal creates keys: never a script. |
 | `OBJECT_EXPIRING` | Guided steps only | Renewal creates keys: never a script. |
+| `OCSP_ANSWER_REJECTED` | Guided steps only | The signing certificate is renewed or the revocation configuration repaired in Online Responder Management on the responder host: steps, no script yet. |
 | `OCSP_ENDPOINT_FAIL` | Guided steps only | Several causes on the responder host. |
 | `OCSP_UNUSED` | Guided steps only | Two opposite repairs (configure it, or remove the role): a decision. |
 | `OFFLINE_ROOT_CRL_EXPIRED` | Guided steps only | Needs the offline root and a manual ceremony. |

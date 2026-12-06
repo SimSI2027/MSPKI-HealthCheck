@@ -400,7 +400,9 @@ function Invoke-MspkiHttpRequest {
             $time = { param([DateTime]$d) New-MspkiDerTlv -Tag 0x18 -Content ([Text.Encoding]::ASCII.GetBytes($d.ToString('yyyyMMddHHmmss') + 'Z')) }
             $single = New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @($certId, ([byte[]](0x80, 0x00)), (& $time $now.AddHours(-1)), (New-MspkiDerTlv -Tag 0xA0 -Content (& $time $now.AddDays(7)))))
             $rd = New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @((New-MspkiDerTlv -Tag 0xA1 -Content ([byte[]](0x30, 0x00))), (& $time $now), (New-MspkiDerTlv -Tag 0x30 -Content $single)))
-            $basic = New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @($rd, ([byte[]](0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B, 0x05, 0x00)), (New-MspkiDerTlv -Tag 0x03 -Content ([byte[]](@(0) + @(1..16))))))
+            # FIX-6 (A6B-28): the simulated responder holds no key (keys are never stored), so its answer names a signature algorithm the product
+            # does not check (DSA with SHA-256) and the product says that the signature could not be checked, never that the answer is correct.
+            $basic = New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @($rd, ([byte[]](0x30, 0x0B, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x02)), (New-MspkiDerTlv -Tag 0x03 -Content ([byte[]](@(0) + @(1..16))))))
             $oid = [byte[]](0x06, 0x09, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01)
             $body = New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @(([byte[]](0x0A, 0x01, 0x00)), (New-MspkiDerTlv -Tag 0xA0 -Content (New-MspkiDerTlv -Tag 0x30 -Content (Join-MspkiBytes @($oid, (New-MspkiDerTlv -Tag 0x04 -Content $basic)))))))
             $out.Answered = $true; $out.StatusCode = 200; $out.Server = [string]$rb.Server; $out.ContentType = 'application/ocsp-response'
@@ -486,7 +488,9 @@ function Invoke-MspkiTimeLimitedScript {
 
 function Resolve-DnsName {
     # Shadows the DnsClient cmdlet inside the module scope only, for the engine's own DNS scripts. Answers A_AAAA, PTR and SRV.
-    param([string]$Name, [string]$Type, [switch]$DnsOnly, [switch]$QuickTimeout)
+    # -Server: every DNS server of the world gives the same answers (FIX-6: the forest's own servers are asked directly about an address
+    # that did not resolve).
+    param([string]$Name, [string]$Type, [string]$Server, [switch]$DnsOnly, [switch]$NoHostsFile, [switch]$QuickTimeout)
     Step-MspkiSimClock (Get-MspkiSimLatency 'Dns')
     $n = ([string]$Name).TrimEnd('.').ToLowerInvariant()
     if ($Type -eq 'SRV') {
@@ -502,6 +506,13 @@ function Resolve-DnsName {
         if ($m.Success) {
             $prefix = '{0}.{1}.{2}.' -f $m.Groups[3].Value, $m.Groups[2].Value, $m.Groups[1].Value
             $has = (@($script:MspkiSim.Ptr.Keys | Where-Object { $_.StartsWith($prefix) -and @($script:MspkiSim.Ptr[$_]).Count -gt 0 }).Count -gt 0)
+        }
+        elseif ($n -notmatch 'in-addr\.arpa$') {
+            # FIX-6: a forward zone. The world's zones are its AD domains (the domains with domain controller SRV records); the SOA record
+            # of a name is that of the longest domain it lies in, and a name outside every domain has none.
+            $zone = @($script:MspkiSim.Srv.Keys | ForEach-Object { ([string]$_).ToLowerInvariant() } | Where-Object { $n -eq $_ -or $n.EndsWith('.' + $_) } | Sort-Object Length -Descending | Select-Object -First 1)
+            if ($zone.Count -eq 0) { throw (New-Object System.ComponentModel.Win32Exception(9003, ('{0} : DNS name does not exist' -f $n))) }
+            return @([pscustomobject]@{ Name = $zone[0]; Type = 'SOA'; Section = 'Answer' })
         }
         else { Assert-MspkiSimKnown ($n -match '^(\d+\.){1,2}in-addr\.arpa$') ('the SOA record of {0}' -f $n) }
         if (-not $has) { throw (New-Object System.ComponentModel.Win32Exception(9003, ('{0} : DNS name does not exist' -f $n))) }

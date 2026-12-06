@@ -574,3 +574,22 @@ function Close-TestStaRunspace {
     }
     catch { return $null }
 }
+
+function New-TestOcspBasicResponse {
+    # FIX-6 (A6B-28): a BasicOCSPResponse around ResponseData (DER), signed with the in-memory test key of Signer (sha256RSA), carrying the
+    # certificates in Include. -Unsigned writes arbitrary signature bytes; -SignatureOid writes another algorithm with arbitrary bytes.
+    param([Parameter(Mandatory = $true)][byte[]]$ResponseData, $Signer = $null, [object[]]$Include = @(), [switch]$Unsigned, [string]$SignatureOidDer = '')
+    $sigAlg = [byte[]](0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B, 0x05, 0x00)
+    $sig = [byte[]](1..16)
+    if ($SignatureOidDer) { $sigAlg = [byte[]]@(for ($i = 0; $i -lt $SignatureOidDer.Length; $i += 2) { [Convert]::ToByte($SignatureOidDer.Substring($i, 2), 16) }) }
+    elseif (-not $Unsigned) {
+        $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Signer)
+        try { $sig = $rsa.SignData($ResponseData, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1) } finally { $rsa.Dispose() }
+    }
+    $parts = @($ResponseData, $sigAlg, (New-TestDer -Tag 0x03 -Content ([byte[]](@(0) + @($sig)))))
+    if (@($Include).Count -gt 0) {
+        $certs = Join-TestBytes @(@($Include) | ForEach-Object { , ([byte[]]$_.RawData) })
+        $parts += , (New-TestDer -Tag 0xA0 -Content (New-TestDer -Tag 0x30 -Content $certs))
+    }
+    return , (New-TestDer -Tag 0x30 -Content (Join-TestBytes $parts))
+}

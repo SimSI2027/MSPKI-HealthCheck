@@ -118,6 +118,7 @@
         NTAUTH_MISSING = @{ Coverage = 'Offerable'; When = '' }
         OBJECT_EXPIRED = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
         OBJECT_EXPIRING = @{ Coverage = 'Guided'; Why = 'Renewal creates keys: never a script.' }
+        OCSP_ANSWER_REJECTED = @{ Coverage = 'Guided'; Why = 'The signing certificate is renewed or the revocation configuration repaired in Online Responder Management on the responder host: steps, no script yet.' }
         OCSP_CACHED_ANSWER = @{ Coverage = 'NothingToRepair'; Why = 'A note that the responder answered from its response cache; a "good" answer for a revoked certificate is its own finding.' }
         OCSP_ENDPOINT_FAIL = @{ Coverage = 'Guided'; Why = 'Several causes on the responder host.' }
         OCSP_ERROR_STATUS = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }

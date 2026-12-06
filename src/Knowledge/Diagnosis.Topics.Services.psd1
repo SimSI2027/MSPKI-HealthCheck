@@ -125,6 +125,28 @@
                    Fix = @('Recreate the templates (copies of the two built-ins) and publish them.') }
             ) }
 
+        'OCSP_ANSWER_REJECTED' = @{
+            Title = 'The OCSP responder answers, but clients reject the answer'
+            What = 'The responder sent a successful answer to one anonymous, valid request, and the tool checked it the way a client does (RFC 6960, section 4.2.2): the signature must verify with the CA''s key or with a signing certificate the answer carries, that certificate must be issued by the CA, hold the OCSP Signing purpose and be valid now, and the revocation data must not be past its next update. One of those checks failed, so clients treat the answer as no answer: they wait, then fall back to the CRLs or fail the revocation check.'
+            Sources = @('S54', 'S25', 'S36')
+            Causes = @(
+                @{ Id = 'signing-cert-expired'; Cause = 'The responder''s OCSP signing certificate expired and was not renewed (auto-enrollment of the OCSP Response Signing template stopped, or the template is no longer published).'
+                   Confirm = @('Online Responder Management on the responder host: the signing certificate of the revocation configuration and its expiry.', 'certutil -store MY on the responder host (read-only) lists its OCSP signing certificates.')
+                   Fix = @('Renew or re-enroll the OCSP signing certificate (OCSP Response Signing template, published on the CA) and select it in the revocation configuration.')
+                   Signals = @(@{ When = 'signing certificate .* expired on'; Weight = 60; Because = 'the signing certificate in the answer is expired' }) }
+                @{ Id = 'wrong-signing-cert'; Cause = 'The revocation configuration signs with a certificate that is not an OCSP signing certificate of this CA (another template, or a certificate issued by another CA or an earlier CA key).'
+                   Confirm = @('Online Responder Management: the signing certificate of the revocation configuration, its issuer and its purposes.')
+                   Fix = @('Select a signing certificate issued by this CA from the OCSP Response Signing template in the revocation configuration.')
+                   Signals = @(@{ When = 'does not hold the OCSP Signing purpose|was not issued by'; Weight = 60; Because = 'the signing certificate in the answer is not an OCSP signing certificate of this CA' }) }
+                @{ Id = 'crl-not-refreshed'; Cause = 'The responder''s revocation data is past its next update: it could not download the CA''s newer CRL (its CRL addresses in the revocation configuration do not answer), or the CA did not publish one.'
+                   Confirm = @('Online Responder Management: the revocation configuration''s status and its CRL locations.', 'The CRL findings of this run for the same CA.')
+                   Fix = @('Make the CRL addresses of the revocation configuration answer (or point them at the CA''s working addresses) and publish a new CRL on the CA.')
+                   Signals = @(@{ When = 'revocation data for .* expired on'; Weight = 60; Because = 'the answer''s revocation data is past its next update' }) }
+                @{ Id = 'signer-not-sent'; Cause = 'The answer is signed by a certificate the responder does not send with it, or by a key the tool does not know (a third-party responder trusted by local configuration on its clients).'
+                   Confirm = @('certutil -url on a certificate that names this responder, OCSP retrieval (read-only): a Windows client shows whether it accepts the answer.')
+                   Fix = @('Configure the responder to include its signing certificate in its answers, or sign with a delegated OCSP signing certificate of the CA.')
+                   Signals = @(@{ When = 'signer could not be identified'; Weight = 60; Because = 'no key the tool holds verifies the signature of the answer' }) }
+            ) }
         'OCSP_ERROR_STATUS' = @{
             Title = 'The OCSP responder answers a valid request with an error'
             What = 'The tool sent the responder one anonymous, valid OCSP request for a certificate of the CA that names it, and got an error instead of a signed answer. Every client that asks this responder gets the same: it waits, then falls back to the CRLs (when the certificate names them) or fails the revocation check.'

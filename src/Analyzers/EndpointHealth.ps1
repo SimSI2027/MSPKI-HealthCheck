@@ -685,12 +685,46 @@ function Test-MspkiOcspResponderAnswer {
     }
     $s = $mine[0]
     [void]$ev.Add(('Answer for the test serial number: {0}; revocation data this update {1}, next update {2}' -f $s.CertStatus, $s.ThisUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ'), $(if ($s.NextUpdate) { $s.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(none)' })))
-    $l['ContentStatus'] = 'Pass'
-    # F4-05 (FIX-5 B2): remember a responder that answers correctly, with the revocation data it holds now (this update of the answer for a
-    # number nobody asked about before), so that the endpoint stage can ask it about a serial number a verified CRL lists as revoked.
-    $pass = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
-        -Message ('The OCSP responder at {0} answers a valid OCSP request for {1} correctly: a successful, signed response (status "{2}" for a test serial number).' -f $Url, $ca, $s.CertStatus) `
-        -Notes 'The response signature and the responder''s signing certificate were not verified. The status given for the test serial number is not graded: a CRL-based responder answers "good" for any number that is not on its CRL.'
+    # FIX-6 (AUDIT-6B A6B-28): what a client checks before it uses the answer: who signed it, that signer's certificate, and whether the
+    # revocation data is still current (next update).
+    $chk = Test-MspkiOcspResponseSigner -Response $r -Issuer $issuer
+    foreach ($x in @($chk.Lines)) { [void]$ev.Add($x) }
+    $problems = New-Object System.Collections.Generic.List[string]
+    foreach ($x in @($chk.Problems)) { $problems.Add([string]$x) }
+    $code = [string]$chk.Code
+    if ($null -ne $s.NextUpdate -and $s.NextUpdate -le (Get-MspkiUtcNow)) {
+        $problems.Add(('its revocation data for {0} expired on {1} (next update) and was not renewed' -f $ca, $s.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ')))
+        if (-not $code) { $code = 'STALE_DATA' }
+    }
+    $grading = 'The status given for the test serial number is not graded: a CRL-based responder answers "good" for any number that is not on its CRL.'
+    if ($problems.Count -gt 0) {
+        $l['ContentStatus'] = 'Fail'
+        return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code $code -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+            -Message ('The OCSP responder at {0} answers a valid OCSP request for {1}, but clients reject the answer: {2}.' -f $Url, $ca, ($problems -join '; ')) -Notes $fallback)
+    }
+    if ($chk.Verdict -eq 'Unidentified') {
+        $l['ContentStatus'] = 'Warning'
+        $pass = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Warning' -Code 'SIGNATURE_INVALID' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+            -Message ('The OCSP responder at {0} answers a valid OCSP request for {1} with a successful response whose signer could not be identified: the signature verifies neither with the CA''s key nor with a certificate in the answer.' -f $Url, $ca) `
+            -Notes ('A client accepts such an answer only when this responder is trusted on it by local configuration; every other client rejects it and ' + $fallback.Substring(0, 1).ToLowerInvariant() + $fallback.Substring(1))
+    }
+    else {
+        $l['ContentStatus'] = 'Pass'
+        # F4-05 (FIX-5 B2): remember a responder that answers, with the revocation data it holds now (this update of the answer for a number
+        # nobody asked about before), so that the endpoint stage can ask it about a serial number a verified CRL lists as revoked.
+        $until = $(if ($s.NextUpdate) { $s.NextUpdate.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '(no next update)' })
+        if ($chk.Verdict -eq 'Valid') {
+            $by = $(if ($chk.SignerKind -eq 'CA') { 'by the CA itself' } else { 'by its OCSP signing certificate {0}, valid until {1}' -f $chk.Signer.Subject, $chk.Signer.NotAfter.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') })
+            $pass = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+                -Message ('The OCSP responder at {0} answers a valid OCSP request for {1} correctly: a successful response signed {2}, with revocation data current until {3} (status "{4}" for a test serial number).' -f $Url, $ca, $by, $until, $s.CertStatus) `
+                -Notes $grading
+        }
+        else {
+            $pass = New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
+                -Message ('The OCSP responder at {0} answers a valid OCSP request for {1} with a successful response (status "{2}" for a test serial number); its signature could not be checked on this computer.' -f $Url, $ca, $s.CertStatus) `
+                -Notes ('Whether clients accept the answer (its signer and the signer''s certificate) was not checked; see the evidence for why. ' + $grading)
+        }
+    }
     if ($null -ne $script:MspkiOcspAnswered) {
         [void]$script:MspkiOcspAnswered.Add([pscustomobject]@{ Lead = $Lead; Url = $Url; Issuer = $issuer; Ca = $ca; FreshThisUpdate = $s.ThisUpdate; Layers = $l; TimeoutMs = $TimeoutMs; Pass = $pass })
     }

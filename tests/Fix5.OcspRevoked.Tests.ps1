@@ -13,12 +13,12 @@ BeforeAll {
     $script:server = Start-TestHttpServer -Routes $script:routes
     $script:hex = { param([string]$h) if ($h.Length % 2) { $h = '0' + $h }; [byte[]]@(for ($i = 0; $i -lt $h.Length; $i += 2) { [Convert]::ToByte($h.Substring($i, 2), 16) }) }
     $script:gt = { param([DateTime]$d) $d.ToUniversalTime().ToString('yyyyMMddHHmmss') + 'Z' }
-    # A fake BasicOCSPResponse (the product does not verify its signature): one SingleResponse for the request's CertID.
+    # A BasicOCSPResponse signed by the CA's in-memory test key: one SingleResponse for the request's CertID.
     $script:mkResp = {
         param([string]$Serial, [string]$Status, [DateTime]$ThisUpdate, [DateTime]$Produced)
         $q = InModuleScope MspkiHealthCheck -Parameters @{ I = $script:sub.Public; S = $Serial } { param($I, $S) New-MspkiOcspRequest -IssuerCertificate $I -SerialHex $S }
-        InModuleScope MspkiHealthCheck -Parameters @{ Q = $q; St = $Status; Tu = (& $script:gt $ThisUpdate); Pr = (& $script:gt $Produced); Nu = (& $script:gt $ThisUpdate.AddDays(7)); Rv = (& $script:gt $ThisUpdate.AddHours(-1)) } {
-            param($Q, $St, $Tu, $Pr, $Nu, $Rv)
+        InModuleScope MspkiHealthCheck -Parameters @{ K = $script:sub.Full; Sg = { param($d, $k) New-TestOcspBasicResponse -ResponseData $d -Signer $k }; Q = $q; St = $Status; Tu = (& $script:gt $ThisUpdate); Pr = (& $script:gt $Produced); Nu = (& $script:gt $ThisUpdate.AddDays(7)); Rv = (& $script:gt $ThisUpdate.AddHours(-1)) } {
+            param($K, $Sg, $Q, $St, $Tu, $Pr, $Nu, $Rv)
             $t = { param([int]$tag, [byte[]]$c) New-MspkiDerTlv -Tag $tag -Content $c }
             $time = { param([string]$s) New-MspkiDerTlv -Tag 0x18 -Content ([Text.Encoding]::ASCII.GetBytes($s)) }
             $hx = { param([string]$h) [byte[]]@(for ($i = 0; $i -lt $h.Length; $i += 2) { [Convert]::ToByte($h.Substring($i, 2), 16) }) }
@@ -28,8 +28,8 @@ BeforeAll {
             $cs = switch ($St) { 'good' { [byte[]](0x80, 0x00) } 'unknown' { [byte[]](0x82, 0x00) } default { & $t 0xA1 (& $time $Rv) } }
             $single = & $t 0x30 (Join-MspkiBytes @($certId, $cs, (& $time $Tu), (& $t 0xA0 (& $time $Nu))))
             $rd = & $t 0x30 (Join-MspkiBytes @((& $t 0xA1 ([byte[]](0x30, 0x00))), (& $time $Pr), (& $t 0x30 $single)))
-            $sigAlg = [byte[]](0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B, 0x05, 0x00)
-            $basic = & $t 0x30 (Join-MspkiBytes @($rd, $sigAlg, (& $t 0x03 ([byte[]](@(0) + @(1..16))))))
+            # FIX-6 (A6B-28): signed with the CA's in-memory test key, as a working responder signs (the product checks the signer).
+            $basic = & $Sg $rd $K
             $oid = [byte[]](0x06, 0x09, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01)
             & $t 0x30 (Join-MspkiBytes @(([byte[]](0x0A, 0x01, 0x00)), (& $t 0xA0 (& $t 0x30 (Join-MspkiBytes @($oid, (& $t 0x04 $basic)))))))
         }

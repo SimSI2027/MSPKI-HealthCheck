@@ -27,7 +27,9 @@ function Split-MspkiSignedData {
     $root = Read-MspkiDerElement -Bytes $Bytes -Offset 0
     if ($root.Tag -ne 0x30) { throw 'Signed data: outer SEQUENCE missing.' }
     $top = Get-MspkiDerChild -Bytes $Bytes -Element $root
-    if ($top.Count -ne 3 -or $top[0].Tag -ne 0x30 -or $top[1].Tag -ne 0x30 -or $top[2].Tag -ne 0x03) {
+    # A BasicOCSPResponse has the same shape plus its certificates as a fourth, [0]-tagged element (RFC 6960 4.2.1); certificates and
+    # CRLs never have one.
+    if ($top.Count -notin @(3, 4) -or ($top.Count -eq 4 -and $top[3].Tag -ne 0xA0) -or $top[0].Tag -ne 0x30 -or $top[1].Tag -ne 0x30 -or $top[2].Tag -ne 0x03) {
         throw 'Signed data: expected SEQUENCE { tbs, algorithm, BIT STRING }.'
     }
     $algKids = Get-MspkiDerChild -Bytes $Bytes -Element $top[1]

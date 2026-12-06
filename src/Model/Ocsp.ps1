@@ -117,7 +117,7 @@ function ConvertFrom-MspkiOcspResponse {
     if ($kids.Count -lt 1 -or $kids[0].Tag -ne 0x0A -or $kids[0].Length -ne 1) { throw 'OCSP: responseStatus is missing.' }
     $status = [int]$Bytes[$kids[0].ContentOffset]
     $name = $(if ($script:MspkiOcspStatusName.ContainsKey($status)) { $script:MspkiOcspStatusName[$status] } else { 'unknown status {0}' -f $status })
-    $out = [pscustomobject][ordered]@{ ResponseStatus = $status; StatusName = $name; ResponseType = ''; ProducedAt = $null; Responses = @(); CertificateCount = 0; SignatureBytes = 0 }
+    $out = [pscustomobject][ordered]@{ ResponseStatus = $status; StatusName = $name; ResponseType = ''; ProducedAt = $null; Responses = @(); CertificateCount = 0; SignatureBytes = 0; BasicBytes = $null; Certificates = @() }
     if ($kids.Count -lt 2) { return $out }
     if ($kids[1].Tag -ne 0xA0) { throw 'OCSP: responseBytes has the wrong tag.' }
     $rb = (Get-MspkiDerChild -Bytes $Bytes -Element $kids[1])[0]
@@ -130,7 +130,13 @@ function ConvertFrom-MspkiOcspResponse {
     $bk = Get-MspkiDerChild -Bytes $basicBytes -Element $basic
     if ($bk.Count -lt 3 -or $bk[0].Tag -ne 0x30 -or $bk[2].Tag -ne 0x03) { throw 'OCSP: BasicOCSPResponse is malformed.' }
     $out.SignatureBytes = $bk[2].Length
-    if ($bk.Count -ge 4 -and $bk[3].Tag -eq 0xA0) { $out.CertificateCount = @(Get-MspkiDerChild -Bytes $basicBytes -Element ((Get-MspkiDerChild -Bytes $basicBytes -Element $bk[3])[0])).Count }
+    if ($bk.Count -ge 4 -and $bk[3].Tag -eq 0xA0) {
+        # FIX-6 (AUDIT-6B A6B-28): the certificates the responder sent with its answer (DER), so its signer can be checked.
+        $certEls = @(Get-MspkiDerChild -Bytes $basicBytes -Element ((Get-MspkiDerChild -Bytes $basicBytes -Element $bk[3])[0]))
+        $out.CertificateCount = $certEls.Count
+        $out.Certificates = @(foreach ($ce in $certEls) { , (Get-MspkiDerBytes -Bytes $basicBytes -Element $ce -WithHeader) })
+    }
+    $out.BasicBytes = $basicBytes
     $rd = Get-MspkiDerChild -Bytes $basicBytes -Element $bk[0]
     $i = 0
     if ($rd.Count -gt 0 -and $rd[0].Tag -eq 0xA0) { $i++ }   # version
@@ -160,4 +166,69 @@ function ConvertFrom-MspkiOcspResponse {
     }
     $out.Responses = @($list)
     return $out
+}
+
+function Test-MspkiOcspResponseSigner {
+    <#
+    .SYNOPSIS
+    FIX-6 (AUDIT-6B A6B-28): what a client checks before it uses an OCSP answer (RFC 6960, section 4.2.2): the signature of the answer verifies
+    with the CA's key or with a certificate the answer carries, and such a delegated signer was issued by that CA, holds the OCSP Signing
+    purpose and is valid now. Pure: nothing is fetched and no chain engine is used.
+
+    .OUTPUTS
+    { Verdict: Valid | Rejected (a check failed: clients refuse the answer) | Unidentified (no key at hand verifies the signature) |
+      Unchecked (this computer cannot check it); Code (the status code for Rejected); Signer (certificate or $null); SignerKind (CA,
+      Delegated or ''); Problems (sentences); Lines (evidence) }
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]$Response,
+        [Parameter(Mandatory = $true)]$Issuer,
+        [Nullable[DateTime]]$Now = $null
+    )
+    $r = [pscustomobject][ordered]@{ Verdict = 'Unchecked'; Code = ''; Signer = $null; SignerKind = ''; Problems = @(); Lines = @() }
+    if ($null -eq $Now) { $Now = Get-MspkiUtcNow }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $problems = New-Object System.Collections.Generic.List[string]
+    if ($null -eq $Response.BasicBytes) { $r.Lines = @('Signature of the answer: not checked (no basic response).'); return $r }
+    $cands = New-Object System.Collections.ArrayList
+    foreach ($b in @($Response.Certificates)) {
+        try { [void]$cands.Add((New-MspkiCertificate -Bytes ([byte[]]$b))) } catch { $lines.Add(('A certificate in the answer could not be read: {0}' -f (Get-MspkiErrorInfo $_).Message)) }
+    }
+    [void]$cands.Add($Issuer)
+    $unchecked = ''
+    foreach ($c in $cands) {
+        $v = Test-MspkiSignature -SignedBytes ([byte[]]$Response.BasicBytes) -Issuer $c
+        if ($v.Valid -eq $true) { $r.Signer = $c; break }
+        if ($null -eq $v.Valid -and -not $unchecked) { $unchecked = [string]$v.Reason }
+    }
+    if ($null -eq $r.Signer) {
+        if ($unchecked) { $r.Verdict = 'Unchecked'; $lines.Add(('Signature of the answer: not checked ({0}).' -f $unchecked.TrimEnd('.'))) }
+        else {
+            $r.Verdict = 'Unidentified'
+            $lines.Add(('Signature of the answer: it verifies neither with the key of {0} nor with any of the {1} certificate(s) the answer carries.' -f $Issuer.Subject, @($Response.Certificates).Count))
+        }
+        $r.Lines = @($lines); return $r
+    }
+    $s = $r.Signer
+    $sameKey = ($s.Thumbprint -eq $Issuer.Thumbprint) -or ([Convert]::ToBase64String($s.PublicKey.EncodedKeyValue.RawData) -eq [Convert]::ToBase64String($Issuer.PublicKey.EncodedKeyValue.RawData))
+    if ($sameKey) {
+        $r.SignerKind = 'CA'
+        $lines.Add(('Signature of the answer: verifies with the key of the CA itself ({0}).' -f $Issuer.Subject))
+    }
+    else {
+        $r.SignerKind = 'Delegated'
+        $lines.Add(('Signature of the answer: verifies with the certificate it carries, {0} [{1}], valid {2} to {3}.' -f $s.Subject, $s.Thumbprint, $s.NotBefore.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $s.NotAfter.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')))
+        $iv = Test-MspkiSignature -SignedBytes $s.RawData -Issuer $Issuer
+        if ($iv.Valid -eq $false) { $problems.Add(('its signing certificate {0} was not issued by {1} (its signature does not verify with the CA''s key)' -f $s.Subject, $Issuer.Subject)) }
+        elseif ($null -eq $iv.Valid) { $lines.Add(('Issuer of the signing certificate: not checked ({0}).' -f ([string]$iv.Reason).TrimEnd('.'))) }
+        else { $lines.Add(('The signing certificate was issued by {0} (its signature verifies with the CA''s key).' -f $Issuer.Subject)) }
+        $ekus = @(foreach ($x in $s.Extensions) { if ($x -is [System.Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]) { foreach ($o in $x.EnhancedKeyUsages) { [string]$o.Value } } })
+        if ($ekus -notcontains '1.3.6.1.5.5.7.3.9') { $problems.Add(('its signing certificate {0} does not hold the OCSP Signing purpose (1.3.6.1.5.5.7.3.9)' -f $s.Subject)) }
+        if ($s.NotAfter.ToUniversalTime() -le $Now) { $problems.Add(('its signing certificate {0} expired on {1}' -f $s.Subject, $s.NotAfter.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))); $r.Code = 'OBJECT_EXPIRED' }
+        elseif ($s.NotBefore.ToUniversalTime() -gt $Now) { $problems.Add(('its signing certificate {0} is not valid until {1}' -f $s.Subject, $s.NotBefore.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))) }
+    }
+    if ($problems.Count -gt 0) { $r.Verdict = 'Rejected'; if (-not $r.Code) { $r.Code = 'SIGNATURE_INVALID' } } else { $r.Verdict = 'Valid' }
+    $r.Problems = @($problems); $r.Lines = @($lines)
+    return $r
 }
