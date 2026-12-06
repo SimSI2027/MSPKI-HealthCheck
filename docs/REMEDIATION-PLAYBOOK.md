@@ -2627,8 +2627,9 @@ Write-Output 'Result: fixed - the enrollment web services answer again.'
 - How to undo:       Run the line the script printed after "Undo:": it removes the name it added from the service account.
 - Risk:              Low: it adds one service name to the account that runs the service, and only when no account in the forest holds it; it never removes a name.
 - Restart impact:    None: clients pick up the change with their next Kerberos ticket (klist purge on a test client shows it at once).
-- Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `NOT_CONFIGURED`, topic `CES_SPN_MISSING` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the SPN removed again (the same action as the inject), then the script again; a duplicate could not be injected (the directory refuses a second owner: SPN uniqueness))
+- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Warning `NOT_CONFIGURED`, topic `CES_SPN_MISSING`, Confirmed, cause `ces-spn-missing` (administrator and normal user)) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused: an account that does not exist, and a name already held by another account (a CA host's own HOST/ name); nothing changed by a refusal)
 - Earlier sessions:
+  - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `NOT_CONFIGURED`, topic `CES_SPN_MISSING` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the SPN removed again (the same action as the inject), then the script again; a duplicate could not be injected (the directory refuses a second owner: SPN uniqueness))
 
 ```powershell
 <#

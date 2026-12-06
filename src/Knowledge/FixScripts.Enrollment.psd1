@@ -188,8 +188,8 @@ Write-Output 'Result: fixed - the enrollment web services answer again.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it removes the name it added from the service account.'
             RiskLevel      = 'Low: it adds one service name to the account that runs the service, and only when no account in the forest holds it; it never removes a name.'
             RestartImpact  = 'None: clients pick up the change with their next Kerberos ticket (klist purge on a test client shows it at once).'
-            ProvenOn       = '2026-12-02 (BUILD-3)'
-            Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the SPN removed again (the same action as the inject), then the script again; a duplicate could not be injected (the directory refuses a second owner: SPN uniqueness)' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused: an account that does not exist, and a name already held by another account (a CA host''s own HOST/ name); nothing changed by a refusal' }
             Script         = @'
 <#
 Fix: the Kerberos service name HTTP/<host> of a certificate enrollment web service (CES/CEP) is missing, or registered on two accounts,
