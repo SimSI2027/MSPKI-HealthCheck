@@ -342,6 +342,20 @@ function Get-MspkiCaRpcFailureDiagnosis {
     $svcRead = ($null -ne $ServiceState -and $ServiceState.Read)
     $timing = $(if ($TimedOut) { ('The CA did not answer within {0} s.' -f $TimeLimitSeconds) } elseif ($ElapsedMs -ge 0) { ('The failing call came back after {0} ms.' -f $ElapsedMs) } else { 'The time of the failing call is unknown.' })
     $caText = $(if ($CAName) { 'the CA {0}' -f $CAName } else { 'the CA' })
+    # FIX-6 (AUDIT-6A A6A-27): a service in a pending or paused state is reported as read, Inferred: it may be running minutes later.
+    $pendWord = @{ StartPending = 'starting'; StopPending = 'stopping'; PausePending = 'pausing'; ContinuePending = 'resuming'; Paused = 'paused' }
+    if ($svcRead -and -not $ServiceState.Running -and $pendWord.ContainsKey([string]$ServiceState.State)) {
+        $st = [string]$ServiceState.State
+        $twice = ($null -ne $ServiceState.PSObject.Properties['ReadTwice'] -and $ServiceState.ReadTwice)
+        $first = $(if ($null -ne $ServiceState.PSObject.Properties['FirstState'] -and [string]$ServiceState.FirstState) { [string]$ServiceState.FirstState } else { $st })
+        return [pscustomobject]@{
+            Kind = 'ServiceNotRunning'; Status = 'Warning'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Inferred'; Layer = 'Warning'; Severity = 'Medium'; Outcome = 'ServiceStopped'; ServiceStateRead = $st
+            Message = ('Certificate Services on the CA host {0} was {1} when this run read it (service state: {2}), so {3} was not read. A CA that is starting usually answers within minutes; one that stays in this state needs its owner.' -f $HostName, $pendWord[$st], $st, $caText)
+            Evidence = @(@($svcLine, $(if ($twice) { 'The service state was read twice, a few seconds apart: first {0}, then {1}.' -f $first, $st } else { 'The service state was read once.' }), $timing) | Where-Object { $_ })
+            Notes = 'A service between two states is not an outage that the tool can confirm. Run the check again in a few minutes; if the state does not change, the CA owner looks at the Application log of the CA host.'
+            Remediation = 'Run the check again in a few minutes. If Certificate Services stays in this state, the CA owner looks at the Application log (source CertificationAuthority) on the CA host.'
+        }
+    }
     if ($svcRead -and -not $ServiceState.Running) {
         return [pscustomobject]@{
             Kind = 'ServiceNotRunning'; Status = 'Fail'; StatusCode = 'SERVICE_STOPPED'; Confidence = 'Confirmed'; Layer = 'Fail'; Severity = 'High'; Outcome = 'ServiceStopped'; ServiceStateRead = [string]$ServiceState.State

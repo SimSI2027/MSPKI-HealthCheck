@@ -77,9 +77,19 @@ function Get-MspkiCaServiceState {
         $o.Read = $true; $o.State = [string]$raw.State; $o.Running = ([string]$raw.State -eq 'Running')
     }
     else { $o.Detail = $(if ([string]$raw.Error) { [string]$raw.Error } else { 'the query returned no state' }) }
+    # FIX-6 (AUDIT-6A A6A-27): a service that is starting, stopping, pausing, resuming or paused is read once more after a short wait,
+    # so a CA that was starting during the run is not reported down. Both states are kept (FirstState, ReadTwice).
+    $o.FirstState = $o.State; $o.ReadTwice = $false
+    if ($o.Read -and $o.State -match 'Pending$|^Paused$') {
+        Start-Sleep -Seconds 3
+        $again = Invoke-MspkiTimeLimitedScript -ScriptBlock $script:MspkiCaServiceStateReader -TimeoutSeconds $TimeoutSeconds -ArgumentList @($HostName, $ServiceName) -ProgressText 'Reading the CA service state again'
+        $r2 = $null
+        if ($again.Completed) { $r2 = @($again.Output | Where-Object { $_ -is [hashtable] -and $_.ContainsKey('Read') -and $_.ContainsKey('State') }) | Select-Object -First 1 }
+        if ($null -ne $r2 -and $r2.Read -eq $true -and [string]$r2.State) { $o.ReadTwice = $true; $o.State = [string]$r2.State; $o.Running = ([string]$r2.State -eq 'Running') }
+    }
     # FIX-6 (A6B-41): for a Certificate Services that is not running, why it stopped (read-only, with rights; otherwise "not read").
     $o.ExitRead = $false; $o.ExitCode = [int64]-1; $o.SpecificExitCode = [int64]0; $o.StartMode = ''; $o.ExitDetail = ''
-    if ($o.Read -and -not $o.Running -and $ServiceName -eq 'CertSvc') {
+    if ($o.Read -and $o.State -eq 'Stopped' -and $ServiceName -eq 'CertSvc') {
         $op = [math]::Max(10, [math]::Min(60, [int]($TimeoutSeconds / 2)))
         $x = Invoke-MspkiTimeLimitedScript -ScriptBlock $script:MspkiCaServiceExitReader -TimeoutSeconds $TimeoutSeconds -ArgumentList @($HostName, $op) -ProgressText 'Reading why Certificate Services stopped'
         $xr = $null
