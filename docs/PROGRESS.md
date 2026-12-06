@@ -1419,3 +1419,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   ledger); final runs of both accounts equal A2 (0 differences). 1,408 frames rendered, 501 opened; the window driven by keyboard.
 - Note: commit `aa1a50c` of this session has a different noreply author address than the repository's configured one; not rewritten.
 - Next: ROADMAP "VERIFY-1 work package"; the owner decides V1-01's design and the entry states (VERIFY-1 F3).
+
+## 2026-12-06: FIX-7, the engine and safety findings of VERIFY-1 (owner decisions D28 to D30; record: `docs/FIX-7.md`)
+- Closed, each red then green: V1-01 (D28 live run only), V1-05, V1-06, V1-07, V1-10, V1-11, V1-13, V1-15, V1-16, V1-18, V1-19, V1-20,
+  V1-21, V1-22, V1-23, V1-25, V1-30, V1-31, W-32; V1-14 (lab IIS backups removed, copies kept privately); V1-17 checked. Lab proofs for V1-15,
+  V1-18, V1-19 and V1-20, each fault restored. Entry states (D29): 22 Offerable, 19 Under revision, 3 Withdrawn.
+- Full suite (git on the path): 3,492 tests, 3,490 passed, 0 failed, 2 skipped, 21 min 23 s; leftover check clean. Start and final runs of
+  both accounts: 216 and 211 findings, exit 3, no status or confirmed cause changed.
+- Next: GUI-7 (V1-24, V1-26 to V1-29, W-01 to W-31, W-33); a script session for V1-02, 03, 04, 08, 09, 12; independent verification of FIX-7.
