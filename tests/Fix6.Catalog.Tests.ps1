@@ -6,9 +6,11 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-Module $script:ModulePath -Force
     $script:Catalog = @(& (Get-Module MspkiHealthCheck) { Get-MspkiFixScriptCatalog -Reload })
-    # FIX-7 (owner decision D29, after VERIFY-1): these entries are Offerable now; the others still say FIX-6 in StateWhy.
-    $script:D29 = @('RP-07', 'RP-08', 'RP-09', 'RP-11', 'RP-22', 'RP-34')
-    $script:StateOk = { param($x) if ($script:D29 -contains [string]$x.Id) { [string]$x.State | Should -Be 'Offerable'; [string]$x.StateWhy | Should -Be '' } else { [string]$x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'FIX-6' } }
+    # FIX-7 (D29) and FIX-8 (D33): an offerable entry has no StateWhy; any other is under revision and says which session repaired it.
+    # The states themselves are pinned in tests/Finish1.FixStates.Tests.ps1.
+    $script:StateOk = { param($x) if ([string]$x.State -eq 'Offerable') { [string]$x.StateWhy | Should -Be '' } else { [string]$x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'FIX-6|FIX-8' } }
+    # The session that repaired an entry: in StateWhy while it is under revision, in its proof once a live cycle made it offerable again.
+    $script:Repaired = { param($x) ([string]$x.StateWhy) + ' ' + [string]$x.Proof.Session }
     $script:Entry = { param([string]$Id) @($script:Catalog | Where-Object { [string]$_.Id -eq $Id })[0] }
     $script:Param = { param($E, [string]$Name) @(@($E.Parameters) | Where-Object { [string]$_.Name -eq $Name })[0] }
     $script:Causes = & (Get-Module MspkiHealthCheck) { Get-MspkiFixCause }
@@ -80,7 +82,7 @@ Describe 'RP-11 (add a CA certificate to its AIA object): AUDIT-6B A6B-04' {
     It 'stays under revision and says it was re-proven in FIX-6 and waits for another session (FIX-MODE 12.5)' {
         $e = & $script:Entry 'RP-11'
         & $script:StateOk $e
-        if ($script:D29 -notcontains [string]$e.Id) { [string]$e.StateWhy | Should -Match 'another session' }
+        if ([string]$e.State -ne 'Offerable') { [string]$e.StateWhy | Should -Match 'another session' }
         # FIX-7: RP-11 became Offerable by owner decision D29 after VERIFY-1.
     }
 }
@@ -130,7 +132,7 @@ Describe 'RP-16 (Web Enrollment over HTTPS with Extended Protection): AUDIT-6B A
         [string]$e.WhyTheFixWorks | Should -Match 'sets Extended Protection'
         [string]$e.HowToUndo | Should -Match 'Undo:'
         [string]$e.Repairs | Should -Be 'web-enrollment-windows-signin-http'
-        [string]$e.StateWhy | Should -Match 'FIX-6'
+        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
         $t = & $script:Shape $e
         $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
     }
@@ -312,7 +314,7 @@ Describe 'RP-43 (a firewall block on the CA host): AUDIT-6B A6B-09' {
         $c = $script:Causes['ca-host-firewall-block']
         $c.Confirmable | Should -BeFalse
         [string]$c.Needs | Should -Match 'D11'
-        [string]$e.StateWhy | Should -Match 'FIX-6'
+        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
         $e.State | Should -Be 'UnderRevision'
     }
 }
@@ -366,7 +368,7 @@ Describe 'RP-18 (start the Online Responder service): AUDIT-6B A6B-10' {
     It 'the entry repairs ocsp-service-stopped, says FIX-6 and prints an undo' {
         $e = & $script:Entry 'RP-18'
         [string]$e.Repairs | Should -Be 'ocsp-service-stopped'
-        [string]$e.StateWhy | Should -Match 'FIX-6'
+        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
         [string]$e.Script | Should -Match "'Undo: "
         $t = & $script:Shape $e
         $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
@@ -555,7 +557,7 @@ Describe 'RP-30, RP-31, RP-35 (the CES account and a template publication): AUDI
             [string]$e.Script | Should -Match '"Undo: '
             [string]$e.Script | Should -Match 'MSPKI-HealthCheck\\Backups\\'
             [string]$e.HowToUndo | Should -Match 'Undo:'
-            [string]$e.StateWhy | Should -Match 'FIX-6'
+            (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
             (& $script:Shape $e).Offerable | Should -BeTrue
         }
     }

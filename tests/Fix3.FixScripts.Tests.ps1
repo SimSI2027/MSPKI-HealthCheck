@@ -126,8 +126,9 @@ Describe 'D2: matching entries for a finding, in results.json' {
     It 'gives the ESC8 finding of the esc8 scenario the Web Enrollment "Require SSL" fix (RP-16)' {
         $f = @($script:Run['esc8'].Findings | Where-Object { [string]$_.StatusCode -eq 'CONFIG_RISK' -and $null -ne $_.Diagnosis -and [string]$_.Diagnosis.Topic -eq 'ESC8' })
         $f.Count | Should -BeGreaterThan 0
-        # RP-16 is about this finding and is under revision (A6B-06): nothing is attached.
-        $null -eq $f[0].PSObject.Properties['FixScripts'] | Should -BeTrue
+        # FIX-8: RP-16 is offerable again after a passed live cycle (D33), and the run confirmed its cause: it is attached.
+        @($f[0].ConfirmedCauses | ForEach-Object { [string]$_.Cause }) | Should -Contain 'web-enrollment-windows-signin-http'
+        @($f[0].FixScripts) | Should -Be @('RP-16')
         @(Test-RuleOf 'RP-16' $f[0]) | Should -BeTrue
     }
     It 'gives the refused CA read of the rpc-denied scenario the DCOM limits fix (RP-05) and its NTAuth leftover the NTAuth fix (RP-04)' {

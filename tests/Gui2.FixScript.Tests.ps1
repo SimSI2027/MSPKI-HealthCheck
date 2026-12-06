@@ -201,13 +201,13 @@ Describe 'B1: the states of a finding' {
     }
     It 'several fix scripts, each for a cause the run confirmed: nothing is chosen for the user' {
         $f = & $script:AsFinding (& $script:Of 'RP-01')
-        & $script:Mod { param($x) Add-MspkiConfirmedCause -Finding $x -Cause 'ca-service-stopped' -Evidence 'The service state was read: Stopped.'; Add-MspkiConfirmedCause -Finding $x -Cause 'reverse-zone-missing' -Evidence 'The SOA question was answered: no such zone.' } $f
+        & $script:Mod { param($x) Add-MspkiConfirmedCause -Finding $x -Cause 'ca-service-stopped' -Evidence 'The service state was read: Stopped.'; Add-MspkiConfirmedCause -Finding $x -Cause 'ocsp-service-stopped' -Evidence 'The Online Responder service state was read: Stopped.' } $f
         $two = & $script:State $f
         $two.State | Should -Be 'Several'
         $two.Count | Should -Be 2
         $two.Heading | Should -Be '2 fix scripts, each for a cause this run confirmed'
         $two.Text | Should -Be 'Choose by the cause each one repairs. Nothing is chosen for you.'
-        @($two.Views | ForEach-Object { $_.Id } | Sort-Object) | Should -Be @('RP-01', 'RP-02')
+        @($two.Views | ForEach-Object { $_.Id } | Sort-Object) | Should -Be @('RP-01', 'RP-18')
         @($two.Views | ForEach-Object { $_.RepairsLine } | Select-Object -Unique).Count | Should -Be 2
     }
     It 'a script that is being revised: said in one line, with the guided steps' {
@@ -228,7 +228,7 @@ Describe 'B1: the states of a finding' {
         $s.Text | Should -Be 'Follow the guided steps below.'
     }
     It 'guided steps for a topic whose script is about another case than this finding' {
-        $f = [pscustomobject]@{ Id = 'F-0008'; Status = 'Fail'; StatusCode = 'SERVICE_FAILING'; Category = 'NDES'; Target = 'ndes01.corp.example.test'; Message = 'NDES answers HTTP 500.'; Diagnosis = [pscustomobject]@{ Topic = 'NDES_SERVER_ERROR' } }
+        $f = [pscustomobject]@{ Id = 'F-0008'; Status = 'Fail'; StatusCode = 'HTTP_404'; Category = 'AIA'; Target = 'pki.corp.example.test'; Endpoint = 'http://pki.corp.example.test/pki/Example-Sub-CA.crt'; Message = 'The CA certificate address answers HTTP 404.'; Diagnosis = [pscustomobject]@{ Topic = 'HTTP_NOT_FOUND' } }
         $s = & $script:State $f
         $s.State | Should -Be 'Guided'
         $s.Why | Should -Be 'No script fits what this finding says.'
@@ -275,7 +275,7 @@ Describe 'B1: the states of a finding' {
             foreach ($v in $views) {
                 $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseInput([string]$v.CopyScript, [ref]$null, [ref]$errs)
                 @($errs).Count | Should -Be 0 -Because $v.Id
-                @($v.Parameters | Where-Object { $_.Kind -eq 'Fill' }).Count | Should -Be $v.LeftToFill
+                @($v.Parameters | Where-Object { $_.Kind -eq 'Fill' -or $_.Kind -eq 'Decide' }).Count | Should -Be $v.LeftToFill
                 [string]$v.RepairsLine | Should -Match '^Repairs: \S' -Because $v.Id
                 [string]$v.ConfirmedLine | Should -Match '^Confirmed by this run: \S' -Because $v.Id
             }
@@ -402,16 +402,21 @@ Describe 'B2: the card of a finding, the mark and the filter (window side, pure)
     }
     It 'opens no sheet for "the first" of several scripts: the user chooses the cause (owner decision D24)' {
         $f = & $script:AsFinding (& $script:Of 'RP-01')
-        & $script:Mod { param($x) Add-MspkiConfirmedCause -Finding $x -Cause 'ca-service-stopped' -Evidence 'The service state was read: Stopped.'; Add-MspkiConfirmedCause -Finding $x -Cause 'reverse-zone-missing' -Evidence 'The SOA question was answered: no such zone.' } $f
+        & $script:Mod { param($x) Add-MspkiConfirmedCause -Finding $x -Cause 'ca-service-stopped' -Evidence 'The service state was read: Stopped.'; Add-MspkiConfirmedCause -Finding $x -Cause 'ocsp-service-stopped' -Evidence 'The Online Responder service state was read: Stopped.' } $f
         $c = Get-MspkiGuiFixCard -Finding $f
         $c.Heading | Should -Be '2 fix scripts, each for a cause this run confirmed'
         $c.Text | Should -Be 'Choose by the cause each one repairs. Nothing is chosen for you.'
         @($c.Rows | ForEach-Object { $_.OpenText } | Select-Object -Unique) | Should -Be @('Open')
         @($c.Rows | ForEach-Object { $_.Repairs } | Select-Object -Unique).Count | Should -Be 2
         Get-MspkiGuiFixSheet -Finding $f | Should -BeNullOrEmpty
-        (Get-MspkiGuiFixSheet -Finding $f -EntryId 'RP-02').Id | Should -Be 'RP-02'
-        # RP-02 repairs something Windows PKI does not need: the row and the sheet say that it is optional.
-        (Get-MspkiGuiFixSheet -Finding $f -EntryId 'RP-02').HasOptional | Should -BeTrue
+        (Get-MspkiGuiFixSheet -Finding $f -EntryId 'RP-18').Id | Should -Be 'RP-18'
+    }
+    It 'says on the row and the sheet that a script repairs something Windows PKI does not need (RP-02, optional)' {
+        # FIX-8: RP-02 is under revision; its view is taken through the in-memory offerable copy ($script:Offer), as for every such entry.
+        $o = & $script:Offer 'RP-02' (& $script:AsFinding (& $script:Of 'RP-02'))
+        $st = & $script:Mod { param($f, $c) Get-MspkiFixScriptState -Finding $f -Catalog $c } $o.Finding $o.Catalog
+        $c = Get-MspkiGuiFixCard -Finding $o.Finding -State $st
+        (Get-MspkiGuiFixSheet -Finding $o.Finding -EntryId 'RP-02' -Views $st.Views).HasOptional | Should -BeTrue
         @($c.Rows | Where-Object { $_.Id -eq 'RP-02' })[0].OptionalText | Should -Not -BeNullOrEmpty
     }
     It 'keeps a removal script locked until the name of the retired CA is typed: the locked sheet holds no script text (owner decision D25)' {

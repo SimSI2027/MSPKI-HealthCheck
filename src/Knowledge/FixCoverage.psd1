@@ -38,8 +38,8 @@
         CES_ACCOUNT_DISABLED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CES_DELEGATION_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CES_ACCOUNT_NO_CA_READ = @{ Coverage = 'NothingYet'; Why = 'A script that changes the CA security is possible (read, add one Read entry, write back, recycle the CES pool) but is not built and proven.' }
-        LOCAL_CERT_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
-        CA_KBR_FLAG_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        LOCAL_CERT_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
+        CA_KBR_FLAG_MISSING = @{ Coverage = 'Offerable'; When = '' }
         CA_NOT_CERT_PUBLISHER = @{ Coverage = 'Offerable'; When = '' }
         CES_DELEGATION_UNCONSTRAINED = @{ Coverage = 'Guided'; Why = 'Changing the kind of delegation needs a test enrolment and a decision about which services stay.' }
         CES_NOT_PUBLISHED = @{ Coverage = 'NothingToRepair'; Why = 'A note; publishing CES is a design decision.' }
@@ -64,22 +64,22 @@
         DNS_NO_ANSWER = @{ Coverage = 'Offerable'; When = 'For a missing alias of a CRL or CA certificate address; a host that is really gone is guided.' }
         ENROLLMENT_FAIL = @{ Coverage = 'Guided'; Why = 'Enrollment creates keys: never a script.' }
         ENROLLMENT_OBJECT_CERT_MISMATCH = @{ Coverage = 'NothingYet'; Why = '' }
-        ESC1 = @{ Coverage = 'Offerable'; When = '' }
+        ESC1 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         ESC10 = @{ Coverage = 'Guided'; Why = 'Certificate mapping settings on the domain controllers: outside the PKI and not read by this tool.' }
         ESC11 = @{ Coverage = 'Offerable'; When = '' }
         ESC12 = @{ Coverage = 'Guided'; Why = 'A hardware key store on the CA host: outside this tool.' }
-        ESC13 = @{ Coverage = 'Offerable'; When = '' }
+        ESC13 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         ESC14 = @{ Coverage = 'Guided'; Why = 'Explicit certificate mappings on accounts: an identity decision.' }
-        ESC15 = @{ Coverage = 'Offerable'; When = '' }
-        ESC16 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
-        ESC2 = @{ Coverage = 'Offerable'; When = '' }
-        ESC3 = @{ Coverage = 'Offerable'; When = '' }
-        ESC4 = @{ Coverage = 'Offerable'; When = '' }
+        ESC15 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        ESC16 = @{ Coverage = 'Offerable'; When = '' }
+        ESC2 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        ESC3 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        ESC4 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         ESC5 = @{ Coverage = 'Guided'; Why = 'Permissions on PKI containers in AD: whom to remove is a decision; never a wholesale write.' }
         ESC6 = @{ Coverage = 'Offerable'; When = '' }
         ESC7 = @{ Coverage = 'Offerable'; When = '' }
-        ESC8 = @{ Coverage = 'Offerable'; When = 'For the enrollment web services (CES and CEP) reachable over HTTP or without Extended Protection; Web Enrollment (/certsrv) is guided while its script is revised.' }
-        ESC9 = @{ Coverage = 'Offerable'; When = '' }
+        ESC8 = @{ Coverage = 'Offerable'; When = 'For the enrollment web services (CES and CEP) and Web Enrollment (/certsrv) reachable over HTTP or without Extended Protection.' }
+        ESC9 = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         EXPECTED_OFFLINE = @{ Coverage = 'NothingToRepair'; Why = 'An offline root is meant to be off.' }
         HTTP_AUTH_REFUSED = @{ Coverage = 'Guided'; Why = 'IIS authentication settings: removing sign-in from an address can expose it; a decision.' }
         HTTP_BAD_REQUEST = @{ Coverage = 'Guided'; Why = 'Several IIS causes; needs a person.' }
@@ -107,10 +107,10 @@
         NDES_NOT_DISCOVERED = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         NDES_RA_EXPIRED = @{ Coverage = 'Guided'; Why = 'RA certificates hold keys: renewal is never a script.' }
         NDES_RA_TEMPLATE_MISSING = @{ Coverage = 'Guided'; Why = 'Creating templates is a design decision.' }
-        NDES_RA_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
-        NDES_TEMPLATE_UNPUBLISHED = @{ Coverage = 'NothingYet'; Why = 'RP-17 (publish the template on the CA) fits, and the run confirms the cause, but no lab run has recorded this finding: the lab NDES issues from a CA in the second forest, which may not be changed. Offered after a recorded lab proof.' }
-        NDES_SERVER_ERROR = @{ Coverage = 'Offerable'; When = 'For a stopped NDES application pool (HTTP 503); other server errors are guided.' }
-        NDES_UNREACHABLE = @{ Coverage = 'Offerable'; When = 'For a stopped NDES web site or pool; a firewall or a switched-off host is guided.' }
+        NDES_RA_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        NDES_TEMPLATE_UNPUBLISHED = @{ Coverage = 'NothingYet'; Why = 'RP-17 (publish the template on the CA) fits and the run confirms the cause, but RP-17 is under revision and no lab run has recorded this finding: the lab NDES issues from a CA of another domain tree, outside the host of its earlier proof. Offered after a recorded lab proof.' }
+        NDES_SERVER_ERROR = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        NDES_UNREACHABLE = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         NETWORK_PATH_FAIL = @{ Coverage = 'Guided'; Why = 'A network path outside the PKI.' }
         NETWORK_TIMEOUT = @{ Coverage = 'Guided'; Why = 'The cause is not known from here (a firewall on the host, a firewall on the network or a switched-off host); a person must look first.' }
         NO_ENTERPRISE_CA = @{ Coverage = 'NothingToRepair'; Why = 'Nothing to repair: there is no Enterprise CA.' }
@@ -124,7 +124,7 @@
         OCSP_ANSWER_REJECTED = @{ Coverage = 'Guided'; Why = 'The signing certificate is renewed or the revocation configuration repaired in Online Responder Management on the responder host: steps, no script yet.' }
         OCSP_CACHED_ANSWER = @{ Coverage = 'NothingToRepair'; Why = 'A note that the responder answered from its response cache; a "good" answer for a revoked certificate is its own finding.' }
         OCSP_ENDPOINT_FAIL = @{ Coverage = 'Guided'; Why = 'Several causes on the responder host.' }
-        OCSP_ERROR_STATUS = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
+        OCSP_ERROR_STATUS = @{ Coverage = 'Offerable'; When = '' }
         OCSP_REVOKED_ANSWERED_GOOD = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         OCSP_UNAVAILABLE = @{ Coverage = 'Offerable'; When = '' }
         OCSP_UNUSED = @{ Coverage = 'Guided'; Why = 'Two opposite repairs (configure it, or remove the role): a decision.' }
@@ -141,7 +141,7 @@
         PUBLICATION_FAIL = @{ Coverage = 'Guided'; Why = 'The generic publication note; the specific topics carry the repairs.' }
         RETRIEVAL_FAIL = @{ Coverage = 'Guided'; Why = 'No address works: the repair depends on which address should work.' }
         RETRIEVAL_ORDER = @{ Coverage = 'Guided'; Why = 'The order is in the CA''s extension list and applies only to new certificates: a design change.' }
-        REVERSE_ZONE_MISSING = @{ Coverage = 'Offerable'; When = '' }
+        REVERSE_ZONE_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         RPC_ACCESS_DENIED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         RPC_NO_ANSWER = @{ Coverage = 'Guided'; Why = 'Dynamic RPC ports or a firewall between the hosts: owned by the network or server team.' }
         SAN_NAME_OUTSIDE_FOREST = @{ Coverage = 'NothingToRepair'; Why = 'A name of another forest or partner that resolves only there; not a fault in this forest.' }

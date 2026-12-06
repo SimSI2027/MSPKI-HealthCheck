@@ -568,7 +568,7 @@ but not built and proven. **Nothing to repair**: not a fault, a limit of the com
 
 Before FIX-4 (session start): 16 of the 23 catalog entries had a mapping rule, none was proven against a recorded finding, and the matcher offered every mapped entry; there was no "offerable" definition. After Part B (all 24 tested scripts re-proven, RP-25 written): offerable fix script 29, guided steps only 70, nothing yet 11, nothing to repair 33. Part C2 added RP-26 (ESC16) and proved RP-03 for a missing publication alias (DNS_NO_ANSWER); RP-27 was tested and disproven.
 
-Counts: 167 topics; offerable fix script 29; guided steps only 88; nothing yet 12; nothing to repair 38. (FIX-7, 2026-12-06, owner decision D29 after VERIFY-1: RP-07, RP-08, RP-09, RP-11, RP-22 and RP-34 became Offerable, so `ESC6`, `ESC7`, `ESC11`, `ESC8` and `AD_CA_CERT_NOT_PUBLISHED` are offerable rows again; `HTTP_NOT_FOUND` names RP-22 too.) (FIX-7, V1-10: these count topics, the rows of this table; section 12.8 counts catalog entries. A row is "offerable" when at least one of its entries is in the state Offerable; whether the window offers it on a finding depends on whether the run confirmed the cause, section 12.8.) (FIX-6, 2026-12-06: six topics added for new checks and for checks that could not be made. FINISH-1, 2026-12-05, owner decisions D23 and D26: a row is "offerable" only when at least one of its entries is in the state Offerable; 21 rows whose scripts are under revision or withdrawn became guided, and a mixed row names only its offerable entry. An offerable entry is offered on a finding only when the run confirmed the cause it repairs (section 12); seven causes cannot be confirmed yet (section 12.8, `docs/ROADMAP.md`), so their rows are offerable in the catalog and guided on screen until the engine records the evidence.)
+Counts: 167 topics; offerable fix script 22; guided steps only 95; nothing yet 12; nothing to repair 38. (FIX-8, 2026-12-06, owner decision D33: entries whose script text changed returned to Offerable only after a passed live cycle; RP-16, RP-18, RP-26, RP-35 and RP-36 did, so `ESC16`, `OCSP_ERROR_STATUS`, `LOCAL_CERT_TEMPLATE_UNPUBLISHED` and `CA_KBR_FLAG_MISSING` are offerable rows and `ESC8` names RP-16; RP-02, RP-14, RP-15 and RP-17 had no passed live cycle and are under revision, so `REVERSE_ZONE_MISSING`, the seven template patterns of RP-14, `NDES_SERVER_ERROR`, `NDES_UNREACHABLE` and `NDES_RA_TEMPLATE_UNPUBLISHED` are guided.) (FIX-7, 2026-12-06, owner decision D29 after VERIFY-1: RP-07, RP-08, RP-09, RP-11, RP-22 and RP-34 became Offerable, so `ESC6`, `ESC7`, `ESC11`, `ESC8` and `AD_CA_CERT_NOT_PUBLISHED` are offerable rows again; `HTTP_NOT_FOUND` names RP-22 too.) (FIX-7, V1-10: these count topics, the rows of this table; section 12.8 counts catalog entries. A row is "offerable" when at least one of its entries is in the state Offerable; whether the window offers it on a finding depends on whether the run confirmed the cause, section 12.8.) (FIX-6, 2026-12-06: six topics added for new checks and for checks that could not be made. FINISH-1, 2026-12-05, owner decisions D23 and D26: a row is "offerable" only when at least one of its entries is in the state Offerable; 21 rows whose scripts are under revision or withdrawn became guided, and a mixed row names only its offerable entry. An offerable entry is offered on a finding only when the run confirmed the cause it repairs (section 12); seven causes cannot be confirmed yet (section 12.8, `docs/ROADMAP.md`), so their rows are offerable in the catalog and guided on screen until the engine records the evidence.)
 
 Before FINISH-1: 160 topics; offerable fix script 45; guided steps only 70; nothing yet 11; nothing to repair 34. (BUILD-4 E4: RP-43 made `NETWORK_TIMEOUT` offerable for a local firewall block; the new topic `CA_NOT_CERT_PUBLISHER` is offerable with RP-42; the new topic `CES_ACCOUNT_NO_CA_READ` (C3-18) has nothing yet; the new topic `NDES_CA_NO_ANSWER` (B4-13) is guided.)
 
@@ -581,35 +581,35 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `CA_SERVICE_STOPPED` | Offerable fix script | RP-01 |
 | `CRL_STALE` | Offerable fix script | RP-13 (For a stale copy in Active Directory, when the run read both CRLs; other causes are guided.) |
 | `DNS_NO_ANSWER` | Offerable fix script | RP-03 (For a missing alias of a CRL or CA certificate address; a host that is really gone is guided.) |
-| `ESC1` | Offerable fix script | RP-14 |
+| `ESC1` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-14 under revision, FIX-8: docs/FIX-8.md) |
 | `ESC11` | Offerable fix script | RP-08 |
-| `ESC13` | Offerable fix script | RP-14 |
-| `ESC15` | Offerable fix script | RP-14 |
-| `ESC16` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-26 under revision, A6B-11) |
-| `ESC2` | Offerable fix script | RP-14 |
-| `ESC3` | Offerable fix script | RP-14 |
-| `ESC4` | Offerable fix script | RP-14 |
+| `ESC13` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-14 under revision, FIX-8: docs/FIX-8.md) |
+| `ESC15` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-14 under revision, FIX-8: docs/FIX-8.md) |
+| `ESC16` | Offerable fix script | RP-26 |
+| `ESC2` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-14 under revision, FIX-8: docs/FIX-8.md) |
+| `ESC3` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-14 under revision, FIX-8: docs/FIX-8.md) |
+| `ESC4` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-14 under revision, FIX-8: docs/FIX-8.md) |
 | `ESC6` | Offerable fix script | RP-07 |
 | `ESC7` | Offerable fix script | RP-09 |
-| `ESC8` | Offerable fix script | RP-34 (For the enrollment web services (CES and CEP) reachable over HTTP or without Extended Protection; Web Enrollment (/certsrv) is guided while its own script is revised for V1-08.) |
-| `ESC9` | Offerable fix script | RP-14 |
+| `ESC8` | Offerable fix script | RP-16, RP-34 (For the enrollment web services (CES and CEP) and Web Enrollment (/certsrv) reachable over HTTP or without Extended Protection.) |
+| `ESC9` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-14 under revision, FIX-8: docs/FIX-8.md) |
 | `HTTP_CONTENT_LABEL` | Offerable fix script | RP-21 |
 | `HTTP_NOT_FOUND` | Offerable fix script | RP-20, RP-22 (For a CRL file missing from the web folder, or a delta CRL that IIS refuses because double escaping is off; a missing CA certificate file is guided.) |
-| `NDES_RA_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-17 (The entry is Offerable, but its cause is held: the engine reads the fact and does not stamp it until a recorded lab proof, section 12.8, so the window shows the guided steps. Corrected by FIX-7, V1-10.) |
-| `NDES_TEMPLATE_UNPUBLISHED` | Nothing yet | RP-17 (publish the template on the CA) fits, and the run confirms the cause, but no lab run has recorded this finding: the lab NDES issues from a CA in the second forest, which may not be changed. Offered after a recorded lab proof. |
-| `NDES_SERVER_ERROR` | Offerable fix script | RP-15 (For a stopped NDES application pool (HTTP 503); other server errors are guided.) |
-| `NDES_UNREACHABLE` | Offerable fix script | RP-15 (For a stopped NDES web site or pool; a firewall or a switched-off host is guided.) |
+| `NDES_RA_TEMPLATE_UNPUBLISHED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-17 under revision, FIX-8: docs/FIX-8.md) |
+| `NDES_TEMPLATE_UNPUBLISHED` | Nothing yet | RP-17 (publish the template on the CA) fits and the run confirms the cause, but RP-17 is under revision and no lab run has recorded this finding: the lab NDES issues from a CA of another domain tree, outside the host of its earlier proof. Offered after a recorded lab proof. |
+| `NDES_SERVER_ERROR` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-15 under revision, FIX-8: docs/FIX-8.md) |
+| `NDES_UNREACHABLE` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-15 under revision, FIX-8: docs/FIX-8.md) |
 | `NTAUTH_AIA_MISMATCH` | Offerable fix script | RP-04 (For a leftover of an earlier installation that the CA itself does not list; a current certificate missing from AIA is guided.) |
 | `NTAUTH_MISSING` | Offerable fix script | RP-10 |
-| `OCSP_ERROR_STATUS` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-18 under revision, A6B-10, A6B-21) |
+| `OCSP_ERROR_STATUS` | Offerable fix script | RP-18 |
 | `OCSP_REVOKED_ANSWERED_GOOD` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-25 under revision, A6B-12) |
 | `OCSP_UNAVAILABLE` | Offerable fix script | RP-19 |
-| `REVERSE_ZONE_MISSING` | Offerable fix script | RP-02 |
+| `REVERSE_ZONE_MISSING` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-02 under revision, FIX-8: docs/FIX-8.md) |
 | `RPC_ACCESS_DENIED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-05 under revision, A6B-11) |
 | `SAN_NO_DNS` | Offerable fix script | RP-03 |
 | `TCP_UNREACHABLE` | Offerable fix script | RP-24 (For a stopped web site on the publication server; a firewall or a switched-off host is guided. Since FIX-7, V1-22, the engine no longer confirms this cause: a refused port is a fit, so the window shows the guided steps until the site state can be read, section 12.8.) |
 | `TEMPLATE_OBJECT_MISSING` | Offerable fix script | RP-12 |
-| `CA_KBR_FLAG_MISSING` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-36 under revision, A6B-11) |
+| `CA_KBR_FLAG_MISSING` | Offerable fix script | RP-36 |
 | `CA_NOT_CERT_PUBLISHER` | Offerable fix script | RP-42 |
 | `STALE_CA_OBJECT` | Guided steps only | Removing the directory object of a CA is a deletion: the PKI owner does it, and only with proof that the CA is retired. A name that this computer cannot resolve is not such proof. (RP-37 withdrawn, A6B-01) |
 | `CA_HOST_NOT_RESOLVED_HERE` | Guided steps only | The cause is on this computer or in DNS and is not known from here: check name resolution first. Nothing is removed because a name did not resolve. |
@@ -628,7 +628,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `CRL_PUBLICATION_FAIL` | Nothing yet | RP-13 (AD) or RP-23 (share) are the likely repairs; not proven for this finding yet. |
 | `CRL_PUBLICATION_OVERDUE` | Nothing yet | Usually the CA service is stopped (RP-01 starts it and the CA publishes); not proven for this finding yet (it needs the CA to stay down past a publication time). |
 | `ENROLLMENT_OBJECT_CERT_MISMATCH` | Nothing yet | The same mechanism as RP-11 on the Enrollment Services object; not built yet. |
-| `LOCAL_CERT_TEMPLATE_UNPUBLISHED` | Guided steps only | A proven script for this problem is being revised; use the guided steps until it is offered again. (RP-35 under revision, A6B-15) |
+| `LOCAL_CERT_TEMPLATE_UNPUBLISHED` | Offerable fix script | RP-35 |
 | `LOCAL_STORE_MISSING` | Nothing yet | Tested in FIX-4 and not proven: certutil -pulse did not bring back a certificate removed from this computer's store while the AD object was unchanged (Windows downloads only changes); a safe, proven repair is still to find. |
 | `PTR_MISSING` | Nothing yet | Adding a PTR record in an existing zone is safe and additive; not built yet (RP-02 creates a missing zone only). |
 | `PTR_OTHER_HOST` | Nothing yet | Correcting a PTR record from the host's own A record is deterministic; not built yet. |
