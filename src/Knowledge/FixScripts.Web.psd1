@@ -669,35 +669,35 @@ Write-Output $undo
             Title          = 'Give the CA back its write right on the publication share (web copy stale)'
             ScriptName     = 'Fix-CrlShareWrite.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-14: the account must come from the CA object and other accounts must be refused; the undo line must work as written. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-14 (the CA''s computer account is read from AD, other hosts and deny entries are refused, the printed undo puts back exactly what the run changed) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the share rights or the CA''s publication events needs an owner decision). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'crl-share-write-denied'
             Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'STALE_DATA'; Topic = 'CRL_STALE'; MessageLike = 'http*' }
             )
             WhyItHappens   = 'The CA service runs as Local System and writes to a remote share as its computer account. When that account loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish") while AD and the CA''s local folder still get the new CRL. HTTP clients keep downloading the old CRL until it expires, so recent revocations are invisible to them, and when it expires their revocation checks fail.'
             WhyTheFixWorks = 'The share right "Change" and NTFS "Modify" for the CA''s computer account (and nobody else) let the CA write again; publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.'
-            Safety         = 'The script grants only the missing right(s), only to the CA''s computer account, after saving the share rights and the folder ACL; it changes nothing when both rights are there.'
-            RightsNeeded   = 'Local administrator on that server; with -CaHost also CA administrator on the CA and PowerShell remoting to it.'
+            Safety         = 'The script grants only the missing right(s), only to the CA''s computer account, which it reads from AD (the CA''s Enrollment Services object names its host), after saving the share rights and the folder ACL. It refuses a CA that AD does not list, a -CaHost that is not the CA''s host and a Deny entry for the account (set on purpose), and it changes nothing when both rights are there.'
+            RightsNeeded   = 'Local administrator on that server and read access to AD (any domain user); with -CaHost also CA administrator on the CA and PowerShell remoting to it.'
             WhereToRun     = 'On the server that holds the publication share (the web server), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
                 @{ Name = 'ShareName'; Required = $true; Default = ''; Description = 'The share the CA publishes to, for example PKI$ (from the CA''s CRL publication list).' },
-                @{ Name = 'CaComputerAccount'; Required = $true; Default = ''; Description = 'The CA''s computer account as DOMAIN\HOST$, for example CORP\sub-ca02$.' },
-                @{ Name = 'CaHost'; Required = $false; Default = ''''''; Description = 'PowerShell remoting to the CA host). Without it, run "certutil -crl" on the CA yourself.' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''PkiShareFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the share rights and the folder ACL (created when needed).' }
+                @{ Name = 'CaName'; Required = $true; Default = ''; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^([^,]+)$' }; Description = 'The CA''s name as AD lists it under Enrollment Services, from the finding. The script reads the CA''s computer account from AD.' },
+                @{ Name = 'CaHost'; Required = $false; Default = ''''''; Description = 'Optional: the CA host''s DNS name; it must be the host AD names for the CA. With it the script asks the CA to publish a CRL at once (CA administrator rights and PowerShell remoting to the CA host). Without it, run "certutil -crl" on the CA yourself.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\PkiShareFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the share rights and the folder ACL (created when needed).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the share and folder rights and, with -CaHost, checks that the CA rewrote its CRL files on the share. Then run the health check: the Warnings "serves base (or delta) CRL number ... but the CA holds number ..." on the HTTP addresses are gone.'
-            HowToUndo      = 'Revoke-SmbShareAccess -Name <share> -AccountName <CA computer account> -Force; icacls <folder> /restore <backup folder>\folder-acl.txt if the NTFS right was added (only for a test).'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it puts the CA account''s share entry back as it was and restores the folder ACL from the backup (icacls restores it on the parent folder).'
             RiskLevel      = 'Low: it grants only the missing right, only to the CA''s own computer account, after saving the share rights and the folder ACL.'
             RestartImpact  = 'None: no service restarts; the optional publication is a normal CRL publication.'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Revoke-SmbShareAccess for the CA account (the same action as the inject; the next publication was refused again), then the script again' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run (the share right gone again; the next publication was refused and detected), then the script again; refused: a CA not in AD, another CA host, a deny entry, a second run' }
             Script         = @'
 <#
 Fix: the web copy of a CA's CRLs is stale (the web serves an older CRL number than the CA and AD) because the CA can no longer write
 to the file share it publishes to (playbook RP-23).
 Run ON THE WEB SERVER THAT HOLDS THE SHARE, in an elevated Windows PowerShell 5.1 window, as a local administrator.
-Example: .\Fix-CrlShareWrite.ps1 -ShareName 'PKI$' -CaComputerAccount 'CORP\sub-ca02$' -CaHost sub-ca02.corp.example.test
+Example: .\Fix-CrlShareWrite.ps1 -ShareName 'PKI$' -CaName 'Example-Sub-CA2' -CaHost sub-ca02.corp.example.test
 
 Why the fault happens: the CA service runs as Local System and writes to a remote share as its computer account. When that account
 loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish")
@@ -705,59 +705,88 @@ while AD and the CA's local folder still get the new CRL. HTTP clients keep down
 revocations are invisible to them, and when it expires their revocation checks fail.
 Why the fix works: the share right "Change" and NTFS "Modify" for the CA's computer account (and nobody else) let the CA write again;
 publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.
-Safety: the script grants only the missing right(s), only to the CA's computer account, after saving the share rights and the folder
-ACL; it changes nothing when both rights are there.
-Undo: Revoke-SmbShareAccess -Name <share> -AccountName <account> -Force; icacls <parent folder> /restore <backup folder>\folder-acl.txt
+Safety: the script grants only the missing right(s), only to the CA's computer account read from AD (the CA's Enrollment Services
+object names its host), after saving the share rights and the folder ACL. It refuses a CA that AD does not list, a -CaHost that is not
+the CA's host and a Deny entry for the account, and it changes nothing when both rights are there.
+Undo: the script prints the exact command at the end ("Undo: ..."): the share entry as it was and the folder ACL from the backup.
 #>
 [CmdletBinding()]
 param(
     # The share the CA publishes to, for example PKI$ (from the CA's CRL publication list).
     [Parameter(Mandatory = $true)][string]$ShareName,
-    # The CA's computer account as DOMAIN\HOST$, for example CORP\sub-ca02$.
-    [Parameter(Mandatory = $true)][ValidatePattern('\$$')][string]$CaComputerAccount,
-    # Optional: the CA host's DNS name; when given, the script asks the CA to publish a CRL at once (needs CA administrator rights and
-    # PowerShell remoting to the CA host). Without it, run "certutil -crl" on the CA yourself.
+    # The CA's name as AD lists it under Enrollment Services, for example Example-Sub-CA2. The script reads the CA's computer account from AD.
+    [Parameter(Mandatory = $true)][string]$CaName,
+    # Optional: the CA host's DNS name; when given, it must be the host AD names for the CA, and the script asks the CA to publish a CRL
+    # at once (needs CA administrator rights and PowerShell remoting to the CA host). Without it, run "certutil -crl" on the CA yourself.
     [string]$CaHost = '',
     # Folder for the backup of the share rights and the folder ACL (created when needed).
-    [string]$BackupFolder = (Join-Path $env:ProgramData ('PkiShareFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\PkiShareFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 # 1. Precheck (read-only).
 $share = Get-SmbShare -Name $ShareName -ErrorAction SilentlyContinue
-if ($null -eq $share) { throw ('Result: not fixed - no share {0} on this server: run the script on the server that holds it.' -f $ShareName) }
-$sid = (New-Object Security.Principal.NTAccount($CaComputerAccount)).Translate([Security.Principal.SecurityIdentifier]).Value
+if ($null -eq $share) { throw ('Result: not fixed - no share {0} on this server: run the script on the server that holds it. Nothing was changed.' -f $ShareName) }
+# The CA's computer account comes from AD: its Enrollment Services object names its host, the host names its computer account.
+$cfg = [string]([adsi]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
+$es = New-Object DirectoryServices.DirectorySearcher([adsi]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,{0}' -f $cfg), ('(cn={0})' -f ($CaName -replace '([\\*()])', '\$1')), @('dNSHostName'))
+$caObj = $es.FindOne()
+if ($null -eq $caObj -or -not $caObj.Properties['dnshostname']) { throw ('Result: not fixed - {0} is not an Enterprise CA of this forest (no Enrollment Services object with a host): give the share rights to another CA by hand. Nothing was changed.' -f $CaName) }
+$caDns = [string]$caObj.Properties['dnshostname'][0]
+if ($CaHost -and $CaHost.TrimEnd('.') -ne $caDns) { throw ('Result: not fixed - {0} is not the host of {1}: AD names {2}. Nothing was changed.' -f $CaHost, $CaName, $caDns) }
+$forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Name
+$cs = New-Object DirectoryServices.DirectorySearcher([adsi]('GC://{0}' -f $forest), ('(&(objectCategory=computer)(dNSHostName={0}))' -f $caDns), @('objectSid'))
+$comp = @($cs.FindAll())
+if ($comp.Count -ne 1) { throw ('Result: not fixed - {0} computer accounts carry the host name {1}: check by hand. Nothing was changed.' -f $comp.Count, $caDns) }
+$sid = (New-Object Security.Principal.SecurityIdentifier([byte[]]$comp[0].Properties['objectsid'][0], 0)).Value
+$account = (New-Object Security.Principal.SecurityIdentifier($sid)).Translate([Security.Principal.NTAccount]).Value
+$isCa = { param($name) try { (New-Object Security.Principal.NTAccount($name)).Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid } catch { $false } }
+# A deny entry for the CA's account was set on purpose: the script does not override it.
+if (@(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccessControlType -eq 'Deny' -and (& $isCa $_.AccountName) }).Count -gt 0 -or
+    @((Get-Acl $share.Path).Access | Where-Object { $_.AccessControlType -eq 'Deny' -and (& $isCa ([string]$_.IdentityReference)) }).Count -gt 0) {
+    throw ('Result: not fixed - a Deny entry for {0} is on the share or its folder: it was set on purpose; remove it by hand if the CA should publish here. Nothing was changed.' -f $account)
+}
 function Test-Rights {
-    $s = @(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccountName -eq $CaComputerAccount -and $_.AccessControlType -eq 'Allow' -and $_.AccessRight -in 'Change', 'Full' }).Count -gt 0
-    $n = @((Get-Acl $share.Path).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify -and
-            $(try { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid } catch { $false }) }).Count -gt 0
-    return @{ Share = $s; Ntfs = $n }
+    $sa = @(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccessControlType -eq 'Allow' -and (& $isCa $_.AccountName) })
+    $s = @($sa | Where-Object { $_.AccessRight -in 'Change', 'Full' }).Count -gt 0
+    $n = @((Get-Acl $share.Path).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify -and (& $isCa ([string]$_.IdentityReference)) }).Count -gt 0
+    return @{ Share = $s; Ntfs = $n; ShareRight = $(if ($sa.Count -gt 0) { [string]$sa[0].AccessRight } else { '' }) }
 }
 $r = Test-Rights
-Write-Output ('Before: share {0} ({1}): Change for {2} = {3}; NTFS Modify = {4}' -f $ShareName, $share.Path, $CaComputerAccount, $r.Share, $r.Ntfs)
+Write-Output ('Before: share {0} ({1}): {2} (the computer account of {3}, from AD): share Change = {4}; NTFS Modify = {5}' -f $ShareName, $share.Path, $account, $CaName, $r.Share, $r.Ntfs)
 if ($r.Share -and $r.Ntfs) { Write-Output 'Result: nothing to do - the CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).'; return }
 # 2. Backup: the share rights and the folder ACL.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 Get-SmbShareAccess -Name $ShareName | Export-Clixml (Join-Path $BackupFolder 'share-access.xml')
-& icacls.exe $share.Path /save (Join-Path $BackupFolder 'folder-acl.txt') | Out-Null
-if (-not (Test-Path (Join-Path $BackupFolder 'folder-acl.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+$aclFile = Join-Path $BackupFolder 'folder-acl.txt'
+& icacls.exe $share.Path /save $aclFile | Out-Null
+if (-not (Test-Path $aclFile)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupFolder)
+# The undo puts back exactly what this run changes: the share entry as it was, and the folder ACL (icacls restores it on the parent).
+$parts = @()
+if (-not $r.Share) {
+    $parts += ("Revoke-SmbShareAccess -Name '{0}' -AccountName '{1}' -Force" -f $ShareName, $account)
+    if ($r.ShareRight) { $parts += ("Grant-SmbShareAccess -Name '{0}' -AccountName '{1}' -AccessRight {2} -Force" -f $ShareName, $account, $r.ShareRight) }
+}
+if (-not $r.Ntfs) { $parts += ('icacls.exe "{0}" /restore "{1}"' -f (Split-Path -Parent $share.Path), $aclFile) }
+$undo = 'Undo: ' + ($parts -join '; ')
 # 3. Change: only the missing right(s), only for the CA's computer account.
-if (-not $r.Share) { Grant-SmbShareAccess -Name $ShareName -AccountName $CaComputerAccount -AccessRight Change -Force | Out-Null }
+if (-not $r.Share) { Grant-SmbShareAccess -Name $ShareName -AccountName $account -AccessRight Change -Force | Out-Null }
 if (-not $r.Ntfs) { & icacls.exe $share.Path /grant ('*{0}:(OI)(CI)M' -f $sid) | Out-Null }
 # 4. Verify: rights present; optionally publish and see the files refreshed.
 $r2 = Test-Rights
 Write-Output ('After: share Change = {0}; NTFS Modify = {1}' -f $r2.Share, $r2.Ntfs)
-if (-not ($r2.Share -and $r2.Ntfs)) { throw 'Result: not fixed - a right is still missing: check the share and folder by hand.' }
+if (-not ($r2.Share -and $r2.Ntfs)) { Write-Output $undo; throw 'Result: not fixed - a right is still missing: check the share and folder by hand.' }
 if ($CaHost) {
     $t0 = Get-Date
-    $exit = Invoke-Command -ComputerName $CaHost -ScriptBlock { & certutil.exe -crl | Out-Null; $LASTEXITCODE }
-    Write-Output ('certutil -crl on {0}: exit {1}' -f $CaHost, $exit)
+    $exit = Invoke-Command -ComputerName $caDns -ScriptBlock { & certutil.exe -crl | Out-Null; $LASTEXITCODE }
+    Write-Output ('certutil -crl on {0}: exit {1}' -f $caDns, $exit)
     Start-Sleep -Seconds 3
     $fresh = @(Get-ChildItem $share.Path -Filter *.crl | Where-Object { $_.LastWriteTime -ge $t0.AddSeconds(-5) })
     Write-Output ('CRL files rewritten by the CA: {0}' -f (($fresh | ForEach-Object Name) -join ', '))
-    if ($fresh.Count -eq 0) { throw 'Result: not fixed - the rights are back but the CA did not write to the share: check its Application log (events 65/66) and the firewall (TCP 445).' }
+    if ($fresh.Count -eq 0) { Write-Output $undo; throw 'Result: not fixed - the rights are back but the CA did not write to the share: check its Application log (events 65/66) and the firewall (TCP 445).' }
     Write-Output 'Result: fixed - the CA writes to the share again and the web copy is current.'
 } else { Write-Output 'Result: fixed - the CA may write to the share again. Next: on the CA, run "certutil -crl" (or wait for its next publication) to refresh the web copy.' }
+Write-Output $undo
 '@
         },
         @{

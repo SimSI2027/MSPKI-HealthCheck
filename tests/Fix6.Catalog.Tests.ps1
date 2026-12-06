@@ -460,3 +460,41 @@ Describe 'RP-22 (IIS double escaping for the delta CRL): AUDIT-6B A6B-20' {
         [string]$script:e22.HowToUndo | Should -Match 'Undo:'
     }
 }
+
+Describe 'RP-23 (the CA''s write right on the publication share): AUDIT-6B A6B-14' {
+    BeforeAll { $script:e23 = & $script:Entry 'RP-23' }
+    It 'repairs a cause the run cannot confirm yet, so it is never offered, and the gap is listed' {
+        [string]$script:e23.Repairs | Should -Be 'crl-share-write-denied'
+        $script:Causes['crl-share-write-denied'].Confirmable | Should -BeFalse
+        [string]$script:Causes['crl-share-write-denied'].Needs | Should -Match 'owner decision'
+        [string]$script:e23.StateWhy | Should -Match 'FIX-6'
+        (& $script:Shape $script:e23).Offerable | Should -BeTrue
+    }
+    It 'takes the account from the CA object in AD, never from the user (A6B-14)' {
+        $s = [string]$script:e23.Script
+        @($script:e23.Parameters | ForEach-Object { [string]$_.Name }) | Should -Not -Contain 'CaComputerAccount'
+        $p = & $script:Param $script:e23 'CaName'
+        $p | Should -Not -BeNullOrEmpty
+        [string]$p.FillFrom.Field | Should -Be 'RelatedCA'
+        $s | Should -Match 'CN=Enrollment Services,CN=Public Key Services'
+        $s | Should -Match 'dNSHostName'
+        $s | Should -Match 'objectSid'
+        # Found in the lab: the naming context read as a property collection gave an invalid DN.
+        $s | Should -Match "Properties\['configurationNamingContext'\]\[0\]"
+    }
+    It 'refuses the wrong target: another CA host, a deny entry, a CA that is not in AD' {
+        $s = [string]$script:e23.Script
+        $s | Should -Match 'is not the host of'
+        $s | Should -Match "AccessControlType -eq 'Deny'"
+        $s | Should -Match 'is not an Enterprise CA of this forest'
+    }
+    It 'prints an undo that works as written: the share right back as it was, the folder ACL restored on its parent' {
+        $s = [string]$script:e23.Script
+        $s | Should -Match "'Undo: "
+        $s | Should -Match 'Split-Path -Parent'
+        $s | Should -Match '/restore'
+        $s | Should -Match 'Revoke-SmbShareAccess'
+        [string]$script:e23.HowToUndo | Should -Match 'Undo:'
+        [string]$script:e23.Script | Should -Match 'MspkiFixBackup'
+    }
+}

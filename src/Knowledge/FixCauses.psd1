@@ -156,6 +156,14 @@
             Statement = 'IIS refuses the plus sign in the delta CRL''s file name because double escaping is not allowed for the publication folder.'
             Evidence  = 'The delta CRL address (with a plus sign) answered HTTP 404 in this run, and the web server''s answer named the IIS substatus 404.11 (a refused double escape sequence).'
         }
+        # FIX-6 (RP-23, A6B-14): not confirmable: the share rights live on the web server, the publication failures in the CA's event log.
+        'crl-share-write-denied'        = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The CA''s computer account has lost its write right on the share the CA publishes its CRLs to.'
+            Evidence    = 'The web copy of a CRL is older than the CA''s own, and the share or its folder does not give the CA''s computer account Change and Modify, or the CA logged that it could not publish there (events 65/66).'
+            Needs       = 'The rights of the CA''s computer account on the publication share and its folder, read on the web server with rights, or the CA''s publication-failure events read on the CA host. Neither is a CA-side setting under D11, so reading them needs an owner decision.'
+        }
         'web-site-stopped'              = @{
             Class       = 'Repair'
             Confirmable = $false
