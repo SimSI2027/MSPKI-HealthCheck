@@ -1406,7 +1406,8 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   G1-3 (infrastructure and six rules), G1-6, B4-15 (RP-17 offer held until a lab proof). D5: the Overview off the window's thread,
   Enter to Copy in the removal confirmation, two pane wordings. Status tables: AUDIT-6A and AUDIT-6B, "Status after FIX-6".
 - E1: every test object and backup removed from the lab; PKI container equal to its snapshot; final runs exit 3 for both accounts as
-  at the start. Open for the owner: the 25 state decisions, RP-17 lab proof, TF-03, A6B-18/24/30/31/33 to 38/44 (13/82)/48/50b/51 to 54.
+  at the start. (Corrected by FIX-7, V1-14: one IIS configuration backup of FIX-6 was left on `root-ca01` and one on `cepces01`, with
+  18 and 22 of earlier sessions; FIX-7 copied all of them to private storage and removed them.) Open for the owner: the 25 state decisions, RP-17 lab proof, TF-03, A6B-18/24/30/31/33 to 38/44 (13/82)/48/50b/51 to 54.
 
 ## VERIFY-1 (2026-12-06): independent final verification. Found and reported only; nothing fixed, no state changed, no release
 - Report: `docs/VERIFY-1.md`. Verdict: Fix mode not ready as it stands. 31 findings (High 2, Medium 8, Low 20, Info 1). Reachable
