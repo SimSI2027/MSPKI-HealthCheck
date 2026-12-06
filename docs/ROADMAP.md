@@ -532,8 +532,10 @@ Screens (docs/GUI-DESIGN.md section 14.2; data ready; in this order):
 
 Responsiveness:
 - ~~**The Overview is built on the window's thread**~~ FIX-6 D5, awaiting final verification: the graph index, summary, score and
-  actions run in the background worker; the end of a run is a two-step hand-over (`Complete-MspkiGuiRunShown`). Show 0 ms, apply
-  51 to 56 ms on 245 findings (`tests/Finish1.StageTimes.Tests.ps1`).
+  actions run in the background worker; the end of a run is a two-step hand-over (`Complete-MspkiGuiRunShown`). Show 0 ms. Applying
+  the answer is NOT within the 50 ms rule (FIX-7 V1-30, corrected): median 46 to 48 ms, worst 57 to 58 ms on the real lab files
+  (VERIFY-1 E5); median 53 ms, worst 61 ms on the suite's 245 findings. It is the stated exception (REQUIREMENTS 11.11), bounded at
+  150 ms in `tests/Finish1.StageTimes.Tests.ps1`. Splitting the step would bring it under the rule.
 - Typing in the Findings or Objects search runs a script per row (about 0.2 ms a row); a native filter, as the Addresses view has,
   removes it.
 

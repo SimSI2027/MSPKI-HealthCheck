@@ -1151,7 +1151,8 @@ Responsiveness:
   row: 50 ms at 250 findings, more above).
   **FIX-6 D5 (2026-12-06), awaiting final verification:** done. A deferred show asks the background worker for the Overview's pure
   part (`Invoke-MspkiGuiStageJob`, stage Overview; `Get-MspkiGuiMissionData`) and returns at once; the answer is applied in one step
-  (51 to 56 ms on that estate) unless a newer show came since, and what was on screen stays until then. The status line says
+  (FIX-7 V1-30, measured: median 53 ms, worst 61 ms on that estate; median 46 to 48 ms, worst 57 to 58 ms on the real lab files; so
+  above the 50 ms rule, the stated exception of REQUIREMENTS 11.11, bounded at 150 ms in the suite) unless a newer show came since, and what was on screen stays until then. The status line says
   "Working out the results..."; the "Finished" line, the toast and the celebration follow the Overview (`Complete-MspkiGuiRunShown`).
   The live run's read-back of the object graph is still on the window's thread.
 ## 14. Views from the old tool: one built, four backlog (FIX-5 C2 data; FINISH-1 Part C, 2026-12-05)

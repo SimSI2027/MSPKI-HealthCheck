@@ -98,9 +98,12 @@ Describe 'A6A-34: the 50 ms rule on a results file of real size, on every show' 
     }
     It 'FIX-6 D5: applying the Overview''s answer on the window''s thread is measured and bounded' -Tag 'Perf' {
         # Putting the computed Overview on screen (lists, banner, the map request) is one step on the window's thread; it is kept from
-        # growing unseen. The 50 ms rule is for the steps of the pages above.
+        # growing unseen. The 50 ms rule is for the steps of the pages above; this one step is the stated exception (REQUIREMENTS
+        # section 11.11). FIX-7 V1-30: measured at a median of 46 to 48 ms and a worst of 57 to 58 ms on the real lab files
+        # (VERIFY-1 E5) and a median of 53 ms, worst 61 ms, on this estate (FIX-7), so it is bounded at 150 ms, near the rule; the old
+        # bound of 600 ms would not have seen it grow.
         $script:Samples.ContainsKey('Overview') | Should -BeTrue
-        [double]$script:Worst['Overview'] | Should -BeLessThan (Get-TestPerfBudget 600)
+        [double]$script:Worst['Overview'] | Should -BeLessThan (Get-TestPerfBudget 150)
     }
     It 'the Findings and Objects views carry no row predicate while no filter is on (pure rule)' {
         . (Join-Path $script:GuiFolder 'GuiModel.ps1')

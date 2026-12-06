@@ -616,3 +616,14 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
 - DR-01 to DR-03, as built in Part D: a CA the run holds no data on gets "Not worked out" with the reason, never a verdict.
 - Tests: `tests/Finish1.*.Tests.ps1`. Rubric scores of the builder's round: `docs/GUI-DESIGN.md` section 7, not a declared pass.
   The real window was driven by keyboard for the fix-script jobs and both new views (all checks pass).
+
+### 11.11 Status (FIX-7, 2026-12-06): fixed, awaiting independent verification
+- D28 (live run only, V1-01): a fix script, the removal sheet included, is offered only for a cause confirmed by a check run live in
+  this window on this computer. A results file opened from disk (edited, foreign, or the app's own earlier save) is a read-only
+  report: every "Copy fix script" path is off, and the page says why in one line and offers "Run the check now". A report rebuilt from
+  a results file prints no fix script. Tests: `tests/Fix7.LiveOnly.Tests.ps1`.
+- The 50 ms rule has one stated exception (V1-30): applying the Overview's computed answer on the window's thread is one step that
+  measured a median of 46 to 48 ms and a worst of 57 to 58 ms on the real lab files (VERIFY-1 E5; FIX-7 measured again: median 49
+  to 51 ms, worst 57 to 69 ms), and a median of 53 ms, worst 61 ms, on the suite's 245-finding estate. The suite bounds it at 150 ms (`tests/Finish1.StageTimes.Tests.ps1`); every other step
+  of a show keeps the 50 ms rule.
+- Record of the session: `docs/FIX-7.md`.
