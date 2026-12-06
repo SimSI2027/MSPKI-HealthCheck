@@ -879,8 +879,8 @@ Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
             Title          = 'Empty the Online Responder''s response cache when it still answers "good" for a revoked certificate'
             ScriptName     = 'Fix-OcspStaleAnswer.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-12: the script reads the text output of a tool; on a server with another display language it reports a false result. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the CRL and the certificate''s addresses are read as DER, the same in every display language; the pool must be started; the record is kept under ProgramData); its cause is confirmed by the run (F4-05). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ocsp-response-cache-stale'
             Class          = 'Repair'
             AppliesTo      = @(
                 @{ StatusCode = 'STALE_DATA'; Topic = 'OCSP_REVOKED_ANSWERED_GOOD'; Category = 'OCSP'; MessageLike = '*comes from its response cache*' }
@@ -895,15 +895,15 @@ Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
                 @{ Name = 'IssuerFile'; Required = $false; Default = ''''''; Description = 'Path of the issuing CA''s certificate; when empty, it is looked up in this computer''s certificate stores.' },
                 @{ Name = 'ResponderUrl'; Required = $false; Default = ''''''; Description = 'The responder address; when empty, the OCSP address in the certificate is used.' },
                 @{ Name = 'PoolName'; Required = $false; Default = '''OCSPISAPIAppPool'''; Description = 'The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).' },
-                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:TEMP (''OcspStaleFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the answers and CRL check before the change (created when needed).' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\OcspStaleFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the answers and CRL check before the change (created when needed).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after the same OCSP question is answered "revoked"; a second run says "Result: nothing to do". Then check a client: certutil -verify -urlfetch <certificate> must no longer report "Verified OCSP" for it.'
             HowToUndo      = 'None is needed and none is possible: the recycle only emptied a cache, which fills again with each new answer.'
             RiskLevel      = 'Low: it recycles one IIS application pool, which changes no setting; it acts only when the responder answers "good" for a certificate that the CA''s current CRL lists as revoked.'
             RestartImpact  = 'Recycles the Online Responder application pool: about 5 seconds in the lab; OCSP requests in that moment fail and clients retry or fall back to the CRL'
-            ProvenOn       = '2026-12-01 (FIX-4, FIX-5)'
-            Proof          = @{ Session = 'FIX-5'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the cache itself cannot be put back; proven like RP-01: the fault created again (a second test certificate answered "good", then revoked and the CRL loaded by the responder), detected again, then the script again'; DetectedAs = 'Fail STALE_DATA, topic OCSP_REVOKED_ANSWERED_GOOD, first cause the response cache (both accounts, FIX-5 B2; FIX-4 had no finding: F4-05)' }
+            ProvenOn       = '2026-12-05 (FIX-6, FIX-5)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-01'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-01'; UndoHow = 'FIX-6: the repaired script (DER reading, pool check) fixed the live fault on the OCSP host ("good" from the cache, then "revoked" after the recycle), a second run said nothing to do, and it refused a computer without an Online Responder. The product did not see the fault in FIX-6 (F6-03: the responder serves three CAs and its one request is built for another CA), so detection and the undo cycle are those of FIX-5: the cache itself cannot be put back; proven like RP-01: the fault created again (a second test certificate answered "good", then revoked and the CRL loaded by the responder), detected again, then the script again'; DetectedAs = 'Fail STALE_DATA, topic OCSP_REVOKED_ANSWERED_GOOD, first cause the response cache (both accounts, FIX-5 B2); not seen in FIX-6 (F6-03)' }
             Script         = @'
 <#
 Fix: an Online Responder keeps answering "good" for a certificate that its CA has revoked, because the IIS web proxy of the responder
@@ -933,7 +933,7 @@ param(
     # The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).
     [string]$PoolName = 'OCSPISAPIAppPool',
     # Folder for the record of the answers and CRL check before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('OcspStaleFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\OcspStaleFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each request.
     [int]$TimeoutSeconds = 15
 )
@@ -951,6 +951,41 @@ function Read-Tlv([byte[]]$B, [int]$At) {
     return @{ Tag = $B[$At]; Start = $At + $h; End = $At + $h + $l }
 }
 function Get-Children([byte[]]$B, $T) { $out = @(); $p = $T.Start; while ($p -lt $T.End) { $c = Read-Tlv $B $p; $out += , $c; $p = $c.End }; return , $out }
+# The URIs (GeneralName [6]) anywhere inside a DER value: the addresses of an extension, read as DER, never as formatted text (that text
+# depends on the display language).
+function Get-ExtensionUris([byte[]]$B) {
+    $out = New-Object System.Collections.ArrayList
+    $walk = { param([int]$From, [int]$To) $p = $From; while ($p -lt $To) { $x = Read-Tlv $B $p; if ($x.Tag -eq 0x86) { [void]$out.Add([Text.Encoding]::ASCII.GetString($B, $x.Start, $x.End - $x.Start)) } elseif (($x.Tag -band 0x20) -ne 0) { & $walk $x.Start $x.End }; $p = $x.End } }
+    & $walk 0 $B.Length
+    return $out.ToArray()
+}
+# The OCSP addresses of an Authority Information Access extension (access method 1.3.6.1.5.5.7.48.1).
+function Get-AiaOcspUris([byte[]]$B) {
+    $out = @()
+    foreach ($ad in (Get-Children $B (Read-Tlv $B 0))) {
+        $k = Get-Children $B $ad
+        if ($k.Count -ge 2 -and $k[0].Tag -eq 0x06 -and $k[1].Tag -eq 0x86 -and [BitConverter]::ToString($B, $k[0].Start, $k[0].End - $k[0].Start) -eq '2B-06-01-05-05-07-30-01') { $out += [Text.Encoding]::ASCII.GetString($B, $k[1].Start, $k[1].End - $k[1].Start) }
+    }
+    return $out
+}
+# The serial numbers a CRL lists (hex, leading zeros removed) and its Freshest CRL (delta) addresses, read from its DER.
+function Get-CrlSerials([byte[]]$B) {
+    $k = Get-Children $B ((Get-Children $B (Read-Tlv $B 0))[0])
+    $i = $(if ($k[0].Tag -eq 0x02) { 1 } else { 0 }) + 3
+    if ($i -lt $k.Count -and ($k[$i].Tag -eq 0x17 -or $k[$i].Tag -eq 0x18)) { $i++ }
+    $serials = @(); $fresh = @()
+    if ($i -lt $k.Count -and $k[$i].Tag -eq 0x30) {
+        foreach ($entry in (Get-Children $B $k[$i])) { $s = (Get-Children $B $entry)[0]; $serials += ([BitConverter]::ToString($B, $s.Start, $s.End - $s.Start) -replace '-', '').TrimStart('0') }
+        $i++
+    }
+    if ($i -lt $k.Count -and $k[$i].Tag -eq 0xA0) {
+        foreach ($x in (Get-Children $B ((Get-Children $B $k[$i])[0]))) {
+            $p = Get-Children $B $x
+            if ([BitConverter]::ToString($B, $p[0].Start, $p[0].End - $p[0].Start) -eq '55-1D-2E') { $v = $p[$p.Count - 1]; $fresh += @(Get-ExtensionUris ([byte[]]$B[$v.Start..($v.End - 1)])) }
+        }
+    }
+    return @{ Serials = $serials; Fresh = $fresh }
+}
 function Invoke-Get([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
     $resp = $r.GetResponse(); try { $ms = New-Object IO.MemoryStream; $resp.GetResponseStream().CopyTo($ms); return , $ms.ToArray() } finally { $resp.Close() }
@@ -978,35 +1013,29 @@ function Get-OcspAnswer($Cert, $Issuer, [string]$Url) {
 }
 # 1. Precheck (read-only).
 if ($null -eq (Get-Service -Name OCSPSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Online Responder: run the script on the OCSP host that answers.' }
-if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0} on this server.' -f $PoolName) }
+if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0} on this server. Nothing was changed.' -f $PoolName) }
+$pool = Get-Item ('IIS:\AppPools\{0}' -f $PoolName)
+if ($pool.State -ne 'Started') { throw ('Result: not fixed - the pool {0} is {1}, not started: a recycle would start it; start the responder''s pool on purpose first. Nothing was changed.' -f $PoolName, $pool.State) }
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $CertificateFile).Path)
 $issuer = $null
 if ($IssuerFile) { $issuer = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $IssuerFile).Path) }
 else { $issuer = @(Get-ChildItem Cert:\LocalMachine\CA, Cert:\LocalMachine\Root | Where-Object { $_.Subject -eq $cert.Issuer })[0] }
 if ($null -eq $issuer) { throw 'Result: not fixed - the issuing CA certificate was not found on this computer: give -IssuerFile. Nothing was changed.' }
 $aia = ($cert.Extensions | Where-Object { $_.Oid.Value -eq '1.3.6.1.5.5.7.1.1' })
-if (-not $ResponderUrl -and $aia) { $ResponderUrl = @([regex]::Matches($aia.Format($true), 'URL=(http://[^\s]+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch '\.crt$' })[0] }
+if (-not $ResponderUrl -and $aia) { $ResponderUrl = @(Get-AiaOcspUris $aia.RawData | Where-Object { $_ -match '^http://' })[0] }
 if (-not $ResponderUrl) { throw 'Result: not fixed - the certificate names no OCSP address: give -ResponderUrl. Nothing was changed.' }
 $before = Get-OcspAnswer $cert $issuer $ResponderUrl
 Write-Output ('Before: {0} answers "{1}" for serial {2} (answer produced {3})' -f $ResponderUrl, $before.Status, $cert.SerialNumber, $before.ProducedAt)
 if ($before.Status -ne 'good') { Write-Output ('Result: nothing to do - the responder does not answer "good" for this certificate (it answers "{0}").' -f $before.Status); return }
 $cdp = ($cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.31' })
-$crlUrls = @(); if ($cdp) { $crlUrls = @([regex]::Matches($cdp.Format($true), 'URL=(http://[^\s]+)') | ForEach-Object { $_.Groups[1].Value }) }
+$crlUrls = @(); if ($cdp) { $crlUrls = @(Get-ExtensionUris $cdp.RawData | Where-Object { $_ -match '^http://' }) }
 if ($crlUrls.Count -eq 0) { throw 'Result: not fixed - the certificate names no HTTP CRL address, so the script cannot confirm the revocation. Nothing was changed.' }
 $revokedIn = @()
+$serialHex = $cert.SerialNumber.TrimStart('0')
 foreach ($u in $crlUrls) {
-    $f = Join-Path $env:TEMP ('crl-{0}.crl' -f [guid]::NewGuid().ToString('N'))
-    [IO.File]::WriteAllBytes($f, (Invoke-Get $u))
-    $dump = certutil -dump $f
-    $fresh = @($dump | Select-String -Pattern 'URL=(http://\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $_ -match '\+\.crl$|%2B\.crl$' })
-    if ($dump -match ('(?i)Serial Number:\s*' + [regex]::Escape($cert.SerialNumber))) { $revokedIn += $u }
-    Remove-Item $f -Force
-    foreach ($d in $fresh) {
-        $g = Join-Path $env:TEMP ('crl-{0}.crl' -f [guid]::NewGuid().ToString('N'))
-        [IO.File]::WriteAllBytes($g, (Invoke-Get $d))
-        if ((certutil -dump $g) -match ('(?i)Serial Number:\s*' + [regex]::Escape($cert.SerialNumber))) { $revokedIn += $d }
-        Remove-Item $g -Force
-    }
+    $crl = Get-CrlSerials (Invoke-Get $u)
+    if ($crl.Serials -contains $serialHex) { $revokedIn += $u }
+    foreach ($d in @($crl.Fresh | Where-Object { $_ -match '^http://' })) { if ((Get-CrlSerials (Invoke-Get $d)).Serials -contains $serialHex) { $revokedIn += $d } }
 }
 Write-Output ('The CA''s current CRL lists the certificate as revoked: {0}' -f $(if ($revokedIn) { $revokedIn -join ', ' } else { 'no' }))
 if ($revokedIn.Count -eq 0) { Write-Output 'Result: nothing to do - the CA''s current CRLs do not list this certificate as revoked, so "good" is the right answer (publish the CRL first if the revocation is new).'; return }

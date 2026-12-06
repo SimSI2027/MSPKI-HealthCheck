@@ -174,12 +174,15 @@ function Test-MspkiLocalTemplateUnpublished {
     if ($null -eq $Template -or $CAsRead -lt 1 -or $Info.Expired) { return $null }
     $name = [string]$Template.Name
     if (@($PublishedNames | Where-Object { $_ -ieq $name }).Count -gt 0) { return $null }
-    return (New-MspkiFinding -Category 'LocalEvidence' -Role 'Computer' -Stage 'Analysis' -Scope 'Local' -Target ('{0} [{1}]' -f $Info.Subject, $Info.Thumbprint) `
+    $f = (New-MspkiFinding -Category 'LocalEvidence' -Role 'Computer' -Stage 'Analysis' -Scope 'Local' -Target ('{0} [{1}]' -f $Info.Subject, $Info.Thumbprint) `
         -Status 'Warning' -StatusCode 'NOT_CONFIGURED' -Severity 'Medium' -Confidence 'Confirmed' `
         -Sources @(('Local:CertStore:{0}' -f $Info.Store), 'Certificate:TemplateExtension', 'AD:EnrollmentServices:certificateTemplates') `
         -Message ('The certificate {0} ({1}) cannot be renewed: its template {2} is published by no Enterprise CA. It stays valid until {3}; after that this computer has no certificate of that kind.' -f $Info.Subject, $Info.Store, $name, ([string]$Info.NotAfter).Substring(0, 10)) `
         -Evidence @(('Template in the certificate: {0}{1}' -f $name, $(if ($Template.Oid) { ' (' + $Template.Oid + ')' } else { '' })), ('Enterprise CAs read: {0}; templates they publish: {1}' -f $CAsRead, $(if (@($PublishedNames).Count) { (@($PublishedNames) | Sort-Object) -join ', ' } else { 'none' })), ('Valid until {0}' -f $Info.NotAfter)) `
         -Notes 'Autoenrollment and renewal requests need a CA that publishes the template. A template is often unpublished during a clean-up or a migration while certificates from it are still in use.')
+    # FIX-6 (RP-35, D23): the template object and every CA's list were read in this run.
+    Add-MspkiConfirmedCause -Finding $f -Cause 'template-unpublished-in-use' -Evidence ('The certificate {0} names the template {1}, whose object was read from AD, and none of the {2} Enterprise CA(s) read in this run publishes it.' -f $Info.Subject, $name, $CAsRead)
+    return $f
 }
 
 function Invoke-MspkiLocalEvidenceAnalysis {

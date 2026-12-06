@@ -19,6 +19,7 @@ Describe 'C3-14: a certificate on this computer from a template that no CA publi
         $f.Message | Should -Match 'cannot be renewed'
         $f.Message | Should -Match 'Example-CrossForestAuth'
         $f.Message | Should -Match '2027-12-01'
+        @($f.ConfirmedCauses | ForEach-Object Cause) | Should -Contain 'template-unpublished-in-use'   # FIX-6 (RP-35, D23)
         (InModuleScope MspkiHealthCheck -Parameters @{ F = $f } { param($F) (Get-MspkiFindingDiagnosis -Finding $F).Topic }) | Should -Be 'LOCAL_CERT_TEMPLATE_UNPUBLISHED'
     }
     It 'nothing while a CA publishes the template' {

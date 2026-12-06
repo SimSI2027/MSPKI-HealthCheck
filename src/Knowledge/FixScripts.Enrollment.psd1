@@ -170,24 +170,23 @@ Write-Output 'Result: fixed - the enrollment web services answer again.'
             Title          = 'Register the Kerberos service name (SPN) of the enrollment web services on their account'
             ScriptName     = 'Fix-EnrollmentWebSpn.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-16: the -RemoveFrom branch was never run in a lab; it must leave the offered script. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-16 (the unproven -RemoveFrom branch is gone: a name held by another account is refused; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run''s forest-wide SPN search. Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ces-spn-missing'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_SPN_MISSING' })
             WhyItHappens   = 'The SPN was never registered on the account that runs the application pools, was removed by a clean-up, or was registered again on another account without removing it from the first.'
             WhyTheFixWorks = 'Clients ask a domain controller for a ticket to HTTP/<host name in the address>; with exactly one owner, the one whose key the application pools use, the ticket can be issued and read.'
-            Safety         = 'It searches the whole forest first (global catalog), refuses when the service account does not exist or a third account it was not told about holds the name, exports the SPN lists before the change and adds or removes only this one name.'
+            Safety         = 'It searches the whole forest first (global catalog) and refuses when the service account does not exist or another account already holds the name (a duplicate or a computer name is for a person to resolve). It exports the account''s SPN list before the change and adds only this one name.'
             RightsNeeded   = 'Domain administrator (or an account allowed to write servicePrincipalName on the accounts involved).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account.'
             Parameters     = @(
                 @{ Default = ''; Name = 'HostName'; Description = 'The host name in the CES/CEP addresses (the alias clients use), from the finding.'; FillFrom = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }; Required = $true },
                 @{ Default = ''; Name = 'ServiceAccount'; Description = 'The sAMAccountName of the account that runs the CES and CEP application pools (IIS Manager > Application Pools > Identity on the CES server).'; Required = $true },
-                @{ Default = ''; Name = 'RemoveFrom'; Description = 'For a duplicate: the sAMAccountName of the account that must NOT hold the name.'; Required = $false },
-                @{ Default = '(Join-Path $env:TEMP (''EnrollWebSpnFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the SPN lists before the change (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\EnrollWebSpnFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the SPN lists before the change (created when needed).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the global catalog shows exactly one owner, the service account; a second run says "Result: nothing to do". Then run the health check: "No account in Active Directory holds the service name" is gone and the CES service-account finding passes.'
-            HowToUndo      = 'setspn -D HTTP/<host> <account> removes an added name (only for a test); the backup folder holds the SPN lists before the change.'
-            RiskLevel      = 'Low: it adds one service name to the account that runs the service; a name held by another account is removed only when you name that account.'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it removes the name it added from the service account.'
+            RiskLevel      = 'Low: it adds one service name to the account that runs the service, and only when no account in the forest holds it; it never removes a name.'
             RestartImpact  = 'None: clients pick up the change with their next Kerberos ticket (klist purge on a test client shows it at once).'
             ProvenOn       = '2026-12-02 (BUILD-3)'
             Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the SPN removed again (the same action as the inject), then the script again; a duplicate could not be injected (the directory refuses a second owner: SPN uniqueness)' }
@@ -198,15 +197,15 @@ so Kerberos sign-in to its address fails (playbook RP-29).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as a domain administrator (or an account allowed to write
 servicePrincipalName on both accounts).
 Example (missing): .\Fix-EnrollmentWebSpn.ps1 -HostName enroll.corp.example.test -ServiceAccount svc-cepces
-Example (duplicate): .\Fix-EnrollmentWebSpn.ps1 -HostName enroll.corp.example.test -ServiceAccount svc-cepces -RemoveFrom test-spn
 
 Why the fault happens: the SPN was never registered on the account that runs the application pools, was removed by a clean-up, or was
 registered again on another account (a test account, a new service account) without removing it from the first one.
 Why the fix works: clients ask a domain controller for a ticket to HTTP/<host name in the address>; with exactly one owner, the one whose
 key the application pools use, the ticket can be issued and read.
-Safety: the script searches the whole forest first (global catalog), refuses when the service account does not exist or the name is
-owned by a third account it was not told about, exports both accounts' SPN lists before the change and only adds or removes this one name.
-Undo: the exported lists in the backup folder; setspn -D HTTP/<host> <account> removes an added name (only for a test).
+Safety: the script searches the whole forest first (global catalog) and refuses when the service account does not exist or another
+account already holds the name (a duplicate or a computer name is for a person to resolve: it never removes a name). It exports the
+account's SPN list before the change and adds only this one name.
+Undo: the script prints the exact command at the end ("Undo: ..."): it removes the name it added.
 #>
 [CmdletBinding()]
 param(
@@ -214,50 +213,50 @@ param(
     [Parameter(Mandatory = $true)][string]$HostName,
     # The sAMAccountName of the account that runs the CES and CEP application pools.
     [Parameter(Mandatory = $true)][string]$ServiceAccount,
-    # For a duplicate: the sAMAccountName of the account that must NOT hold the name.
-    [string]$RemoveFrom = '',
-    # Folder for the export of the SPN lists before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('EnrollWebSpnFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    # Folder for the export of the SPN list before the change (created when needed).
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebSpnFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $spn = 'HTTP/{0}' -f $HostName.ToLowerInvariant()
-function Find-Owner([string]$Name) {
+# Every account in the forest (global catalog) that holds one of the names.
+function Find-Owner([string[]]$Names) {
     $gc = New-Object DirectoryServices.DirectoryEntry('GC:')
     $root = $null; foreach ($c in $gc.Children) { $root = $c }
-    $s = New-Object DirectoryServices.DirectorySearcher($root, ('(servicePrincipalName={0})' -f $Name))
+    $f = '(|{0})' -f (($Names | ForEach-Object { '(servicePrincipalName={0})' -f $_ }) -join '')
+    $s = New-Object DirectoryServices.DirectorySearcher($root, $f)
     [void]$s.PropertiesToLoad.Add('sAMAccountName'); [void]$s.PropertiesToLoad.Add('distinguishedName')
     @($s.FindAll() | ForEach-Object { [pscustomobject]@{ Sam = [string]$_.Properties['samaccountname'][0]; DN = [string]$_.Properties['distinguishedname'][0] } })
 }
 function Get-Account([string]$Sam) {
-    $s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f $Sam))
+    $s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f ($Sam -replace '([\\*()])', '\$1')))
     $r = $s.FindOne(); if ($null -eq $r) { return $null }; return $r.GetDirectoryEntry()
 }
 # 1. Precheck (read-only).
 $svc = Get-Account $ServiceAccount
-if ($null -eq $svc) { throw ('Result: not fixed - no account {0} in this domain: give the account that runs the application pools.' -f $ServiceAccount) }
-$owners = @(Find-Owner $spn)
-Write-Output ('Before: {0} is held by: {1}' -f $spn, $(if ($owners.Count) { ($owners | ForEach-Object { $_.Sam }) -join ', ' } else { 'nobody' }))
+if ($null -eq $svc) { throw ('Result: not fixed - no account {0} in this domain: give the account that runs the application pools. Nothing was changed.' -f $ServiceAccount) }
+$owners = @(Find-Owner @($spn, ('HOST/{0}' -f $HostName.ToLowerInvariant())))
+Write-Output ('Before: {0} (or HOST/{1}) is held by: {2}' -f $spn, $HostName, $(if ($owners.Count) { ($owners | ForEach-Object { $_.Sam }) -join ', ' } else { 'nobody' }))
 $others = @($owners | Where-Object { $_.Sam -ne $ServiceAccount })
-$unexpected = @($others | Where-Object { $_.Sam -ne $RemoveFrom })
-if ($unexpected.Count -gt 0) { throw ('Result: not fixed - {0} is also held by {1}, which was not named with -RemoveFrom: find out which account really runs the service before removing anything.' -f $spn, (($unexpected | ForEach-Object { $_.Sam }) -join ', ')) }
-$hasIt = @($owners | Where-Object { $_.Sam -eq $ServiceAccount }).Count -eq 1
-if ($hasIt -and $others.Count -eq 0) { Write-Output ('Result: nothing to do - {0} belongs to {1} only.' -f $spn, $ServiceAccount); return }
+# A name held by another account is a duplicate or a computer name: which account really runs the service is for a person to decide.
+if ($others.Count -gt 0) { throw ('Result: not fixed - the name is already held by {0}: find out which account really runs the service and resolve it by hand; this script never removes a name. Nothing was changed.' -f (($others | ForEach-Object { $_.Sam }) -join ', ')) }
+if (@($owners | Where-Object { $_.Sam -eq $ServiceAccount }).Count -gt 0) { Write-Output ('Result: nothing to do - {0} belongs to {1} only.' -f $spn, $ServiceAccount); return }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
-foreach ($a in @(@($ServiceAccount) + @($others | ForEach-Object { $_.Sam }))) {
-    $e = Get-Account $a
-    @($e.Properties['servicePrincipalName']) | Out-File (Join-Path $BackupFolder ('spn-{0}.txt' -f $a))
-}
-Write-Output ('Backup: SPN lists in {0}' -f $BackupFolder)
-# 3. Change.
-foreach ($o in $others) { $e = Get-Account $o.Sam; $e.Properties['servicePrincipalName'].Remove($spn); $e.CommitChanges(); Write-Output ('Removed {0} from {1}' -f $spn, $o.Sam) }
-if (-not $hasIt) { $svc.Properties['servicePrincipalName'].Add($spn) | Out-Null; $svc.CommitChanges(); Write-Output ('Added {0} to {1}' -f $spn, $ServiceAccount) }
+@($svc.Properties['servicePrincipalName']) | Out-File (Join-Path $BackupFolder ('spn-{0}.txt' -f $ServiceAccount))
+if (-not (Test-Path (Join-Path $BackupFolder ('spn-{0}.txt' -f $ServiceAccount)))) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+Write-Output ('Backup: the SPN list of {0} in {1}' -f $ServiceAccount, $BackupFolder)
+$dn = [string]$svc.Properties['distinguishedName'][0]
+$undo = "Undo: `$e = [adsi]'LDAP://{0}'; [void]`$e.Properties['servicePrincipalName'].Remove('{1}'); `$e.CommitChanges()" -f ($dn -replace "'", "''"), $spn
+# 3. Change: add the one name to the service account.
+$svc.Properties['servicePrincipalName'].Add($spn) | Out-Null; $svc.CommitChanges()
+Write-Output ('Added {0} to {1}' -f $spn, $ServiceAccount)
 # 4. Verify (the global catalog may take a few seconds to show the change).
 $ok = $false
-for ($i = 0; $i -lt 12 -and -not $ok; $i++) { Start-Sleep -Seconds 5; $now = @(Find-Owner $spn); $ok = ($now.Count -eq 1 -and $now[0].Sam -eq $ServiceAccount) }
-Write-Output ('After: {0} is held by: {1}' -f $spn, ((@(Find-Owner $spn) | ForEach-Object { $_.Sam }) -join ', '))
-if (-not $ok) { throw 'Result: not fixed - the global catalog does not show exactly one owner yet: wait for replication and run the script again.' }
+for ($i = 0; $i -lt 12 -and -not $ok; $i++) { Start-Sleep -Seconds 5; $now = @(Find-Owner @($spn)); $ok = ($now.Count -eq 1 -and $now[0].Sam -eq $ServiceAccount) }
+Write-Output ('After: {0} is held by: {1}' -f $spn, ((@(Find-Owner @($spn)) | ForEach-Object { $_.Sam }) -join ', '))
+if (-not $ok) { Write-Output $undo; throw 'Result: not fixed - the global catalog does not show exactly one owner yet: wait for replication and run the script again.' }
 Write-Output ('Result: fixed - {0} belongs to {1} only. Clients pick up the change with their next ticket (klist purge on a test client to see it at once).' -f $spn, $ServiceAccount)
+Write-Output $undo
 '@
         },
         @{
@@ -265,8 +264,8 @@ Write-Output ('Result: fixed - {0} belongs to {1} only. Clients pick up the chan
             Title          = 'Let the enrollment web service act for clients at its CA (constrained delegation)'
             ScriptName     = 'Fix-EnrollmentWebDelegation.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-15: the risk level understates -AnyProtocol (protocol transition), and the undo has no command. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk names protocol transition as High; an undo command is printed; the backup is kept under ProgramData); lab proof pending. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ces-delegation-missing'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_DELEGATION_MISSING' })
             WhyItHappens   = 'The delegation was never set, was removed by a review of delegation rights, or still names an old CA host.'
@@ -278,11 +277,11 @@ Write-Output ('Result: fixed - {0} belongs to {1} only. Clients pick up the chan
                 @{ Default = ''; Name = 'ServiceAccount'; Description = 'The sAMAccountName of the account that runs the CES application pool, from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = '^The account (\S+) that runs the CES' }; Required = $true },
                 @{ Default = ''; Name = 'CAHostName'; Description = 'The DNS name of the CA host that the CES fronts, from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = 'rpcss of ([A-Za-z0-9.-]+) \(' }; Required = $true },
                 @{ Default = ''; Name = 'AnyProtocol'; Description = 'Switch: set "use any authentication protocol" (protocol transition), needed for client-certificate or user-name endpoints.'; Required = $false },
-                @{ Default = '(Join-Path $env:TEMP (''EnrollWebDelegationFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the old values (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\EnrollWebDelegationFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the export of the old values (created when needed).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the four entries (and, with -AnyProtocol, protocol transition) are set; a second run says "Result: nothing to do". Then run RP-28 -PurgeKerberosTickets on the CES server and enrol a test certificate through the CES; the health check''s delegation Warning is gone.'
-            HowToUndo      = 'Write back the values in the backup file (msDS-AllowedToDelegateTo and userAccountControl), only for a test.'
-            RiskLevel      = 'Medium: delegation with protocol transition lets whoever controls the service account act as clients at the CA host; treat the account and the CES server like the CA (LAB-BUILD section 9.2).'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it writes back the delegation list and userAccountControl as they were.'
+            RiskLevel      = 'High: with -AnyProtocol (protocol transition) whoever controls the service account can get a ticket to the CA host as any user, without that user''s sign-in; without the switch it lets the account act for users who signed in with Kerberos. Treat the account and the CES server like the CA (LAB-BUILD section 9.2).'
             RestartImpact  = 'None: nothing restarts; the pool identity keeps Kerberos tickets issued before the change for up to 10 hours unless they are purged (RP-28 -PurgeKerberosTickets, about 9 seconds in the lab).'
             ProvenOn       = '2026-12-02 (BUILD-3)'
             Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the delegation cleared again (the same action as the inject), then this script and RP-28 -PurgeKerberosTickets; a Kerberos enrolment failed before and was issued after' }
@@ -300,7 +299,7 @@ is what lets it do that (Microsoft's CES guide). "Use any authentication protoco
 user-name) endpoint is published; "Kerberos only" is enough for Windows sign-in only.
 Safety: the script adds only the four entries HOST/<CA host>, HOST/<short name>, rpcss/<CA host>, rpcss/<short name> and keeps every other
 entry; it refuses for an account trusted for unconstrained delegation (a decision, not a repair) and exports the old values first.
-Undo: write back the exported values (the backup file lists msDS-AllowedToDelegateTo and userAccountControl), only for a test.
+Undo: the script prints the exact command at the end ("Undo: ..."): it writes back the delegation list and userAccountControl as they were.
 #>
 [CmdletBinding()]
 param(
@@ -311,7 +310,7 @@ param(
     # Set "use any authentication protocol" (protocol transition): needed for client-certificate or user-name endpoints.
     [switch]$AnyProtocol,
     # Folder for the export of the old values (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('EnrollWebDelegationFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebDelegationFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f $ServiceAccount))
@@ -332,6 +331,8 @@ if ($missing.Count -eq 0 -and -not $needT) { Write-Output 'Result: nothing to do
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 @(('userAccountControl={0}' -f $uac)) + @($have | ForEach-Object { 'msDS-AllowedToDelegateTo=' + $_ }) | Out-File (Join-Path $BackupFolder ('delegation-{0}.txt' -f $ServiceAccount))
 Write-Output ('Backup: {0}' -f (Join-Path $BackupFolder ('delegation-{0}.txt' -f $ServiceAccount)))
+$dn = ([string]$e.Properties['distinguishedName'][0]) -replace "'", "''"
+$undo = "Undo: `$a = [adsi]'LDAP://{0}'; `$a.Properties['msDS-AllowedToDelegateTo'].Clear(); {1}`$a.Properties['userAccountControl'].Value = {2}; `$a.CommitChanges()" -f $dn, (($have | ForEach-Object { "[void]`$a.Properties['msDS-AllowedToDelegateTo'].Add('{0}'); " -f $_ }) -join ''), $uac
 # 3. Change.
 foreach ($m in $missing) { [void]$e.Properties['msDS-AllowedToDelegateTo'].Add($m) }
 if ($needT) { $e.Properties['userAccountControl'].Value = ($uac -bor 0x1000000) }
@@ -341,9 +342,10 @@ $e.RefreshCache(@('msDS-AllowedToDelegateTo', 'userAccountControl'))
 $now = @($e.Properties['msDS-AllowedToDelegateTo'] | ForEach-Object { [string]$_ })
 $uac2 = [int]$e.Properties['userAccountControl'].Value
 Write-Output ('After: {0} delegates to: {1}; any protocol: {2}' -f $ServiceAccount, ($now -join ', '), (($uac2 -band 0x1000000) -ne 0))
-if (@($want | Where-Object { $w = $_; @($now | Where-Object { $_ -ieq $w }).Count -eq 0 }).Count -gt 0) { throw 'Result: not fixed - the entries are not all there.' }
-if ($AnyProtocol -and (($uac2 -band 0x1000000) -eq 0)) { throw 'Result: not fixed - "use any authentication protocol" is not set.' }
+if (@($want | Where-Object { $w = $_; @($now | Where-Object { $_ -ieq $w }).Count -eq 0 }).Count -gt 0) { Write-Output $undo; throw 'Result: not fixed - the entries are not all there.' }
+if ($AnyProtocol -and (($uac2 -band 0x1000000) -eq 0)) { Write-Output $undo; throw 'Result: not fixed - "use any authentication protocol" is not set.' }
 Write-Output 'Result: fixed - the account may act for clients at the CA. On the CES server run Fix-EnrollmentWebPools.ps1 -PurgeKerberosTickets (the pool identity keeps tickets issued before this change for up to 10 hours), then test an enrolment.'
+Write-Output $undo
 '@
         },
         @{
@@ -351,8 +353,8 @@ Write-Output 'Result: fixed - the account may act for clients at the CA. On the 
             Title          = 'Enable or unlock the account of the enrollment web services'
             ScriptName     = 'Enable-EnrollmentWebServiceAccount.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-15: the risk level understates enabling an account that may have been disabled on purpose. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium: the account may have been disabled on purpose; an undo command is printed; the backup is kept under ProgramData); lab proof pending. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ces-account-disabled'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_ACCOUNT_DISABLED' })
             WhyItHappens   = 'The account was disabled on purpose or by a clean-up of accounts that "never sign in", or it was locked out by repeated attempts with an old password (often a pool whose stored password is out of step).'
@@ -362,11 +364,11 @@ Write-Output 'Result: fixed - the account may act for clients at the CA. On the 
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Afterwards run RP-28 on the CES server.'
             Parameters     = @(
                 @{ Default = ''; Name = 'ServiceAccount'; Description = 'The sAMAccountName of the account that runs the CES and CEP application pools, from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = '^The account (\S+) that holds' }; Required = $true },
-                @{ Default = '(Join-Path $env:TEMP (''EnrollWebAccountFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the state before the change (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\EnrollWebAccountFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the state before the change (created when needed).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the account is enabled and not locked out; a second run says "Result: nothing to do". Then RP-28 on the CES server starts the pools, and the health check''s account Fail and HTTP 503 Fails are gone.'
-            HowToUndo      = 'Disable the account again (Active Directory Users and Computers), only for a test.'
-            RiskLevel      = 'Low: it re-enables the account that the service needs; if it was disabled on purpose (a retired service), ask its owner first.'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it writes back userAccountControl as it was (disabled again). A cleared lockout is not put back.'
+            RiskLevel      = 'Medium: it re-enables an account that may have been disabled on purpose (a retired or a compromised service account): ask its owner first. It does not change the password.'
             RestartImpact  = 'None: nothing restarts; the pools start afterwards with RP-28 (about 9 seconds in the lab).'
             ProvenOn       = '2026-12-02 (BUILD-3)'
             Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the account disabled again and IIS restarted (the same action as the inject), then this script and RP-28 again' }
@@ -385,14 +387,14 @@ Why the fix works: an enabled, unlocked account can sign in again, so IIS can st
 Kerberos tickets for its service names again.
 Safety: the script only clears the "disabled" flag and the lockout of this one account, refuses an account that does not hold an HTTP/
 service name (so it is not used on an arbitrary account by mistake) and records the old state first. It does not change the password.
-Undo: disable the account again (Active Directory Users and Computers), only for a test.
+Undo: the script prints the exact command at the end ("Undo: ..."): it writes back userAccountControl as it was. A cleared lockout is not put back.
 #>
 [CmdletBinding()]
 param(
     # The sAMAccountName of the account that runs the CES and CEP application pools.
     [Parameter(Mandatory = $true)][string]$ServiceAccount,
     # Folder for the record of the state before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('EnrollWebAccountFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebAccountFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f $ServiceAccount))
@@ -411,6 +413,7 @@ if (-not $disabled -and -not $locked) { Write-Output 'Result: nothing to do - th
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 ('userAccountControl={0}; lockedOut={1}' -f $uac, $locked) | Out-File (Join-Path $BackupFolder ('account-{0}.txt' -f $ServiceAccount))
 Write-Output ('Backup: {0}' -f (Join-Path $BackupFolder ('account-{0}.txt' -f $ServiceAccount)))
+$undo = "Undo: `$a = [adsi]'LDAP://{0}'; `$a.Properties['userAccountControl'].Value = {1}; `$a.CommitChanges()" -f (([string]$e.Properties['distinguishedName'][0]) -replace "'", "''"), $uac
 # 3. Change.
 if ($disabled) { $e.Properties['userAccountControl'].Value = ($uac -band (-bnot 2)) }
 if ($locked) { $e.Properties['lockoutTime'].Value = 0 }
@@ -419,8 +422,9 @@ $e.CommitChanges()
 $e.RefreshCache(@('userAccountControl', 'msDS-User-Account-Control-Computed'))
 $d2 = (([int]$e.Properties['userAccountControl'].Value -band 2) -ne 0); $l2 = (([int]$e.Properties['msDS-User-Account-Control-Computed'].Value -band 0x10) -ne 0)
 Write-Output ('After: {0} disabled={1} lockedOut={2}' -f $ServiceAccount, $d2, $l2)
-if ($d2 -or $l2) { throw 'Result: not fixed - the account is still disabled or locked out.' }
+if ($d2 -or $l2) { Write-Output $undo; throw 'Result: not fixed - the account is still disabled or locked out.' }
 Write-Output 'Result: fixed - the account can sign in again. Now start the pools on the CES/CEP server (Fix-EnrollmentWebPools.ps1).'
+Write-Output $undo
 '@
         },
         @{
@@ -428,13 +432,13 @@ Write-Output 'Result: fixed - the account can sign in again. Now start the pools
             Title          = 'Bind a valid TLS certificate for every name to the enrollment web services'
             ScriptName     = 'Fix-EnrollmentWebTlsBinding.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-12: the script reads the text output of a tool, and it has no rollback when adding the binding fails. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the certificate''s names are read as DER and its chain with Test-Certificate, the same in every display language; the key is proven by the binding and a handshake; any failure of the change or the check puts the old binding back; an undo command is printed; the backup is kept under ProgramData). Not offerable while its cause is not confirmed by the run (docs/ROADMAP.md, engine gaps). Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'enrollment-web-tls-certificate-wrong'
             Class          = 'Repair'
             AppliesTo      = @(@{ StatusCode = 'TLS_NAME_MISMATCH'; Category = 'CES' }, @{ StatusCode = 'TLS_HANDSHAKE_FAIL'; Category = 'CES' })
             WhyItHappens   = 'The certificate was deleted or renewed and the binding still names the old thumbprint (the server keeps serving it from memory until a restart), or a certificate for another name (often the server''s own name only, not the alias in the addresses) was bound.'
             WhyTheFixWorks = 'IIS hands every client the certificate the binding names; binding a valid certificate that covers every name clients use, with its private key, lets the handshake and the name check succeed.'
-            Safety         = 'It only chooses a certificate that is valid now, has its private key, allows Server Authentication, chains to a trusted root and covers every name given; it refuses when none does, makes an IIS configuration backup and records the old thumbprint first.'
+            Safety         = 'It only chooses a certificate that is valid now, allows Server Authentication, chains to a trusted root without a revoked certificate and covers every name given; it refuses when none does, makes an IIS configuration backup and records the old thumbprint first. The key is proven by the binding and a handshake with every name: when either fails, the old binding is put back at once.'
             RightsNeeded   = 'Local administrator on the CES/CEP server.'
             WhereToRun     = 'On the CES/CEP server named in the finding, in an elevated Windows PowerShell 5.1 window. A valid certificate for the names must already be in the computer''s Personal store.'
             HostFrom       = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
@@ -442,10 +446,10 @@ Write-Output 'Result: fixed - the account can sign in again. Now start the pools
                 @{ Default = ''; Name = 'HostName'; Description = 'Every DNS name clients use for the CES/CEP addresses (the alias from the finding first; add the server''s own name, separated by commas).'; FillFrom = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }; Required = $true },
                 @{ Default = '''Default Web Site'''; Name = 'SiteName'; Description = 'The IIS web site that hosts CES and CEP.'; Required = $false },
                 @{ Default = '443'; Name = 'Port'; Description = 'The HTTPS port of the site.'; Required = $false },
-                @{ Default = '(Join-Path $env:TEMP (''EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the old binding (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the old binding (created when needed).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after a handshake with every name gets the new certificate and passes the name and chain checks; a second run says "Result: nothing to do". Then run the health check: the TLS Warnings of the CES addresses (and "closes every TLS handshake") are gone.'
-            HowToUndo      = 'Bind the old thumbprint again (IIS Manager > Site > Bindings > https), or restore the IIS backup it printed (only for a test).'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it binds the old certificate again (or removes the binding when there was none). The script itself puts the old binding back when its change or check fails.'
             RiskLevel      = 'Low: it only rebinds HTTPS to a certificate that passes the same checks clients make.'
             RestartImpact  = 'None: the new binding is used for the next connection (within 2 seconds in the lab).'
             ProvenOn       = '2026-12-02 (BUILD-3)'
@@ -475,15 +479,26 @@ param(
     # The HTTPS port of the site.
     [int]$Port = 443,
     # Folder for the record of the old binding (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 Import-Module WebAdministration
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
 $HostName = @($HostName | ForEach-Object { $_ -split ',' } | Where-Object { $_ } | ForEach-Object { $_.Trim().ToLowerInvariant() })
 function Test-Covers($Cert, [string]$Name) {
+    # The DNS names of the subject alternative name, read from its DER (tag 0x82), never from formatted text (that text depends on the
+    # display language).
     $san = $Cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.17' }
-    $names = @(); if ($san) { $names = @(($san.Format($false) -split ',\s*') | Where-Object { $_ -match '^DNS Name=' } | ForEach-Object { ($_ -replace '^DNS Name=', '').ToLowerInvariant() }) }
+    $names = @()
+    if ($san) {
+        $b = $san.RawData; $p = 2; if ($b[1] -ge 0x80) { $p = 2 + ($b[1] - 0x80) }
+        while ($p -lt $b.Length) {
+            $tag = $b[$p]; $l = [int]$b[$p + 1]; $h = 2
+            if ($l -ge 0x80) { $k = $l - 0x80; $l = 0; for ($i = 0; $i -lt $k; $i++) { $l = ($l * 256) + $b[$p + 2 + $i] }; $h = 2 + $k }
+            if ($tag -eq 0x82) { $names += [Text.Encoding]::ASCII.GetString($b, $p + $h, $l).ToLowerInvariant() }
+            $p = $p + $h + $l
+        }
+    }
     foreach ($n in $names) { if ($n -eq $Name -or ($n.StartsWith('*.') -and $Name.EndsWith($n.Substring(1)) -and ($Name.Split('.').Count -eq $n.Split('.').Count))) { return $true } }
     return $false
 }
@@ -504,17 +519,18 @@ $oldCert = $(if ($oldHash) { Get-Item ('Cert:\LocalMachine\My\{0}' -f $oldHash) 
 Write-Output ('Before: binding https *:{0} uses {1} ({2})' -f $Port, $(if ($oldHash) { $oldHash } else { 'no certificate' }), $(if ($oldCert) { $oldCert.Subject } else { 'NOT in the computer store' }))
 foreach ($n in $HostName) { Write-Output ('  handshake as {0}: {1}' -f $n, (Get-Handshake $n)) }
 $now = Get-Date
-function Test-CertUsable([string]$Thumbprint) {
-    # certutil tests the key ("test passed": this computer holds a usable key) and builds the chain ("Certificate is valid").
-    $o = (& certutil.exe -silent -verifystore My $Thumbprint 2>&1) | Out-String
-    return ($o -match 'test passed' -and $o -match 'Certificate is valid')
+function Test-CertUsable($Cert) {
+    # The chain: Test-Certificate (in-box PKI module) builds it on this server with the SSL policy and checks revocation; it answers true
+    # or false, the same in every display language. The key is proven by the binding itself and the handshake after it: when either
+    # fails, the old binding is put back.
+    try { return [bool](Test-Certificate -Cert $Cert -Policy SSL -ErrorAction Stop -WarningAction SilentlyContinue) } catch { return $false }
 }
-$fits = { param($c) $c.NotBefore -le $now -and $c.NotAfter -gt $now.AddDays(1) -and (Test-CertUsable $c.Thumbprint) -and
+$fits = { param($c) $c.NotBefore -le $now -and $c.NotAfter -gt $now.AddDays(1) -and (Test-CertUsable $c) -and
     (@($c.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.1' }).Count -gt 0) -and
     (@($HostName | Where-Object { -not (Test-Covers $c $_) }).Count -eq 0) }
 if ($null -ne $oldCert -and (& $fits $oldCert)) { Write-Output 'Result: nothing to do - the bound certificate exists, is valid and covers every name.'; return }
 $pick = Get-ChildItem Cert:\LocalMachine\My | Where-Object { & $fits $_ } | Sort-Object NotAfter -Descending | Select-Object -First 1
-if ($null -eq $pick) { throw ('Result: not fixed - no certificate in the computer''s Personal store is valid, has its key, allows Server Authentication, chains to a trusted root and covers {0}: request one (web server template) first.' -f ($HostName -join ', ')) }
+if ($null -eq $pick) { throw ('Result: not fixed - no certificate in the computer''s Personal store is valid, allows Server Authentication, chains to a trusted root without a revoked certificate and covers {0}: request one (web server template) first.' -f ($HostName -join ', ')) }
 # 2. Backup.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $bk = 'EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)
@@ -522,16 +538,25 @@ $bk = 'EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)
 if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
 ('old thumbprint {0}' -f $oldHash) | Out-File (Join-Path $BackupFolder 'binding-before.txt')
 Write-Output ('Backup: IIS configuration backup {0}; old thumbprint in {1}' -f $bk, $BackupFolder)
-# 3. Change: bind the chosen certificate to the https binding.
-if ($sslEntry) { Remove-Item ('IIS:\SslBindings\0.0.0.0!{0}' -f $Port) }
-$binding.AddSslCertificate($pick.Thumbprint, 'My')
+$undo = $(if ($oldHash) { "Undo: Import-Module WebAdministration; Remove-Item 'IIS:\SslBindings\0.0.0.0!{0}'; (Get-WebBinding -Name '{1}' -Protocol https -Port {0}).AddSslCertificate('{2}', 'My')" -f $Port, $SiteName, $oldHash } else { "Undo: Import-Module WebAdministration; Remove-Item 'IIS:\SslBindings\0.0.0.0!{0}'" -f $Port })
+# 3. Change: bind the chosen certificate to the https binding. Any failure puts the old binding back at once.
+$rollback = {
+    Remove-Item ('IIS:\SslBindings\0.0.0.0!{0}' -f $Port) -ErrorAction SilentlyContinue
+    if ($oldHash) { $binding.AddSslCertificate($oldHash, 'My') }
+}
+try {
+    if ($sslEntry) { Remove-Item ('IIS:\SslBindings\0.0.0.0!{0}' -f $Port) }
+    $binding.AddSslCertificate($pick.Thumbprint, 'My')
+}
+catch { & $rollback; throw ('Result: not fixed - binding the new certificate failed ({0}); the old binding was put back.' -f $_.Exception.Message) }
 Write-Output ('Bound {0} ({1}, until {2:yyyy-MM-dd})' -f $pick.Thumbprint, $pick.Subject, $pick.NotAfter)
 Start-Sleep -Seconds 2
 # 4. Verify: a handshake with every name gets the new certificate and passes the name and chain checks.
 $bad = 0
 foreach ($n in $HostName) { $h = Get-Handshake $n; Write-Output ('After: handshake as {0}: {1}' -f $n, $h); if ($h -notlike ('OK {0}' -f $pick.Thumbprint)) { $bad++ } }
-if ($bad -gt 0) { throw 'Result: not fixed - the handshake does not pass for every name yet.' }
+if ($bad -gt 0) { & $rollback; throw 'Result: not fixed - the handshake does not pass for every name: the old binding was put back.' }
 Write-Output 'Result: fixed - HTTPS serves a valid certificate for every name clients use.'
+Write-Output $undo
 '@
         },
         @{
@@ -777,23 +802,23 @@ Write-Output $undoLine
             Title          = 'Publish a template on its CA again'
             ScriptName     = 'Publish-TemplateOnCa.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-15: the risk level is too low, and the script does not look at the risk findings of the template it publishes. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium; the script refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is required; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run (a certificate of this computer whose template exists and that no Enterprise CA publishes). Lab proof pending. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'template-unpublished-in-use'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'LOCAL_CERT_TEMPLATE_UNPUBLISHED' })
             WhyItHappens   = 'The template was removed from the CA''s "Certificate Templates" list during a clean-up or a migration, or by mistake, while certificates from it were still in use.'
             WhyTheFixWorks = 'A CA issues and renews only templates on its list, which it reads from the certificateTemplates attribute of its Enrollment Services object; putting the name back lets clients renew and enrol again once the CA has reloaded its list.'
-            Safety         = 'It refuses a template name that has no template object and a CA that has no Enrollment Services object, adds only that one name and records the list before the change.'
+            Safety         = 'It refuses a template name that has no template object, a CA that has no Enrollment Services object and a template whose settings match a risk pattern (ESC1, ESC2, ESC3) unless every request needs approval or a signature. It adds only that one name and records the list before the change.'
             RightsNeeded   = 'Enterprise Admin (or an account allowed to write the CA''s Enrollment Services object in the Configuration partition).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account.'
             Parameters     = @(
                 @{ Default = ''; Name = 'CAName'; Description = 'The CA that should issue the template (its Enrollment Services object''s name); the finding names the template, not the CA.'; Required = $true },
                 @{ Default = ''; Name = 'TemplateName'; Description = 'The template''s name (cn), from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = 'its template (\S+) is published by no' }; Required = $true },
-                @{ Default = '(Join-Path $env:TEMP (''PublishTemplateFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the list before the change (created when needed).'; Required = $false }
+                @{ Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\PublishTemplateFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupFolder'; Description = 'Folder for the record of the list before the change (created when needed).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the name is on the list; a second run says "Result: nothing to do". Then run the health check: "cannot be renewed: its template ... is published by no Enterprise CA" is gone.'
-            HowToUndo      = 'Remove the name again (Certification Authority console > Certificate Templates > Delete), only for a test.'
-            RiskLevel      = 'Low: it publishes a template that already exists, with its own permissions; check first that it was not unpublished on purpose (a superseded template).'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it takes the name off the CA''s list again.'
+            RiskLevel      = 'Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3); whether a template was unpublished on purpose (superseded) is for its owner to judge.'
             RestartImpact  = 'None: the CA picks the change up within minutes; a restart of Certificate Services (about 2 seconds) applies it at once.'
             ProvenOn       = '2026-12-02 (BUILD-3)'
             Proof          = @{ Injected = '2026-12-02'; Detected = '2026-12-02'; Undone = '2026-12-02'; Session = 'BUILD-3'; Fixed = '2026-12-02'; Verified = '2026-12-02'; UndoHow = 'the name removed again (the same action as the inject), then the script again; it refused a name without a template object' }
@@ -812,7 +837,7 @@ Enrollment Services object in Active Directory; putting the name back lets clien
 template list (within minutes, or at once after a restart of Certificate Services).
 Safety: the script refuses a template name that has no template object in Active Directory and a CA that has no Enrollment Services
 object, changes only that one attribute by adding one name, and records the list before the change.
-Undo: remove the name again (Certification Authority console > Certificate Templates > Delete), only for a test.
+Undo: the script prints the exact command at the end ("Undo: ..."): it takes the name off the CA's list again.
 #>
 [CmdletBinding()]
 param(
@@ -821,7 +846,7 @@ param(
     # The template's name (cn), as the finding shows it.
     [Parameter(Mandatory = $true)][string]$TemplateName,
     # Folder for the record of the list before the change (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('PublishTemplateFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\PublishTemplateFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -831,6 +856,18 @@ $tDn = 'CN={0},CN=Certificate Templates,{1}' -f $TemplateName, $pks
 # 1. Precheck (read-only).
 if (-not [ADSI]::Exists('LDAP://' + $esDn)) { throw ('Result: not fixed - no Enrollment Services object {0}.' -f $CAName) }
 if (-not [ADSI]::Exists('LDAP://' + $tDn)) { throw ('Result: not fixed - no certificate template object {0} in Active Directory: check the name (the template''s cn, not its display name).' -f $TemplateName) }
+# The template must not match a known risk pattern (the same patterns the health check reports): ESC1 (the requester supplies the subject
+# of a certificate that can sign in), ESC2 (any purpose or no purpose given), ESC3 (a certificate request agent), unless every request
+# needs a CA manager's approval or an authorized signature.
+$t = [ADSI]('LDAP://' + $tDn)
+$nameFlag = [int]$t.Properties['msPKI-Certificate-Name-Flag'].Value; $enrollFlag = [int]$t.Properties['msPKI-Enrollment-Flag'].Value; $ra = [int]$t.Properties['msPKI-RA-Signature'].Value
+$ekus = @($t.Properties['msPKI-Certificate-Application-Policy'] | ForEach-Object { [string]$_ }); if ($ekus.Count -eq 0) { $ekus = @($t.Properties['pKIExtendedKeyUsage'] | ForEach-Object { [string]$_ }) }
+$signIn = @($ekus | Where-Object { $_ -in @('1.3.6.1.5.5.7.3.2', '1.3.6.1.5.2.3.4', '1.3.6.1.4.1.311.20.2.2', '2.5.29.37.0') }).Count -gt 0
+$patterns = @()
+if (($nameFlag -band 1) -ne 0 -and ($signIn -or $ekus.Count -eq 0)) { $patterns += 'ESC1 (the requester supplies the subject of a certificate that can sign in)' }
+if ($ekus.Count -eq 0 -or $ekus -contains '2.5.29.37.0') { $patterns += 'ESC2 (any purpose, or no purpose given)' }
+if ($ekus -contains '1.3.6.1.4.1.311.20.2.1') { $patterns += 'ESC3 (certificate request agent)' }
+if ($patterns.Count -gt 0 -and ($enrollFlag -band 2) -eq 0 -and $ra -eq 0) { throw ('Result: not fixed - {0} matches a risk pattern: {1}. Publishing it would offer that to everyone who may enrol: review the template first. Nothing was changed.' -f $TemplateName, ($patterns -join '; ')) }
 $e = [ADSI]('LDAP://' + $esDn)
 $list = @($e.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: {0} publishes {1} template(s): {2}' -f $CAName, $list.Count, ($list -join ', '))
@@ -839,14 +876,16 @@ if (@($list | Where-Object { $_ -ieq $TemplateName }).Count -gt 0) { Write-Outpu
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $list | Out-File (Join-Path $BackupFolder ('certificateTemplates-{0}.txt' -f $CAName))
 Write-Output ('Backup: {0}' -f (Join-Path $BackupFolder ('certificateTemplates-{0}.txt' -f $CAName)))
+$undo = "Undo: `$a = [adsi]'LDAP://{0}'; [void]`$a.Properties['certificateTemplates'].Remove('{1}'); `$a.CommitChanges()" -f ($esDn -replace "'", "''"), $TemplateName
 # 3. Change.
 [void]$e.Properties['certificateTemplates'].Add($TemplateName); $e.CommitChanges()
 # 4. Verify.
 $e.RefreshCache(@('certificateTemplates'))
 $now = @($e.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
 Write-Output ('After: {0} publishes {1} template(s)' -f $CAName, $now.Count)
-if (@($now | Where-Object { $_ -ieq $TemplateName }).Count -ne 1) { throw 'Result: not fixed - the name is not on the list.' }
+if (@($now | Where-Object { $_ -ieq $TemplateName }).Count -ne 1) { Write-Output $undo; throw 'Result: not fixed - the name is not on the list.' }
 Write-Output ('Result: fixed - {0} publishes {1} again. The CA picks the change up within minutes (a restart of Certificate Services applies it at once); then renew or enrol.' -f $CAName, $TemplateName)
+Write-Output $undo
 '@
         },
         @{

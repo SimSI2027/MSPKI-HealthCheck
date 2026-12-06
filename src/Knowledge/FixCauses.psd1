@@ -50,6 +50,47 @@
             Statement = 'The Online Responder service (OCSPSvc) on the responder''s host is stopped.'
             Evidence  = 'The responder answered a valid OCSP request with an error in this run, and the state of its service was read on that host (an Enterprise CA host) as Stopped.'
         }
+        # FIX-6 (RP-25): two answers of the responder in the same run (F4-05, owner decision D20).
+        'ocsp-response-cache-stale'     = @{
+            Class     = 'Repair'
+            Statement = 'The Online Responder answers "good" from its response cache for a certificate that its CA has revoked since.'
+            Evidence  = 'In this run the responder answered "good" for a serial number that a verified CRL of the CA lists as revoked, while a new question got revocation data that already holds that CRL.'
+        }
+        # FIX-6 (RP-29): the forest-wide SPN search of the CES check.
+        'ces-spn-missing'               = @{
+            Class     = 'Repair'
+            Statement = 'No account in the forest holds the Kerberos service name (HTTP/<host>) of the enrollment web services.'
+            Evidence  = 'The global catalog was searched in this run and no account holds HTTP/<host> or HOST/<host> of a CES address that offers Kerberos sign-in.'
+        }
+        # FIX-6 (RP-35): a certificate of this computer whose template exists in AD and that no Enterprise CA publishes (C3-14).
+        'template-unpublished-in-use'   = @{
+            Class     = 'Repair'
+            Statement = 'A template that certificates in use were issued from exists in AD, but no Enterprise CA publishes it, so they cannot be renewed.'
+            Evidence  = 'A valid certificate in a store of this computer names the template, the template object was read from AD, and the template lists of every Enterprise CA (Enrollment Services) were read in this run without it.'
+        }
+        # FIX-6 (RP-30, RP-31): not confirmable: the run infers the CES account from the SPN; which account runs the pools is read on the CES server.
+        'ces-delegation-missing'        = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The account that runs the CES may not act for clients at the CA (no constrained delegation to HOST and rpcss of the CA host).'
+            Evidence    = 'The delegation list of the account that runs the CES application pools, read in this run, lacks HOST and rpcss of the CA host, and no resource-based delegation on the CA computer allows it.'
+            Needs       = 'The identity of the CES application pools, read on the CES server with rights (the run only infers the account from the SPN it holds), and the resource-based delegation on the CA computer. Reading the pools on the CES server needs an owner decision.'
+        }
+        'ces-account-disabled'          = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The account that runs the CES application pools is disabled or locked out.'
+            Evidence    = 'The account that runs the CES application pools, read in this run, is disabled or locked out.'
+            Needs       = 'The identity of the CES application pools, read on the CES server with rights (the run only infers the account from the SPN it holds). Reading the pools on the CES server needs an owner decision.'
+        }
+        # FIX-6 (RP-32): confirmable in principle from the run's own handshake; the CES TLS finding does not stamp it yet.
+        'enrollment-web-tls-certificate-wrong' = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'The HTTPS binding of the enrollment web services serves a certificate that does not cover the name clients use, has expired or has no usable key.'
+            Evidence    = 'The TLS handshake of this run to the CES or CEP address got a server certificate that does not cover the host name or has expired.'
+            Needs       = 'A CES or CEP TLS finding graded Confirmed that names the server certificate the handshake got and the host name it does not cover (the handshake already reads both); FIX-6 did not reach it.'
+        }
         # FIX-6 (A6B-11): CA-side settings read on the CA host (owner decision D11); the policy-module ones only for the Microsoft default module.
         'ca-audit-filter-incomplete'    = @{
             Class     = 'Repair'

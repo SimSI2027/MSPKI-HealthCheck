@@ -780,8 +780,11 @@ function Test-MspkiOcspRevokedAnswer {
     $l['ContentStatus'] = $(if ($loaded) { 'Fail' } else { 'Warning' })
     if ($loaded) {
         $msg = $head + (' The responder has already loaded that CRL (a new question gets revocation data from {0}), so this "good" comes from its response cache (answer produced at {1}). Clients that ask this responder accept the revoked certificate until that answer expires ({2}).' -f (& $t $Answered.FreshThisUpdate), (& $t $r.ProducedAt), (& $t $s.NextUpdate))
-        return (New-MspkiEndpointFinding -Lead $Answered.Lead -Url $Answered.Url -Status 'Fail' -Code 'STALE_DATA' -Severity 'High' -Confidence 'Confirmed' -Layers $l -Evidence $ev -Message $msg `
-            -Notes 'The serial number asked about is the most recent revocation on the CA''s CRL: the certificate most likely to have a cached answer from before its revocation. The response signature was not verified.')
+        $sf = New-MspkiEndpointFinding -Lead $Answered.Lead -Url $Answered.Url -Status 'Fail' -Code 'STALE_DATA' -Severity 'High' -Confidence 'Confirmed' -Layers $l -Evidence $ev -Message $msg `
+            -Notes 'The serial number asked about is the most recent revocation on the CA''s CRL: the certificate most likely to have a cached answer from before its revocation. The response signature was not verified.'
+        # FIX-6 (RP-25, D23): both answers came to this run: a new question gets revocation data that holds the CRL, this one a "good" from before it.
+        Add-MspkiConfirmedCause -Finding $sf -Cause 'ocsp-response-cache-stale' -Evidence ('{0} answered "good" for serial number {1}, which a verified CRL of the CA lists as revoked, although a new question got revocation data from {2} or later: the "good" comes from the responder''s response cache.' -f $Answered.Url, $pick.SerialHex, (& $t $Answered.FreshThisUpdate))
+        return $sf
     }
     $msg = $head + (' The responder''s revocation data is older than that CRL (this update {0}), so it has not loaded the CRL yet; until it does, clients that ask it accept the revoked certificate.' -f (& $t $Answered.FreshThisUpdate))
     return (New-MspkiEndpointFinding -Lead $Answered.Lead -Url $Answered.Url -Status 'Warning' -Code 'STALE_DATA' -Severity 'Medium' -Confidence 'Confirmed' -Layers $l -Evidence $ev -Message $msg `

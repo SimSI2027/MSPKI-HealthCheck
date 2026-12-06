@@ -192,7 +192,10 @@ function Test-MspkiCesServiceAccount {
             $msg = 'No account in Active Directory holds the service name HTTP/{0} (nor HOST/{0}) of the CES for {1}.' -f $h, $caNames
             if ($kerberos) { $msg += ' Kerberos sign-in to its Kerberos endpoint cannot work: clients fail or fall back to NTLM where it is allowed.' }
             else { $msg += ' No Kerberos endpoint is published there; the account that runs the service (and its delegation to the CA) cannot be identified from here.' }
-            [void]$out.Add((& $mk $st 'NOT_CONFIGURED' 'Confirmed' $msg 'Clients ask the domain controller for a ticket to HTTP/<host name in the address>. An alias (a name that is not a computer) has no HOST/ name of its own, so the account that runs the application pools needs that SPN.' $(if ($kerberos) { 'Medium' } else { '' })))
+            $nf = & $mk $st 'NOT_CONFIGURED' 'Confirmed' $msg 'Clients ask the domain controller for a ticket to HTTP/<host name in the address>. An alias (a name that is not a computer) has no HOST/ name of its own, so the account that runs the application pools needs that SPN.' $(if ($kerberos) { 'Medium' } else { '' })
+            # FIX-6 (RP-29, D23): a forest-wide search found no holder while a Kerberos endpoint is published: the missing SPN is confirmed.
+            if ($kerberos -and [string]$look.Scope -eq 'the forest (global catalog)') { Add-MspkiConfirmedCause -Finding $nf -Cause 'ces-spn-missing' -Evidence ('The global catalog was searched in this run and no account in the forest holds HTTP/{0} or HOST/{0}, while a CES address on {0} offers Kerberos sign-in.' -f $h) }
+            [void]$out.Add($nf)
             continue
         }
         $acct = Read-MspkiDirectoryAccount -DistinguishedName $owner.DN -Server $server -TimeoutSeconds $t

@@ -498,3 +498,104 @@ Describe 'RP-23 (the CA''s write right on the publication share): AUDIT-6B A6B-1
         [string]$script:e23.Script | Should -Match 'MspkiFixBackup'
     }
 }
+
+Describe 'RP-25 (empty the responder''s cache after a revocation): AUDIT-6B A6B-12' {
+    BeforeAll { $script:e25 = & $script:Entry 'RP-25' }
+    It 'repairs the cause the run confirms (F4-05), and stays under revision' {
+        [string]$script:e25.Repairs | Should -Be 'ocsp-response-cache-stale'
+        $script:Causes.ContainsKey('ocsp-response-cache-stale') | Should -BeTrue
+        [string]$script:e25.StateWhy | Should -Match 'FIX-6'
+        (& $script:Shape $script:e25).Offerable | Should -BeTrue
+    }
+    It 'reads no text output of a tool: the CRL and the addresses are read as DER, the same in every display language (A6B-12)' {
+        $s = [string]$script:e25.Script
+        $s.Substring($s.IndexOf('#>')) | Should -Not -Match 'certutil'   # the header may advise it to the reader; the code never runs it
+        $s | Should -Not -Match '\.Format\(\$true\)'
+        $s | Should -Match 'function Get-CrlSerials'
+        $s | Should -Match 'function Get-ExtensionUris'
+    }
+    It 'checks the pool first and keeps its record where it survives' {
+        $s = [string]$script:e25.Script
+        $s | Should -Match '\.State -ne ''Started'''
+        $s | Should -Match 'MspkiFixBackup\\OcspStaleFix-'
+    }
+}
+
+Describe 'RP-29 (register the CES SPN): AUDIT-6B A6B-16' {
+    BeforeAll { $script:e29 = & $script:Entry 'RP-29' }
+    It 'repairs the confirmed missing SPN and has no removal branch (A6B-16: -RemoveFrom was never proven)' {
+        [string]$script:e29.Repairs | Should -Be 'ces-spn-missing'
+        [string]$script:e29.StateWhy | Should -Match 'FIX-6'
+        (& $script:Shape $script:e29).Offerable | Should -BeTrue
+        @($script:e29.Parameters | ForEach-Object { [string]$_.Name }) | Should -Not -Contain 'RemoveFrom'
+        $s = [string]$script:e29.Script
+        $s | Should -Not -Match 'RemoveFrom'
+        $s | Should -Not -Match '(?m)^(?!\$undo = ).*Properties\[''servicePrincipalName''\]\.Remove\('   # only the printed undo removes the name it added
+        [string]$script:e29.RiskLevel | Should -Not -Match 'removed'
+    }
+    It 'refuses a name another account holds (a duplicate is for a person to resolve), and prints an undo' {
+        $s = [string]$script:e29.Script
+        $s | Should -Match 'is already held by'
+        $s | Should -Match "[""']Undo: "
+        $s | Should -Match 'MspkiFixBackup\\EnrollWebSpnFix-'
+        [string]$script:e29.HowToUndo | Should -Match 'Undo:'
+    }
+}
+
+Describe 'RP-30, RP-31, RP-35 (the CES account and a template publication): AUDIT-6B A6B-15' {
+    It 'labels the risk as the audit asked, prints an undo and keeps the backup under ProgramData' {
+        $e30 = & $script:Entry 'RP-30'; $e31 = & $script:Entry 'RP-31'; $e35 = & $script:Entry 'RP-35'
+        [string]$e30.RiskLevel | Should -Match '^High: with -AnyProtocol'
+        [string]$e31.RiskLevel | Should -Match '^Medium: .*disabled on purpose'
+        [string]$e35.RiskLevel | Should -Match '^Medium: '
+        foreach ($e in @($e30, $e31, $e35)) {
+            [string]$e.Script | Should -Match '"Undo: '
+            [string]$e.Script | Should -Match 'MspkiFixBackup\\'
+            [string]$e.HowToUndo | Should -Match 'Undo:'
+            [string]$e.StateWhy | Should -Match 'FIX-6'
+            (& $script:Shape $e).Offerable | Should -BeTrue
+        }
+    }
+    It 'gives RP-30 and RP-31 causes the run cannot confirm yet, and RP-35 the confirmed one' {
+        [string](& $script:Entry 'RP-30').Repairs | Should -Be 'ces-delegation-missing'
+        [string](& $script:Entry 'RP-31').Repairs | Should -Be 'ces-account-disabled'
+        [string](& $script:Entry 'RP-35').Repairs | Should -Be 'template-unpublished-in-use'
+        $script:Causes['ces-delegation-missing'].Confirmable | Should -BeFalse
+        $script:Causes['ces-account-disabled'].Confirmable | Should -BeFalse
+        $script:Causes['template-unpublished-in-use'].ContainsKey('Confirmable') | Should -BeFalse
+    }
+    It 'RP-35 refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is needed' {
+        $s = [string](& $script:Entry 'RP-35').Script
+        $s | Should -Match "msPKI-Certificate-Name-Flag"
+        $s | Should -Match 'ESC1'; $s | Should -Match 'ESC2'; $s | Should -Match 'ESC3'
+        $s | Should -Match "matches a risk pattern"
+        $s | Should -Match '\(\$enrollFlag -band 2\) -eq 0 -and \$ra -eq 0'
+    }
+}
+
+Describe 'FIX-6: no script text carries a stray regex group reference (found in this session: an edit left "$1" for a line)' {
+    It 'has no line that is only $1 and no "($1 " in any script' {
+        foreach ($e in $script:Catalog) { [string]$e.Script | Should -Not -Match '(?m)^\s*\$1\s*$' -Because $e.Id; [string]$e.Script | Should -Not -Match '\(\$1 ' -Because $e.Id }
+    }
+}
+
+Describe 'RP-32 (the TLS certificate of the enrollment web services): AUDIT-6B A6B-12' {
+    BeforeAll { $script:e32 = & $script:Entry 'RP-32' }
+    It 'reads names, key and chain with in-box .NET, never text of a tool' {
+        $s = [string]$script:e32.Script
+        $s | Should -Not -Match 'certutil'
+        $s | Should -Not -Match '\.Format\(\$false\)'
+        $s | Should -Not -Match 'PrivateKey'
+        $s | Should -Match 'key is proven by the binding'
+        $s | Should -Match 'Test-Certificate -Cert \$Cert -Policy SSL'
+    }
+    It 'puts the old binding back when the change or the check fails, and prints an undo' {
+        $s = [string]$script:e32.Script
+        $s | Should -Match '\$rollback = \{'
+        $s | Should -Match 'catch \{ & \$rollback'
+        $s | Should -Match 'if \(\$bad -gt 0\) \{ & \$rollback'
+        $s | Should -Match '"Undo: '
+        [string]$script:e32.Repairs | Should -Be 'enrollment-web-tls-certificate-wrong'
+        (& $script:Shape $script:e32).Offerable | Should -BeTrue
+    }
+}

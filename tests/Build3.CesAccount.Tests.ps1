@@ -57,11 +57,14 @@ Describe 'C3-05: the account behind a published CES' {
         $f[0].StatusCode | Should -Be 'NOT_CONFIGURED'
         $f[0].Message | Should -Match 'No account in Active Directory holds the service name HTTP/enroll\.corp\.example\.test'
         $f[0].Topic | Should -Be 'CES_SPN_MISSING'
+        # FIX-6 (RP-29, D23): the forest-wide search found no holder, so the missing SPN is the run's own confirmed fact.
+        @($f[0].ConfirmedCauses | ForEach-Object Cause) | Should -Contain 'ces-spn-missing'
     }
     It 'D5b: the SPN on two accounts is a Fail (duplicate) naming both' {
         $f = @(& $script:Run @($script:Svc, $script:Dup) @{})
         $f[0].Status | Should -Be 'Fail'
         $f[0].StatusCode | Should -Be 'CONFIG_MISMATCH'
+        @($f[0].ConfirmedCauses | Where-Object { $null -ne $_ }).Count | Should -Be 0   # a duplicate is not a missing SPN (RP-29 refuses it)
         $f[0].Message | Should -Match 'svc-cepces'
         $f[0].Message | Should -Match 'test-spn'
         $f[0].Topic | Should -Be 'CES_SPN_DUPLICATE'

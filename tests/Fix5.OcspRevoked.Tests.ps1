@@ -107,6 +107,8 @@ Describe 'F4-05: a responder that still answers "good" for a revoked certificate
         $d = & $script:diag $f
         $d.Topic | Should -Be 'OCSP_REVOKED_ANSWERED_GOOD'
         @($d.Causes)[0].Id | Should -Be 'response-cache'
+        # FIX-6 (RP-25, D23): the run's own answers confirm the cache: the responder holds the CRL, yet answers "good" for its revocation.
+        @($f.ConfirmedCauses | ForEach-Object Cause) | Should -Contain 'ocsp-response-cache-stale'
         @($r.Log | Where-Object { $_.Path -eq (& $script:pathFor '55000000AB') }).Count | Should -Be 1
         ($r.Log | ForEach-Object { $_.Headers } | Out-String) | Should -Not -Match 'Authorization'
     }
@@ -117,6 +119,7 @@ Describe 'F4-05: a responder that still answers "good" for a revoked certificate
         $f = @($r.Found)[0]
         $f.Status | Should -Be 'Warning'
         $f.StatusCode | Should -Be 'STALE_DATA'
+        @($f.ConfirmedCauses | Where-Object { $null -ne $_ }).Count | Should -Be 0   # not loaded yet: the cache is not the cause
         $f.Message | Should -Match 'has not loaded the CRL yet'
         @((& $script:diag $f).Causes)[0].Id | Should -Be 'crl-not-loaded'
     }
