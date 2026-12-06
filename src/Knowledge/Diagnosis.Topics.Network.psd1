@@ -33,11 +33,13 @@
                    Confirm = @('Test-NetConnection <Host> -Port <Port>', 'On the host (owner): Get-Service W3SVC, CertSvc')
                    Fix = @('Start the service or remove the stale URL/role reference; if the role was never meant to be there, remove it from the CA extension or AD object that names it.')
                    Signals = @(@{ When = 'actively refused'; Weight = 40; Because = 'the host answered with a refusal, so it is up and nothing listens on the port' }
-                               @{ When = 'No TCP connection within|Timeout'; Weight = -25; Because = 'there was no answer at all, which fits a firewall better than a stopped service' }) }
+                               @{ When = 'No TCP connection within|Timeout'; Weight = -25; Because = 'there was no answer at all, which fits a firewall better than a stopped service' }
+                               @{ When = 'Certificate Services runs on the CA host'; Weight = -60; Because = 'the state of Certificate Services was read on the CA host in this run: it is running (FIX-7 V1-15)' }) }
                 @{ Id = 'firewall'; Cause = 'A host or network firewall drops the traffic, so the connection attempt gets no answer.'
                    Confirm = @('Test-NetConnection <Host> -Port <Port> -InformationLevel Detailed  (a silent timeout points to a drop rule)', 'Compare with a computer on the same network as the server.')
                    Fix = @('Allow the port from client networks (80 for CRL/AIA over HTTP, 443 for HTTPS services, 135 plus the dynamic RPC range for CA management).')
-                   Signals = @(@{ When = 'No TCP connection within|Timeout'; Weight = 30; Because = 'the connection attempt timed out without any answer' }) }
+                   Signals = @(@{ When = 'No TCP connection within|Timeout'; Weight = 30; Because = 'the connection attempt timed out without any answer' }
+                               @{ When = 'Certificate Services runs on the CA host'; Weight = 40; Because = 'the CA host''s service manager answered over TCP 445 and Certificate Services runs, so only the RPC path from this computer is refused or filtered' }) }
                 @{ Id = 'host-down'; Cause = 'The host is switched off, was retired, or the address in DNS is stale.'
                    Confirm = @('Test-Connection <Host> -Count 2', 'Check the address in DNS against the real server address.')
                    Fix = @('Restore or replace the host, or remove the references to it.')
@@ -52,7 +54,8 @@
                 @{ Id = 'firewall-drop'; Cause = 'A firewall silently drops the traffic between this computer and the target.'
                    Confirm = @('Test-NetConnection <Host> -Port <Port>', 'Repeat from a computer in the server network: if it works there, the path is filtered.')
                    Fix = @('Open the needed port from the client network, or move the check to a network that is allowed.')
-                   Signals = @(@{ When = 'TcpStatus=Timeout|No TCP connection within'; Weight = 20; Because = 'the TCP connection itself timed out' }) }
+                   Signals = @(@{ When = 'TcpStatus=Timeout|No TCP connection within'; Weight = 20; Because = 'the TCP connection itself timed out' }
+                               @{ When = 'Certificate Services runs on the CA host'; Weight = 30; Because = 'the CA host''s service manager answered over TCP 445 and Certificate Services runs, so only the RPC path from this computer is filtered' }) }
                 @{ Id = 'slow-server'; Cause = 'The server is overloaded or slow to answer (an application pool that is recycling, a CA under load, a slow DC).'
                    Confirm = @('Run the tool again; compare the time with another request to the same host.', 'On the server (owner): check CPU, memory and the web server application pool.')
                    Fix = @('Reduce the load or fix the slow component; raise -TimeoutSeconds only to learn whether the server answers eventually.')

@@ -459,10 +459,30 @@ function Get-MspkiCAProperty {
     $tcp = Test-MspkiTcpPort -HostName $CA.DnsHostName -Port 135 -TimeoutMs ($TimeoutSeconds * 1000)
     if ($tcp.Status -ne 'Pass') {
         Add-MspkiMethodOutcome -Method $method -Outcome 'Unreachable' -Detail ('{0}: TCP 135 {1}' -f $CA.Config, $tcp.Status)
-        [void]$findings.Add((Set-MspkiScopeCap -Finding (New-MspkiFinding @common -Status 'Fail' -StatusCode $tcp.StatusCode -Confidence 'Referenced' `
-            -Message ('The CA host {0} does not accept RPC connections (TCP 135) from this computer.' -f $CA.DnsHostName) `
-            -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = $tcp.Status } `
-            -Evidence @(('DNS: {0}' -f ($dns.Addresses -join ', ')), ('TCP 135: {0} after {1} ms. {2}' -f $tcp.Status, $tcp.ElapsedMs, $tcp.Error)))))
+        # FIX-7 (VERIFY-1 V1-15): read the state of Certificate Services another way, through the host's service manager (its path is
+        # TCP 445; same CA host, proven by AD; read-only), so a blocked path is told from a stopped service when the account may read it.
+        $msg = ('The CA host {0} does not accept RPC connections (TCP 135) from this computer.' -f $CA.DnsHostName)
+        $ev = @(('DNS: {0}' -f ($dns.Addresses -join ', ')), ('TCP 135: {0} after {1} ms. {2}' -f $tcp.Status, $tcp.ElapsedMs, $tcp.Error))
+        $srcT = @($src)
+        $smb = Test-MspkiTcpPort -HostName $CA.DnsHostName -Port 445 -TimeoutMs ($TimeoutSeconds * 1000)
+        if ($smb.Status -eq 'Pass') {
+            $svcT = Get-MspkiCaServiceState -HostName $CA.DnsHostName -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
+            $srcT += 'CAHost:ServiceState'
+            $ev += Get-MspkiCaServiceEvidenceLine -ServiceState $svcT
+            if ($svcT.Read -and $svcT.Running) {
+                $msg = ('Certificate Services runs on the CA host {0}, but the host does not accept RPC connections (TCP 135) from this computer: the path from this computer to the CA is blocked.' -f $CA.DnsHostName)
+                $ev += 'The service manager of the CA host answered over TCP 445, so the host is up; only the RPC path (TCP 135, then the dynamic RPC ports) is refused or filtered between this computer and the CA.'
+            }
+            elseif ($svcT.Read) {
+                $ev += @((Get-MspkiCaServiceExitLine -ServiceState $svcT), 'TCP 135 is the RPC endpoint mapper of Windows itself, not of Certificate Services, so it is blocked on the path whether or not the CA service runs.') | Where-Object { $_ }
+            }
+        }
+        else {
+            $ev += ('TCP 445 (the path to the host''s service manager) did not answer either ({0}), so the state of Certificate Services was not read: the host may be down, or every path from this computer to it is filtered.' -f $smb.Status)
+        }
+        $commonT = $common.Clone(); $commonT['Sources'] = $srcT
+        [void]$findings.Add((Set-MspkiScopeCap -Finding (New-MspkiFinding @commonT -Status 'Fail' -StatusCode $tcp.StatusCode -Confidence 'Referenced' `
+            -Message $msg -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = $tcp.Status } -Evidence $ev)))
         return [pscustomobject]@{ Data = $null; Findings = @($findings) }
     }
 
