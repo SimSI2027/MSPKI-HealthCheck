@@ -13,8 +13,8 @@
             Id             = 'RP-01'
             Title          = 'Start Certificate Services on a CA host'
             ScriptName     = 'Fix-CaServiceStopped.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'ca-service-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -33,8 +33,8 @@
             HowToUndo      = 'Stop-Service CertSvc on the CA host (puts back the stopped state; only for a test).'
             RiskLevel      = 'Low: it starts a service that is set to start automatically and changes no setting; a disabled service is refused.'
             RestartImpact  = 'None: the service was not running; starting it took about 3 seconds in the lab and the CA answered at once.'
-            ProvenOn       = '2026-11-30 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'Stop-Service CertSvc (the same action as the inject), then the script again' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'Stop-Service CertSvc (the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: Certificate Services (CertSvc) is stopped on a CA host (playbook RP-01).

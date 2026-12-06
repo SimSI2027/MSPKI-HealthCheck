@@ -188,7 +188,7 @@ template meant for everybody). The block above each script is generated from the
 so the playbook and the product say the same; the recorded findings that map each entry are in tests/fixtures/fix-findings.json.
 
 ### RP-01: Start Certificate Services on a CA host (`Fix-CaServiceStopped.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-service-stopped`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-service-stopped`; class Repair
 - Applies to:        `SERVICE_STOPPED`, topic `CA_SERVICE_STOPPED`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -201,8 +201,9 @@ so the playbook and the product say the same; the recorded findings that map eac
 - How to undo:       Stop-Service CertSvc on the CA host (puts back the stopped state; only for a test).
 - Risk:              Low: it starts a service that is set to start automatically and changes no setting; a disabled service is refused.
 - Restart impact:    None: the service was not running; starting it took about 3 seconds in the lab and the CA answered at once.
-- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (Stop-Service CertSvc (the same action as the inject), then the script again)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (Stop-Service CertSvc (the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (Stop-Service CertSvc (the same action as the inject), then the script again)
   - Proven in lab (NIGHT-1): inject 2026-11-30 (service stopped) · detect 2026-11-30 (`SERVICE_STOPPED`, Fail, Confirmed, both accounts) · fix 2026-11-30 · verify 2026-11-30 (both runs equal the baseline) · rollback = the inject · `sub-ca01`
   - FIX-2 (2026-11-30, re-inject): first cause is now "stopped for maintenance and not started again" (Most common): the run links the root CA's CRL, current, so "stopped itself at start-up" steps down (N1-05 fixed). Fixed by this script.
 
@@ -432,7 +433,7 @@ Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
 ```
 
 ### RP-04: Remove a leftover CA certificate of an earlier installation from NTAuth (`Fix-NtAuthLeftover.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-installation-retired`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-installation-retired`; class Removal
 - Applies to:        `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH`, message like "* is in NTAuth but not in the AIA container: a leftover of an earlier installation*".
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1.
@@ -445,8 +446,9 @@ Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
 - How to undo:       certutil -dspublish -f <backup folder>\ntauth-<thumbprint>.cer NTAuthCA (only for a test).
 - Risk:              High: it removes a CA certificate from forest-wide sign-in trust; if certificates of that old key were still used to sign in, those sign-ins would fail. The script removes it only when it has the name of an Enterprise CA of this forest and no Enterprise CA object and no AIA object carries it.
 - Restart impact:    None: no service restarts; computers drop the value at their next policy refresh (about 8 hours, or certutil -pulse).
-- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (certutil -dspublish -f of the saved .cer from the script backup: the leftover is back)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (certutil -dspublish -f of the saved .cer from the backup folder (the HowToUndo): the leftover was back; then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (certutil -dspublish -f of the saved .cer from the script backup: the leftover is back)
   - Proven in lab (NIGHT-1): inject 2026-11-30 (saved leftover published again) · detect 2026-11-30 (one `CONFIG_MISMATCH` finding, Confirmed, first cause right) · fix · verify · rollback = the inject · forest NTAuth object. The first run of the script stopped on a script bug before any change (the configuration partition name was read as a collection); fixed, then run
 
 ```powershell
@@ -1006,7 +1008,7 @@ Write-Output $undo
 ```
 
 ### RP-10: Add an Enterprise CA's current certificate to NTAuth (`Fix-NtAuthMissing.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ntauth-missing-ca-certificate`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ntauth-missing-ca-certificate`; class Repair
 - Applies to:        `NOT_DISCOVERED`, topic `NTAUTH_MISSING`.
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1, with the CA certificate exported to a file first.
@@ -1019,8 +1021,9 @@ Write-Output $undo
 - How to undo:       Remove that one value from cACertificate of CN=NTAuthCertificates again (certutil -viewdelstore on that object and pick the certificate; only for a test).
 - Risk:              Medium: domain controllers then accept sign-in certificates from that CA forest-wide; the script adds only the current certificate of an Enterprise CA of this forest that has not expired.
 - Restart impact:    None: no service restarts; domain controllers pick the value up at their next policy refresh (about 8 hours, or gpupdate /force).
-- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the value removed again (the same action as the inject), then the script again)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the value removed again (the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the value removed again (the same action as the inject), then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (current `Example-Sub-CA` certificate removed from NTAuth) · detect (both accounts, Warning, Confirmed; generic topic, N1-11) · fix · verify · rollback = the inject
 
 ```powershell
@@ -1093,7 +1096,7 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
 ```
 
 ### RP-11: Add the current certificate of a subordinate CA to its AIA object in Active Directory (`Fix-AiaMissing.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`aia-missing-ca-certificate`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `aia-missing-ca-certificate`; class Repair
 - Applies to:        `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED`, message like "*not found in the AIA container*"; or `CONFIG_MISMATCH`, message like "The current certificate of * is in NTAuth but not in the AIA container*".
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1.
@@ -1106,8 +1109,9 @@ Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; 
 - How to undo:       Run the line the script printed after "Undo:". It removes exactly the value the script added, from the copy in the backup folder, or deletes the AIA object when the script created it.
 - Risk:              Medium: it writes to a forest-wide directory object that every client reads when it builds chains over LDAP; it adds only the current, unexpired certificate of an Enterprise subordinate CA of this forest, as that CA's own object carries it, and never a root.
 - Restart impact:    None: no service restarts.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a self-signed root, a file of another CA, an unknown CA name, a second run)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (PutEx delete of the added value), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a self-signed root, a file of another CA, an unknown CA name, a second run)
   - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `NOT_DISCOVERED`, topic `AD_CA_CERT_NOT_PUBLISHED` (administrator and normal user); Warning `CONFIG_MISMATCH`, topic `NTAUTH_AIA_MISMATCH` (administrator and normal user)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the added value removed again, then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (the AIA object held only the older generation; AD refuses an empty value) · detect (both accounts) · fix · verify · rollback = the inject
   - FIX-2 (2026-11-30, re-inject): the finding now says "The current certificate of ... is in NTAuth but not in the AIA container" and ranks "never published or removed" first, Most likely (N1-12 fixed). The `AD_CA_CERT_NOT_PUBLISHED` companion still ranks "never published (offline root ...)" first: noted.
@@ -1203,7 +1207,7 @@ else { Write-Output ('Undo: ([ADSI]{0}).Delete(''certificationAuthority'', {1})'
 ```
 
 ### RP-12: Remove a published template name that has no template object (`Fix-TemplateNameWithoutObject.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`template-name-without-object`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `template-name-without-object`; class Repair
 - Applies to:        `NOT_DISCOVERED`, topic `TEMPLATE_OBJECT_MISSING`.
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1. The template name is in the finding's evidence.
@@ -1216,8 +1220,9 @@ else { Write-Output ('Undo: ([ADSI]{0}).Delete(''certificationAuthority'', {1})'
 - How to undo:       Add the name back to certificateTemplates of the Enrollment Services object (only for a test).
 - Risk:              Low: the name points at nothing that can be issued; a name whose template object exists is refused.
 - Restart impact:    None: no service restarts; the CA reloads its list within minutes.
-- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the name added back (the same action as the inject), then the script again)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the name added back (the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the name added back (the same action as the inject), then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (a test name added to `Example-Sub-CA`'s list) · detect (both accounts, but at the wrong scale: parser defect N1-13) · fix · verify · rollback = the inject
 
 ```powershell
@@ -1280,7 +1285,7 @@ Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list 
 ```
 
 ### RP-13: Write the CA's current CRL back into Active Directory when AD serves an older one (`Fix-StaleCrlInAd.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ad-crl-older-than-ca`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ad-crl-older-than-ca`; class Repair
 - Applies to:        `STALE_DATA`, topic `CRL_STALE`, message like "ldap:///*".
 - Where to run:      On an admin workstation or the CA host, in Windows PowerShell 5.1 (the CA's CertEnroll folder is read over \\<CA host>\ADMIN$).
@@ -1293,8 +1298,9 @@ Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list 
 - How to undo:       certutil -dspublish -f <backup folder>\ad-delta-before.crl (or ad-base-before.crl) <CA host short name> (only for a test).
 - Risk:              Low: it writes the CA's own signed CRL into its CDP object and never replaces a newer CRL with an older one.
 - Restart impact:    None: no service restarts and no new CRL is made.
-- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved older delta CRL from the script backup written back with certutil -dspublish, then the script again)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (certutil -dspublish -f of the saved older delta from the backup folder (the HowToUndo): AD held the older delta again; then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved older delta CRL from the script backup written back with certutil -dspublish, then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (newer delta CRL published, the older one written back to AD) · detect (both accounts, `STALE_DATA`) · fix · verify · rollback = the inject. The first version ran inside a remote session on the CA host and could not reach AD (no second hop); it now runs from a workstation
 
 ```powershell
