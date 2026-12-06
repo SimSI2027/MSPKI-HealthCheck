@@ -2,6 +2,7 @@
 # another port and a role moved to another computer look the same. The run cannot read the site's state (it reads no IIS setting on any
 # host, D11 covers CA-side settings on proven CA hosts only), so the cause web-site-stopped is no longer stamped (D23): the observation
 # stays in the evidence, named as a fit with its other readings, and RP-24 is not offered from it. Fails on the old behaviour.
+# FIX-8 (D31): the site's state may now be read on the web server (tests/Fix8.IisRead.Tests.ps1); the fit alone still confirms nothing.
 # Example names only (example.test).
 
 BeforeAll {
@@ -38,7 +39,7 @@ Describe 'V1-22: a refused web port is a fit for a stopped site, not a confirmat
         $ev | Should -Match 'no web server'
         $ev | Should -Match 'another port'
         $ev | Should -Match 'another computer'
-        $ev | Should -Match 'cannot read'
+        $ev | Should -Match 'confirms no cause'
     }
     It 'offers no fix script (RP-24) for it' {
         $r = & $script:Run

@@ -1177,7 +1177,7 @@ function Add-MspkiWebSiteStoppedCause {
         }
         if ($null -eq $other) { continue }
         $via = $(if ($other.Host -eq $h) { $h } else { '{0} (same address {1})' -f $other.Host, ($mine -join ', ') })
-        $ev = ('{0} refused the connection on TCP {1} (the computer answered: nothing listens on that port), while {2} accepted a connection on TCP {3} in this run: the computer is up and reachable, and nothing listens on the port of this address. That fits a stopped web site, but no web server installed, a site binding moved to another port and the publication role moved to another computer look the same; this run cannot read the state of the site, so no cause is confirmed and no fix script is offered.' -f $h, $u.Port, $via, $other.Port)
+        $ev = ('{0} refused the connection on TCP {1} (the computer answered: nothing listens on that port), while {2} accepted a connection on TCP {3} in this run: the computer is up and reachable, and nothing listens on the port of this address. That fits a stopped web site, but no web server installed, a site binding moved to another port and the publication role moved to another computer look the same; on its own this observation confirms no cause, and only the state of the site read on the web server can (FIX-8, owner decision D31).' -f $h, $u.Port, $via, $other.Port)
         $f.Evidence = [string[]](@($f.Evidence) + $ev)
         # The refusal is this run's own observation; with the second fact the claim "nothing listens there" is confirmed.
         $f.Confidence = 'Confirmed'
@@ -1186,6 +1186,81 @@ function Add-MspkiWebSiteStoppedCause {
     }
     return $n
 }
+function Add-MspkiWebSiteStateEvidence {
+    <#
+    .SYNOPSIS
+    FIX-8 (owner decision D31): for a PKI address (AIA, CDP, Freshest CRL, OCSP, CEP, CES) that failed in a way a stopped site or pool
+    explains (TCP refused, or HTTP 503), on a host that is not a CA host and that this run's own evidence names (an Authoritative or
+    Verified lead, or an Enrollment Services address), reads the state of the IIS site and pool on that web server once (read-only,
+    time-limited, cached; Get-MspkiWebHostState) and adds it as evidence. The cause web-site-stopped (RP-24) is confirmed only when this
+    read saw the site that binds the address's port Stopped. When the read is not possible the evidence says "Could not check" and why.
+    Never changes a status, so never the exit code. Reads nothing with -SkipNetwork. Returns how many findings got a line.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @(), [AllowNull()]$Inventory = $null, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    if ($SkipNetwork) { return 0 }
+    $forest = @()
+    $caHosts = @()
+    if ($null -ne $Inventory) {
+        if ($null -ne $Inventory.PSObject.Properties['AdContext'] -and $null -ne $Inventory.AdContext -and $null -ne $Inventory.AdContext.PSObject.Properties['ForestDomains']) {
+            $forest = @($Inventory.AdContext.ForestDomains | Where-Object { $_ } | ForEach-Object { [string]$_ })
+        }
+        if ($null -ne $Inventory.PSObject.Properties['EnterpriseCAs']) {
+            $caHosts = @(@($Inventory.EnterpriseCAs) | Where-Object { $null -ne $_ -and $_.DnsHostName } | ForEach-Object { ConvertTo-MspkiHostName ([string]$_.DnsHostName) })
+        }
+    }
+    $caAddr = $null
+    $n = 0
+    foreach ($f in @($Findings | Where-Object { $null -ne $_ })) {
+        if ([string]$f.Stage -notin @('Probe', 'Analysis') -or [string]$f.Category -notin @('AIA', 'CDP', 'FreshestCRL', 'OCSP', 'CEP', 'CES')) { continue }
+        if ([string]$f.Status -ne 'Fail' -or -not [string]$f.Endpoint) { continue }
+        # HTTP 503 (a stopped application pool answers it) is recorded under HTTP_500 with the number in the message.
+        if (-not ([string]$f.StatusCode -eq 'TCP_FAIL' -or ([string]$f.StatusCode -eq 'HTTP_500' -and [string]$f.Message -match '\b503\b'))) { continue }
+        $u = $null
+        if (-not [System.Uri]::TryCreate([string]$f.Endpoint, [System.UriKind]::Absolute, [ref]$u) -or ($u.Scheme -ne 'http' -and $u.Scheme -ne 'https')) { continue }
+        $h = ConvertTo-MspkiHostName $u.Host
+        if ([string]$f.StatusCode -eq 'TCP_FAIL') {
+            $own = Get-MspkiProbeCacheEntry -Key ('tcp|{0}|{1}' -f $h, $u.Port)
+            if ($null -eq $own -or $null -eq $own.PSObject.Properties['Refused'] -or -not [bool]$own.Refused) { continue }
+        }
+        # Only a host this run's own evidence names (rule 4), and never a CA host (D31 covers hosts that are not CAs).
+        if (-not (Test-MspkiTrustedLeadHost -HostName $h)) { continue }
+        if ($caHosts -contains $h) { continue }
+        $t = Get-MspkiWebHostReadTarget -HostName $h -ForestDomains $forest -TimeoutSeconds $TimeoutSeconds
+        if ($null -eq $t -or -not $t.Allowed) { continue }
+        if ($caHosts -contains [string]$t.HostName) { continue }
+        if ($null -eq $caAddr) {
+            $caAddr = @()
+            foreach ($c in $caHosts) { $d = Get-MspkiProbeCacheEntry -Key ('dns|{0}' -f $c); if ($null -ne $d -and [string]$d.Status -eq 'Pass') { $caAddr += @($d.Addresses | ForEach-Object { [string]$_ }) } }
+        }
+        if (@(@($t.Addresses) | Where-Object { $caAddr -contains [string]$_ }).Count -gt 0) { continue }
+        $s = Get-MspkiWebHostState -HostName ([string]$t.HostName) -Local:([bool]$t.Local) -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
+        $where = $(if ($t.Local) { 'this computer' } else { [string]$t.HostName })
+        $how = $(if ($t.Local) { 'read on this computer in this run' } else { 'read on {0} through remote management (WinRM) in this run' -f $t.HostName })
+        $svc = $(if ([string]$s.Service) { 'web service (W3SVC) {0}' -f $s.Service } else { 'web service (W3SVC) not read' })
+        if (-not $s.Read) {
+            $line = ('IIS on {0}: Could not check the state of the web site that serves {1} ({2}; {3}). Reading it needs administrator rights on that web server; nothing is confirmed and no fix script is offered from it.' -f $where, $u.GetLeftPart([System.UriPartial]::Authority), (ConvertTo-MspkiWebReadReason -Detail ([string]$s.Detail) -Local ([bool]$t.Local)), $svc)
+            if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
+            continue
+        }
+        $m = Select-MspkiWebSiteForAddress -State $s -Url $u.AbsoluteUri
+        if (@($m.Sites).Count -eq 0) {
+            $line = ('IIS on {0} ({1}; {2}): no web site binds {3} port {4}{5}. The binding was moved or removed, or another web server serves this address; nothing is confirmed.' -f $where, $how, $svc, $u.Scheme, $u.Port, $(if ($t.Local -or $t.HostName -ne $h) { ' for ' + $h } else { '' }))
+            if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
+            continue
+        }
+        $siteText = (@($m.Sites) | ForEach-Object { '''{0}'' is {1}' -f $_.Name, $_.State }) -join ', '
+        $poolText = $(if ($m.Pool) { '; its application pool ''{0}'' is {1}' -f $m.Pool, $(if ($m.PoolState) { $m.PoolState } else { 'not read' }) } else { '' })
+        $line = ('IIS on {0} ({1}; {2}): the web site that binds {3} port {4}, {5}{6}.' -f $where, $how, $svc, $u.Scheme, $u.Port, $siteText, $poolText)
+        if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
+        $stopped = @(@($m.Sites) | Where-Object { [string]$_.State -eq 'Stopped' })
+        if ($stopped.Count -gt 0 -and $stopped.Count -eq @($m.Sites).Count) {
+            Add-MspkiConfirmedCause -Finding $f -Cause 'web-site-stopped' -Evidence ('The IIS site ''{0}'' on {1}, which binds {2} port {3} of this address, was read in this run as Stopped ({4}).' -f $stopped[0].Name, $where, $u.Scheme, $u.Port, $how)
+        }
+    }
+    return $n
+}
+
 function Add-MspkiWebFileMissingCause {
     <#
     .SYNOPSIS
@@ -1373,7 +1448,12 @@ function Invoke-MspkiEndpointAnalysis {
     catch { Write-MspkiLog -Level Warning -Message ('Missing DNS name check not made: {0}' -f $_.Exception.Message) }
     try { $null = Add-MspkiWebSiteStoppedCause -Findings @($findings) }
     catch { Write-MspkiLog -Level Warning -Message ('Stopped web site check not made: {0}' -f $_.Exception.Message) }
-    $left = @(Get-MspkiLead | Where-Object { $kinds -contains $_.Kind -and -not $done.ContainsKey($_.Key) })
+    try { $null = Add-MspkiWebSiteStateEvidence -Findings @($findings) -Inventory $Discovery.Inventory -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork }
+    catch {
+        if ($_.Exception -is [System.OperationCanceledException]) { throw }
+        Write-MspkiLog -Level Warning -Message ('Web site state not read: {0}' -f $_.Exception.Message)
+    }
+    $left =@(Get-MspkiLead | Where-Object { $kinds -contains $_.Kind -and -not $done.ContainsKey($_.Key) })
     if ($left.Count -gt 0) {
         Write-MspkiLog -Level Warning -Message ('Stopped after {0} rounds of link following; {1} lead(s) were not probed.' -f $round, $left.Count)
         Add-MspkiRunLimit -Text ('Link following stopped after {0} rounds: {1} URL(s) were not probed.' -f $round, $left.Count)

@@ -225,12 +225,11 @@
             Needs       = 'The rights of the CA''s computer account on the publication share and its folder, read on the web server with rights, or the CA''s publication-failure events read on the CA host. Neither is a CA-side setting under D11, so reading them needs an owner decision.'
         }
         # FIX-7 (V1-22): a refused port with another port accepted is a fit, not a confirmation (no IIS, a moved binding or a moved role look the same).
+        # FIX-8 (owner decision D31): confirmable again, only from the state of the IIS site read on the web server (Add-MspkiWebSiteStateEvidence).
         'web-site-stopped'              = @{
             Class       = 'Repair'
-            Confirmable = $false
-            Needs       = 'The state of the IIS site that serves the address, read on the web server with rights. The run reads no IIS setting on any host (D11 covers CA-side settings on proven CA hosts only), so reading it needs an owner decision. A refused port while another port of the same computer accepted is only a fit: no web server, a binding moved to another port and a role moved to another computer look the same (VERIFY-1 V1-22).'
             Statement   = 'The web site that serves the PKI publication folder is stopped.'
-            Evidence    = 'The state of the site, read on the web server in this run, is Stopped. (A refused connection on the port of a CDP or AIA address while another port of the same computer accepted is recorded as an observation only: FIX-7, Add-MspkiWebSiteStoppedCause.)'
+            Evidence    = 'The state of the IIS site that binds the port of the address, read on the web server (not a CA host) in this run, is Stopped. (A refused connection on the port while another port of the same computer accepted is recorded as an observation only: FIX-7, Add-MspkiWebSiteStoppedCause.)'
         }
         # FIX-6 (RP-05): "access denied" over DCOM is a symptom; the machine-wide DCOM limits are not a CA-side setting of D11.
         'ca-dcom-limits-missing-entry'  = @{

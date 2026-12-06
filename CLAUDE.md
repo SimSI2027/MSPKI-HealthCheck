@@ -97,6 +97,19 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   check of D28; RP-29, RP-33, RP-37 unchanged. The states reached are in `docs/FIX-7.md`.
 - **D30. A Cloud PKI client in the lab** (real name private, generic `cloudpki01`): never touched by a session unless a prompt says so.
 
+### Owner decisions of 2026-12-06, later (standing; given for session FIX-8; record in `docs/FIX-8.md`)
+- **D31. IIS read.** The scan engine may read IIS site and application-pool state on a host that is not a CA, only when this run's own
+  evidence shows that host serving a PKI address (CRL, CA certificate, OCSP, CEP, CES, NDES). In-box methods only; read-only; an
+  administrator-only check that never changes the exit code; "Could not check" when it cannot read. "Web site stopped" is stamped as a
+  confirmed cause only when this read saw the site stopped (RP-24 is reachable again).
+- **D32. Fix-script backups.** Every catalog script that takes a backup writes it to
+  `%ProgramData%\MSPKI-HealthCheck\Backups\<RP-id>-<yyyyMMdd-HHmmss>\` by default, with a `-BackupPath` parameter to override. On creation
+  the folder grants access to Administrators and SYSTEM only. The script prints the path and stops before changing anything if the backup
+  fails.
+- **D33. Entry states after a script change.** An entry whose script text changes goes Under revision and returns to Offerable only after
+  a passed live cycle of the same build in the same session. RP-26 and RP-36 become Offerable after a passed live cycle. Rebuilds
+  (RP-29, RP-33, RP-37) keep their state whatever the result; an independent check decides them.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
