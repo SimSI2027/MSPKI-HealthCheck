@@ -447,12 +447,16 @@ function Test-MspkiEnrollmentPlainHttp {
     $rs = Resolve-MspkiScopeStatus -Status $sta -Scope $Lead.Scope
     if ($rs.Capped) { $sta = $rs.Status; $sev = $rs.Severity; $ev += $rs.Evidence }
     $what = $(if ($signIn) { 'offers Windows sign-in ({0})' -f ($schemes -join ', ') } else { 'answers (HTTP {0})' -f $st })
-    return @(New-MspkiFinding -Stage 'Probe' -Category $kind -Role $(if ($kind -eq 'CEP') { 'CEPEndpoint' } else { 'CESEndpoint' }) -Target $n.Host -Endpoint $plain -RelatedCA (@($Lead.RelatedCAs) -join ', ') `
+    $f = New-MspkiFinding -Stage 'Probe' -Category $kind -Role $(if ($kind -eq 'CEP') { 'CEPEndpoint' } else { 'CESEndpoint' }) -Target $n.Host -Endpoint $plain -RelatedCA (@($Lead.RelatedCAs) -join ', ') `
         -Status $sta -StatusCode 'CONFIG_RISK' -Severity $sev -Confidence 'Confirmed' -Sources @(@($Lead.Sources) + 'HTTP:PlainVariant') -Scope $Lead.Scope `
         -Layers @{ DiscoveryStatus = 'Pass'; TcpStatus = 'Pass'; TlsStatus = 'NotApplicable'; HttpStatus = 'Pass' } `
         -Message ('The {0} endpoint {1} is served over HTTP, not HTTPS, as well: the plain-HTTP variant of its published address {2} without TLS, so a Windows sign-in captured elsewhere can be relayed to it (ESC8) and requests travel unprotected.' -f $kind, $n.Host, $what) `
         -Evidence $ev -Remediation 'Review only: no change is made or suggested automatically.' `
-        -Notes 'Microsoft (KB5005413): HTTPS only with "Require SSL", Extended Protection "Required" in IIS and policyEnforcement="Always" in the service''s web.config, and no HTTP binding.')
+        -Notes 'Microsoft (KB5005413): HTTPS only with "Require SSL", Extended Protection "Required" in IIS and policyEnforcement="Always" in the service''s web.config, and no HTTP binding.'
+    # FIX-6 (A6B-08, D23): the Windows sign-in challenge over HTTP is the fault itself (the repair requires SSL and Extended Protection on
+    # the Windows sign-in applications). A service answer without a challenge (user name and password, client certificate) is not this cause.
+    if ($signIn) { Add-MspkiConfirmedCause -Finding $f -Cause 'enrollment-web-windows-signin-http' -Evidence ('{0} answered an anonymous request over plain HTTP with HTTP 401 and a Windows sign-in challenge ({1}) in this run.' -f $plain, ($schemes -join ', ')) }
+    return @($f)
 }
 
 function Invoke-MspkiEnrollmentServiceAnalysis {

@@ -1,4 +1,4 @@
-﻿# FIX-6 Part A (docs/AUDIT-6B.md Part B2, the per-script table): the entries under revision, repaired one by one. For each entry this file
+# FIX-6 Part A (docs/AUDIT-6B.md Part B2, the per-script table): the entries under revision, repaired one by one. For each entry this file
 # holds what the audit asked of its text (read as DATA, never run) and, where the entry gets a cause, the place in the engine that confirms
 # it. An entry repaired here stays UnderRevision (docs/FIX-MODE.md 12.5: another session verifies it before an owner decision moves it).
 
@@ -208,5 +208,75 @@ Describe 'FIX-6: a backup the undo needs is kept where it survives (found in the
         $p = & $script:Param $e 'BackupFolder'
         [string]$p.Default | Should -Match '\$env:ProgramData'
         [string]$e.Script | Should -Not -Match 'BackupFolder = \(Join-Path \$env:TEMP'
+    }
+}
+
+Describe 'RP-34 (HTTPS and Extended Protection on CES/CEP): AUDIT-6B A6B-08' {
+    BeforeAll {
+        $script:PlainRun = {
+            param([int]$HttpStatus, [string[]]$Schemes = @(), [string]$Auth = 'Kerberos')
+            InModuleScope MspkiHealthCheck -Parameters @{ S = $HttpStatus; A = $Schemes; N = $Auth } {
+                param($S, $A, $N)
+                Reset-MspkiLeadRegistry; Reset-MspkiProbeCache
+                $u = 'https://enroll.corp.example.test/Example-Sub-CA2_CES_{0}/service.svc/CES' -f $(if ($N -eq 'Kerberos') { 'Kerberos' } else { 'UsernamePassword' })
+                Mock Test-MspkiEnrollmentEndpoint { [pscustomobject]@{ Findings = (New-Object System.Collections.ArrayList); Origin = (Get-MspkiEnrollmentOrigin -Lead $Lead); State = 'AuthRequired'; Responding = $false; Url = $Url; Summary = 'HTTP 401' } }
+                Mock Test-MspkiCesServiceAccount { @() }
+                Mock Test-MspkiTcpPort { [pscustomobject]@{ Status = 'Pass'; StatusCode = 'OK'; Error = '' } }
+                Mock Invoke-MspkiHttpGet { [pscustomobject]@{ HttpStatus = $S; Code = ('HTTP_{0}' -f $S); Hops = @([pscustomobject]@{ Url = $Url; HttpStatus = $S; Location = ''; Error = '' }); ProxyMode = 'none'; Redirected = $false; AuthSchemes = $A; Bytes = $null; ContentType = ''; Error = '' } }
+                $inv = [pscustomobject]@{ CepPolicies = @(); AdContext = $null; EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA2'; DnsHostName = 'sub-ca02.corp.example.test'
+                            EnrollmentServers = @([pscustomobject]@{ Url = $u; AuthName = $N; AuthType = $(if ($N -eq 'Kerberos') { 2 } else { 4 }); Priority = 1; RenewalOnly = $false }) }) }
+                $null = Add-MspkiLead -Url $u -Kind 'CES' -Source 'AD:EnrollmentServices:msPKI-Enrollment-Servers' -Origin 'x' -RelatedCA 'Example-Sub-CA2'
+                @(@(Invoke-MspkiEnrollmentServiceAnalysis -Discovery ([pscustomobject]@{ Inventory = $inv }) -TimeoutSeconds 2) | ForEach-Object { $_ } | Where-Object { $_.StatusCode -eq 'CONFIG_RISK' })
+            }
+        }
+    }
+    It 'keeps HTTP unless -RemoveHttpBinding is given (no -KeepHttpBinding any more)' {
+        $s = [string](& $script:Entry 'RP-34').Script
+        $s | Should -Match '\[switch\]\$RemoveHttpBinding'
+        $s | Should -Not -Match 'KeepHttpBinding'
+        $s | Should -Match 'if \(\$RemoveHttpBinding\) \{[^\n]*Remove-WebBinding|if \(\$RemoveHttpBinding\) \{\s*\r?\n\s*foreach \(\$b in \$http\) \{ Remove-WebBinding'
+        @((& $script:Entry 'RP-34').Parameters | ForEach-Object { $_.Name }) | Should -Contain 'RemoveHttpBinding'
+    }
+    It 'refuses -RemoveHttpBinding when the site serves other applications, virtual directories or files' {
+        $s = [string](& $script:Entry 'RP-34').Script
+        $s | Should -Match 'Get-WebVirtualDirectory -Site \$SiteName'
+        $s | Should -Match 'serves other content'
+    }
+    It 'finds the firewall rule by its name, not its display name, and turns it off only when no site keeps an HTTP binding' {
+        $s = [string](& $script:Entry 'RP-34').Script
+        $s | Should -Match "Get-NetFirewallRule -Name 'IIS-WebServerRole-HTTP-In-TCP'"
+        $s | Should -Not -Match 'Get-NetFirewallRule -DisplayName'
+        $s | Should -Match '@\(Get-WebBinding -Protocol http\)\.Count -eq 0'
+    }
+    It 'tells the truth about risk and restart, uses a durable backup, prints an undo, and is shaped to be offered' {
+        $e = & $script:Entry 'RP-34'
+        [string]$e.RiskLevel | Should -Match 'RemoveHttpBinding'
+        [string]$e.RiskLevel | Should -Match 'CRL'
+        [string]$e.RestartImpact | Should -Match '^Restarts '
+        [string](& $script:Param $e 'BackupFolder').Default | Should -Match '\$env:ProgramData'
+        [string]$e.Script | Should -Match "'Undo: "
+        [string]$e.Repairs | Should -Be 'enrollment-web-windows-signin-http'
+        [string]$e.StateWhy | Should -Match 'FIX-6'
+        $t = & $script:Shape $e
+        $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
+    }
+    It 'the engine confirms the cause on a Windows sign-in challenge over HTTP' {
+        $f = @(& $script:PlainRun 401 @('Negotiate', 'NTLM'))
+        $f.Count | Should -Be 1
+        & $script:CausesOf $f[0] | Should -Contain 'enrollment-web-windows-signin-http'
+    }
+    It 'the engine does not confirm it for a service answer without a Windows sign-in (the script repairs only Windows sign-in applications)' {
+        $f = @(& $script:PlainRun 200 @() 'UsernamePassword')
+        $f.Count | Should -Be 1
+        & $script:CausesOf $f[0] | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'RP-34: an application that is right already is not touched (found in the lab: it restarted the CEP application for nothing)' {
+    It 'changes and backs up only the applications that are wrong, and writes a web.config only when a value changed' {
+        $s = [string](& $script:Entry 'RP-34').Script
+        ([regex]::Matches($s, 'foreach \(\$s in @\(\$state \| Where-Object \{ \$_\.Wrong \}\)\)')).Count | Should -Be 2
+        $s | Should -Match 'if \(\$changed\) \{ \$x\.Save\(\$f\) \}'
+        $s | Should -Match "if \(\`$s\.Epa -ne 'Require'\)"
     }
 }

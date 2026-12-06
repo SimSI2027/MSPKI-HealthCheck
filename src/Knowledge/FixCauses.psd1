@@ -38,6 +38,12 @@
             Statement = 'Web Enrollment on a CA host accepts a Windows sign-in (NTLM or Negotiate) over plain HTTP, the NTLM relay target known as ESC8.'
             Evidence  = 'The standard Web Enrollment path on the CA host answered an anonymous request over plain HTTP with HTTP 401 and a Windows sign-in challenge in this run.'
         }
+        # FIX-6 (A6B-08): as for Web Enrollment; the script requires SSL and Extended Protection on the Windows sign-in applications.
+        'enrollment-web-windows-signin-http' = @{
+            Class     = 'Repair'
+            Statement = 'A certificate enrollment web service (CES or CEP) with Windows sign-in accepts that sign-in over plain HTTP, an NTLM relay target (ESC8).'
+            Evidence  = 'The plain-HTTP variant of the service''s published HTTPS address answered an anonymous request with HTTP 401 and a Windows sign-in challenge in this run.'
+        }
         # FIX-6 (A6B-07): only a broad group; a named delegate may be intended, which a run cannot read (guided steps).
         'ca-manager-broad-group'        = @{
             Class     = 'Repair'
