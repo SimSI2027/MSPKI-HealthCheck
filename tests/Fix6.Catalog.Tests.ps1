@@ -280,3 +280,36 @@ Describe 'RP-34: an application that is right already is not touched (found in t
         $s | Should -Match "if \(\`$s\.Epa -ne 'Require'\)"
     }
 }
+
+Describe 'RP-43 (a firewall block on the CA host): AUDIT-6B A6B-09' {
+    It 'lists the rules and stops when no rule is named' {
+        $s = [string](& $script:Entry 'RP-43').Script
+        $s | Should -Match '\[string\[\]\]\$RuleName'
+        $s | Should -Match 'if \(@\(\$RuleName\)\.Count -eq 0\)'
+        $s | Should -Match 'Result: nothing changed - '
+    }
+    It 'acts only on the rules named, and refuses a rule that is not in the list or covers more than the CA ports' {
+        $s = [string](& $script:Entry 'RP-43').Script
+        $s | Should -Not -Match 'foreach \(\$b in \$blocks\) \{ Disable-NetFirewallRule'
+        $s | Should -Match 'is not one of the rules listed above'
+        $s | Should -Match 'covers more than the CA ports'
+        $s | Should -Match 'Wide = '
+    }
+    It 'says High risk, keeps a durable backup and prints an undo' {
+        $e = & $script:Entry 'RP-43'
+        [string]$e.RiskLevel | Should -Match '^High: '
+        [string]$e.RiskLevel | Should -Match 'deliberate'
+        [string](& $script:Param $e 'BackupFolder').Default | Should -Match '\$env:ProgramData'
+        [string]$e.Script | Should -Match "'Undo: "
+        @($e.Parameters | ForEach-Object { $_.Name }) | Should -Contain 'RuleName'
+    }
+    It 'repairs a cause the engine cannot confirm, so it is never offered (a timeout is a symptom)' {
+        $e = & $script:Entry 'RP-43'
+        [string]$e.Repairs | Should -Be 'ca-host-firewall-block'
+        $c = $script:Causes['ca-host-firewall-block']
+        $c.Confirmable | Should -BeFalse
+        [string]$c.Needs | Should -Match 'D11'
+        [string]$e.StateWhy | Should -Match 'FIX-6'
+        $e.State | Should -Be 'UnderRevision'
+    }
+}

@@ -499,6 +499,7 @@ keeps the two in step. Each is an engine session of its own, test first.
 | `service-template-unpublished` | RP-17 | The template names the NDES server is configured to use, read from its registry (administrator, remote; ruling B4-15), so that the templates of a retired NDES are not published again | TODO |
 | `crl-file-missing-on-web` | RP-20 | Beside the HTTP 404: the same folder serves another file of this CA to this run, and the file name holds no plus sign (IIS double escaping gives the same answer) | TODO |
 | `web-site-stopped` | RP-24 | Beside the refused connection on TCP 80: the same address accepts a connection on another port in this run, or the site state read on the host with rights | TODO |
+| `ca-host-firewall-block` | RP-43 | A local inbound block rule on the CA host that covers this computer's address on TCP 135 or the CA's RPC ports, read on the CA host with rights. Reading the CA host's firewall rules is outside owner decision D11 (CA-side settings), so this needs an owner decision first; a timeout on TCP 135 alone stays a symptom (a network firewall gives the same) (FIX-6, A6B-09) | Owner decision |
 
 Narrower than the cause could be, on purpose (each can widen in an engine session, test first):
 - `ntauth-missing-ca-certificate` (RP-10) is confirmed only when NTAuth answered with at least one other certificate: discovery does not

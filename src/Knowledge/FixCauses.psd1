@@ -127,6 +127,14 @@
             Evidence    = 'The host answers on another port of the same address and refuses TCP 80, or the site state was read on the host.'
             Needs       = 'A second fact beside the refused connection on TCP 80: the same address accepts a connection on another port in this run (the host is up and reachable), or the site state read on the host with rights. A firewall and a switched-off host refuse or time out too.'
         }
+        # FIX-6 (A6B-09): a timeout on TCP 135 is a symptom; the rule itself is on the CA host, outside the reads D11 allows.
+        'ca-host-firewall-block'        = @{
+            Class       = 'Repair'
+            Confirmable = $false
+            Statement   = 'A local Windows Firewall rule on the CA host blocks this computer''s address on the CA''s RPC ports (TCP 135 and the dynamic RPC ports).'
+            Evidence    = 'The inbound block rules of the CA host were read on that host in this run, and one covers this computer''s address on TCP 135 or the CA''s RPC ports.'
+            Needs       = 'The inbound firewall rules of the CA host, read on that host with rights. That read is outside owner decision D11 (CA-side settings) and needs an owner decision first. A timeout on TCP 135 alone is a symptom: a network firewall between the two computers gives the same.'
+        }
         'ca-host-retired'               = @{
             Class     = 'Retirement'
             Statement = 'The CA is retired: its host no longer exists.'

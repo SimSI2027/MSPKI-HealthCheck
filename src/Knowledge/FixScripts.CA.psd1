@@ -580,55 +580,62 @@ Write-Output 'Result: fixed - the CA writes the SID extension into the certifica
         },
         @{
             Id             = 'RP-43'
-            Title          = 'Remove a Windows Firewall block on the CA host''s RPC ports for the computers that cannot reach it'
+            Title          = 'Turn off a Windows Firewall block rule you name on the CA host''s RPC ports'
             ScriptName     = 'Fix-CaFirewallBlock.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'AUDIT-6B A6B-09: the script must list the blocking rules and stop, act only on a rule the user names, and never disable a rule that covers more than the CA ports. Then the entry is proven again.'
-            Repairs        = ''
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-09 (the script lists the rules and stops; it changes only a rule named with -RuleName, refuses a rule that blocks more than the CA ports, says High risk and prints an undo) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed: a timeout on TCP 135 is a symptom, and reading the CA host''s firewall rules needs an owner decision (docs/ROADMAP.md, engine gaps). Waits for that, for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            Repairs        = 'ca-host-firewall-block'
             Class          = 'Repair'
-            AppliesTo      = @(@{ Category = 'CA'; MessageLike = '*does not accept RPC connections*'; StatusCode = 'TIMEOUT'; Topic = 'NETWORK_TIMEOUT' })
+            AppliesTo      = @(@{ Category = 'CA'; StatusCode = 'TIMEOUT'; Topic = 'NETWORK_TIMEOUT'; MessageLike = '*does not accept RPC connections*' })
             WhyItHappens   = 'A block rule added by hand or by a hardening script (often for a whole subnet) also covers the ports that AD CS setup opened with its own allow rules (group "Certification Authority"); in Windows Firewall a block rule wins over an allow rule. Or the CA''s own allow rules were turned off.'
             WhyTheFixWorks = 'With no block rule covering TCP 135 and the CA''s RPC ports for that address, and the CA''s allow rules on, the endpoint mapper and certsrv.exe accept the connection again.'
-            Safety         = 'It changes only local rules that block inbound TCP to the endpoint mapper, the dynamic RPC ports or certsrv.exe for the given address, and the CA''s own allow rules; it disables block rules (never deletes them) and exports the whole firewall policy first. Group Policy rules are named, never changed.'
+            Safety         = 'The script first only lists the local block rules that cover the address on the CA''s RPC ports (and the CA''s own allow rules that are off) and stops. It changes only rules named with -RuleName that are on that list, refuses a block rule that blocks more than the CA ports (any port, or other ports beside them) and every Group Policy rule, disables rules (never deletes them) and exports the whole firewall policy first. Security tools: it turns off a firewall rule on a tier-0 server; monitoring may report it, which is expected.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window. When nothing on the CA host blocks the address, the block is in a network firewall between the two computers.'
             Parameters     = @(
-                @{ Default = ''; Description = 'The IPv4 address of a computer that cannot reach the CA, for example the computer the health check ran on (ipconfig shows it).'; Name = 'FromAddress'; Required = $true },
-                @{ Default = '(Join-Path $env:TEMP (''CaFirewallFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the firewall policy export (created when needed).'; Name = 'BackupFolder'; Required = $false }
+                @{ Name = 'FromAddress'; Required = $true; Default = ''; Description = 'The IPv4 address of a computer that cannot reach the CA (for example the computer the health check ran on).' },
+                @{ Name = 'RuleName'; Required = $false; Default = ''; Description = 'The name (not the display name) of each rule to change, from the list the first run prints. Without it the script only lists the rules.' },
+                @{ Name = 'BackupFolder'; Required = $false; Default = '(Join-Path $env:ProgramData (''MspkiFixBackup\CaFirewallFix-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the firewall policy export (created when needed). Under ProgramData, not TEMP: TEMP is per account and cleaned by tools. Delete it when the undo is no longer needed.' }
             )
-            HowToVerify    = 'The script ends with "Result: fixed" only when no local block rule covers that address and the CA''s allow rules are on; a second run says "Result: nothing to do". Then, on the computer that failed: certutil -config "<host>\<CA name>" -ping, and run the health check: the CA is read again.'
-            HowToUndo      = 'netsh advfirewall import "<exported .wfw file>", or Enable-NetFirewallRule -Name <rule name> for each disabled rule; only for a test.'
-            RiskLevel      = 'Medium: a block rule may have been meant for other ports or other computers; the script only disables rules that cover the CA''s RPC ports for that address, so they can be narrowed and turned on again.'
+            HowToVerify    = 'Without -RuleName the script lists the rules and ends with "Result: nothing changed". With it, it ends with "Result: fixed" only when the named rules are in their new state, no other local rule still blocks that address and the endpoint mapper listens; a second run says "Result: nothing to do". Then, on the computer that failed: certutil -config "<host>\<CA name>" -ping, and run the health check: the CA is read again.'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It turns each rule the script changed back to its old state. The whole policy export (netsh advfirewall import) is a last resort: it replaces every rule.'
+            RiskLevel      = 'High: a block rule on a CA host is often deliberate (tiering: only a management network may reach the CA), and turning it off opens the CA''s RPC ports to every address the rule covered. The script lists the rules first and changes only a rule you name after checking it with its owner, never one that blocks more than the CA ports.'
             RestartImpact  = 'None: firewall rules apply at once; nothing restarts.'
-            ProvenOn       = '2026-12-02 (BUILD-4)'
-            Proof          = @{ Detected = '2026-12-02'; Fixed = '2026-12-02'; Injected = '2026-12-02'; Session = 'BUILD-4'; UndoHow = 'turning the disabled block rule on again brought the fault back; the branch that turns a CA allow rule back on was proven too'; Undone = '2026-12-02'; Verified = '2026-12-02' }
+            ProvenOn       = '2026-12-05 (FIX-6)'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; listed and stopped without -RuleName; refused: a wide rule (more than the CA ports), a name not on the list, a host without Certificate Services, a second run' }
             Script         = @'
 <#
 Fix: a Windows Firewall rule on the CA host blocks the CA's RPC/DCOM ports (TCP 135 and the dynamic RPC ports) for some computers, so
 they cannot enrol, ping or manage the CA ("The RPC server is unavailable"), while computers elsewhere still can (playbook RP-43).
 Run on the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
-Example: .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25
+First run (lists only): .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25
+Then, for a rule you have checked: .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25 -RuleName '<rule name from the list>'
 
 Why the fault happens: a block rule added by hand or by a hardening script (often for a whole subnet) also covers the ports that AD CS
 setup opened with its own allow rules (group "Certification Authority"); in Windows Firewall a block rule wins over an allow rule.
-Or the CA's own allow rules were disabled.
+Or the CA's own allow rules were turned off.
 Why the fix works: with no block rule covering TCP 135 and the CA's RPC ports for that address, and the CA's allow rules on, the
 endpoint mapper and certsrv.exe accept the connection again.
-Safety: it changes only local rules that block inbound TCP to the endpoint mapper, the dynamic RPC ports or certsrv.exe for the given
-address, and the CA's own built-in allow rules; it DISABLES block rules (it never deletes them) and exports the whole firewall
-policy first. Rules from Group Policy are not changed: it names them so they can be fixed in the GPO.
-Undo: netsh advfirewall import "<exported .wfw file>" (or Enable-NetFirewallRule -Name <rule name> for each disabled rule).
+Safety: a block rule on a CA host is often deliberate (tiering). Without -RuleName the script only lists the local block rules that
+cover the address on the CA's RPC ports, and the CA's own allow rules that are off, and stops. It changes only rules named with -RuleName
+that are on that list; it refuses a block rule that blocks more than the CA ports (any port, or other ports beside them: narrow that
+rule yourself) and every Group Policy rule (change it in the GPO). It disables rules (never deletes them) and exports the whole
+firewall policy first.
+Security tools: the script turns off a firewall rule on a tier-0 server; monitoring may report it, which is expected.
+Undo: the script prints the exact command at the end ("Undo: ...").
 #>
 [CmdletBinding()]
 param(
     # The IPv4 address of a computer that cannot reach the CA (for example the computer the health check ran on).
     [Parameter(Mandatory = $true)][string]$FromAddress,
-    # Folder for the firewall policy export (created when needed).
-    [string]$BackupFolder = (Join-Path $env:TEMP ('CaFirewallFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
+    # The name (not the display name) of each rule to change, from the list the first run prints. Without it the script only lists the rules.
+    [string[]]$RuleName = @(),
+    # Folder for the firewall policy export (created when needed). Under ProgramData, not TEMP: TEMP is per account and cleaned by tools.
+    [string]$BackupFolder = (Join-Path $env:ProgramData ('MspkiFixBackup\CaFirewallFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
 $from = [Net.IPAddress]::Parse($FromAddress)
-if ($from.AddressFamily -ne 'InterNetwork') { throw 'Result: not fixed - give an IPv4 address.' }
+if ($from.AddressFamily -ne 'InterNetwork') { throw 'Result: not fixed - give an IPv4 address. Nothing was changed.' }
 function ConvertTo-UInt32([Net.IPAddress]$A) { $b = $A.GetAddressBytes(); [Array]::Reverse($b); [BitConverter]::ToUInt32($b, 0) }
 $f = ConvertTo-UInt32 $from
 # $true: the rule's remote address covers -FromAddress; $false: it does not; $null: a keyword this script does not judge.
@@ -648,6 +655,13 @@ function Test-Covers([string[]]$Remote) {
     }
     return $false
 }
+# A port entry that belongs to the CA: the endpoint mapper (135, RPCEPMap), RPC, or dynamic RPC ports (49152-65535).
+function Test-CaPort([string]$p) {
+    if ($p -in @('RPC', 'RPCEPMap', '135')) { return $true }
+    if ($p -match '^\d+$') { return ([int]$p -ge 49152) }
+    if ($p -match '^(\d+)-(\d+)$') { return ([int]$Matches[1] -ge 49152 -and [int]$Matches[2] -le 65535) }
+    return $false
+}
 # $true when the port filter reaches the endpoint mapper (135), the dynamic RPC ports or every port.
 function Test-RpcPorts($Pf) {
     if ($Pf.Protocol -notin @('TCP', 'Any', '6')) { return $false }
@@ -658,48 +672,77 @@ function Test-RpcPorts($Pf) {
     }
     return $false
 }
-# 1. Precheck (read-only).
-if (-not (Get-Service CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - Certificate Services is not installed on this computer; run the script on the CA host.' }
-$allow = @(Get-NetFirewallRule -Name 'Microsoft-Windows-CertificateServices-CertSvc-*' -ErrorAction SilentlyContinue)
-$allowOff = @($allow | Where-Object { $_.Enabled -ne 'True' })
-$blocks = New-Object System.Collections.ArrayList; $unjudged = New-Object System.Collections.ArrayList; $gpo = New-Object System.Collections.ArrayList
-foreach ($r in @(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Inbound -Action Block -Enabled True -ErrorAction SilentlyContinue)) {
-    $pf = $r | Get-NetFirewallPortFilter; $ap = $r | Get-NetFirewallApplicationFilter
-    $hitsPort = (Test-RpcPorts $pf) -or ($ap.Program -match 'certsrv\.exe$' -and $pf.Protocol -in @('TCP', 'Any'))
-    if (-not $hitsPort) { continue }
-    $cov = Test-Covers @(($r | Get-NetFirewallAddressFilter).RemoteAddress)
-    if ($cov -eq $false) { continue }
-    $line = '{0} ("{1}"; ports {2}; from {3}; source {4})' -f $r.Name, $r.DisplayName, (@($pf.LocalPort) -join ','), (@(($r | Get-NetFirewallAddressFilter).RemoteAddress) -join ','), $r.PolicyStoreSourceType
-    if ($null -eq $cov) { [void]$unjudged.Add($line); continue }
-    if ([string]$r.PolicyStoreSourceType -ne 'Local') { [void]$gpo.Add(('{0}; GPO {1}' -f $line, $r.PolicyStoreSource)); continue }
-    [void]$blocks.Add([pscustomobject]@{ Name = $r.Name; Line = $line })
+# 1. Precheck (read-only): list what blocks the address on the CA ports; without -RuleName stop there.
+if (-not (Get-Service CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - Certificate Services is not installed on this computer: run the script on the CA host. Nothing was changed.' }
+function Get-Blocks {
+    $list = New-Object System.Collections.ArrayList
+    foreach ($r in @(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Inbound -Action Block -Enabled True -ErrorAction SilentlyContinue)) {
+        $pf = $r | Get-NetFirewallPortFilter; $ap = $r | Get-NetFirewallApplicationFilter
+        $certsrv = ($ap.Program -match 'certsrv\.exe$')
+        if (-not ((Test-RpcPorts $pf) -or ($certsrv -and $pf.Protocol -in @('TCP', 'Any', '6')))) { continue }
+        $remote = @(($r | Get-NetFirewallAddressFilter).RemoteAddress)
+        $cov = Test-Covers $remote
+        if ($cov -eq $false) { continue }
+        $wide = -not $certsrv -and ($pf.Protocol -notin @('TCP', '6') -or @(@($pf.LocalPort) | Where-Object { -not (Test-CaPort $_) }).Count -gt 0)
+        $local = ([string]$r.PolicyStoreSourceType -eq 'Local')
+        $line = '{0} ("{1}"; protocol {2}; ports {3}; program {4}; from {5}; source {6}{7})' -f $r.Name, $r.DisplayName, $pf.Protocol, (@($pf.LocalPort) -join ','), $ap.Program, ($remote -join ','), $r.PolicyStoreSourceType, $(if ($local) { '' } else { ' ' + $r.PolicyStoreSource })
+        [void]$list.Add([pscustomobject]@{ Name = [string]$r.Name; Line = $line; Wide = $wide; Local = $local; Judged = ($null -ne $cov) })
+    }
+    return @($list)
 }
-Write-Output ('Before: CA allow rules {0} ({1} off); block rules covering {2} on the CA ports: {3} local, {4} from Group Policy, {5} not judged' -f $allow.Count, $allowOff.Count, $FromAddress, $blocks.Count, $gpo.Count, $unjudged.Count)
-foreach ($b in $blocks) { Write-Output ('  local block rule: {0}' -f $b.Line) }
-foreach ($g in $gpo) { Write-Output ('  Group Policy block rule (change it in that GPO): {0}' -f $g) }
-foreach ($u in $unjudged) { Write-Output ('  block rule with an address keyword this script does not judge: {0}' -f $u) }
-if ($allow.Count -eq 0) { throw 'Result: not fixed - the CA''s built-in allow rules (group "Certification Authority") are missing; they come back when AD CS is reinstalled, or add allow rules for certsrv.exe and the endpoint mapper.' }
-if ($blocks.Count -eq 0 -and $allowOff.Count -eq 0) {
-    if ($gpo.Count -gt 0) { throw 'Result: not fixed - only Group Policy rules block the CA ports; change them in the GPO named above.' }
-    Write-Output 'Result: nothing to do - no local firewall rule on this CA host blocks that address (look at network firewalls between the two computers).'; return
+$blocks = @(Get-Blocks)
+$allowAll = @(Get-NetFirewallRule -Name 'Microsoft-Windows-CertificateServices-CertSvc-*' -ErrorAction SilentlyContinue)
+$allowOff = @($allowAll | Where-Object { $_.Enabled -ne 'True' })
+Write-Output ('Before: CA allow rules {0} ({1} off); block rules covering {2} on the CA ports: {3}' -f $allowAll.Count, $allowOff.Count, $FromAddress, $blocks.Count)
+foreach ($b in $blocks) {
+    $note = $(if (-not $b.Local) { 'Group Policy: change it in that GPO' } elseif (-not $b.Judged) { 'address keyword this script does not judge: check it yourself' } elseif ($b.Wide) { 'covers more than the CA ports: never changed by this script, narrow it yourself' } else { 'can be named with -RuleName' })
+    Write-Output ('  block rule: {0} - {1}' -f $b.Line, $note)
 }
-# 2. Backup.
+foreach ($a in $allowOff) { Write-Output ('  CA allow rule that is off: {0} ("{1}") - can be named with -RuleName' -f $a.Name, $a.DisplayName) }
+if ($allowAll.Count -eq 0) { throw 'Result: not fixed - the CA''s built-in allow rules (group "Certification Authority") are missing; they come back when AD CS is reinstalled, or add allow rules for certsrv.exe and the endpoint mapper. Nothing was changed.' }
+if ($blocks.Count -eq 0 -and $allowOff.Count -eq 0) { Write-Output 'Result: nothing to do - no firewall rule on this CA host blocks that address on the CA ports, and the CA''s allow rules are on (look at network firewalls between the two computers).'; return }
+if (@($RuleName).Count -eq 0) {
+    Write-Output ('Result: nothing changed - {0} rule(s) listed above. A block rule on a CA host is often deliberate: check each with its owner, then run again with -RuleName ''<name>'' for the rule(s) to change.' -f ($blocks.Count + $allowOff.Count))
+    return
+}
+$toDisable = @(); $toEnable = @()
+foreach ($n in @($RuleName)) {
+    $b = @($blocks | Where-Object { $_.Name -eq $n })[0]
+    $a = @($allowOff | Where-Object { $_.Name -eq $n })[0]
+    if ($null -ne $b) {
+        if (-not $b.Local) { throw ('Result: not fixed - {0} comes from Group Policy: change it in that GPO. Nothing was changed.' -f $n) }
+        if (-not $b.Judged) { throw ('Result: not fixed - {0} uses an address keyword this script does not judge: check and change it yourself. Nothing was changed.' -f $n) }
+        if ($b.Wide) { throw ('Result: not fixed - {0} covers more than the CA ports: turning it off would open every port it blocks. Narrow it to the ports it should block instead. Nothing was changed.' -f $n) }
+        $toDisable += $b
+    }
+    elseif ($null -ne $a) { $toEnable += $a }
+    else {
+        $r = Get-NetFirewallRule -Name $n -ErrorAction SilentlyContinue
+        if ($null -ne $r -and (($r.Action -eq 'Block' -and $r.Enabled -ne 'True') -or ($r.Name -like 'Microsoft-Windows-CertificateServices-CertSvc-*' -and $r.Enabled -eq 'True'))) { Write-Output ('{0} is in that state already.' -f $n); continue }
+        throw ('Result: not fixed - {0} is not one of the rules listed above (a block rule covering {1} on the CA ports, or a CA allow rule that is off). Nothing was changed.' -f $n, $FromAddress)
+    }
+}
+if ($toDisable.Count -eq 0 -and $toEnable.Count -eq 0) { Write-Output 'Result: nothing to do - the rules named are in that state already.'; return }
+# 2. Backup: the whole firewall policy.
 New-Item -ItemType Directory -Path $BackupFolder -Force | Out-Null
 $file = Join-Path $BackupFolder 'firewall-before.wfw'
 $out = & netsh.exe advfirewall export $file
-if (-not (Test-Path -LiteralPath $file)) { throw ('Result: not fixed - the firewall export failed: {0}' -f ($out -join ' ')) }
+if (-not (Test-Path -LiteralPath $file)) { throw ('Result: not fixed - the firewall export failed: {0}. Nothing was changed.' -f ($out -join ' ')) }
 Write-Output ('Backup: {0}' -f $file)
-# 3. Change.
-foreach ($b in $blocks) { Disable-NetFirewallRule -Name $b.Name; Write-Output ('Disabled block rule {0}' -f $b.Name) }
-foreach ($a in $allowOff) { Enable-NetFirewallRule -Name $a.Name; Write-Output ('Enabled CA allow rule {0}' -f $a.Name) }
-# 4. Verify.
-$still = @($blocks | Where-Object { (Get-NetFirewallRule -Name $_.Name).Enabled -eq 'True' })
-$off = @(Get-NetFirewallRule -Name 'Microsoft-Windows-CertificateServices-CertSvc-*' | Where-Object { $_.Enabled -ne 'True' })
+$undo = @(); foreach ($b in $toDisable) { $undo += ("Enable-NetFirewallRule -Name '{0}'" -f $b.Name.Replace("'", "''")) }; foreach ($a in $toEnable) { $undo += ("Disable-NetFirewallRule -Name '{0}'" -f $a.Name.Replace("'", "''")) }
+$undoLine = 'Undo: ' + ($undo -join '; ')
+# 3. Change: only the rules named.
+foreach ($b in $toDisable) { Disable-NetFirewallRule -Name $b.Name; Write-Output ('Disabled block rule {0}' -f $b.Name) }
+foreach ($a in $toEnable) { Enable-NetFirewallRule -Name $a.Name; Write-Output ('Enabled CA allow rule {0}' -f $a.Name) }
+# 4. Verify: the named rules changed; what still blocks; the endpoint mapper listens.
+$bad = @($toDisable | Where-Object { (Get-NetFirewallRule -Name $_.Name).Enabled -eq 'True' }) + @($toEnable | Where-Object { (Get-NetFirewallRule -Name $_.Name).Enabled -ne 'True' })
+$left = @(Get-Blocks); $offLeft = @(Get-NetFirewallRule -Name 'Microsoft-Windows-CertificateServices-CertSvc-*' | Where-Object { $_.Enabled -ne 'True' })
 $listen = @(Get-NetTCPConnection -LocalPort 135 -State Listen -ErrorAction SilentlyContinue).Count -gt 0
-Write-Output ('After: {0} of those block rules still on; {1} CA allow rule(s) off; endpoint mapper listening: {2}' -f $still.Count, $off.Count, $listen)
-if ($still.Count -gt 0 -or $off.Count -gt 0 -or -not $listen) { throw 'Result: not fixed - see the After line.' }
-if ($gpo.Count -gt 0) { Write-Output 'Result: partly fixed - local rules are fixed; Group Policy rules named above still block the CA ports.'; return }
+Write-Output ('After: {0} named rule(s) not changed; {1} block rule(s) still cover {2} on the CA ports; {3} CA allow rule(s) off; endpoint mapper listening: {4}' -f $bad.Count, $left.Count, $FromAddress, $offLeft.Count, $listen)
+if ($bad.Count -gt 0 -or -not $listen) { Write-Output $undoLine; throw 'Result: not fixed - see the After line; put the old state back with the Undo line above.' }
+if ($left.Count -gt 0 -or $offLeft.Count -gt 0) { Write-Output ('Result: partly fixed - the rules named are changed; others listed by a new run still block {0} or are off.' -f $FromAddress); Write-Output $undoLine; return }
 Write-Output ('Result: fixed - this CA host no longer blocks {0} on the CA ports. Check from that computer: certutil -config "<host>\<CA name>" -ping' -f $FromAddress)
+Write-Output $undoLine
 '@
         }
     )
