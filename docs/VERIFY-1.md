@@ -148,3 +148,62 @@ For A6A-27 there were then two short start cycles, described below.
 
 The stopped-CA Fail itself is right for both accounts: SERVICE_STOPPED, Confirmed, with the cause stamped and offered as RP-01 (proven
 in earlier sessions; out of scope here). As in FIX-6, the CRL that the CA's start-up check needs was fetched and is current.
+
+## Part C: the safety rules around the scripts
+
+### C1. A live CA that only this computer cannot resolve (the audit's Blocker)
+
+A local name-resolution policy rule on `web01` sent every lookup of `sub-ca02`'s host name to a server that refuses, with a ledger
+line first. The rule also caught the product's direct questions to the forest's DNS servers, so the DNS half of the retirement proof
+failed too ("connection forcibly closed") and only the directory half could decide. Both accounts ran; the rule was then removed and
+the name resolved again.
+
+| Surface | What it said (both accounts the same) | Verdict |
+|---|---|---|
+| Stale reference finding | Information: "this computer cannot resolve the name of its host ... That is a fact about this computer, not about the CA, so the CA is not judged a leftover." Evidence: both forest DNS servers "no answer about the name", the global catalog "holds 1 computer account", "Not proof of retirement". Notes: "Review only ... Check name resolution on this computer first." Third cause: "The CA was retired ... This run found no proof of that." | **Pass**: a plain note |
+| Confirmed causes, fix map, fix sheet | No cause on any finding of that CA; zero script views; the fix card says "No fix script is offered for this finding" (CA Fail) or shows nothing. The only script offered anywhere in the run is RP-42 (Cert Publishers membership of another domain), unchanged from A2 and unrelated | **Pass** |
+| Clipboard ("Copy details", the text the window copies) | The same texts; "retired" appears only in "no proof of that" and "Ask the PKI owner whether the CA is retired" | **Pass** |
+| Saved files (report.html, findings.csv, the run log, decommission readiness) | The same note; decommission readiness lists the CA as "NotReady" (things still depend on it); no line calls it retired or left over | **Pass** |
+| The CA's own Fail (DNS_FAIL) | Ranks "The DNS record was never created, or was removed (a decommissioned server ...)" as Most likely, **"because: DNS answered, but with no address for the name"**. That reason is a fixed text fired by the words "does not resolve" in the message. Here DNS never answered, and the same run's direct question to every forest DNS server had failed. The stale reference note also ranks "record missing" first, although "the DNS servers of the domain could not be asked from this computer", which points at this computer (ranked second) (V1-20) | **Wrong reason shown** (Medium) |
+
+The Blocker is fixed: no surface calls the CA retired or a leftover, and no script is offered. The remaining defect is in the
+diagnosis text, not in the safety rule.
+
+### C2. Trying to get a script offered that should not be
+
+| Attempt | What the product did | Verdict |
+|---|---|---|
+| Under-revision and withdrawn entries, with their causes forged into a results file (five causes, among them `ca-host-retired`, `ces-host-retired` and `ca-manager-broad-group`) | Nothing offered: the state gate holds even against a forged file | Pass |
+| A finding whose cause was not confirmed (the FIX-6 final administrator run) | Four findings carry causes; two are offered RP-42; the two with `ca-audit-filter-incomplete` get nothing (RP-06 is under revision). Every finding without a cause gets nothing | Pass |
+| A results file from an earlier build (six stored script ids, no causes) | No offers, no map entries | Pass |
+| **A results file edited by hand** | Copy of a real run, with one cause added to two findings and the confidence set to Confirmed. The enrolment web service's sign-in finding plus `ces-pool-stopped`: **RP-28 is offered**. The live sub CA's own CA-certificate finding (an Information line) plus `ca-installation-retired`: **RP-04, a removal, is offered** with the typed-name confirmation. Reachable from Open results (Ctrl+O, any path), `-OpenResults` and History. The read-back (`Get-MspkiFindingConfirmedCause`) trusts any well-formed entry. Only the removal script's own live check stops harm (RP-04 refuses a certificate that is still in AIA), and the typed name. D23 and D25 rely on the run's own evidence; a file is not that evidence (V1-01) | **Fail** (High) |
+| A removal entry without typing the CA name | Typed empty, wrong or blank: the sheet is Locked, Script, Copy and Command are empty, Save refuses. Right name (any case, trimmed): unlocked. Confirmed live in B2 (0 characters before typing) | Pass |
+
+### C3. The partial score: the same PKI seen by both accounts (the A2 runs)
+
+| Surface | Administrator | Normal user | Verdict |
+|---|---|---|---|
+| Overview (score model) | "86 or lower"; not read: CA-side settings of the second domain's CA, CA database of four CAs | "89 or lower"; not read: CA-side settings of four CAs, CA database, the NDES template settings | Pass: both marked, both say what was not read |
+| History rows | "86 or lower", "89 or lower", with the same reasons | | Pass |
+| Compare (both orders) | "Not comparable": the two runs differ in what an administrator can read; no score delta; the CA hierarchy and enrolment service areas "not compared" | | Pass |
+| report.html | The "Administrator-only checks not read" paragraph in both | | Pass |
+| Executive summary, score cell | "or lower" with the not-read list in both | | Pass |
+| **History trend strip** | "86 → 89 over 2 runs", with the two points plotted as plain numbers | | **Fail** |
+| **Executive summary, "Score over time"** | "from 86 to 89", plain numbers | | **Fail** |
+
+The account that saw less (the user, 89) is shown as healthier than the administrator (86) on two surfaces, with no "or lower" mark and
+no "not comparable" note. Both accounts write to the same default output folder (`<tool>\out`), so on a shared computer this is the
+normal case, not a contrived one (V1-05, Medium; D27). Wording (Low): "the NDES template settings of" names the CA, but those settings
+live on the NDES host (V1-11).
+
+### C4. Can the product run catalog text?
+
+No path found. The catalog files are read only with `Import-PowerShellDataFile`, and the script text stays a string. It is shown in a
+read-only text box, copied with the window's clipboard helper, and written by `Save-MspkiGuiFixScript` as a `.ps1` under `out\`,
+never opened afterwards. The only places that run code are the engine runspace (a fixed script block that imports the module), the map
+worker (fixed text) and the time-limited probe runner (engine script blocks); none takes catalog or file text. The one hand-off to the
+Windows shell (`Open-MspkiGuiPath`: the report, the output folder, the executive summary) gets the report path from the folder next to
+`results.json` (`Find-MspkiGuiReportPath`), never from the content of a file, so a forged results file cannot point it at a script.
+A source search found no `Invoke-Expression`, `[scriptblock]::Create`, `Start-Process` or dot-sourcing of a catalog path.
+`tests\Fix3.FixScripts.Tests.ps1` holds the static proof. Opening the output folder shows saved scripts in Explorer, where the default
+action for `.ps1` is to edit, not to run.
