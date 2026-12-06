@@ -1032,8 +1032,8 @@ if (@($list | Where-Object { $_ -ieq $TemplateName }).Count -gt 0) { Write-Outpu
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)
-    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
-        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    foreach ($backupSid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($backupSid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
@@ -1058,8 +1058,8 @@ Write-Output $undo
             Id             = 'RP-36'
             Title          = 'Let the CA accept key-based renewals (renew on behalf of another subject)'
             ScriptName     = 'Fix-CaRenewOnBehalfFlag.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running and for a policy module other than the Microsoft default; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'ca-kbr-flag-missing'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CA_KBR_FLAG_MISSING' })
@@ -1077,8 +1077,8 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:". It imports the saved policy module key and restarts Certificate Services.'
             RiskLevel      = 'Medium: the CA restarts, and it then accepts renewals signed by a client''s existing key for templates that allow key-based renewal (which is what the published CES is for).'
             RestartImpact  = 'Restarts Certificate Services: about 2 seconds in the lab; a request or CRL signing in that moment fails and is retried.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the printed undo line run (reg import of the backup, CertSvc restarted), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: a CES is published for key-based renewal, but its CA does not accept renewals on behalf of another subject (policy module flag

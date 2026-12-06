@@ -62,4 +62,17 @@ Describe 'D32: the backup of every catalog script that takes one' {
         $print = $s.IndexOf("Write-Output ('Backup folder: {0}' -f `$BackupPath)")
         $print | Should -BeLessThan ([regex]::Match($s, '(?m)^\s*# 3\.').Index)
     }
+    It '<_> keeps the variables of the backup block apart from the script''s own (live cycle L6: $sid overwrote -Sid)' -ForEach $script:Ids {
+        # PowerShell variable names ignore case: a variable the block assigns must not be read or written anywhere else in the script.
+        $s = [string]$script:Cat[$_].Script
+        $m = [regex]::Match($s, '(?s)if \(-not \(Test-Path -LiteralPath \$BackupPath\)\) \{.*?CreateDirectory\(\$BackupPath, \$\w+\)\r?\n\}')
+        $m.Success | Should -BeTrue
+        $errs = $null; $ast = [System.Management.Automation.Language.Parser]::ParseInput($m.Value, [ref]$null, [ref]$errs)
+        $mine = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true) | ForEach-Object { $_.VariablePath.UserPath } | Where-Object { $_ -notin @('BackupPath', 'true', 'false', 'null') } | Sort-Object -Unique)
+        $mine.Count | Should -BeGreaterThan 0
+        $rest = $s.Remove($m.Index, $m.Length)
+        $errs = $null; $rast = [System.Management.Automation.Language.Parser]::ParseInput($rest, [ref]$null, [ref]$errs)
+        $used = @($rast.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true) | ForEach-Object { $_.VariablePath.UserPath.ToLowerInvariant() } | Sort-Object -Unique)
+        foreach ($v in $mine) { $used | Should -Not -Contain $v.ToLowerInvariant() -Because ('{0}: ${1} of the backup block is also a variable of the script' -f $_, $v) }
+    }
 }

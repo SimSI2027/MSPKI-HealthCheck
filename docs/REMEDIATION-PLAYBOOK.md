@@ -593,8 +593,8 @@ Write-Output ('SetupStatus 0x{0:x}; SETUP_DCOM_SECURITY_UPDATED_FLAG set: {1}' -
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)
-    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
-        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    foreach ($backupSid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($backupSid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
@@ -727,7 +727,7 @@ Write-Output $undo
 ```
 
 ### RP-07: Clear the ESC6 policy flag (subject alternative names from request attributes) (`Fix-CaSanAttributeFlag.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-esc6-flag-set`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-esc6-flag-set`; class Repair
 - Applies to:        `CONFIG_RISK`, topic `ESC6`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -740,8 +740,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.
 - Risk:              Medium: the CA restarts, and any request that relied on putting names into request attributes (an old web server procedure) stops working, which is the point.
 - Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (reg import of the backup, CertSvc restarted), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run)
   - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Fail `CONFIG_RISK`, topic `ESC6` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (reg import of the script backup and a CertSvc restart: the flag is back)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (flag set on `sub-ca01`) · not detected (CA-side ESC6 is listed as not checked by this tool) · fix · verify (flags exactly as before) · rollback = the inject
   - FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Fail `CONFIG_RISK` High, Confirmed, topic ESC6; a normal user gets "Needs rights" (`PERMISSION_DENIED`, exit 6). Fixed by this script.
@@ -813,7 +814,7 @@ Write-Output $undo
 ```
 
 ### RP-08: Enforce encrypted certificate requests on the CA (ESC11) (`Fix-CaRequestEncryption.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-esc11-not-enforced`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-esc11-not-enforced`; class Repair
 - Applies to:        `CONFIG_RISK`, topic `ESC11`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -826,8 +827,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.
 - Risk:              Medium: the CA restarts, and clients older than Windows Vista can no longer enroll over RPC.
 - Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (InterfaceFlags written back, CertSvc restarted), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run)
   - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_RISK`, topic `ESC11` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the old value from the script backup set again with certutil -setreg and a CertSvc restart: the flag is clear again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (flag cleared on `sub-ca01`) · not detected (CA-side ESC11, listed as not checked) · fix · verify · rollback = the inject
   - FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` High, Confirmed, topic ESC11; a normal user gets "Needs rights". Fixed by this script.
@@ -894,7 +896,7 @@ Write-Output $undo
 ```
 
 ### RP-09: Take the CA management rights from a broad group (ESC7) (`Fix-CaSecurityEntry.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-manager-broad-group`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-manager-broad-group`; class Repair
 - Applies to:        `CONFIG_RISK`, topic `ESC7`, message like "* hold Manage CA on *"; or `CONFIG_RISK`, topic `ESC7`, message like "Broad groups hold CA management rights on *".
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -907,8 +909,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:". It writes the saved security value back and restarts Certificate Services.
 - Risk:              Medium: the group loses its CA management rights (that is the point) and the CA restarts; its other rights stay, and the script refuses the default administrator groups, a change that leaves nobody with "Manage CA", and a stopped CA.
 - Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; a combined entry (Request Certificates and Manage CA) kept Request Certificates; refused: Domain Admins, a stopped CA, a second run)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (the saved CA security value written back, CertSvc restarted), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; a combined entry (Request Certificates and Manage CA) kept Request Certificates; refused: Domain Admins, a stopped CA, a second run)
   - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 (Warning `CONFIG_RISK`, topic `ESC7` (administrator)) · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved Security value from the script backup written back and a CertSvc restart: the entry is back)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (empty test group given Manage CA on `sub-ca01`) · not detected (CA-side ESC7, listed as not checked) · fix · verify (security descriptor exactly as before) · rollback (script backup written back: entry back) · restore
   - FIX-2 (2026-11-30, re-inject): **now detected** as administrator: Warning `CONFIG_RISK` ReviewRequired naming the test group, topic ESC7, first cause "test or leftover entry" (the name is test-like); a normal user gets "Needs rights". Fixed by this script, descriptor byte-equal to the backup.
@@ -967,8 +970,8 @@ $keep = Get-Rest $sd; $others = Get-Others $sd
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)
-    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
-        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    foreach ($backupSid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($backupSid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
@@ -2335,8 +2338,8 @@ if ($r.Share -and $r.Ntfs) { Write-Output 'Result: nothing to do - the CA accoun
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)
-    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
-        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    foreach ($backupSid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($backupSid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
@@ -2678,7 +2681,7 @@ Write-Output 'Result: fixed - the responder answers "revoked" for the certificat
 ## FIX-4 (2026-12-01): new fix scripts for rows of the coverage table that had nothing yet (FIX-MODE section 11)
 
 ### RP-26: Let the CA write the SID security extension again (ESC16) (`Fix-CaSidExtension.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-esc16-sid-extension-disabled`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-esc16-sid-extension-disabled`; class Repair
 - Applies to:        `CONFIG_RISK`, topic `ESC16`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -2691,8 +2694,9 @@ Write-Output 'Result: fixed - the responder answers "revoked" for the certificat
 - How to undo:       Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.
 - Risk:              Medium: the CA restarts, and a client or device that failed on the SID extension (the reason it was disabled) may fail again with new certificates; test such devices first.
 - Restart impact:    Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after a restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (reg import of the backup, CertSvc restarted), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONFIG_RISK`, topic `ESC16` (administrator)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (reg import of the script backup and a CertSvc restart: the OID is back in the list; the script again)
 
 ```powershell
@@ -3724,8 +3728,8 @@ if (@($list | Where-Object { $_ -ieq $TemplateName }).Count -gt 0) { Write-Outpu
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)
-    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
-        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    foreach ($backupSid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($backupSid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
@@ -3747,7 +3751,7 @@ Write-Output $undo
 ```
 
 ### RP-36: Let the CA accept key-based renewals (renew on behalf of another subject) (`Fix-CaRenewOnBehalfFlag.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-11 (refused while Certificate Services is not running and for a policy module other than the Microsoft default; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-kbr-flag-missing`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-kbr-flag-missing`; class Repair
 - Applies to:        topic `CA_KBR_FLAG_MISSING`.
 - Where to run:      On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window. Afterwards run RP-28 -Recycle on the CES server.
@@ -3760,8 +3764,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:". It imports the saved policy module key and restarts Certificate Services.
 - Risk:              Medium: the CA restarts, and it then accepts renewals signed by a client's existing key for templates that allow key-based renewal (which is what the published CES is for).
 - Restart impact:    Restarts Certificate Services: about 2 seconds in the lab; a request or CRL signing in that moment fails and is retried.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (reg import of the backup, CertSvc restarted), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run)
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `CONFIG_MISMATCH`, topic `CA_KBR_FLAG_MISSING` (administrator)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the flag removed again and the CA restarted (the same action as the inject), then this script and RP-28 -Recycle; a key-based renewal failed before and was issued after)
 
 ```powershell
