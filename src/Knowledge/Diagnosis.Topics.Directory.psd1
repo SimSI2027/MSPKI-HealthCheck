@@ -522,7 +522,7 @@
                    Confirm = @('Get-DnsClientServerAddress', 'Resolve-DnsName <CAHost> -DnsOnly -Server <DnsServerOfTheDomain>', 'Run the check from a computer that uses the DNS servers of the domain and compare.')
                    Fix = @('Point this computer at the DNS servers of the domain, or add a conditional forwarder for the zone on the DNS server it uses, then run the check again. Nothing on the CA or in the directory needs to change.')
                    Signals = @(@{ When = 'DNS servers resolve the host name'; Weight = 30; Because = 'the DNS servers of the domain, asked directly, resolve the name' }
-                               @{ When = 'were not asked directly|no DNS server of the domain answered'; Weight = 10; Because = 'the DNS servers of the domain could not be asked from this computer' }) }
+                               @{ When = 'were not asked directly|no DNS server of the domain answered'; Weight = 30; Because = 'the DNS servers of the domain could not be asked from this computer' }) }
                 @{ Id = 'host-record-missing'; Cause = 'The address record of the CA host is missing in DNS although the server exists (scavenging removed it, or the server did not register it).'
                    Confirm = @('Resolve-DnsName <CAHost> -DnsOnly -Server <DnsServerOfTheDomain>', 'On the CA host: ipconfig /all (its addresses and the DNS servers it uses).')
                    Fix = @('Register the record again from the CA host (ipconfig /registerdns), or create the A record in the zone. Clients cannot enroll until the name resolves.')

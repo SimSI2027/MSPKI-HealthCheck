@@ -9,11 +9,15 @@
                 @{ Id = 'no-record'; Cause = 'The DNS record was never created, or was removed (a decommissioned server, a renamed host or a CNAME that was not added).'
                    Confirm = @('Resolve-DnsName <Host> -DnsOnly -Type A', 'nslookup <Host>  (try a second DNS server of the domain to rule out one stale server)')
                    Fix = @('Create or restore the A/AAAA (or CNAME) record in the DNS zone that serves this name, or change the PKI setting (CDP/AIA/OCSP URL, CA setting) that still points at the old name.')
-                   Signals = @(@{ When = 'does not resolve|has no DNS record|No addresses returned'; Weight = 10; Because = 'DNS answered, but with no address for the name' }) }
-                @{ Id = 'wrong-dns-server'; Cause = 'This computer uses a DNS server or search suffix that does not know the zone (split-brain DNS, a VPN, a workgroup or a different network).'
-                   Confirm = @('Get-DnsClientServerAddress', 'Resolve-DnsName <Host> -DnsOnly -Server <DnsServerOfTheDomain>')
-                   Fix = @('Point the computer at the domain DNS servers, or add a conditional forwarder for the zone on the DNS server it uses.')
-                   Signals = @(@{ When = 'No DNS answer within|Timeout'; Weight = 25; Because = 'DNS did not answer in time, so the DNS server itself may be wrong or unreachable' }) }
+                   Signals = @(@{ When = 'No addresses returned'; Weight = 10; Because = 'DNS answered, but with no address for the name' }
+                               @{ When = 'say that the name \S+ does not exist'; Weight = 40; Because = 'the DNS servers of this forest, asked directly, answered that the name does not exist' }
+                               @{ When = 'asked directly, resolve the name'; Weight = -30; Because = 'the DNS servers of this forest, asked directly, resolve the name, so the record exists' }) }
+                @{ Id = 'wrong-dns-server'; Cause = 'This computer cannot reach DNS for the name: it uses a DNS server, search suffix or local name rule that does not know the zone (split-brain DNS, a VPN, a workgroup, a different network or a name-resolution policy entry).'
+                   Confirm = @('Get-DnsClientServerAddress', 'Get-DnsClientNrptPolicy', 'Resolve-DnsName <Host> -DnsOnly -Server <DnsServerOfTheDomain>')
+                   Fix = @('Point the computer at the domain DNS servers, or add a conditional forwarder for the zone on the DNS server it uses, or remove the local name rule that sends the name elsewhere.')
+                   Signals = @(@{ When = 'No DNS answer within|Timeout'; Weight = 25; Because = 'DNS did not answer in time, so the DNS server itself may be wrong or unreachable' }
+                               @{ When = 'no DNS server of this forest answered a direct question'; Weight = 30; Because = 'no DNS server of this forest answered a direct question about the name, so this computer could not reach DNS for it' }
+                               @{ When = 'asked directly, resolve the name'; Weight = 40; Because = 'the DNS servers of this forest, asked directly, resolve the name: only this computer cannot' }) }
                 @{ Id = 'typo-or-stale-url'; Cause = 'The name is wrong in the certificate extension or CA setting (a typo, or a host that was replaced years ago). Certificates already issued keep the old URL.'
                    Confirm = @('Look at the URL in the finding evidence and compare it with the real PKI web server name.')
                    Fix = @('Fix the CDP/AIA/OCSP setting for new certificates and publish a DNS alias for the old name until the certificates that carry it have expired.')

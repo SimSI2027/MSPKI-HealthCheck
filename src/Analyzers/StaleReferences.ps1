@@ -276,6 +276,17 @@ function Test-MspkiStaleReference {
             $fDns = $null; $fDir = $null
             if ($null -ne $fact) { $fDns = $fact.Dns; $fDir = $fact.Directory }
             $proof = Get-MspkiCaRetirementProof -Kind HostRetired -Subject ([string]$ca.Name) -HostName (ConvertTo-MspkiHostName ([string]$ca.DnsHostName)) -Dns $fDns -Directory $fDir
+            # FIX-7 V1-20: the CA finding says only that THIS computer could not resolve the name (Windows reports "No such host is known"
+            # for a name that does not exist and for a lookup no server answered). What the forest's own DNS servers said when asked
+            # directly is linked onto it, so its probable causes rest on what DNS really answered, never on the words "does not resolve".
+            $dState = $(if ($null -ne $fDns) { [string]$fDns.State } else { 'NotAsked' })
+            $dLine = $(switch ($dState) {
+                    'NoSuchName' { 'Linked: the DNS servers of this forest, asked directly, say that the name {0} does not exist (DNS answered "no such name").' -f $ca.DnsHostName }
+                    'Resolves' { 'Linked: the DNS servers of this forest, asked directly, resolve the name {0}: only this computer cannot.' -f $ca.DnsHostName }
+                    'Mixed' { 'Linked: the DNS servers of this forest, asked directly, do not agree about the name {0}: one resolves it, another says it does not exist.' -f $ca.DnsHostName }
+                    'NoAnswer' { 'Linked: no DNS server of this forest answered a direct question about the name {0}, so this computer could not reach DNS for that name; whether its record exists is not known from here.' -f $ca.DnsHostName }
+                    default { 'Linked: the DNS servers of this forest were not asked directly about the name {0} ({1}), so whether its record exists is not known from here.' -f $ca.DnsHostName, $(if ($null -ne $fDns -and [string]$fDns.Detail) { ([string]$fDns.Detail).TrimEnd('.') } else { 'not asked' }) } })
+            [void](Add-MspkiFindingEvidenceLine -Finding $cf[0] -Line $dLine)
         }
         $hostGone = ($null -ne $proof -and $proof.Proven -eq $true)
         $layer = ''; if ($noAnswer) { $layer = switch ($cf[0].StatusCode) { 'DNS_FAIL' { 'DNS' } 'TCP_FAIL' { 'TCP 135' } default { 'timeout' } } }
