@@ -410,6 +410,13 @@ function Invoke-MspkiHttpRequest {
             return $out
         }
     }
+    # FIX-6 (AUDIT-6B ruling G1-6): the engine asks the standard SCEP path on each CA host. A web server of the world that answered and
+    # holds no NDES says what IIS says for a path it does not have: 404. Only the two anonymous SCEP operations are answered this way.
+    if (-not $script:MspkiSim.Http.ContainsKey($key) -and $u.Query -match '^\?operation=GetCA(Caps|Cert)(&|$)') {
+        Step-MspkiSimClock (Get-MspkiSimLatency 'Http')
+        $out.Answered = $true; $out.StatusCode = 404; $out.Server = 'Microsoft-IIS/10.0'; $out.ContentType = 'text/html'
+        return $out
+    }
     Assert-MspkiSimKnown ($script:MspkiSim.Http.ContainsKey($key)) ('the HTTP GET of {0}' -f $key)
     $resp = $script:MspkiSim.Http[$key]
     Step-MspkiSimClock (Get-MspkiSimLatency 'Http')

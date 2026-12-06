@@ -676,13 +676,40 @@ function Invoke-MspkiNdesAnalysis {
         }
     }
 
+    # 2c. FIX-6 (AUDIT-6B ruling G1-6): the standard SCEP path on each Enterprise CA host (proven PKI by the Enrollment Services object,
+    # rule 4), with the two anonymous requests only: never the admin page, even with -IncludeNdesAdminProbe. Not with -SkipNetwork. A host
+    # that is already an NDES lead keeps its own evidence. Silence is one Information line, not a candidate.
+    if (-not $SkipNetwork) {
+        foreach ($eca in @($inv.EnterpriseCAs | Where-Object { $null -ne $_ -and [string]$_.DnsHostName })) {
+            $caHostName = ConvertTo-MspkiHostName ([string]$eca.DnsHostName)
+            if ($info.ContainsKey($caHostName) -or @(Get-MspkiLead -Kind 'NDES' | Where-Object { $_.Host -eq $caHostName }).Count -gt 0) { continue }
+            $origin = 'Standard SCEP path on the Enterprise CA host of {0} (Enrollment Services in AD)' -f $eca.Name
+            $nl = Add-MspkiLead -Url (Get-MspkiNdesBaseUrl -HostName $caHostName -Scheme https) -Kind 'NDES' -Source 'AD:EnrollmentServices' -Origin $origin -RelatedCA ([string]$eca.Name) -Confidence 'Inferred' -Trust 'Authoritative'
+            $null = Add-MspkiLead -Url (Get-MspkiNdesBaseUrl -HostName $caHostName -Scheme http) -Kind 'NDES' -Source 'AD:EnrollmentServices' -Origin $origin -RelatedCA ([string]$eca.Name) -Confidence 'Inferred' -Trust 'Authoritative'
+            if ($null -eq $nl) { continue }
+            $info[$nl.Host] = @{ Origin = 'CaHost'; Lines = (New-Object System.Collections.ArrayList); Sources = (New-Object System.Collections.ArrayList); RelatedCAs = (New-Object System.Collections.ArrayList) }
+            [void]$info[$nl.Host].Lines.Add(('Asked because it is the host of the Enterprise CA {0} (proven PKI host): the standard SCEP path only, with the two anonymous requests.' -f $eca.Name))
+            [void]$info[$nl.Host].Sources.Add('AD:EnrollmentServices'); [void]$info[$nl.Host].RelatedCAs.Add([string]$eca.Name)
+        }
+    }
+
     # 3. Probe every NDES lead (and only those).
     foreach ($lead in @(Get-MspkiLead -Kind 'NDES')) {
         $i = $info[$lead.Host]
         if ($null -eq $i) { $i = @{ Origin = 'Referenced'; Lines = @(); Sources = @($lead.Sources); RelatedCAs = @($lead.RelatedCAs) } }
         $infoObj = [pscustomobject]@{ Origin = $i.Origin; Lines = @($i.Lines); Sources = @($i.Sources); RelatedCAs = @($i.RelatedCAs) }
         if (@($infoObj.Sources).Count -eq 0) { $infoObj.Sources = @($lead.Sources) }
-        $r = Test-MspkiNdesHost -Lead $lead -Info $infoObj -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork -IncludeAdminProbe:$IncludeAdminProbe
+        $onCa = ($i.Origin -eq 'CaHost')
+        $r = Test-MspkiNdesHost -Lead $lead -Info $infoObj -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork -IncludeAdminProbe:($IncludeAdminProbe -and -not $onCa)
+        if ($onCa -and -not $r.Confirmed) {
+            # No NDES on this CA host: one line, so the run says where it looked; not a candidate and not a problem.
+            $asked = @(@($r.Findings) | ForEach-Object { @($_.Evidence) } | Where-Object { $_ -match '^(GetCACaps|GetCACert|DNS|TCP|TLS|HTTP)' } | Select-Object -Unique)
+            [void]$findings.Add((New-MspkiFinding -Stage 'Probe' -Category 'NDES' -Role 'NDESEndpoint' -Target $lead.Host -Endpoint $lead.Url -RelatedCA (@($infoObj.RelatedCAs) -join ', ') -Status 'Information' -StatusCode 'NOT_DISCOVERED' `
+                -Confidence 'Confirmed' -Sources @($infoObj.Sources) -Scope $lead.Scope -Layers @{ DiscoveryStatus = 'Pass' } `
+                -Message ('No NDES answers at the standard SCEP path on the CA host {0}: NDES is not installed there, or not at that path.' -f $lead.Host) `
+                -Evidence (@($infoObj.Lines) + @($asked) + @('Only GetCACaps and GetCACert were sent (anonymous GET); the admin page is never asked on a CA host.'))))
+            continue
+        }
         foreach ($f in $r.Findings) { [void]$findings.Add($f) }
         [void]$hosts.Add([pscustomobject]@{ Host = $lead.Host; Classification = $r.Classification; Confirmed = $r.Confirmed })
         try { Add-MspkiNdesResultToGraph -Result $r -Lead $lead -Templates @($inv.Templates) }

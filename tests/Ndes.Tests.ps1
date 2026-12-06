@@ -445,6 +445,28 @@ Describe 'NDES analysis' {
         $nd[0].Confidence | Should -Be 'Inferred'
     }
 
+    It 'FIX-6 (AUDIT-6B ruling G1-6): asks the standard SCEP path on each Enterprise CA host, never the admin page; silence is one Information line' {
+        Mock -ModuleName MspkiHealthCheck Test-MspkiNdesHost {
+            $script:seen += , ([pscustomobject]@{ Host = $Lead.Host; Origin = $Info.Origin; Admin = [bool]$IncludeAdminProbe })
+            $f = New-MspkiFinding -Stage 'Probe' -Category 'NDES' -Target $Lead.Host -Status 'Information' -StatusCode 'HTTP_404' -Confidence 'Inferred' -Sources @('x') -Message 'NDES host: HTTP 404.'
+            [pscustomobject]@{ Findings = @($f); Classification = 'UnconfirmedCandidate'; Confirmed = $false; Host = $Lead.Host; Certificates = @(); CertUrl = '' }
+        }
+        $script:seen = @()
+        $r = InModuleScope MspkiHealthCheck -Parameters @{ D = (& $script:disc @($script:caObj)) } { param($D) Invoke-MspkiNdesAnalysis -Discovery $D -TimeoutSeconds 3 -IncludeAdminProbe }
+        @($script:seen | Where-Object { $_.Host -eq 'ca01.corp.example.test' }).Count | Should -Be 1
+        @($script:seen | Where-Object { $_.Host -eq 'ca01.corp.example.test' })[0].Origin | Should -Be 'CaHost'
+        @($script:seen | Where-Object { $_.Host -eq 'ca01.corp.example.test' })[0].Admin | Should -BeFalse
+        $ca = @($r.Findings | Where-Object { $_.Target -eq 'ca01.corp.example.test' })
+        $ca.Count | Should -Be 1
+        $ca[0].Status | Should -Be 'Information'
+        $ca[0].StatusCode | Should -Be 'NOT_DISCOVERED'
+        $ca[0].Message | Should -Match 'No NDES answers at the standard SCEP path on the CA host ca01\.corp\.example\.test'
+        @($r.Hosts | Where-Object { $_.Host -eq 'ca01.corp.example.test' }).Count | Should -Be 0
+        # With -SkipNetwork nothing is asked and nothing is said about the CA host.
+        $script:seen = @()
+        $s = InModuleScope MspkiHealthCheck -Parameters @{ D = (& $script:disc @($script:caObj)) } { param($D) Reset-MspkiLeadRegistry; Invoke-MspkiNdesAnalysis -Discovery $D -TimeoutSeconds 3 -SkipNetwork }
+        @($script:seen | Where-Object { $_.Origin -eq 'CaHost' }).Count | Should -Be 0
+    }
     It 'probes a SCEP URL that another lead references (ReferencedEndpoint) and nothing else' {
         InModuleScope MspkiHealthCheck -Parameters @{ U = ($script:b + '/certsrv/mscep/mscep.dll') } { param($U) $null = Add-MspkiLead -Url $U -Kind CEP -Source 'Policy:CEP:HKLM' -Origin 'test policy' }
         $r = & $script:run (& $script:disc @())
@@ -474,7 +496,8 @@ Describe 'NDES analysis' {
         ($f.Evidence -join "`n") | Should -Match 'CA database: 1 issued certificate\(s\) from CEPEncryption'
         ($f.Evidence -join "`n") | Should -Match 'Signal: requester is the computer account CORP\\SCEP-GW01\$'
         ($f.Evidence -join "`n") | Should -Match 'a constructed name'
-        $leads = @(InModuleScope MspkiHealthCheck { Get-MspkiLead -Kind NDES })
+        # FIX-6 (ruling G1-6): the CA host has its own lead for the standard SCEP path; the candidate has one.
+        $leads = @(InModuleScope MspkiHealthCheck { Get-MspkiLead -Kind NDES } | Where-Object { $_.Host -ne 'ca01.corp.example.test' })
         $leads.Count | Should -Be 1
         @($leads[0].Variants).Count | Should -Be 2
         @($script:server.Log).Count | Should -Be 0
@@ -492,7 +515,7 @@ Describe 'NDES analysis' {
         $f.StatusCode | Should -Be 'DNS_FAIL'
         $f.Status | Should -Be 'Information'
         $f.Message | Should -Match 'Nothing was sent'
-        @(InModuleScope MspkiHealthCheck { Get-MspkiLead -Kind NDES }).Count | Should -Be 0
+        @(InModuleScope MspkiHealthCheck { Get-MspkiLead -Kind NDES } | Where-Object { $_.Host -ne 'ca01.corp.example.test' }).Count | Should -Be 0   # FIX-6: the CA host's own lead is G1-6
     }
 
     It 'sends nothing to a candidate for which no DNS name can be built' {

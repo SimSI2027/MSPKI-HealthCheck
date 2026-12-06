@@ -100,7 +100,7 @@ Describe 'NDES accounts and the hosts they name' {
         $f = @(InModuleScope MspkiHealthCheck -Parameters @{ R = $r } { param($R) Get-MspkiNdesTemplateAccessFinding -Result $R })
         $f.Count | Should -Be 1
         $f[0].Confidence | Should -Be 'Confirmed'
-        ($f[0].Evidence -join "`n") | Should -Match 'deleted, or this account may not read it'
+        ($f[0].Evidence -join "`n") | Should -Match 'most likely deleted'
         ($f[0].Evidence -join "`n") | Should -Not -Match 'was deleted\.'
     }
 

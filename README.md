@@ -164,7 +164,8 @@ The window only shows and filters what the engine found; it checks nothing itsel
 - NDES: by default it sends exactly two anonymous GET requests to a NDES host (SCEP GetCACaps and GetCACert). A third,
   anonymous request to the admin page is sent only with `-IncludeNdesAdminProbe`, because an admin page that is wrongly
   open to anonymous users creates a one-time challenge password when it is requested (a write on a remote server). The
-  response body is never read. It never enrolls and never follows a redirect.
+  response body is never read. It never enrolls and never follows a redirect. The same two requests (never the admin page) go
+  to the standard SCEP path on each Enterprise CA host, a host proven to be PKI by Active Directory (ruling G1-6 of AUDIT-6B).
 - LDAP locations named in certificates are contacted only when they are the selected domain controller, a domain controller
   of the forest, or a host in this forest's own DNS domains named by AD, the CA or a verified download: a directory bind sends the Windows credentials of the user running the tool, so it is never
   sent to a host named by a (possibly downloaded) certificate. With `-SkipNetwork` only the selected domain controller is used.
