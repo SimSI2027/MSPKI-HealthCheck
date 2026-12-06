@@ -121,7 +121,7 @@ function Get-MspkiGuiIssuedCaState {
         'NotRead' {
             $o.Word = 'Not read'; $o.Tone = 'Neutral'; $o.Code = 0xE738
             if ($Reason -eq 'NetworkOff') { $o.Text = 'Not read: network checks were turned off for this run'; $o.Short = 'network off' }
-            elseif ($Reason -eq 'CaNotRead') { $o.Text = 'Not read: the CA did not answer this account earlier in the run (see the CA findings)'; $o.Short = 'CA not read' }
+            elseif ($Reason -eq 'CaNotRead') { $o.Text = 'Not read: the CA was not read earlier in this run: it is not running, did not answer, or refused this account (the CA findings say which)'; $o.Short = 'CA not read' }
             else { $o.Text = 'Not read: the reason is in the finding of this CA (Findings, search "issued")'; $o.Short = 'see finding' }
         }
     }

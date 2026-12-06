@@ -55,6 +55,10 @@ Describe 'C3-11: a local enrolment that failed at an enrollment web service' {
             -Message 'Certificate enrollment on this computer reported a problem 1 time(s): Certificate enrollment for user failed: The certificate request could not be submitted to the certification authority. A message containing a fault was received from the remote endpoint. 0x803d0013 (-2143485933 WS_E_ENDPOINT_FAULT_RECEIVED)'
         @((& $script:Diag $f).Causes)[0].Id | Should -Be 'enrollment-web-service'
     }
+    It 'FIX-6 (AUDIT-6B A6B-44): an event that carries 0x80094012 (the template denies the requester) ranks the template permission first' {
+        $f = New-MspkiFinding -Category 'LocalEvidence' -Target 'x' -Status 'Warning' -StatusCode 'ENROLLMENT_FAIL' -Sources 'Local:EventLog' -Confidence 'Confirmed' -Message 'Certificate enrollment for Local system failed to enroll for a Example-Web certificate with request ID N/A from sub-ca02.corp.example.test\Example-Sub-CA2 (The permissions on the certificate template do not allow the current user to enroll for this type of certificate. 0x80094012 (-2146877422 CERTSRV_E_TEMPLATE_DENIED)).'
+        @((& $script:Diag $f).Causes)[0].Id | Should -Be 'template-permission'
+    }
     It 'an RPC failure still ranks RPC first' {
         $f = New-MspkiFinding -Category 'LocalEvidence' -Target 'x' -Status 'Warning' -StatusCode 'ENROLLMENT_FAIL' -Sources 'Local:EventLog' -Confidence 'Confirmed' -Message 'Certificate enrollment failed: The RPC server is unavailable. 0x800706ba'
         @((& $script:Diag $f).Causes)[0].Id | Should -Be 'ca-unreachable-or-denied'

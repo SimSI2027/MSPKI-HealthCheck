@@ -158,7 +158,7 @@ function Get-MspkiIssuedCertificateInventory {
     if ($null -eq $CA.Properties) {
         $out.Reason = 'CaNotRead'
         $out.Findings = @(New-MspkiFinding @common -Status 'Skipped' -StatusCode 'NOT_APPLICABLE' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
-            -Message ('The certificates issued by {0} were not read: the CA did not answer this account earlier in the run (see the CA findings).' -f $CA.Name))
+            -Message ('The certificates issued by {0} were not read: the CA was not read earlier in this run: it is not running, did not answer, or refused this account (the CA findings say which).' -f $CA.Name))
         return $out
     }
     $cfg = [string]$CA.Config

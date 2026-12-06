@@ -164,7 +164,7 @@ Describe 'A6A-06: "issued certificates not read" gives the reason the run record
         $v = Get-MspkiGuiIssuedView -Inventory (& $script:Ic @((& $script:Ca 'Example-Sub-CA' 'NotRead' 'CaNotRead')))
         $row = @($v.CaRows)[0]
         $row.Text | Should -Not -Match 'network checks were off'
-        $row.Text | Should -Match 'did not answer this account earlier in the run'
+        $row.Text | Should -Match 'not running, did not answer, or refused this account'
         $off = @((Get-MspkiGuiIssuedView -Inventory (& $script:Ic @((& $script:Ca 'Example-Sub-CA' 'NotRead' 'NetworkOff')))).CaRows)[0]
         $off.Text | Should -Match 'network checks were turned off'
         $off.Text | Should -Not -Match 'did not answer'
@@ -199,7 +199,7 @@ Describe 'A6A-06: "issued certificates not read" gives the reason the run record
         $a.Why | Should -Be 'refused'
         $b.Why | Should -Be 'no component'
         (Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'C').Why | Should -Be 'CA not read'
-        (Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'C').Tip | Should -Match 'did not answer this account earlier in the run'
+        (Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'C').Tip | Should -Match 'not running, did not answer, or refused this account'
         (Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'E').Why | Should -Be 'timed out'
         (Get-MspkiGuiIssuedCaFact -Inventory $inv -CaName 'D').Why | Should -Be ''
         $xaml = [IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml'))

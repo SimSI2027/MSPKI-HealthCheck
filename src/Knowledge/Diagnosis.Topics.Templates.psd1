@@ -448,7 +448,9 @@
                    Signals = @(@{ When = '8007054B|could not be contacted'; Weight = 30; Because = 'the event says the domain could not be contacted' }) }
                 @{ Id = 'template-permission'; Cause = 'The account lacks Enroll or Autoenroll on the template, or the template is not published by that CA.'
                    Confirm = @('Look at the template permissions and the CA''s published template list.')
-                   Fix = @('Grant Enroll (and Autoenroll for automatic requests) to the right group; publish the template.') }
+                   Fix = @('Grant Enroll (and Autoenroll for automatic requests) to the right group; publish the template.')
+                   Signals = @(@{ When = '80094012|TEMPLATE_DENIED|permissions on the certificate template do not allow'; Weight = 60; Because = 'the event carries 0x80094012: the template does not allow this requester to enroll' }
+                               @{ When = '80094800|UNSUPPORTED_CERT_TYPE|not supported by this CA'; Weight = 50; Because = 'the event says the CA does not issue that template (0x80094800)' }) }
                 @{ Id = 'request-rejected'; Cause = 'The CA policy denied the request (subject name rules, a missing manager approval, key size).'
                    Confirm = @('CA Application log (owner): the failed request event with the disposition text.')
                    Fix = @('Fix the request or the template settings.') }

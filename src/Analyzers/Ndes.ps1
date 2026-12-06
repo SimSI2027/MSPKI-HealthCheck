@@ -499,7 +499,7 @@ function Get-MspkiNdesTemplateAccessFinding {
             'Broad' { [void]$ev.Add(('{0}: broad group ({1}), names no host; the template review reports what this permission means ({2})' -f $p.Principal, $p.BroadLabel, $tl)) }
             default {
                 $who = $(if ($p.Principal -and $p.Principal -ne $p.Sid) { '{0} [{1}]' -f $p.Principal, $p.Sid } else { $p.Sid })
-                if ($p.Lookup -eq 'NotFound') { [void]$ev.Add(('{0}: could not be read in AD: the account was deleted, or this account may not read it ({1})' -f $who, $tl)) }
+                if ($p.Lookup -eq 'NotFound') { [void]$ev.Add(('{0}: no account with this SID was found in AD: it was most likely deleted (every domain user may read accounts by default; a changed permission is the rare other cause) ({1})' -f $who, $tl)) }
                 elseif ($p.Lookup -eq 'Error') { [void]$ev.Add(('{0}: lookup failed: {1} ({2})' -f $who, $p.LookupError, $tl)) }
                 elseif ($null -ne $p.Account) {
                     $a = $p.Account
