@@ -1594,7 +1594,7 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
 ```
 
 ### RP-16: Web Enrollment: require HTTPS with Extended Protection (ESC8) (`Fix-WebEnrollmentRequireSsl.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-06 (the script sets and verifies Extended Protection as well as Require SSL, refuses a site without an HTTPS binding, prints an undo command) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`web-enrollment-windows-signin-http`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `web-enrollment-windows-signin-http`; class Repair
 - Applies to:        `CONFIG_RISK`, category `WebEnrollment`, topic `ESC8`.
 - Where to run:      On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.
@@ -1607,8 +1607,9 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
 - How to undo:       Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS.
 - Risk:              Medium: people and tools that use Web Enrollment over plain HTTP, or a client that cannot send Extended Protection (channel binding), can no longer sign in there; the script refuses when HTTPS does not answer.
 - Restart impact:    None: IIS applies both settings to /CertSrv by itself within a few seconds; nothing restarts.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a site without /CertSrv, a second run)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a site without /CertSrv, a second run)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: sslFlags None again; the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject ("Require SSL" cleared on /certsrv of `root-ca01`) · detect (both accounts, ESC8 `CONFIG_RISK`) · fix · verify (HTTP 403 with no sign-in offered; both runs equal the baseline) · rollback = the inject. The verify step first ran before IIS had applied the change; a 5-second wait was added and the amended script was run again against the same inject
 
@@ -1786,7 +1787,7 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
 ```
 
 ### RP-18: Start the Online Responder service (`Fix-OcspService.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-10: the engine now reads the state of the Online Responder service on an Enterprise CA host after its responder failed, and the cause is confirmed only when that state is Stopped (an HTTP 500 alone is a symptom); the script prints an undo command. Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ocsp-service-stopped`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ocsp-service-stopped`; class Repair
 - Applies to:        `HTTP_500`, category `OCSP`, topic `OCSP_ERROR_STATUS`; or `SERVICE_FAILING`, category `OCSP`, topic `OCSP_ERROR_STATUS`.
 - Where to run:      On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -1799,8 +1800,9 @@ Write-Output ('Result: fixed - {0} publishes {1} again; the CA reloads its list 
 - How to undo:       Run the line the script printed after "Undo:" (Stop-Service OCSPSvc), only if the responder must be off on purpose.
 - Risk:              Low: it starts a stopped service and changes no setting; a disabled service is refused.
 - Restart impact:    None: the service was not running; starting it took about 6 seconds in the lab.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a host without the Online Responder, a second run)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (Stop-Service OCSPSvc), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a host without the Online Responder, a second run)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `HTTP_500`, topic `OCSP_ERROR_STATUS` (administrator); Fail `SERVICE_FAILING`, topic `OCSP_ERROR_STATUS` (normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-Service OCSPSvc (the same action as the inject), then the script again)
   - Proven in lab (FIX-2, 2026-11-30): inject (OCSPSvc stopped on `root-ca01` after the OCSP build) · not detected by the product (F2-01: a plain request answers 500 either way) · fix · verify (service Running, revocation configuration error code 0) · rollback = the inject · run twice (the second run proved the amended verification step).
 
@@ -1883,7 +1885,7 @@ Write-Output $undo
 ```
 
 ### RP-19: Start the Online Responder's IIS application pool (`Fix-OcspAppPool.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ocsp-pool-stopped`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ocsp-pool-stopped`; class Repair
 - Applies to:        `SERVICE_FAILING`, topic `OCSP_UNAVAILABLE`.
 - Where to run:      On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.
@@ -1896,8 +1898,9 @@ Write-Output $undo
 - How to undo:       Stop-WebAppPool OCSPISAPIAppPool (only for a test; the pool can take more than a minute to stop).
 - Risk:              Low: it only starts what is stopped (it waits for a pool that is still stopping) and changes no setting.
 - Restart impact:    None: the pool was not running; starting it took about 4 seconds in the lab.
-- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-WebAppPool (the same action as the inject; the pool needed about 72 s to stop), then the script again)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-WebAppPool (the same action as the inject; the pool needed about 72 s to stop), then the script again)
   - Proven in lab (FIX-2, 2026-11-30): inject (OCSPISAPIAppPool stopped on `root-ca01`; the address answers 503) · detected after the F2-02 fix (both accounts, Warning `SERVICE_FAILING`, topic OCSP_UNAVAILABLE) · fix · verify (pool and site Started) · rollback = the inject · proven three times (the pool can take more than a minute to stop; the script waits for a settled state).
 
 ```powershell
@@ -1978,7 +1981,7 @@ the AIA object with Full Control for **Cert Publishers**, while setup had given 
 (the CA computer is in Cert Publishers), and the lab restored the exported permissions to match the original exactly.
 
 ### RP-20: Publish a CRL again when its file is missing from the web publication folder (HTTP 404) (`Fix-WebCrlMissing.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`crl-file-missing-on-web`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `crl-file-missing-on-web`; class Repair
 - Applies to:        `HTTP_404`, category `CDP`, topic `HTTP_NOT_FOUND`.
 - Where to run:      On the CA host whose CRL the address names, in an elevated Windows PowerShell 5.1 window.
@@ -1991,8 +1994,9 @@ the AIA object with Full Control for **Cert Publishers**, while setup had given 
 - How to undo:       A published CRL is not taken back and needs no undo (the CA's previous CRL files are in the backup folder). To put the missing-file state back for a test, move the file out of the web folder again.
 - Risk:              Low: the CA publishes a new CRL with the next number, which it would do anyway at its next period; nothing else changes.
 - Restart impact:    None: no service restarts; the publication took about 4 seconds in the lab.
-- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the file moved out of the web folder again (the missing-file state is back), then the script again; a published CRL itself is never taken back)
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the HowToUndo (the CRL file moved out of the web folder again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the file moved out of the web folder again (the missing-file state is back), then the script again; a published CRL itself is never taken back)
   - Proven in lab (BUILD-2): inject 2026-11-30 (base CRL file moved out of the web folder on `web01`) · detect (both accounts: Fail `HTTP_404`, first cause "never copied, or the CA writes to another folder": leads to the fix) · fix (404 -> 200, the CA rewrote base and delta) · verify (run equal to the baseline) · rollback: nothing to undo (a published CRL is a normal event) · `sub-ca02`, `web01`
 
 ```powershell
@@ -3643,7 +3647,7 @@ Write-Output $undoLine
 ```
 
 ### RP-35: Publish a template on its CA again (`Publish-TemplateOnCa.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium; the script refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is required; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run (a certificate of this computer whose template exists and that no Enterprise CA publishes). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`template-unpublished-in-use`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `template-unpublished-in-use`; class Repair
 - Applies to:        topic `LOCAL_CERT_TEMPLATE_UNPUBLISHED`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account.
@@ -3656,8 +3660,9 @@ Write-Output $undoLine
 - How to undo:       Run the line the script printed after "Undo:": it takes the name off the CA's list again.
 - Risk:              Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13, ESC15); whether a template was unpublished on purpose (superseded) is for its owner to judge.
 - Restart impact:    None: the CA picks the change up within minutes; a restart of Certificate Services (about 2 seconds) applies it at once.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused a template that matches ESC1 (nothing changed))
+- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (the name taken off the CA list again), then the script again; a second run said nothing to do; an ESC1-like template refused; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused a template that matches ESC1 (nothing changed))
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `NOT_CONFIGURED`, topic `LOCAL_CERT_TEMPLATE_UNPUBLISHED` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the name removed again (the same action as the inject), then the script again; it refused a name without a template object)
 
 ```powershell
@@ -3719,11 +3724,19 @@ foreach ($pol in @($t.Properties['msPKI-Certificate-Policy'] | ForEach-Object { 
 }
 if ($patterns.Count -gt 0 -and ($enrollFlag -band 2) -eq 0 -and $ra -eq 0) { throw ('Result: not fixed - {0} matches a risk pattern: {1}. Publishing it would offer that to everyone who may enrol: review the template first. Nothing was changed.' -f $TemplateName, ($patterns -join '; ')) }
 $broad = { param([string]$sid) $sid -in @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545') -or $sid -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$' }
-$writeRights = [System.DirectoryServices.ActiveDirectoryRights]'GenericAll, GenericWrite, WriteDacl, WriteOwner'
+# A write right is full control (every bit of 0xF01FF), write-DACL (0x40000), write-owner (0x80000), or a write to properties (0x20) that
+# covers all of them or one that decides what a certificate may be used for (the same attributes the health check counts). The rights
+# are compared bit by bit: GenericRead and the Enroll entry share bits with the composite values GenericAll and GenericWrite.
+$sensitiveIds = @('ea1dddc4-60ff-416e-8cc0-17cee534bce7', 'd15ef7d8-f226-46db-ae79-b34e560bd12c', 'fe17e04b-937d-4f7e-8e0e-9292c8d5683e',
+    'bab04ac2-0435-4709-9307-28380e7c7001', '18976af6-3b9e-11d2-90cc-00c04fd91ab1', 'dbd90548-aa37-4202-9966-8c537ba5ce32',
+    '3c91fbbf-4773-4ccd-a87b-85d53e7bcf6a', 'd546ae22-0951-4d47-817e-1c9f96faad46', '38942346-cc5b-424b-a7d8-6ffd12029c5f',
+    'e96a63f5-417f-46d3-be52-db7703c503df')
 $esc4 = @($t.ObjectSecurity.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | Where-Object {
-        $_.AccessControlType -eq 'Allow' -and (& $broad ([string]$_.IdentityReference)) -and (
-            ($_.ActiveDirectoryRights -band $writeRights) -ne 0 -or
-            (($_.ActiveDirectoryRights -band [System.DirectoryServices.ActiveDirectoryRights]::WriteProperty) -ne 0 -and $_.ObjectType -eq [guid]::Empty)) } |
+        $aceMask = [int64]$_.ActiveDirectoryRights; $aceObject = ([string]$_.ObjectType).ToLowerInvariant()
+        $_.AccessControlType -eq 'Allow' -and ($_.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 -and
+        (& $broad ([string]$_.IdentityReference)) -and (
+            ($aceMask -band 0xF01FF) -eq 0xF01FF -or ($aceMask -band 0xC0000) -ne 0 -or
+            (($aceMask -band 0x20) -ne 0 -and ($_.ObjectType -eq [guid]::Empty -or $sensitiveIds -contains $aceObject))) } |
     ForEach-Object { [string]$_.IdentityReference } | Select-Object -Unique)
 if ($esc4.Count -gt 0) { throw ('Result: not fixed - {0} matches a risk pattern: ESC4 (a broad group may change the template itself: {1}). Fix the template''s permissions first. Nothing was changed.' -f $TemplateName, ($esc4 -join ', ')) }
 $e = [ADSI]('LDAP://' + $esDn)

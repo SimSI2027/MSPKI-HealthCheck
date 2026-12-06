@@ -110,8 +110,8 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
             Id             = 'RP-16'
             Title          = 'Web Enrollment: require HTTPS with Extended Protection (ESC8)'
             ScriptName     = 'Fix-WebEnrollmentRequireSsl.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-06 (the script sets and verifies Extended Protection as well as Require SSL, refuses a site without an HTTPS binding, prints an undo command) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'web-enrollment-windows-signin-http'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -132,8 +132,8 @@ Write-Output 'Result: fixed - NDES answers SCEP requests again.'
             HowToUndo      = 'Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS.'
             RiskLevel      = 'Medium: people and tools that use Web Enrollment over plain HTTP, or a client that cannot send Extended Protection (channel binding), can no longer sign in there; the script refuses when HTTPS does not answer.'
             RestartImpact  = 'None: IIS applies both settings to /CertSrv by itself within a few seconds; nothing restarts.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a site without /CertSrv, a second run' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: Web Enrollment (/certsrv) accepts Windows sign-in (NTLM or Negotiate) over plain HTTP (the "ESC8" pattern): an attacker who makes a
@@ -229,8 +229,8 @@ Write-Output $undo
             Id             = 'RP-18'
             Title          = 'Start the Online Responder service'
             ScriptName     = 'Fix-OcspService.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-10: the engine now reads the state of the Online Responder service on an Enterprise CA host after its responder failed, and the cause is confirmed only when that state is Stopped (an HTTP 500 alone is a symptom); the script prints an undo command. Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'ocsp-service-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -250,8 +250,8 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:" (Stop-Service OCSPSvc), only if the responder must be off on purpose.'
             RiskLevel      = 'Low: it starts a stopped service and changes no setting; a disabled service is refused.'
             RestartImpact  = 'None: the service was not running; starting it took about 6 seconds in the lab.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a host without the Online Responder, a second run' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the printed undo line run (Stop-Service OCSPSvc), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: the Online Responder service (OCSPSvc) is stopped on an OCSP host, so every OCSP request fails and clients fall back to CRLs
@@ -334,8 +334,8 @@ Write-Output $undo
             Id             = 'RP-19'
             Title          = 'Start the Online Responder''s IIS application pool'
             ScriptName     = 'Fix-OcspAppPool.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'ocsp-pool-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -357,8 +357,8 @@ Write-Output $undo
             HowToUndo      = 'Stop-WebAppPool OCSPISAPIAppPool (only for a test; the pool can take more than a minute to stop).'
             RiskLevel      = 'Low: it only starts what is stopped (it waits for a pool that is still stopping) and changes no setting.'
             RestartImpact  = 'None: the pool was not running; starting it took about 4 seconds in the lab.'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Stop-WebAppPool (the same action as the inject; the pool needed about 72 s to stop), then the script again' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: the IIS application pool of the Online Responder (or its web site) is stopped on an OCSP host, so its address answers HTTP 503 or
@@ -431,8 +431,8 @@ Write-Output 'Result: fixed - IIS hands OCSP requests to the responder again.'
             Id             = 'RP-20'
             Title          = 'Publish a CRL again when its file is missing from the web publication folder (HTTP 404)'
             ScriptName     = 'Fix-WebCrlMissing.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'crl-file-missing-on-web'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -452,8 +452,8 @@ Write-Output 'Result: fixed - IIS hands OCSP requests to the responder again.'
             HowToUndo      = 'A published CRL is not taken back and needs no undo (the CA''s previous CRL files are in the backup folder). To put the missing-file state back for a test, move the file out of the web folder again.'
             RiskLevel      = 'Low: the CA publishes a new CRL with the next number, which it would do anyway at its next period; nothing else changes.'
             RestartImpact  = 'None: no service restarts; the publication took about 4 seconds in the lab.'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the file moved out of the web folder again (the missing-file state is back), then the script again; a published CRL itself is never taken back' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the HowToUndo (the CRL file moved out of the web folder again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404 (playbook RP-20).

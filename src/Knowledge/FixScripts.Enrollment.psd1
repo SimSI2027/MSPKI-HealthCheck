@@ -935,8 +935,8 @@ Write-Output $undoLine
             Id             = 'RP-35'
             Title          = 'Publish a template on its CA again'
             ScriptName     = 'Publish-TemplateOnCa.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium; the script refuses a template that matches a risk pattern (ESC1, ESC2, ESC3) unless approval or a signature is required; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run (a certificate of this computer whose template exists and that no Enterprise CA publishes). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'template-unpublished-in-use'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'LOCAL_CERT_TEMPLATE_UNPUBLISHED' })
@@ -954,8 +954,8 @@ Write-Output $undoLine
             HowToUndo      = 'Run the line the script printed after "Undo:": it takes the name off the CA''s list again.'
             RiskLevel      = 'Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13, ESC15); whether a template was unpublished on purpose (superseded) is for its owner to judge.'
             RestartImpact  = 'None: the CA picks the change up within minutes; a restart of Certificate Services (about 2 seconds) applies it at once.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused a template that matches ESC1 (nothing changed)' }
+            ProvenOn       = '2026-12-06 (FIX-8)'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the printed undo line run (the name taken off the CA list again), then the script again; a second run said nothing to do; an ESC1-like template refused; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: a certificate template that certificates in use come from is published by no Enterprise CA (it was taken off the CA's list), so those
@@ -1015,11 +1015,19 @@ foreach ($pol in @($t.Properties['msPKI-Certificate-Policy'] | ForEach-Object { 
 }
 if ($patterns.Count -gt 0 -and ($enrollFlag -band 2) -eq 0 -and $ra -eq 0) { throw ('Result: not fixed - {0} matches a risk pattern: {1}. Publishing it would offer that to everyone who may enrol: review the template first. Nothing was changed.' -f $TemplateName, ($patterns -join '; ')) }
 $broad = { param([string]$sid) $sid -in @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545') -or $sid -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$' }
-$writeRights = [System.DirectoryServices.ActiveDirectoryRights]'GenericAll, GenericWrite, WriteDacl, WriteOwner'
+# A write right is full control (every bit of 0xF01FF), write-DACL (0x40000), write-owner (0x80000), or a write to properties (0x20) that
+# covers all of them or one that decides what a certificate may be used for (the same attributes the health check counts). The rights
+# are compared bit by bit: GenericRead and the Enroll entry share bits with the composite values GenericAll and GenericWrite.
+$sensitiveIds = @('ea1dddc4-60ff-416e-8cc0-17cee534bce7', 'd15ef7d8-f226-46db-ae79-b34e560bd12c', 'fe17e04b-937d-4f7e-8e0e-9292c8d5683e',
+    'bab04ac2-0435-4709-9307-28380e7c7001', '18976af6-3b9e-11d2-90cc-00c04fd91ab1', 'dbd90548-aa37-4202-9966-8c537ba5ce32',
+    '3c91fbbf-4773-4ccd-a87b-85d53e7bcf6a', 'd546ae22-0951-4d47-817e-1c9f96faad46', '38942346-cc5b-424b-a7d8-6ffd12029c5f',
+    'e96a63f5-417f-46d3-be52-db7703c503df')
 $esc4 = @($t.ObjectSecurity.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | Where-Object {
-        $_.AccessControlType -eq 'Allow' -and (& $broad ([string]$_.IdentityReference)) -and (
-            ($_.ActiveDirectoryRights -band $writeRights) -ne 0 -or
-            (($_.ActiveDirectoryRights -band [System.DirectoryServices.ActiveDirectoryRights]::WriteProperty) -ne 0 -and $_.ObjectType -eq [guid]::Empty)) } |
+        $aceMask = [int64]$_.ActiveDirectoryRights; $aceObject = ([string]$_.ObjectType).ToLowerInvariant()
+        $_.AccessControlType -eq 'Allow' -and ($_.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) -eq 0 -and
+        (& $broad ([string]$_.IdentityReference)) -and (
+            ($aceMask -band 0xF01FF) -eq 0xF01FF -or ($aceMask -band 0xC0000) -ne 0 -or
+            (($aceMask -band 0x20) -ne 0 -and ($_.ObjectType -eq [guid]::Empty -or $sensitiveIds -contains $aceObject))) } |
     ForEach-Object { [string]$_.IdentityReference } | Select-Object -Unique)
 if ($esc4.Count -gt 0) { throw ('Result: not fixed - {0} matches a risk pattern: ESC4 (a broad group may change the template itself: {1}). Fix the template''s permissions first. Nothing was changed.' -f $TemplateName, ($esc4 -join ', ')) }
 $e = [ADSI]('LDAP://' + $esDn)
