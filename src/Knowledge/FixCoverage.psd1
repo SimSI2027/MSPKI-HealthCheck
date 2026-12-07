@@ -170,6 +170,10 @@
         TLS_NAME_ALIAS = @{ Coverage = 'Guided'; Why = 'The repair is a new certificate or an alias decision.' }
         TLS_PARTIAL = @{ Coverage = 'Guided'; Why = 'The repair is publishing a CA certificate or fixing a chain: a person checks which.' }
         TLS_UNTRUSTED = @{ Coverage = 'Guided'; Why = 'Changing trust is High risk; the normal repair is a policy refresh or the right root.' }
+        WATCHED_CERT_EXPIRY = @{ Coverage = 'Guided'; Why = 'The repair is a new certificate on a device you listed (keys are involved): never a script.' }
+        WATCHED_CERT_UNTRUSTED = @{ Coverage = 'Guided'; Why = 'The repair is another certificate on the device or a trust decision: never a script.' }
+        WATCHED_CERT_NAME = @{ Coverage = 'Guided'; Why = 'The repair is a new certificate with the right names, or a DNS decision.' }
+        WATCHED_ADDRESS_UNREADABLE = @{ Coverage = 'Guided'; Why = 'The cause is the address or the network path; a person checks which first.' }
         UNSUPPORTED = @{ Coverage = 'NothingToRepair'; Why = 'A limit of this computer or of the tool.' }
         WEB_ENROLLMENT_NOT_FOUND = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         WEB_ENROLLMENT_UNUSABLE = @{ Coverage = 'Guided'; Why = 'Usually the HTTPS certificate or binding: never a script.' }

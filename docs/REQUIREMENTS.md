@@ -627,3 +627,25 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
   to 51 ms, worst 57 to 69 ms), and a median of 53 ms, worst 61 ms, on the suite's 245-finding estate. The suite bounds it at 150 ms (`tests/Finish1.StageTimes.Tests.ps1`); every other step
   of a show keeps the 50 ms rule.
 - Record of the session: `docs/FIX-7.md`.
+### 11.12 Watch-list (LAB-5, 2026-12-06): built, awaiting independent verification
+The user lists addresses; the run reads the certificate each one presents. Engine and data only; the window's screen comes with GUI-7.
+- WL-01 Input: `-WatchAddress` on both entry points (and `Start-MspkiHealthCheck`), a list of host names, host:port, IP addresses (IPv6 in
+  brackets with a port) or https:// URLs (the path is ignored). Empty by default: nothing is contacted. Duplicates (same host and port) are
+  read once. Anything else (another scheme, a port outside 1-65535, text that is not a host name, a user name or password in the URL) is
+  refused with a reason as a NotApplicable finding; nothing is contacted for it and a typed password is never kept.
+- WL-02 Reading: one TLS handshake per address through the Probes layer (`Test-MspkiTlsEndpoint`: cached, time-limited, explicit protocol
+  set). The connection is never rejected, so an untrusted, expired or wrongly named certificate is still read. Nothing else is sent: no web
+  request, no sign-in, no client certificate. Bounded discovery (rule 4) is kept: an address the user lists is the user's explicit input,
+  not something the tool goes looking for. With `-SkipNetwork` nothing is contacted (NotApplicable, `NOT_TESTED`).
+- WL-03 Facts per address: subject, issuer, serial number, validity, DNS and IP alternative names, the chain Windows built on this computer
+  (server first: name, role Server / CA / Root, thumbprint, end date, days left), the chain errors, whether the chain is trusted on this
+  computer, the name used and whether it matches (and by what: DNS name, wildcard, IP address, or a common name without alternative names).
+- WL-04 Grading: the server certificate warns at 30 days or less (the same window as this computer's own certificates) and fails when
+  expired; each CA in the chain is graded with the CA thresholds (`RootCa*`, `IssuingCa*`); an untrusted root, an incomplete chain or another
+  chain error fails; a name that is not in the certificate fails. Every problem is listed; the status and code are the worst one's.
+  An address whose certificate could not be read is a Warning with its DNS, TCP, timeout or handshake code; it never stops the run.
+- WL-05 Explanations: four topics (`WATCHED_CERT_EXPIRY`, `WATCHED_CERT_UNTRUSTED`, `WATCHED_CERT_NAME`, `WATCHED_ADDRESS_UNREADABLE`),
+  all guided steps only (a certificate on someone's device is never repaired by a script).
+- WL-06 Output: one `Identity` finding per address (target "Watched address <address>", source `User:WatchAddress`), and
+  `Inventory.WatchList { Rows[]; Counts }` in results.json (`docs/DATA-MODEL.md`). Tests: `tests/Lab5.WatchList.Tests.ps1` (40, red then
+  green, including a live read from a TLS listener on 127.0.0.1). Lab proof: `docs/LAB-5.md`.

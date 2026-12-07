@@ -444,6 +444,8 @@ function Test-MspkiTlsEndpoint {
         DnsNames = @(); ServerClosed = $false
         # FIX-6 (A6B-40): the server certificate itself (public), so a CA that cannot be read can be judged from a certificate it issued.
         ServerCertificate = $null
+        # LAB-5 (watch-list): the chain Windows built for this handshake on this computer (public certificates, server first).
+        ChainCertificates = @()
         OfferedProtocols = ''
     }
     $sw = (New-MspkiStopwatch)
@@ -463,7 +465,7 @@ function Test-MspkiTlsEndpoint {
         $r.OfferedProtocols = [string]$protocols
         $client = New-Object System.Net.Sockets.TcpClient
         $ssl = $null
-        $state = @{ Errors = $null; Chain = @(); Cert = $null }
+        $state = @{ Errors = $null; Chain = @(); Cert = $null; ChainRaw = @() }
         $retry = $false
         try {
             $ar = $client.BeginConnect($h, $Port, $null, $null)
@@ -479,6 +481,7 @@ function Test-MspkiTlsEndpoint {
                 $state.Errors = $errors
                 if ($null -ne $cert) { $state.Cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($cert) }
                 if ($null -ne $chain) { $state.Chain = @($chain.ChainStatus | ForEach-Object { [string]$_.Status }) }
+                if ($null -ne $chain) { $state.ChainRaw = @($chain.ChainElements | ForEach-Object { , ([byte[]]$_.Certificate.RawData) }) }
                 return $true
             }
             $ssl = New-Object System.Net.Security.SslStream($ns, $false, $cb)
@@ -494,6 +497,7 @@ function Test-MspkiTlsEndpoint {
                 $r.DnsNames = @(Get-MspkiCertificateDnsName -Certificate $state.Cert)
                 $r.ServerCertificate = $state.Cert
             }
+            $r.ChainCertificates = @(foreach ($raw in @($state.ChainRaw)) { try { New-MspkiCertificate -Bytes $raw } catch { } })
             $r.Code = Get-MspkiTlsChainCode -ChainErrors @($r.ChainErrors) -NameMatch ([bool]$r.NameMatch)
             if ($r.Code -eq 'OK') { $r.Status = 'Pass' }
         }

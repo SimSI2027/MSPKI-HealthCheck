@@ -74,6 +74,9 @@
         'S53' = @{ Title = 'RFC 2585: Internet X.509 Public Key Infrastructure Operational Protocols: FTP and HTTP (application/pkix-cert, application/pkix-crl)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc2585' }
         'S54' = @{ Title = 'RFC 6960: X.509 Internet Public Key Infrastructure Online Certificate Status Protocol (OCSP)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc6960' }
         'S55' = @{ Title = 'How to decommission a Windows enterprise certification authority and remove all related objects'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/troubleshoot/windows-server/certificates-and-public-key-infrastructure-pki/decommission-enterprise-certification-authority-and-remove-objects' }
+        'S56' = @{ Title = 'RFC 9525: Service Identity in TLS (DNS-ID and IP-ID matching; the common name is not used)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc9525' }
+        'S57' = @{ Title = 'Distribute certificates to Windows devices by using Group Policy'; Publisher = 'Microsoft Learn'; Url = 'https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/distribute-certificates-group-policy' }
+        'S58' = @{ Title = 'RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3 (section 4.4.2, the certificate list the server sends)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc8446' }
     }
 
     Codes = @{
@@ -100,8 +103,18 @@
         'ca-audit-not-read'           = 'CA_AUDIT_NOT_READ'
         'ndes-templates-not-read'     = 'NDES_TEMPLATES_NOT_READ'
         'ndes-template-unpublished'   = 'NDES_TEMPLATE_UNPUBLISHED'
+        # LAB-5: the watch-list (src/Analyzers/WatchList.ps1).
+        'watch-cert-expiry'           = 'WATCHED_CERT_EXPIRY'
+        'watch-cert-untrusted'        = 'WATCHED_CERT_UNTRUSTED'
+        'watch-cert-name'             = 'WATCHED_CERT_NAME'
+        'watch-address-unreadable'    = 'WATCHED_ADDRESS_UNREADABLE'
     }
     Rules = @(
+        # LAB-5: the watch-list (src/Analyzers/WatchList.ps1); its findings also carry a rule name (RuleTopics above).
+        @{ Category = 'Identity'; StatusCode = @('OBJECT_EXPIRED', 'OBJECT_EXPIRING'); Match = '^The watched address'; Topic = 'WATCHED_CERT_EXPIRY' }
+        @{ Category = 'Identity'; StatusCode = @('TLS_UNTRUSTED_ROOT', 'TLS_PARTIAL_CHAIN', 'CHAIN_INVALID'); Match = '^The watched address'; Topic = 'WATCHED_CERT_UNTRUSTED' }
+        @{ Category = 'Identity'; StatusCode = 'TLS_NAME_MISMATCH'; Match = '^The watched address'; Topic = 'WATCHED_CERT_NAME' }
+        @{ Category = 'Identity'; StatusCode = @('DNS_FAIL', 'TCP_FAIL', 'TIMEOUT', 'TLS_HANDSHAKE_FAIL'); Match = '^The certificate of the watched address'; Topic = 'WATCHED_ADDRESS_UNREADABLE' }
         @{ StatusCode = 'CONTENT_WRONG_TYPE'; Match = 'is served with Content-Type|is Base64 text, not DER'; Topic = 'HTTP_CONTENT_LABEL' }
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA-side settings of .* could not be read'; Topic = 'CA_SETTINGS_NOT_READ' }

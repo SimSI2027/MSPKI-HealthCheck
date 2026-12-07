@@ -201,6 +201,11 @@ written by earlier builds still open, and History and compare still pair their f
   `local-certificates.csv` and report.html "This computer's certificates".
 - `Inventory.CaCertificateFiles[] { Thumbprint; CAName; File }`: the CA certificates the run read, written as public DER `.cer` files beside
   results.json (`Write-MspkiOutputCertificate`: only `.cer`, only inside the output folder, only certificate-shaped bytes).
+- `Inventory.WatchList { Rows[]; Counts }` (LAB-5, only when `-WatchAddress` is given; `src/Analyzers/WatchList.ps1`). Row: `{ Address; Host; Port; Url;
+  Valid; Reason; Contacted; Status; Code; Protocol; Subject; Issuer; Thumbprint; SerialNumber; NotBefore; NotAfter; DaysLeft; DnsNames[]; IpAddresses[];
+  Chain[] { Name; Subject; Role (Server / CA / Root); Thumbprint; NotAfter; DaysLeft }; ChainTrusted; ChainErrors[]; NameUsed; NameMatch; MatchedBy;
+  Problems[]; ElapsedMs; FindingId }` (a refused or not-contacted address has only the first fields). Counts: `{ Addresses; Refused; Contacted;
+  Passing; Warning; Failing; Unreadable }`. Public facts only; `RunInfo.Parameters.WatchAddress` lists the addresses (a typed password removed).
 - report.html "Which right unlocks which check": `src/Knowledge/Rights.psd1` (data only) joined with the run's coverage states.
 
 ## Decommission readiness (BUILD-3 F3)

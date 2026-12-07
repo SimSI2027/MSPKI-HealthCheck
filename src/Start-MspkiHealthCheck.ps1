@@ -25,6 +25,10 @@ function Start-MspkiHealthCheck {
     Also sends the one anonymous request to the NDES admin page. Off by default: an admin page that is wrongly open to
     anonymous users creates a challenge password on the server when it is requested.
 
+    .PARAMETER WatchAddress
+    Addresses (host, host:port, IP address or https:// URL) whose certificate the run reads with one TLS handshake each and reports:
+    subject, alternative names, issuer chain, expiry, chain trust from this computer and the name match (LAB-5 watch-list).
+
     .PARAMETER Control
     Optional object from New-MspkiRunControl, for a caller that runs this function in another runspace (the GUI). Setting
     $Control.Cancel to $true stops the run at the next stage or probe (partial results are still written); progress messages
@@ -53,6 +57,8 @@ function Start-MspkiHealthCheck {
         [ValidateRange(1, 1000000)][int]$IssuedCertificateMaxRows = 50000,
         # BUILD-3 F3: limit "Decommission readiness" to these CA names (default: every CA of the run).
         [string[]]$DecommissionCA = @(),
+        # LAB-5: addresses whose certificate the run reads and reports (watch-list); empty by default.
+        [string[]]$WatchAddress = @(),
         [hashtable]$Control = $null
     )
     # The tool needs Full Language mode (audit 2 M13); stop before anything is written.
@@ -77,6 +83,7 @@ function Start-MspkiHealthCheck {
         CrlPublicationGraceMinutes = $CrlPublicationGraceMinutes
         IncludeIssuedCertificates = [bool]$IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
         DecommissionCA = (@($DecommissionCA) -join ', ')
+        WatchAddress = (@($WatchAddress | Where-Object { $_ } | ForEach-Object { (ConvertTo-MspkiWatchTarget -Address $_).Address }) -join ', ')
     }
     $folder = New-MspkiOutputFolder -Root $OutputPath
     Start-MspkiLogFile -Path (Join-Path $folder 'run.log')
@@ -334,6 +341,23 @@ function Start-MspkiHealthCheck {
             Add-MspkiStageTiming -Stage 'Analysis:NdesCa' -Stopwatch $sw
             $inventory | Add-Member -NotePropertyName 'Leads'-NotePropertyValue @(Get-MspkiLead | ForEach-Object { ConvertTo-MspkiLeadExport -Lead $_ }) -Force
             $inventory | Add-Member -NotePropertyName 'LeadStatistics' -NotePropertyValue (Get-MspkiLeadStatistic) -Force
+        }
+        # LAB-5: the watch-list, last, so that no other stage takes a watched host for a PKI host. It runs even when discovery stopped.
+        if (@($WatchAddress | Where-Object { $_ }).Count -gt 0) {
+            $sw = Start-MspkiStageTimer -Stage 'Probe:WatchList'
+            try {
+                $watch = Invoke-MspkiWatchListAnalysis -Address @($WatchAddress) -Thresholds $thresholds -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+                foreach ($f in $watch.Findings) { [void]$findings.Add($f) }
+                if ($null -ne $inventory) { $inventory | Add-Member -NotePropertyName 'WatchList' -NotePropertyValue ([pscustomobject][ordered]@{ Rows = @($watch.Rows); Counts = $watch.Counts }) -Force }
+                Write-MspkiLog -Message ('Watch-list: {0} address(es), {1} refused, {2} passing, {3} warning, {4} failing, {5} unreadable.' -f $watch.Counts.Addresses, $watch.Counts.Refused, $watch.Counts.Passing, $watch.Counts.Warning, $watch.Counts.Failing, $watch.Counts.Unreadable)
+            }
+            catch [System.OperationCanceledException] { throw }
+            catch {
+                Write-MspkiLog -Level Error -Message ('Watch-list stopped: {0}' -f $_.Exception.Message)
+                [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Identity' -Role 'Run' `
+                    -Target 'Watch-list' -Sources 'User:WatchAddress' -Action 'reading the certificates of the watched addresses' -Stage 'Run'))
+            }
+            Add-MspkiStageTiming -Stage 'Probe:WatchList' -Stopwatch $sw
         }
         if (Test-MspkiCancelled) { throw (New-Object System.OperationCanceledException('The run was cancelled.')) }
         $completed = $true

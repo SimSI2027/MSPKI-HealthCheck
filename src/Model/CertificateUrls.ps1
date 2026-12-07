@@ -101,3 +101,29 @@ function Get-MspkiCertificateDnsName {
     catch { Write-MspkiLog -Level Warning -Message ('Subject Alternative Name of {0} could not be read: {1}' -f $Certificate.Thumbprint, $_.Exception.Message) }
     return $out.ToArray()
 }
+
+function Get-MspkiCertificateIpAddress {
+    <#
+    .SYNOPSIS
+    The iPAddress entries ([7] OCTET STRING, tag 0x87: 4 bytes IPv4, 16 bytes IPv6) of a certificate's Subject Alternative Name
+    extension (2.5.29.17), as text (LAB-5 watch-list).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+    $ext = Get-MspkiCertificateExtension -Certificate $Certificate -Oid '2.5.29.17'
+    if ($null -eq $ext) { return @() }
+    $b = [byte[]]$ext.RawData
+    $out = New-Object System.Collections.ArrayList
+    try {
+        $top = Read-MspkiDerElement -Bytes $b -Offset 0
+        foreach ($c in (Get-MspkiDerChild -Bytes $b -Element $top)) {
+            if ($c.Tag -ne 0x87) { continue }
+            $raw = [byte[]](Get-MspkiDerBytes -Bytes $b -Element $c)
+            if ($raw.Length -ne 4 -and $raw.Length -ne 16) { continue }
+            $ip = ([System.Net.IPAddress]::new($raw)).ToString()
+            if ($out -notcontains $ip) { [void]$out.Add($ip) }
+        }
+    }
+    catch { Write-MspkiLog -Level Warning -Message ('Subject Alternative Name of {0} could not be read: {1}' -f $Certificate.Thumbprint, $_.Exception.Message) }
+    return $out.ToArray()
+}

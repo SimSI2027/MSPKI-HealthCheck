@@ -59,8 +59,17 @@ The most rows read per CA with -IncludeIssuedCertificates (default 50000). The r
 "Decommission readiness" (report section and decommission-readiness.csv) for these CA names only (default: every CA of the run). It
  lists what still depends on a CA before it is retired; read-only, from the data the run collects anyway.
 
+.PARAMETER WatchAddress
+Addresses whose certificate the run reads and reports (the watch-list): a host name, host:port, an IP address or an https:// URL. For
+each one the run makes one TLS handshake (nothing else is sent: no web request, no sign-in) and reports the subject, the alternative
+names, the issuer chain, the expiry (30 days for the server certificate; the CA thresholds above for the CAs in the chain), whether the
+chain is trusted on this computer and whether the name used matches. Empty by default; nothing is contacted with -SkipNetwork.
+
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1
+
+.EXAMPLE
+.\Invoke-MspkiHealthCheck.ps1 -WatchAddress router01.corp.example.test, https://192.0.2.1
 
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1 -OutputPath D:\Reports -TimeoutSeconds 10
@@ -84,7 +93,8 @@ param(
     [ValidateRange(1, 1440)][int]$CrlPublicationGraceMinutes = 60,
     [switch]$IncludeIssuedCertificates,
     [ValidateRange(1, 1000000)][int]$IssuedCertificateMaxRows = 50000,
-    [string[]]$DecommissionCA = @()
+    [string[]]$DecommissionCA = @(),
+    [string[]]$WatchAddress = @()
 )
 
 # Constrained Language Mode (AppLocker or WDAC) blocks COM objects, System.DirectoryServices, sockets and WPF. Say so now and stop,
@@ -113,6 +123,7 @@ $run = @{
         CrlPublicationGraceMinutes = $CrlPublicationGraceMinutes
     IncludeIssuedCertificates = $IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
     DecommissionCA = $DecommissionCA
+    WatchAddress = $WatchAddress
 }
 try { $result = Start-MspkiHealthCheck @run }
 catch {

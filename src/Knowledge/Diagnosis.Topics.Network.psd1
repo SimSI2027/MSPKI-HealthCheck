@@ -354,4 +354,72 @@
                    Fix = @('Repair what the failing address''s own finding names (the DNS alias, the web site, the file, the folder settings).')
                    Signals = @(@{ When = 'Evidence: 1\. https?://[^\r\n]*-> Failed'; Weight = 40; Because = 'the failing URL is the HTTP address listed first' }) }
             ) }
+        # ===== LAB-5: the watch-list (addresses the user listed) =====
+        'WATCHED_CERT_EXPIRY' = @{
+            Title = 'The certificate of a watched address has expired or expires soon'
+            What = 'An address you listed presents a certificate (or a CA certificate in its chain) that has expired or is inside its warning window: 30 days for the server certificate, the CA thresholds for the CAs. When it expires, browsers and other clients refuse the connection.'
+            Sources = @('S52', 'S56')
+            Causes = @(
+                @{ Id = 'not-renewed'; Cause = 'The server certificate was never renewed: it was installed by hand (a router, an appliance, a web server outside autoenrollment), so nothing renews it automatically. The owner of that device must renew it.'
+                   Confirm = @('Open the address in a browser and look at the certificate''s Valid to date.', 'On a Windows web server: Get-ChildItem Cert:\LocalMachine\My | Where-Object NotAfter -lt (Get-Date).AddDays(30)')
+                   Fix = @('Request a new certificate for the same names (create the key and request on the device itself), have the CA issue it, install it and select it for the service; keep the old one until the new one is proven.')
+                   Signals = @(@{ When = 'the server certificate expire'; Weight = 30; Because = 'the server certificate itself is the one that expires' }) }
+                @{ Id = 'renewed-not-bound'; Cause = 'A renewed certificate exists on the device but the service still presents the old one: the new certificate was installed and never selected for the web interface or the site binding.'
+                   Confirm = @('On the device, list its certificates and compare their thumbprints with the thumbprint in the evidence.', 'On IIS: Get-WebBinding -Protocol https, then compare its certificate hash with the evidence.')
+                   Fix = @('Select the new certificate for the service (web interface setting or site binding) and check the address again.')
+                   Signals = @(@{ When = 'the server certificate expire'; Weight = 10; Because = 'the presented server certificate is the one that expires' }) }
+                @{ Id = 'ca-expiring'; Cause = 'A CA certificate in the chain expires soon. Every certificate under that CA stops working when the CA certificate expires, whatever its own end date.'
+                   Confirm = @('Read the Chain lines in the evidence: each shows the days left of that CA certificate.')
+                   Fix = @('Renew the CA certificate (a planned CA renewal, see the CA certificate findings of the run), then reissue the server certificates under it before the old CA certificate ends.')
+                   Signals = @(@{ When = 'CA certificate of .* in the chain'; Weight = 50; Because = 'the problem names a CA certificate in the chain, not the server certificate' }) }
+            ) }
+
+        'WATCHED_CERT_UNTRUSTED' = @{
+            Title = 'The certificate of a watched address is not trusted on this computer'
+            What = 'An address you listed presents a certificate whose chain does not build to a root this computer trusts, or cannot be completed. Clients with the same trusted roots (such as this computer) warn or refuse the connection.'
+            Sources = @('S57', 'S58', 'S52')
+            Causes = @(
+                @{ Id = 'self-signed-or-private-root'; Cause = 'The address presents a self-signed certificate (many devices make one at first start) or one from a root CA that is not in this computer''s Trusted Root Certification Authorities store.'
+                   Confirm = @('Read the Chain lines in the evidence: the last one is the root the chain ends at.', 'Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like ''*<RootName>*''')
+                   Fix = @('Give the device a certificate from your own CA (create the key and request on the device), or, if the root is yours and meant to be trusted, distribute it to computers by Group Policy (Trusted Root Certification Authorities).')
+                   Signals = @(@{ When = 'a root this computer does not trust'; Weight = 40; Because = 'the chain ends at a root this computer does not trust' }) }
+                @{ Id = 'missing-intermediate'; Cause = 'The server sends only its own certificate, without the CA certificate between it and the root, and this computer cannot find that CA certificate itself. TLS servers should send their chain (RFC 8446 4.4.2).'
+                   Confirm = @('Read the Chain lines in the evidence: the chain stops at a CA that is not a root.', 'certutil -verify -urlfetch <the server certificate saved as a file>')
+                   Fix = @('Import the issuing CA certificate on the device so it sends the whole chain (for a web server, into its Intermediate store; for an appliance, into its certificate manager), or publish the CA certificate where the server certificate''s AIA points.')
+                   Signals = @(@{ When = 'could not be completed'; Weight = 40; Because = 'the chain could not be completed above a CA certificate' }) }
+                @{ Id = 'other-chain-error'; Cause = 'The chain builds, but Windows reports another error for it (for example a CA certificate that is not valid for this use, or a broken signature).'
+                   Confirm = @('Read the chain errors in the evidence.', 'certutil -verify <the server certificate saved as a file>')
+                   Fix = @('Repair the CA certificate or the server certificate the error names, then check the address again.')
+                   Signals = @(@{ When = 'StatusCode=CHAIN_INVALID'; Weight = 40; Because = 'Windows reported a chain error other than an untrusted root or a missing CA' }) }
+            ) }
+
+        'WATCHED_CERT_NAME' = @{
+            Title = 'The name used for a watched address is not in its certificate'
+            What = 'An address you listed was reached by a name (or IP address) that the presented certificate does not hold in its alternative names. Browsers and other TLS clients check that name and refuse the connection when it is missing; the subject common name is not used for this.'
+            Sources = @('S56')
+            Causes = @(
+                @{ Id = 'name-not-requested'; Cause = 'The certificate was requested without this name: an alias, the short name or an IP address that people use was left out of the subject alternative names.'
+                   Confirm = @('Compare the name used with the names the certificate holds (both are in the message).')
+                   Fix = @('Request a new certificate that lists every name and IP address clients use (DNS entries for names, IP entries for addresses), then install and select it.')
+                   Signals = @(@{ When = 'is not in the certificate, which holds'; Weight = 20; Because = 'the certificate holds other names than the one used' }) }
+                @{ Id = 'wrong-address'; Cause = 'The name or address points at another service than intended (a DNS record or alias that names the wrong host), so a certificate for another name answers.'
+                   Confirm = @('Resolve-DnsName <Host> -DnsOnly', 'Compare the certificate subject in the evidence with the service you meant to reach.')
+                   Fix = @('Correct the DNS record or use the name the service''s certificate is made for.')
+                   Signals = @(@{ When = 'no alternative names'; Weight = 10; Because = 'the certificate holds no alternative names at all' }) }
+            ) }
+
+        'WATCHED_ADDRESS_UNREADABLE' = @{
+            Title = 'The certificate of a watched address could not be read'
+            What = 'For an address you listed, this computer could not complete a TLS handshake, so its certificate was not read. Nothing is known about the certificate from this run.'
+            Sources = @('S42', 'S58')
+            Causes = @(
+                @{ Id = 'not-reachable'; Cause = 'The address cannot be reached from this computer: the name does not resolve, nothing listens on the port, or a firewall between the networks drops the traffic.'
+                   Confirm = @('Resolve-DnsName <Host> -DnsOnly', 'Test-NetConnection <Host> -Port <Port>', 'Try from a computer on the same network as the address.')
+                   Fix = @('Check the address and port you listed; if a firewall is meant to block this path, run the check from a computer that may reach the address.')
+                   Signals = @(@{ When = 'StatusCode=(DNS_FAIL|TCP_FAIL|TIMEOUT)'; Weight = 40; Because = 'the name did not resolve or no TCP connection was made' }) }
+                @{ Id = 'not-tls'; Cause = 'Something answers on the port but it does not speak TLS, or it only accepts protocol versions or ciphers this computer does not offer.'
+                   Confirm = @('Test-NetConnection <Host> -Port <Port>', 'Open https://<Host>:<Port>/ in a browser on this computer.')
+                   Fix = @('List the port where the TLS service runs, or enable TLS 1.2 or later on the service.')
+                   Signals = @(@{ When = 'StatusCode=TLS_HANDSHAKE_FAIL'; Weight = 40; Because = 'TCP worked but the TLS handshake did not complete' }) }
+            ) }
 }
