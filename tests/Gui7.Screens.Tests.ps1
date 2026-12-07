@@ -345,3 +345,13 @@ Describe 'The palette knows the new screens' {
         foreach ($c in 'cmd:watchlist', 'cmd:localcerts', 'cmd:thresholds', 'cmd:runthresholds', 'cmd:rights') { $a | Should -Contain $c }
     }
 }
+
+Describe 'GUI-7 Priority 4: the read-only bar keeps to one line in a low window' {
+    It 'leaves the date to the tooltip below 780 px of height and shows it from there on' {
+        Test-MspkiGuiReadOnlyBarShort -ViewHeight 720 | Should -BeTrue
+        Test-MspkiGuiReadOnlyBarShort -ViewHeight 700 | Should -BeTrue
+        Test-MspkiGuiReadOnlyBarShort -ViewHeight 780 | Should -BeFalse
+        Test-MspkiGuiReadOnlyBarShort -ViewHeight 864 | Should -BeFalse
+    }
+    It 'says nothing before the window is laid out' { Test-MspkiGuiReadOnlyBarShort -ViewHeight 0 | Should -BeFalse }
+}

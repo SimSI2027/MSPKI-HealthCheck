@@ -608,6 +608,18 @@ function Get-MspkiGuiRightsSheet {
 
 # ------------------------------------------------------------------------------------------- Loaded results file
 
+function Test-MspkiGuiReadOnlyBarShort {
+    <#
+    .SYNOPSIS
+    GUI-7 Priority 4: true when the window is so low that the read-only bar keeps to its one line: which run it is (the date) is left
+    to the tooltip and the accessible name. Below 780 px of height a second line of the bar costs the Findings page one of its eight
+    rows (a 1920 x 1080 screen at 150 % scaling gives a window 720 px or less). 0 (not laid out yet) is false.
+    #>
+    [CmdletBinding()]
+    param([double]$ViewHeight)
+    return ($ViewHeight -gt 0 -and $ViewHeight -lt 780)
+}
+
 function Get-MspkiGuiReadOnlyBar {
     <#
     .SYNOPSIS

@@ -1081,7 +1081,10 @@
       <Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="{DynamicResource B.Text}"/><Setter Property="Background" Value="Transparent"/></Trigger>
     </Style.Triggers>
   </Style>
+  <!-- GUI-7 Priority 4: with the table's own setting, Tab stops once in a table. (The panel that holds the cells of a row is a Tab group
+       of its own that WPF sets in code; Set-MspkiGuiGridTabStop in GuiCertsPage.ps1 makes it "Once" too when Tab is pressed in a row.) -->
   <Style TargetType="DataGridRow">
+    <Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/>
     <Setter Property="Height" Value="36"/>
     <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -1110,6 +1113,9 @@
     </Setter>
   </Style>
   <Style TargetType="DataGrid">
+    <!-- GUI-7 Priority 4: a table is ONE Tab stop. Arrow keys move inside it; Tab leaves it for what comes next (WPF's default
+         walks every cell of every row before it leaves). Coming back lands on the cell the keyboard was on. -->
+    <Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/>
     <Setter Property="Background" Value="{DynamicResource B.Card}"/>
     <Setter Property="RowBackground" Value="{DynamicResource B.Card}"/>
     <Setter Property="AlternatingRowBackground" Value="{DynamicResource B.Card}"/>

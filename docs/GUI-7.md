@@ -90,3 +90,52 @@ Changed because of these screens:
   (`Finish1.Layout`, A6A-11). The bar is now one line there (28 px), and each page gives back 20 px of margin while it shows.
 - A fault found while building g: the second badge of a rights row was never drawn (its visibility was bound on the badge, not on the
   row). Fixed, with a window test that looks for the badge on screen.
+
+## 4. Accessibility in code (Priority 4)
+
+Window test: `Gui7.Access.Tests.ps1` (26 tests; 15 of them fail on the window code before this part). It presses Tab as the window
+gets it, walks every page, reads every control through its automation peer, lays the window out at the sizes of 125 % and 150 %
+scaling, and reads every colour drawn with the high-contrast palette. Pure test: the last Describe of `Gui7.Screens.Tests.ps1`.
+Decisions: `docs/GUI-DESIGN.md` section 17.
+
+| What | Before | Now | Test |
+|---|---|---|---|
+| Tables (Findings, Templates, Issued, Addresses) | Tab walked every cell of every row before it left the table | One Tab stop each; arrow keys move inside; Tab and Shift+Tab leave. Grouped Findings: each group's header and once in its rows | window |
+| Order inside a panel | The footer's buttons came before the table or list | Filters, content, footer, details, on six panels | window |
+| Watch-list | "Add" came before its box; the actions before the list | Box, Add, list, Check again, Remove, Copy, details | window |
+| This computer | Copy came before the list | List, Copy, details | window |
+| Sheets (CA certificate, thresholds, rights, fix script) | Close cross first, actions next, content last | Content, actions, Close; Tab never leaves the sheet | window |
+| Reach | Not checked page by page | On 16 page states every button, box, picker and slider on show is reached with Tab alone, and Tab comes back to where it started. The four title-bar buttons are exempt by name; the theme is also three palette commands | window |
+| Names | Checked on the older pages (`Fix3.Accessibility`) | The same audit on the new views, the run options, the D34 card and the five sheet states: no unnamed control, no engine type name. A refused threshold is said in a live region | window |
+| High contrast | Palette and contrast pairs tested (`GuiTheme`) | 665 colours drawn in the new screens are all Windows system colours; no change was needed. Frames `92`, `93`, `94` show them | window |
+| 125 % and 150 % scaling | Not checked | At 1536 x 864 and 1280 x 720 no button, box or picker is cut, every sheet fits, the Findings table shows eight rows or more | window |
+| Read-only bar in a low window | Two lines at 1280 x 720: the Findings table showed seven rows | One line below 780 px of height; the date stays in the tooltip and the accessible name | pure, window |
+
+The snapshot helper renders the scaled frames with the window's own `-SnapshotScale` (1536 x 864 at 1.25 and 1280 x 720 at 1.5).
+
+## 6. What is left
+
+Defects and screens:
+
+- **W-12, RP-03's Alias** is not filled from the finding: it needs a change of the catalog entry's fill rule, and the catalog was not
+  to be changed here.
+- **W-21, Issued certificates with no rows at 1920 x 1080:** kept as a standard centred empty state; for the owner to judge.
+- **W-31** has a guard test only: the live cause (focus on the window after Enter in the palette) did not reproduce in-process.
+- **Addresses view:** "Check again" exists for the addresses of the user's own watch-list only, not for the addresses a run found
+  (FINISH-1 follow-up 5), and the list does not fill live during a run.
+- **Discovery map, tree view at the minimum size:** scrolls sideways with a cut "contains ..." pill (normal tree behaviour).
+
+Accessibility:
+
+- **The minimum height of the window (700) is higher than the work area of a 1920 x 1080 screen at 150 % scaling with the taskbar on
+  show (1280 x 672).** The frames at 150 % are laid out at 1280 x 720 (the whole screen). Lowering the minimum means proving the
+  short-window layout again (eight findings on show, A6A-11). An owner decision.
+- **The owner's keyboard checklist** (`docs/TESTING.md`, 15 steps) still holds as written (step 9: Tab into the findings list, then
+  arrow keys). It has no step yet for "one more Tab leaves the table"; that file was not in this session's scope.
+- **Needs a person, as before:** a screen reader on the new views and sheets; a real Windows high-contrast theme (the frames use the
+  system colours of the dev machine, which is not in high contrast); a real display at 125 % and 150 %; focus visibility with a real
+  keyboard (the tests press Tab in-process and cannot make a real Shift+Tab).
+- **Not scored here:** rubric line A10 and every other line are for the independent check.
+
+Normal-user check (D5): the "user" set is rendered from the normal-user results file of the FIX-11 cycle (kept under `out\`; its
+RunInfo says the account was not an administrator). No normal-user run was made or simulated in this session.

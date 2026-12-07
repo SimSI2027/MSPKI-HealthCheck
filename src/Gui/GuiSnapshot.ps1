@@ -350,6 +350,8 @@ function Get-MspkiGuiSnapshotExpectedPage {
     if ($n -ge 45 -and $n -le 49) { return 'TabPki' }
     if ($n -ge 70 -and $n -le 79) { return 'TabObjects' }
     if ($n -ge 80 -and $n -le 89) { return 'TabServices' }
+    if ($n -eq 92 -or $n -eq 93) { return 'TabPki' }
+    if ($n -eq 94) { return 'TabSummary' }
     if ($n -ge 90) { return 'TabFindings' }
     return ''
 }
@@ -969,6 +971,17 @@ function Invoke-MspkiGuiSnapshot {
             $Window.Resources.MergedDictionaries[0] = (Import-MspkiGuiPalette -Theme HighContrast)
             & $page $ui.TabFindings
             & $shot '90-high-contrast-mapping'
+            # GUI-7 Priority 4: the screens added in GUI-7 with the same palette: the Watch-list with an address selected, the rights
+            # sheet over it, and the Overview (with the read-only bar when the results came from a file).
+            & $page $ui.TabPki
+            Set-MspkiGuiPkiView -Mode Watch; Wait-MspkiGuiIdle -Rounds 3
+            if ($ui.PkiWatchList.Items.Count -gt 0) { $ui.PkiWatchList.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 3 }
+            & $shot '92-high-contrast-watch'
+            $ui.PkiWatchList.SelectedItem = $null
+            if (Open-MspkiGuiRightsSheet) { Wait-MspkiGuiIdle -Rounds 3; & $shot '93-high-contrast-rights'; [void](Close-MspkiGuiSheet) }
+            Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
+            & $page $ui.TabSummary
+            & $shot '94-high-contrast-overview'
             Set-MspkiGuiTheme -Mode ([string]$g.ThemeMode) -Force
 
             # Partial: the same run marked as not finished (cancelled).

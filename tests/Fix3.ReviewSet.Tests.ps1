@@ -27,6 +27,11 @@ Describe 'C1: the review-set renderer' {
             $script:Text | Should -Match ([regex]::Escape($s))
         }
     }
+    It 'renders the sample with a watch-list and the sets at 125 % and 150 % scaling too (GUI-7)' {
+        foreach ($s in "-Name 'certs'", "Name = 'certs'", "'s125', '1536', '864', '1.25'", "'s150', '1280', '720', '1.5'", '-SnapshotScale') {
+            $script:Text | Should -Match ([regex]::Escape($s))
+        }
+    }
     It 'refuses a "normal-user" run made by an administrator, and an "administrator" run that is not one' {
         $r = & $script:Run $true $true
         $r.Code | Should -Not -Be 0; $r.Text | Should -Match 'UserResults is an administrator run'

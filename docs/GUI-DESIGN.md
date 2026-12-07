@@ -1281,3 +1281,24 @@ Record of decisions only. What was built, with its tests, is in `docs/GUI-7.md`.
   server to the run. A link opens the Watch-list. The window never writes the SCEP request paths (rule 4: one file only).
 - **Minimap.** With the bar a 1360 x 860 window leaves the map a little under 420 px high. The minimap is now shown where it takes
   less than a tenth of the view (at least 720 x 340), not only from 420 high.
+
+## 17. Keyboard order, high contrast and scaling (GUI-7 Priority 4, 2026-12-07): decisions
+
+- **A table is one Tab stop.** Tab enters a table (Findings, Templates, Issued certificates, Addresses) on the row the keyboard was on
+  last, arrow keys move inside it, and Tab or Shift+Tab leaves it. Before, Tab walked every cell of every row before it
+  reached "Export filtered view" or the details. Grouped by category, the Findings table stops on each
+  group's header (Space folds it) and once in each group's rows.
+- **Every panel reads top to bottom.** Filters and search, then the table or list, then the footer's actions, then the details pane.
+  The footers were written before the content in the layout, so their buttons used to come first. Watch-list: the box, "Add", the
+  list, the actions of the selected address, its details.
+- **A sheet reads content, actions, Close.** In the shared sheet and the fix-script sheet the keyboard starts in the content, goes on
+  to the actions at the foot and reaches the Close cross last; it never leaves the sheet, and Esc closes it from anywhere.
+- **The title bar's buttons are not Tab stops,** as in every Windows title bar (Alt+F4, Alt+Space and Windows+arrow do their work).
+  The theme button is the one that is not a system command, so the theme is also three commands of the palette (Ctrl+K, "theme").
+- **The read-only bar is always one line in a low window.** Below 780 px of height the date part is left to the tooltip and the
+  accessible name. A 1920 x 1080 screen at 150 % scaling gives a window 720 px high or less; with a second line of the bar the Findings
+  page showed seven rows there, not eight (the A6A-11 rule).
+- **High contrast.** No change was needed: with the high-contrast palette every colour the new screens draw is a Windows system colour
+  (checked element by element in the window test).
+- **Not changed, for the owner:** the minimum height of the window (700) is higher than the work area of a 1920 x 1080 screen at 150 %
+  scaling with the taskbar on show (1280 x 672). Lowering it means proving the short-window layout again (eight findings on show).

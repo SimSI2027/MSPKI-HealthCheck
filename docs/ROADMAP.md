@@ -73,14 +73,14 @@ Also still owed: a live run and an administrator run by a standard-user session 
 ## Parity with the old toolkit (NIGHT-1, 2026-11-30): `docs/PARITY.md`
 | WP | Scope | Status |
 |---|---|---|
-| PW-1 | Show a CA certificate from a CA card or an object (in-box certificate dialog; save only into `out\`) | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
+| PW-1 | Show a CA certificate from a CA card or an object (in-box certificate dialog; save only into `out\`) | Data and report DONE in FIX-5 C1. The screen: BUILT in GUI-7 (2026-12-07) as a sheet in the window (not the Windows dialog), GUI-DESIGN section 16; awaiting independent verification |
 | PW-2 | "CAs and templates" window page over `Inventory.TemplateMatrix` (grid, filters, template detail pane) | BUILT in GUI-1 (2026-11-30): page "CAs and templates", views Hierarchy and Templates; awaiting independent verification (engine, model and reports: NIGHT-1 C1) |
 | PW-3 | "What this run will contact" list from the lead registry | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
 | PW-4 | Endpoints: check one again, copy address, `endpoints.csv` | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
 | PW-5 | "Issued certificates" window page (REQUIREMENTS IC-01 to IC-05) | BUILT in GUI-1 (2026-11-30): view "Issued certificates" of the same page, with the run option; awaiting independent verification (engine: NIGHT-1 C2) |
-| PW-6 | "This computer" certificates that chain to a discovered CA | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
-| PW-7 | Run options panel for the threshold parameters (session only) | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
-| PW-8 | Learn topic "which right unlocks which check", built from the coverage model | Data and report DONE in FIX-5 C1 (results.json, CSV or report section; PARITY.md status table); the screen: GUI-DESIGN section 14; awaiting independent verification |
+| PW-6 | "This computer" certificates that chain to a discovered CA | Data and report DONE in FIX-5 C1. The screen: BUILT in GUI-7 (2026-12-07), view "This computer" of "CAs and templates"; awaiting independent verification |
+| PW-7 | Run options panel for the threshold parameters (session only) | Data and report DONE in FIX-5 C1. The screen: BUILT in GUI-7 (2026-12-07), a sheet from the run options; awaiting independent verification |
+| PW-8 | Learn topic "which right unlocks which check", built from the coverage model | Data and report DONE in FIX-5 C1. The screen: BUILT in GUI-7 (2026-12-07), a sheet from the Overview and the palette; awaiting independent verification |
 | PW-9 | Opt-in CEP `GetPolicies` read, compared with the matrix | OPEN (FIX-2 B6): owner decision D13 allows only an anonymous request with no credentials, but the CEP web service has no anonymous mode (Kerberos, user name or client certificate only), so an anonymous `GetPolicies` would always be refused and read nothing. Not built. **CLOSED (owner decision D16, 2026-11-30): the product keeps to anonymous web requests** |
 
 ## Work packages (plan of record)
@@ -521,7 +521,8 @@ Narrower than the cause could be, on purpose (each can widen in an engine sessio
 
 ## FINISH-1 follow-ups (2026-12-05): screens left, the Overview on the window's thread, the judge's open items
 
-Screens (docs/GUI-DESIGN.md section 14.2; data ready; in this order):
+Screens (docs/GUI-DESIGN.md section 14.2; data ready; in this order). **GUI-7 (2026-12-07): 1 to 4 are built** (GUI-DESIGN section 16, `docs/GUI-7.md`), awaiting
+independent verification; of 5, "Check again" exists for the addresses of the user's own watch-list only:
 1. **This computer's certificates** (PW-6): a view over `Inventory.LocalCertificates`, soonest expiry first, with "expired" and "within
    30 days" chips; the Decommission readiness view then links its "certificates on this computer" to it.
 2. **Which right unlocks which check** (PW-8): a Learn topic from `src/Knowledge/Rights.psd1` and the run's coverage.
@@ -563,11 +564,11 @@ first, and a session that did not write the fix verifies it.
 |---|---|---|---|
 | 1 | Trust boundary (release-blocking for Fix mode) | V1-01: a results file from elsewhere or edited by hand is trusted, and its stamped causes get scripts, removal included. A design decision first (owner): tie the confirmed causes to a run of this product, re-derive them on read, or offer nothing from a file the product cannot vouch for | Done in FIX-7 (owner decision D28: live run only; `docs/FIX-7.md`); awaits independent verification |
 | 2 | Engine accuracy | V1-18 (a CA that is starting is reported as "permission" to an administrator), V1-19 (a Pass for an HTTP CRL that was not fetched while the CA was down), V1-20 (a false "DNS answered" diagnosis reason), V1-22 ("web site stopped" stamped from a fit), V1-15 (read the service state another way when the CA interface times out) | Done in FIX-7 (lab-proven where marked in `docs/FIX-7.md`; V1-22: the cause is no longer stamped; RP-24 unreachable until an owner decision on reading the site state); awaits independent verification |
-| 3 | Window, Medium | V1-25 (a normal user's healthy Enterprise CAs read "Could not check"), V1-29 (Tab from the page list changes the page; WCAG 3.2.1), V1-05 (the score strip and the executive summary mix accounts) | V1-25 and V1-05 done in FIX-7; V1-29 handed to GUI-7 |
-| 4 | Window, Low | V1-26 (cut "Show th"), V1-27 (internal ids and a session name on the fix sheet), V1-23, V1-30 (the Overview step is held to 600 ms, not 50), V1-06, and W-01 to W-33 of `docs/VERIFY-1.md` Part E | FIX-7: V1-23, V1-30, V1-06 and W-32 done; V1-26, V1-27 and W-01 to W-31, W-33 handed to GUI-7 |
+| 3 | Window, Medium | V1-25 (a normal user's healthy Enterprise CAs read "Could not check"), V1-29 (Tab from the page list changes the page; WCAG 3.2.1), V1-05 (the score strip and the executive summary mix accounts) | V1-25 and V1-05 done in FIX-7; V1-29 done in GUI-7 (the page list uses manual activation), awaiting independent verification |
+| 4 | Window, Low | V1-26 (cut "Show th"), V1-27 (internal ids and a session name on the fix sheet), V1-23, V1-30 (the Overview step is held to 600 ms, not 50), V1-06, and W-01 to W-33 of `docs/VERIFY-1.md` Part E | FIX-7: V1-23, V1-30, V1-06 and W-32 done; GUI-7: V1-26, V1-27 and W-01 to W-31, W-33 done (`docs/GUI-7.md` section 1; what is left is in its section 6), awaiting independent verification |
 | 5 | Catalog | V1-02 (RP-37), V1-03 (RP-33), V1-04 (RP-29), V1-08 (`%TEMP%` backups in 16 entries), V1-09 (notes and gaps), V1-12 (RP-41). Entry states: see `docs/VERIFY-1.md` F3 (owner decision, D26) | FIX-7: entry states set by owner decision D29 (22 Offerable, 19 Under revision, 3 Withdrawn); RP-08's client note added. FIX-8 (D31 to D33, `docs/FIX-8.md`): V1-02, V1-03, V1-04 rebuilt (RP-37 and RP-33 stay Withdrawn, RP-29 Under revision: an independent check decides); V1-08 (D32 backups in all 42 entries), V1-09 and V1-12 done; 21 live cycles passed; states 23 Offerable, 18 Under revision, 3 Withdrawn. Open for the owner: RP-14, RP-15, RP-17, RP-02 (no passed live cycle). Done in FIX-8 |
 | 6 | Wording | V1-11, V1-13, V1-16, V1-21 | Done in FIX-7 |
-| 7 | Tests, tooling, documents | V1-07 (tests that prove nothing; untested paths), V1-24 and V1-28 (review set), V1-31 (tester: no chooser step; save folder), V1-10 (documents) | V1-07, V1-31, V1-10 done in FIX-7; V1-24 and V1-28 handed to GUI-7 |
+| 7 | Tests, tooling, documents | V1-07 (tests that prove nothing; untested paths), V1-24 and V1-28 (review set), V1-31 (tester: no chooser step; save folder), V1-10 (documents) | V1-07, V1-31, V1-10 done in FIX-7; V1-24 and V1-28 done in GUI-7, awaiting independent verification |
 | 8 | Lab | V1-14: remove the IIS configuration backups left on two lab hosts (approved batch only) | Done in FIX-7 (owner authorisation; copies kept privately) |
 | - | Needs a person | A screen reader on the new views; real high contrast; DPI above 100 percent; focus visibility; motion in a full live run; the normal-user check from a standard-account window (D5) | Owner |
 ## LAB-5 follow-ups (2026-12-06): gaps the PKI path check found (not built)

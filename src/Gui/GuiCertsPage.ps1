@@ -495,7 +495,21 @@ function Update-MspkiGuiReadOnlyBar {
     $ui.ReadOnlyBar.ToolTip = [string]$m.Name
     [System.Windows.Automation.AutomationProperties]::SetName($ui.ReadOnlyBar, [string]$m.Name)
     $ui.ReadOnlyBar.Visibility = 'Visible'
+    Update-MspkiGuiReadOnlyWhen
     Set-MspkiGuiPageMargin -Tight $true
+}
+
+function Update-MspkiGuiReadOnlyWhen {
+    # Priority 4: in a low window the bar keeps to one line (Test-MspkiGuiReadOnlyBarShort); otherwise the style decides (it hides the
+    # date with the compact page list).
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -eq $g.Ui.TxtReadOnlyWhen -or $null -eq $g.Window) { return }
+    $root = $g.Window.Content
+    $h = 0.0
+    if ($root -is [System.Windows.FrameworkElement]) { $h = [double]$root.ActualHeight }
+    $t = $g.Ui.TxtReadOnlyWhen
+    if (Test-MspkiGuiReadOnlyBarShort -ViewHeight $h) { if ([string]$t.Visibility -ne 'Collapsed') { $t.Visibility = 'Collapsed' } }
+    elseif ($t.ReadLocalValue([System.Windows.UIElement]::VisibilityProperty) -ne [System.Windows.DependencyProperty]::UnsetValue) { $t.ClearValue([System.Windows.UIElement]::VisibilityProperty) }
 }
 
 function Set-MspkiGuiPageMargin {
@@ -516,6 +530,34 @@ function Set-MspkiGuiPageMargin {
         if ($Tight -and $m.Top -ge 20 -and $m.Bottom -ge 20) { $c.Margin = New-Object System.Windows.Thickness($m.Left, ($m.Top - 10), $m.Right, ($m.Bottom - 10)) }
         elseif ($c.Margin -ne $m) { $c.Margin = $m }
     }
+}
+
+# ------------------------------------------------------------------------------------------------------------- Keyboard order
+
+function Set-MspkiGuiGridTabStop {
+    <#
+    .SYNOPSIS
+    GUI-7 Priority 4: makes a table ONE Tab stop. Arrow keys move inside it; Tab and Shift+Tab leave it (WPF's default walks every cell
+    of every row first: hundreds of key presses on the Findings page). The table and its rows are "Once" in the theme; the panel that
+    holds the cells of a row is a Tab group that WPF sets in code, so it is set here, for the row the keyboard is in, when Tab is
+    pressed. The key itself is left to the table. Ctrl+Tab is WPF's own way out and is not touched.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Grid)
+    $Grid.Add_PreviewKeyDown({
+            param($s, $e)
+            if ($e.Key -ne [System.Windows.Input.Key]::Tab) { return }
+            try {
+                $p = $e.OriginalSource
+                while ($null -ne $p -and -not ($p -is [System.Windows.Controls.DataGridCell])) { $p = $(if ($p -is [System.Windows.Media.Visual]) { [System.Windows.Media.VisualTreeHelper]::GetParent($p) } else { $null }) }
+                if ($null -eq $p) { return }
+                $panel = [System.Windows.Media.VisualTreeHelper]::GetParent($p)
+                if ($null -ne $panel -and [System.Windows.Input.KeyboardNavigation]::GetTabNavigation($panel) -ne [System.Windows.Input.KeyboardNavigationMode]::Once) {
+                    [System.Windows.Input.KeyboardNavigation]::SetTabNavigation($panel, [System.Windows.Input.KeyboardNavigationMode]::Once)
+                }
+            }
+            catch { $null = $_ }
+        })
 }
 
 # ------------------------------------------------------------------------------------------------------------------ Wiring
@@ -596,6 +638,21 @@ function Initialize-MspkiGuiCertsPage {
     if ($null -ne $ui.BtnRights) { $ui.BtnRights.Add_Click({ try { [void](Open-MspkiGuiRightsSheet) } catch { $null = $_ } }) }
     if ($null -ne $ui.BtnRunThresholds) { $ui.BtnRunThresholds.Add_Click({ try { [void](Open-MspkiGuiThresholdSheet -OfRun) } catch { $null = $_ } }) }
     $ui.BtnReadOnlyRun.Add_Click({ Start-MspkiGuiRun })
+    if ($g.Window.Content -is [System.Windows.FrameworkElement]) { $g.Window.Content.Add_SizeChanged({ try { Update-MspkiGuiReadOnlyWhen } catch { $null = $_ } }) }
+    # Priority 4: each table is one Tab stop.
+    foreach ($n in 'FindingsGrid', 'PkiGrid', 'PkiIssuedGrid', 'PkiAddrGrid') { if ($null -ne $ui[$n]) { Set-MspkiGuiGridTabStop -Grid $ui[$n] } }
+    # Grouped by category, the Findings table is a list of groups: Tab stops on each group's header (to fold it) and once in its rows.
+    if ($null -ne $ui.ChkGroup -and $null -ne $ui.FindingsGrid) {
+        $groupTab = {
+            $u = $script:MspkiGui.Ui
+            $mode = [System.Windows.Input.KeyboardNavigationMode]::Once
+            # "Local": the table stays one group in the order of its panel (after the filters, before the footer), with its own stops inside.
+            if ([bool]$u.ChkGroup.IsChecked) { $mode = [System.Windows.Input.KeyboardNavigationMode]::Local }
+            [System.Windows.Input.KeyboardNavigation]::SetTabNavigation($u.FindingsGrid, $mode)
+        }
+        $ui.ChkGroup.Add_Checked($groupTab); $ui.ChkGroup.Add_Unchecked($groupTab)
+        & $groupTab
+    }
     Update-MspkiGuiThresholdSummary
     Update-MspkiGuiWatchView
     Update-MspkiGuiLocalView

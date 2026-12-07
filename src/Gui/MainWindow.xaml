@@ -1532,17 +1532,17 @@
                   <ColumnDefinition Width="3*" MinWidth="300" MaxWidth="640"/>
                 </Grid.ColumnDefinitions>
                 <Border x:Name="FindPanel" Style="{StaticResource Panel}" ClipToBounds="True">
-                  <DockPanel>
-                    <Border DockPanel.Dock="Top" Padding="16,14,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                  <DockPanel KeyboardNavigation.TabNavigation="Local">
+                    <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" DockPanel.Dock="Top" Padding="16,14,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                       <StackPanel>
                         <DockPanel Margin="0,0,0,10">
-                          <Button x:Name="BtnClearFilters" AutomationProperties.Name="Clear the filters" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Margin="8,0,0,0" ToolTip="Remove every filter">
+                          <Button KeyboardNavigation.TabIndex="4" x:Name="BtnClearFilters" AutomationProperties.Name="Clear the filters" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Margin="8,0,0,0" ToolTip="Remove every filter">
                             <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE894;" FontSize="14"/><TextBlock Text="Clear filters"/></StackPanel>
                           </Button>
-                          <CheckBox x:Name="ChkGroup" DockPanel.Dock="Right" Content="Group by category" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                          <CheckBox KeyboardNavigation.TabIndex="3" x:Name="ChkGroup" DockPanel.Dock="Right" Content="Group by category" Margin="16,0,0,0" VerticalAlignment="Center"/>
                           <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="640"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBox x:Name="FltText" Style="{StaticResource SearchBox}" Tag="Search findings (Ctrl+F)" ToolTip="Type words; a finding must contain every word somewhere." AutomationProperties.Name="Search findings"/>
-                            <!-- FINISH-1 B2 (AUDIT-6A A6A-11): on a short window the filters are behind this button, so that the grid shows eight findings or more. --><ToggleButton x:Name="BtnFilters" Grid.Column="1" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show or hide the filters: status, fix script, severity, category and confidence" AutomationProperties.Name="Show the filters"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE71C;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtFiltersBtn" Text="Filters"/></StackPanel></ToggleButton>
+                            <TextBox KeyboardNavigation.TabIndex="1" x:Name="FltText" Style="{StaticResource SearchBox}" Tag="Search findings (Ctrl+F)" ToolTip="Type words; a finding must contain every word somewhere." AutomationProperties.Name="Search findings"/>
+                            <!-- FINISH-1 B2 (AUDIT-6A A6A-11): on a short window the filters are behind this button, so that the grid shows eight findings or more. --><ToggleButton KeyboardNavigation.TabIndex="2" x:Name="BtnFilters" Grid.Column="1" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show or hide the filters: status, fix script, severity, category and confidence" AutomationProperties.Name="Show the filters"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE71C;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtFiltersBtn" Text="Filters"/></StackPanel></ToggleButton>
                           </Grid>
                         </DockPanel>
                         <StackPanel x:Name="FilterBlock">
@@ -1560,7 +1560,7 @@
                         </StackPanel>
                       </StackPanel>
                     </Border>
-                    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
+                    <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
                       <DockPanel>
                         <Button x:Name="BtnExport" IsEnabled="False" AutomationProperties.Name="Export the filtered view" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" VerticalAlignment="Center" ToolTip="Write the findings that match the filters to a CSV file in this run's output folder.">
                           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE896;" FontSize="14"/><TextBlock Text="Export filtered view"/></StackPanel>
@@ -1569,7 +1569,7 @@
                       </DockPanel>
                     </Border>
                     <Grid>
-                      <DataGrid x:Name="FindingsGrid" EnableRowVirtualization="True" CanUserSortColumns="True" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Findings">
+                      <DataGrid KeyboardNavigation.TabIndex="1" x:Name="FindingsGrid" EnableRowVirtualization="True" CanUserSortColumns="True" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Findings">
                         <!-- GUI-2 D3: a row is named by its status, target and message for a screen reader (never by its object's text). -->
                         <DataGrid.RowStyle>
                           <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
@@ -1600,7 +1600,8 @@
                                             </Border>
                                           </StackPanel>
                                         </Expander.Header>
-                                        <ItemsPresenter/>
+                                        <!-- GUI-7 Priority 4: grouped, Tab stops on each group's header and once in each group's rows (arrow keys move through the rows). -->
+                                        <ItemsPresenter KeyboardNavigation.TabNavigation="Once"/>
                                       </Expander>
                                     </ControlTemplate>
                                   </Setter.Value>
@@ -2867,8 +2868,8 @@
                     </DockPanel>
 
                     <!-- ===== Templates: the template and CA matrix ===== -->
-                    <DockPanel x:Name="PkiTplPanel" Visibility="Collapsed">
-                      <Border DockPanel.Dock="Top" Padding="16,8,16,2" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                    <DockPanel KeyboardNavigation.TabNavigation="Local" x:Name="PkiTplPanel" Visibility="Collapsed">
+                      <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" DockPanel.Dock="Top" Padding="16,8,16,2" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                         <StackPanel>
                           <WrapPanel x:Name="PkiChipPanel">
                             <ToggleButton x:Name="ChipPkiAll" Tag="All" Style="{StaticResource ChipToggle}" IsChecked="True" Margin="0,0,8,6" ToolTip="Every certificate template" AutomationProperties.Name="Show all templates"><TextBlock><Run Text="All"/><Run Text="  "/><Run x:Name="RunPkiAll" FontWeight="SemiBold"/></TextBlock></ToggleButton>
@@ -2885,13 +2886,13 @@
                         </StackPanel>
                       </Border>
                       <!-- GUI-2 A3 (D9): one line (the whole sentence is its tooltip and its accessible name), so the grid keeps the height. -->
-                      <Border x:Name="PkiTplNote" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="0,0,0,1" Padding="16,4">
+                      <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" x:Name="PkiTplNote" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="0,0,0,1" Padding="16,4">
                         <DockPanel>
                           <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="12" Foreground="{DynamicResource B.InfoFore}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                           <TextBlock x:Name="TxtPkiTplNote" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="{Binding Tag, RelativeSource={RelativeSource Self}}"/>
                         </DockPanel>
                       </Border>
-                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="36">
+                      <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="36">
                         <DockPanel>
                           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <!-- GUI-2 A3 (D9): at the minimum size the legend is one button away instead of two lines under the grid. -->
@@ -2927,7 +2928,7 @@
                         </StackPanel>
                       </Border>
                       <Grid>
-                        <DataGrid x:Name="PkiGrid" FrozenColumnCount="1" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item"
+                        <DataGrid KeyboardNavigation.TabIndex="1" x:Name="PkiGrid" FrozenColumnCount="1" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item"
                                   CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiCell}" ColumnHeaderStyle="{StaticResource PkiHeader}" RowStyle="{StaticResource PkiRow}"
                                   AutomationProperties.Name="Templates and CAs">
                           <DataGrid.ContextMenu>
@@ -2985,15 +2986,15 @@
                          of the table's columns: the table's width then followed its own columns, and sizing the columns to the width never ended.) -->
                     <Grid x:Name="PkiIssuedPanel" Visibility="Collapsed">
                       <!-- The rows are there: tiles (filters), the breakdown, notices, the table. -->
-                      <DockPanel x:Name="PkiIssuedData" Visibility="Collapsed">
-                        <Border DockPanel.Dock="Top" Padding="16,12,8,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                      <DockPanel KeyboardNavigation.TabNavigation="Local" x:Name="PkiIssuedData" Visibility="Collapsed">
+                        <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" DockPanel.Dock="Top" Padding="16,12,8,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                           <StackPanel>
                             <ItemsControl x:Name="PkiTileList" ItemTemplate="{StaticResource PkiTile}" Focusable="False" AutomationProperties.Name="Summary of the issued certificates">
                               <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             </ItemsControl>
                           </StackPanel>
                         </Border>
-                        <ItemsControl x:Name="PkiNoticeList" DockPanel.Dock="Top" Focusable="False" AutomationProperties.Name="Notices">
+                        <ItemsControl KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" x:Name="PkiNoticeList" DockPanel.Dock="Top" Focusable="False" AutomationProperties.Name="Notices">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
                               <Border Background="{DynamicResource B.WarnBack}" BorderBrush="{DynamicResource B.WarnLine}" BorderThickness="0,0,0,1" Padding="16,8">
@@ -3005,7 +3006,7 @@
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Border DockPanel.Dock="Top" Padding="16,10,16,2" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                        <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" DockPanel.Dock="Top" Padding="16,10,16,2" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                           <WrapPanel>
                             <TextBox x:Name="FltPkiIssued" Style="{StaticResource SearchBox}" Width="216" Margin="0,0,12,8" Tag="Search certificates (Ctrl+F)" ToolTip="Type words; a certificate must contain every word in its template, requester, common name, serial number or request id." AutomationProperties.Name="Search issued certificates"/>
                             <ComboBox x:Name="FltPkiIssuedCa" Style="{StaticResource FilterCombo}" Tag="CA" Width="264" Margin="0,0,12,8" AutomationProperties.Name="CA filter for issued certificates"/>
@@ -3017,7 +3018,7 @@
                             </Border>
                           </WrapPanel>
                         </Border>
-                        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
+                        <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
                           <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                               <!-- GUI-2 C1: the column chooser. The table shows what fits by itself; here the user decides. -->
@@ -3049,7 +3050,7 @@
                           </DockPanel>
                         </Border>
                         <Grid>
-                          <DataGrid x:Name="PkiIssuedGrid" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiIssuedCell}" RowStyle="{StaticResource PkiIssuedRow}" ToolTipService.ShowDuration="20000" AutomationProperties.Name="Issued certificates">
+                          <DataGrid KeyboardNavigation.TabIndex="1" x:Name="PkiIssuedGrid" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiIssuedCell}" RowStyle="{StaticResource PkiIssuedRow}" ToolTipService.ShowDuration="20000" AutomationProperties.Name="Issued certificates">
                             <DataGrid.ContextMenu>
                               <ContextMenu><MenuItem x:Name="MenuPkiIssuedCopy" Header="Copy the selected rows"/></ContextMenu>
                             </DataGrid.ContextMenu>
@@ -3116,10 +3117,10 @@
 
                     <!-- FINISH-1 Part C (GUI-DESIGN section 14, parity PW-3 and PW-4): the Addresses view. One row per address the run found;
                          the filter is a native row filter of the table, so no script runs per row. -->
-                    <DockPanel x:Name="PkiAddrPanel" Visibility="Collapsed">
+                    <DockPanel KeyboardNavigation.TabNavigation="Local" x:Name="PkiAddrPanel" Visibility="Collapsed">
                       <!-- GUI-7 W-13: one bar. The search, the summary of the run's addresses beside it, and the filters under them; on a short
                            window the filters are behind the "Filters" button (as on the Findings page), so the bar is one row, not three. -->
-                      <Border x:Name="PkiAddrFilters" DockPanel.Dock="Top" Padding="16,12,16,4" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                      <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" x:Name="PkiAddrFilters" DockPanel.Dock="Top" Padding="16,12,16,4" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                         <StackPanel>
                           <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="216"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -3134,7 +3135,7 @@
                           </WrapPanel>
                         </StackPanel>
                       </Border>
-                      <Border x:Name="PkiAddrFooter" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
+                      <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" x:Name="PkiAddrFooter" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
                         <DockPanel>
                           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="BtnPkiAddrClear" Style="{StaticResource SubtleButton}" ToolTip="Remove the search and the filters" AutomationProperties.Name="Clear the address search and filters"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE894;" FontSize="14"/><TextBlock Text="Clear filters"/></StackPanel></Button>
@@ -3145,7 +3146,7 @@
                         </DockPanel>
                       </Border>
                       <Grid>
-                        <DataGrid x:Name="PkiAddrGrid" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiIssuedCell}" RowStyle="{StaticResource PkiIssuedRow}" ToolTipService.ShowDuration="20000" AutomationProperties.Name="Addresses the run found">
+                        <DataGrid KeyboardNavigation.TabIndex="1" x:Name="PkiAddrGrid" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource PkiIssuedCell}" RowStyle="{StaticResource PkiIssuedRow}" ToolTipService.ShowDuration="20000" AutomationProperties.Name="Addresses the run found">
                           <DataGrid.ContextMenu>
                             <ContextMenu><MenuItem x:Name="MenuPkiAddrCopy" Header="Copy the selected rows"/></ContextMenu>
                           </DataGrid.ContextMenu>
@@ -3188,21 +3189,21 @@
                     </DockPanel>
 
                     <!-- ===== GUI-7 Priority 3d: this computer's certificates (Inventory.LocalCertificates; public facts only) ===== -->
-                    <DockPanel x:Name="PkiLocalPanel" Visibility="Collapsed">
+                    <DockPanel KeyboardNavigation.TabNavigation="Local" x:Name="PkiLocalPanel" Visibility="Collapsed">
                       <Border DockPanel.Dock="Top" Padding="16,12,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                         <StackPanel>
                           <TextBlock x:Name="TxtPkiLocalSummary" FontWeight="SemiBold" TextWrapping="Wrap" Text="This computer's certificates"/>
                           <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,0" Text="The certificates in the personal stores of this computer and of this user that come from this forest's PKI, the soonest to expire first."/>
                         </StackPanel>
                       </Border>
-                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
+                      <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
                         <DockPanel>
                           <Button x:Name="BtnPkiLocalCopy" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" VerticalAlignment="Center" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Copy the details of the selected certificate (Ctrl+C)" AutomationProperties.Name="Copy the selected certificate"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy"/></StackPanel></Button>
                           <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Validity counts from the time of the run. No private key is read or shown." ToolTip="Validity counts from the time of the run. Only public facts of each certificate are read; no private key is read or shown."/>
                         </DockPanel>
                       </Border>
                       <Grid>
-                        <ListBox x:Name="PkiLocalList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Certificates on this computer">
+                        <ListBox KeyboardNavigation.TabIndex="1" x:Name="PkiLocalList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Certificates on this computer">
                           <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                               <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
@@ -3235,19 +3236,19 @@
                     <!-- ===== GUI-7 Priority 3a: the watch-list. Declared after the "no results" panel and opaque, because the user's list
                          is there before any run. Add (Enter), Remove (Delete), "Check again" for one address: one TLS handshake from this
                          computer, no sign-in. An address with a user name or password is refused and never kept. ===== -->
-                    <DockPanel x:Name="PkiWatchPanel" Visibility="Collapsed" Background="{DynamicResource B.Card}">
-                      <Border DockPanel.Dock="Top" Padding="16,12,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                    <DockPanel KeyboardNavigation.TabNavigation="Local" x:Name="PkiWatchPanel" Visibility="Collapsed" Background="{DynamicResource B.Card}">
+                      <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" DockPanel.Dock="Top" Padding="16,12,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                         <StackPanel>
                           <TextBlock x:Name="TxtPkiWatchSummary" FontWeight="SemiBold" TextWrapping="Wrap" Text="Your watch-list"/>
                           <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,8" Text="Addresses you want to keep an eye on. Each run reads the certificate every address presents; nothing is signed in to."/>
                           <DockPanel>
-                            <Button x:Name="BtnPkiWatchAdd" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Padding="14,0" VerticalAlignment="Top" ToolTip="Add this address to your watch-list (Enter)" AutomationProperties.Name="Add the address to the watch-list"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE710;" FontSize="12" Margin="0,1,8,0"/><TextBlock Text="Add"/></StackPanel></Button>
-                            <TextBox x:Name="TxtPkiWatchAdd" Style="{StaticResource SearchBox}" Tag="Add an address: a host name, host:port or https://..." MaxLength="2048" ToolTip="A host name, host:port, an IP address or an https:// address. Do not include a user name or a password." AutomationProperties.Name="Address to add to the watch-list"/>
+                            <Button KeyboardNavigation.TabIndex="2" x:Name="BtnPkiWatchAdd" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Padding="14,0" VerticalAlignment="Top" ToolTip="Add this address to your watch-list (Enter)" AutomationProperties.Name="Add the address to the watch-list"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE710;" FontSize="12" Margin="0,1,8,0"/><TextBlock Text="Add"/></StackPanel></Button>
+                            <TextBox KeyboardNavigation.TabIndex="1" x:Name="TxtPkiWatchAdd" Style="{StaticResource SearchBox}" Tag="Add an address: a host name, host:port or https://..." MaxLength="2048" ToolTip="A host name, host:port, an IP address or an https:// address. Do not include a user name or a password." AutomationProperties.Name="Address to add to the watch-list"/>
                           </DockPanel>
                           <TextBlock x:Name="TxtPkiWatchMsg" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" Foreground="{DynamicResource B.WarnFore}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         </StackPanel>
                       </Border>
-                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,6,8,6" MinHeight="44">
+                      <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,6,8,6" MinHeight="44">
                         <DockPanel>
                           <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
                             <Button x:Name="BtnPkiWatchCheck" Style="{StaticResource SubtleButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Read the certificate of the selected address again, now, from this computer (one TLS handshake, no sign-in)" AutomationProperties.Name="Check the selected address again"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE72C;" FontSize="14"/><TextBlock Text="Check again"/></StackPanel></Button>
@@ -3259,7 +3260,7 @@
                         </DockPanel>
                       </Border>
                       <Grid>
-                        <ListBox x:Name="PkiWatchList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Watched addresses">
+                        <ListBox KeyboardNavigation.TabIndex="1" x:Name="PkiWatchList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Watched addresses">
                           <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                               <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
@@ -3364,7 +3365,7 @@
             <!-- Head -->
             <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1" Padding="24,16,16,14">
               <DockPanel>
-                <Button x:Name="BtnFixClose" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Width="32" Padding="0" VerticalAlignment="Top" ToolTip="Close (Esc)" AutomationProperties.Name="Close the fix script"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE711;" FontSize="12" Margin="0" HorizontalAlignment="Center"/></Button>
+                <Button KeyboardNavigation.TabIndex="3" x:Name="BtnFixClose" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Width="32" Padding="0" VerticalAlignment="Top" ToolTip="Close (Esc)" AutomationProperties.Name="Close the fix script"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE711;" FontSize="12" Margin="0" HorizontalAlignment="Center"/></Button>
                 <StackPanel>
                   <StackPanel Orientation="Horizontal">
                     <Border Width="28" Height="28" CornerRadius="4" Background="{DynamicResource B.AccentSoft}" Margin="0,0,10,0">
@@ -3378,7 +3379,7 @@
               </DockPanel>
             </Border>
             <!-- Foot: the actions and their confirmation, always on screen -->
-            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="24,12,24,12" Background="{DynamicResource B.Card}" CornerRadius="0,0,10,10">
+            <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="24,12,24,12" Background="{DynamicResource B.Card}" CornerRadius="0,0,10,10">
               <StackPanel>
                 <WrapPanel>
                   <Button x:Name="BtnFixCopy" Style="{StaticResource PrimaryButton}" Tag="fixcopy:script" IsEnabled="{Binding CanCopy, FallbackValue=True}" ToolTipService.ShowOnDisabled="True" Padding="14,0" Margin="0,0,8,6" ToolTip="Copy the script with a short comment header (the finding, the catalog entry, the command line with the values as shown). Nothing is run." AutomationProperties.Name="Copy the fix script"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE8C8;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Copy script"/></StackPanel></Button>
@@ -3393,7 +3394,7 @@
               </StackPanel>
             </Border>
             <!-- Body: one scroll bar for the whole sheet; the script box scrolls sideways only -->
-            <ScrollViewer x:Name="FixScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <ScrollViewer KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1" x:Name="FixScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <StackPanel Margin="24,16,24,20">
                 <!-- First: the cause this script repairs and what the run observed (owner decision D23). -->
                 <Border Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="6" Padding="14,12" Margin="0,0,0,16">
@@ -3534,7 +3535,7 @@
           <DockPanel>
             <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1" Padding="24,16,16,14">
               <DockPanel>
-                <Button x:Name="BtnSheetClose" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Width="32" Padding="0" VerticalAlignment="Top" ToolTip="Close (Esc)" AutomationProperties.Name="{Binding CloseName, FallbackValue=Close}"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE711;" FontSize="12" Margin="0" HorizontalAlignment="Center"/></Button>
+                <Button KeyboardNavigation.TabIndex="3" x:Name="BtnSheetClose" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Width="32" Padding="0" VerticalAlignment="Top" ToolTip="Close (Esc)" AutomationProperties.Name="{Binding CloseName, FallbackValue=Close}"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE711;" FontSize="12" Margin="0" HorizontalAlignment="Center"/></Button>
                 <StackPanel>
                   <StackPanel Orientation="Horizontal">
                     <Border Width="28" Height="28" CornerRadius="4" Background="{DynamicResource B.AccentSoft}" Margin="0,0,10,0">
@@ -3546,7 +3547,7 @@
                 </StackPanel>
               </DockPanel>
             </Border>
-            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="24,12,24,12" Background="{DynamicResource B.Card}" CornerRadius="0,0,10,10">
+            <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="24,12,24,12" Background="{DynamicResource B.Card}" CornerRadius="0,0,10,10">
               <StackPanel>
                 <WrapPanel>
                   <Button x:Name="BtnSheetPrimary" Style="{StaticResource PrimaryButton}" Padding="14,0" Margin="0,0,8,6" Visibility="{Binding HasPrimary, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" AutomationProperties.Name="{Binding PrimaryText}"><TextBlock Text="{Binding PrimaryText}"/></Button>
@@ -3558,7 +3559,7 @@
               </StackPanel>
             </Border>
             <!-- The body takes the keyboard (arrow keys, Page Up and Page Down scroll it): two of the three sheets hold only text. -->
-            <ScrollViewer x:Name="SheetScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True" IsTabStop="True" FocusVisualStyle="{StaticResource FocusRing}" AutomationProperties.Name="{Binding Title}">
+            <ScrollViewer KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1" x:Name="SheetScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True" IsTabStop="True" FocusVisualStyle="{StaticResource FocusRing}" AutomationProperties.Name="{Binding Title}">
               <StackPanel Margin="24,16,24,20">
                 <TextBlock Text="{Binding Intro}" TextWrapping="Wrap" Margin="0,0,0,16" Visibility="{Binding HasIntro, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"/>
                 <!-- A CA certificate: sections of name and value -->

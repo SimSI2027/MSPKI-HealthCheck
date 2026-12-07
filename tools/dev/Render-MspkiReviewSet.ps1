@@ -10,10 +10,15 @@ Sets rendered, each in the light and dark theme, at the window's minimum size an
   user        the normal-user run given with -UserResults (results.json says IsAdmin false; checked)
   admin       the administrator run given with -AdminResults (IsAdmin true; checked)
   sample      the simulator's two-hierarchy estate sample, issued certificates read (the "populated" state)
+  certs       (GUI-7) a derived sample with a watch-list, certificates of this computer and a finding confirmed through a listed
+              address; only the frames of the screens that need them are kept (10, 11, 20, 25h, 49*, 9x)
   issued-notrequested, issued-componentmissing, issued-denied, issued-capped, issued-partial
               the same sample with the issued-certificates view in that state (only the "CAs and templates" frames are kept)
   fix         (GUI-7, VERIFY-1 V1-28) the frames of "Copy fix script" that a results file can never show: one script, the list to choose
               from, the screen, the removal confirmation (tools\dev\Render-MspkiFixFrames.ps1; a staged live run, example names)
+  scaled      (GUI-7 Priority 4) the user, admin and sample sets once more in the light theme at the sizes a 1920 x 1080 screen has
+              at 125 % and 150 % scaling (1536 x 864 drawn at 1.25, 1280 x 720 drawn at 1.5): <set>-light-s125 and <set>-light-s150
+Every full set ends with the high-contrast frames (90 to 94: the palette of Windows system colours as this computer has them).
 Samples are generated with tools\dev\demo-site\New-MspkiEstateSample.ps1 (fictional demo-world names). The two lab runs can hold real
 names, so everything is written under out\ (anything else is refused) and never committed. An index (review-set.txt) lists each set, its
 frame count, the time it took and any set that failed; the call fails when a set rendered no frames.
@@ -65,14 +70,14 @@ if (-not (& $isAdmin $AdminResults)) { throw ('-AdminResults is not an administr
 $samples = Join-Path $outFull 'samples'
 $estate = Join-Path $here 'demo-site\New-MspkiEstateSample.ps1'
 $sets = New-Object System.Collections.ArrayList
-[void]$sets.Add([pscustomobject]@{ Name = 'user'; File = (Resolve-Path -LiteralPath $UserResults).Path; PkiOnly = $false })
-[void]$sets.Add([pscustomobject]@{ Name = 'admin'; File = (Resolve-Path -LiteralPath $AdminResults).Path; PkiOnly = $false })
+[void]$sets.Add([pscustomobject]@{ Name = 'user'; File = (Resolve-Path -LiteralPath $UserResults).Path; PkiOnly = $false; Keep = '' })
+[void]$sets.Add([pscustomobject]@{ Name = 'admin'; File = (Resolve-Path -LiteralPath $AdminResults).Path; PkiOnly = $false; Keep = '' })
 $first = @(& $estate -Output $samples -Name 'sample' -IssuedState Read)
 # (FINISH-1: since FIX-5 D1 the populated sample is an engine run and the generator prints a sentence, not a path; it writes
 # <samples>\sample\results.json. The base run for the issued states is made by the first state's call, then reused.)
 $sampleFile = Join-Path (Join-Path $samples 'sample') 'results.json'
 if (-not (Test-Path -LiteralPath $sampleFile -PathType Leaf)) { throw ('The estate sample was not written: {0}' -f $sampleFile) }
-[void]$sets.Add([pscustomobject]@{ Name = 'sample'; File = $sampleFile; PkiOnly = $false })
+[void]$sets.Add([pscustomobject]@{ Name = 'sample'; File = $sampleFile; PkiOnly = $false; Keep = '' })
 $base = ''
 foreach ($st in 'NotRequested', 'ComponentMissing', 'Denied', 'Capped', 'Partial') {
     $n = 'issued-' + $st.ToLowerInvariant()
@@ -84,8 +89,16 @@ foreach ($st in 'NotRequested', 'ComponentMissing', 'Denied', 'Capped', 'Partial
     }
     $stateFile = Join-Path (Join-Path $samples $n) 'results.json'
     if (-not (Test-Path -LiteralPath $stateFile -PathType Leaf)) { throw ('The sample {0} was not written: {1}' -f $n, $stateFile) }
-    [void]$sets.Add([pscustomobject]@{ Name = $n; File = $stateFile; PkiOnly = $true })
+    # An issued-state set keeps only the frames of the "CAs and templates" page (the rest equals the populated sample).
+    [void]$sets.Add([pscustomobject]@{ Name = $n; File = $stateFile; PkiOnly = $true; Keep = '^4[5-8]' })
 }
+# GUI-7 Priority 3: the screens that need a watch-list, certificates of this computer and a finding confirmed through an address the
+# user listed. The engine sample has none of them, so one more DERIVED sample carries them (EstateSample.ps1 -Certificates). Kept: the
+# Overview and Findings (the read-only bar), the D34 card, the two new views and the three sheets, and the high-contrast frames.
+$null = @(& $estate -Output $samples -Name 'certs' -BaseResults $base -IssuedRows 200)
+$certsFile = Join-Path (Join-Path $samples 'certs') 'results.json'
+if (-not (Test-Path -LiteralPath $certsFile -PathType Leaf)) { throw ('The sample certs was not written: {0}' -f $certsFile) }
+[void]$sets.Add([pscustomobject]@{ Name = 'certs'; File = $certsFile; PkiOnly = $false; Keep = '^(10|11|20|25h|49|9\d)' })
 
 $themes = $(if ($Quick) { @('Light') } else { @('Light', 'Dark') })
 $sizes = $(if ($Quick) { @('min') } else { @('min', 'fhd') })
@@ -100,11 +113,26 @@ foreach ($s in $sets) {
             if ($size -eq 'min') { $a += '-SnapshotMinimum' } else { $a += @('-SnapshotWidth', '1920', '-SnapshotHeight', '1080') }
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
             $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $a -Wait -PassThru -NoNewWindow -RedirectStandardOutput ($dest + '.out.txt') -RedirectStandardError ($dest + '.err.txt')
-            # An issued-state set keeps only the frames of the "CAs and templates" page (the rest equals the populated sample).
-            if ($s.PkiOnly -and (Test-Path -LiteralPath $dest)) { Get-ChildItem -LiteralPath $dest -Filter '*.png' | Where-Object { $_.Name -notmatch '^4[5-8]' } | Remove-Item -Force }
+            if ($s.Keep -and (Test-Path -LiteralPath $dest)) { Get-ChildItem -LiteralPath $dest -Filter '*.png' | Where-Object { $_.Name -notmatch $s.Keep } | Remove-Item -Force }
             $count = @(Get-ChildItem -LiteralPath $dest -Filter '*.png' -ErrorAction SilentlyContinue).Count
             if ($count -eq 0 -or $p.ExitCode -ne 0) { $failed++ }
             [void]$index.Add(('{0,-26} {1,-5} {2,-3}  exit {3}  {4,3} frames  {5,4:N0} s{6}' -f $s.Name, $theme, $size, $p.ExitCode, $count, $sw.Elapsed.TotalSeconds, $(if ($count -eq 0) { '  NO FRAMES' } else { '' })))
+            Write-Output $index[$index.Count - 1]
+        }
+    }
+}
+# GUI-7 Priority 4: the same window as a 1920 x 1080 screen shows it at 125 % and 150 % scaling (fewer pixels to lay out in, each drawn larger).
+if (-not $Quick) {
+    foreach ($s in @($sets | Where-Object { -not $_.PkiOnly })) {
+        foreach ($sc in @(@('s125', '1536', '864', '1.25'), @('s150', '1280', '720', '1.5'))) {
+            $dest = Join-Path $outFull ('{0}-light-{1}' -f $s.Name, $sc[0])
+            $a = @('-NoProfile', '-STA', '-File', (Join-Path $repo 'Start-MspkiHealthCheckGui.ps1'), '-Snapshot', $dest, '-ResultsFile', $s.File, '-Theme', 'Light', '-SnapshotWidth', $sc[1], '-SnapshotHeight', $sc[2], '-SnapshotScale', $sc[3])
+            $sw = [System.Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $a -Wait -PassThru -NoNewWindow -RedirectStandardOutput ($dest + '.out.txt') -RedirectStandardError ($dest + '.err.txt')
+            if ($s.Keep -and (Test-Path -LiteralPath $dest)) { Get-ChildItem -LiteralPath $dest -Filter '*.png' | Where-Object { $_.Name -notmatch $s.Keep } | Remove-Item -Force }
+            $count = @(Get-ChildItem -LiteralPath $dest -Filter '*.png' -ErrorAction SilentlyContinue).Count
+            if ($count -eq 0 -or $p.ExitCode -ne 0) { $failed++ }
+            [void]$index.Add(('{0,-26} {1,-5} {2,-4} exit {3}  {4,3} frames  {5,4:N0} s{6}' -f $s.Name, 'Light', $sc[0], $p.ExitCode, $count, $sw.Elapsed.TotalSeconds, $(if ($count -eq 0) { '  NO FRAMES' } else { '' })))
             Write-Output $index[$index.Count - 1]
         }
     }
