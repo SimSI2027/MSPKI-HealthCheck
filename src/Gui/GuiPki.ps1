@@ -790,6 +790,9 @@ function Get-MspkiGuiPkiCaPane {
         MapTag = $(if ($EntityId) { 'pkimap:' + $EntityId } else { '' }); HasMap = [bool]$EntityId
         # FINISH-1 Part C: "Can I retire this CA?" opens the Decommission readiness view (not for a name that is only an unknown issuer).
         RetireTag = $(if ($n.Kind -ne 'UnknownIssuer') { 'pkiretire:' + [string]$n.Key } else { '' }); HasRetire = ($n.Kind -ne 'UnknownIssuer')
+        # GUI-7 Priority 3e: the CA certificate sheet, when the run holds a certificate of this CA.
+        CertTag = 'pkicert:' + [string]$n.Thumbprint
+        HasCert = ([bool][string]$n.Thumbprint -and $null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['CACertificates'] -and @($Inventory.CACertificates | Where-Object { $null -ne $_ -and [string]$_.Thumbprint -eq [string]$n.Thumbprint }).Count -gt 0)
     }
 }
 

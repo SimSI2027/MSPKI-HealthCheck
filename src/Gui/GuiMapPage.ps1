@@ -583,9 +583,10 @@ function Move-MspkiGuiMapPan {
 }
 
 function Test-MspkiGuiMiniMapRoom {
-    # GUI-7 W-22: the minimap (186 x 126) is shown only where it takes less than about a tenth of the view. Pure.
+    # GUI-7 W-22: the minimap (186 x 126) is shown only where it takes less than a tenth of the view (720 x 340 is the smallest such
+    # view; a 1360 x 860 window with the read-only bar of a results file has a view a little under 420 high). Pure.
     param([double]$ViewWidth, [double]$ViewHeight)
-    return ($ViewWidth -ge 720 -and $ViewHeight -ge 420)
+    return ($ViewWidth -ge 720 -and $ViewHeight -ge 340)
 }
 
 function Update-MspkiGuiMiniMap {

@@ -55,7 +55,7 @@ Import-Module $module -Force
 $work = Join-Path $outFull 'run'
 [void][System.IO.Directory]::CreateDirectory($work)
 $doc = ConvertFrom-MspkiJson -Text ([System.IO.File]::ReadAllText((Join-Path $repo 'tests\fixtures\demo-results-v2.json'), [System.Text.Encoding]::UTF8))
-$doc = Add-MspkiEstateSample -Document $doc -World Example -Folder $work -IssuedRows 100
+$doc = Add-MspkiEstateSample -Document $doc -World Example -Folder $work -IssuedRows 100 -Certificates
 $extra = & (Get-Module MspkiHealthCheck) {
     $common = @{ Sources = @('Test'); Confidence = 'Confirmed'; Stage = 'Analysis'; Evidence = @('Test data (example names).') }
     $one = New-MspkiFinding @common -Category 'CA' -Target 'Example-Sub-CA2' -RelatedCA 'Example-Sub-CA2' -Status 'Fail' -StatusCode 'SERVICE_STOPPED' -Message 'Certificate Services on sub-ca02.corp.example.test is stopped.'

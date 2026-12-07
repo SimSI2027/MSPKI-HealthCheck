@@ -1237,3 +1237,47 @@ changes nothing; it has no button that changes anything and no wizard.
   link at all, because the list reached the binding inside a PowerShell wrapper. A CA with more than ten templates therefore had an
   empty "What it serves". Fixed for both panes, with a test that fails on the old behaviour.
 - **Not built:** a link from "this computer's certificates" to a view of this computer's certificates (that view is in section 14).
+
+## 16. The screens added in GUI-7 (2026-12-07): decisions
+
+Record of decisions only. What was built, with its tests, is in `docs/GUI-7.md`.
+
+- **No new page.** The watch-list and this computer's certificates are two more views of "CAs and templates" ("Watch-list", "This
+  computer"), beside Hierarchy, Templates, Issued certificates and Addresses. They reuse the page's details pane. The ten pages and
+  their shortcuts stay as they are.
+- **Watch-list.** The user's own list is kept with the window settings (`gui-settings.json` under the output folder, at most 50
+  addresses). Every address is read through the engine's own reader of a watched address: a host name, `host:port`, an IP address or
+  an `https://` address; an address with a user name or password is refused, the box is cleared and nothing is kept. The list goes
+  to a run as `-WatchAddress`. The view also lists the watched addresses of the results on show; one that is not on the user's list
+  gets "Add to my list".
+- **"Check again".** One address at a time, only an address on the user's own list, never while a health check runs and never while
+  "Skip network" is on. It is the engine's own watch-list stage for that one address, in the background: one TLS handshake, no
+  sign-in. Its result is shown on the row as "Checked again at hh:mm" and **never changes the findings or the score on show**: those
+  belong to the run.
+- **What an address shows.** Subject, alternative names, issuer chain with each expiry set against its threshold (server 30 days;
+  the CA certificates of the chain against the issuing-CA and root-CA thresholds of this window), trust from this computer, name
+  match, and every problem in words. An address that could not be read says why there is no certificate to show.
+- **This computer's certificates.** A list (the soonest to expire first) with a status in words and a details pane: who issued it,
+  the template, the validity, the stores and how it got there. Validity counts from the time of the run. No private key is read.
+- **One sheet for three things.** The CA certificate, the thresholds and the rights table open in the same in-window sheet (the
+  pattern of the fix-script screen: the keyboard goes in and stays in, Esc closes, the keyboard goes back where it was). The CA
+  certificate is shown from what the run read, not in the Windows certificate dialog, so a results file from another computer shows
+  the same. A renewed CA lists every certificate, the newest first.
+- **Thresholds.** Nine numbers (CA certificate warning and critical days for issuing and root CAs, CRL lifetime percentages, CRL
+  publication grace). They apply to the runs of this window and are **never saved** (rule 3: no configuration); a run gets only the
+  values that differ from the defaults. A wrong value is marked with its reason and nothing is taken. "Thresholds this run used" on
+  the Overview shows the values of the run on show, to read.
+- **Which right unlocks which check.** One block per check from the checks' own required-rights data: what it needs, who has it by
+  default, a badge for who is expected to complete it (normal user or administrator) and, with a run on show, a second badge for what
+  happened in that run. It says in its first lines that it is not a calculation of what the account may do.
+- **A results file opened from disk (D27, D28).** One slim bar over every page: "Read-only report." and one plain line, "Fix scripts
+  are off, because they are offered only for a check run in this window on this computer.", with "Run the check now" as a link at its
+  right. Which run it is ("An earlier run from ..., opened from a file.") shows where the window has room for it and is always in the
+  bar's tooltip and accessible name. The Overview note keeps only which run is on show; its own "Run now" button is gone (one action,
+  one place). The first build of the bar was two lines with a button (52 px) and cost the Findings page two of its eight rows at the
+  minimum window size (AUDIT-6A A6A-11); now it is one line there (28 px) and each page gives back 20 px of margin while it shows.
+- **"Confirmed through an address you listed" (D34).** A card in the finding's details reads the finding's own words and shows the
+  address, the three things the run proved (or the step that failed and what was not reached), and that a listed address never adds a
+  server to the run. A link opens the Watch-list. The window never writes the SCEP request paths (rule 4: one file only).
+- **Minimap.** With the bar a 1360 x 860 window leaves the map a little under 420 px high. The minimap is now shown where it takes
+  less than a tenth of the view (at least 720 x 340), not only from 420 high.

@@ -42,7 +42,7 @@ Describe 'V1-31: the tester harness' {
     }
     It 'checks the read-only report (D28) when the fix-script step runs on a file opened from disk' {
         $script:Text6 | Should -Match "F\.0-file"
-        $script:Text6 | Should -Match 'offers no fix scripts'
+        $script:Text6 | Should -Match 'Fix scripts are off'
     }
     It 'the harness defines LiveResults in its state' {
         [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'tools\dev\tester\TesterUia.ps1')) | Should -Match 'LiveResults\s*='

@@ -314,6 +314,34 @@
                 </CheckBox.Template>
               </CheckBox>
 
+              <!-- GUI-7 Priority 3c (owner decision D34): "Confirmed through an address you listed", for a beginner: whose address it was,
+                   what the run itself proved with it (three steps), and that the address added nothing to the run. -->
+              <Border Visibility="{Binding HasListed, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" Margin="0,16,0,0" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="1" CornerRadius="6" Padding="12,10" AutomationProperties.Name="Where this confirmation came from">
+                <StackPanel DataContext="{Binding Listed}">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="13" VerticalAlignment="Top" Margin="0,3,8,0"/>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  </DockPanel>
+                  <TextBlock Text="{Binding Lead}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                  <TextBlock Text="The address you listed" Style="{StaticResource Label}" Margin="0,10,0,2"/>
+                  <TextBox Text="{Binding Address, Mode=OneWay}" Style="{StaticResource ValueText}" FontFamily="{StaticResource F.Mono}" FontSize="12" AutomationProperties.Name="The address you listed"/>
+                  <ItemsControl ItemsSource="{Binding Steps}" Focusable="False" Margin="0,8,0,0">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <DockPanel Margin="0,0,0,4">
+                          <TextBlock DockPanel.Dock="Left" Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="13" VerticalAlignment="Top" Margin="0,3,8,0"/>
+                          <TextBlock Text="{Binding Text}" TextWrapping="Wrap" AutomationProperties.Name="{Binding Name}"/>
+                        </DockPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{Binding Foot}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                  <Button Tag="watchlist:" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,8,0,0" ToolTip="Open the Watch-list view: the addresses you listed and the certificate each presents" AutomationProperties.Name="Open your watch-list">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding LinkText}"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Margin="6,1,0,0"/></StackPanel>
+                  </Button>
+                </StackPanel>
+              </Border>
+
               <!-- GUI-2 Part B, FINISH-1 (docs/GUI-DESIGN.md section 12.1; docs/FIX-MODE.md section 12.7): the fix card. One or several
                    fix scripts, each for a cause this run confirmed: every row says FIRST which cause it repairs and what the run
                    observed, then the script. With several rows the user chooses; nothing is chosen for them. Or a quiet line (a script
@@ -672,6 +700,10 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <!-- GUI-7 Priority 3e: the CA certificate sheet (subject, issuer, validity, key, thumbprints) of this CA. -->
+              <Button Tag="{Binding CertTag}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,0,0,6" Visibility="{Binding HasCert, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" ToolTip="The certificate of this CA as the run read it: subject, issuer, validity, key and thumbprints" AutomationProperties.Name="View the CA certificate">
+                <StackPanel Orientation="Horizontal"><TextBlock Text="View the CA certificate"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Margin="6,1,0,0"/></StackPanel>
+              </Button>
               <Button Tag="{Binding EntityTag}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Visibility="{Binding HasEntity, Converter={StaticResource BoolToVis}}" ToolTip="Where this CA exists, its certificates, its addresses and its related objects" AutomationProperties.Name="Open the CA object">
                 <StackPanel Orientation="Horizontal"><TextBlock Text="Open the CA object"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Margin="6,1,0,0"/></StackPanel>
               </Button>
@@ -1073,7 +1105,7 @@
             <Grid Margin="28,8,0,12" MaxWidth="900" HorizontalAlignment="Left">
               <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
               </Grid.RowDefinitions>
               <TextBlock Grid.Row="0" Text="Timeout per probe" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,7,0,12"/>
               <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,12">
@@ -1101,10 +1133,16 @@
                 <CheckBox x:Name="ChkIssued" Style="{StaticResource Switch}" Content="Also read what each CA has issued (opt-in)" ToolTip="Reads the list of issued and revoked certificates from each CA's database. Read-only; never a certificate or a key."/>
                 <TextBlock Style="{StaticResource Small}" Margin="52,0,0,0" TextWrapping="Wrap" Text="Reads the request id, template, requester, common name, validity, serial number and status of every issued or revoked certificate (never a certificate or a key), up to 50,000 rows per CA. Off by default: a CA database can be very large, the read can take minutes, and it needs the CA administration component on this computer and the right to read the CA."/>
               </StackPanel>
-              <TextBlock Grid.Row="5" Text="Output folder" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,7,0,0"/>
-              <TextBox x:Name="TxtOutput" Grid.Row="5" Grid.Column="1" IsReadOnly="True" AutomationProperties.Name="Output folder"/>
+              <!-- GUI-7 Priority 3f: when the run warns. The values live in this window only (never saved); the sheet edits them. -->
+              <TextBlock Grid.Row="5" Text="Thresholds" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,7,0,12"/>
+              <DockPanel Grid.Row="5" Grid.Column="1" Margin="0,0,0,12">
+                <Button x:Name="BtnThresholds" DockPanel.Dock="Left" Padding="12,0" VerticalAlignment="Top" ToolTip="When a CA certificate or a CRL is close enough to its end to warn. Opens a sheet; nothing is saved." AutomationProperties.Name="Change the thresholds"><TextBlock Text="Change..."/></Button>
+                <TextBlock x:Name="TxtThresholdSummary" Style="{StaticResource Small}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              </DockPanel>
+              <TextBlock Grid.Row="6" Text="Output folder" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,7,0,0"/>
+              <TextBox x:Name="TxtOutput" Grid.Row="6" Grid.Column="1" IsReadOnly="True" AutomationProperties.Name="Output folder"/>
               <!-- D-22: the options never push the only Run button out of view: run from here with these options. -->
-              <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Margin="0,16,0,0">
+              <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Margin="0,16,0,0">
                 <Button x:Name="BtnOptionsRun" Style="{StaticResource PrimaryButton}" Padding="16,0" IsEnabled="{Binding IsEnabled, ElementName=BtnRun}" AutomationProperties.Name="Run health check with these options"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Run with these options"/></StackPanel></Button>
                 <Button x:Name="BtnOptionsClose" Margin="8,0,0,0" Padding="12,0" AutomationProperties.Name="Close the run options"><TextBlock Text="Close"/></Button>
               </StackPanel>
@@ -1113,6 +1151,22 @@
         </Border>
 
         <ProgressBar x:Name="Progress" Opacity="0" DockPanel.Dock="Top" Minimum="0" Maximum="100" Value="0" Visibility="Hidden" AutomationProperties.Name="Run progress"/>
+
+        <!-- GUI-7 Priority 3b (owner decisions D27 and D28): a results file opened from disk is a read-only report. This bar stands over
+             every page while one is on show: what is on show, one plain line saying why fix scripts are off, and "Run the check now". -->
+        <!-- One slim line (28 px): at the minimum window size the Findings page still shows its eight rows (A6A-11). Which run it is
+             ("An earlier run from ...") shows where there is room for it and is always in the bar's tooltip and in the Overview note. -->
+        <Border x:Name="ReadOnlyBar" DockPanel.Dock="Top" Visibility="Collapsed" Background="{DynamicResource B.InfoBack}" BorderBrush="{DynamicResource B.InfoLine}" BorderThickness="0,0,0,1" Padding="24,5,24,5" AutomationProperties.Name="Read-only report">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="13" Foreground="{DynamicResource B.InfoFore}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <Button x:Name="BtnReadOnlyRun" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Margin="16,-2,0,-2" VerticalAlignment="Center" IsEnabled="{Binding IsEnabled, ElementName=BtnRun}" AutomationProperties.Name="Run the check now" ToolTip="Start a new read-only run on this computer (F5). Fix scripts are offered for what that run confirms."><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="12" Margin="0,1,6,0"/><TextBlock Text="Run the check now"/></StackPanel></Button>
+            <WrapPanel VerticalAlignment="Center">
+              <TextBlock x:Name="TxtReadOnlyTitle" FontWeight="SemiBold" Margin="0,0,6,0"/>
+              <TextBlock x:Name="TxtReadOnlyWhen" Style="{StaticResource PageSub}" Foreground="{DynamicResource B.Text}" Margin="0,0,6,0"/>
+              <TextBlock x:Name="TxtReadOnlyText"/>
+            </WrapPanel>
+          </DockPanel>
+        </Border>
 
         <!-- ===== Pages ===== -->
         <TabControl x:Name="Tabs" SelectedIndex="0">
@@ -1425,7 +1479,16 @@
                     <Border Grid.Column="0" Grid.ColumnSpan="3" Style="{StaticResource Card}" VerticalAlignment="Top">
                       <StackPanel>
                         <TextBlock Text="Discovery coverage" Style="{StaticResource H2}"/>
-                        <TextBlock x:Name="TxtCoverage" Style="{StaticResource Small}" Margin="0,2,0,8"/>
+                        <TextBlock x:Name="TxtCoverage" Style="{StaticResource Small}" Margin="0,2,0,6"/>
+                        <!-- GUI-7 Priority 3f and 3g: what each check needs (the rights table), and the thresholds this run used. -->
+                        <WrapPanel Margin="0,0,0,8">
+                          <Button x:Name="BtnRights" Style="{StaticResource LinkButton}" Margin="0,0,24,2" ToolTip="What each check needs to read, who has that right by default, and what happened in this run" AutomationProperties.Name="Which right unlocks which check">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="Which right unlocks which check?"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Margin="6,1,0,0"/></StackPanel>
+                          </Button>
+                          <Button x:Name="BtnRunThresholds" Style="{StaticResource LinkButton}" Margin="0,0,0,2" ToolTip="The warning and critical values this run used for CA certificates and CRLs" AutomationProperties.Name="The thresholds this run used">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="Thresholds this run used"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="11" Margin="6,1,0,0"/></StackPanel>
+                          </Button>
+                        </WrapPanel>
                         <Border Style="{StaticResource Divider}" Margin="0,0,0,12"/>
                         <ItemsControl x:Name="CoverageList" ItemTemplate="{StaticResource CoverageRow}" IsTabStop="False" Focusable="False"/>
                         <Expander x:Name="ExpCoverageOk" IsExpanded="False" Margin="-4,0,0,0" AutomationProperties.Name="Discovery methods that succeeded">
@@ -2672,6 +2735,17 @@
                   </Grid>
                 </Button>
               </DataTemplate>
+              <!-- GUI-7 Priority 3: one row of the Watch-list and of "This computer": the name and its status, then one plain line. -->
+              <DataTemplate x:Key="CertRow">
+                <Grid Margin="8,6,4,6">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Title}"/>
+                  <ContentPresenter Grid.Column="1" Content="{Binding StatusPill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="8,0,-6,0"/>
+                  <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Line}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                  <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding When}" Style="{StaticResource Small}" FontStyle="Italic" Margin="0,2,0,0" Visibility="{Binding HasWhen, Converter={StaticResource BoolToVis}}"/>
+                </Grid>
+              </DataTemplate>
               <DataTemplate x:Key="PkiCaStatusRow">
                 <!-- Three columns that line up across the rows: status, CA (as wide as the longest name), reason. -->
                 <Grid MinHeight="28" Margin="0,2">
@@ -2699,12 +2773,19 @@
                       <RadioButton x:Name="RbPkiAddr" Style="{StaticResource Segment}" GroupName="PkiView" AutomationProperties.Name="View: Addresses" ToolTip="Every address the run found (CA certificates, CRLs, OCSP, enrolment), where it was found and what each check saw">
                         <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE71B;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Addresses"/></StackPanel>
                       </RadioButton>
+                      <!-- GUI-7 Priority 3 (GUI-DESIGN section 16): the user's own watch-list, and this computer's certificates. -->
+                      <RadioButton x:Name="RbPkiWatch" Style="{StaticResource Segment}" GroupName="PkiView" AutomationProperties.Name="View: Watch-list" ToolTip="Addresses you list yourself (a web server, a device): the certificate each presents, when it expires, and whether this computer trusts it">
+                        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE7B3;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Watch-list"/></StackPanel>
+                      </RadioButton>
+                      <RadioButton x:Name="RbPkiLocal" Style="{StaticResource Segment}" GroupName="PkiView" AutomationProperties.Name="View: This computer" ToolTip="The certificates on this computer that come from this forest's PKI">
+                        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE7F8;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="This computer"/></StackPanel>
+                      </RadioButton>
                     </StackPanel>
                   </Border>
                 </StackPanel>
                 <StackPanel>
                   <TextBlock Text="CAs and templates" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="Which CAs exist and who signed whom, which templates each CA serves, and what each CA has issued." Style="{StaticResource PageSub}" Margin="0,2,0,0"/>
+                  <TextBlock Text="Which CAs exist and who signed whom, which templates each CA serves, what each CA has issued, and the certificates you watch." Style="{StaticResource PageSub}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                 </StackPanel>
               </DockPanel>
               <Grid>
@@ -3106,6 +3187,40 @@
                       </Grid>
                     </DockPanel>
 
+                    <!-- ===== GUI-7 Priority 3d: this computer's certificates (Inventory.LocalCertificates; public facts only) ===== -->
+                    <DockPanel x:Name="PkiLocalPanel" Visibility="Collapsed">
+                      <Border DockPanel.Dock="Top" Padding="16,12,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                        <StackPanel>
+                          <TextBlock x:Name="TxtPkiLocalSummary" FontWeight="SemiBold" TextWrapping="Wrap" Text="This computer's certificates"/>
+                          <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,0" Text="The certificates in the personal stores of this computer and of this user that come from this forest's PKI, the soonest to expire first."/>
+                        </StackPanel>
+                      </Border>
+                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
+                        <DockPanel>
+                          <Button x:Name="BtnPkiLocalCopy" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" VerticalAlignment="Center" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Copy the details of the selected certificate (Ctrl+C)" AutomationProperties.Name="Copy the selected certificate"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy"/></StackPanel></Button>
+                          <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Validity counts from the time of the run. No private key is read or shown." ToolTip="Validity counts from the time of the run. Only public facts of each certificate are read; no private key is read or shown."/>
+                        </DockPanel>
+                      </Border>
+                      <Grid>
+                        <ListBox x:Name="PkiLocalList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Certificates on this computer">
+                          <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                              <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                            </Style>
+                          </ListBox.ItemContainerStyle>
+                        </ListBox>
+                        <Border x:Name="PkiLocalEmpty" Visibility="Collapsed" Background="{DynamicResource B.Card}">
+                          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="32,28">
+                            <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,14">
+                              <TextBlock Style="{StaticResource Glyph}" Text="&#xE7F8;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
+                            </Border>
+                            <TextBlock x:Name="TxtPkiLocalEmptyTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="TxtPkiLocalEmptyText" TextAlignment="Center" TextWrapping="Wrap"/>
+                          </StackPanel>
+                        </Border>
+                      </Grid>
+                    </DockPanel>
+
                     <!-- No run yet, a run in progress, or no CA: one sentence and what to do. -->
                     <Border x:Name="PkiEmptyPanel" Background="{DynamicResource B.Card}">
                       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Margin="24">
@@ -3116,6 +3231,52 @@
                         <Button x:Name="BtnPkiRun" HorizontalAlignment="Center" Margin="0,14,0,0" Padding="16,0" IsEnabled="{Binding IsEnabled, ElementName=BtnRun}" AutomationProperties.Name="Run health check"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE768;" FontSize="14" Margin="0,0,8,0"/><TextBlock Text="Run health check"/></StackPanel></Button>
                       </StackPanel>
                     </Border>
+
+                    <!-- ===== GUI-7 Priority 3a: the watch-list. Declared after the "no results" panel and opaque, because the user's list
+                         is there before any run. Add (Enter), Remove (Delete), "Check again" for one address: one TLS handshake from this
+                         computer, no sign-in. An address with a user name or password is refused and never kept. ===== -->
+                    <DockPanel x:Name="PkiWatchPanel" Visibility="Collapsed" Background="{DynamicResource B.Card}">
+                      <Border DockPanel.Dock="Top" Padding="16,12,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                        <StackPanel>
+                          <TextBlock x:Name="TxtPkiWatchSummary" FontWeight="SemiBold" TextWrapping="Wrap" Text="Your watch-list"/>
+                          <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,8" Text="Addresses you want to keep an eye on. Each run reads the certificate every address presents; nothing is signed in to."/>
+                          <DockPanel>
+                            <Button x:Name="BtnPkiWatchAdd" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Padding="14,0" VerticalAlignment="Top" ToolTip="Add this address to your watch-list (Enter)" AutomationProperties.Name="Add the address to the watch-list"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE710;" FontSize="12" Margin="0,1,8,0"/><TextBlock Text="Add"/></StackPanel></Button>
+                            <TextBox x:Name="TxtPkiWatchAdd" Style="{StaticResource SearchBox}" Tag="Add an address: a host name, host:port or https://..." MaxLength="2048" ToolTip="A host name, host:port, an IP address or an https:// address. Do not include a user name or a password." AutomationProperties.Name="Address to add to the watch-list"/>
+                          </DockPanel>
+                          <TextBlock x:Name="TxtPkiWatchMsg" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" Foreground="{DynamicResource B.WarnFore}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </StackPanel>
+                      </Border>
+                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,6,8,6" MinHeight="44">
+                        <DockPanel>
+                          <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
+                            <Button x:Name="BtnPkiWatchCheck" Style="{StaticResource SubtleButton}" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Read the certificate of the selected address again, now, from this computer (one TLS handshake, no sign-in)" AutomationProperties.Name="Check the selected address again"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE72C;" FontSize="14"/><TextBlock Text="Check again"/></StackPanel></Button>
+                            <Button x:Name="BtnPkiWatchKeep" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" Visibility="Collapsed" ToolTip="Put the selected address on your own list, so the next runs read it and you can check it again" AutomationProperties.Name="Add the selected address to my list"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE710;" FontSize="14"/><TextBlock Text="Add to my list"/></StackPanel></Button>
+                            <Button x:Name="BtnPkiWatchRemove" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Take the selected address off your list (Delete)" AutomationProperties.Name="Remove the selected address from the watch-list"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE74D;" FontSize="14"/><TextBlock Text="Remove"/></StackPanel></Button>
+                            <Button x:Name="BtnPkiWatchCopy" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="Copy the details of the selected address (Ctrl+C)" AutomationProperties.Name="Copy the selected address"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy"/></StackPanel></Button>
+                          </WrapPanel>
+                          <TextBlock x:Name="TxtPkiWatchShowing" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </DockPanel>
+                      </Border>
+                      <Grid>
+                        <ListBox x:Name="PkiWatchList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Watched addresses">
+                          <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                              <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                            </Style>
+                          </ListBox.ItemContainerStyle>
+                        </ListBox>
+                        <Border x:Name="PkiWatchEmpty" Visibility="Collapsed" Background="{DynamicResource B.Card}">
+                          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="32,28">
+                            <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,14">
+                              <TextBlock Style="{StaticResource Glyph}" Text="&#xE7B3;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
+                            </Border>
+                            <TextBlock x:Name="TxtPkiWatchEmptyTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="TxtPkiWatchEmptyText" TextAlignment="Center" TextWrapping="Wrap"/>
+                          </StackPanel>
+                        </Border>
+                      </Grid>
+                    </DockPanel>
                   </Grid>
                 </Border>
                 <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Focusable="False"/>
@@ -3357,6 +3518,121 @@
                 </Border>
                 <!-- GUI-7 W-04: the two ids, in a quiet place (they were in the header). -->
                 <TextBox Text="{Binding SupportLine, Mode=OneWay}" Style="{StaticResource ValueText}" FontSize="11" Foreground="{DynamicResource B.Muted}" Margin="0,10,0,0" AutomationProperties.Name="Reference for support"/>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
+      <!-- ===== GUI-7 Priority 3 (e, f, g; docs/GUI-DESIGN.md section 16): one in-window sheet for three things to read: the CA
+           certificate of a CA, the thresholds (the only one with boxes to type in), and which right unlocks which check. The same
+           frame as the fix-script screen: the keyboard stays inside, Esc closes it, and the focus goes back to where it was. ===== -->
+      <Grid x:Name="SheetLayer" Grid.RowSpan="3" Grid.ColumnSpan="2" Visibility="Collapsed" Panel.ZIndex="97">
+        <Border x:Name="SheetScrim" Background="#59101828" AutomationProperties.Name="Close the sheet"/>
+        <Border x:Name="SheetCard" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained" HorizontalAlignment="Center" VerticalAlignment="Stretch" Margin="24,48,24,32" MaxWidth="880"
+                Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.BorderStrong}" BorderThickness="1" CornerRadius="10" SnapsToDevicePixels="True" AutomationProperties.Name="{Binding Label}">
+          <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.28"/></Border.Effect>
+          <DockPanel>
+            <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1" Padding="24,16,16,14">
+              <DockPanel>
+                <Button x:Name="BtnSheetClose" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Width="32" Padding="0" VerticalAlignment="Top" ToolTip="Close (Esc)" AutomationProperties.Name="{Binding CloseName, FallbackValue=Close}"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE711;" FontSize="12" Margin="0" HorizontalAlignment="Center"/></Button>
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal">
+                    <Border Width="28" Height="28" CornerRadius="4" Background="{DynamicResource B.AccentSoft}" Margin="0,0,10,0">
+                      <TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="14" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="{Binding Label}" Style="{StaticResource Label}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <TextBlock x:Name="TxtSheetTitle" Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.AutomationId="SheetTitle"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="24,12,24,12" Background="{DynamicResource B.Card}" CornerRadius="0,0,10,10">
+              <StackPanel>
+                <WrapPanel>
+                  <Button x:Name="BtnSheetPrimary" Style="{StaticResource PrimaryButton}" Padding="14,0" Margin="0,0,8,6" Visibility="{Binding HasPrimary, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" AutomationProperties.Name="{Binding PrimaryText}"><TextBlock Text="{Binding PrimaryText}"/></Button>
+                  <Button x:Name="BtnSheetSecond" Padding="12,0" Margin="0,0,8,6" Visibility="{Binding HasSecond, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" AutomationProperties.Name="{Binding SecondText}"><TextBlock Text="{Binding SecondText}"/></Button>
+                  <Button x:Name="BtnSheetCopy" Padding="12,0" Margin="0,0,8,6" IsEnabled="{Binding CanCopy, FallbackValue=False}" ToolTip="Copy everything on this sheet as text" AutomationProperties.Name="Copy the sheet as text"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8C8;" FontSize="14"/><TextBlock Text="Copy"/></StackPanel></Button>
+                  <Button x:Name="BtnSheetDone" Padding="12,0" Margin="0,0,8,6" ToolTip="Close (Esc)" AutomationProperties.Name="Close"><TextBlock Text="Close"/></Button>
+                </WrapPanel>
+                <TextBlock x:Name="TxtSheetStatus" TextWrapping="Wrap" MinHeight="20" Margin="0,2,0,0" Foreground="{DynamicResource B.Muted}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+              </StackPanel>
+            </Border>
+            <!-- The body takes the keyboard (arrow keys, Page Up and Page Down scroll it): two of the three sheets hold only text. -->
+            <ScrollViewer x:Name="SheetScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True" IsTabStop="True" FocusVisualStyle="{StaticResource FocusRing}" AutomationProperties.Name="{Binding Title}">
+              <StackPanel Margin="24,16,24,20">
+                <TextBlock Text="{Binding Intro}" TextWrapping="Wrap" Margin="0,0,0,16" Visibility="{Binding HasIntro, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"/>
+                <!-- A CA certificate: sections of name and value -->
+                <ItemsControl ItemsSource="{Binding Sections}" Focusable="False" Visibility="{Binding HasSections, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Margin="0,0,0,18">
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource Label}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding Facts}" Focusable="False">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource Muted}" Margin="0,0,12,0" TextWrapping="Wrap"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Shown}" TextWrapping="Wrap" AutomationProperties.Name="{Binding Value}"/>
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding Text}" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}"/>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <!-- Which right unlocks which check: one block per check -->
+                <ItemsControl ItemsSource="{Binding Rights}" Focusable="False" Visibility="{Binding HasRights, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="0,10,0,10" AutomationProperties.Name="{Binding Name}">
+                        <StackPanel>
+                          <DockPanel>
+                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,-6,0">
+                              <ContentPresenter Content="{Binding UserPill}" ContentTemplate="{StaticResource PillTemplate}"/>
+                              <!-- The Border carries the visibility: a ContentPresenter's own bindings read its Content (the pill), not the row. -->
+                              <Border Visibility="{Binding HasRun, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"><ContentPresenter Content="{Binding RunPill}" ContentTemplate="{StaticResource PillTemplate}"/></Border>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding What}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </DockPanel>
+                          <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <TextBlock Text="What it needs" Style="{StaticResource Muted}" Margin="0,0,12,4"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Right}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                            <TextBlock Grid.Row="1" Text="Who has it by default" Style="{StaticResource Muted}" Margin="0,0,12,0" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Who}" TextWrapping="Wrap"/>
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <!-- Thresholds: a number per row, to type (the next run) or to read (the run on show) -->
+                <ItemsControl x:Name="SheetFields" ItemsSource="{Binding Fields}" Focusable="False" Visibility="{Binding HasFields, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Group}" Style="{StaticResource Label}" Margin="0,6,0,8" Visibility="{Binding HasGroup, Converter={StaticResource BoolToVis}}"/>
+                        <Grid Margin="0,0,0,12">
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                          <TextBox Grid.Column="1" Width="76" MaxLength="5" Tag="{Binding Key}" Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsEdit, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding AutomationName}" AutomationProperties.HelpText="{Binding Help}" ToolTip="{Binding Help}"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Text}" FontWeight="SemiBold" VerticalAlignment="Center" MinWidth="40" Visibility="{Binding ReadOnly, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{Binding AutomationName}"/>
+                          <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"><Run Text="{Binding Unit, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding DefaultText, Mode=OneWay}" Foreground="{DynamicResource B.Muted}"/></TextBlock>
+                          <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Help}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                          <DockPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,4,0,0" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="12" Foreground="{DynamicResource B.BadFore}" Margin="0,2,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource B.BadFore}" TextWrapping="Wrap"/>
+                          </DockPanel>
+                        </Grid>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
             </ScrollViewer>
           </DockPanel>

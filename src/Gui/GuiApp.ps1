@@ -23,6 +23,9 @@ $script:MspkiGui = $null
 . (Join-Path $PSScriptRoot 'GuiPkiPage.ps1')
 . (Join-Path $PSScriptRoot 'GuiFix.ps1')
 . (Join-Path $PSScriptRoot 'GuiFixPage.ps1')
+# GUI-7 Priority 3: the watch-list, this computer's certificates and the three sheets (CA certificate, thresholds, rights).
+. (Join-Path $PSScriptRoot 'GuiCerts.ps1')
+. (Join-Path $PSScriptRoot 'GuiCertsPage.ps1')
 
 function Import-MspkiGuiAssembly {
     <#
@@ -750,6 +753,8 @@ function Invoke-MspkiGuiPaneCommand {
     if (-not $g.Nav.ContainsKey($HostName)) { Reset-MspkiGuiPaneNav -HostName $HostName }
     $nav = $g.Nav[$HostName]
     if ($Tag -eq 'Copy') { if ($c.CopyText -and (Set-MspkiGuiClipboard -Text $c.CopyText)) { Show-MspkiGuiCopiedMark }; return }
+    # GUI-7 Priority 3c (D34): 'Open your watch-list' in the card that explains a listed-address confirmation.
+    if ($Tag -eq 'watchlist:') { Show-MspkiGuiWatchList; return }
     # GUI-2 Part B: "Open fix script" in a finding's fix card. The screen SHOWS the proven script of that catalog entry; nothing is run.
     if ($Tag.StartsWith('fix:')) {
         $fid = [string]$c.Id
@@ -955,6 +960,9 @@ function Clear-MspkiGuiResult {
     $g.FixMap = @{}; $g.FixStates = $null
     if ($null -ne $ui.ChipFix) { $ui.ChipFix.IsChecked = $false; $ui.ChipFix.Visibility = 'Collapsed' }
     if ($null -ne $ui.FixLayer) { [void](Close-MspkiGuiFixSheet) }
+    # GUI-7 Priority 3: a sheet shows what the old results held; the read-only bar goes with them.
+    if ($null -ne $ui.SheetLayer) { try { [void](Close-MspkiGuiSheet) } catch { $null = $_ } }
+    if ($null -ne $ui.ReadOnlyBar) { $ui.ReadOnlyBar.Visibility = 'Collapsed' }
     $ui.BtnOpenReport.IsEnabled = $false
     $ui.BtnOpenReport.ToolTip = 'Open the HTML report of the run on show'
     if ($null -ne $g.MapQueue) { Reset-MspkiGuiMapPage }
@@ -1076,7 +1084,10 @@ function Show-MspkiGuiResult {
         if ($pm.Success) { $noteText = $noteText.Replace($pm.Value, '.'); $ui.TxtNote.ToolTip = 'Results file: ' + $pm.Groups[1].Value } else { $ui.TxtNote.ToolTip = $null }
         $ui.TxtNote.Text = $noteText; $ui.TxtNote.Visibility = 'Visible'
     }
-    $ui.BtnNoteRun.Visibility = $(if ($notes.Count -gt 0 -and [bool]$g.NoteIsLoaded) { 'Visible' } else { 'Collapsed' })
+    # GUI-7 Priority 3b (D27, D28): the read-only bar over every page carries 'Run the check now' and the line about fix scripts, so
+    # the Overview's own note only says which run this is.
+    $ui.BtnNoteRun.Visibility = 'Collapsed'
+    try { Update-MspkiGuiReadOnlyBar -Loaded ([bool]$g.NoteIsLoaded) -RunInfo $Data.RunInfo } catch { $null = $_ }
     # D-02: an earlier run says so in the headline too ("As of <when>").
     $g.ShownAsOf = ''
     if ([bool]$g.NoteIsLoaded -and $null -ne $Data.RunInfo) { $asOf = ConvertTo-MspkiGuiDateTime -Value $Data.RunInfo.StartedUtc; if ($null -ne $asOf) { $g.ShownAsOf = Format-MspkiGuiTime -Value $asOf } }
@@ -1653,6 +1664,9 @@ function Start-MspkiGuiRun {
         # GUI-1 (REQUIREMENTS IC-01): the opt-in read of what each CA issued. Off unless the user turned the switch on.
         IncludeIssuedCertificates = [bool]$ui.ChkIssued.IsChecked
     }
+    # GUI-7 Priority 3a and 3f: the user's watch-list and the thresholds of this window go to the run as its own optional parameters
+    # (-WatchAddress and the threshold parameters); nothing is passed when the list is empty or a value is the default.
+    try { foreach ($k in @((Get-MspkiGuiRunExtra).Keys)) { $params[$k] = (Get-MspkiGuiRunExtra)[$k] } } catch { $null = $_ }
     Clear-MspkiGuiResult
     # D28: the earlier live run is no longer the one on show once a new run starts.
     $g.LiveData = $null
@@ -2153,6 +2167,7 @@ function Get-MspkiGuiCommandAvailability {
         tlcerts = ($null -ne $g.TlModel -and [int]$g.TlModel.CertCount -gt 0); tlcrls = ($null -ne $g.TlModel -and [int]$g.TlModel.CrlCount -gt 0); tlchain = (@($g.TlChainIds).Count -gt 0)
         histprev = (Test-MspkiGuiHistoryCanComparePrevious); histrefresh = $true; tour = ($ui.PanelResults.Visibility -eq 'Visible'); execsummary = ($null -ne $g.Score)
         pkihier = ($null -ne $g.Pki); pkitpl = ($null -ne $g.Pki); pkiissued = ($null -ne $g.Pki)
+        watchlist = $true; rights = $true; thresholds = ($null -eq $g.Run); localcerts = ($null -ne $g.Pki); runthresholds = ($null -ne $g.Data -and $null -ne $g.Data.RunInfo)
         pkiexport = ($null -ne $g.Pki -and $null -ne $g.Pki.MatrixView -and [int]$g.Pki.MatrixView.Count -gt 0); pkiissuedexport = ($null -ne $g.Pki -and [bool]$g.PkiIssued.Loaded -and [int]$g.PkiIssued.Shown -gt 0)
     }
 }
@@ -2282,6 +2297,12 @@ function Invoke-MspkiGuiCommand {
         'pkitpl' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Templates; Set-MspkiGuiFocusLater -Element $ui.PkiGrid }
         'pkiissued' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Issued; Set-MspkiGuiFocusLater -Element $(if ($ui.PkiIssuedData.Visibility -eq 'Visible') { $ui.FltPkiIssued } else { $ui.BtnPkiIssuedAction }) }
         'pkiexport' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Templates; [void](Export-MspkiGuiPkiView -Grid Templates) }
+        # GUI-7 Priority 3: the watch-list, this computer's certificates, the thresholds and the rights table.
+        'watchlist' { Show-MspkiGuiWatchList }
+        'localcerts' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Local; Set-MspkiGuiFocusLater -Element $ui.PkiLocalList }
+        'thresholds' { [void](Open-MspkiGuiThresholdSheet) }
+        'runthresholds' { [void](Open-MspkiGuiThresholdSheet -OfRun) }
+        'rights' { [void](Open-MspkiGuiRightsSheet) }
         'pkiissuedexport' { Select-MspkiGuiTab -Index 9; Set-MspkiGuiPkiView -Mode Issued; [void](Export-MspkiGuiPkiView -Grid Issued) }
         'execsummary' { [void](Invoke-MspkiGuiExecutiveSummary) }
         'about' {
@@ -2494,6 +2515,11 @@ function Invoke-MspkiGuiShortcut {
     # and is not used (Ctrl+C in a text box, Tab and Enter stay with the sheet's own controls).
     if ($null -ne $u.FixLayer -and $u.FixLayer.Visibility -eq 'Visible') {
         if ($Key -eq 'Escape') { [void](Close-MspkiGuiFixSheet); return $true }
+        return $false
+    }
+    # GUI-7 Priority 3: a sheet (CA certificate, thresholds, rights) is open. Esc closes it; every other key belongs to the sheet.
+    if ($null -ne $u.SheetLayer -and $u.SheetLayer.Visibility -eq 'Visible') {
+        if ($Key -eq 'Escape') { [void](Close-MspkiGuiSheet); return $true }
         return $false
     }
     if ($Key -eq 'F5' -and $u.BtnRun.IsEnabled) { Start-MspkiGuiRun; return $true }
@@ -2762,6 +2788,7 @@ function Initialize-MspkiGuiApplication {
     Initialize-MspkiGuiHistoryPage
     Initialize-MspkiGuiPkiPage
     Initialize-MspkiGuiFixPage
+    Initialize-MspkiGuiCertsPage
 
     # Navigation (GUI-1): an item names its page (Tag), so the order of the pane is free of the fixed page indexes. Tooltips carry the
     # shortcut of the item's place, from the one page table.
@@ -2905,6 +2932,8 @@ function Initialize-MspkiGuiApplication {
     $g.Window.Add_Closed({
         $s = $script:MspkiGui
         if ($null -ne $s.ThemeTimer) { $s.ThemeTimer.Stop() }
+        # GUI-7 Priority 3a: a 'Check again' that is still going is ended with the window (leave nothing running).
+        try { Stop-MspkiGuiWatchCheck } catch { $null = $_ }
         Stop-MspkiGuiMapWorker
         if ($null -ne $s.Timer) { $s.Timer.Stop() }
         foreach ($t in @($s.PaletteTimer, $s.MapTimer, $s.MapSearchTimer)) { if ($null -ne $t) { try { $t.Stop() } catch { $null = $_ } } }

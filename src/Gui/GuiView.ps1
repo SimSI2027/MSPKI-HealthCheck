@@ -473,6 +473,9 @@ function Get-MspkiGuiFindingDetail {
         Title          = $title
         Message        = (Get-MspkiGuiReadableName -Name (Format-MspkiGuiTextTimes -Text ([string]$f.Message)))
         MessageIsLong  = (([string]$f.Message).Length -gt 170)
+        # GUI-7 Priority 3c (D34): the card that says where a listed-address confirmation came from; $null for every other finding.
+        Listed         = (Get-MspkiGuiListedAddressNote -Finding $f)
+        HasListed      = ($null -ne (Get-MspkiGuiListedAddressNote -Finding $f))
         Fields         = $fields
         Sources        = $sources
         Layers         = $layers
@@ -1223,8 +1226,8 @@ function Get-MspkiGuiEarlierRunNote {
     param([AllowNull()]$When, [AllowEmptyString()][string]$ResultsPath, [AllowEmptyString()][string]$Notice = '')
     $s = 'Earlier run{0}. Nothing was scanned: this is what that run saw ({1}).' -f $(if ($null -ne $When) { ' from ' + (Format-MspkiGuiTime -Value $When) } else { '' }), (Format-MspkiGuiShownPath -Path $ResultsPath)
     if ($Notice) { $s = '{0} {1}' -f $s, $Notice }
-    # D28 (FIX-7 V1-01): a results file is a read-only report; the one plain line says why it offers no fix script ("Run now" is beside it).
-    $s = '{0} {1}' -f $s, 'A report opened from a file offers no fix scripts: they are offered only for a check run in this window. Run the check now to see them.'
+    # D28 (FIX-7 V1-01), GUI-7 Priority 3b: why a results file offers no fix script, and "Run the check now", moved to the read-only bar
+    # that stays over every page (Get-MspkiGuiReadOnlyBar), so this note says only which run is on show.
     return $s
 }
 
@@ -1315,4 +1318,51 @@ function Get-MspkiGuiContext {
     )
     if ($null -eq $badge) { $badge = New-MspkiGuiPill -Text 'Standard user' -Tone Neutral -Code 0xE77B }
     return [pscustomobject][ordered]@{ Items = $items; Badge = $badge }
+}
+
+# GUI-7 Priority 3c (owner decision D34): where "Confirmed through an address you listed" came from, for a beginner.
+function Get-MspkiGuiListedAddressNote {
+    <#
+    .SYNOPSIS
+    Owner decision D34 for a beginner: when a finding says an NDES host was "Confirmed through an address you listed" (or that the
+    listed address did not confirm it), the card that explains where that confirmation came from: the address, who listed it, and
+    the three things the run itself proved. $null for every other finding. Reads the finding's own words; decides nothing.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Finding)
+    if ($null -eq $Finding) { return $null }
+    $m = [string]$Finding.Message
+    $ok = [regex]::Match($m, 'Confirmed through an address you listed \(([^)]+)\)')
+    $no = [regex]::Match($m, 'An address you listed \(([^)]+)\) did not confirm this host as the NDES server it names: step \((\w)\) failed: (.+?)\. The host stays probable\.')
+    if (-not $ok.Success -and -not $no.Success) { return $null }
+    $stepWords = [ordered]@{
+        a = 'The name in your address resolved in DNS.'
+        b = 'The SCEP service answered at your address with its capability list and with CA certificates, and one of them is the certificate of an Enterprise CA this run found in Active Directory.'
+        c = 'The name in your address is this server''s own DNS name, and Active Directory holds a computer account for it.'
+    }
+    if ($ok.Success) {
+        $steps = @(foreach ($k in $stepWords.Keys) { [pscustomobject]@{ Glyph = [string][char]0xE73E; Tone = 'Good'; Text = $stepWords[$k]; Name = 'Proved: ' + $stepWords[$k] } })
+        return [pscustomobject][ordered]@{
+            Confirmed = $true; Tone = 'Good'; Glyph = [string][char]0xE73E
+            Title = 'Confirmed through an address you listed'; Address = [string]$ok.Groups[1].Value
+            Lead = 'The run''s own evidence already pointed to this server as a probable NDES server. The address below is one you put on your watch-list; this run used it to settle the question, and proved three things itself:'
+            Steps = $steps
+            Foot = 'Your address only confirmed a server the run had already found. An address you list never adds a server to the run, and no sign-in was sent to it.'
+            LinkText = 'Open your watch-list'
+        }
+    }
+    $failed = [string]$no.Groups[2].Value
+    $steps = @(foreach ($k in $stepWords.Keys) {
+            if ($k -lt $failed) { [pscustomobject]@{ Glyph = [string][char]0xE73E; Tone = 'Good'; Text = $stepWords[$k]; Name = 'Proved: ' + $stepWords[$k] } }
+            elseif ($k -eq $failed) { $t = 'Not proved: {0}.' -f ([string]$no.Groups[3].Value).TrimEnd('.'); [pscustomobject]@{ Glyph = [string][char]0xE711; Tone = 'Warn'; Text = $t; Name = $t } }
+            else { $t = 'Not reached: ' + $stepWords[$k].Substring(0, 1).ToLowerInvariant() + $stepWords[$k].Substring(1); [pscustomobject]@{ Glyph = [string][char]0xE738; Tone = 'Neutral'; Text = $t; Name = $t } }
+        })
+    return [pscustomobject][ordered]@{
+        Confirmed = $false; Tone = 'Warn'; Glyph = [string][char]0xE7BA
+        Title = 'An address you listed did not confirm this server'; Address = [string]$no.Groups[1].Value
+        Lead = 'The address below is one you put on your watch-list. This run tried to use it to confirm this server as an NDES server. It needs three things to hold, in this order:'
+        Steps = $steps
+        Foot = 'So the server stays "probable": found by the run''s own evidence, not confirmed. Nothing was changed, and no sign-in was sent.'
+        LinkText = 'Open your watch-list'
+    }
 }

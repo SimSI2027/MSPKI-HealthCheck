@@ -64,7 +64,10 @@ function Add-MspkiEstateSample {
         [ValidateSet('Alcyone', 'Example')][string]$World = 'Alcyone',
         [int]$ExtraTemplates = 0, [int]$ExtraCas = 0, [int]$IssuedRows = 1800,
         [ValidateSet('Read', 'Capped', 'Partial', 'ComponentMissing', 'Denied', 'NotRequested')][string]$IssuedState = 'Read',
-        [string]$Folder = '', [int]$Seed = 20261130
+        [string]$Folder = '', [int]$Seed = 20261130,
+        # GUI-7 Priority 3: also add a sample watch-list (Inventory.WatchList) and sample certificates of this computer
+        # (Inventory.LocalCertificates), in the shapes the engine writes. Off by default: older callers get what they always got.
+        [switch]$Certificates
     )
     $n = $script:EstateNames[$World]
     $doc = $Document
@@ -198,6 +201,12 @@ function Add-MspkiEstateSample {
     $risk = & $add @{ Category = 'Template'; Target = $n.Templates[0]; Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Sources = @('AD:CertificateTemplates'); Confidence = 'Confirmed'; Stage = 'Analysis'; Role = 'Template'; RelatedCA = $n.Sub2
         Message = ('Template {0} lets the requester supply the subject and is published on {1}; a request for any name is issued once a CA manager approves it.' -f $n.Templates[0], $n.Sub2)
         Evidence = @('Subject: supplied in the request', 'Manager approval: required', ('Published on: {0}' -f $n.Sub2), 'Sample data: added by tools\dev.') } @(('template:' + $n.Templates[0].ToLowerInvariant()))
+    if ($Certificates) {
+        # GUI-7 Priority 3c: a finding with the words the NDES stage writes when an address the user listed confirmed the server (D34).
+        $ndesHost = 'ndes01.' + $(if ($World -eq 'Example') { 'corp.example.test' } else { 'alcyone-orbital.example' })
+        $null = & $add @{ Category = 'NDES'; Target = $ndesHost; Status = 'Pass'; StatusCode = 'OK'; Sources = @('AD:CertificateTemplates', 'User:WatchAddress'); Confidence = 'Confirmed'; Stage = 'Analysis'; Role = 'NDESEndpoint'; RelatedCA = $n.Sub2
+            Message = ('NDES on {0} answers and its CA certificates chain to {1}. Confirmed through an address you listed (http://{0}/scep).' -f $ndesHost, $n.Sub2); Evidence = @('Sample data: added by tools\dev.') } @()
+    }
     & (Get-Module MspkiHealthCheck) { param($f) [void](Set-MspkiFindingKey -Findings $f) } @($findings.ToArray())
     $riskRow = @($sorted | Where-Object { $_.Name -eq $n.Templates[0] })[0]
     & $set $riskRow 'Risks' @([pscustomobject][ordered]@{ Id = [string]$risk.Id; Key = [string]$risk.Key; Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Message = [string]$risk.Message })
@@ -244,6 +253,50 @@ function Add-MspkiEstateSample {
             }
         }
         catch { $null = $_ }
+        # GUI-7 Priority 3: a sample watch-list and sample certificates of this computer (the engine's row shapes; fictional names).
+        if ($Certificates) {
+            $zone = $(if ($World -eq 'Example') { 'corp.example.test' } else { 'alcyone-orbital.example' })
+            $until = { param([int]$days) & $iso ($clock.AddDays($days).AddHours(3)) }
+            $chainOf = {
+                param([string]$name, [int]$days)
+                @(
+                    [pscustomobject][ordered]@{ Name = $name; Subject = 'CN=' + $name; Role = 'Server'; Thumbprint = (Get-EstateHex ('watch:' + $name)); NotAfter = (& $until $days); DaysLeft = $days }
+                    [pscustomobject][ordered]@{ Name = $n.Sub2; Subject = $subDn; Role = 'CA'; Thumbprint = $subTp; NotAfter = (& $until 1310); DaysLeft = 1310 }
+                    [pscustomobject][ordered]@{ Name = $n.Root2; Subject = $rootDn; Role = 'Root'; Thumbprint = $rootTp; NotAfter = (& $until 5480); DaysLeft = 5480 }
+                )
+            }
+            $wrow = {
+                param([string]$address, [string]$hostName, [int]$port, [string]$status, [string]$code, [string]$cn, [int]$days, [bool]$trusted, [bool]$match, [string[]]$dns, [string[]]$problems, [string[]]$errors)
+                [pscustomobject][ordered]@{
+                    Address = $address; Host = $hostName; Port = $port; Url = ('https://{0}:{1}/' -f $hostName, $port); Valid = $true; Reason = ''; Contacted = $true; Status = $status; Code = $code; Protocol = 'Tls12'
+                    Subject = 'CN=' + $cn; Issuer = $(if ($trusted) { $subDn } else { 'CN=' + $cn }); Thumbprint = (Get-EstateHex ('watch:' + $cn)); SerialNumber = (Get-EstateHex ('serial:' + $cn)).Substring(0, 24)
+                    NotBefore = (& $until ($days - 365)); NotAfter = (& $until $days); DaysLeft = $days; DnsNames = @($dns); IpAddresses = @()
+                    Chain = $(if ($trusted) { & $chainOf $cn $days } else { @([pscustomobject][ordered]@{ Name = $cn; Subject = 'CN=' + $cn; Role = 'Server'; Thumbprint = (Get-EstateHex ('watch:' + $cn)); NotAfter = (& $until $days); DaysLeft = $days }) })
+                    ChainTrusted = $trusted; ChainErrors = @($errors); NameUsed = $hostName; NameMatch = $match; MatchedBy = $(if ($match) { 'DNS name' } else { '' }); Problems = @($problems); ElapsedMs = 41; FindingId = ''
+                }
+            }
+            $w = @(
+                (& $wrow ('https://portal.' + $zone + '/') ('portal.' + $zone) 443 'Pass' 'OK' ('portal.' + $zone) 212 $true $true @(('portal.' + $zone), ('www.' + $zone)) @() @()),
+                (& $wrow ('intranet.' + $zone) ('intranet.' + $zone) 443 'Warning' 'OBJECT_EXPIRING' ('intranet.' + $zone) 12 $true $true @('intranet.' + $zone) @(('the server certificate expires in 12 day(s), on {0} (warning window 30 days)' -f (& $until 12))) @()),
+                (& $wrow ('fw01.' + $zone + ':8443') ('fw01.' + $zone) 8443 'Fail' 'TLS_UNTRUSTED_ROOT' 'firewall' 903 $false $false @() @('the chain ends at firewall, a root this computer does not trust', ('the name used, fw01.{0}, is not in the certificate, which holds no alternative names (subject CN=firewall)' -f $zone)) @('UntrustedRoot')),
+                [pscustomobject][ordered]@{ Address = '192.0.2.10'; Host = '192.0.2.10'; Port = 443; Url = 'https://192.0.2.10:443/'; Valid = $true; Reason = ''; Contacted = $true; Status = 'Warning'; Code = 'TCP_FAIL'; Protocol = ''
+                    Subject = ''; Issuer = ''; Thumbprint = ''; SerialNumber = ''; NotBefore = ''; NotAfter = ''; DaysLeft = $null; DnsNames = @(); IpAddresses = @(); Chain = @(); ChainTrusted = $null; ChainErrors = @()
+                    NameUsed = '192.0.2.10'; NameMatch = $null; MatchedBy = ''; Problems = @('the certificate could not be read: no TCP connection to port 443'); ElapsedMs = 5003; FindingId = '' }
+            )
+            & $set $inv 'WatchList' ([pscustomobject][ordered]@{ Rows = $w; Counts = [pscustomobject][ordered]@{ Addresses = 4; Refused = 0; Contacted = 4; Passing = 1; Warning = 2; Failing = 1; Unreadable = 1 } })
+            $lrow = {
+                param([string]$cn, [string]$tpl, [int]$days, [string]$stores, [string]$origin, [string]$dns)
+                [pscustomobject][ordered]@{ Subject = 'CN=' + $cn; IssuedBy = $n.Sub2; Issuer = $subDn; Template = $tpl; NotBefore = (& $until ($days - 365)); NotAfter = (& $until $days); DaysLeft = $days; Expired = ($days -lt 0)
+                    Stores = $stores; Origin = $origin; DnsNames = $dns; Thumbprint = (Get-EstateHex ('local:' + $cn + $tpl)) }
+            }
+            $l = @(
+                (& $lrow ('ws01-old.' + $zone) $n.Templates[1] -41 'LocalMachine\My' 'Autoenrollment' ('ws01-old.' + $zone)),
+                (& $lrow 'std-user' $n.Templates[2] 9 'CurrentUser\My' 'Autoenrollment' ''),
+                (& $lrow ('ws01.' + $zone) $n.Templates[1] 148 'LocalMachine\My' 'Autoenrollment' ('ws01.' + $zone)),
+                (& $lrow ('ws01.' + $zone) $n.Templates[0] 301 'LocalMachine\My' 'Requested by hand' ('ws01.' + $zone))
+            )
+            & $set $inv 'LocalCertificates' ([pscustomobject][ordered]@{ Rows = $l; Counts = [pscustomobject][ordered]@{ Certificates = 4; Expired = 1; Expiring30 = 1; FromDiscoveredCa = 4 } })
+        }
     }
 
     # --- Issued certificates ---------------------------------------------------------------------------------------------------------------

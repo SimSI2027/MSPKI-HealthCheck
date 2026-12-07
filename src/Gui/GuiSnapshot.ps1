@@ -672,6 +672,15 @@ function Invoke-MspkiGuiSnapshot {
                 $guidedId = [string](@($g.FixStates.Keys | Where-Object { [string]$g.FixStates[$_].State -eq 'Guided' -and $g.RowById.ContainsKey([string]$_) } | Sort-Object) | Select-Object -First 1)
                 if ($guidedId) { Show-MspkiGuiFinding -Id $guidedId; Wait-MspkiGuiIdle -Rounds 3; & $shot '25g-fix-guided' }
             }
+            # GUI-7 Priority 3c: a finding that an address the user listed confirmed (or did not confirm): the card in its details.
+            $listedId = [string](@($data.Findings | Where-Object { $null -ne $_ -and [string]$_.Message -match 'address you listed \(' -and $g.RowById.ContainsKey([string]$_.Id) } | ForEach-Object { [string]$_.Id }) | Select-Object -First 1)
+            if ($listedId) {
+                Show-MspkiGuiFinding -Id $listedId; Wait-MspkiGuiIdle -Rounds 3
+                $lbl = Find-MspkiGuiSnapshotVisual -Root $ui.FindingHost -Test { param($v) $v -is [System.Windows.Controls.TextBlock] -and $v.Text -eq 'The address you listed' -and $v.IsVisible }
+                $fsv2 = Find-MspkiGuiSnapshotVisual -Root $ui.FindingHost -Test { param($v) $v -is [System.Windows.Controls.ScrollViewer] }
+                if ($null -ne $lbl -and $null -ne $fsv2 -and $null -ne $fsv2.Content) { & $scrollTo $fsv2 $lbl $fsv2.Content 60 }
+                & $shot '25h-finding-listed-address'
+            }
             if ($g.Rows.Count -gt 0) { $ui.FindingsGrid.SelectedIndex = 0 }
             # Command palette (GX4): as it opens (commands and pages), then a search that finds objects and findings; and two toasts.
             & $page $ui.TabSummary
@@ -902,7 +911,31 @@ function Invoke-MspkiGuiSnapshot {
                     Set-MspkiGuiPkiAddressQuick -What notcontacted; Wait-MspkiGuiIdle -Rounds 3; & $shot '48b-pki-addresses-not-contacted'
                     Clear-MspkiGuiPkiAddressFilter; Wait-MspkiGuiIdle -Rounds 2
                 }
+                # GUI-7 Priority 3 (GUI-DESIGN section 16): the Watch-list and "This computer" views, and the three sheets. Nothing is
+                # contacted and nothing is saved: the frames show what the results on show and the settings already hold.
+                Set-MspkiGuiPkiView -Mode Watch; Wait-MspkiGuiIdle -Rounds 3
+                & $shot '49-pki-watch'
+                if ($ui.PkiWatchList.Items.Count -gt 0) {
+                    $wi = 0; $wn = 0
+                    foreach ($wr in $ui.PkiWatchList.Items) { if ($null -ne $wr.Result -and [string](Get-MspkiGuiCertValue -Object $wr.Result -Name 'Thumbprint')) { $wi = $wn; break }; $wn++ }
+                    $ui.PkiWatchList.SelectedIndex = $wi; Wait-MspkiGuiIdle -Rounds 3; & $shot '49a-pki-watch-address'
+                    $ui.PkiWatchList.SelectedItem = $null
+                }
+                Set-MspkiGuiPkiView -Mode Local; Wait-MspkiGuiIdle -Rounds 3
+                & $shot '49b-pki-local'
+                if ($ui.PkiLocalList.Items.Count -gt 0) { $ui.PkiLocalList.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 3; & $shot '49c-pki-local-certificate'; $ui.PkiLocalList.SelectedItem = $null }
                 Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
+                $certOf = [string](@($data.Inventory.CACertificates | Where-Object { $null -ne $_ -and $_.Thumbprint -and $_.CAName } | ForEach-Object { [string]$_.Thumbprint }) | Select-Object -First 1)
+                if ($certOf -and (Open-MspkiGuiCaCertSheet -Thumbprint $certOf)) { Wait-MspkiGuiIdle -Rounds 3; & $shot '49d-sheet-ca-certificate'; [void](Close-MspkiGuiSheet) }
+                if (Open-MspkiGuiThresholdSheet) {
+                    Wait-MspkiGuiIdle -Rounds 3; & $shot '49e-sheet-thresholds'
+                    $tb = @(Get-MspkiGuiSheetBox)
+                    if ($tb.Count -gt 1) { $tb[0].Text = '60'; $tb[1].Text = '90'; Wait-MspkiGuiIdle -Rounds 2; Invoke-MspkiGuiSheetAction -What Primary; Wait-MspkiGuiIdle -Rounds 3; & $shot '49f-sheet-thresholds-refused' }
+                    [void](Close-MspkiGuiSheet); $g.Thresholds = @{}; Update-MspkiGuiThresholdSummary
+                }
+                if (Open-MspkiGuiThresholdSheet -OfRun) { Wait-MspkiGuiIdle -Rounds 3; & $shot '49g-sheet-thresholds-of-run'; [void](Close-MspkiGuiSheet) }
+                if (Open-MspkiGuiRightsSheet) { Wait-MspkiGuiIdle -Rounds 3; & $shot '49h-sheet-rights'; [void](Close-MspkiGuiSheet) }
+                Wait-MspkiGuiIdle -Rounds 2
             }
             & $page $ui.TabLog
             & $shot '40-log'

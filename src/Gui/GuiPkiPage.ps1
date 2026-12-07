@@ -39,6 +39,8 @@ function Reset-MspkiGuiPkiPage {
     $ui.BtnPkiRun.Visibility = 'Visible'
     $ui.PkiEmptyPanel.Visibility = 'Visible'
     $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a CA or a template to see its details.'
+    # GUI-7 Priority 3: the watch-list keeps the user's addresses (their results of the old run go); 'This computer' empties.
+    try { Reset-MspkiGuiCertsPage } catch { $null = $_ }
 }
 
 function Update-MspkiGuiPkiData {
@@ -55,6 +57,8 @@ function Update-MspkiGuiPkiData {
     $ui.BtnPkiRun.Visibility = 'Collapsed'
     $ui.PkiEmptyPanel.Visibility = 'Visible'
     Request-MspkiGuiMapJob -Kind Pki -Options @{ Inventory = $Data.Inventory; Findings = @($Data.Findings | Where-Object { $null -ne $_ }); RunInfo = $Data.RunInfo; OutputFolder = [string]$Data.OutputFolder }
+    # GUI-7 Priority 3: the watch-list and this computer's certificates of the run on show (small lists, built here).
+    try { Update-MspkiGuiCertsData -Data $Data } catch { $null = $_ }
 }
 
 function Get-MspkiGuiPkiMode {
@@ -62,6 +66,9 @@ function Get-MspkiGuiPkiMode {
     if ([bool]$ui.RbPkiTpl.IsChecked) { return 'Templates' }
     if ([bool]$ui.RbPkiIssued.IsChecked) { return 'Issued' }
     if ([bool]$ui.RbPkiAddr.IsChecked) { return 'Addresses' }
+    # GUI-7 Priority 3: the user's watch-list and this computer's certificates.
+    if ([bool]$ui.RbPkiWatch.IsChecked) { return 'Watch' }
+    if ([bool]$ui.RbPkiLocal.IsChecked) { return 'Local' }
     return 'Hierarchy'
 }
 
@@ -71,16 +78,23 @@ function Set-MspkiGuiPkiView {
     Shows one of the page's three views. The issued-certificate rows are read the first time their view is shown.
     #>
     [CmdletBinding()]
-    param([ValidateSet('Hierarchy', 'Templates', 'Issued', 'Addresses', '')][string]$Mode = '')
+    param([ValidateSet('Hierarchy', 'Templates', 'Issued', 'Addresses', 'Watch', 'Local', '')][string]$Mode = '')
     $g = $script:MspkiGui
     $ui = $g.Ui
     if ($Mode -eq 'Hierarchy') { $ui.RbPkiHier.IsChecked = $true } elseif ($Mode -eq 'Templates') { $ui.RbPkiTpl.IsChecked = $true } elseif ($Mode -eq 'Issued') { $ui.RbPkiIssued.IsChecked = $true } elseif ($Mode -eq 'Addresses') { $ui.RbPkiAddr.IsChecked = $true }
+    elseif ($Mode -eq 'Watch') { $ui.RbPkiWatch.IsChecked = $true } elseif ($Mode -eq 'Local') { $ui.RbPkiLocal.IsChecked = $true }
     $m = Get-MspkiGuiPkiMode
     $ui.PkiHierPanel.Visibility = $(if ($m -eq 'Hierarchy') { 'Visible' } else { 'Collapsed' })
     $ui.PkiTplPanel.Visibility = $(if ($m -eq 'Templates') { 'Visible' } else { 'Collapsed' })
     $ui.PkiIssuedPanel.Visibility = $(if ($m -eq 'Issued') { 'Visible' } else { 'Collapsed' })
     $ui.PkiAddrPanel.Visibility = $(if ($m -eq 'Addresses') { 'Visible' } else { 'Collapsed' })
-    if ($null -eq $g.Pki) { return }
+    $ui.PkiWatchPanel.Visibility = $(if ($m -eq 'Watch') { 'Visible' } else { 'Collapsed' })
+    $ui.PkiLocalPanel.Visibility = $(if ($m -eq 'Local') { 'Visible' } else { 'Collapsed' })
+    # GUI-7 Priority 3a: the watch-list is the user's own list, so it is there before any run (the other views need results).
+    if ($null -eq $g.Pki) {
+        if ($m -eq 'Watch') { Update-MspkiGuiWatchPane } else { $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a CA or a template to see its details.' }
+        return
+    }
     if ($m -eq 'Issued') { Request-MspkiGuiPkiIssuedLoad; Update-MspkiGuiPkiIssuedColumns }
     # The pane follows the view when the view changes; coming back to the page keeps what the pane showed.
     $c = $ui.PkiHost.Content
@@ -124,6 +138,8 @@ function Update-MspkiGuiPkiPaneForView {
             if ($rv -is [System.Data.DataRowView]) { Show-MspkiGuiPkiPane -Tag ('addr:' + [string]$rv['Url']) }
             else { $ui.PkiHost.Content = Get-MspkiGuiEmptyPane -Text 'Select an address to see where the run found it and what each check saw.' }
         }
+        'Watch' { Update-MspkiGuiWatchPane }
+        'Local' { Update-MspkiGuiLocalPane }
     }
 }
 
@@ -799,6 +815,8 @@ function Invoke-MspkiGuiPkiPaneCommand {
     if (-not $Tag) { return }
     $c = $ui.PkiHost.Content
     if ($Tag.StartsWith('tpl:') -or $Tag.StartsWith('pkica:') -or $Tag.StartsWith('pkiretire:')) { Show-MspkiGuiPkiPane -Tag $Tag -Push; return }
+    # GUI-7 Priority 3e: the CA certificate sheet of the CA on show.
+    if ($Tag.StartsWith('pkicert:')) { [void](Open-MspkiGuiCaCertSheet -Thumbprint $Tag.Substring(8)); return }
     # FINISH-1 Part C: from the Decommission readiness view: the issued certificates of one CA (the table, filtered to it).
     if ($Tag.StartsWith('pkiiss:')) {
         Clear-MspkiGuiPkiIssuedFilter
@@ -1214,7 +1232,7 @@ function Initialize-MspkiGuiPkiPage {
     # B1: the Overview's link to the hierarchy does what the palette command does.
     $ui.BtnOpenHierarchy.Add_Click({ Invoke-MspkiGuiCommand -Name 'pkihier' })
     $btnClick = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
-    foreach ($n in 'RbPkiHier', 'RbPkiTpl', 'RbPkiIssued', 'RbPkiAddr') { $ui[$n].Add_Checked({ try { Set-MspkiGuiPkiView } catch { $null = $_ } }) }
+    foreach ($n in 'RbPkiHier', 'RbPkiTpl', 'RbPkiIssued', 'RbPkiAddr', 'RbPkiWatch', 'RbPkiLocal') { $ui[$n].Add_Checked({ try { Set-MspkiGuiPkiView } catch { $null = $_ } }) }
     $ui.BtnPkiRun.Add_Click({ Start-MspkiGuiRun })
 
     # Hierarchy: a row opens its CA in the pane; Enter moves the focus to the pane.

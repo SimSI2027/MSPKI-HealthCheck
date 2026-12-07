@@ -320,7 +320,7 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
             $r = [ordered]@{}
             # Owner review items 7-9 on a loaded earlier run.
             $r.StatusText = $ui.TxtStage.Text; $r.StatusIcon = [int][char]$ui.StatusIcon.Text
-            $r.NoteRun = [string]$ui.BtnNoteRun.Visibility
+            $r.NoteRun = [string]$ui.ReadOnlyBar.Visibility   # GUI-7 Priority 3b: "Run the check now" is in the read-only bar
             $r.ReportOn = [bool]$ui.BtnOpenReport.IsEnabled
             $r.OverviewDrawn = ($null -ne $g.MapDrawn -and $g.MapDrawn.Nodes.Count -gt 0)
             $r.OverviewGroups = [int]$g.MapModel.Groups
@@ -386,7 +386,7 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
         $script:WinMsg = @($script:Win | Where-Object { $_ -is [string] })
     }
     It 'opened without a Windows message box' { $script:WinMsg.Count | Should -Be 0 }
-    It 'says an earlier run is on show with the info icon, offers Run now in the banner, and enables the report next to it' {
+    It 'says an earlier run is on show with the info icon, offers "Run the check now" in the read-only bar, and enables the report' {
         $script:WinR.StatusText | Should -Be 'Showing an earlier run'
         $script:WinR.StatusIcon | Should -Be 0xE946
         $script:WinR.NoteRun | Should -Be 'Visible'

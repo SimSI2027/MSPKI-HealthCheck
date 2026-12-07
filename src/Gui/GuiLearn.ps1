@@ -114,7 +114,7 @@ function Read-MspkiGuiSettings {
     #>
     [CmdletBinding()]
     param([AllowEmptyString()][string]$OutputRoot)
-    $s = [pscustomobject][ordered]@{ Path = ''; TourDone = $false; ExplainMode = $false; Celebrated = @(); SaveError = '' }
+    $s = [pscustomobject][ordered]@{ Path = ''; TourDone = $false; ExplainMode = $false; Celebrated = @(); WatchAddresses = @(); SaveError = '' }
     if (-not $OutputRoot) { return $s }
     $s.Path = Join-Path $OutputRoot $script:MspkiGuiSettingsFileName
     try {
@@ -123,6 +123,8 @@ function Read-MspkiGuiSettings {
             if ($null -ne $d.TourDone) { $s.TourDone = ([string]$d.TourDone -eq 'True') }
             if ($null -ne $d.ExplainMode) { $s.ExplainMode = ([string]$d.ExplainMode -eq 'True') }
             if ($null -ne $d.Celebrated) { $s.Celebrated = [string[]]@($d.Celebrated | Where-Object { $_ }) }
+            # GUI-7 Priority 3a: the watch-list as written; the page checks every address again before it is used.
+            if ($null -ne $d.PSObject.Properties['WatchAddresses'] -and $null -ne $d.WatchAddresses) { $s.WatchAddresses = [string[]]@($d.WatchAddresses | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
         }
     }
     catch { $s.SaveError = $_.Exception.Message }

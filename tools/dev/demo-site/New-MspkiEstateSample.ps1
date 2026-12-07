@@ -66,7 +66,7 @@ $world = $(if ([string]$doc.RunInfo.Forest -like '*example.test') { 'Example' } 
 $folder = Join-Path $outFull $Name
 if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
 [void][System.IO.Directory]::CreateDirectory($folder)
-$doc = Add-MspkiEstateSample -Document $doc -World $world -ExtraTemplates $ExtraTemplates -ExtraCas $ExtraCas -IssuedRows $IssuedRows -IssuedState $IssuedState -Folder $folder
+$doc = Add-MspkiEstateSample -Document $doc -World $world -ExtraTemplates $ExtraTemplates -ExtraCas $ExtraCas -IssuedRows $IssuedRows -IssuedState $IssuedState -Folder $folder -Certificates
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $path = Join-Path $folder 'results.json'
 [System.IO.File]::WriteAllText($path, ($doc | ConvertTo-Json -Depth 40 -Compress), $utf8)

@@ -170,6 +170,8 @@ Describe 'W-22, W-25, W-29: small rules' {
     It 'shows the minimap only where the view has room for it (not at the minimum window size)' {
         Test-MspkiGuiMiniMapRoom -ViewWidth 600 -ViewHeight 360 | Should -BeFalse
         Test-MspkiGuiMiniMapRoom -ViewWidth 1100 -ViewHeight 700 | Should -BeTrue
+        Test-MspkiGuiMiniMapRoom -ViewWidth 1076 -ViewHeight 385 | Should -BeTrue -Because 'a 1360 x 860 window with the read-only bar of a results file'
+        Test-MspkiGuiMiniMapRoom -ViewWidth 720 -ViewHeight 330 | Should -BeFalse -Because 'the minimap would take more than a tenth of the view'
     }
     It 'does not name "Held down by" in the first step of the tour (it is not on screen when nothing limits the score)' {
         @(Get-MspkiGuiTourStop)[0].Text | Should -Not -Match 'Held down by'

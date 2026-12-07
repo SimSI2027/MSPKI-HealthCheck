@@ -119,7 +119,7 @@ function Invoke-TesterStepFIXJOBS {
         $none = @($p0.Items | Where-Object { $_ -like '*Fix script:*' })
         Send-TesterKeys '{ESC}' -KeepFocus -AfterMs 400
         $blob0 = Get-TesterTextBlob -IncludeOffscreen
-        $said = ($blob0 -match 'opened from a file' -and $blob0 -match 'offers no fix scripts')
+        $said = ($blob0 -match 'opened from a file' -and $blob0 -match 'Fix scripts are off')
         Add-TesterCheck -Id 'F.0-file' -Expect 'A results file opened from disk offers no fix script (D28): Ctrl+K "fix script" lists none, and the window says why in one line and offers to run the check' -Result $(if ($none.Count -eq 0 -and $said) { 'Pass' } else { 'Fail' }) -Seen ("'Fix script:' entries: {0}; reason read: {1}. For the fix-script jobs run step LIVE first." -f $none.Count, $said) -Shot 'auto'
         return
     }

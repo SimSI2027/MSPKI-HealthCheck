@@ -125,8 +125,10 @@ BeforeAll {
                 $before = @(Get-ChildItem -LiteralPath $outRoot -Recurse -Filter '*.ps1' -ErrorAction SilentlyContinue).Count
                 foreach ($w in 'save', 'script', 'command') { Invoke-MspkiGuiFixAction -What $w }
                 $r.SavedFiles = @(Get-ChildItem -LiteralPath $outRoot -Recurse -Filter '*.ps1' -ErrorAction SilentlyContinue).Count - $before
-                $r.Note = [string]$ui.TxtNote.Text
-                $r.NoteRun = [bool]($ui.BtnNoteRun.Visibility -eq 'Visible')
+                # GUI-7 Priority 3b: the line and the button live in the read-only bar over every page.
+                $r.Note = [string]$ui.TxtReadOnlyTitle.Text + ' ' + [string]$ui.TxtReadOnlyText.Text
+                $r.NoteRun = [bool]($ui.ReadOnlyBar.Visibility -eq 'Visible' -and $ui.BtnReadOnlyRun.IsVisible)
+                $r.NoteButton = [string][System.Windows.Automation.AutomationProperties]::GetName($ui.BtnReadOnlyRun)
                 [pscustomobject]$r
             }
             # 1. -OpenResults at start-up, an edited file (the worker worked out the fix states).
@@ -197,10 +199,11 @@ Describe 'D28: no fix script from a results file opened from disk' {
         $p.FixButtons | Should -Be 0
         $p.SavedFiles | Should -Be 0
     }
-    It 'says in one plain line why, with "Run now" beside it: <_>' -ForEach @('edited-startup', 'own-open', 'own-history', 'foreign-open', 'edited-open', 'edited-background') {
+    It 'says in one plain line why, with "Run the check now" beside it: <_>' -ForEach @('edited-startup', 'own-open', 'own-history', 'foreign-open', 'edited-open', 'edited-background') {
         $p = $script:W.$_
-        $p.Note | Should -Match 'offers no fix scripts'
-        $p.Note | Should -Match 'Run the check now'
+        $p.Note | Should -Match 'Read-only report'
+        $p.Note | Should -Match 'Fix scripts are off, because they are offered only for a check run in this window on this computer\.'
+        $p.NoteButton | Should -Be 'Run the check now'
         $p.NoteRun | Should -BeTrue
     }
     It 'gives the card of a finding a script would repair the read-only line: <_>' -ForEach @('own-open', 'foreign-history', 'edited-open') {

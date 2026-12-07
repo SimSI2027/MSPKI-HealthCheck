@@ -12,7 +12,7 @@ $script:MspkiGuiContrastPairs = @(
     @('B.Text', 'B.Window', 4.5), @('B.Text', 'B.Nav', 4.5), @('B.Text', 'B.Card', 4.5), @('B.Text', 'B.GridAlt', 4.5), @('B.Text', 'B.Select', 4.5), @('B.Text', 'B.Hover', 4.5),
     @('B.Text', 'B.NeutralBack', 4.5), @('B.Text', 'B.AccentSoft', 4.5),
     @('B.Muted', 'B.Window', 4.5), @('B.Muted', 'B.Nav', 4.5), @('B.Muted', 'B.Card', 4.5), @('B.Muted', 'B.GridAlt', 4.5),
-    @('B.GoodFore', 'B.GoodBack', 4.5), @('B.WarnFore', 'B.WarnBack', 4.5), @('B.BadFore', 'B.BadBack', 4.5), @('B.InfoFore', 'B.InfoBack', 4.5),
+    @('B.GoodFore', 'B.GoodBack', 4.5), @('B.WarnFore', 'B.WarnBack', 4.5), @('B.BadFore', 'B.BadBack', 4.5), @('B.InfoFore', 'B.InfoBack', 4.5), @('B.Text', 'B.InfoBack', 4.5), @('B.Accent', 'B.InfoBack', 4.5),
     @('B.AdminFore', 'B.AdminBack', 4.5), @('B.NeutralFore', 'B.NeutralBack', 4.5),
     @('B.GoodFore', 'B.Card', 4.5), @('B.WarnFore', 'B.Card', 4.5), @('B.BadFore', 'B.Card', 4.5), @('B.InfoFore', 'B.Card', 4.5), @('B.AdminFore', 'B.Card', 4.5),
     @('B.Accent', 'B.Card', 4.5), @('B.AccentDark', 'B.Card', 4.5), @('B.AccentDark', 'B.AccentSoft', 4.5),
