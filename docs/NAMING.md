@@ -38,7 +38,7 @@ Names say the role, then a two-digit number. A new host gets the next number (`s
 | The third sub CA, a member of the second tree, for devices and NDES (BUILD-4) | `sub-ca03.branch.example.test` (CA name `Example-Sub-CA3`) |
 | Domain controller of the trusted outside forest (BUILD-4; only resolved and port-tested, never touched) | `partner-dc01.partner.example.test` |
 | Domain controller of the outside forest's second tree (TRUST-FW; only resolved and port-tested, never touched) | `partner2-dc01.partner2.example.test` |
-| The lab router between the subnets and the outside forest (TRUST-FW) | "the router" (no host name in docs) |
+| The lab router between the subnets and the outside forest (TRUST-FW) | "the router"; from LAB-5 its web interface has a DNS name: `router01.corp.example.test`, addresses shown as `192.0.2.1` (LAN) and `198.51.100.1` (root domain) |
 | Online Responder (OCSP) | `ocsp01.pki.example.test` |
 | CDP / AIA web server | `crl01.pki.example.test` (or `pki.example.test` for a shared alias) |
 | Ordinary web server or the computer the tool runs on | `web01.corp.example.test`, `ws01.corp.example.test` |
