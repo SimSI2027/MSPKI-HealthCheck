@@ -116,6 +116,13 @@ Describe 'W-14, W-16, W-33: values in the narrow details pane' {
         $s | Should -Not -Match ([regex]::Escape('/' + $script:Hint + '/'))
         Remove-MspkiGuiBreakHint -Text $s | Should -Be $u
     }
+    It 'lets an encoded address wrap before "%20", never between "%" and "20"' {
+        $u = 'http://pki.example.test/CertEnroll/Example%20Issuing%20CA.crl'
+        $s = Format-MspkiGuiBreakText -Text $u
+        $s | Should -Match ([regex]::Escape('Example' + $script:Hint + '%20Issuing' + $script:Hint + '%20CA.'))
+        $s | Should -Not -Match ([regex]::Escape('%' + $script:Hint))
+        Remove-MspkiGuiBreakHint -Text $s | Should -Be $u
+    }
     It 'lets a distinguished name of an object''s properties wrap after a comma (the Objects page showed "DC=exa" / "mple")' {
         $s = Format-MspkiGuiBreakText -Text 'CN=Example Issuing CA,CN=AIA,CN=Public Key Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test'
         $s | Should -Match ([regex]::Escape(',' + $script:Hint + 'DC=example'))
@@ -214,5 +221,22 @@ Describe 'V1-24: the review tool stages its frames from the data on show' {
     It 'lists in History the runs that lie beside the results file on show' {
         Get-MspkiGuiSnapshotHistoryRoot -ResultsFile 'C:\Data\out\runs\20260101-090000\results.json' | Should -Be 'C:\Data\out\runs'
         Get-MspkiGuiSnapshotHistoryRoot -ResultsFile '' | Should -Be ''
+    }
+}
+
+Describe 'GUI-7 Priority 2 (rubric A10): nothing is cut without a way to read it' {
+    BeforeAll { $script:Xaml = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Gui\MainWindow.xaml')) }
+    It 'folds "What was found" only where "Show more" is offered (a shorter message in a narrow pane is shown whole)' {
+        $m = [regex]::Match($script:Xaml, '(?s)<TextBox Text="\{Binding Message, Mode=OneWay\}".*?</TextBox>')
+        $m.Success | Should -BeTrue
+        $m.Value | Should -Match '(?s)<MultiDataTrigger>.*Binding MessageIsLong\}" Value="True".*ElementName=ChkMoreMsg\}" Value="False".*<Setter Property="MaxHeight" Value="58"/>.*</MultiDataTrigger>'
+        # No unconditional fold: the only MaxHeight is the one inside the trigger.
+        ([regex]::Matches($m.Value, 'MaxHeight')).Count | Should -Be 1
+    }
+    It 'wraps the counts of a History row instead of ending them in an ellipsis' {
+        $m = [regex]::Match($script:Xaml, '<TextBlock Text="\{Binding Counts\}"[^>]*>')
+        $m.Success | Should -BeTrue
+        $m.Value | Should -Match 'TextWrapping="Wrap"'
+        $m.Value | Should -Not -Match 'TextTrimming'
     }
 }

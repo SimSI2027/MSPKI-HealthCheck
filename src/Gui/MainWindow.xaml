@@ -291,8 +291,17 @@
               <TextBox Text="{Binding Message, Mode=OneWay}" FontSize="14" AutomationProperties.Name="What was found">
                 <TextBox.Style>
                   <Style TargetType="TextBox" BasedOn="{StaticResource ValueText}">
-                    <Setter Property="MaxHeight" Value="58"/>
-                    <Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=ChkMoreMsg}" Value="True"><Setter Property="MaxHeight" Value="100000"/></DataTrigger></Style.Triggers>
+                    <!-- GUI-7 (A10): the fold applies only where "Show more" is offered. In a narrow pane a message of under 170
+                         letters needs more than three lines, and it was cut in the middle of a sentence with nothing to open it. -->
+                    <Style.Triggers>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Binding="{Binding MessageIsLong}" Value="True"/>
+                          <Condition Binding="{Binding IsChecked, ElementName=ChkMoreMsg}" Value="False"/>
+                        </MultiDataTrigger.Conditions>
+                        <Setter Property="MaxHeight" Value="58"/>
+                      </MultiDataTrigger>
+                    </Style.Triggers>
                   </Style>
                 </TextBox.Style>
               </TextBox>
@@ -2217,7 +2226,8 @@
                         <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="10" Margin="0,0,4,0" VerticalAlignment="Center"/><TextBlock Text="Did not finish" FontSize="11" FontWeight="SemiBold"/></StackPanel>
                       </Border>
                     </WrapPanel>
-                    <TextBlock Text="{Binding Counts}" Style="{StaticResource Small}" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Counts}"/>
+                    <!-- GUI-7 (A10): the counts wrap ("12 of 20..." was cut at the minimum size). -->
+                    <TextBlock Text="{Binding Counts}" Style="{StaticResource Small}" Margin="0,2,0,0" TextWrapping="Wrap" ToolTip="{Binding Counts}"/>
                     <TextBlock Text="{Binding Folder}" Style="{StaticResource Small}" Foreground="{DynamicResource B.Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                   </StackPanel>
                   <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">

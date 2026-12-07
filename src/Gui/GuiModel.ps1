@@ -882,6 +882,9 @@ function Format-MspkiGuiBreakText {
     # GUI-7 W-16: an address also wraps after a slash of its path or a question mark (never inside "://"), so that a line ends at a
     # part of the address and not in the middle of a host name ("http://root-" / "ca01...").
     $t = [regex]::Replace($t, '(?<![:/])([/?])(?=[^/\s])', ('$1' + $script:MspkiGuiBreakHere))
+    # GUI-7 (A10): and before an encoded character ("%20"), so a line ends between two words of a file name and never between
+    # "%" and "20" ("Meridian%" / "20Issuing%" / "20CA.crl").
+    $t = [regex]::Replace($t, '(?<=[^/\s​])(%[0-9A-Fa-f]{2})', ($script:MspkiGuiBreakHere + '$1'))
     return $t
 }
 
