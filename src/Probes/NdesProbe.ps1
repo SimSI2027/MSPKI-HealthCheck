@@ -103,6 +103,23 @@ function Test-MspkiNdesUrl {
     return ([string]$Url -match '(?i)/certsrv/mscep')
 }
 
+function Test-MspkiNdesServiceUrl {
+    <#
+    .SYNOPSIS
+    FIX-9 (owner decision L5-G3): True when a URL's path is the SCEP service address itself: the path of GetCACaps and GetCACert in the
+    table above, or its folder. Never the admin page or any other path. Used for the addresses a user lists; the requests sent are still
+    built from the table only.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Url)
+    $u = $null
+    if (-not [System.Uri]::TryCreate(([string]$Url).Trim(), [System.UriKind]::Absolute, [ref]$u)) { return $false }
+    $p = [string]$script:MspkiNdesRequestTable['GetCACaps'].Path
+    $dir = $p.Substring(0, $p.LastIndexOf('/') + 1)
+    # -contains compares without case, as IIS does for these paths.
+    return (@($p, $dir, $dir.TrimEnd('/')) -contains [string]$u.AbsolutePath)
+}
+
 function Send-MspkiNdesRequest {
     <#
     .SYNOPSIS

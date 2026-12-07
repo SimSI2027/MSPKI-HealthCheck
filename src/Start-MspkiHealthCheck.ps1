@@ -28,6 +28,8 @@ function Start-MspkiHealthCheck {
     .PARAMETER WatchAddress
     Addresses (host, host:port, IP address or https:// URL) whose certificate the run reads with one TLS handshake each and reports:
     subject, alternative names, issuer chain, expiry, chain trust from this computer and the name match (LAB-5 watch-list).
+    A full http:// or https:// SCEP service address in the list may also confirm a probable NDES host, only when this run resolves it,
+    gets valid NDES answers there and matches it with the probable host by DNS name and AD computer object (FIX-9, L5-G3).
 
     .PARAMETER Control
     Optional object from New-MspkiRunControl, for a caller that runs this function in another runspace (the GUI). Setting
@@ -242,7 +244,8 @@ function Start-MspkiHealthCheck {
             $sw = Start-MspkiStageTimer -Stage 'Probe:NDES'
             $ndesHosts = @()
             try {
-                $ndes = Invoke-MspkiNdesAnalysis -Discovery $d -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork -IncludeAdminProbe:$IncludeNdesAdminProbe
+                # FIX-9 (L5-G3): a SCEP service address in the user's list may confirm a probable NDES host (three steps; never adds a host).
+                $ndes = Invoke-MspkiNdesAnalysis -Discovery $d -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork -IncludeAdminProbe:$IncludeNdesAdminProbe -ListedAddress @($WatchAddress)
                 foreach ($f in $ndes.Findings) { [void]$findings.Add($f) }
                 $ndesHosts = @($ndes.Hosts)
             }
@@ -343,6 +346,7 @@ function Start-MspkiHealthCheck {
             $inventory | Add-Member -NotePropertyName 'LeadStatistics' -NotePropertyValue (Get-MspkiLeadStatistic) -Force
         }
         # LAB-5: the watch-list, last, so that no other stage takes a watched host for a PKI host. It runs even when discovery stopped.
+        # (FIX-9, L5-G3: the one exception is the NDES stage, which may let a listed SCEP address confirm a host its own evidence names.)
         if (@($WatchAddress | Where-Object { $_ }).Count -gt 0) {
             $sw = Start-MspkiStageTimer -Stage 'Probe:WatchList'
             try {

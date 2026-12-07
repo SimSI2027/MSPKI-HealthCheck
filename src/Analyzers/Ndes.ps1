@@ -533,6 +533,170 @@ function Get-MspkiNdesTemplateAccessFinding {
     return $out.ToArray()
 }
 
+# FIX-9 (owner decision L5-G3, D34 in docs/FIX-9.md): a full SCEP address the user lists (-WatchAddress) may serve as the reference that
+# names a probable NDES host, but only when this live run proves it: (a) the listed host resolves, (b) the SCEP service answers there with a
+# capability list and with CA certificates, one of which is the certificate of an Enterprise CA this run found in AD, and (c) the listed host
+# is the probable NDES host by DNS name and AD holds a computer object for it. Only then does the host count as referenced ("Confirmed
+# through an address you listed"); any failed step keeps it probable and the finding names the step. A listed address never adds a host:
+# a host that no NDES evidence names gets nothing sent to it for NDES.
+
+function ConvertTo-MspkiNdesListedAddress {
+    <#
+    .SYNOPSIS
+    FIX-9 (L5-G3): the SCEP service addresses among the addresses the user listed. Only a full http:// or https:// URL whose path is the
+    SCEP service address counts; every other entry is the watch-list's alone and is not returned. An address with a user name or password
+    is never kept (rule 7; the watch-list reports it). Returns { Address; Url; Host; Scheme; Port; Valid; Reason } per address
+    (deduplicated by scheme, host and port); an address that cannot name a host has Valid false and the reason.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()][AllowEmptyCollection()][string[]]$Address = @())
+    $out = New-Object System.Collections.ArrayList
+    $seen = @{}
+    foreach ($a in @(@($Address) | Where-Object { $null -ne $_ } | ForEach-Object { ([string]$_) -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if ($a -notmatch '^(?i)https?://') { continue }
+        $u = $null
+        if (-not [System.Uri]::TryCreate($a, [System.UriKind]::Absolute, [ref]$u) -or $u.UserInfo) { continue }
+        if (-not (Test-MspkiNdesUrl $a)) { continue }
+        $o = [ordered]@{ Address = $a; Url = ''; Host = ''; Scheme = $u.Scheme.ToLowerInvariant(); Port = [int]$u.Port; Valid = $false; Reason = '' }
+        $h = ConvertTo-MspkiHostName ([string]$u.Host)
+        if (-not (Test-MspkiNdesServiceUrl $a)) { $o.Reason = 'only the SCEP service address itself (the path that answers GetCACaps and GetCACert) can name an NDES host' }
+        elseif ($h -match '^\d{1,3}(\.\d{1,3}){3}$' -or $h -notmatch '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$') { $o.Reason = 'the address names no DNS host name, so it cannot be matched with an NDES host and its computer object in AD' }
+        $key = $(if ($o.Reason) { 'bad|' + $a.ToLowerInvariant() } else { '{0}|{1}|{2}' -f $o.Scheme, $h, $o.Port })
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        if (-not $o.Reason) {
+            $o.Host = $h
+            $o.Url = Get-MspkiNdesBaseUrl -HostName $h -Scheme $o.Scheme -Port $o.Port
+            $o.Valid = $true
+        }
+        [void]$out.Add([pscustomobject]$o)
+    }
+    # Unrolled on purpose: callers wrap the result in @().
+    return $out.ToArray()
+}
+
+function Test-MspkiNdesListedReference {
+    <#
+    .SYNOPSIS
+    FIX-9 (L5-G3): decides from what this live run read whether an address the user listed names a probable NDES host. Pure. Steps:
+    (a) the listed host resolved in DNS; (b) at the listed address GetCACaps answered with a SCEP capability list and GetCACert with CA
+    certificates, one of which is the certificate of an Enterprise CA this run found (AD Enrollment Services); (c) the listed host is the
+    probable NDES host by DNS name and AD holds a computer object for it. Returns { Url; Address; Host; Confirmed; Step ('a', 'b', 'c',
+    or '' when confirmed); Reason; Evidence }.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]$Listed,
+        [AllowEmptyString()][string]$ProbableHost = '',
+        [AllowNull()]$Dns,
+        [AllowNull()]$Probe,
+        [AllowNull()][AllowEmptyCollection()][string[]]$EnterpriseCaThumbprints = @(),
+        [AllowNull()]$ComputerAccount,
+        [DateTime]$Now = (Get-MspkiUtcNow)
+    )
+    $ev = New-Object System.Collections.ArrayList
+    [void]$ev.Add(('Address you listed: {0} (checked as the SCEP service address {1})' -f $Listed.Address, $Listed.Url))
+    $res = [ordered]@{ Url = [string]$Listed.Url; Address = [string]$Listed.Address; Host = [string]$Listed.Host; Confirmed = $false; Step = ''; Reason = ''; Evidence = $ev }
+    $fail = {
+        param([string]$s, [string]$why)
+        $res.Step = $s; $res.Reason = $why
+        [void]$ev.Add(('Step ({0}) failed: {1}' -f $s, $why))
+        [pscustomobject]$res
+    }
+    $answer = {
+        param($x)
+        if ($null -eq $x) { return 'nothing' }
+        $t = 'HTTP {0}' -f $x.HttpStatus
+        if ([int]$x.HttpStatus -le 0 -and $x.Code) { $t = [string]$x.Code }
+        if (Get-MspkiHttpDriverUnavailable -Http $x) { $t += ' from the HTTP driver of Windows (the IIS application pool behind the address is not running)' }
+        return $t
+    }
+    $h = ConvertTo-MspkiHostName ([string]$Listed.Host)
+    $p = ConvertTo-MspkiHostName $ProbableHost
+    if (-not $p -or $h -ne $p) {
+        return (& $fail 'c' ('the listed host {0} is not a probable NDES host of this run{1}; nothing was sent to it for NDES' -f $h, $(if ($p) { ' (the probable host is {0})' -f $p } else { '' })))
+    }
+    # (a)
+    if ($null -eq $Dns) { return (& $fail 'a' ('{0} was not looked up in DNS' -f $h)) }
+    if ([string]$Dns.Status -ne 'Pass') { return (& $fail 'a' ('{0} did not resolve in DNS ({1}{2})' -f $h, [string]$Dns.StatusCode, $(if ([string]$Dns.Error) { ': ' + [string]$Dns.Error } else { '' }))) }
+    [void]$ev.Add(('Step (a) held: {0} resolves to {1}' -f $h, (@($Dns.Addresses) -join ', ')))
+    # (b)
+    $caps = $null; $cc = $null
+    if ($null -ne $Probe) { $caps = $Probe.GetCACaps; $cc = $Probe.GetCACert }
+    if ($null -eq $caps -or [int]$caps.HttpStatus -ne 200) { return (& $fail 'b' ('GetCACaps at the listed address answered {0}, not a SCEP capability list' -f (& $answer $caps))) }
+    $c = ConvertFrom-MspkiNdesCapabilities -Bytes $caps.Bytes
+    if (-not $c.Known) { return (& $fail 'b' 'GetCACaps at the listed address answered HTTP 200, but not with a SCEP capability list') }
+    if ($null -eq $cc -or [int]$cc.HttpStatus -ne 200) { return (& $fail 'b' ('GetCACert at the listed address answered {0}, not with CA certificates' -f (& $answer $cc))) }
+    $certs = @(ConvertFrom-MspkiNdesCaCertificate -Bytes $cc.Bytes -Now $Now | ForEach-Object { $_ })
+    $caCerts = @($certs | Where-Object { $null -ne $_ -and $_.Role -eq 'CA' })
+    if ($caCerts.Count -eq 0) { return (& $fail 'b' ('GetCACert at the listed address answered HTTP 200, but with no CA certificate ({0} certificate(s) in the answer)' -f $certs.Count)) }
+    $known = @(@($EnterpriseCaThumbprints) | Where-Object { $_ } | ForEach-Object { ([string]$_).ToUpperInvariant() -replace '\s', '' })
+    if ($known.Count -eq 0) { return (& $fail 'b' ('GetCACert returned {0} CA certificate(s), but this run found no Enterprise CA certificate in AD to compare them with' -f $caCerts.Count)) }
+    $match = @($caCerts | Where-Object { $known -contains ([string]$_.Thumbprint).ToUpperInvariant() })
+    if ($match.Count -eq 0) {
+        return (& $fail 'b' ('none of the {0} CA certificate(s) GetCACert returned ({1}) is the certificate of an Enterprise CA this run found in AD (Enrollment Services)' -f $caCerts.Count, (@($caCerts | ForEach-Object { $_.Subject }) -join '; ')))
+    }
+    [void]$ev.Add(('Step (b) held: GetCACaps answered with SCEP capabilities ({0}), and GetCACert returned the certificate of the Enterprise CA {1} [{2}], found in AD in this run' -f ($c.Lines -join ', '), $match[0].Subject, $match[0].Thumbprint))
+    # (c)
+    if ($null -eq $ComputerAccount) { return (& $fail 'c' ('AD was not searched for a computer object of {0}' -f $h)) }
+    if ([string]$ComputerAccount.State -ne 'AccountExists') {
+        return (& $fail 'c' ('{0} is the probable NDES host by DNS name, but no computer object for it was found in AD: {1}' -f $h, [string]$ComputerAccount.Detail))
+    }
+    [void]$ev.Add(('Step (c) held: {0} is the probable NDES host by DNS name, and {1}' -f $h, [string]$ComputerAccount.Detail))
+    $res.Confirmed = $true
+    return [pscustomobject]$res
+}
+
+function Invoke-MspkiNdesListedReferenceCheck {
+    <#
+    .SYNOPSIS
+    FIX-9 (L5-G3): the reads behind Test-MspkiNdesListedReference for one listed SCEP address of a probable NDES host: one DNS lookup,
+    GetCACaps and GetCACert at exactly the listed scheme and port (the same two anonymous GETs as every NDES probe; never the admin page),
+    and one global catalog search for the host's computer object. A failed step stops the reads after it. A normal domain user can make
+    every one of these reads.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Listed, [AllowEmptyString()][string]$ProbableHost = '', [AllowNull()]$Inventory, [int]$TimeoutSeconds = 5, [DateTime]$Now = (Get-MspkiUtcNow))
+    $ms = $TimeoutSeconds * 1000
+    $thumbs = @()
+    $server = ''
+    if ($null -ne $Inventory) {
+        $thumbs = @(@($Inventory.EnterpriseCAs) | Where-Object { $null -ne $_ -and $null -ne $_.PSObject.Properties['CertificateThumbprints'] } | ForEach-Object { @($_.CertificateThumbprints) } | Where-Object { $_ } | ForEach-Object { [string]$_ })
+        if ($null -ne $Inventory.PSObject.Properties['AdContext'] -and $null -ne $Inventory.AdContext) { $server = [string]$Inventory.AdContext.DomainController }
+    }
+    $dns = $null; $probe = $null; $acct = $null
+    if ((ConvertTo-MspkiHostName ([string]$Listed.Host)) -eq (ConvertTo-MspkiHostName $ProbableHost)) {
+        $dns = Resolve-MspkiDnsName -HostName ([string]$Listed.Host) -TimeoutMs $ms
+        if ([string]$dns.Status -eq 'Pass') {
+            $probe = Invoke-MspkiNdesProbe -HostName ([string]$Listed.Host) -Scheme ([string]$Listed.Scheme) -Port ([int]$Listed.Port) -TimeoutMs $ms
+            if ($null -ne $probe -and [int]$probe.GetCACaps.HttpStatus -eq 200 -and [int]$probe.GetCACert.HttpStatus -eq 200) {
+                $acct = Get-MspkiHostComputerAccount -HostName $ProbableHost -Server $server -TimeoutSeconds ([Math]::Max(5, $TimeoutSeconds * 2))
+            }
+        }
+    }
+    $r = Test-MspkiNdesListedReference -Listed $Listed -ProbableHost $ProbableHost -Dns $dns -Probe $probe -EnterpriseCaThumbprints $thumbs -ComputerAccount $acct -Now $Now
+    Write-MspkiLog -Message ('Listed SCEP address {0}: {1}' -f $r.Url, $(if ($r.Confirmed) { 'confirmed the NDES host' } else { 'step ({0}) failed: {1}' -f $r.Step, $r.Reason }))
+    return $r
+}
+
+function Add-MspkiNdesListedNote {
+    <#
+    .SYNOPSIS
+    FIX-9 (L5-G3): says on the NDES host's own finding what the listed address proved: "Confirmed through an address you listed", or the
+    step that failed and that the host stays probable. Adds the steps to the evidence and the user's list to the sources. Changes the
+    finding in place.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Findings = @(), [Parameter(Mandatory = $true)]$Check)
+    $f = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'NDES' }) | Select-Object -First 1
+    if ($null -eq $f) { return }
+    $m = ([string]$f.Message).TrimEnd()
+    if ($Check.Confirmed) { $f.Message = ('{0} Confirmed through an address you listed ({1}).' -f $m, $Check.Url) }
+    else { $f.Message = ('{0} An address you listed ({1}) did not confirm this host as the NDES server it names: step ({2}) failed: {3}. The host stays probable.' -f $m, $Check.Url, $Check.Step, $Check.Reason) }
+    $f.Evidence = @(@($f.Evidence) + @($Check.Evidence))
+    if (@($f.Sources) -notcontains 'User:WatchAddress') { $f.Sources = @(@($f.Sources) + 'User:WatchAddress') }
+}
+
 function Invoke-MspkiNdesAnalysis {
     <#
     .SYNOPSIS
@@ -547,7 +711,9 @@ function Invoke-MspkiNdesAnalysis {
         [Parameter(Mandatory = $true)]$Discovery,
         [int]$TimeoutSeconds = 5,
         [switch]$SkipNetwork,
-        [switch]$IncludeAdminProbe
+        [switch]$IncludeAdminProbe,
+        # FIX-9 (L5-G3): the addresses the user listed (-WatchAddress); only full SCEP service addresses are used here.
+        [AllowNull()][AllowEmptyCollection()][string[]]$ListedAddress = @()
     )
     $findings = New-Object System.Collections.ArrayList
     $hosts = New-Object System.Collections.ArrayList
@@ -572,6 +738,8 @@ function Invoke-MspkiNdesAnalysis {
     }
 
     # 2. CA database evidence
+    # FIX-9 (L5-G3): NDES candidates whose name did not resolve in this run (a listed address on one of them fails at step (a)).
+    $unresolved = @{}
     $domainMap = @{}
     $forestDomains = @()
     if ($null -ne $ctx) { $forestDomains = @($ctx.ForestDomains) }
@@ -610,6 +778,7 @@ function Invoke-MspkiNdesAnalysis {
         if (-not $SkipNetwork) { $dns = Resolve-MspkiDnsName -HostName $c.Fqdn -TimeoutMs ($TimeoutSeconds * 1000) }
         if ($null -ne $dns -and $dns.Status -ne 'Pass') {
             $lines += ('DNS: {0} {1}' -f $dns.Status, $dns.Error)
+            $unresolved[(ConvertTo-MspkiHostName $c.Fqdn)] = $dns
             [void]$findings.Add((New-MspkiFinding -Stage 'Discovery' -Category 'NDES' -Role 'NDESEndpoint' -Target $c.Fqdn -RelatedCA ($c.CAs -join ', ') -Status 'Information' -StatusCode $dns.StatusCode `
                 -Confidence 'Inferred' -Sources $src -Scope 'Unknown' -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = $dns.Status } `
                 -Message ('NDES host candidate {0} (UnconfirmedCandidate): the CA issued NDES-template certificates to it, but the name does not resolve. Nothing was sent.' -f $c.Fqdn) `
@@ -664,6 +833,7 @@ function Invoke-MspkiNdesAnalysis {
             if (-not $SkipNetwork) { $dns = Resolve-MspkiDnsName -HostName $h.Host -TimeoutMs ($TimeoutSeconds * 1000) }
             if ($null -ne $dns -and $dns.Status -ne 'Pass') {
                 $tLines += ('DNS: {0} {1}' -f $dns.Status, $dns.Error)
+                $unresolved[(ConvertTo-MspkiHostName $h.Host)] = $dns
                 if ($info.ContainsKey($h.Host)) { continue }
                 [void]$findings.Add((New-MspkiFinding -Stage 'Discovery' -Category 'NDES' -Role 'NDESEndpoint' -Target $h.Host -Status 'Information' -StatusCode $dns.StatusCode `
                     -Confidence 'Inferred' -Sources $src -Scope 'Unknown' -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = $dns.Status } `
@@ -684,6 +854,46 @@ function Invoke-MspkiNdesAnalysis {
             foreach ($ca in @($inv.EnterpriseCAs | Where-Object { $null -ne $_ -and @($_.Templates | Where-Object { @($h.Templates) -contains $_ }).Count -gt 0 } | ForEach-Object { $_.Name })) {
                 if (-not $i.RelatedCAs.Contains($ca)) { [void]$i.RelatedCAs.Add($ca) }
             }
+        }
+    }
+
+    # 2d. FIX-9 (L5-G3): a SCEP service address the user listed may name a PROBABLE NDES host (steps (a) to (c), Test-MspkiNdesListedReference).
+    # It never adds a host: an address on any other host is reported and nothing is sent to that host for NDES.
+    $listedChecks = @{}
+    foreach ($t in @(ConvertTo-MspkiNdesListedAddress -Address $ListedAddress)) {
+        $common = @{ Stage = 'Probe'; Category = 'NDES'; Role = 'NDESEndpoint'; Status = 'Information'; StatusCode = 'NOT_APPLICABLE'; Confidence = 'Confirmed'; Sources = @('User:WatchAddress'); Scope = 'Unknown'; Layers = @{ DiscoveryStatus = 'Pass' } }
+        if (-not $t.Valid) {
+            [void]$findings.Add((New-MspkiFinding @common -Target ('Listed address {0}' -f $t.Address) -Message ('The address you listed, {0}, was not used to look for NDES: {1}.' -f $t.Address, $t.Reason)))
+            continue
+        }
+        $pi = $info[$t.Host]
+        if ($null -eq $pi -and $unresolved.ContainsKey($t.Host)) {
+            $ud = $unresolved[$t.Host]
+            [void]$findings.Add((New-MspkiFinding @common -Target $t.Host -Endpoint $t.Url `
+                -Message ('The address you listed, {0}, did not confirm {1} as an NDES server: step (a) failed: the name did not resolve in DNS in this run ({2}). The host stays an unconfirmed candidate and nothing was sent to it.' -f $t.Url, $t.Host, [string]$ud.StatusCode)))
+            continue
+        }
+        if ($null -ne $pi -and [string]$pi.Origin -eq 'Referenced') {
+            [void]$findings.Add((New-MspkiFinding @common -Target $t.Host -Endpoint $t.Url -Message ('The address you listed, {0}, was not needed: AD, a certificate or policy already names {1} as an NDES address.' -f $t.Url, $t.Host)))
+            continue
+        }
+        if ($null -eq $pi -or [string]$pi.Origin -ne 'Probable') {
+            [void]$findings.Add((New-MspkiFinding @common -Target $t.Host -Endpoint $t.Url `
+                -Message ('The address you listed, {0}, does not name an NDES host in this run: step (c) failed: {1} is not a probable NDES host (no NDES certificate, account or CA database entry names it). Nothing was sent to it for NDES.' -f $t.Url, $t.Host) `
+                -Notes 'A listed address can only confirm a host that the run''s own NDES evidence already names; it never adds a host to the run.'))
+            continue
+        }
+        if ($listedChecks.ContainsKey($t.Host)) { continue }
+        if ($SkipNetwork) {
+            $listedChecks[$t.Host] = [pscustomobject]@{ Url = $t.Url; Address = $t.Address; Host = $t.Host; Confirmed = $false; Step = 'a'; Reason = 'the run was started with -SkipNetwork, so nothing was looked up or contacted'; Evidence = @(('Address you listed: {0} (not checked: -SkipNetwork)' -f $t.Address)) }
+            continue
+        }
+        $chk = Invoke-MspkiNdesListedReferenceCheck -Listed $t -ProbableHost $t.Host -Inventory $inv -TimeoutSeconds $TimeoutSeconds
+        $listedChecks[$t.Host] = $chk
+        if ($chk.Confirmed) {
+            $pi.Origin = 'Referenced'
+            [void]$pi.Lines.Add(('Confirmed through an address you listed: {0} (steps (a), (b) and (c) held in this run)' -f $t.Url))
+            if (-not $pi.Sources.Contains('User:WatchAddress')) { [void]$pi.Sources.Add('User:WatchAddress') }
         }
     }
 
@@ -721,6 +931,7 @@ function Invoke-MspkiNdesAnalysis {
                 -Evidence (@($infoObj.Lines) + @($asked) + @('Only GetCACaps and GetCACert were sent (anonymous GET); the admin page is never asked on a CA host.'))))
             continue
         }
+        if ($listedChecks.ContainsKey($lead.Host)) { Add-MspkiNdesListedNote -Findings @($r.Findings) -Check $listedChecks[$lead.Host] }
         foreach ($f in $r.Findings) { [void]$findings.Add($f) }
         [void]$hosts.Add([pscustomobject]@{ Host = $lead.Host; Classification = $r.Classification; Confirmed = $r.Confirmed })
         try { Add-MspkiNdesResultToGraph -Result $r -Lead $lead -Templates @($inv.Templates) }

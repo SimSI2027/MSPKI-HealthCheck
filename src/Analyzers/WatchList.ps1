@@ -31,7 +31,12 @@ function ConvertTo-MspkiWatchTarget {
             $o.Reason = 'The address holds a user name or password. It was not used and nothing was sent; list the address without them.'
             return [pscustomobject]$o
         }
-        if ($u.Scheme -ne 'https') { $o.Reason = ('Only TLS addresses are watched (https:// or host[:port]); a {0}:// address is not read.' -f $u.Scheme); return [pscustomobject]$o }
+        if ($u.Scheme -ne 'https') {
+            $o.Reason = ('Only TLS addresses are watched (https:// or host[:port]); a {0}:// address is not read.' -f $u.Scheme)
+            # FIX-9 (L5-G3): a plain-HTTP SCEP service address has no certificate to read, but the NDES stage may still use it.
+            if (Test-MspkiNdesServiceUrl $a) { $o.Reason += ' As a SCEP service address it is still used to confirm an NDES host: see the NDES findings.' }
+            return [pscustomobject]$o
+        }
         $h = $u.Host.Trim('[', ']')
         $portText = [string]$u.Port
     }
