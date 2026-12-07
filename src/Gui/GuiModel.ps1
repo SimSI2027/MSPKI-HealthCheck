@@ -31,7 +31,8 @@ $script:MspkiGuiStages = @(
     @('Analysis:Hierarchy', 'Reviewing the CA hierarchy'),
     @('Analysis:LocalEvidence', 'Reading this computer''s certificates, events and policy'),
     @('Analysis:Identity', 'Recording endpoint identity and Web Enrollment'),
-    @('Analysis:NdesCa', 'Tying each NDES to the CA it issues from')
+    @('Analysis:NdesCa', 'Tying each NDES to the CA it issues from'),
+    @('Probe:WatchList', 'Reading the certificates of the watched addresses')
 )
 
 # Icon (Segoe MDL2 Assets code point) and tone for every status word the window shows. Icon + text, never colour alone.

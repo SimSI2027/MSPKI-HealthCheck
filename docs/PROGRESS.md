@@ -1436,3 +1436,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Final full suite: 3,751 tests, 3,746 passed, 3 failed, 2 skipped, 21 min 26 s; leftover check clean. The 3 are the 1920 x 1080 GUI
   checks (C2), which cannot pass while the shared desktop is 1366 x 768; they passed in run 1 and alone at 3840 x 1080.
 - Next: independent check of FIX-8 and of the rebuilds; owner rulings on RP-14, RP-15, RP-17 and RP-02; GUI-7.
+## 2026-12-06: LAB-5, router certificate, watch-list, first SCEP enrolment, live cycles, PKI path check (record: `docs/LAB-5.md`)
+- Harness: `-CheckOnly` reports the desktop size; a full suite refuses to start below 1920 x 1080 (one line, exit 4). Router web interface
+  now presents a certificate from `Example-Sub-CA2` (DNS name and both addresses); old self-signed kept for a one-setting rollback.
+- Watch-list (`-WatchAddress`, WL-01 to WL-06): one TLS read per listed address; four guided topics. First SCEP enrolment through
+  NDES succeeded (developer tool; test key removed). PKI path check tool: all published paths agree; gaps L5-G1 to L5-G3 in ROADMAP.
+- Live cycles: RP-17 passed after its held cause stamp was turned on (Offerable); RP-15 not passed (NDES only probable); RP-02 skipped
+  (its fault would touch the Cloud PKI client's PTR). Entry states: 24 Offerable, 17 Under revision, 3 Withdrawn.
+- Final full suite (3840 x 1080): 3,809 tests, 3,807 passed, 0 failed, 2 skipped, 21 min 6 s; leftover check clean. Final runs equal FIX-8's.
+- Next: owner decision L5-G3 (RP-15); GUI-7 (watch-list screen); L5-G1 and L5-G2 in the endpoint table.

@@ -224,8 +224,13 @@ function Get-MspkiWatchedCertificateResult {
     $args2 = @{ Stage = 'Probe'; Category = 'Identity'; Role = 'Unknown'; Target = $findingTarget; Endpoint = $Target.Url; Status = $status; StatusCode = $code
         Confidence = 'Confirmed'; Sources = $sources; Scope = 'Unknown'; Severity = $sev; Layers = $layers; Message = $msg; Evidence = @($ev)
         Notes = 'A watched address is one you listed. Trust and name are judged from this computer: another computer with other trusted roots may see it differently.' }
-    if ($rule) { $args2.Rule = $rule }
-    $f = New-MspkiFinding @args2
+    # The rule names are written out at each call so that the static check of rule names (tests/Fix6.RuleNames.Tests.ps1) sees them.
+    $f = switch ($rule) {
+        'watch-cert-expiry' { New-MspkiFinding @args2 -Rule 'watch-cert-expiry' }
+        'watch-cert-name' { New-MspkiFinding @args2 -Rule 'watch-cert-name' }
+        'watch-cert-untrusted' { New-MspkiFinding @args2 -Rule 'watch-cert-untrusted' }
+        default { New-MspkiFinding @args2 }
+    }
     $row.FindingId = $f.Id
     return [pscustomobject]@{ Row = [pscustomobject]$row; Finding = $f }
 }
