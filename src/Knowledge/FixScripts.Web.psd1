@@ -51,6 +51,8 @@ the service account's password changed or it lost its rights. The site can be st
 Why the fix works: starting the pool (and the site) lets IIS load the NDES handler again; if the pool stops again at once, its identity
 or rights are the cause (System log, source WAS).
 Safety: the script only starts what is stopped; it changes no setting and stops when the pool or site does not exist.
+A pool or site that is still starting or stopping is given 60 seconds to settle; if it does not, nothing is changed. After a start the
+script waits up to 60 seconds for both to be Started.
 Undo: Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test).
 #>
 [CmdletBinding()]
@@ -71,13 +73,27 @@ function Get-UrlStatus([string]$Url) {
     try { $resp = $r.GetResponse(); $c = [int]$resp.StatusCode; $resp.Close(); return $c }
     catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
 }
+function Get-IisState([string]$Kind) {
+    try { if ($Kind -eq 'pool') { return [string](Get-WebAppPoolState -Name $PoolName).Value }; return [string](Get-WebsiteState -Name $SiteName).Value }
+    catch { return 'Unknown' }
+}
+# Reads the state every 2 seconds, for up to 60 seconds, until it is one of the wanted ones; returns the last state read.
+function Wait-IisState([string]$Kind, [string[]]$Wanted) {
+    $now = Get-IisState $Kind
+    for ($i = 0; $i -lt 30 -and $Wanted -notcontains $now; $i++) { Start-Sleep -Seconds 2; $now = Get-IisState $Kind }
+    return $now
+}
 $caps = 'http://localhost/certsrv/mscep/mscep.dll/pkiclient.exe?operation=GetCACaps'
 # 1. Precheck (read-only).
 if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0} on this server: run the script on the NDES server, or give -PoolName.' -f $PoolName) }
 if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { throw ('Result: not fixed - no web site {0} on this server: give -SiteName.' -f $SiteName) }
-$pool = (Get-WebAppPoolState -Name $PoolName).Value
-$site = (Get-WebsiteState -Name $SiteName).Value
-Write-Output ('Before: pool {0} {1}; site {2} {3}; GetCACaps HTTP {4}' -f $PoolName, $pool, $SiteName, $site, (Get-UrlStatus $caps))
+$settled = @('Started', 'Stopped')
+$pool = Wait-IisState 'pool' $settled
+if ($settled -notcontains $pool) { Write-Output ('Result: not fixed - the application pool {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $PoolName, $pool); return }
+$site = Wait-IisState 'site' $settled
+if ($settled -notcontains $site) { Write-Output ('Result: not fixed - the web site {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $SiteName, $site); return }
+$first = Get-UrlStatus $caps
+Write-Output ('Before: pool {0} {1}; site {2} {3}; GetCACaps {4}' -f $PoolName, $pool, $SiteName, $site, $(if ($first -lt 0) { 'no answer' } else { 'HTTP {0}' -f $first }))
 if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Result: nothing to do - pool and site are running (if SCEP still fails, the cause is elsewhere: its CA, the RA certificates, the service account).'; return }
 # 2. Backup (a record of the state; no setting is changed).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
@@ -96,13 +112,18 @@ Write-Output ('Backup folder: {0}' -f $BackupPath)
 if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change.
-if ($site -ne 'Started') { Start-Website -Name $SiteName }
-if ($pool -ne 'Started') { Start-WebAppPool -Name $PoolName }
-Start-Sleep -Seconds 3
+# A start that IIS refuses is not shown as an error: the states read below say what happened.
+if ($site -ne 'Started') { try { Start-Website -Name $SiteName } catch { Write-Output 'IIS did not accept the start of the web site.' } }
+if ($pool -ne 'Started') { try { Start-WebAppPool -Name $PoolName } catch { Write-Output 'IIS did not accept the start of the application pool.' } }
 # 4. Verify: both started, and SCEP answers GetCACaps locally.
+$site = Wait-IisState 'site' @('Started')
+$pool = Wait-IisState 'pool' @('Started')
+if ($site -ne 'Started' -or $pool -ne 'Started') { Write-Output ('Result: not fixed - after waiting 60 seconds the web site is {0} and the application pool is {1}: check the System log (source WAS), the pool''s identity and, for the site, a port conflict.' -f $site, $pool); return }
+Start-Sleep -Seconds 3
 $code = Get-UrlStatus $caps
-Write-Output ('After: pool {0}; site {1}; GetCACaps HTTP {2}' -f (Get-WebAppPoolState -Name $PoolName).Value, (Get-WebsiteState -Name $SiteName).Value, $code)
-if ($code -ne 200) { throw ('Result: not fixed - SCEP answers HTTP {0}: if the pool stopped again, check its identity and the System log (source WAS).' -f $code) }
+$answer = $(if ($code -lt 0) { 'no answer' } else { 'HTTP {0}' -f $code })
+Write-Output ('After: pool {0}; site {1}; GetCACaps {2}' -f (Get-IisState 'pool'), (Get-IisState 'site'), $answer)
+if ($code -ne 200) { Write-Output 'Result: not fixed - the pool and site were started, but the SCEP test request on this server did not succeed: if the pool stopped again, check its identity and the System log (source WAS).'; return }
 Write-Output 'Result: fixed - NDES answers SCEP requests again.'
 '@
         },

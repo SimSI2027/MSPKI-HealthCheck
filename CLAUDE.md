@@ -110,6 +110,11 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   a passed live cycle of the same build in the same session. RP-26 and RP-36 become Offerable after a passed live cycle. Rebuilds
   (RP-29, RP-33, RP-37) keep their state whatever the result; an independent check decides them.
 
+### Owner decisions of 2026-12-07 (standing; given for sessions FIX-9 and FIX-10; records in `docs/FIX-9.md` and `docs/FIX-10.md`)
+- **D34. Listed address as an NDES reference.** A listed SCEP URL confirms a probable NDES host only when this live run resolves it, gets valid NDES answers chaining to a found Enterprise CA, and matches the host by DNS name and AD computer object; else the finding names the failed step.
+- **D35. RP-02 and the NDES Kerberos fault.** RP-02 stays Under revision this release; the fault stays in the lab as a teaching fault (SPNs and IIS authentication unchanged); its detection and fix script go on the ROADMAP for after the release.
+- **D36. RP-15.** Stays Under revision this release and no SCEP reference is planted in the lab; after the release, confirm the NDES role from the host itself (administrator read of the NDES configuration and its IIS application).
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

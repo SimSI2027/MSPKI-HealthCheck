@@ -1459,3 +1459,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   page on the small screen), leftover check clean. Final full suite (3840 x 1080): 3,827 tests, 3,825 passed, 0 failed, 2 skipped,
   21 min 55 s; leftover check clean.
 - Next: owner decisions F9-1 (how RP-15 can be confirmed in the lab) and D34/D35 into CLAUDE.md; F9-2 script revision; GUI-7.
+
+## 2026-12-07: FIX-10, decisions recorded, RP-15 pending states (F9-2) and a catalog race scan (record: `docs/FIX-10.md`)
+- `CLAUDE.md` lists D34, D35 and the new D36 (RP-15 stays Under revision; no SCEP reference in the lab; host-side NDES confirmation after release).
+- RP-15 script: waits up to 60 s for a settled pool and site before changing anything and for Started after a start; no raw IIS error.
+  `tests/Fix10.Rp15States.Tests.ps1` red 11/11, then green. State unchanged (no live cycle). Playbook script block mirrored.
+- Race scan, report only: RP-01, 19, 24, 28 (all Offerable) can start something in a passing state (ROADMAP F10-2). No lab change.
+- Next: owner decision on F10-2; a live cycle for RP-15 when its cause can be confirmed (F10-1, after release); GUI-7.
+- Full suite through the harness (3840 x 1080): 3,838 tests, 3,836 passed, 0 failed, 2 skipped, 21 min 55 s; leftover check clean.
