@@ -1456,5 +1456,6 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Final runs equal LAB-5's (216 / 211 findings, exit 3) apart from the listed-address note, its watch-list row, one time-dependent OCSP
   cache note and CRL ages. D35: RP-02 stays Under revision; the NDES Kerberos fault stays as a teaching fault (ROADMAP F9-3, after release).
 - Suite: partial run on a 1366 x 768 desktop (182 of 188 files): 3,743 tests, 3,731 passed, 10 failed (GUI timing budgets and the History
-  page on the small screen), leftover check clean. Full suite: see below.
+  page on the small screen), leftover check clean. Final full suite (3840 x 1080): 3,827 tests, 3,825 passed, 0 failed, 2 skipped,
+  21 min 55 s; leftover check clean.
 - Next: owner decisions F9-1 (how RP-15 can be confirmed in the lab) and D34/D35 into CLAUDE.md; F9-2 script revision; GUI-7.

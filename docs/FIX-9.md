@@ -104,7 +104,15 @@ confirmed cause or offered script changed. Every difference is explained:
 - **Time-moving values:** CRL lifetime percentages and hours left, and one new delta CRL number of the legacy root.
 
 ## Test suite
-(See the PROGRESS entry of this session for the final full-suite line.)
+The shared desktop was 1366 x 768 (the owner's viewer window; outside this session's control) for most of the session, and the harness
+refused the full suite with its one line (exit code 4) as designed. A partial run in the meantime (182 of 188 files, the six wide-screen GUI
+files left out) had 10 failures, all GUI timing budgets and the History page on the small screen, none in the NDES engine; all passed in
+the full suite below, which started when the desktop was 3840 x 1080 and stayed so (checked every minute).
+
+| Run | Desktop | Tests | Passed | Failed | Skipped | Time | Leftover check |
+|---|---|---|---|---|---|---|---|
+| Partial (182 of 188 files) | 1366 x 768 | 3,743 | 3,731 | 10 | 2 | 38 min 37 s | clean |
+| Full suite through the harness (final) | 3840 x 1080 | 3,827 | 3,825 | 0 | 2 | 21 min 55 s | clean |
 
 ## For the owner
 - **F9-1:** decide how RP-15 can ever be confirmed on the lab NDES: publish a SCEP reference in the lab, or keep RP-15 Under revision.
