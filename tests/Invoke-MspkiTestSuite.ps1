@@ -8,6 +8,8 @@ a stopped pipeline), the child and everything it started are ended (taskkill /T)
 tests\TestHelpers.ps1) looks for any process or window of the product or its tests on this desktop and fails the run if one is found.
 With -CheckOnly it runs only that check (use it at the start and at the end of every session). -CloseLeftovers closes what the check
 finds that belongs to tests or the product (never another program's window, such as a browser: those are reported for the owner).
+-CheckOnly also reports the desktop size. A full suite refuses to start on a desktop smaller than 1920 x 1080 (LAB-5): one line, exit
+code 4, no test run. Exit codes: 0 passed and clean, 1 failures, 2 time limit, 3 leftovers, 4 refused (desktop too small).
 Needs Pester 5.7.1 on the developer machine only; the product itself has no dependency on it.
 .EXAMPLE
 powershell.exe -NoProfile -File .\tests\Invoke-MspkiTestSuite.ps1 -ResultFile C:\temp\suite.txt
@@ -23,6 +25,8 @@ param(
     [string]$ResultFile = '',
     [switch]$CheckOnly,
     [switch]$CloseLeftovers,
+    # For the harness's own tests only (tests\Lab5.Harness.Tests.ps1): use this size, e.g. 1366x768, instead of measuring the desktop.
+    [ValidatePattern('^\d+x\d+$')][string]$AssumeDesktopSize = '',
     # Internal: the child process that runs Pester.
     [switch]$Child
 )
@@ -53,6 +57,20 @@ if ($Child) {
 
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
 $code = 0
+# LAB-5 step 0: the desktop size. The wide-screen GUI checks size their window to 1920 x 1080 and Windows limits a window to the desktop,
+# so a FULL suite on a smaller desktop would report failures that come from the environment (FIX-8 section 7). It refuses to start
+# instead: one line, exit code 4, no test run (nothing counted as failed). A partial run (-Path naming files) is never refused.
+if ($AssumeDesktopSize) { $wh = $AssumeDesktopSize -split 'x'; $desk = [pscustomobject]@{ Width = [int]$wh[0]; Height = [int]$wh[1] } }
+else { $desk = Get-TestDesktopSize }
+$deskOk = Test-TestDesktopLargeEnough -Width $desk.Width -Height $desk.Height
+if ($CheckOnly) {
+    $verdict = 'too small for a full suite (needs at least 1920 x 1080)'; if ($deskOk) { $verdict = 'large enough for a full suite' }
+    Write-Output ('Desktop: {0} x {1} ({2}).' -f $desk.Width, $desk.Height, $verdict)
+}
+elseif (-not $deskOk -and (Test-TestFullSuitePath -Path $Path -TestsFolder $PSScriptRoot)) {
+    Write-Output ('Full suite refused: the desktop is {0} x {1}; the wide-screen GUI checks need at least 1920 x 1080. No test was run (nothing failed); enlarge the desktop and start again.' -f $desk.Width, $desk.Height)
+    exit 4
+}
 if (-not $CheckOnly) {
     [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $ResultFile))
     if (Test-Path -LiteralPath $ResultFile) { Remove-Item -LiteralPath $ResultFile -Force }

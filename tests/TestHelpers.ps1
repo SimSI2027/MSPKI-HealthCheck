@@ -593,3 +593,29 @@ function New-TestOcspBasicResponse {
     }
     return , (New-TestDer -Tag 0x30 -Content (Join-TestBytes $parts))
 }
+
+# LAB-5 step 0: the desktop size, measured the way the GUI tests meet it (WPF device-independent units of the whole virtual desktop:
+# Windows limits a window to it). The wide-screen GUI checks size their window to 1920 x 1080 (FIX-8 section 7).
+function Get-TestDesktopSize {
+    Add-Type -AssemblyName PresentationFramework
+    [pscustomobject]@{
+        Width  = [int][Math]::Floor([System.Windows.SystemParameters]::VirtualScreenWidth)
+        Height = [int][Math]::Floor([System.Windows.SystemParameters]::VirtualScreenHeight)
+    }
+}
+
+function Test-TestDesktopLargeEnough {
+    param([Parameter(Mandatory)][int]$Width, [Parameter(Mandatory)][int]$Height, [int]$MinWidth = 1920, [int]$MinHeight = 1080)
+    return ($Width -ge $MinWidth -and $Height -ge $MinHeight)
+}
+
+function Test-TestFullSuitePath {
+    # A run is the full suite when no path is named, or the only path is the tests folder itself.
+    param([string[]]$Path = @(), [Parameter(Mandatory)][string]$TestsFolder)
+    $named = @($Path | Where-Object { $_ })
+    if ($named.Count -eq 0) { return $true }
+    if ($named.Count -ne 1) { return $false }
+    $a = [System.IO.Path]::GetFullPath($named[0]).TrimEnd('\')
+    $b = [System.IO.Path]::GetFullPath($TestsFolder).TrimEnd('\')
+    return [string]::Equals($a, $b, [System.StringComparison]::OrdinalIgnoreCase)
+}
