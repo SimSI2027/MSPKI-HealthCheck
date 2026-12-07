@@ -126,7 +126,7 @@ Describe 'B1: every catalog entry is marked, and the mark is true' {
         }
     }
     It 'keeps the recorded findings free of real names (generic names only)' {
-        foreach ($r in $script:Recorded) { [string]$r.Session | Should -Match '^(FIX-4|FIX-5|BUILD-3|BUILD-4)$' }
+        foreach ($r in $script:Recorded) { [string]$r.Session | Should -Match '^(FIX-4|FIX-5|BUILD-3|BUILD-4|LAB-5)$' }
         $map = 'C:\ClaudeCode\private\NAME-MAP.txt'
         if (-not (Test-Path -LiteralPath $map)) { Set-ItResult -Skipped -Because 'the private name map is not on this computer'; return }
         $names = @([System.IO.File]::ReadAllLines($map) | Where-Object { $_.Trim() -and -not $_.TrimStart().StartsWith('#') } | ForEach-Object { ($_ -split '=>')[0].Trim().ToLowerInvariant() } | Where-Object { $_ })

@@ -1706,9 +1706,9 @@ Write-Output $undo
 ```
 
 ### RP-17: Publish templates that a service depends on (for example the NDES RA templates) (`Fix-PublishTemplates.ps1`)
-- Offered by the product: no, under revision: FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`service-template-unpublished`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `service-template-unpublished`; class Repair
-- Applies to:        `NOT_CONFIGURED`, topic `NDES_RA_TEMPLATE_UNPUBLISHED`.
+- Applies to:        `NOT_CONFIGURED`, topic `NDES_RA_TEMPLATE_UNPUBLISHED`; or `NOT_CONFIGURED`, topic `NDES_TEMPLATE_UNPUBLISHED`.
 - Where to run:      On any domain-joined computer, in Windows PowerShell 5.1. The template names are in the finding; choose the CA that the service uses.
 - Rights needed:     Enterprise Admins (or write rights on the CA's Enrollment Services object).
 - Why it happens:    A template cleanup removed them from the CA's list ("nobody enrolls for these") while the NDES server still holds RA certificates from them; it keeps working until those certificates expire, then stops.
@@ -1719,8 +1719,9 @@ Write-Output $undo
 - How to undo:       Remove the added names again (CA console: Certificate Templates > Delete; only for a test).
 - Risk:              Medium: the CA can issue these templates again; check their enroll rights first (an enrollment agent template must never be open to a broad group).
 - Restart impact:    None: no service restarts; the CA reloads its list within minutes.
-- Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the four names removed again (the same action as the inject), then the script again)
+- Proven in lab (LAB-5): inject 2026-12-06 · detect 2026-12-06 (Fail NOT_CONFIGURED Confirmed on the NDES host (administrator: the template names read from its registry; the CA's list read from AD), cause service-template-unpublished stamped, RP-17 offered with both values filled from the finding; a normal user gets "needs rights" (no WinRM)) · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the added name removed again from the CA's list (the same action as the inject), then the script again; a second run said nothing to do; the CA reloaded its list; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the four names removed again (the same action as the inject), then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (the four NDES RA templates removed from `Example-Sub-CA`'s list) · detect (both accounts, but only an Information and the NDES server disappears: N1-17) · fix · verify (list equal to the saved one; both runs equal the baseline) · rollback = the inject
   - FIX-2 (2026-11-30, re-inject): detected by both accounts as a Warning that names the NDES server ("expected but missing"); the NDES server and its pass stay in the run (N1-17 fixed). Fixed by this script; restore equal to the baseline.
 

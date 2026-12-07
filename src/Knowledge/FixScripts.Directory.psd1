@@ -657,12 +657,13 @@ Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the acc
             Id             = 'RP-17'
             Title          = 'Publish templates that a service depends on (for example the NDES RA templates)'
             ScriptName     = 'Fix-PublishTemplates.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'service-template-unpublished'
             Class          = 'Repair'
             AppliesTo      = @(
-                @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'NDES_RA_TEMPLATE_UNPUBLISHED' }
+                @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'NDES_RA_TEMPLATE_UNPUBLISHED' },
+                @{ StatusCode = 'NOT_CONFIGURED'; Topic = 'NDES_TEMPLATE_UNPUBLISHED' }
             )
             WhyItHappens   = 'A template cleanup removed them from the CA''s list ("nobody enrolls for these") while the NDES server still holds RA certificates from them; it keeps working until those certificates expire, then stops.'
             WhyTheFixWorks = 'Adding the names back to the CA''s list (certificateTemplates on its Enrollment Services object; the same as "Certificate Template to Issue" in the CA console) lets the CA issue them again; the CA reloads its list within minutes.'
@@ -670,16 +671,16 @@ Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the acc
             RightsNeeded   = 'Enterprise Admins (or write rights on the CA''s Enrollment Services object).'
             WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1. The template names are in the finding; choose the CA that the service uses.'
             Parameters     = @(
-                @{ Name = 'CaName'; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
-                @{ Name = 'TemplateName'; Required = $true; Default = ''; Description = 'The template names (cn, not display names) to publish, from the finding; several may be given, separated by commas.' },
+                @{ Name = 'CaName'; FillFrom = @{ Field = 'Message'; Pattern = '^NDES on \S+ is configured to use the template [^\s,]+, which its CA ([^,]+?) does not publish' }; Required = $true; Default = ''; Description = 'The CA''s name (the Enrollment Services object''s name), from the finding, for example Example-Sub-CA.' },
+                @{ Name = 'TemplateName'; FillFrom = @{ Field = 'Message'; Pattern = '^NDES on \S+ is configured to use the template ([^\s,]+), which its CA [^,]+? does not publish' }; Required = $true; Default = ''; Description = 'The template names (cn, not display names) to publish, from the finding; several may be given, separated by commas.' },
                 @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-17-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the backup of the CA''s template list (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA''s list: every named template is there and nothing else changed. Then run the health check: the Warning "Templates with the NDES RA purpose exist ... but no Enterprise CA publishes them" is gone.'
             HowToUndo      = 'Remove the added names again (CA console: Certificate Templates > Delete; only for a test).'
             RiskLevel      = 'Medium: the CA can issue these templates again; check their enroll rights first (an enrollment agent template must never be open to a broad group).'
             RestartImpact  = 'None: no service restarts; the CA reloads its list within minutes.'
-            ProvenOn       = '2026-11-30 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-11-30'; Undone = '2026-11-30'; UndoHow = 'the four names removed again (the same action as the inject), then the script again' }
+            ProvenOn       = '2026-12-06 (LAB-5)'
+            Proof          = @{ Session = 'LAB-5'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the added name removed again from the CA''s list (the same action as the inject), then the script again; a second run said nothing to do; the CA reloaded its list; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: templates that a service depends on (for example the NDES registration-authority templates: Exchange Enrollment Agent (Offline

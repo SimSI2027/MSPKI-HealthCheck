@@ -3,6 +3,7 @@
 # Offerable for at least one cause of this topic; it is offered on a finding only when the run confirmed that cause, FINISH-1; When says for which cause,
 # when it is not for all), Guided (guided steps only; Why says why no script is offered; it never names a withdrawn script),
 # NothingYet (a safe script is possible but not built and proven), NothingToRepair (not a fault; Why says what it is).
+# NotConfirmedHere (LAB-5): offerable entries that are ABOUT this topic but whose cause a finding of this topic never carries (the row stays Guided).
 @{
     Topics = @{
         AD_CA_CERT_NOT_PUBLISHED = @{ Coverage = 'Offerable'; When = '' }
@@ -107,8 +108,8 @@
         NDES_NOT_DISCOVERED = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         NDES_RA_EXPIRED = @{ Coverage = 'Guided'; Why = 'RA certificates hold keys: renewal is never a script.' }
         NDES_RA_TEMPLATE_MISSING = @{ Coverage = 'Guided'; Why = 'Creating templates is a design decision.' }
-        NDES_RA_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
-        NDES_TEMPLATE_UNPUBLISHED = @{ Coverage = 'NothingYet'; Why = 'RP-17 (publish the template on the CA) fits and the run confirms the cause, but RP-17 is under revision and no lab run has recorded this finding: the lab NDES issues from a CA of another domain tree, outside the host of its earlier proof. Offered after a recorded lab proof.' }
+        NDES_RA_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Guided'; NotConfirmedHere = @('RP-17'); Why = 'A proven script fits, but this finding cannot confirm the cause it repairs: it does not read which NDES server still needs these templates or which CA it uses; use the guided steps. On the NDES server''s own finding (a template it uses that its CA does not publish) the script is offered.' }
+        NDES_TEMPLATE_UNPUBLISHED = @{ Coverage = 'Offerable'; When = '' }
         NDES_SERVER_ERROR = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         NDES_UNREACHABLE = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         NETWORK_PATH_FAIL = @{ Coverage = 'Guided'; Why = 'A network path outside the PKI.' }

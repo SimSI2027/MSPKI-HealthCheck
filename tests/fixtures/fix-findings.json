@@ -276,6 +276,18 @@
         "Message":  "Templates with the NDES RA purpose exist (corpNDES01ServerEnrollmentAgent, corpNDES02ServerCEPEncryption, CEPEncryption, EnrollmentAgentOffline), but no Enterprise CA publishes them: no NDES server can enroll or renew its RA certificates from this forest. Their permissions still name the NDES server(s) ndes01.corp.example.test: SCEP there keeps working only until its RA certificates expire."
     },
     {
+        "Entry":  "RP-17",
+        "Session":  "LAB-5",
+        "Run":  "rp17-inject",
+        "Account":  "administrator",
+        "Status":  "Fail",
+        "StatusCode":  "NOT_CONFIGURED",
+        "Category":  "NDES",
+        "Topic":  "NDES_TEMPLATE_UNPUBLISHED",
+        "Target":  "ndes01.corp.example.test",
+        "Message":  "NDES on ndes01.corp.example.test is configured to use the template Example-SCEPDevice, which its CA Example-Sub-CA3 does not publish: every device request that NDES passes on for it is refused."
+    },
+    {
         "Entry":  "RP-14",
         "Session":  "FIX-4",
         "Run":  "rp14-inject",

@@ -21,7 +21,7 @@ BeforeAll {
 }
 
 Describe 'B4-15: the templates an NDES server uses, read from its registry' {
-    It 'a template the CA does not publish: Fail, Confirmed, its own topic; the cause is not stamped and RP-17 not offered until proven in the lab' {
+    It 'a template the CA does not publish: Fail, Confirmed, its own topic, the cause stamped with its evidence and RP-17 about it (LAB-5)' {
         $r = & $script:Run
         $f = @($r.Findings | Where-Object { $_.Status -eq 'Fail' })
         $f.Count | Should -Be 1
@@ -30,12 +30,30 @@ Describe 'B4-15: the templates an NDES server uses, read from its registry' {
         $f[0].RelatedCA | Should -Be 'Example-Sub-CA'
         $f[0].Message | Should -Match 'Example-Device'
         $f[0].Topic | Should -Be 'NDES_TEMPLATE_UNPUBLISHED'
-        # The cause is shown in the evidence but not stamped until a recorded lab finding proves RP-17 here (protect production).
         ($f[0].Evidence -join ' ') | Should -Match 'Example-Device'
-        @(@($f[0].ConfirmedCauses) | Where-Object { $_ }).Count | Should -Be 0
-        $ids = @(InModuleScope MspkiHealthCheck -Parameters @{ F = $f[0] } { param($F) Get-MspkiFixScriptMatch -Finding $F | ForEach-Object { [string]$_.Id } })
-        # FIX-6: no recorded lab finding proves RP-17 on this topic yet (its CA is in the second forest): not offered until one does.
-        $ids | Should -Not -Contain 'RP-17'
+        # LAB-5: the recorded lab finding (the NDES's own CA, one template removed) proved the read; the cause is now stamped, with the
+        # sentence of what this run observed (the registry name and the CA's list).
+        $c = @(@($f[0].ConfirmedCauses) | Where-Object { $_ })
+        $c.Count | Should -Be 1
+        $c[0].Cause | Should -Be 'service-template-unpublished'
+        $c[0].Evidence | Should -Match 'Example-Device'
+        $c[0].Evidence | Should -Match 'Example-Sub-CA'
+        # RP-17 is about this finding (its AppliesTo names the topic), and the gate offers it as soon as its state is Offerable: the
+        # finding carries the cause it repairs (the state itself is set only by a passed live cycle, D33).
+        $ids = @(InModuleScope MspkiHealthCheck -Parameters @{ F = $f[0] } { param($F)
+            $F | Add-Member -NotePropertyName Diagnosis -NotePropertyValue ([pscustomobject]@{ Topic = $F.Topic }) -Force
+            $e = @(Get-MspkiFixScriptCatalog | Where-Object { [string]$_.Id -eq 'RP-17' })[0].Clone(); $e['State'] = 'Offerable'
+            @(Get-MspkiFixScriptRelated -Finding $F | ForEach-Object { 'related:' + [string]$_.Id }) + @(Get-MspkiFixScriptMatch -Finding $F -Catalog @($e) | ForEach-Object { 'offered:' + [string]$_.Id }) })
+        $ids | Should -Contain 'related:RP-17'
+        $ids | Should -Contain 'offered:RP-17'
+    }
+    It 'a template that could not be read is never a stamped cause (needs rights)' {
+        $r = & $script:Run -Outcome 'Denied'
+        @($r.Findings | ForEach-Object { @($_.ConfirmedCauses) } | Where-Object { $_ }).Count | Should -Be 0
+    }
+    It 'the registry calls the cause confirmable (LAB-5 proof recorded)' {
+        $def = InModuleScope MspkiHealthCheck { Get-MspkiFixCause -Id 'service-template-unpublished' }
+        ($def.ContainsKey('Confirmable') -and $def['Confirmable'] -eq $false) | Should -BeFalse
     }
     It 'every template published: one Pass naming them, no cause' {
         $r = & $script:Run -Published @('Example-Device', 'Example-Other')

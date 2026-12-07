@@ -197,11 +197,10 @@
             Statement   = 'The application pools or the web site of the enrollment web services (CES/CEP) are stopped.'
             Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, at an address that authoritative evidence names (FIX-6, Get-MspkiHttpDriverUnavailable).'
         }
-        # FIX-6: the engine reads the fact (Test-MspkiNdesTemplatePublication), but the stamp is held until a recorded lab finding proves RP-17 on it.
+        # FIX-6: the engine reads the fact (Test-MspkiNdesTemplatePublication). LAB-5: a recorded lab finding (the NDES's own CA, one template
+        # removed from its list, owner authorisation) proved the read; the stamp is on (docs/LAB-5.md).
         'service-template-unpublished'  = @{
             Class       = 'Repair'
-            Confirmable = $false
-            Needs       = 'A recorded lab finding that proves RP-17 on a template an NDES server uses: the lab NDES issues from a CA in the second forest, which may not be changed (the D21 sub CA for devices and NDES would give one).'
             Statement   = 'A template that a running service depends on is not published on its CA.'
             Evidence    = 'The NDES server names the template in its own registry (read in this run, administrator, ruling B4-15) and the CA it issues from, whose published list was read in this run, does not hold it (FIX-6, Test-MspkiNdesTemplatePublication).'
         }

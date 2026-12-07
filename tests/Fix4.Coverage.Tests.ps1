@@ -65,9 +65,27 @@ Describe 'C1: the fix coverage table' {
         }
     }
     It 'classes every topic that a recorded finding maps to an offerable entry as offerable' {
+        # LAB-5: except an entry the row lists in NotConfirmedHere (its cause is never on a finding of that topic; tested below).
+        $data = (Import-PowerShellDataFile -LiteralPath (Join-Path $script:RepoRoot 'src\Knowledge\FixCoverage.psd1')).Topics
         $off = @($script:Catalog | Where-Object { [string]$_.State -ceq 'Offerable' } | ForEach-Object Id)
         foreach ($t in @($script:Recorded | Where-Object { $off -contains $_.Entry } | ForEach-Object Topic | Select-Object -Unique)) {
+            $not = @($data[$t]['NotConfirmedHere'])
+            $mapped = @($script:Recorded | Where-Object { $_.Topic -eq $t -and $off -contains $_.Entry -and $not -notcontains $_.Entry })
+            if ($mapped.Count -eq 0) { continue }
             @($script:Rows | Where-Object { $_.Topic -eq $t })[0].Coverage | Should -Be 'Offerable fix script' -Because $t
+        }
+    }
+    It 'keeps a NotConfirmedHere row guided, names the entry in the table row, and the entry is about that topic (LAB-5)' {
+        $data = (Import-PowerShellDataFile -LiteralPath (Join-Path $script:RepoRoot 'src\Knowledge\FixCoverage.psd1')).Topics
+        $rows = @($data.Keys | Where-Object { $data[$_].ContainsKey('NotConfirmedHere') })
+        $rows | Should -Contain 'NDES_RA_TEMPLATE_UNPUBLISHED'
+        foreach ($t in $rows) {
+            [string]$data[$t].Coverage | Should -Be 'Guided' -Because $t
+            foreach ($id in @($data[$t].NotConfirmedHere)) {
+                @($script:Rows | Where-Object { $_.Topic -eq $t })[0].Detail | Should -Match ([regex]::Escape($id)) -Because $t
+                $e = @($script:Catalog | Where-Object { $_.Id -eq $id })[0]
+                @(@($e.AppliesTo) | Where-Object { [string]$_.Topic -eq $t }).Count | Should -BeGreaterThan 0 -Because ('{0} is about {1}' -f $id, $t)
+            }
         }
     }
 }
