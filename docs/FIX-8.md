@@ -110,7 +110,27 @@ finding with FIX-7:
   RP-20 cycle's publication), and CRL lifetime percentages that grew (root-ca01, sub-ca01). One OCSP evidence line differs only because
   the responder's answer now cites sub-ca01's newer delta CRL. Nothing else changed.
 
-## 7. Open for the owner
+## 7. Test suite
+
+The full suite ran through the harness with git on the path, four times; each run ended with the leftover check clean.
+
+| Run | Tests | Passed | Failed | Skipped | Time | Failures |
+|---|---|---|---|---|---|---|
+| 1 | 3,751 | 3,748 | 1 | 2 | 21 min 23 s | DS1 (see below) |
+| 2 | 3,751 | 3,746 | 3 | 2 | 21 min 0 s | Three wide-screen GUI checks (see below) |
+| 3 | 3,751 | 3,746 | 3 | 2 | 21 min 12 s | The same three |
+| 4 (final) | 3,751 | 3,746 | 3 | 2 | 21 min 26 s | The same three |
+
+- **DS1, run 1.** The demo's simulation boundary did not list the new `Get-MspkiWebHostReadTarget`. It reads only this computer's own
+  name and addresses, so it was added to the boundary's exemptions with that reason (`tools/dev/demo-site/Boundary.psd1`), and DS1
+  passed (14 of 14).
+- **Wide-screen GUI checks, runs 2 to 4.** The three checks are in `tests/Gui2.PolishWindow.Tests.ps1` C2: the four cards under the
+  hierarchy, the card that selects a CA, and the two service columns. The test sizes the window to 1920 x 1080, and Windows limits a
+  window to the size of the desktop. During runs 2 to 4 the shared desktop session was 1366 x 768; it changed between runs.
+- The same checks passed in run 1. The same file passed 19 of 19 between runs 3 and 4, when the desktop was 3840 x 1080.
+- No window code changed in this session. These three failures come from the environment; the product did not regress.
+
+## 8. Open for the owner
 
 - **RP-14:** offering it needs effective template access computed, or a ruling on confidence (DM-7).
 - **RP-15:** a published SCEP reference in the lab, or acceptance of the unit proof (DM-9).

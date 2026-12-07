@@ -1427,3 +1427,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Full suite (git on the path): 3,492 tests, 3,490 passed, 0 failed, 2 skipped, 21 min 23 s; leftover check clean. Start and final runs of
   both accounts: 216 and 211 findings, exit 3, no status or confirmed cause changed.
 - Next: GUI-7 (V1-24, V1-26 to V1-29, W-01 to W-31, W-33); a script session for V1-02, 03, 04, 08, 09, 12; independent verification of FIX-7.
+
+## 2026-12-06: FIX-8, the script work VERIFY-1 left open (owner decisions D31 to D33; record: `docs/FIX-8.md`)
+- D31 IIS read (`src/Discovery/WebServerState.ps1`): site and pool state of a non-CA web server that this run saw serving a PKI address;
+  RP-24 reachable again. D32 backups in all 42 entries; V1-09 and V1-12 done; V1-02, V1-03 and V1-04 rebuilt (RP-37 and RP-33 stay
+  Withdrawn, RP-29 Under revision). 21 live cycles passed; RP-14 and RP-15 not passed, RP-02 and RP-17 no cycle (owner items).
+- Entry states: 23 Offerable, 18 Under revision, 3 Withdrawn. Final runs of both accounts equal FIX-7's except newer CRLs.
+- Final full suite: 3,751 tests, 3,746 passed, 3 failed, 2 skipped, 21 min 26 s; leftover check clean. The 3 are the 1920 x 1080 GUI
+  checks (C2), which cannot pass while the shared desktop is 1366 x 768; they passed in run 1 and alone at 3840 x 1080.
+- Next: independent check of FIX-8 and of the rebuilds; owner rulings on RP-14, RP-15, RP-17 and RP-02; GUI-7.

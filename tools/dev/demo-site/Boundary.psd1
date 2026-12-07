@@ -31,6 +31,7 @@
         'Get-MspkiCaRetirementProof'     = 'Pure: judges the facts it is given and contacts nothing. Its random token ties a proof object to this session''s in-memory list of proofs and is never written to a finding or to results.json.'
         'Invoke-MspkiTimeLimitedScript'  = 'Replaced.'
         'Invoke-MspkiHttpGet'            = 'Asks Windows for the system proxy object only with -UseSystemProxy (never set by the generator); every request goes through Invoke-MspkiHttpRequest (replaced).'
+        'Get-MspkiWebHostReadTarget'     = 'Reads only this computer''s own name and network addresses (System.Net.NetworkInformation, no call leaves the computer) to tell whether the host of a PKI address is this computer (D31); its DNS answer comes from Resolve-MspkiDnsEntry (replaced), and the IIS read it leads to runs only through Invoke-MspkiTimeLimitedScript (replaced).'
         'Invoke-MspkiReaderCall'         = 'Defined inside the CA property reader script, which runs only through Invoke-MspkiTimeLimitedScript (replaced).'
     }
     # Shadowed inside the module scope for the engine's own DNS scripts, which then run unchanged (DNS identity, SRV records).
