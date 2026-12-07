@@ -1000,6 +1000,11 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
+    <!-- GUI-7 W-30: manual activation. Tab enters the list on the page on show; the arrow keys move the focus only; Enter or Space opens. -->
+    <Setter Property="AutomationProperties.HelpText" Value="Press Enter or Space to open this page."/>
+    <Style.Triggers>
+      <Trigger Property="IsSelected" Value="False"><Setter Property="IsTabStop" Value="False"/></Trigger>
+    </Style.Triggers>
   </Style>
   <Style x:Key="NavList" TargetType="ListBox">
     <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>

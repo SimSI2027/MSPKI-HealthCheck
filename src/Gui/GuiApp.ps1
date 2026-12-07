@@ -2428,7 +2428,8 @@ function Move-MspkiGuiRegionFocus {
     $n = @($regions).Count
     $next = $regions[((($cur + $step) % $n) + $n) % $n]
     # A list or a grid takes the focus on its selected row (a grid on a cell of it), so the arrow keys move from there at once.
-    if (($next -is [System.Windows.Controls.ListBox] -or $next -is [System.Windows.Controls.DataGrid]) -and $next -ne $ui.NavList -and (Set-MspkiGuiItemFocus -Element $next)) { return }
+    # (GUI-7 W-30: the page list too, on the item of the page on show; moving on from there never changes the page.)
+    if (($next -is [System.Windows.Controls.ListBox] -or $next -is [System.Windows.Controls.DataGrid]) -and (Set-MspkiGuiItemFocus -Element $next)) { return }
     # FINISH-1 B3 (AUDIT-6A A6A-36): a details pane is a host with no name of its own. The focus goes to the first control inside it
     # (a screen reader then announces that control); the host takes it only when the pane holds nothing that can.
     $isHost = ($next -is [System.Windows.Controls.ContentControl] -and -not $next.IsTabStop -and $next -eq $details)
@@ -2737,9 +2738,42 @@ function Initialize-MspkiGuiApplication {
     $pageByTab = @{}; foreach ($p in (Get-MspkiGuiPageList)) { $pageByTab[$p.Tab] = $p }
     foreach ($it in $ui.NavList.Items) { $p = $pageByTab[[string]$it.Tag]; if ($null -ne $p) { $it.ToolTip = $(if ($p.Shortcut) { '{0} ({1})' -f $p.Title, $p.Shortcut } else { $p.Title }) } }
     $ui.NavList.SelectedIndex = 0
+    # GUI-7 W-30 (VERIFY-1 V1-29; WCAG 2.2, 3.2.1 On Focus): the page list uses manual activation. A WPF list selects the item the
+    # keyboard focus moves to (Tab from the list, the arrow keys); that selection is taken back, so moving the focus never changes the
+    # page. Enter or Space on the focused item, a click, a shortcut, or a selection made by code or an assistive tool opens the page.
+    # The tunnelling event sets the mark before the list's own handler selects; the bubbling one (and the next idle moment) clears it.
+    $ui.NavList.Add_PreviewGotKeyboardFocus({
+        $script:MspkiGui.NavFocusMove = $true
+        [void]$script:MspkiGui.Ui.NavList.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Input, [System.Action]{ $script:MspkiGui.NavFocusMove = $false })
+    })
+    $ui.NavList.AddHandler([System.Windows.Input.Keyboard]::GotKeyboardFocusEvent, [System.Windows.Input.KeyboardFocusChangedEventHandler]{ $script:MspkiGui.NavFocusMove = $false }, $true)
+    $ui.NavList.Add_PreviewKeyDown({
+        param($sender, $e)
+        $it = [System.Windows.Input.Keyboard]::FocusedElement
+        if ($it -isnot [System.Windows.Controls.ListBoxItem] -or -not $sender.Items.Contains($it)) { return }
+        $k = [string]$e.Key
+        if ($k -eq 'Return') { $sender.SelectedItem = $it; $e.Handled = $true; return }
+        # The arrow keys are moved here: the list's own key handling selects after it has moved the focus.
+        if (@('Up', 'Down', 'Home', 'End', 'PageUp', 'PageDown', 'Left', 'Right') -notcontains $k) { return }
+        if ([System.Windows.Input.Keyboard]::Modifiers -ne [System.Windows.Input.ModifierKeys]::None) { return }
+        $e.Handled = $true
+        $rows = @($sender.Items | Where-Object { $_.IsEnabled -and $_.IsVisible })
+        $at = [array]::IndexOf($rows, $it)
+        $to = $at
+        switch ($k) { 'Up' { $to = $at - 1 } 'Down' { $to = $at + 1 } { $_ -eq 'Home' -or $_ -eq 'PageUp' } { $to = 0 } { $_ -eq 'End' -or $_ -eq 'PageDown' } { $to = $rows.Count - 1 } }
+        $to = [math]::Max(0, [math]::Min($rows.Count - 1, $to))
+        if ($to -ne $at -and $to -ge 0) { [void][System.Windows.Input.Keyboard]::Focus($rows[$to]) }
+    })
     $ui.NavList.Add_SelectionChanged({
         $u = $script:MspkiGui.Ui
         $it = $u.NavList.SelectedItem
+        if ([bool]$script:MspkiGui.NavFocusMove) {
+            $onShow = ''; if ($null -ne $u.Tabs.SelectedItem) { $onShow = [string]$u.Tabs.SelectedItem.Name }
+            if ($null -eq $it -or [string]$it.Tag -ne $onShow) {
+                foreach ($x in $u.NavList.Items) { if ([string]$x.Tag -eq $onShow) { $u.NavList.SelectedItem = $x; break } }
+                return
+            }
+        }
         if ($null -eq $it -or -not [string]$it.Tag) { return }
         $tab = $u[[string]$it.Tag]
         if ($null -ne $tab -and $u.Tabs.SelectedItem -ne $tab) { $u.Tabs.SelectedItem = $tab }

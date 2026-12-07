@@ -965,7 +965,7 @@
             </StackPanel>
           </Border>
           <StackPanel Margin="0,12,0,0">
-            <ListBox x:Name="NavList" Style="{StaticResource NavList}" AutomationProperties.Name="Pages">
+            <ListBox x:Name="NavList" Style="{StaticResource NavList}" AutomationProperties.Name="Pages" IsTextSearchEnabled="False">
               <ListBoxItem Tag="TabSummary" ToolTip="Overview (Ctrl+1)" AutomationProperties.Name="Overview">
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE80F;" Margin="0,0,12,0"/><TextBlock Text="Overview" Style="{StaticResource NavLabel}"/></StackPanel>
               </ListBoxItem>
