@@ -1467,3 +1467,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Race scan, report only: RP-01, 19, 24, 28 (all Offerable) can start something in a passing state (ROADMAP F10-2). No lab change.
 - Next: owner decision on F10-2; a live cycle for RP-15 when its cause can be confirmed (F10-1, after release); GUI-7.
 - Full suite through the harness (3840 x 1080): 3,838 tests, 3,836 passed, 0 failed, 2 skipped, 21 min 55 s; leftover check clean.
+
+## 2026-12-07: FIX-11, settle wait in RP-01, 19, 24, 28 and the catalog's exit codes (owner decisions D37, D38; record: `docs/FIX-11.md`)
+- No exit-code convention existed; the owner's default (0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway) is
+  in RP-01, 15, 19, 24 and 28. The other 39 entries differ (listed in FIX-11.md section 4; ROADMAP F11-2, after the release).
+- RP-01, 19, 24, 28 got the settle wait (D37); `tests/Fix11.SettleWait.Tests.ps1` red 69/77, then green (79). Live defect F11-1 (RP-01
+  asked the CA once, too early) fixed red then green. Each of the four passed a live cycle of this build, pending state caught live,
+  and is Offerable again; RP-15 stays Under revision (D36). States: 24 Offerable, 17 Under revision, 3 Withdrawn.
+- Final runs vs FIX-9: 212/207 vs 216/211 (FIX-9's used `-IncludeIssuedCertificates`: one Skipped per CA) plus CRL ageing.
+- Full suite through the harness (3840 x 1080 throughout): 3,917 tests, 3,913 passed, 0 failed, 4 skipped, 22 min 24 s; leftover check
+  clean. Earlier attempts lost window tests to the desktop switching size mid-run (FIX-11.md section 6).
+- Next: independent verification of FIX-11; F11-2 and F10-1 after the release; GUI-7.

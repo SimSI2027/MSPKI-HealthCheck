@@ -115,6 +115,10 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D35. RP-02 and the NDES Kerberos fault.** RP-02 stays Under revision this release; the fault stays in the lab as a teaching fault (SPNs and IIS authentication unchanged); its detection and fix script go on the ROADMAP for after the release.
 - **D36. RP-15.** Stays Under revision this release and no SCEP reference is planted in the lab; after the release, confirm the NDES role from the host itself (administrator read of the NDES configuration and its IIS application).
 
+### Owner decisions of 2026-12-07, later (standing; given for session FIX-11; record in `docs/FIX-11.md`)
+- **D37. Settle wait (F10-2).** RP-01, RP-19, RP-24 and RP-28 get RP-15's settle-wait pattern: before any change, wait up to 60 s (a read every 2 s) for a settled state; still pending = one plain sentence and an exit having changed nothing; after a start, wait up to 60 s for the final state and report it. Each went Under revision and returns to Offerable only after a passed live cycle of the FIX-11 build in FIX-11.
+- **D38. Fix-script exit codes.** The catalog had no exit-code convention, so the owner's default applies: 0 = fixed or nothing to do; 1 = not fixed, nothing changed; 2 = stopped partway, use the printed backup. Applied in FIX-11 to RP-01, 15, 19, 24 and 28 only; the other entries differ (listed in `docs/FIX-11.md`) and "align exit codes" is on the ROADMAP for after the release.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

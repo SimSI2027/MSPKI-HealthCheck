@@ -22,19 +22,19 @@
             )
             WhyItHappens   = 'The CA service (CertSvc) is not running. It stopped by hand, crashed, or failed at boot (for example with 0x80092013 when the revocation of its own CA certificate could not be checked because the directory was not ready). Service recovery actions do not cover a failed start, so it stays stopped. While it is down the CA issues nothing and publishes no CRL.'
             WhyTheFixWorks = 'Starting the service needs no configuration change; at start the CA publishes any overdue CRL by itself.'
-            Safety         = 'The script changes nothing when the service runs, and it refuses a service that is DISABLED (that is usually on purpose: a retired CA must not come back by mistake).'
+            Safety         = 'The script changes nothing when the service runs, and it refuses a service that is DISABLED (that is usually on purpose: a retired CA must not come back by mistake). A service that is still starting or stopping gets 60 seconds to settle; otherwise nothing is changed. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
             Parameters     = @(
                 @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-01-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the service state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' }
             )
-            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It waits until CertSvc runs and certutil -ping answers. Then run the health check: the Fail "Certificate Services on the CA host ... is not running" is gone and the CA is read again (in the lab the run equalled the healthy baseline).'
+            HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It waits until CertSvc runs and certutil -ping answers (each up to 60 seconds). Then run the health check: the Fail "Certificate Services on the CA host ... is not running" is gone and the CA is read again (in the lab the run equalled the healthy baseline).'
             HowToUndo      = 'Stop-Service CertSvc on the CA host (puts back the stopped state; only for a test).'
             RiskLevel      = 'Low: it starts a service that is set to start automatically and changes no setting; a disabled service is refused.'
             RestartImpact  = 'None: the service was not running; starting it took about 3 seconds in the lab and the CA answered at once.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'Stop-Service CertSvc (the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-07 (FIX-11)'
+            Proof          = @{ Session = 'FIX-11'; Injected = '2026-12-07'; Detected = '2026-12-07'; Fixed = '2026-12-07'; Verified = '2026-12-07'; Undone = '2026-12-07'; UndoHow = 'Stop-Service CertSvc (the HowToUndo, the same action as the inject), then the script again (exit code 0); a second run said nothing to do (exit 0); the service caught while stopping: the script waited, then fixed it; the CA answered the second certutil -ping (F11-1); backup folders under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: Certificate Services (CertSvc) is stopped on a CA host (playbook RP-01).
@@ -46,7 +46,10 @@ Why the fault happens: the CA service (CertSvc) is not running. It stopped by ha
 actions do not cover a failed start, so it stays stopped. While it is down the CA issues nothing and publishes no CRL.
 Why the fix works: starting the service needs no configuration change; at start the CA publishes any overdue CRL by itself.
 Safety: the script changes nothing when the service runs, and it refuses a service that is DISABLED (that is usually on purpose: a
-retired CA must not come back by mistake).
+retired CA must not come back by mistake). A service that is still starting or stopping is given 60 seconds to settle; if it does
+not, nothing is changed. After the start the script waits up to 60 seconds for Running, then up to 60 seconds for the CA to answer.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in
+the backup folder the script printed).
 Undo: Stop-Service CertSvc (puts back the stopped state; only for a test).
 #>
 [CmdletBinding()]
@@ -55,13 +58,28 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-01-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
-# 1. Precheck (read-only): this is a CA host, the service is stopped, and it is not disabled on purpose.
-$svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
-if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services (CertSvc). Run the script on the CA host named in the finding.' }
-if ($svc.Status -eq 'Running') { Write-Output 'Result: nothing to do - CertSvc is already running.'; return }
+# Every outcome prints one "Result:" line and ends the script with its exit code; an unexpected error is reported the same way.
+$changed = $false
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
+function Get-SvcState { try { return [string](Get-Service -Name CertSvc).Status } catch { return 'Unknown' } }
+# Reads the state every 2 seconds, for up to 60 seconds, until it is one of the wanted ones; returns the last state read.
+function Wait-SvcState([string[]]$Wanted) {
+    $now = Get-SvcState
+    for ($i = 0; $i -lt 30 -and $Wanted -notcontains $now; $i++) { Start-Sleep -Seconds 2; $now = Get-SvcState }
+    return $now
+}
+# 1. Precheck (read-only): this is a CA host, the service has settled and is stopped, and it is not disabled on purpose.
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { Exit-Result 1 'Result: not fixed - this computer has no Certificate Services (CertSvc). Run the script on the CA host named in the finding. Nothing was changed.' }
+$state = Wait-SvcState @('Running', 'Stopped')
+if ($state -eq 'Running') { Exit-Result 0 'Result: nothing to do - CertSvc is already running.' }
+if ($state -ne 'Stopped') { Exit-Result 1 ('Result: not fixed - CertSvc was still not Running or Stopped after 60 seconds (state: {0}), so nothing was changed: run the script again once it has settled.' -f $state) }
 $mode = (Get-CimInstance -ClassName Win32_Service -Filter "Name='CertSvc'").StartMode
-if ($mode -eq 'Disabled') { throw 'Result: not fixed - CertSvc is DISABLED, which is usually on purpose (a retired or replaced CA). Nothing was changed; enable it yourself only if this CA must run.' }
-Write-Output ('Before: CertSvc {0}, start mode {1}' -f $svc.Status, $mode)
+if ($mode -eq 'Disabled') { Exit-Result 1 'Result: not fixed - CertSvc is DISABLED, which is usually on purpose (a retired or replaced CA). Nothing was changed; enable it yourself only if this CA must run.' }
+Write-Output ('Before: CertSvc {0}, start mode {1}' -f $state, $mode)
 # 2. Backup (a record of the service state and settings; nothing in them is changed).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -73,25 +91,31 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 sc.exe query CertSvc | Out-File (Join-Path $BackupPath 'certsvc-query.txt')
 sc.exe qc CertSvc | Out-File (Join-Path $BackupPath 'certsvc-config.txt')
 sc.exe qfailure CertSvc | Out-File (Join-Path $BackupPath 'certsvc-failure.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'certsvc-config.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'certsvc-config.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
-# 3. Change: start the service.
-Start-Service -Name CertSvc
-# 4. Verify: running, and the CA answers on its request interface.
-$deadline = (Get-Date).AddSeconds(60)
-do { Start-Sleep -Seconds 2; $svc = Get-Service -Name CertSvc } while ($svc.Status -ne 'Running' -and (Get-Date) -lt $deadline)
+# 3. Change: start the service. The start returns at once (Start-Service would wait without a time limit); a start that Windows refuses
+# is not shown as an error: the state read below says what happened.
+$changed = $true
+try { (Get-Service -Name CertSvc).Start() } catch { Write-Output 'Windows did not accept the start of CertSvc.' }
+# 4. Verify: running, and the CA answers on its request interface. The CA answers a second or two after the service reports Running,
+# so it is asked every 2 seconds, for up to 60 seconds.
+$state = Wait-SvcState @('Running')
+if ($state -ne 'Running') { Exit-Result 2 ('Result: stopped partway - after waiting 60 seconds CertSvc is {0}, not Running. See the Application log (source CertificationAuthority) for the reason; the state before the change is in {1}.' -f $state, $BackupPath) }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
-$ping = certutil -config ('{0}\{1}' -f $env:COMPUTERNAME, $ca) -ping 2>&1
-$alive = ($LASTEXITCODE -eq 0)
-Write-Output ('After: CertSvc {0}; the CA answers certutil -ping: {1}' -f $svc.Status, $alive)
-if ($svc.Status -ne 'Running') { throw 'Result: not fixed - CertSvc did not reach Running. See the Application log (source CertificationAuthority) for the reason.' }
-if (-not $alive) { throw ('Result: not fixed - CertSvc runs but the CA does not answer: {0}' -f (@($ping) -join ' | ')) }
-Write-Output 'Result: fixed - Certificate Services runs and the CA answers.'
+$alive = $false
+for ($i = 0; $i -lt 30 -and -not $alive; $i++) {
+    if ($i -gt 0) { Start-Sleep -Seconds 2 }
+    $ping = certutil -config ('{0}\{1}' -f $env:COMPUTERNAME, $ca) -ping 2>&1
+    $alive = ($LASTEXITCODE -eq 0)
+}
+Write-Output ('After: CertSvc {0}; the CA answers certutil -ping: {1}' -f $state, $alive)
+if (-not $alive) { Exit-Result 2 ('Result: stopped partway - CertSvc runs but the CA does not answer ({0}); see the Application log (source CertificationAuthority). The state before the change is in {1}.' -f (@($ping) -join ' | '), $BackupPath) }
+Exit-Result 0 'Result: fixed - Certificate Services runs and the CA answers.'
 '@
         },
         @{

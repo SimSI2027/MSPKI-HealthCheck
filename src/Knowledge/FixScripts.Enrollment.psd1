@@ -15,7 +15,7 @@
             AppliesTo      = @(@{ MessageLike = '*503*'; StatusCode = 'HTTP_500'; Topic = 'CES_CEP_ENDPOINT_FAIL' }, @{ Category = 'CES'; MessageLike = '*does not accept connections on TCP 443*'; Topic = 'CES_CEP_ENDPOINT_FAIL' })
             WhyItHappens   = 'A pool or the site was stopped by hand, or IIS disabled a pool after repeated failures, typically because its identity cannot sign in: the account was disabled or locked out, or its password was changed in Active Directory but not in IIS.'
             WhyTheFixWorks = 'Starting the site and the pools lets IIS load the CEP and CES applications again; giving the pools the account''s current password (-PoolCredential) lets them sign in. A disabled or locked-out identity is refused: enabling it is a directory change, made by hand (see the finding about the account).'
-            Safety         = 'It only starts what is stopped (and, with -PoolCredential, stores the given password for pools that already run as that account), makes an IIS configuration backup first and refuses when the identity is disabled or locked out.'
+            Safety         = 'It only starts what is stopped (and, with -PoolCredential, stores the given password for pools that already run as that account), makes an IIS configuration backup first and refuses when the identity is disabled or locked out. The site and each pool, when still starting or stopping, get 60 seconds to settle; otherwise nothing is changed. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the CES/CEP server.'
             WhereToRun     = 'On the CES/CEP server named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
@@ -33,8 +33,8 @@
             HowToUndo      = 'Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test); the IIS backup it printed restores an old identity password.'
             RiskLevel      = 'Low: it starts what is stopped; with -PoolCredential or -Recycle it restarts the pools (a few seconds).'
             RestartImpact  = 'None: what it starts was not running. With -PoolCredential or -Recycle it restarts both pools: about 5 seconds in the lab; a request in that moment gets HTTP 503 and is retried by the client.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-07 (FIX-11)'
+            Proof          = @{ Session = 'FIX-11'; Injected = '2026-12-07'; Detected = '2026-12-07'; Fixed = '2026-12-07'; Verified = '2026-12-07'; Undone = '2026-12-07'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again (exit code 0); a second run said nothing to do (exit 0); the pool caught while stopping: the script waited, then fixed it (exit 0); backup folders under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: the application pool of the certificate enrollment web services (WSEnrollmentServer for CES, WSEnrollmentPolicyServer for CEP) or
@@ -52,6 +52,10 @@ current password lets them sign in. A disabled or locked-out account is refused 
 administrator, and the script says so.
 Safety: the script only starts what is stopped and, with -PoolCredential, stores the given password for pools that already run as that
 account. It changes no other setting, makes an IIS configuration backup first, and refuses when the identity is disabled or locked out.
+The site and each pool, when still starting or stopping, are given 60 seconds to settle; if one does not, nothing is changed. After a
+start or restart the script waits up to 60 seconds for each to be Started.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in
+the backup folder and the IIS configuration backup the script printed).
 Undo: Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test); the IIS backup it printed restores the old identity.
 #>
 [CmdletBinding()]
@@ -75,6 +79,13 @@ param(
     [int]$TimeoutSeconds = 20
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line and ends the script with its exit code; an unexpected error is reported the same way.
+$changed = $false
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 Import-Module WebAdministration
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
 function Get-UrlStatus([string]$Url) {
@@ -96,27 +107,44 @@ function Get-AccountState([string]$Name) {
     }
     catch { return ('not checked ({0})' -f $_.Exception.Message.Trim()) }
 }
+function Get-IisState([string]$Kind, [string]$Name) {
+    try { if ($Kind -eq 'pool') { return [string](Get-WebAppPoolState -Name $Name).Value }; return [string](Get-WebsiteState -Name $Name).Value }
+    catch { return 'Unknown' }
+}
+# Reads the state every 2 seconds, for up to 60 seconds, until it is one of the wanted ones; returns the last state read.
+function Wait-IisState([string]$Kind, [string]$Name, [string[]]$Wanted) {
+    $now = Get-IisState $Kind $Name
+    for ($i = 0; $i -lt 30 -and $Wanted -notcontains $now; $i++) { Start-Sleep -Seconds 2; $now = Get-IisState $Kind $Name }
+    return $now
+}
+function Format-Answer([int]$Code) { if ($Code -lt 0) { return 'no answer' }; return ('HTTP {0}' -f $Code) }
 # 1. Precheck (read-only).
-if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { throw ('Result: not fixed - no web site {0} on this server: run the script on the CES/CEP server, or give -SiteName.' -f $SiteName) }
+if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { Exit-Result 1 ('Result: not fixed - no web site {0} on this server: run the script on the CES/CEP server, or give -SiteName. Nothing was changed.' -f $SiteName) }
 $pools = @($PoolName | Where-Object { Test-Path ('IIS:\AppPools\{0}' -f $_) })
-if ($pools.Count -eq 0) { throw ('Result: not fixed - none of the pools {0} exists on this server: run the script on the CES/CEP server, or give -PoolName.' -f ($PoolName -join ', ')) }
+if ($pools.Count -eq 0) { Exit-Result 1 ('Result: not fixed - none of the pools {0} exists on this server: run the script on the CES/CEP server, or give -PoolName. Nothing was changed.' -f ($PoolName -join ', ')) }
 $apps = @(Get-WebApplication -Site $SiteName | Where-Object { $pools -contains $_.applicationPool })
 $urls = @($apps | ForEach-Object { $kind = $(if ($_.applicationPool -eq 'WSEnrollmentPolicyServer') { 'CEP' } else { 'CES' }); 'https://{0}{1}/service.svc/{2}' -f $HostName, $_.path, $kind })
-$site = (Get-WebsiteState -Name $SiteName).Value
-$state = @{}; foreach ($p in $pools) { $state[$p] = (Get-WebAppPoolState -Name $p).Value }
+$settled = @('Started', 'Stopped')
+$site = Wait-IisState 'site' $SiteName $settled
+if ($settled -notcontains $site) { Exit-Result 1 ('Result: not fixed - the web site {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $SiteName, $site) }
+$state = @{}
+foreach ($p in $pools) {
+    $state[$p] = Wait-IisState 'pool' $p $settled
+    if ($settled -notcontains $state[$p]) { Exit-Result 1 ('Result: not fixed - the application pool {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $p, $state[$p]) }
+}
 $codes = @{}; foreach ($u in $urls) { $codes[$u] = Get-UrlStatus $u }
 Write-Output ('Before: site {0} {1}; {2}' -f $SiteName, $site, (($pools | ForEach-Object { '{0} {1}' -f $_, $state[$_] }) -join '; '))
-foreach ($u in $urls) { Write-Output ('  {0} -> HTTP {1}' -f $u, $codes[$u]) }
+foreach ($u in $urls) { Write-Output ('  {0} -> {1}' -f $u, (Format-Answer $codes[$u])) }
 $bad = @($urls | Where-Object { $codes[$_] -lt 0 -or $codes[$_] -ge 500 })
 if ($site -eq 'Started' -and @($pools | Where-Object { $state[$_] -ne 'Started' }).Count -eq 0 -and $bad.Count -eq 0 -and -not $PoolCredential -and -not $PurgeKerberosTickets -and -not $Recycle) {
-    Write-Output 'Result: nothing to do - the site and the pools run and every address answers (400, 401 or 403 are the normal answers to an unsigned request).'; return
+    Exit-Result 0 'Result: nothing to do - the site and the pools run and every address answers (400, 401 or 403 are the normal answers to an unsigned request).'
 }
 foreach ($p in $pools) {
     $pm = Get-ItemProperty ('IIS:\AppPools\{0}' -f $p) -Name processModel
     if ($pm.identityType -eq 'SpecificUser') {
         $st = Get-AccountState $pm.userName
         Write-Output ('Pool {0} runs as {1}: account {2}' -f $p, $pm.userName, $st)
-        if ($st -in @('disabled', 'locked out')) { throw ('Result: not fixed - the identity {0} of pool {1} is {2}: a domain administrator must enable or unlock it first (Active Directory Users and Computers), then run this script again.' -f $pm.userName, $p, $st) }
+        if ($st -in @('disabled', 'locked out')) { Exit-Result 1 ('Result: not fixed - the identity {0} of pool {1} is {2}: a domain administrator must enable or unlock it first (Active Directory Users and Computers), then run this script again. Nothing was changed.' -f $pm.userName, $p, $st) }
     }
 }
 # 2. Backup.
@@ -130,18 +158,19 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $bk = 'EnrollWebPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)
 & $appcmd add backup $bk | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
+if ($LASTEXITCODE -ne 0) { Exit-Result 1 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
 (@("Site $SiteName=$site") + @($pools | ForEach-Object { '{0}={1}' -f $_, $state[$_] })) | Out-File (Join-Path $BackupPath 'state-before.txt')
 Write-Output ('Backup: IIS configuration backup {0}; state in {1}' -f $bk, $BackupPath)
-# 3. Change.
+# 3. Change. A start or restart that IIS refuses is not shown as an error: the states read below say what happened.
 if ($PoolCredential) {
     foreach ($p in $pools) {
         $pm = Get-ItemProperty ('IIS:\AppPools\{0}' -f $p) -Name processModel
         if ($pm.identityType -eq 'SpecificUser' -and $pm.userName -eq $PoolCredential.UserName) {
+            $changed = $true
             Set-ItemProperty ('IIS:\AppPools\{0}' -f $p) -Name processModel -Value @{ userName = $PoolCredential.UserName; password = $PoolCredential.GetNetworkCredential().Password; identityType = 3 }
             Write-Output ('Pool {0}: stored the new password of {1}' -f $p, $PoolCredential.UserName)
         }
@@ -151,29 +180,34 @@ if ($PurgeKerberosTickets) {
     $ids = @($pools | ForEach-Object { (Get-ItemProperty ('IIS:\AppPools\{0}' -f $_) -Name processModel) } | Where-Object { $_.identityType -eq 'SpecificUser' } | ForEach-Object { $_.userName } | Select-Object -Unique)
     foreach ($id in $ids) {
         foreach ($l in @(klist sessions | Where-Object { $_ -match ([regex]::Escape($id) + '\s') })) {
-            if ($l -match ' 0:(0x[0-9a-fA-F]+) ') { $null = klist -li $Matches[1] purge; Write-Output ('Kerberos tickets purged for {0} (logon session {1})' -f $id, $Matches[1]) }
+            if ($l -match ' 0:(0x[0-9a-fA-F]+) ') { $changed = $true; $null = klist -li $Matches[1] purge; Write-Output ('Kerberos tickets purged for {0} (logon session {1})' -f $id, $Matches[1]) }
         }
     }
 }
-if ($site -ne 'Started') { Start-Website -Name $SiteName }
+if ($site -ne 'Started') { $changed = $true; try { Start-Website -Name $SiteName } catch { Write-Output 'IIS did not accept the start of the web site.' } }
 foreach ($p in $pools) {
-    # A pool that is still stopping refuses a start for a few seconds (0x80070425): wait for it first.
-    $w = [Diagnostics.Stopwatch]::StartNew()
-    while ((Get-WebAppPoolState -Name $p).Value -in @('Stopping', 'Starting') -and $w.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Seconds 1 }
-    try {
-        if ((Get-WebAppPoolState -Name $p).Value -eq 'Started') { if ($PoolCredential -or $Recycle) { Restart-WebAppPool -Name $p; Write-Output ('Pool {0} recycled' -f $p) } }
-        else { Start-WebAppPool -Name $p }
+    if ($state[$p] -eq 'Started') {
+        if ($PoolCredential -or $Recycle) { $changed = $true; try { Restart-WebAppPool -Name $p; Write-Output ('Pool {0} recycled' -f $p) } catch { Write-Output ('IIS did not accept the restart of pool {0}.' -f $p) } }
     }
-    catch { throw ('Result: not fixed - pool {0} could not be started: {1}' -f $p, $_.Exception.Message) }
+    else { $changed = $true; try { Start-WebAppPool -Name $p } catch { Write-Output ('IIS did not accept the start of pool {0}.' -f $p) } }
+}
+# 4. Verify: site and pools run, and every address answers without a server error.
+$site = Wait-IisState 'site' $SiteName @('Started')
+foreach ($p in $pools) { $state[$p] = Wait-IisState 'pool' $p @('Started') }
+$down = @($pools | Where-Object { $state[$_] -ne 'Started' } | ForEach-Object { '{0} {1}' -f $_, $state[$_] })
+Write-Output ('After: site {0}; {1}' -f $site, (($pools | ForEach-Object { '{0} {1}' -f $_, $state[$_] }) -join '; '))
+$undoText = $(if ($changed) { ' The state before the change is in {0} (and the IIS configuration backup {1}).' -f $BackupPath, $bk } else { ' Nothing was changed.' })
+if ($site -ne 'Started' -or $down.Count -gt 0) {
+    Exit-Result $(if ($changed) { 2 } else { 1 }) ('Result: {0} - after waiting 60 seconds the web site is {1} and not every pool is Started ({2}): look at the System log (source WAS: 5021 identity invalid, 5059 pool disabled) and the pool identity.{3}' -f $(if ($changed) { 'stopped partway' } else { 'not fixed' }), $site, $(if ($down.Count -gt 0) { $down -join '; ' } else { 'pools Started' }), $undoText)
 }
 Start-Sleep -Seconds 5
-# 4. Verify: site and pools run, and every address answers without a server error.
 $after = @($urls | ForEach-Object { [pscustomobject]@{ Url = $_; Code = (Get-UrlStatus $_) } })
-Write-Output ('After: site {0}; {1}' -f (Get-WebsiteState -Name $SiteName).Value, (($pools | ForEach-Object { '{0} {1}' -f $_, (Get-WebAppPoolState -Name $_).Value }) -join '; '))
-foreach ($a in $after) { Write-Output ('  {0} -> HTTP {1}' -f $a.Url, $a.Code) }
+foreach ($a in $after) { Write-Output ('  {0} -> {1}' -f $a.Url, (Format-Answer $a.Code)) }
 $still = @($after | Where-Object { $_.Code -lt 0 -or $_.Code -ge 500 })
-if ($still.Count -gt 0) { throw ('Result: not fixed - {0} address(es) still fail: look at the System log (source WAS: 5021 identity invalid, 5059 pool disabled) and the pool identity.' -f $still.Count) }
-Write-Output 'Result: fixed - the enrollment web services answer again.'
+if ($still.Count -gt 0) {
+    Exit-Result $(if ($changed) { 2 } else { 1 }) ('Result: {0} - {1} address(es) still fail although the site and the pools run: look at the System log (source WAS: 5021 identity invalid, 5059 pool disabled) and the pool identity.{2}' -f $(if ($changed) { 'stopped partway' } else { 'not fixed' }), $still.Count, $undoText)
+}
+Exit-Result 0 'Result: fixed - the enrollment web services answer again.'
 '@
         },
         @{

@@ -53,6 +53,8 @@ or rights are the cause (System log, source WAS).
 Safety: the script only starts what is stopped; it changes no setting and stops when the pool or site does not exist.
 A pool or site that is still starting or stopping is given 60 seconds to settle; if it does not, nothing is changed. After a start the
 script waits up to 60 seconds for both to be Started.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in
+the backup folder the script printed).
 Undo: Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test).
 #>
 [CmdletBinding()]
@@ -67,6 +69,13 @@ param(
     [int]$TimeoutSeconds = 20
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line and ends the script with its exit code; an unexpected error is reported the same way.
+$changed = $false
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 Import-Module WebAdministration
 function Get-UrlStatus([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
@@ -85,16 +94,16 @@ function Wait-IisState([string]$Kind, [string[]]$Wanted) {
 }
 $caps = 'http://localhost/certsrv/mscep/mscep.dll/pkiclient.exe?operation=GetCACaps'
 # 1. Precheck (read-only).
-if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0} on this server: run the script on the NDES server, or give -PoolName.' -f $PoolName) }
-if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { throw ('Result: not fixed - no web site {0} on this server: give -SiteName.' -f $SiteName) }
+if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { Exit-Result 1 ('Result: not fixed - no application pool {0} on this server: run the script on the NDES server, or give -PoolName. Nothing was changed.' -f $PoolName) }
+if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { Exit-Result 1 ('Result: not fixed - no web site {0} on this server: give -SiteName. Nothing was changed.' -f $SiteName) }
 $settled = @('Started', 'Stopped')
 $pool = Wait-IisState 'pool' $settled
-if ($settled -notcontains $pool) { Write-Output ('Result: not fixed - the application pool {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $PoolName, $pool); return }
+if ($settled -notcontains $pool) { Exit-Result 1 ('Result: not fixed - the application pool {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $PoolName, $pool) }
 $site = Wait-IisState 'site' $settled
-if ($settled -notcontains $site) { Write-Output ('Result: not fixed - the web site {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $SiteName, $site); return }
+if ($settled -notcontains $site) { Exit-Result 1 ('Result: not fixed - the web site {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $SiteName, $site) }
 $first = Get-UrlStatus $caps
 Write-Output ('Before: pool {0} {1}; site {2} {3}; GetCACaps {4}' -f $PoolName, $pool, $SiteName, $site, $(if ($first -lt 0) { 'no answer' } else { 'HTTP {0}' -f $first }))
-if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Result: nothing to do - pool and site are running (if SCEP still fails, the cause is elsewhere: its CA, the RA certificates, the service account).'; return }
+if ($pool -eq 'Started' -and $site -eq 'Started') { Exit-Result 0 'Result: nothing to do - pool and site are running (if SCEP still fails, the cause is elsewhere: its CA, the RA certificates, the service account).' }
 # 2. Backup (a record of the state; no setting is changed).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -106,25 +115,25 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 ('Pool {0}={1}; Site {2}={3}' -f $PoolName, $pool, $SiteName, $site) | Out-File (Join-Path $BackupPath 'state-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change.
 # A start that IIS refuses is not shown as an error: the states read below say what happened.
-if ($site -ne 'Started') { try { Start-Website -Name $SiteName } catch { Write-Output 'IIS did not accept the start of the web site.' } }
-if ($pool -ne 'Started') { try { Start-WebAppPool -Name $PoolName } catch { Write-Output 'IIS did not accept the start of the application pool.' } }
+if ($site -ne 'Started') { $changed = $true; try { Start-Website -Name $SiteName } catch { Write-Output 'IIS did not accept the start of the web site.' } }
+if ($pool -ne 'Started') { $changed = $true; try { Start-WebAppPool -Name $PoolName } catch { Write-Output 'IIS did not accept the start of the application pool.' } }
 # 4. Verify: both started, and SCEP answers GetCACaps locally.
 $site = Wait-IisState 'site' @('Started')
 $pool = Wait-IisState 'pool' @('Started')
-if ($site -ne 'Started' -or $pool -ne 'Started') { Write-Output ('Result: not fixed - after waiting 60 seconds the web site is {0} and the application pool is {1}: check the System log (source WAS), the pool''s identity and, for the site, a port conflict.' -f $site, $pool); return }
+if ($site -ne 'Started' -or $pool -ne 'Started') { Exit-Result 2 ('Result: stopped partway - after waiting 60 seconds the web site is {0} and the application pool is {1}: check the System log (source WAS), the pool''s identity and, for the site, a port conflict. The state before the change is in {2}.' -f $site, $pool, $BackupPath) }
 Start-Sleep -Seconds 3
 $code = Get-UrlStatus $caps
 $answer = $(if ($code -lt 0) { 'no answer' } else { 'HTTP {0}' -f $code })
 Write-Output ('After: pool {0}; site {1}; GetCACaps {2}' -f (Get-IisState 'pool'), (Get-IisState 'site'), $answer)
-if ($code -ne 200) { Write-Output 'Result: not fixed - the pool and site were started, but the SCEP test request on this server did not succeed: if the pool stopped again, check its identity and the System log (source WAS).'; return }
-Write-Output 'Result: fixed - NDES answers SCEP requests again.'
+if ($code -ne 200) { Exit-Result 2 ('Result: stopped partway - the pool and site were started, but the SCEP test request on this server did not succeed: if the pool stopped again, check its identity and the System log (source WAS). The state before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
 '@
         },
         @{
@@ -364,7 +373,7 @@ Write-Output $undo
             )
             WhyItHappens   = 'The responder''s address (http://<host>/ocsp) is served by IIS from the application pool OCSPISAPIAppPool. When that pool is stopped (by hand, or by rapid-fail protection after repeated crashes) or the web site is stopped, the address answers HTTP 503 or does not answer at all, so no client gets an OCSP answer although the Online Responder service itself runs.'
             WhyTheFixWorks = 'Starting the pool (and the site) makes IIS route /ocsp requests to the responder again.'
-            Safety         = 'The script only starts what is stopped (it waits for a pool that is still stopping); it changes no setting.'
+            Safety         = 'The script only starts what is stopped and changes no setting. A pool or site that is still starting or stopping gets 60 seconds to settle; otherwise nothing is changed (this pool can take more than a minute to stop: then run the script again). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the OCSP host.'
             WhereToRun     = 'On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
@@ -378,8 +387,8 @@ Write-Output $undo
             HowToUndo      = 'Stop-WebAppPool OCSPISAPIAppPool (only for a test; the pool can take more than a minute to stop).'
             RiskLevel      = 'Low: it only starts what is stopped (it waits for a pool that is still stopping) and changes no setting.'
             RestartImpact  = 'None: the pool was not running; starting it took about 4 seconds in the lab.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-07 (FIX-11)'
+            Proof          = @{ Session = 'FIX-11'; Injected = '2026-12-07'; Detected = '2026-12-07'; Fixed = '2026-12-07'; Verified = '2026-12-07'; Undone = '2026-12-07'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again (exit code 0); a second run said nothing to do (exit 0); run while the pool was still stopping: after 60 s one "not fixed" sentence, nothing changed, exit code 1; backup folders under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: the IIS application pool of the Online Responder (or its web site) is stopped on an OCSP host, so its address answers HTTP 503 or
@@ -391,7 +400,11 @@ Why the fault happens: the responder's address (http://<host>/ocsp) is served by
 that pool is stopped (by hand, or by rapid-fail protection after repeated crashes) or the web site is stopped, the address answers
 HTTP 503 or does not answer at all, so no client gets an OCSP answer although the Online Responder service itself runs.
 Why the fix works: starting the pool (and the site) makes IIS route /ocsp requests to the responder again.
-Safety: the script only starts what is stopped (it waits for a pool that is still stopping); it changes no setting.
+Safety: the script only starts what is stopped; it changes no setting. A pool or site that is still starting or stopping is given 60
+seconds to settle; if it does not, nothing is changed (this pool can take more than a minute to stop: then run the script again).
+After a start the script waits up to 60 seconds for both to be Started.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in
+the backup folder the script printed).
 Undo: Stop-WebAppPool OCSPISAPIAppPool (only if the responder must be off on purpose).
 #>
 [CmdletBinding()]
@@ -406,20 +419,41 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line and ends the script with its exit code; an unexpected error is reported the same way.
+$changed = $false
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 Import-Module WebAdministration
 function Get-UrlStatus([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
     try { $resp = $r.GetResponse(); $c = [int]$resp.StatusCode; $resp.Close(); return $c }
     catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
 }
-# 1. Precheck (read-only). A pool that is still stopping or starting is waited for (up to 120 s; the responder pool can take more than a minute to stop).
-if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0}: run the script on the OCSP host, or give -PoolName.' -f $PoolName) }
-$deadline = (Get-Date).AddSeconds(120)
-while ((Get-WebAppPoolState -Name $PoolName).Value -in @('Stopping', 'Starting') -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
-$pool = (Get-WebAppPoolState -Name $PoolName).Value
-$site = (Get-WebsiteState -Name $SiteName).Value
-Write-Output ('Before: pool {0} {1}; site {2} {3}; GET /ocsp/ -> HTTP {4}' -f $PoolName, $pool, $SiteName, $site, (Get-UrlStatus 'http://localhost/ocsp/'))
-if ($pool -eq 'Started' -and $site -eq 'Started') { Write-Output 'Result: nothing to do - pool and site already run.'; return }
+function Get-IisState([string]$Kind) {
+    try { if ($Kind -eq 'pool') { return [string](Get-WebAppPoolState -Name $PoolName).Value }; return [string](Get-WebsiteState -Name $SiteName).Value }
+    catch { return 'Unknown' }
+}
+# Reads the state every 2 seconds, for up to 60 seconds, until it is one of the wanted ones; returns the last state read.
+function Wait-IisState([string]$Kind, [string[]]$Wanted) {
+    $now = Get-IisState $Kind
+    for ($i = 0; $i -lt 30 -and $Wanted -notcontains $now; $i++) { Start-Sleep -Seconds 2; $now = Get-IisState $Kind }
+    return $now
+}
+function Format-Answer([int]$Code) { if ($Code -lt 0) { return 'no answer' }; return ('HTTP {0}' -f $Code) }
+$ocsp = 'http://localhost/ocsp/'
+# 1. Precheck (read-only).
+if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { Exit-Result 1 ('Result: not fixed - no application pool {0}: run the script on the OCSP host, or give -PoolName. Nothing was changed.' -f $PoolName) }
+if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { Exit-Result 1 ('Result: not fixed - no web site {0} on this server: give -SiteName. Nothing was changed.' -f $SiteName) }
+$settled = @('Started', 'Stopped')
+$pool = Wait-IisState 'pool' $settled
+if ($settled -notcontains $pool) { Exit-Result 1 ('Result: not fixed - the application pool {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $PoolName, $pool) }
+$site = Wait-IisState 'site' $settled
+if ($settled -notcontains $site) { Exit-Result 1 ('Result: not fixed - the web site {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $SiteName, $site) }
+Write-Output ('Before: pool {0} {1}; site {2} {3}; GET /ocsp/ -> {4}' -f $PoolName, $pool, $SiteName, $site, (Format-Answer (Get-UrlStatus $ocsp)))
+if ($pool -eq 'Started' -and $site -eq 'Started') { Exit-Result 0 'Result: nothing to do - pool and site already run.' }
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -431,21 +465,25 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 ('Pool={0}; Site={1}' -f $pool, $site) | Out-File (Join-Path $BackupPath 'state-before.txt')
 & "$env:windir\system32\inetsrv\appcmd.exe" add backup ('OcspPoolFix-{0:yyyyMMddHHmmss}' -f (Get-Date)) | Out-Null
-if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0} (and an IIS configuration backup)' -f $BackupPath)
-# 3. Change.
-if ($site -ne 'Started') { Start-Website -Name $SiteName }
-if ($pool -ne 'Started') { Start-WebAppPool -Name $PoolName }
+# 3. Change. A start that IIS refuses is not shown as an error: the states read below say what happened.
+if ($site -ne 'Started') { $changed = $true; try { Start-Website -Name $SiteName } catch { Write-Output 'IIS did not accept the start of the web site.' } }
+if ($pool -ne 'Started') { $changed = $true; try { Start-WebAppPool -Name $PoolName } catch { Write-Output 'IIS did not accept the start of the application pool.' } }
+# 4. Verify: both started, and /ocsp/ handed to the responder (a bare GET of /ocsp/ is not an OCSP request: any answer but 503 or no
+# answer means IIS hands it to the responder).
+$site = Wait-IisState 'site' @('Started')
+$pool = Wait-IisState 'pool' @('Started')
+if ($site -ne 'Started' -or $pool -ne 'Started') { Exit-Result 2 ('Result: stopped partway - after waiting 60 seconds the web site is {0} and the application pool is {1}: see the System log (source WAS). The state before the change is in {2}.' -f $site, $pool, $BackupPath) }
 Start-Sleep -Seconds 3
-# 4. Verify (a bare GET of /ocsp/ is not an OCSP request: any answer but 503 or no answer means IIS hands it to the responder).
-$code = Get-UrlStatus 'http://localhost/ocsp/'
-Write-Output ('After: pool {0}; site {1}; GET /ocsp/ -> HTTP {2}' -f (Get-WebAppPoolState -Name $PoolName).Value, (Get-WebsiteState -Name $SiteName).Value, $code)
-if ($code -eq 503 -or $code -lt 0) { throw ('Result: not fixed - /ocsp/ still answers {0}: if the pool stopped again, see the System log (source WAS).' -f $code) }
-Write-Output 'Result: fixed - IIS hands OCSP requests to the responder again.'
+$code = Get-UrlStatus $ocsp
+Write-Output ('After: pool {0}; site {1}; GET /ocsp/ -> {2}' -f (Get-IisState 'pool'), (Get-IisState 'site'), (Format-Answer $code))
+if ($code -eq 503 -or $code -lt 0) { Exit-Result 2 ('Result: stopped partway - pool and site run, but /ocsp/ still gives {0}: if the pool stopped again, see the System log (source WAS). The state before the change is in {1}.' -f (Format-Answer $code), $BackupPath) }
+Exit-Result 0 'Result: fixed - IIS hands OCSP requests to the responder again.'
 '@
         },
         @{
@@ -904,7 +942,7 @@ Write-Output $undo
             )
             WhyItHappens   = 'The site (or its application pool, or the whole web service) was stopped by hand, during maintenance, or by a port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all clients first wait for the HTTP address to time out.'
             WhyTheFixWorks = 'Starting the web service, the site and its pool lets IIS listen on port 80 again; the files never went away.'
-            Safety         = 'The script only starts what is stopped; it changes no setting and stops when the site does not exist.'
+            Safety         = 'The script only starts what is stopped; it changes no setting and stops when the site does not exist. The web service, the site and its pool, when still starting or stopping, get 60 seconds each to settle; otherwise nothing is changed. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the web server.'
             WhereToRun     = 'On the IIS web server named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -917,8 +955,8 @@ Write-Output $undo
             HowToUndo      = 'Stop-Website -Name <site> (only for a test).'
             RiskLevel      = 'Low: it only starts what is stopped and changes no setting.'
             RestartImpact  = 'None: the site was not running; starting it took about 4 to 6 seconds in the lab.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'Stop-Website (the printed undo, the same action as the inject), then the script again; the site state read by the product (D31) confirmed the cause; backup folder under %ProgramData% with access for Administrators and SYSTEM only; a second run said nothing to do' }
+            ProvenOn       = '2026-12-07 (FIX-11)'
+            Proof          = @{ Session = 'FIX-11'; Injected = '2026-12-07'; Detected = '2026-12-07'; Fixed = '2026-12-07'; Verified = '2026-12-07'; Undone = '2026-12-07'; UndoHow = 'Stop-Website (the HowToUndo, the same action as the inject), then the script again (exit code 0); a second run said nothing to do (exit 0); the web service caught while stopping: the script waited, then fixed it (exit 0); backup folders under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: the web site that serves a PKI publication folder (CRLs and CA certificates over HTTP) is stopped: the host answers, but nothing
@@ -930,7 +968,11 @@ Why the fault happens: the site (or its application pool, or the whole web servi
 port conflict at start-up. Domain clients may still fall back to LDAP, but every other client fails revocation checking, and all
 clients first wait for the HTTP address to time out.
 Why the fix works: starting the web service, the site and its pool lets IIS listen on port 80 again; the files never went away.
-Safety: the script only starts what is stopped; it changes no setting and stops when the site does not exist.
+Safety: the script only starts what is stopped; it changes no setting and stops when the site does not exist. The web service, the
+site and its pool, when still starting or stopping, are each given 60 seconds to settle; if one does not, nothing is changed. After a
+start the script waits up to 60 seconds for each to run.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in
+the backup folder the script printed).
 Undo: Stop-Website -Name <site> (only for a test).
 #>
 [CmdletBinding()]
@@ -945,20 +987,54 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line and ends the script with its exit code; an unexpected error is reported the same way.
+$changed = $false
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 Import-Module WebAdministration
 function Get-UrlStatus([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000
     try { $resp = $r.GetResponse(); $c = [int]$resp.StatusCode; $resp.Close(); return $c }
     catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
 }
+# The state of the web service (W3SVC), the site or its pool; "Unknown" when it cannot be read.
+function Get-State([string]$Kind) {
+    try {
+        if ($Kind -eq 'service') { return [string](Get-Service -Name W3SVC).Status }
+        if ($Kind -eq 'site') { return [string](Get-WebsiteState -Name $SiteName).Value }
+        return [string](Get-WebAppPoolState -Name $pool).Value
+    }
+    catch { return 'Unknown' }
+}
+# Reads the state every 2 seconds, for up to 60 seconds, until it is one of the wanted ones; returns the last state read.
+function Wait-State([string]$Kind, [string[]]$Wanted) {
+    $now = Get-State $Kind
+    for ($i = 0; $i -lt 30 -and $Wanted -notcontains $now; $i++) { Start-Sleep -Seconds 2; $now = Get-State $Kind }
+    return $now
+}
+function Format-Answer([int]$Code) { if ($Code -lt 0) { return 'no answer' }; return ('HTTP {0}' -f $Code) }
 # 1. Precheck (read-only).
-if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { throw ('Result: not fixed - no web site {0} on this server: give -SiteName, or run the script on the web server named in the finding.' -f $SiteName) }
-$svc = (Get-Service W3SVC).Status
+if (-not (Test-Path ('IIS:\Sites\{0}' -f $SiteName))) { Exit-Result 1 ('Result: not fixed - no web site {0} on this server: give -SiteName, or run the script on the web server named in the finding. Nothing was changed.' -f $SiteName) }
 $pool = (Get-Item "IIS:\Sites\$SiteName").applicationPool
-$siteState = (Get-WebsiteState -Name $SiteName).Value
-$poolState = (Get-WebAppPoolState -Name $pool).Value
-Write-Output ('Before: W3SVC {0}; site {1} {2}; pool {3} {4}; {5} -> {6}' -f $svc, $SiteName, $siteState, $pool, $poolState, $TestUrl, (Get-UrlStatus $TestUrl))
-if ($svc -eq 'Running' -and $siteState -eq 'Started' -and $poolState -eq 'Started') { Write-Output 'Result: nothing to do - web service, site and pool are running: the cause is elsewhere (firewall, binding, DNS).'; return }
+$settled = @('Started', 'Stopped')
+$svc = Wait-State 'service' @('Running', 'Stopped')
+if (@('Running', 'Stopped') -notcontains $svc) { Exit-Result 1 ('Result: not fixed - the web service (W3SVC) was still not Running or Stopped after 60 seconds (state: {0}), so nothing was changed: wait a minute and run the script again.' -f $svc) }
+if ($svc -eq 'Running') {
+    $siteState = Wait-State 'site' $settled
+    if ($settled -notcontains $siteState) { Exit-Result 1 ('Result: not fixed - the web site {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $SiteName, $siteState) }
+    $poolState = Wait-State 'pool' $settled
+    if ($settled -notcontains $poolState) { Exit-Result 1 ('Result: not fixed - the application pool {0} was still not Started or Stopped after 60 seconds (state: {1}), so nothing was changed: wait a minute and run the script again.' -f $pool, $poolState) }
+}
+else {
+    # While the web service is stopped IIS may not report the site; both are read again, and waited for, once the service runs.
+    $siteState = Get-State 'site'
+    $poolState = Get-State 'pool'
+}
+Write-Output ('Before: W3SVC {0}; site {1} {2}; pool {3} {4}; {5} -> {6}' -f $svc, $SiteName, $siteState, $pool, $poolState, $TestUrl, (Format-Answer (Get-UrlStatus $TestUrl)))
+if ($svc -eq 'Running' -and $siteState -eq 'Started' -and $poolState -eq 'Started') { Exit-Result 0 'Result: nothing to do - web service, site and pool are running: the cause is elsewhere (firewall, binding, DNS).' }
 # 2. Backup (a record of the state; no setting is changed).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -970,21 +1046,32 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 ('W3SVC={0}; Site {1}={2}; Pool {3}={4}' -f $svc, $SiteName, $siteState, $pool, $poolState) | Out-File (Join-Path $BackupPath 'state-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
-# 3. Change: start what is stopped.
-if ($svc -ne 'Running') { Start-Service W3SVC }
-if ((Get-WebAppPoolState -Name $pool).Value -ne 'Started') { Start-WebAppPool -Name $pool }
-if ((Get-WebsiteState -Name $SiteName).Value -ne 'Started') { Start-Website -Name $SiteName }
+# 3. Change: start what is stopped, the web service first. A start that is refused is not shown as an error: the states read below say
+# what happened. The service start returns at once (Start-Service would wait without a time limit).
+if ($svc -ne 'Running') {
+    $changed = $true
+    try { (Get-Service -Name W3SVC).Start() } catch { Write-Output 'Windows did not accept the start of the web service (W3SVC).' }
+    $svc = Wait-State 'service' @('Running')
+    if ($svc -ne 'Running') { Exit-Result 2 ('Result: stopped partway - after waiting 60 seconds the web service (W3SVC) is {0}, not Running: see the System log (source Service Control Manager). The state before the change is in {1}.' -f $svc, $BackupPath) }
+    $poolState = Wait-State 'pool' $settled
+    $siteState = Wait-State 'site' $settled
+}
+if ($poolState -ne 'Started') { $changed = $true; try { Start-WebAppPool -Name $pool } catch { Write-Output 'IIS did not accept the start of the application pool.' } }
+if ($siteState -ne 'Started') { $changed = $true; try { Start-Website -Name $SiteName } catch { Write-Output 'IIS did not accept the start of the web site.' } }
+# 4. Verify: pool and site started, and the CRL address answers 200.
+$poolState = Wait-State 'pool' @('Started')
+$siteState = Wait-State 'site' @('Started')
+if ($siteState -ne 'Started' -or $poolState -ne 'Started') { Exit-Result 2 ('Result: stopped partway - after waiting 60 seconds the web site is {0} and the application pool is {1}: the System log (source WAS/HTTP) tells why (a port conflict, the pool''s identity). The state before the change is in {2}.' -f $siteState, $poolState, $BackupPath) }
 Start-Sleep -Seconds 2
-# 4. Verify.
 $after = Get-UrlStatus $TestUrl
-Write-Output ('After: site {0}; pool {1}; {2} -> {3}' -f (Get-WebsiteState -Name $SiteName).Value, (Get-WebAppPoolState -Name $pool).Value, $TestUrl, $after)
-if ($after -ne 200) { throw 'Result: not fixed - the site runs but the address does not answer 200: check the binding (port 80, host name) and the firewall; the System log (source WAS/HTTP) tells why a site cannot start.' }
-Write-Output 'Result: fixed - the publication folder answers over HTTP again.'
+Write-Output ('After: W3SVC {0}; site {1}; pool {2}; {3} -> {4}' -f (Get-State 'service'), $siteState, $poolState, $TestUrl, (Format-Answer $after))
+if ($after -ne 200) { Exit-Result 2 ('Result: stopped partway - the site runs but the address does not answer 200: check the binding (port 80, host name) and the firewall. The state before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 'Result: fixed - the publication folder answers over HTTP again.'
 '@
         },
         @{

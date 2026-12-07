@@ -593,4 +593,11 @@ CRL, CA certificate, OCSP, CEP, CES, NDES; LDAP where published) and was compare
 | F9-1 | How RP-15 can be confirmed. | Decided (D36): RP-15 stays Under revision this release; no SCEP reference is planted in the lab. |
 | F9-2 | RP-15 and a pool or site in a passing state. | Script revised and unit-tested; awaiting independent verification and a live cycle (D33). |
 | F10-1 | After the release: confirm the NDES role from the host itself (administrator read of the NDES configuration plus its IIS application), so that RP-15's cause can be confirmed while SCEP does not answer (D36). | Not built. |
-| F10-2 | RP-01, 19, 24 and 28 (all Offerable) can start a service, pool or site that is in a passing state (`docs/FIX-10.md` section 2). | Reported only; owner decision needed. |
+| F10-2 | RP-01, 19, 24 and 28 (all Offerable) can start a service, pool or site that is in a passing state (`docs/FIX-10.md` section 2). | **Done in FIX-11** (D37): settle wait in all four, each re-proven by a live cycle of the FIX-11 build and back to Offerable (`docs/FIX-11.md`). |
+
+## FIX-11 follow-ups (2026-12-07; record: `docs/FIX-11.md`)
+| # | Item | State |
+|---|---|---|
+| F11-1 | RP-01 asked the CA once with `certutil -ping` the instant the service reported Running; the CA answers a second or two later, so a correct start could end as "not fixed". | Fixed in FIX-11 (asks every 2 s for up to 60 s), unit-tested and live-proven; awaiting independent verification. |
+| F11-2 | **After the release: align exit codes.** Only RP-01, 15, 19, 24 and 28 follow the catalog's exit-code convention (D38: 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway). The other 39 entries set no exit code of their own (a "not fixed" is a `throw`, which gives 1 only under `powershell -File`) and give 1, not 2, when they stop after the change began (list: `docs/FIX-11.md` section 4). | Not started; each changed entry needs a passed live cycle (D33). |
+| F11-3 | RP-15: the exit codes are in (D38) but the entry stays Under revision (D36: its cause cannot be confirmed in the lab while SCEP does not answer; F10-1). | Waits for F10-1. |
