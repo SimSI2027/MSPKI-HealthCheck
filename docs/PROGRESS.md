@@ -1445,3 +1445,16 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (its fault would touch the Cloud PKI client's PTR). Entry states: 24 Offerable, 17 Under revision, 3 Withdrawn.
 - Final full suite (3840 x 1080): 3,809 tests, 3,807 passed, 0 failed, 2 skipped, 21 min 6 s; leftover check clean. Final runs equal FIX-8's.
 - Next: owner decision L5-G3 (RP-15); GUI-7 (watch-list screen); L5-G1 and L5-G2 in the endpoint table.
+
+## 2026-12-07: FIX-9, a listed SCEP address as an NDES reference (L5-G3) and the RP-15 live cycle (owner decisions D34, D35; record: `docs/FIX-9.md`)
+- L5-G3 (D34) in the engine: a full SCEP service address in `-WatchAddress` confirms a probable NDES host only when this run resolves it,
+  gets GetCACaps/GetCACert answers whose CA certificate is an Enterprise CA found in AD, and matches the host by DNS name and AD computer
+  object; else the host stays probable and the finding names the step. Never adds a host. Red 18/18, then green (`tests/Fix9.ListedNdes.Tests.ps1`).
+- RP-15 live cycle on `ndes01`, both accounts, old and new build: run in full, **not passed**. With the pool stopped, step (b) cannot hold
+  (HTTP 503 from the HTTP driver), so no cause and no offer, as D34 requires (F9-1); the refix also failed once on a pool still "Stopping"
+  (script defect F9-2). RP-15 stays Under revision. Entry states unchanged: 24 Offerable, 17 Under revision, 3 Withdrawn.
+- Final runs equal LAB-5's (216 / 211 findings, exit 3) apart from the listed-address note, its watch-list row, one time-dependent OCSP
+  cache note and CRL ages. D35: RP-02 stays Under revision; the NDES Kerberos fault stays as a teaching fault (ROADMAP F9-3, after release).
+- Suite: partial run on a 1366 x 768 desktop (182 of 188 files): 3,743 tests, 3,731 passed, 10 failed (GUI timing budgets and the History
+  page on the small screen), leftover check clean. Full suite: see below.
+- Next: owner decisions F9-1 (how RP-15 can be confirmed in the lab) and D34/D35 into CLAUDE.md; F9-2 script revision; GUI-7.
