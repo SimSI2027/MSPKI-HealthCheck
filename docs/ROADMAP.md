@@ -570,3 +570,12 @@ first, and a session that did not write the fix verifies it.
 | 7 | Tests, tooling, documents | V1-07 (tests that prove nothing; untested paths), V1-24 and V1-28 (review set), V1-31 (tester: no chooser step; save folder), V1-10 (documents) | V1-07, V1-31, V1-10 done in FIX-7; V1-24 and V1-28 handed to GUI-7 |
 | 8 | Lab | V1-14: remove the IIS configuration backups left on two lab hosts (approved batch only) | Done in FIX-7 (owner authorisation; copies kept privately) |
 | - | Needs a person | A screen reader on the new views; real high contrast; DPI above 100 percent; focus visibility; motion in a full live run; the normal-user check from a standard-account window (D5) | Owner |
+## LAB-5 follow-ups (2026-12-06): gaps the PKI path check found (not built)
+The developer tool `tools\dev\Test-LabPkiPaths.ps1` checked, from the dev VM, every address one admin run found (61 addresses: CRL, delta
+CRL, CA certificate, OCSP, CEP, CES, NDES; LDAP where published) and was compared with the run's own "Addresses the run found" table
+(`docs/LAB-5.md`, step 5). Every published path agreed. Gaps in the product's own reporting:
+| # | Gap | Seen in the lab | Proposed |
+|---|---|---|---|
+| L5-G1 | The endpoint table shows the standard CEP/CES paths on a CA host as "Not checked" although the run probed them: the result is only in one summary finding per host ("Enrollment web services found answering on the CA host ...: ask for sign-in (HTTP 401)"). | The legacy root's host answers 401 on its Kerberos CEP and CES paths and 404 on the others; the table says "Not checked" for all six. | Link the candidate rows to the summary finding and show what each answered (401, 404, no TCP answer). |
+| L5-G2 | An LDAP address published in two forms (with and without the `?attribute?base?filter` part) is read once, but the table shows the second form as "Not checked" (CDP) or leaves it out (delta CRL). | The legacy sub CA's CDP object, listed as CDP twice and as delta CRL twice. | Show both forms on one row, or mark the second "same object as row N". |
+| L5-G3 | The watch-list (WL-01 to WL-06) reads TLS only: an address the user lists is never treated as evidence that a service is there (for example a SCEP address in use). | RP-15 stayed under revision: the lab NDES is only "probable" (RA template permissions) because no published SCEP address names it. | Owner decision: whether a user-listed service address may count as a reference (D23 and rule 4 are affected). |
