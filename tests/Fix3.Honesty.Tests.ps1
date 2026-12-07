@@ -108,11 +108,12 @@ Describe 'A4 and A5 (D7, D8): "component not present" says this view has no data
         $script:Cm.Why | Should -Match 'AD CS management tools'
     }
     It 'uses the neutral "not available" mark, not the needs-rights lock' {
+        # GUI-7 W-17: "a component is not on this computer" has one mark everywhere (the component glyph E950), never the lock.
         $script:Cm.Tone | Should -Be 'Neutral'
-        $script:Cm.Glyph | Should -Be ([string][char]0xE738)
+        $script:Cm.Glyph | Should -Be ([string][char]0xE950)
         foreach ($r in $script:Cm.CaRows) {
             $r.StatusPill.Tone | Should -Be 'Neutral'
-            $r.StatusPill.Glyph | Should -Be ([string][char]0xE738)
+            $r.StatusPill.Glyph | Should -Be ([string][char]0xE950)
             $r.StatusPill.Text | Should -Not -Be 'Could not check'
         }
     }

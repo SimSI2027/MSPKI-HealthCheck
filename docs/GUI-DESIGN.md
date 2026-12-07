@@ -652,7 +652,8 @@ are Segoe Fluent Icons with Segoe MDL2 Assets as the fallback; colour is never t
 | circled cross | EA39 | Critical finding; the overall level "At risk" / "Action needed" | Bad | status pills, score band, health banner |
 | cross | E711 | Failing (Fail status, a failed check, a failing map node or link, an expired item, a failed action); in a button: Cancel / close | Bad | pills, map badges and link markers, toasts, status bar, Cancel |
 | warning triangle | E7BA | Warning, or a risk rated High/Medium (severity), or a place where an object is expected and missing | Warn (Bad for High severity) | pills, map badges and link markers, banner "Needs review", missing places |
-| lock | E72E | Could not check: permission denied or not supported here (the engine's Skipped with PERMISSION_DENIED or UNSUPPORTED), or a CA whose properties could not be read | Admin | pills, chips, CA cards, tiles, coverage, map badges |
+| lock | E72E | Could not check: this account was refused (the engine's Skipped with PERMISSION_DENIED), or a CA whose properties could not be read | Admin | pills, chips, CA cards, tiles, coverage, map badges |
+| component | E950 | Could not check: the part of Windows the check needs is not on this computer (the engine's UNSUPPORTED). GUI-7 W-17: it had the lock, which then meant two things | Admin | finding pills, Discovery coverage ("Not available here"), the issued-certificates state |
 | error badge | E783 | The check itself failed (Error status) | Admin | pills |
 | stopwatch | E916 | Timed out | Warn / Bad | pills, coverage rows |
 | clock | E823 | Days left before an expiry; a countdown ("Expires in", "Next update in", "As of the run") | Warn / Bad (Neutral on the as-of pill) | CA card pills, timeline countdowns, validity pills |

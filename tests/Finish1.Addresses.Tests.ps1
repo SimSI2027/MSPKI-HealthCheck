@@ -102,7 +102,7 @@ Describe 'Addresses: the details pane of one address (pure)' {
         $p.TypeText | Should -Be 'OCSP responder'
         $p.Pills[0].Text | Should -Be 'Warning'
         ($p.Sections | ForEach-Object { $_.Title }) -join ' | ' | Should -Be 'Where the run found it | What the run saw | Findings on this address (2)'
-        (@($p.Sections[1].Facts | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ' | ') | Should -Be 'Contacted=Yes | Name (DNS)=OK | Connection (TCP)=OK | Web answer (HTTP)=Warning | Result=Warning (code OCSP_WARN)'
+        (@($p.Sections[1].Facts | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ' | ') | Should -Be 'Contacted=Yes | Name (DNS)=OK | Connection (TCP)=OK | Web answer (HTTP)=Warning | Result=Warning | Status code=OCSP_WARN'   # GUI-7 W-33: the code has its own row
         # A finding of this results file opens; one that is not in it is listed by its id and cannot be opened.
         $p.Sections[2].Findings.Count | Should -Be 2
         $p.Sections[2].Findings[0].CanOpen | Should -BeTrue

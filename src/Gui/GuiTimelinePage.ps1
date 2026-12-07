@@ -257,6 +257,9 @@ function Show-MspkiGuiTimelineRow {
     $next = @(foreach ($n in $(if ($mode -eq 'Certificates') { $m.NextCerts } else { $m.NextCrls })) {
             [pscustomobject]@{ Title = ('{0} {1} {2}' -f $n.Label, [char]0x00B7, $n.Short); Text = [string]$n.Due; Tone = [string]$n.Tone; Glyph = $script:MspkiGuiToneGlyph[[string]$n.Tone]; Tag = ('tl:{0}:{1}' -f $n.Kind, $n.Id)
                 Tip = ('{0} ({1}). Select to show it.' -f $n.Text, (Format-MspkiGuiTimelineDate -Date $n.End -WithTime)) } })
+    # GUI-7 W-29: a certificate of this computer is named by its subject (three rows read "Certificate on this computer - This
+    # computer"); rows that still read the same get their end date.
+    $next = @(Get-MspkiGuiDistinctNextTitle -Items $next -Ends @(foreach ($n in $(if ($mode -eq 'Certificates') { $m.NextCerts } else { $m.NextCrls })) { Format-MspkiGuiTimelineDate -Date $n.End }))
     $ui.TlNext.ItemsSource = $next
     $ui.TlNextBar.Visibility = $(if ($next.Count -gt 0) { 'Visible' } else { 'Collapsed' })
     # B-15: CAs, not CA certificate generations: groups of the same CA (an older generation the run could not tie to its CA) count once, and

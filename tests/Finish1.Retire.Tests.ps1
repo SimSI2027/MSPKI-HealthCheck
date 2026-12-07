@@ -23,8 +23,9 @@ Describe 'Decommission readiness: FIX-6 D5 wording' {
         $items = @((& $script:Item 'LocalCertificates' 'CN=web01.corp.example.test' 'until 2027-02-03, LocalMachine\My' $true), (& $script:Item 'LocalCertificates' 'CN=web02.corp.example.test' 'until 2027-03-01, LocalMachine\My' $true))
         $p = & $script:Pane (& $script:Entry 'NotReady' $items)
         $names = @($p.Sections | ForEach-Object { @($_.Facts) } | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.Name })
-        $names | Should -Contain 'CN=web01.corp.example.test'
-        $names | Should -Contain 'CN=web02.corp.example.test'
+        # GUI-7 W-15: by its common name (the label column is narrow and "CN=" broke the name in the middle); the whole subject is in the value.
+        $names | Should -Contain 'web01.corp.example.test'
+        $names | Should -Contain 'web02.corp.example.test'
         @($names | Where-Object { $_ -eq 'Certificate' }).Count | Should -Be 0
     }
 }

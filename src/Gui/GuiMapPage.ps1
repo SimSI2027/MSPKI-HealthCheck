@@ -540,7 +540,8 @@ function Set-MspkiGuiMapFit {
     $ui = $g.Ui
     $cv = $g.MapPageCanvas
     if ($null -eq $cv) { return }
-    $vw = $ui.MapViewport.ActualWidth; $vh = [math]::Max(120.0, $ui.MapViewport.ActualHeight - 52)
+    # GUI-7 W-22: the zoom controls are in the footer now, so the whole height of the view is the map's (52 px were kept free for them).
+    $vw = $ui.MapViewport.ActualWidth; $vh = [math]::Max(120.0, $ui.MapViewport.ActualHeight - 8)
     # FINISH-1 B2 (found with A6A-15): a map that was drawn before its page was ever shown has no view to fit yet. It was "fitted"
     # to a view of no size (100 %, top left) and the request was dropped; now it is fitted when the page gets its size.
     if ($Readable -and $vw -le 0) { $g.MapFitPending = $true; return }
@@ -581,6 +582,12 @@ function Move-MspkiGuiMapPan {
     Set-MspkiGuiMapTransform -Scale $g.MapZoom -X ($g.MapOffX + $DX) -Y ($g.MapOffY + $DY)
 }
 
+function Test-MspkiGuiMiniMapRoom {
+    # GUI-7 W-22: the minimap (186 x 126) is shown only where it takes less than about a tenth of the view. Pure.
+    param([double]$ViewWidth, [double]$ViewHeight)
+    return ($ViewWidth -ge 720 -and $ViewHeight -ge 420)
+}
+
 function Update-MspkiGuiMiniMap {
     <#
     .SYNOPSIS
@@ -595,7 +602,9 @@ function Update-MspkiGuiMiniMap {
     $s = [double]$g.MapZoom
     $fits = ($g.MapOffX -ge 0 -and $g.MapOffY -ge 0 -and $g.MapOffX + $cv.Width * $s -le $vw + 1 -and $g.MapOffY + $cv.Height * $s -le $vh + 1)
     $large = ($null -ne $g.Index -and $g.Index.Entities.Count -ge 300)
-    $show = (($large -or -not $fits) -and $vw -ge 520 -and $vh -ge 300)
+    # GUI-7 W-22: a small view has no room for it (it covered the nodes in the lower right at the minimum window size); there the
+    # whole map is one press away (Fit, Ctrl+0) and the view moves by dragging or with Shift and the arrow keys.
+    $show = (($large -or -not $fits) -and (Test-MspkiGuiMiniMapRoom -ViewWidth $vw -ViewHeight $vh))
     $ui.MiniMap.Visibility = $(if ($show) { 'Visible' } else { 'Collapsed' })
     if (-not $show) { return }
     $mw = 176.0; $mh = 116.0
@@ -886,7 +895,9 @@ function Initialize-MspkiGuiMapPage {
     $ui.FltMapStatus.ItemsSource = @($script:MspkiGuiMapStatusChoices | ForEach-Object { $_.Text }); $ui.FltMapStatus.SelectedIndex = 0
     $ui.FltMapType.ItemsSource = @($script:MspkiGuiMapTypeChoices | ForEach-Object { $_.Text }); $ui.FltMapType.SelectedIndex = 0
     $ui.FltMapFocus.ItemsSource = @('All CAs'); $ui.FltMapFocus.SelectedIndex = 0; $g.MapFocusValues = @('')
-    $changed = { $s = $script:MspkiGui; if (-not $s.MapFilterSilent -and $null -ne $s.Data) { $s.MapExpanded = @{}; Update-MspkiGuiMapPage } }
+    # GUI-7 W-28: a filter changes what is on show, so the view is fitted to it again (the few nodes that "Only problems" left sat at
+    # the top edge, partly cut off, over an empty canvas).
+    $changed = { $s = $script:MspkiGui; if (-not $s.MapFilterSilent -and $null -ne $s.Data) { $s.MapExpanded = @{}; Update-MspkiGuiMapPage -Fit } }
     foreach ($c in @($ui.FltMapStatus, $ui.FltMapType, $ui.FltMapFocus)) { $c.Add_SelectionChanged($changed) }
     $ui.ChkMapProblems.Add_Click($changed)
     # Search only dims: a short pause after typing, then one redraw.

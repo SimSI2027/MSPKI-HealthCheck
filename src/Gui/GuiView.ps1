@@ -17,7 +17,9 @@ $script:MspkiGuiOutcomeStyle = @{
     NoAnswer = @('Failed', 'Warn', 0xE7BA, 'No answer', 0)
     NotRead = @('Could not check', 'Admin', 0xE72E, 'Could not be read', 0)
     Timeout = @('Failed', 'Bad', 0xE916, 'Timed out', 0)
-    Unsupported = @('Failed', 'Warn', 0xE7BA, 'Unsupported', 0)
+    # GUI-7 W-17: "a component the check needs is not on this computer" has its own mark (the component glyph), not the lock of
+    # "needs rights" and not a warning: nothing is wrong with the PKI. GUI-7 W-07: it is a "could not check", never a "failed".
+    Unsupported = @('Could not check', 'Admin', 0xE950, 'Not available here', 0)
     NotDomainJoined = @('Failed', 'Warn', 0xE7BA, 'Not domain-joined', 0)
     NotFound = @('Not found', 'Info', 0xE946, 'Not found', 2)
     Skipped = @('Skipped', 'Neutral', 0xE893, 'Skipped', 1)
@@ -465,7 +467,7 @@ function Get-MspkiGuiFindingDetail {
         CheckNote      = $CheckNote
         Id             = [string]$f.Id
         Status         = [string]$f.Status
-        StatusPill     = (Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $f))
+        StatusPill     = (Get-MspkiGuiFindingPill -Finding $f)
         SeverityPill   = (Get-MspkiGuiStatusPill -Value ([string]$f.Severity) -Kind Severity)
         ConfidencePill = (Get-MspkiGuiStatusPill -Value ([string]$f.Confidence) -Kind Confidence)
         Title          = $title
@@ -857,7 +859,9 @@ function Get-MspkiGuiCoverage {
             if (-not $fid) { $fid = & $pick { param($f, $fs) @($fs | Where-Object { $_ -and ($method -eq $_ -or $method.StartsWith($_ + ':')) }).Count -gt 0 } }
             if (-not $fid) {
                 $top = ($method -split ':')[0]
-                $cats = $(switch ($top) { 'AD' { @('ADDependency', 'ADContainer') } 'CA' { @('CA') } default { @() } })
+                # GUI-7 W-26: the reads on a CA host and on an NDES host open their finding too, so every row that did not succeed and
+                # has a finding carries "Why and what to do" (it stood on some rows only).
+                $cats = $(switch ($top) { 'AD' { @('ADDependency', 'ADContainer') } 'CA' { @('CA') } 'CAHost' { @('CA') } 'NdesHost' { @('NDES') } default { @() } })
                 if ($cats.Count -gt 0) { $fid = & $pick { param($f, $fs) ($cats -contains [string]$f.Category) -and (@($fs | Where-Object { ([string]$_).StartsWith($top + ':') }).Count -gt 0) } }
             }
         }
@@ -921,7 +925,11 @@ function Get-MspkiGuiCoverage {
     $sorted = @($items | Sort-Object Order, Method)
     $counts = @{}
     foreach ($i in $items) { $counts[$i.Bucket] = 1 + [int]$counts[$i.Bucket] }
-    $parts = @(foreach ($b in @('Succeeded', 'Could not check', 'Failed', 'Skipped', 'Not found')) { if ($counts.ContainsKey($b)) { '{0} {1}' -f $counts[$b], $b.ToLowerInvariant() } })
+    # GUI-7 W-07: the line counts the words of the badges below it ("2 access denied, 1 not available here"). Counted by class
+    # ("1 failed") it named a class that no badge showed.
+    $words = [ordered]@{}
+    foreach ($i in $sorted) { if ($i.Bucket -ne 'Succeeded') { $words[[string]$i.Pill.Text] = 1 + [int]$words[[string]$i.Pill.Text] } }
+    $parts = @($(if ($counts.ContainsKey('Succeeded')) { '{0} succeeded' -f $counts['Succeeded'] })) + @(foreach ($k in $words.Keys) { '{0} {1}' -f $words[$k], ($k.Substring(0, 1).ToLowerInvariant() + $k.Substring(1)) }) | Where-Object { $_ }
     $text = 'No discovery method details were recorded for this run.'
     if ($items.Count -gt 0) { $text = '{0} tried: {1}' -f (Format-MspkiGuiCount -Count $items.Count -Singular 'method'), ($parts -join ', ') }
     $problems = @($items | Where-Object { $_.Bucket -in @('Could not check', 'Failed') }).Count
@@ -1115,7 +1123,7 @@ function Get-MspkiGuiSummary {
             if ($msg.Length -gt 200) { $msg = $msg.Substring(0, 197) + '...' }
             $title = Get-MspkiGuiFindingTitle -Finding $_
             [pscustomobject][ordered]@{
-                Id = [string]$_.Id; StatusPill = (Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $_)); Title = $title; Message = $msg
+                Id = [string]$_.Id; StatusPill = (Get-MspkiGuiFindingPill -Finding $_); Title = $title; Message = $msg
                 Meta = (@([string]$_.Id, ('Severity {0}' -f $_.Severity), ('Confidence {0}' -f $_.Confidence)) -join $script:MspkiGuiDot)
             }
         })

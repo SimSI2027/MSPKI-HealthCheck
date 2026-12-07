@@ -241,9 +241,9 @@ function Get-MspkiGuiGridColumnPlan {
         return [pscustomobject]@{ Status = 156; Target = $t; Category = $c; Severity = 118; Confidence = 124; ConfidenceIcon = 0 }
     }
     if ($avail -ge 680) { return [pscustomobject]@{ Status = 152; Target = 160; Category = 104; Severity = 80; Confidence = 0; ConfidenceIcon = 56 } }
-    # GUI-1 round 1: at the minimum size the message keeps at least 150 px.
-    if ($avail -ge 540) { return [pscustomobject]@{ Status = 148; Target = 132; Category = 0; Severity = 76; Confidence = 0; ConfidenceIcon = 48 } }
-    return [pscustomobject]@{ Status = 148; Target = 128; Category = 0; Severity = 0; Confidence = 0; ConfidenceIcon = 48 }
+    # GUI-7 W-10: at the minimum window size the message had about 170 px (some 20 characters). The grid now shows what a reader scans
+    # for (status, target, message: about 300 px); severity and confidence stand as pills at the top of the details pane beside it.
+    return [pscustomobject]@{ Status = 148; Target = 124; Category = 0; Severity = 0; Confidence = 0; ConfidenceIcon = 0 }
 }
 
 # FINISH-1 B2 (AUDIT-6A A6A-11): the height (px) of the Findings panel below which its filters go behind the "Filters" button. With
@@ -308,6 +308,20 @@ function Get-MspkiGuiStatusPill {
     if (-not $Text) { $Text = Get-MspkiGuiStatusLabel -Value $Value }
     if ($t.ContainsKey($Value)) { return (New-MspkiGuiPill -Text $Text -Tone $t[$Value][0] -Code $t[$Value][1]) }
     return (New-MspkiGuiPill -Text $Text -Tone Neutral -Code 0xE897)
+}
+
+function Get-MspkiGuiFindingPill {
+    <#
+    .SYNOPSIS
+    The status pill of one finding. GUI-7 W-17: a check that could not run because a component it needs is not on this computer (the
+    engine's Skipped with UNSUPPORTED) keeps the word "Could not check" and gets the component mark; the lock is for "needs rights" only.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Finding)
+    if ($null -eq $Finding) { return (New-MspkiGuiPill -Text '' -Tone Neutral) }
+    $key = Get-MspkiGuiFindingStatusKey -Finding $Finding
+    if ($key -eq 'CouldNotCheck' -and [string]$Finding.StatusCode -eq 'UNSUPPORTED') { return (New-MspkiGuiPill -Text (Get-MspkiGuiStatusLabel -Value $key) -Tone Admin -Code 0xE950) }
+    return (Get-MspkiGuiStatusPill -Value $key)
 }
 
 function Get-MspkiGuiStatusOrder {
@@ -491,7 +505,7 @@ function ConvertTo-MspkiGuiRow {
         Endpoint       = [string]$f.Endpoint
         Confidence     = [string]$f.Confidence
         ConfidenceRank = (Get-MspkiGuiRank -Kind Confidence -Value ([string]$f.Confidence))
-        StatusPill     = (Get-MspkiGuiStatusPill -Value $key)
+        StatusPill     = (Get-MspkiGuiFindingPill -Finding $f)
         ConfidencePill = (Get-MspkiGuiStatusPill -Value ([string]$f.Confidence) -Kind Confidence)
         SeverityPill   = (Get-MspkiGuiStatusPill -Value $sev -Kind Severity)
         StatusCode     = [string]$f.StatusCode
@@ -865,6 +879,9 @@ function Format-MspkiGuiBreakText {
     if ($Text.Length -lt 12 -or $Text -notmatch '[.,]') { return $Text }
     $t = $Text.Replace('-', '-' + $script:MspkiGuiBreakNever)
     $t = [regex]::Replace($t, '([.,])(?=\S)', ('$1' + $script:MspkiGuiBreakHere))
+    # GUI-7 W-16: an address also wraps after a slash of its path or a question mark (never inside "://"), so that a line ends at a
+    # part of the address and not in the middle of a host name ("http://root-" / "ca01...").
+    $t = [regex]::Replace($t, '(?<![:/])([/?])(?=[^/\s])', ('$1' + $script:MspkiGuiBreakHere))
     return $t
 }
 

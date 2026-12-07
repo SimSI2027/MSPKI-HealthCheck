@@ -219,7 +219,8 @@ function Get-MspkiFixScriptView {
         $d = [datetime]::MinValue
         if ($provenDate -and [datetime]::TryParseExact($provenDate, 'yyyy-MM-dd', $inv, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { $provenText = 'Proven in a lab on {0}' -f $d.ToString('d MMM yyyy', $inv) }
         $proofLine = ''
-        if ($proof -is [hashtable]) { $proofLine = 'Injected {0}, detected {1}, fixed {2}, verified {3}, undone {4} (session {5}).' -f $proof['Injected'], $proof['Detected'], $proof['Fixed'], $proof['Verified'], $proof['Undone'], $proof['Session'] }
+        # GUI-7 W-04 (VERIFY-1 V1-27): the name of the development session that ran the proof is not shown to a user (the catalog keeps it).
+        if ($proof -is [hashtable]) { $proofLine = 'Injected {0}, detected {1}, fixed {2}, verified {3}, undone {4}.' -f $proof['Injected'], $proof['Detected'], $proof['Fixed'], $proof['Verified'], $proof['Undone'] }
         $hostText = ''
         $hv = Get-MspkiFixScriptFill -Finding $f -Rule $e['HostFrom']
         if ($null -ne $hv) { $hostText = [string]$hv }

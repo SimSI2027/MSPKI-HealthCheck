@@ -471,6 +471,8 @@ function Update-MspkiGuiFilter {
     if ($null -ne $g.Filter.Area) { $ui.TxtShowing.Text += ('{0}{1}' -f $script:MspkiGuiDot, (Get-MspkiGuiAreaFilterText -AreaKey ([string]$g.Filter.Area.Key) -Score $g.Score)) }
     $ui.TxtGridEmpty.Visibility = 'Collapsed'
     $ui.BtnGridClear.Visibility = 'Collapsed'
+    # GUI-7 W-11: nothing to export when no row is shown (the same rule as Copy on the other tables).
+    $ui.BtnExport.IsEnabled = ($shown -gt 0)
     if ($g.Rows.Count -gt 0 -and $shown -eq 0) {
         $ui.TxtGridEmpty.Text = 'No finding matches the current filters.'
         $ui.BtnGridClear.Visibility = 'Visible'
@@ -908,6 +910,7 @@ function Clear-MspkiGuiResult {
     $g.Data = $null; $g.Summary = $null; $g.Rows = (New-Object 'System.Collections.Generic.List[object]'); $g.View = $null; $g.RowById = @{}; $g.MapPane = $null
     $g.Chips = @()
     $ui.FindingsGrid.ItemsSource = $null
+    $ui.BtnExport.IsEnabled = $false
     $ui.ChipList.ItemsSource = $null
     $ui.MapTree.ItemsSource = $null
     $ui.MapHost.Content = Get-MspkiGuiEmptyPane -Text 'Select an object on the map, or an item in the tree, to see what was found and why.'
@@ -1052,8 +1055,8 @@ function Show-MspkiGuiResult {
     $ui.TxtCoverageOk.Text = $s.Coverage.SucceededText
     $ui.ExpCoverageOk.Visibility = $(if (@($s.Coverage.Succeeded).Count -gt 0) { 'Visible' } else { 'Collapsed' })
     # GUI-2 (REVIEW-GUI-1 O5): each limit on a line of its own in a readable measure, not one wall across the card.
-    if (@($s.Limits).Count -gt 0) { $ui.TxtLimits.Text = 'Limits of this run' + [Environment]::NewLine + (@($s.Limits) -join [Environment]::NewLine); $ui.TxtLimits.Visibility = 'Visible' }
-    else { $ui.TxtLimits.Visibility = 'Collapsed' }
+    $ui.LimitsList.ItemsSource = [string[]]@($s.Limits | Where-Object { $_ })
+    $ui.PanelLimits.Visibility = $(if (@($s.Limits | Where-Object { $_ }).Count -gt 0) { 'Visible' } else { 'Collapsed' })
     $ui.PanelWelcome.Visibility = 'Collapsed'
     $ui.PanelResults.Visibility = 'Visible'
 
@@ -2039,7 +2042,7 @@ function Select-MspkiGuiTab {
 function Show-MspkiGuiToast {
     <#
     .SYNOPSIS
-    Shows a short in-app notice at the bottom right of the window (in place of a Windows message box). It closes by itself (Info and
+    Shows a short in-app notice at the lower left of the page, above a table's footer (GUI-7 W-27), in place of a Windows message box. It closes by itself (Info and
     Good after 5 s, Warn after 8 s, Bad after 12 s; the timer pauses while the mouse is over it) or with its X. At most three are shown.
     Returns $false when the window is not there yet (the caller then falls back to a message box).
     #>
@@ -2288,7 +2291,7 @@ function Invoke-MspkiGuiCommand {
         }
         'explain' { Set-MspkiGuiExplainMode -On (-not [bool]$ui.TglExplain.IsChecked) }
         'mapexport' { Select-MspkiGuiTab -Index 2; $ui.RbMapCanvas.IsChecked = $true; Export-MspkiGuiMapPng }
-        'mapproblems' { Select-MspkiGuiTab -Index 2; $ui.RbMapCanvas.IsChecked = $true; $ui.ChkMapProblems.IsChecked = $true; $g.MapExpanded = @{}; Update-MspkiGuiMapPage }
+        'mapproblems' { Select-MspkiGuiTab -Index 2; $ui.RbMapCanvas.IsChecked = $true; $ui.ChkMapProblems.IsChecked = $true; $g.MapExpanded = @{}; Update-MspkiGuiMapPage -Fit }
         'copylog' { & $click $ui.BtnCopyLog; if (@($ui.LogList.Items).Count -gt 0) { [void](Show-MspkiGuiToast -Text 'The run log is on the clipboard.' -Tone Good) } }
     }
 }
@@ -2348,6 +2351,21 @@ function Set-MspkiGuiFocusLater {
         if (-not $done) { [void][System.Windows.Input.Keyboard]::Focus($el) }
     }
     [void]$script:MspkiGui.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, $cb)
+    # GUI-7 W-31: when the element that held the focus goes away (the palette closes; a list is drawn again), Windows hands the focus
+    # to the window itself a moment later, and the keyboard was then four F6 presses away from the finding. Once everything has
+    # settled, a focus that is on nothing, on the window or on something hidden goes to the element that was asked for. A focus that
+    # is on a real control (a sheet that opened meanwhile) is left alone.
+    $again = [System.Action]{
+        $el = $script:MspkiGuiFocusTarget
+        if ($null -eq $el -or -not $el.IsVisible) { return }
+        $fe = [System.Windows.Input.Keyboard]::FocusedElement
+        if ($null -ne $fe -and $fe -isnot [System.Windows.Window] -and ($fe -isnot [System.Windows.UIElement] -or $fe.IsVisible)) { return }
+        $el.UpdateLayout()
+        $done = $false
+        if ($el -is [System.Windows.Controls.ListBox] -or $el -is [System.Windows.Controls.DataGrid]) { $done = [bool](Set-MspkiGuiItemFocus -Element $el) }
+        if (-not $done) { [void][System.Windows.Input.Keyboard]::Focus($el) }
+    }
+    [void]$script:MspkiGui.Window.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, $again)
 }
 
 function Invoke-MspkiGuiPaletteAction {    <#
@@ -2654,6 +2672,18 @@ function Initialize-MspkiGuiApplication {
         if ([bool]$s.Ui.ChkGroup.IsChecked) { $s.View.GroupDescriptions.Add((New-Object System.Windows.Data.PropertyGroupDescription('Category'))) }
     }
     $ui.ChkGroup.Add_Click($groupOn)
+    # GUI-7 W-16: a value that is shown with invisible break hints (so that it wraps after a comma, a dot or a slash) is copied without
+    # them: Ctrl+C or "Copy" in a selectable value puts the plain text on the clipboard.
+    [System.Windows.Input.CommandManager]::AddPreviewExecutedHandler($script:MspkiGui.Window,[System.Windows.Input.ExecutedRoutedEventHandler]{ param($sender, $e)
+            if ($e.Command -ne [System.Windows.Input.ApplicationCommands]::Copy) { return }
+            $tb = $e.OriginalSource
+            if ($tb -isnot [System.Windows.Controls.TextBox]) { return }
+            $sel = [string]$tb.SelectedText
+            if (-not $sel) { return }
+            $clean = Remove-MspkiGuiBreakHint -Text $sel
+            if ($clean -ceq $sel) { return }
+            [void](Set-MspkiGuiClipboard -Text $clean); $e.Handled = $true
+        })
     $ui.FindingsGrid.Add_SelectionChanged({
         $row = $script:MspkiGui.Ui.FindingsGrid.SelectedItem
         if ($null -ne $row) { Show-MspkiGuiFindingPane -Finding $row.Finding } else { Show-MspkiGuiFindingPane -Finding $null }

@@ -98,7 +98,7 @@ function Get-MspkiGuiTourStop {
     [CmdletBinding()]
     param()
     return @(
-        [pscustomobject]@{ Key = 'score'; Target = 'ScoreRing'; Title = 'The health score'; Text = 'A summary of the findings, from 0 to 100. "Held down by" names the area that limits it: fix that one first. Select the ring for how it is scored.' }
+        [pscustomobject]@{ Key = 'score'; Target = 'ScoreRing'; Title = 'The health score'; Text = 'A summary of the findings, from 0 to 100. When one area limits the score, the line under the ring names it: fix that one first. Select the ring for how it is scored.' }
         [pscustomobject]@{ Key = 'actions'; Target = 'ActionList'; Title = 'What to do next'; Text = 'The problems, grouped and most urgent first. Each one opens its probable causes, read-only checks to copy, and the fix with its owner. "Fix script" marks a problem with a repair script proven in a lab: open it to read, copy or save the script. The tool never runs it.' }
         [pscustomobject]@{ Key = 'map'; Target = 'MapCanvasHost'; Title = 'The Discovery map'; Text = 'How the run found your PKI: each CA, the addresses it publishes and what serves them. Red dashed links fail; select any object to open it.' }
         [pscustomobject]@{ Key = 'estate'; Target = 'NavPki'; Title = 'What exists: CAs and templates'; Text = 'Every CA under the CA that signed it, which CA publishes which template, and (when you ask for them) the certificates each CA issued. Ctrl+3 opens it.' }

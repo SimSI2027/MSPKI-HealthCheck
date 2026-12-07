@@ -115,7 +115,7 @@ function Get-MspkiGuiIssuedCaState {
         'Read' { $o.Word = 'Read'; $o.Tone = 'Good'; $o.Code = 0xE73E; $o.Text = ''; $o.Short = '' }
         'Truncated' { $o.Word = 'Capped'; $o.Tone = 'Warn'; $o.Code = 0xE7BA; $o.Text = ''; $o.Short = '' }
         'Cancelled' { $o.Word = 'Stopped'; $o.Tone = 'Neutral'; $o.Code = 0xE893; $o.Text = ''; $o.Short = '' }
-        'Unsupported' { $o.Word = 'Component missing'; $o.Tone = 'Neutral'; $o.Code = 0xE738; $o.Text = 'Not read: the component is not on this computer'; $o.Short = 'no component' }
+        'Unsupported' { $o.Word = 'Component missing'; $o.Tone = 'Neutral'; $o.Code = 0xE950; $o.Text = 'Not read: the component is not on this computer'; $o.Short = 'no component' }
         'PermissionDenied' { $o.Word = 'Needs rights'; $o.Tone = 'Admin'; $o.Code = 0xE72E; $o.Text = 'The CA refused this account the read of its database'; $o.Short = 'refused' }
         'Timeout' { $o.Word = 'Timed out'; $o.Tone = 'Warn'; $o.Code = 0xE916; $o.Text = 'The CA did not answer within the time limit'; $o.Short = 'timed out' }
         'NotRead' {
@@ -598,7 +598,7 @@ function Get-MspkiGuiPkiRiskLink {
             $id = [string]$k.Id
             $msg = [string]$k.Message
             if ($RowById.ContainsKey($id) -and $null -ne $RowById[$id].Finding) { $msg = [string]$RowById[$id].Finding.Message }
-            [pscustomobject]@{ Id = $id; StatusPill = (Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $k)); Message = $msg; CanOpen = $RowById.ContainsKey($id) }
+            [pscustomobject]@{ Id = $id; StatusPill = (Get-MspkiGuiFindingPill -Finding $k); Message = $msg; CanOpen = $RowById.ContainsKey($id) }
         })
 }
 
@@ -865,7 +865,8 @@ function Get-MspkiGuiIssuedView {
         elseif (@($statuses | Where-Object { $_ -ne 'Unsupported' }).Count -eq 0) {
             # FIX-3 A4/A5 (REVIEW-GUI-1 D7, D8): this view has no data; the state says why and what is needed, and nothing about the
             # health of the CAs. The neutral "not available" mark, not the needs-rights lock.
-            $out.State = 'ComponentMissing'; $out.Tone = 'Neutral'; $out.Glyph = [string][char]0xE738
+            # GUI-7 W-17: the component mark, the same as on a finding and in Discovery coverage (it was the "not applicable" dash).
+            $out.State = 'ComponentMissing'; $out.Tone = 'Neutral'; $out.Glyph = [string][char]0xE950
             $out.Title = 'This computer cannot read what the CAs issued'
             $out.Text = 'This view has no data: the option was on, but this computer does not have the CA administration component (the CA database view of the AD CS management tools, which is not on this computer), so the run could not read what the CAs issued.'
             $out.Why = 'What to do: run the health check, with this option on, from a computer that has the AD CS management tools (a CA server, or an administration workstation with the Certification Authority console). This tool installs nothing.'
@@ -1409,14 +1410,21 @@ function Get-MspkiGuiRetirePane {
                             if ($null -eq $f -or [string]$f.Category -notin @('OCSP', 'NDES', 'WebEnrollment', 'CES', 'CEP')) { continue }
                             if (([string]$f.Endpoint -and [string]$f.Endpoint -ieq [string]$i.Detail) -or ([string]$f.Target -and [string]$f.Target -ieq [string]$i.Detail)) {
                                 if (@($finds | Where-Object { $_.Id -eq [string]$f.Id }).Count -eq 0) {
-                                    [void]$finds.Add([pscustomobject]@{ Id = [string]$f.Id; StatusPill = (Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $f)); Message = [string]$f.Message; CanOpen = $true })
+                                    [void]$finds.Add([pscustomobject]@{ Id = [string]$f.Id; StatusPill = (Get-MspkiGuiFindingPill -Finding $f); Message = [string]$f.Message; CanOpen = $true })
                                 }
                                 break
                             }
                         }
                     }
                     # FIX-6 D5: each certificate under its own subject, not "Certificate" again and again.
-                    'LocalCertificates' { [void]$facts.Add((& $fact ([string]$i.Name) ([string]$i.Detail))) }
+                    # GUI-7 W-15: the label is the certificate's common name (a whole subject broke over three or four lines in the
+                    # narrow label column); the whole subject follows the detail, where the column is wide and it wraps after a comma.
+                    'LocalCertificates' {
+                        $full = [string]$i.Name; $short = Get-MspkiGuiReadableName -Name $full
+                        $d = [string]$i.Detail
+                        if ($short -and $short -ne $full) { $d = ('{0} Subject: {1}' -f $d, $full).Trim() } else { $short = $full }
+                        [void]$facts.Add((& $fact $short $d))
+                    }
                     default { [void]$facts.Add((& $fact ([string]$i.Name) ([string]$i.Detail))) }
                 }
             }
@@ -1548,6 +1556,27 @@ function Get-MspkiGuiAddressFilter {
     return ($parts -join ' AND ')
 }
 
+function Format-MspkiGuiFoundIn {
+    <#
+    .SYNOPSIS
+    GUI-7 W-14: the places where the run found an address, for the narrow details pane: one place per line (a bullet before each when
+    there are several), a certificate by its common name and the first eight digits of its thumbprint. Display only; the plain text is
+    what is copied. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][AllowNull()][string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return '' }
+    $parts = @($Text -split ';\s+' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $lines = @(foreach ($p in $parts) {
+            # A certificate is named by its common name and the start of its thumbprint ("... SubCA01 (808AD56C...)"): enough to tell
+            # two apart in a narrow column. The whole name and thumbprint are in the copied text and in endpoints.csv.
+            $t = Get-MspkiGuiReadableName -Name $p
+            $t = [regex]::Replace($t, '\b([0-9A-Fa-f]{8})[0-9A-Fa-f]{16,}\b', ('$1' + [string][char]0x2026))
+            if ($parts.Count -gt 1) { [string][char]0x2022 + ' ' + $t } else { $t }
+        })
+    return ($lines -join "`n")
+}
+
 function Get-MspkiGuiAddressPane {
     <#
     .SYNOPSIS
@@ -1562,7 +1591,8 @@ function Get-MspkiGuiAddressPane {
     $pill = [pscustomobject][ordered]@{ Text = [string]$Row['ResultText']; Tone = [string]$Row['Tone']; Glyph = [string]$Row['Glyph'] }
     $sections = New-Object System.Collections.ArrayList
     $found = New-Object System.Collections.ArrayList
-    if ([string]$Row['FoundIn']) { [void]$found.Add((& $fact 'Found in' ([string]$Row['FoundIn']))) }
+    # GUI-7 W-14: each place on its own line (it was one run-on string of certificate names and thumbprints); the copy keeps the plain text.
+    if ([string]$Row['FoundIn']) { $fi = & $fact 'Found in' ([string]$Row['FoundIn']); $fi.Shown = Format-MspkiGuiFoundIn -Text ([string]$Row['FoundIn']); [void]$found.Add($fi) }
     if ([string]$Row['CAs']) { [void]$found.Add((& $fact 'CA' ([string]$Row['CAs']))) }
     [void]$found.Add((& $fact 'Kind' ([string]$Row['KindText'])))
     [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Where the run found it' -Facts $found.ToArray()))
@@ -1571,13 +1601,15 @@ function Get-MspkiGuiAddressPane {
     $names = [ordered]@{ Dns = 'Name (DNS)'; Tcp = 'Connection (TCP)'; Tls = 'Encryption (TLS)'; Http = 'Web answer (HTTP)'; Content = 'Content' }
     foreach ($l in $names.Keys) { if ([string]$Row[$l]) { [void]$saw.Add((& $fact $names[$l] ([string]$Row[$l + 'Text']))) } }
     # FIX-6 D5: the result in words, as the table says it, with the code after it (the code alone read as jargon).
-    if ([string]$Row['StatusCode']) { [void]$saw.Add((& $fact 'Result' $(if ([string]$Row['ResultText']) { '{0} (code {1})' -f [string]$Row['ResultText'], [string]$Row['StatusCode'] } else { [string]$Row['StatusCode'] }))) }
+    # GUI-7 W-33: the code has its own row ("Status code"), as on a finding; "Pass (code OK)" read as a riddle, so a pass shows no code.
+    if ([string]$Row['StatusCode'] -and [string]$Row['ResultText']) { [void]$saw.Add((& $fact 'Result' ([string]$Row['ResultText']))) }
+    if ([string]$Row['StatusCode'] -and [string]$Row['StatusCode'] -ne 'OK') { [void]$saw.Add((& $fact 'Status code' ([string]$Row['StatusCode']))) }
     [void]$sections.Add((New-MspkiGuiPkiSection -Title 'What the run saw' -Facts $saw.ToArray()))
     $ids = @(([string]$Row['FindingIds']) -split '\|' | Where-Object { $_ })
     if ($ids.Count -gt 0) {
         $links = @(foreach ($id in $ids) {
                 $f = $(if ($RowById.ContainsKey($id) -and $null -ne $RowById[$id]) { $RowById[$id].Finding } else { $null })
-                if ($null -ne $f) { [pscustomobject]@{ Id = $id; StatusPill = (Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $f)); Message = [string]$f.Message; CanOpen = $true } }
+                if ($null -ne $f) { [pscustomobject]@{ Id = $id; StatusPill = (Get-MspkiGuiFindingPill -Finding $f); Message = [string]$f.Message; CanOpen = $true } }
                 else { [pscustomobject]@{ Id = $id; StatusPill = (New-MspkiGuiPill -Text '' -Tone Neutral); Message = 'This finding is not in the results on show.'; CanOpen = $false } }
             })
         [void]$sections.Add((New-MspkiGuiPkiSection -Title ('Findings on this address ({0})' -f $ids.Count) -Findings $links))

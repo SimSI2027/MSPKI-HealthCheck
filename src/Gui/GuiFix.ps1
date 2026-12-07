@@ -124,6 +124,23 @@ function Get-MspkiGuiFixMap {
     return $map
 }
 
+function Get-MspkiGuiFixValueHelp {
+    <#
+    .SYNOPSIS
+    GUI-7 W-12: the help line under one value of a fix script. A value that came from this finding is real, so the catalog's
+    "for example <a made-up name>" is left out there (it read as a second, different value). Every other value keeps the whole text.
+    Display only: the catalog and the copied script are not touched. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][AllowNull()][string]$Description, [AllowEmptyString()][string]$Kind = '')
+    if ([string]::IsNullOrEmpty($Description)) { return '' }
+    if ($Kind -ne 'Finding') { return $Description }
+    $o = [System.Text.RegularExpressions.RegexOptions]::Singleline
+    $t = [regex]::Replace($Description, '\s*\(for example[^)]*\)', '', $o)
+    $t = [regex]::Replace($t, ',?\s+for example\s+.*?(?=\.(?:\s+[A-Z]|\s*$))', '', $o)
+    return $t.Trim()
+}
+
 function Get-MspkiGuiFixSheet {
     <#
     .SYNOPSIS
@@ -156,8 +173,10 @@ function Get-MspkiGuiFixSheet {
     $h = [ordered]@{}
     foreach ($p in $v.PSObject.Properties) { $h[$p.Name] = $p.Value }
     $h.Kind = 'FixSheet'
-    $h.Head = 'Fix script {0} {1}' -f [char]0x00B7, [string]$v.Id
-    $h.ForFinding = 'For finding {0}: {1}' -f [string]$v.FindingId, $title
+    # GUI-7 W-04 (VERIFY-1 V1-27): no internal id in the header. Both ids stand in one quiet line at the foot of the sheet, for support.
+    $h.Head = 'Fix script'
+    $h.ForFinding = 'For the finding: {0}' -f $title
+    $h.SupportLine = 'Reference for support: script {0}, finding {1}.' -f [string]$v.Id, [string]$v.FindingId
     $h.RiskPillObj = $pills[0]; $h.RestartPillObj = $pills[1]
     $h.HasSafety = [bool][string]$v.Safety
     $h.HasHost = [bool][string]$v.HostInFinding
@@ -168,6 +187,9 @@ function Get-MspkiGuiFixSheet {
     $h.Parameters = @(foreach ($p in @($v.Parameters)) {
             $o = [ordered]@{}; foreach ($pp in $p.PSObject.Properties) { $o[$pp.Name] = $pp.Value }
             $o.KindGlyph = [string][char]$(switch ([string]$p.Kind) { 'Finding' { 0xE73E } 'Default' { 0xE738 } default { 0xE7BA } })
+            # GUI-7 W-12: under a value that came from this finding, the catalog's "for example <a made-up name>" is left out.
+            $o.Help = Get-MspkiGuiFixValueHelp -Description ([string]$p.Description) -Kind ([string]$p.Kind)
+            $o.Say = ('{0}: {1}. {2}. {3}' -f [string]$p.Name, [string]$p.Shown, [string]$p.KindText, [string]$o.Help)
             [pscustomobject]$o
         })
     $h.LeftPill = $(if ([int]$v.LeftToFill -gt 0) { New-MspkiGuiPill -Text ('{0} left to fill' -f (Format-MspkiGuiCount -Count ([int]$v.LeftToFill) -Singular 'value')) -Tone Warn -Code 0xE7BA } else { New-MspkiGuiPill -Text 'Nothing to fill' -Tone Good -Code 0xE73E })

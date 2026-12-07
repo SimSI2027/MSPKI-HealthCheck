@@ -338,7 +338,7 @@ function Get-MspkiGuiLifecycleModel {
         foreach ($r in @($gp.Certs) + @($gp.Crls)) {
             if ($r.Current -and $null -ne $r.End) { $gen = ''; $same = 0; if ($r.Kind -eq 'Crl') { foreach ($x in $gp.Crls) { if ($x.Label -eq $r.Label) { $same++ } } }; if ($same -gt 1 -and [string]$r.Sub -match 'generation (\S+)') { $gen = ' (' + $Matches[1] + ')' }
                 $low = $r.Countdown.Substring(0, 1).ToLowerInvariant() + $r.Countdown.Substring(1)
-                [void]$lapse.Add([pscustomobject]@{ Id = $r.Id; Kind = $r.Kind; Group = $gp.Name; Short = $gp.Short; Label = ($r.Label + $gen); Due = $r.Countdown; End = $r.End; Tone = $r.Tone; Text = $(if ($gp.Key -eq 'local:this-computer') { '{0} ({1}): {2}' -f $r.Label, $r.Sub, $low } else { '{0}{1} of {2}: {3}' -f $r.Label, $gen, $gp.Name, $low }) }) }
+                [void]$lapse.Add([pscustomobject]@{ Id = $r.Id; Kind = $r.Kind; Group = $gp.Name; Short = $gp.Short; Label = $(if ($gp.Key -eq 'local:this-computer' -and [string]$r.Sub) { [string]$r.Sub } else { $r.Label + $gen }); Due = $r.Countdown; End = $r.End; Tone = $r.Tone; Text = $(if ($gp.Key -eq 'local:this-computer') { '{0} ({1}): {2}' -f $r.Label, $r.Sub, $low } else { '{0}{1} of {2}: {3}' -f $r.Label, $gen, $gp.Name, $low }) }) }
         }
     }
     $la = [object[]]$lapse.ToArray()
@@ -447,6 +447,22 @@ function Get-MspkiGuiTimelineBar {
     $res.Tail = ($b - $m).TotalDays
     $res.After = ($e - $b).TotalDays
     return $res
+}
+
+function Get-MspkiGuiDistinctNextTitle {
+    <#
+    .SYNOPSIS
+    GUI-7 W-29: the "Runs out first" rows of the Timeline. Rows whose titles read the same get their end date after the title, so that
+    each row can be told from the next. -Ends holds the end date of each row as text, in the same order. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Items = @(), [AllowEmptyCollection()][string[]]$Ends = @())
+    $count = @{}
+    foreach ($i in $Items) { $k = [string]$i.Title; $count[$k] = 1 + [int]$count[$k] }
+    for ($x = 0; $x -lt $Items.Count; $x++) {
+        if ([int]$count[[string]$Items[$x].Title] -gt 1 -and $x -lt $Ends.Count -and $Ends[$x]) { $Items[$x].Title = '{0} {1} ends {2}' -f [string]$Items[$x].Title, [char]0x00B7, $Ends[$x] }
+    }
+    return $Items
 }
 
 function Get-MspkiGuiChainChoice {

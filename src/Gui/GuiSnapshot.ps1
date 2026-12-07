@@ -210,6 +210,70 @@ function Save-MspkiGuiSnapshotImage {
     return $Path
 }
 
+function Get-MspkiGuiSnapshotLiveTarget {
+    <#
+    .SYNOPSIS
+    GUI-7 (VERIFY-1 V1-24): the "Now checking" text of the live-map frames, from the results graph on show: the first web address of
+    the run (by name), written as the status bar writes it; '' when the graph has none. Developer tool. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Graph)
+    if ($null -eq $Graph) { return '' }
+    $urls = @(foreach ($e in @($Graph.Entities | Where-Object { $_ -and [string]$_.Type -eq 'Endpoint' })) {
+            $u = ''; if ($null -ne $e.Properties -and $null -ne $e.Properties.PSObject.Properties['Url']) { $u = [string]$e.Properties.Url }
+            if (-not $u) { $u = [string]$e.Name }
+            if ($u -match '^(?i)https?://') { $u }
+        })
+    if ($urls.Count -eq 0) { return '' }
+    $sorted = [string[]]$urls; [Array]::Sort($sorted, [System.StringComparer]::Ordinal)
+    return ('HTTP ' + ($sorted[0] -replace '^(?i)https?://', ''))
+}
+
+function Get-MspkiGuiSnapshotHistoryRoot {
+    <#
+    .SYNOPSIS
+    GUI-7 (VERIFY-1 V1-24): the folder whose runs the History frames list: the output folder the results file on show was written to
+    (the parent of its run folder). '' when there is none. Developer tool. Pure (reads no file).
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$ResultsFile)
+    if (-not $ResultsFile) { return '' }
+    try {
+        $run = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($ResultsFile))
+        $root = [System.IO.Path]::GetDirectoryName($run)
+        if ($root) { return [string]$root }
+    }
+    catch { $null = $_ }
+    return ''
+}
+
+function Get-MspkiGuiSnapshotNoCaData {
+    <#
+    .SYNOPSIS
+    GUI-7 (VERIFY-1 V1-24): the results on show as a run that found no CA would have written them: no Enterprise CA in the inventory,
+    no CA finding, and a graph without the CAs, their certificates and CRLs and the addresses and services that hang on them (the
+    "no CA" frame drew the CAs on its map). Developer tool: a copy; the results on show are not changed. Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Data)
+    $inv = $Data.Inventory | Select-Object -Property *
+    $inv | Add-Member -NotePropertyName EnterpriseCAs -NotePropertyValue @() -Force
+    $none = $Data | Select-Object -Property *
+    $none.Inventory = $inv
+    $none.Findings = @($Data.Findings | Where-Object { $_ -and [string]$_.Category -ne 'CA' })
+    if ($null -ne $Data.PSObject.Properties['Graph'] -and $null -ne $Data.Graph) {
+        $drop = @('CA', 'CACertificate', 'Crl', 'CRL', 'Endpoint', 'Service')
+        $ents = @($Data.Graph.Entities | Where-Object { $_ -and $drop -notcontains [string]$_.Type })
+        $ids = @{}; foreach ($e in $ents) { $ids[[string]$e.Id] = $true }
+        $gr = $Data.Graph | Select-Object -Property *
+        $gr.Entities = $ents
+        $gr.Relations = @($Data.Graph.Relations | Where-Object { $_ -and $ids.ContainsKey([string]$_.From) -and $ids.ContainsKey([string]$_.To) })
+        if ($null -ne $gr.PSObject.Properties['Observations']) { $gr.Observations = @($Data.Graph.Observations | Where-Object { $_ -and $ids.ContainsKey([string]$_.EntityId) }) }
+        $none.Graph = $gr
+    }
+    return $none
+}
+
 function Get-MspkiGuiSnapshotLiveItems {
     <#
     .SYNOPSIS
@@ -415,6 +479,9 @@ function Invoke-MspkiGuiSnapshot {
         Update-MspkiGuiLogView -Scroll
         & $shot '02-running-log'
         & $page $ui.TabSummary
+        # GUI-7 (VERIFY-1 V1-24): the hero is refreshed as the run's timer does, so the frame shows the stage and the progress of the
+        # run ("Ready. Press Run" stood inside "Checking your PKI", with 0 % beside 45 %).
+        Update-MspkiGuiRunningHero; Wait-MspkiGuiIdle -Rounds 2
         & $shot '03-running-overview'
         # The live mission control: the engine's Entity, Relation and Probe items, replayed from the results graph (nothing is scanned).
         # Frames are rendered with reduced motion so that they are deterministic: nodes appear at once and a probed node shows a still ring.
@@ -422,10 +489,12 @@ function Invoke-MspkiGuiSnapshot {
         if ($ResultsFile) { $liveGraph = (Read-MspkiGuiResults -Path $ResultsFile).Graph }
         if ($null -ne $liveGraph) {
             $live = Get-MspkiGuiSnapshotLiveItems -Graph $liveGraph
+            # GUI-7 (VERIFY-1 V1-24): "Now checking" names an address of the set on show (a fixture address stood in every set).
+            $liveTarget = Get-MspkiGuiSnapshotLiveTarget -Graph $liveGraph
             $steps = @(
                 @{ Name = '03a-live-start'; Phase = 0; Pct = 6; Stage = 'Running: Reading Active Directory'; Target = 'LDAP CN=Enrollment Services' }
                 @{ Name = '03b-live-cas'; Phase = 1; Pct = 28; Stage = 'Running: Reading the CAs'; Target = 'COM CA properties' }
-                @{ Name = '03c-live-probing'; Phase = 2; Pct = 55; Stage = 'Running: Checking the published addresses'; Target = 'HTTP pki-dr/CertEnroll/Meridian Issuing CA.crl' }
+                @{ Name = '03c-live-probing'; Phase = 2; Pct = 55; Stage = 'Running: Checking the published addresses'; Target = $liveTarget }
                 @{ Name = '03d-live-late'; Phase = 3; Pct = 86; Stage = 'Running: Reviewing the hierarchy'; Target = '' }
             )
             $g.ForceMotion = $false
@@ -638,9 +707,9 @@ function Invoke-MspkiGuiSnapshot {
                 foreach ($k in 'Right', 'Down', 'Down') { [void](Invoke-MspkiGuiMapKey -Key $k) }
                 Wait-MspkiGuiIdle -Rounds 2
                 & $shot '30b-map-keyboard'
-                $ui.ChkMapProblems.IsChecked = $true; Update-MspkiGuiMapPage; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
+                $ui.ChkMapProblems.IsChecked = $true; Update-MspkiGuiMapPage -Fit; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
                 & $shot '30c-map-problems'
-                $ui.ChkMapProblems.IsChecked = $false
+                $ui.ChkMapProblems.IsChecked = $false; $g.MapFitPending = $true
                 $g.MapFilterSilent = $true; $ui.FltMap.Text = 'lodestar'; $g.MapFilterSilent = $false
                 Update-MspkiGuiMapPage; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
                 & $shot '30d-map-search'
@@ -702,6 +771,13 @@ function Invoke-MspkiGuiSnapshot {
             Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
             # History (GX8): the runs of this forest in the output folder (read a few at a time in the background), the run on show
             # compared with the run before it, then with the oldest run, and the bottom of the comparison (objects added and gone).
+            # GUI-7 (VERIFY-1 V1-24): the History frames list the runs that lie beside the results file on show (the output folder
+            # that run was written to), not the runs of the developer's own output folder (fixture runs stood in the lab sets).
+            $histRootOld = $g.OutputRoot
+            if ($ResultsFile) {
+                $histRoot = Get-MspkiGuiSnapshotHistoryRoot -ResultsFile $ResultsFile
+                if ($histRoot) { $g.OutputRoot = $histRoot; $g.HistRuns = $null; $g.HistStale = $true }
+            }
             & $page $ui.TabHistory
             $histEnd = [DateTime]::Now.AddSeconds(120)
             do { Wait-MspkiGuiMapIdle -TimeoutMs 20000; Wait-MspkiGuiIdle -Rounds 2 } while (($g.HistPending -gt 0 -or $null -eq $g.HistRuns) -and [DateTime]::Now -lt $histEnd)
@@ -715,6 +791,7 @@ function Invoke-MspkiGuiSnapshot {
             }
             if ($ui.HistCmpScroll.IsVisible) { $ui.HistCmpScroll.ScrollToEnd(); Wait-MspkiGuiIdle -Rounds 3; & $shot '36b-history-bottom'; $ui.HistCmpScroll.ScrollToTop() }
             Invoke-MspkiGuiHistoryComparePrevious; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
+            $g.OutputRoot = $histRootOld; $g.HistStale = $true
             # The tree (the text alternative): expand everything, select the first CA node, then drill into its first finding.
             # D-07: back to the map page first (the History frames left the window on History).
             & $page $ui.TabMap
@@ -873,11 +950,8 @@ function Invoke-MspkiGuiSnapshot {
             & $shot '50-partial'
 
             # No CA found: the same run without Enterprise CAs (and without the CA findings).
-            $inv = $data.Inventory | Select-Object -Property *
-            $inv | Add-Member -NotePropertyName EnterpriseCAs -NotePropertyValue @() -Force
-            $none = $data | Select-Object -Property *
-            $none.Inventory = $inv
-            $none.Findings = @($data.Findings | Where-Object { $_ -and [string]$_.Category -ne 'CA' })
+            # GUI-7 (VERIFY-1 V1-24): and without the CAs in the graph, so that the map of the frame draws none.
+            $none = Get-MspkiGuiSnapshotNoCaData -Data $data
             Show-MspkiGuiResult -Data $none
             Set-MspkiGuiState -Text ('Loaded {0} from an earlier run' -f (Format-MspkiGuiCount -Count @($none.Findings).Count -Singular 'finding')) -State Warn
             & $page $ui.TabSummary

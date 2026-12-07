@@ -50,7 +50,8 @@ BeforeAll {
 
             # --- the Overview: the CA cards say the time left as the hierarchy does; the limits of the run are short lines ------------------
             $r.CardPills = (@($ui.CaList.Items | ForEach-Object { [string]$_.ExpiryPill.Text }) -join '|')
-            $r.Limits = [string]$ui.TxtLimits.Text; $r.LimitsMax = [double]$ui.TxtLimits.MaxWidth
+            # (GUI-7 W-06: the limits are a heading and a list now.)
+            $r.Limits = $(if ($ui.PanelLimits.IsVisible) { [string]$ui.TxtLimitsHead.Text + [Environment]::NewLine + (@($ui.LimitsList.ItemsSource) -join [Environment]::NewLine) } else { '' }); $r.LimitsMax = [double]$ui.PanelLimits.MaxWidth
             # --- CAs and templates, Hierarchy, 1920 x 1080 ----------------------------------------------------------------------------------
             [void](Invoke-MspkiGuiShortcut -Key 'D3' -Ctrl $true -Alt $false -Shift $false); & $settle
             $r.GlanceWide = [bool]$ui.PkiGlance.IsVisible

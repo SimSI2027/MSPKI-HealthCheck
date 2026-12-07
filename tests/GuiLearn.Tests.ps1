@@ -70,7 +70,7 @@ Describe 'Learn items, tour, settings and celebration' {
         $stops = @(Get-MspkiGuiTourStop)
         $stops.Count | Should -Be 5
         foreach ($s in $stops) { $xaml | Should -Match ('x:Name="{0}"' -f $s.Target) }
-        $stops[0].Text | Should -Match 'Held down by'
+        $stops[0].Text | Should -Match 'limits the score'   # GUI-7 W-25: "Held down by" is not on screen when nothing limits the score
         $stops[3].Target | Should -Be 'NavPki'
     }
     It 'keeps the settings in gui-settings.json inside the output folder only' {

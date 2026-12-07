@@ -270,6 +270,45 @@ $script:MspkiGuiPlainNoun = @{
     CES = @('enrollment web service', 'enrollment web services'); CEP = @('enrollment policy service', 'enrollment policy services'); NDES = @('NDES service', 'NDES services')
 }
 
+function Get-MspkiGuiAdminGapShort {
+    <#
+    .SYNOPSIS
+    GUI-7 W-09: what was not read, for the narrow column under the score ring. One check is named in full ("the CA-side settings of 4
+    CAs"). Several are named without their "of ..." part, which made an eight-line paragraph and broke a host name in the middle; the
+    headline beside the ring, the tooltip and the name a screen reader hears keep the whole text. A single long host name is left out too.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Gap)
+    if ($null -eq $Gap) { return '' }
+    $items = @(); if ($null -ne $Gap.PSObject.Properties['Items']) { $items = @($Gap.Items | Where-Object { $null -ne $_ }) }
+    if ($items.Count -eq 0) { return [string]$Gap.Short }
+    if ($items.Count -eq 1) {
+        $text = [string]$items[0].Text
+        $of = [regex]::Match($text, ' of (\S{21,})$')
+        if ($of.Success) { $text = [string]$items[0].Name }
+        return ('Not read: {0}.' -f $text)
+    }
+    return ('Not read: {0}.' -f (@($items | ForEach-Object { [string]$_.Name }) -join '; '))
+}
+
+function Get-MspkiGuiAdminGapHeadline {
+    <#
+    .SYNOPSIS
+    GUI-7 W-08: the end of the headline about the administrator-only checks. When every check that was not read was refused to this
+    account it is the model's sentence ("2 checks were refused to this account: ..."). When one more was not read for another reason
+    (the CA database reader is not installed on this computer) the headline said "2 checks" beside a score column that listed 3: it
+    now counts what the score column counts and says how many of them were refused.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Gap)
+    if ($null -eq $Gap) { return '' }
+    $tail = ''; if ($null -ne $Gap.PSObject.Properties['HeadlineTail']) { $tail = [string]$Gap.HeadlineTail }
+    $items = @(); if ($null -ne $Gap.PSObject.Properties['Items']) { $items = @($Gap.Items | Where-Object { $null -ne $_ }) }
+    $rights = @($items | Where-Object { [bool]$_.NeedsRights })
+    if (-not $tail -or $items.Count -le $rights.Count) { return $tail }
+    return ('{0} checks were not read: {1}. {2} refused to this account.' -f $items.Count, (@($items | ForEach-Object { [string]$_.Text }) -join '; '), $(if ($rights.Count -eq 1) { '1 of them was' } else { '{0} of them were' -f $rights.Count }))
+}
+
 function Get-MspkiGuiScoreReasonLine {
     <#
     .SYNOPSIS
@@ -288,7 +327,7 @@ function Get-MspkiGuiScoreReasonLine {
     if ($band) { $parts += $band }
     if ([string]$Score.HeldText) { $parts += [string]$Score.HeldText }
     # FINISH-1 B1 (D27): what the number rests on less: the administrator-only checks that were not read, by name.
-    if ($null -ne $Score.PSObject.Properties['OrLower'] -and [bool]$Score.OrLower -and $null -ne $Score.AdminGap) { $parts += $(if ($Short) { [string]$Score.AdminGap.Short } else { [string]$Score.AdminGap.Text }) }
+    if ($null -ne $Score.PSObject.Properties['OrLower'] -and [bool]$Score.OrLower -and $null -ne $Score.AdminGap) { $parts += $(if ($Short) { Get-MspkiGuiAdminGapShort -Gap $Score.AdminGap } else { [string]$Score.AdminGap.Text }) }
     if ($null -ne $Score.PSObject.Properties['CoverageState'] -and [string]$Score.CoverageState -and [string]$Score.CoverageState -ne 'Full' -and [string]$Score.CoverageText) { $parts += [string]$Score.CoverageText }
     # Whole sentences: a part that another part follows ends with a full stop ("Held down by Revocation (20). Not read: ...").
     for ($i = 0; $i -lt $parts.Count - 1; $i++) { if ([string]$parts[$i] -notmatch '[.!?:;]$') { $parts[$i] = [string]$parts[$i] + '.' } }
@@ -420,7 +459,7 @@ function Get-MspkiGuiNextAction {
         }
         if ($title.Length -gt 110) { $title = $title.Substring(0, 107) + '...' }
         $area = Get-MspkiGuiAreaOfFinding -Category ([string]$worst.Category) -StatusCode ([string]$worst.StatusCode)
-        $pill = Get-MspkiGuiStatusPill -Value (Get-MspkiGuiFindingStatusKey -Finding $worst)
+        $pill = Get-MspkiGuiFindingPill -Finding $worst
         $vd = Get-MspkiGuiActionVerdict -Finding $worst -Diagnosis $d
         [pscustomobject][ordered]@{
             Priority = $prio; Title = $title; Cause = $cause; HasCause = [bool]$cause; Observed = $observed
@@ -531,7 +570,7 @@ function Get-MspkiGuiHeadline {
     $gap = $null
     if ($null -ne $Score -and $null -ne $Score.PSObject.Properties['AdminGap']) { $gap = $Score.AdminGap }
     if ($null -eq $gap -and $null -ne $Coverage -and $null -ne $Coverage.PSObject.Properties['AdminOnly']) { $gap = $Coverage.AdminOnly }
-    if ($null -ne $gap -and [string]$gap.HeadlineTail) { $tail = ' ' + [string]$gap.HeadlineTail }
+    if ($null -ne $gap -and [string]$gap.HeadlineTail) { $tail = ' ' + (Get-MspkiGuiAdminGapHeadline -Gap $gap) }
     if ($tail -and $covGap -match 'CA-side settings|CA database') { $covGap = '' }
     if (-not $HasCa) {
         # F-20: no CA, but findings about published CRLs or addresses still need attention.

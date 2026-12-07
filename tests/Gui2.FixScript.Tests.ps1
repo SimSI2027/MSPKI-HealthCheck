@@ -136,7 +136,8 @@ Describe 'B3: what the screen shows, risk and restart before the script' {
         $v.RestartPill | Should -Be 'Restarts Certificate Services'
         $v.RestartTone | Should -Be 'Warn'
         $v.ProvenText | Should -Be 'Proven in a lab on 5 Dec 2026'
-        $v.ProofLine | Should -Be 'Injected 2026-12-05, detected 2026-12-05, fixed 2026-12-05, verified 2026-12-05, undone 2026-12-05 (session FIX-6).'
+        # GUI-7 W-04: the development session's name is not shown.
+        $v.ProofLine | Should -Be 'Injected 2026-12-05, detected 2026-12-05, fixed 2026-12-05, verified 2026-12-05, undone 2026-12-05.'
         $v.Honest | Should -Be 'A proof in a lab is not a guarantee for your environment. Read the script, and try it where a mistake is cheap, before you run it in production. This tool never runs it.'
         $low = (& $script:View 'RP-01' (& $script:AsFinding (& $script:Of 'RP-01')))[0]
         # No pill is green on a change to a production PKI (AUDIT-6B A6B-15): Low is shown in the neutral tone.
@@ -390,8 +391,10 @@ Describe 'B2: the card of a finding, the mark and the filter (window side, pure)
         $s.NeedsConfirm | Should -BeFalse; $s.Locked | Should -BeFalse
         # One script offered and none named: that one opens (nothing to choose).
         (Get-MspkiGuiFixSheet -Finding $o.Finding).Id | Should -Be 'RP-12'
-        $s.Head | Should -BeLike 'Fix script*RP-12'
-        $s.ForFinding | Should -Be 'For finding F-0042: Template list of Example-Sub-CA'
+        # GUI-7 W-04: no id in the header; both ids in the support line at the foot.
+        $s.Head | Should -Be 'Fix script'
+        $s.ForFinding | Should -Be 'For the finding: Template list of Example-Sub-CA'
+        $s.SupportLine | Should -Be 'Reference for support: script RP-12, finding F-0042.'
         $s.LeftPill.Text | Should -Be '1 value left to fill'
         $s.LeftPill.Tone | Should -Be 'Warn'
         $s.ScriptLabel | Should -BeLike 'The script (Fix-TemplateNameWithoutObject.ps1, * lines)'

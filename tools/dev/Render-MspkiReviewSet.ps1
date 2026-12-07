@@ -12,6 +12,8 @@ Sets rendered, each in the light and dark theme, at the window's minimum size an
   sample      the simulator's two-hierarchy estate sample, issued certificates read (the "populated" state)
   issued-notrequested, issued-componentmissing, issued-denied, issued-capped, issued-partial
               the same sample with the issued-certificates view in that state (only the "CAs and templates" frames are kept)
+  fix         (GUI-7, VERIFY-1 V1-28) the frames of "Copy fix script" that a results file can never show: one script, the list to choose
+              from, the screen, the removal confirmation (tools\dev\Render-MspkiFixFrames.ps1; a staged live run, example names)
 Samples are generated with tools\dev\demo-site\New-MspkiEstateSample.ps1 (fictional demo-world names). The two lab runs can hold real
 names, so everything is written under out\ (anything else is refused) and never committed. An index (review-set.txt) lists each set, its
 frame count, the time it took and any set that failed; the call fails when a set rendered no frames.
@@ -105,6 +107,21 @@ foreach ($s in $sets) {
             [void]$index.Add(('{0,-26} {1,-5} {2,-3}  exit {3}  {4,3} frames  {5,4:N0} s{6}' -f $s.Name, $theme, $size, $p.ExitCode, $count, $sw.Elapsed.TotalSeconds, $(if ($count -eq 0) { '  NO FRAMES' } else { '' })))
             Write-Output $index[$index.Count - 1]
         }
+    }
+}
+# GUI-7 (VERIFY-1 V1-28): the frames a results file can never show (owner decision D28): the card of one fix script, the list to choose
+# from, the fix-script screen and the removal confirmation, from a staged live run of the example.test fixture (Render-MspkiFixFrames.ps1).
+foreach ($theme in $themes) {
+    foreach ($size in $sizes) {
+        $dest = Join-Path $outFull ('fix-{0}-{1}' -f $theme.ToLowerInvariant(), $size)
+        $a = @('-NoProfile', '-STA', '-File', (Join-Path $here 'Render-MspkiFixFrames.ps1'), '-Output', $dest, '-Theme', $theme)
+        if ($size -eq 'min') { $a += '-Minimum' }
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $a -Wait -PassThru -NoNewWindow -RedirectStandardOutput ($dest + '.out.txt') -RedirectStandardError ($dest + '.err.txt')
+        $count = @(Get-ChildItem -LiteralPath $dest -Filter '*.png' -ErrorAction SilentlyContinue).Count
+        if ($count -eq 0 -or $p.ExitCode -ne 0) { $failed++ }
+        [void]$index.Add(('{0,-26} {1,-5} {2,-3}  exit {3}  {4,3} frames  {5,4:N0} s{6}' -f 'fix (staged live run)', $theme, $size, $p.ExitCode, $count, $sw.Elapsed.TotalSeconds, $(if ($count -eq 0) { '  NO FRAMES' } else { '' })))
+        Write-Output $index[$index.Count - 1]
     }
 }
 [System.IO.File]::WriteAllLines((Join-Path $outFull 'review-set.txt'), [string[]]$index.ToArray(), (New-Object System.Text.UTF8Encoding($false)))

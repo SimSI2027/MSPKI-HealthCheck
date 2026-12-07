@@ -79,7 +79,8 @@ Describe 'D-05: the Findings grid never scrolls sideways' {
             $p = Get-MspkiGuiGridColumnPlan -Width $w
             $fixed = $p.Status + $p.Target + $p.Category + $p.Severity + $p.Confidence + $p.ConfidenceIcon
             if ($w -ge 560) { ($w - 22 - $fixed) | Should -BeGreaterOrEqual 140 -Because ('message room at {0}' -f $w) }
-            if (($w - 22) -ge 880) { $p.Confidence | Should -BeGreaterThan 0 } else { $p.ConfidenceIcon | Should -BeGreaterThan 0 }
+            # GUI-7 W-10: below 680 the confidence is in the details pane only (the message gets the room).
+            if (($w - 22) -ge 880) { $p.Confidence | Should -BeGreaterThan 0 } elseif (($w - 22) -ge 680) { $p.ConfidenceIcon | Should -BeGreaterThan 0 } else { ($p.Confidence + $p.ConfidenceIcon) | Should -Be 0 }
         }
     }
 }
@@ -98,7 +99,7 @@ Describe 'D-20 / D-30: coverage in words, one time format' {
         $i.Reason | Should -Not -Match '\\'
         $i.FindingTag | Should -Be 'F1'
         $i.Pill.Text | Should -Be 'Access denied'
-        $c.Text | Should -Match 'could not check'
+        $c.Text | Should -Match '1 access denied'   # GUI-7 W-07: the line counts the words of the badges under it
     }
     It 'writes every time the same way, also inside engine messages' {
         Format-MspkiGuiTime -Value ([datetime]::new(2026, 11, 17, 8, 0, 0, [DateTimeKind]::Utc)) | Should -Be '17 Nov 2026, 08:00 UTC'

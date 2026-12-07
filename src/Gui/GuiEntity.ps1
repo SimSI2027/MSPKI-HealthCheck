@@ -216,6 +216,8 @@ function Get-MspkiGuiEntityPane {
     foreach ($p in @($props)) { if ($p.Name -eq 'CRL number' -and $p.Value -and $p.Value -notmatch '^0x') { $p.Value = '0x' + ([string]$p.Value).ToUpperInvariant() } }
     # D-13: the technical id is a property at the bottom (and in the copied text), not a line under the title.
     $props = @($props) + @([pscustomobject]@{ Name = 'Technical id'; Value = $Id })
+    # GUI-7 W-16: what the pane shows wraps after a comma, a dot or a slash, never inside a word; "Value" stays the plain text (copy, screen reader).
+    $props = @($props | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Value = $_.Value; Shown = (Format-MspkiGuiBreakText -Text ([string]$_.Value)) } })
     $obs = @(); if ($Index.Obs.ContainsKey($Id)) { $obs = @($Index.Obs[$Id]) }
     $toRow = {
         param($o)
@@ -279,10 +281,24 @@ function Get-MspkiGuiEntityPane {
         Seen = $seen; SeenCount = $seen.Count; NoSeen = ($seen.Count -eq 0); Missing = $miss; HasMissing = ($miss.Count -gt 0); MissingCount = $miss.Count
         Related = $related; RelatedCount = $related.Count; NoRelated = ($related.Count -eq 0); Findings = [object[]]$rows; FindingCount = $rows.Count; NoFindings = ($rows.Count -eq 0)
         MissingBadge = ('Missing in {0}' -f (Format-MspkiGuiCount -Count $miss.Count -Singular 'expected place'))
-        SeenBadge = ('Seen or named in {0}' -f (Format-MspkiGuiCount -Count $seen.Count -Singular 'place')); FindingBadge = (Format-MspkiGuiCount -Count $rows.Count -Singular 'finding')
+        SeenBadge = (Get-MspkiGuiSeenBadge -Seen $seen.Count -Related $related.Count); FindingBadge = (Format-MspkiGuiCount -Count $rows.Count -Singular 'finding')
         HasTrust = [bool]$trust; TrustBadge = $trust; TrustText = $trustNote
         Breadcrumbs = $nav.Breadcrumbs; ShowCrumbs = $nav.ShowCrumbs; CanGoBack = $nav.CanGoBack; BackText = $nav.BackText; CopyText = ($copy -join "`r`n")
     }
+}
+
+function Get-MspkiGuiSeenBadge {
+    <#
+    .SYNOPSIS
+    GUI-7 W-18: the badge at the top of an object's pane. An object that the run knows only through another object (a name in a
+    certificate, for example) has no recorded place: the badge said "Seen or named in 0 places" above a card that named the certificate.
+    It now says how the run knows the object: through the objects it is linked to. Pure.
+    #>
+    [CmdletBinding()]
+    param([int]$Seen = 0, [int]$Related = 0)
+    if ($Seen -gt 0) { return ('Seen or named in {0}' -f (Format-MspkiGuiCount -Count $Seen -Singular 'place')) }
+    if ($Related -gt 0) { return ('Known through {0}' -f (Format-MspkiGuiCount -Count $Related -Singular 'linked object')) }
+    return 'No place recorded'
 }
 
 function Get-MspkiGuiEntityLink {

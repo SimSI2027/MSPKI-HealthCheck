@@ -855,11 +855,12 @@
         <ControlTemplate TargetType="ComboBox">
           <Grid>
             <ToggleButton x:Name="Tg" Style="{StaticResource ComboToggle}" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" ClickMode="Press"/>
-            <StackPanel Orientation="Horizontal" IsHitTestVisible="False" Margin="11,0,30,0" VerticalAlignment="Center" HorizontalAlignment="Left">
-              <TextBlock Text="{TemplateBinding Tag}" Foreground="{DynamicResource B.Muted}"/>
-              <TextBlock Text=": " Foreground="{DynamicResource B.Muted}"/>
-              <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" TextElement.FontWeight="SemiBold"/>
-            </StackPanel>
+            <!-- GUI-7 W-23: a choice that is longer than the box ends in an ellipsis (it was cut in the middle of a word: "... on th"). -->
+            <DockPanel IsHitTestVisible="False" Margin="11,0,30,0" VerticalAlignment="Center" HorizontalAlignment="Left" LastChildFill="True">
+              <TextBlock DockPanel.Dock="Left" Text="{TemplateBinding Tag}" Foreground="{DynamicResource B.Muted}"/>
+              <TextBlock DockPanel.Dock="Left" Text=": " Foreground="{DynamicResource B.Muted}"/>
+              <TextBlock Text="{Binding SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
             <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" Focusable="False" PopupAnimation="None">
               <Border MinWidth="{Binding ActualWidth, ElementName=Tg}" MaxHeight="{TemplateBinding MaxDropDownHeight}" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.Control}" BorderThickness="1" CornerRadius="6" Margin="0,0,12,12" Padding="0,4" Effect="{StaticResource PopupShadow}">
                 <ScrollViewer><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>

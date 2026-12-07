@@ -90,7 +90,11 @@
         <Grid Margin="0,0,0,6">
           <Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <TextBlock Text="{Binding Name}" Style="{StaticResource Muted}" Margin="0,0,12,0" TextWrapping="Wrap"/>
-          <TextBox AutomationProperties.Name="{Binding Name}" Grid.Column="1" Text="{Binding Value, Mode=OneWay}" Style="{StaticResource ValueText}"/>
+          <!-- GUI-7 W-16: "Shown" (when the row has one) is the value with invisible break hints, so a distinguished name wraps after a
+               comma and an address after a dot or a slash, never inside a word. A copy never carries the hints (the window removes them). -->
+          <TextBox AutomationProperties.Name="{Binding Name}" Grid.Column="1" Style="{StaticResource ValueText}">
+            <TextBox.Text><PriorityBinding><Binding Path="Shown" Mode="OneWay"/><Binding Path="Value" Mode="OneWay"/></PriorityBinding></TextBox.Text>
+          </TextBox>
         </Grid>
       </DataTemplate>
 
@@ -247,7 +251,7 @@
               <TextBlock Style="{StaticResource Label}" Margin="0,0,0,2"><Run Text="Where this exists ("/><Run Text="{Binding SeenCount, Mode=OneWay}"/><Run Text=")"/></TextBlock>
               <TextBlock Text="Every place this run read the object itself, or found something that names it." Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,0,0,2"/>
               <ItemsControl ItemsSource="{Binding Seen}" ItemTemplate="{StaticResource ObservationRow}" Focusable="False"/>
-              <TextBlock Text="This run did not record where the object was seen." Style="{StaticResource Muted}" Margin="0,6,0,0" Visibility="{Binding NoSeen, Converter={StaticResource BoolToVis}}"/>
+              <TextBlock Text="The run did not see this object itself. It knows it through the related objects below." TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,6,0,0" Visibility="{Binding NoSeen, Converter={StaticResource BoolToVis}}"/>
 
               <TextBlock Style="{StaticResource Label}" Margin="0,20,0,4"><Run Text="Related objects ("/><Run Text="{Binding RelatedCount, Mode=OneWay}"/><Run Text=")"/></TextBlock>
               <ItemsControl ItemsSource="{Binding Related}" ItemTemplate="{StaticResource RelatedLink}" Focusable="False"/>
@@ -307,10 +311,11 @@
                    under revision, a cause that was not confirmed, guided steps only, nothing to repair). Nothing here runs anything. -->
               <Border DataContext="{Binding Fix}" Visibility="{Binding IsScript, Converter={StaticResource BoolToVis}}" Margin="0,16,0,0" Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="6" Padding="12,10">
                 <StackPanel>
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" Foreground="{DynamicResource B.AccentDark}" Margin="0,1,8,0" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}" VerticalAlignment="Center"/>
-                  </StackPanel>
+                  <!-- GUI-7 (found in the new chooser frame, V1-28): the heading wraps; "2 fix scripts, each for a cause this run confir" was cut. -->
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE90F;" Foreground="{DynamicResource B.AccentDark}" Margin="0,2,8,0" VerticalAlignment="Top"/>
+                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                  </DockPanel>
                   <TextBlock Text="{Binding Text}" Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                   <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
                     <ItemsControl.ItemTemplate>
@@ -764,9 +769,10 @@
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
               <!-- Batch 2 item 6: the verdict (Act now, Plan a fix, Accept and document, Ask the PKI owner) and its one-line reason. -->
               <!-- GUI-1 round 1: the reason flows after the verdict and wraps under it (it was cut to "Fine when every c..." at the minimum size). -->
-              <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,3,0,0" ToolTip="{Binding VerdictWhy}">
-                <InlineUIContainer BaselineAlignment="Center"><ContentPresenter Content="{Binding VerdictPill}" ContentTemplate="{StaticResource PillTemplate}" Margin="0,0,6,0"/></InlineUIContainer><Run Text="{Binding VerdictWhy, Mode=OneWay}"/>
-              </TextBlock>
+              <!-- GUI-7 W-09: the verdict on a line of its own and the reason under it, as one even block. Flowing after the pill, the
+                   reason wrapped raggedly around it at the minimum size. -->
+              <ContentPresenter Content="{Binding VerdictPill}" ContentTemplate="{StaticResource PillTemplate}" HorizontalAlignment="Left" Margin="0,5,0,0"/>
+              <TextBlock Text="{Binding VerdictWhy, Mode=OneWay}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0" ToolTip="{Binding VerdictWhy}"/>
 
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -1104,9 +1110,11 @@
           <!-- Overview -->
           <TabItem x:Name="TabSummary" Header="Overview">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-              <Grid>
+              <!-- GUI-7 W-21: the page is at least as tall as its view, so the welcome card sits in the middle of a large window (a little
+                   above the centre) instead of at the top of a blank page. On a small window nothing changes: the card starts at the top. -->
+              <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
                 <!-- Welcome state: before the first run, and after a run that ended without results -->
-                <StackPanel x:Name="PanelWelcome" Margin="24,32,24,24" MaxWidth="880" HorizontalAlignment="Center">
+                <StackPanel x:Name="PanelWelcome" Margin="24,32,24,96" MaxWidth="880" HorizontalAlignment="Center" VerticalAlignment="Center">
                   <Border Style="{StaticResource Card}" Padding="32,28">
                     <StackPanel>
                       <Border Width="48" Height="48" CornerRadius="8" Background="{DynamicResource B.AccentSoft}" HorizontalAlignment="Left" Margin="0,0,0,16">
@@ -1130,6 +1138,12 @@
                           <StackPanel>
                             <TextBlock Text="The last run ended without results" FontWeight="SemiBold" Foreground="{DynamicResource B.BadFore}"/>
                             <TextBlock x:Name="TxtWelcomeError" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <!-- GUI-7 W-20: the next steps come right under the error, so they are in the first screen at the minimum size; the causes follow. -->
+                            <WrapPanel Margin="0,10,0,0">
+                              <Button x:Name="BtnErrLog" Margin="0,0,8,0" Padding="12,0" AutomationProperties.Name="Open the run log"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8A5;"/><TextBlock Text="Open run log"/></StackPanel></Button>
+                              <Button x:Name="BtnErrRun" Margin="0,0,8,0" Padding="12,0" IsEnabled="{Binding IsEnabled, ElementName=BtnRun}" AutomationProperties.Name="Run again"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE768;"/><TextBlock Text="Run again"/></StackPanel></Button>
+                              <Button x:Name="BtnErrOptions" Padding="12,0" AutomationProperties.Name="Change the run options"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE713;"/><TextBlock Text="Change options"/></StackPanel></Button>
+                            </WrapPanel>
                             <!-- D-08: what it means, the likely causes with a read-only check each, and the next step as buttons. -->
                             <TextBlock x:Name="TxtWelcomeErrorMeaning" TextWrapping="Wrap" Margin="0,8,0,0" Style="{StaticResource Small}"/>
                             <TextBlock x:Name="TxtWelcomeErrorCausesLabel" Text="Likely causes, most common first" FontWeight="SemiBold" Margin="0,10,0,2"/>
@@ -1143,11 +1157,6 @@
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <WrapPanel Margin="0,12,0,0">
-                              <Button x:Name="BtnErrLog" Margin="0,0,8,0" Padding="12,0" AutomationProperties.Name="Open the run log"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8A5;"/><TextBlock Text="Open run log"/></StackPanel></Button>
-                              <Button x:Name="BtnErrRun" Margin="0,0,8,0" Padding="12,0" IsEnabled="{Binding IsEnabled, ElementName=BtnRun}" AutomationProperties.Name="Run again"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE768;"/><TextBlock Text="Run again"/></StackPanel></Button>
-                              <Button x:Name="BtnErrOptions" Padding="12,0" AutomationProperties.Name="Change the run options"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE713;"/><TextBlock Text="Change options"/></StackPanel></Button>
-                            </WrapPanel>
                           </StackPanel>
                         </DockPanel>
                       </Border>
@@ -1293,7 +1302,8 @@
                           <ItemsControl x:Name="ActionList" ItemTemplate="{StaticResource NextAction}" Margin="-8,0" IsTabStop="False" Focusable="False"/>
                         <!-- GUI-2 B2: how many findings of the run are offered a fix script; opens the Findings page with only them. -->
                         <Button x:Name="BtnFixFindings" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.Name="Show the findings that have a fix script for a confirmed cause" ToolTip="Show these findings. Each has a script for a cause this run confirmed, which you can read, copy and run yourself; this tool never runs it.">
-                          <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE90F;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtFixFindings"/><TextBlock Text=" Show them" /></StackPanel>
+                          <!-- GUI-7 W-03 (VERIFY-1 V1-26): one wrapping text. Side by side the line was cut at the minimum size ("... Show th"). -->
+                          <TextBlock TextWrapping="Wrap"><Run FontFamily="{StaticResource F.Icons}" FontSize="12" Text="&#xE90F;"/><Run Text="  "/><Run x:Name="TxtFixFindings"/><Run Text=" Show them"/></TextBlock>
                         </Button>
                           <StackPanel x:Name="PanelNoAction" Orientation="Horizontal" Margin="0,12,0,4" Visibility="Collapsed">
                             <TextBlock Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="14" Foreground="{DynamicResource B.GoodFore}" Margin="0,0,8,0"/>
@@ -1413,7 +1423,20 @@
                           <Expander.Header><TextBlock x:Name="TxtCoverageOk"/></Expander.Header>
                           <ItemsControl x:Name="CoverageOkList" ItemTemplate="{StaticResource CoverageRow}" IsTabStop="False" Focusable="False" Margin="4,8,0,0"/>
                         </Expander>
-                        <TextBlock x:Name="TxtLimits" Style="{StaticResource Small}" Margin="0,12,0,0" Visibility="Collapsed" TextWrapping="Wrap" MaxWidth="920" HorizontalAlignment="Left" LineHeight="18"/>
+                        <!-- GUI-7 W-06: a heading in the heading weight and one list item per limit (it was one block of body text). -->
+                        <StackPanel x:Name="PanelLimits" Margin="0,16,0,0" Visibility="Collapsed" MaxWidth="920" HorizontalAlignment="Left">
+                          <TextBlock x:Name="TxtLimitsHead" Text="Limits of this run" Style="{StaticResource Label}"/>
+                          <ItemsControl x:Name="LimitsList" Focusable="False" IsTabStop="False" Margin="0,2,0,0" AutomationProperties.Name="Limits of this run">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <DockPanel Margin="0,6,0,0">
+                                  <TextBlock DockPanel.Dock="Left" Text="&#x2022;" Style="{StaticResource Small}" Margin="2,0,8,0"/>
+                                  <TextBlock Text="{Binding}" Style="{StaticResource Small}" TextWrapping="Wrap" LineHeight="18"/>
+                                </DockPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
                       </StackPanel>
                     </Border>
                   </Grid>
@@ -1467,7 +1490,7 @@
                     </Border>
                     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
                       <DockPanel>
-                        <Button x:Name="BtnExport" AutomationProperties.Name="Export the filtered view" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" VerticalAlignment="Center" ToolTip="Write the findings that match the filters to a CSV file in this run's output folder.">
+                        <Button x:Name="BtnExport" IsEnabled="False" AutomationProperties.Name="Export the filtered view" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" VerticalAlignment="Center" ToolTip="Write the findings that match the filters to a CSV file in this run's output folder.">
                           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE896;" FontSize="14"/><TextBlock Text="Export filtered view"/></StackPanel>
                         </Button>
                         <TextBlock x:Name="TxtShowing" Style="{StaticResource Small}" VerticalAlignment="Center"/>
@@ -1548,9 +1571,14 @@
                             </DataGridTemplateColumn.CellTemplate>
                           </DataGridTemplateColumn>
                           <!-- Narrow grids: confidence as its icon only, the word in the tooltip. -->
-                          <DataGridTemplateColumn x:Name="ColConfidenceIcon" Header="Sure" SortMemberPath="ConfidenceRank" Width="56" MinWidth="52" Visibility="Collapsed" CellStyle="{StaticResource FindCellConfidence}">
+                          <DataGridTemplateColumn x:Name="ColConfidenceIcon" SortMemberPath="ConfidenceRank" Width="56" MinWidth="52" Visibility="Collapsed" CellStyle="{StaticResource FindCellConfidence}">
+                            <!-- GUI-7 W-10: the header was the word "Sure". An icon column has an icon header (the "confirmed" mark); its name for a
+                                 screen reader and its tooltip are the term "Confidence" (section 9). -->
+                            <DataGridTemplateColumn.Header>
+                              <TextBlock Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="13" HorizontalAlignment="Center" AutomationProperties.Name="Confidence"/>
+                            </DataGridTemplateColumn.Header>
                             <!-- FINISH-1 B3 (AUDIT-6A A6A-30): the marks of this column are explained where they stand. -->
-                            <DataGridTemplateColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="ToolTip" Value="How sure the tool is of the finding. A check mark: confirmed by this run. A link: referenced by another object. A question mark: inferred, or not known. Point at a mark for its word."/></Style></DataGridTemplateColumn.HeaderStyle>
+                            <DataGridTemplateColumn.HeaderStyle><Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}"><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="AutomationProperties.Name" Value="Confidence"/><Setter Property="ToolTip" Value="Confidence: how sure the tool is of the finding. A check mark: confirmed by this run. A link: referenced by another object. A question mark: inferred, or not known. Point at a mark for its word."/></Style></DataGridTemplateColumn.HeaderStyle>
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate><TextBlock Style="{StaticResource Glyph}" Text="{Binding ConfidencePill.Glyph}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding ConfidencePill.Text}" AutomationProperties.Name="{Binding ConfidencePill.Text}"/></DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -1633,7 +1661,19 @@
                           <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Line X1="0" Y1="6" X2="16" Y2="6" Stroke="{DynamicResource B.ControlStrong}" StrokeThickness="1.5" StrokeDashArray="2,2" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Issuer not confirmed" Style="{StaticResource Small}"/></StackPanel>
                           <StackPanel Orientation="Horizontal"><Line X1="0" Y1="6" X2="16" Y2="6" Stroke="{DynamicResource B.ControlStrong}" StrokeThickness="1.2" StrokeDashArray="1,2.5" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Guessed address, not confirmed" Style="{StaticResource Small}"/></StackPanel>
                         </WrapPanel>
-                        <Button x:Name="BtnMapCollapse" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.Name="Group the addresses again" ToolTip="Fold the expanded groups back into one counted node per host">
+                        <!-- GUI-7 W-22: the zoom controls are part of the footer, not a card over the map: nothing covers a node. -->
+                        <Border x:Name="MapZoomBar" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,-4,0,-4" Visibility="Collapsed">
+                          <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnZoomOut" Style="{StaticResource SubtleButton}" Width="32" Padding="0" AutomationProperties.Name="Zoom out" ToolTip="Zoom out (Ctrl+minus)"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE71F;" FontSize="14" Margin="0" HorizontalAlignment="Center"/></Button>
+                            <Slider x:Name="SldZoom" Style="{StaticResource ZoomSlider}" Width="104" Minimum="0.25" Maximum="2.5" Value="1" Margin="4,0" VerticalAlignment="Center" AutomationProperties.Name="Zoom" ToolTip="Zoom (Ctrl and the mouse wheel)" SmallChange="0.1" LargeChange="0.25"/>
+                            <Button x:Name="BtnZoomIn" Style="{StaticResource SubtleButton}" Width="32" Padding="0" AutomationProperties.Name="Zoom in" ToolTip="Zoom in (Ctrl+plus)"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8A3;" FontSize="14" Margin="0" HorizontalAlignment="Center"/></Button>
+                            <TextBlock x:Name="TxtZoom" Width="48" TextAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Small}" Text="100 %"/>
+                            <Button x:Name="BtnZoomFit" Style="{StaticResource SubtleButton}" Padding="8,0" AutomationProperties.Name="Fit the map to the window" ToolTip="Fit the map to the window (Ctrl+0)">
+                              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE9A6;" FontSize="14" Margin="0,0,6,0"/><TextBlock Text="Fit"/></StackPanel>
+                            </Button>
+                          </StackPanel>
+                        </Border>
+                          <Button x:Name="BtnMapCollapse" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.Name="Group the addresses again" ToolTip="Fold the expanded groups back into one counted node per host">
                           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE70E;" FontSize="12"/><TextBlock Text="Group again"/></StackPanel>
                         </Button>
                         <TextBlock x:Name="TxtMapPageStats" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -1655,17 +1695,6 @@
                       </StackPanel>
                       <Border x:Name="MapBusy" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0" Padding="12,6" CornerRadius="14" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" Visibility="Collapsed" IsHitTestVisible="False" Effect="{StaticResource PopupShadow}">
                         <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE895;" FontSize="12" Foreground="{DynamicResource B.Accent}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Updating the map..." Style="{StaticResource Small}"/></StackPanel>
-                      </Border>
-                      <Border x:Name="MapZoomBar" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12,12,210,12" Padding="4" CornerRadius="6" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" Effect="{StaticResource CardShadow}" Visibility="Collapsed">
-                        <StackPanel Orientation="Horizontal">
-                          <Button x:Name="BtnZoomOut" Style="{StaticResource SubtleButton}" Width="32" Padding="0" AutomationProperties.Name="Zoom out" ToolTip="Zoom out (Ctrl+minus)"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE71F;" FontSize="14" Margin="0" HorizontalAlignment="Center"/></Button>
-                          <Slider x:Name="SldZoom" Style="{StaticResource ZoomSlider}" Width="104" Minimum="0.25" Maximum="2.5" Value="1" Margin="4,0" VerticalAlignment="Center" AutomationProperties.Name="Zoom" ToolTip="Zoom (Ctrl and the mouse wheel)" SmallChange="0.1" LargeChange="0.25"/>
-                          <Button x:Name="BtnZoomIn" Style="{StaticResource SubtleButton}" Width="32" Padding="0" AutomationProperties.Name="Zoom in" ToolTip="Zoom in (Ctrl+plus)"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE8A3;" FontSize="14" Margin="0" HorizontalAlignment="Center"/></Button>
-                          <TextBlock x:Name="TxtZoom" Width="48" TextAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Small}" Text="100 %"/>
-                          <Button x:Name="BtnZoomFit" Style="{StaticResource SubtleButton}" Padding="8,0" AutomationProperties.Name="Fit the map to the window" ToolTip="Fit the map to the window (Ctrl+0)">
-                            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE9A6;" FontSize="14" Margin="0,0,6,0"/><TextBlock Text="Fit"/></StackPanel>
-                          </Button>
-                        </StackPanel>
                       </Border>
                       <Border x:Name="MiniMap" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12" Width="186" Height="126" Padding="4" CornerRadius="6" Background="{DynamicResource B.Card}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" Effect="{StaticResource CardShadow}" Visibility="Collapsed" Cursor="Hand" ToolTip="The whole map: click or drag to move the view" AutomationProperties.Name="Minimap">
                         <Grid ClipToBounds="True">
@@ -2418,7 +2447,8 @@
                   </DockPanel>
                 </Border>
                 <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Focusable="False"/>
-                <Border Grid.Column="2" Style="{StaticResource Panel}" ClipToBounds="True">
+                <!-- GUI-7 W-21: the card is as tall as what it says (three lines of a term no longer float in a card as tall as the window). -->
+                <Border Grid.Column="2" Style="{StaticResource Panel}" ClipToBounds="True" VerticalAlignment="Top">
                   <ScrollViewer x:Name="LearnDetailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <StackPanel x:Name="LearnDetail" Margin="24,20,24,24" MaxWidth="760" HorizontalAlignment="Left">
                       <StackPanel Orientation="Horizontal">
@@ -2493,10 +2523,28 @@
               <Style x:Key="PkiIssuedStatusCell" TargetType="DataGridCell" BasedOn="{StaticResource PkiCell}">
                 <Setter Property="AutomationProperties.Name" Value="{Binding [Shown], StringFormat='Status: {0}'}"/>
               </Style>
+              <!-- GUI-7 W-24: a name of the issued table. Where the table is too narrow for whole names (its Tag is "Wrap", set with the
+                   column plan), a name takes a second line before it ends in an ellipsis: "Aurora Iss..." and "Alcyone-Au..." read whole. -->
+              <Style x:Key="PkiIssuedName" TargetType="TextBlock">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGrid}}" Value="Wrap">
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                    <Setter Property="MaxHeight" Value="38"/>
+                    <Setter Property="Margin" Value="0,4"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
               <Style x:Key="PkiIssuedRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                 <Setter Property="AutomationProperties.Name" Value="{Binding [Say]}"/>
                 <!-- GUI-2 (D20): a row says which CA issued it, also where the CA column is not on show. -->
                 <Setter Property="ToolTip" Value="{Binding [CA], StringFormat='Issued by {0}'}"/>
+                <!-- GUI-7 W-24: where names do not fit whole, every row has room for two lines (one fixed height, so the list still virtualizes). -->
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGrid}}" Value="Wrap">
+                    <Setter Property="Height" Value="48"/>
+                  </DataTrigger>
+                </Style.Triggers>
               </Style>
               <!-- GUI-2 A3 (D9): two lines in every header (40 px): the CA and its hierarchy, or a longer CA name on both lines. -->
               <Style x:Key="PkiHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
@@ -2820,10 +2868,11 @@
                             <DataGridTemplateColumn x:Name="ColPkiRisk" Header="Findings" SortMemberPath="Risks" Width="118" MinWidth="104" CellStyle="{StaticResource PkiCellRisk}">
                               <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                  <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource PkiToneGlyph}" Tag="{Binding [RiskTone]}" Text="{Binding [RiskGlyph]}" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding [RiskText]}" ToolTip="{Binding [RiskText]}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                  </StackPanel>
+                                  <!-- GUI-7 W-24: the words take a second line before they are cut ("No object i..." read as a riddle). -->
+                                  <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource PkiToneGlyph}" Tag="{Binding [RiskTone]}" Text="{Binding [RiskGlyph]}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding [RiskText]}" ToolTip="{Binding [RiskText]}" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="34" LineHeight="17" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"/>
+                                  </DockPanel>
                                 </DataTemplate>
                               </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -2914,11 +2963,11 @@
                               <ContextMenu><MenuItem x:Name="MenuPkiIssuedCopy" Header="Copy the selected rows"/></ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
-                              <DataGridTextColumn x:Name="ColIssCa" Header="CA" Binding="{Binding [CaShown]}" SortMemberPath="CA" Width="150" MinWidth="90"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [CA]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssCa" Header="CA" Binding="{Binding [CaShown]}" SortMemberPath="CA" Width="150" MinWidth="90"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource PkiIssuedName}"><Setter Property="ToolTip" Value="{Binding [CA]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                               <DataGridTextColumn x:Name="ColIssRequest" Header="Request" Binding="{Binding [RequestId]}" SortMemberPath="RequestId" Width="84" MinWidth="80"/>
-                              <DataGridTextColumn x:Name="ColIssTemplate" Header="Template" Binding="{Binding [Template]}" SortMemberPath="Template" Width="184" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Template]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn x:Name="ColIssRequester" Header="Requester" Binding="{Binding [RequesterShown]}" SortMemberPath="Requester" Width="168" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Requester]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn x:Name="ColIssCommonName" Header="Common name" Binding="{Binding [CommonName]}" SortMemberPath="CommonName" Width="*" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [CommonName]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssTemplate" Header="Template" Binding="{Binding [Template]}" SortMemberPath="Template" Width="184" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource PkiIssuedName}"><Setter Property="ToolTip" Value="{Binding [Template]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssRequester" Header="Requester" Binding="{Binding [RequesterShown]}" SortMemberPath="Requester" Width="168" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource PkiIssuedName}"><Setter Property="ToolTip" Value="{Binding [Requester]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssCommonName" Header="Common name" Binding="{Binding [CommonName]}" SortMemberPath="CommonName" Width="*" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource PkiIssuedName}"><Setter Property="ToolTip" Value="{Binding [CommonName]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                               <DataGridTextColumn x:Name="ColIssFrom" Header="Valid from" Binding="{Binding [ValidFrom], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidFrom" Width="100" MinWidth="96"/>
                               <DataGridTextColumn x:Name="ColIssTo" Header="Valid to" Binding="{Binding [ValidTo], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidTo" Width="100" MinWidth="96"/>
                               <DataGridTextColumn x:Name="ColIssSerial" Header="Serial number" Binding="{Binding [Serial]}" SortMemberPath="Serial" Width="150" MinWidth="110" FontFamily="{StaticResource F.Mono}" FontSize="12"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Serial]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
@@ -2977,16 +3026,22 @@
                     <!-- FINISH-1 Part C (GUI-DESIGN section 14, parity PW-3 and PW-4): the Addresses view. One row per address the run found;
                          the filter is a native row filter of the table, so no script runs per row. -->
                     <DockPanel x:Name="PkiAddrPanel" Visibility="Collapsed">
-                      <Border DockPanel.Dock="Top" Padding="16,12,16,10" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
-                        <TextBlock x:Name="TxtPkiAddrSummary" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                      </Border>
-                      <Border x:Name="PkiAddrFilters" DockPanel.Dock="Top" Padding="16,10,16,2" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
-                        <WrapPanel>
-                          <TextBox x:Name="FltPkiAddr" Style="{StaticResource SearchBox}" Width="216" Margin="0,0,12,8" Tag="Search addresses (Ctrl+F)" ToolTip="Type words; an address must contain every word in its address, kind, where it was found, CA or status code." AutomationProperties.Name="Search addresses"/>
-                          <ComboBox x:Name="FltPkiAddrKind" Style="{StaticResource FilterCombo}" Tag="Kind" Width="248" Margin="0,0,12,8" AutomationProperties.Name="Kind filter for addresses"/>
-                          <ComboBox x:Name="FltPkiAddrResult" Style="{StaticResource FilterCombo}" Tag="Result" Width="176" Margin="0,0,12,8" AutomationProperties.Name="Result filter for addresses"/>
-                          <ToggleButton x:Name="ChipPkiAddrNot" Style="{StaticResource ChipToggle}" Margin="0,0,12,8" ToolTip="Only the addresses this run listed but did not contact" AutomationProperties.Name="Only addresses that were not contacted"><TextBlock Text="Not contacted"/></ToggleButton>
-                        </WrapPanel>
+                      <!-- GUI-7 W-13: one bar. The search, the summary of the run's addresses beside it, and the filters under them; on a short
+                           window the filters are behind the "Filters" button (as on the Findings page), so the bar is one row, not three. -->
+                      <Border x:Name="PkiAddrFilters" DockPanel.Dock="Top" Padding="16,12,16,4" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                        <StackPanel>
+                          <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="216"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBox x:Name="FltPkiAddr" Style="{StaticResource SearchBox}" Tag="Search addresses (Ctrl+F)" ToolTip="Type words; an address must contain every word in its address, kind, where it was found, CA or status code." AutomationProperties.Name="Search addresses"/>
+                            <ToggleButton x:Name="BtnPkiAddrFilters" Grid.Column="1" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show or hide the filters: kind, result and not contacted" AutomationProperties.Name="Show the filters"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE71C;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtPkiAddrFiltersBtn" Text="Filters"/></StackPanel></ToggleButton>
+                            <TextBlock x:Name="TxtPkiAddrSummary" Grid.Column="2" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                          </Grid>
+                          <WrapPanel x:Name="PkiAddrFilterBlock">
+                            <ComboBox x:Name="FltPkiAddrKind" Style="{StaticResource FilterCombo}" Tag="Kind" Width="248" Margin="0,0,12,8" AutomationProperties.Name="Kind filter for addresses"/>
+                            <ComboBox x:Name="FltPkiAddrResult" Style="{StaticResource FilterCombo}" Tag="Result" Width="176" Margin="0,0,12,8" AutomationProperties.Name="Result filter for addresses"/>
+                            <ToggleButton x:Name="ChipPkiAddrNot" Style="{StaticResource ChipToggle}" Margin="0,0,12,8" ToolTip="Only the addresses this run listed but did not contact" AutomationProperties.Name="Only addresses that were not contacted"><TextBlock Text="Not contacted"/></ToggleButton>
+                          </WrapPanel>
+                        </StackPanel>
                       </Border>
                       <Border x:Name="PkiAddrFooter" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="44">
                         <DockPanel>
@@ -3118,7 +3173,9 @@
       </Canvas>
 
       <!-- ===== In-app toasts (GX4): replace the Windows message boxes. Newest at the bottom; each closes by itself or with its X. ===== -->
-      <StackPanel x:Name="ToastHost" Grid.Row="1" Grid.ColumnSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,24,20" Width="380" Panel.ZIndex="90"
+      <!-- GUI-7 W-27: at the lower left of the page, above the footer of a table. At the lower right a notice covered the actions of the
+           footers (Copy, Export) and of the details pane; here it is over rows only, and only for a few seconds. -->
+      <StackPanel x:Name="ToastHost" Grid.Row="1" Grid.Column="1" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="24,0,0,60" Width="380" Panel.ZIndex="90"
                   AutomationProperties.Name="Notifications"/>
 
       <!-- ===== Command palette (Ctrl+K, GX4): pages, commands, objects by name, findings by text. Esc closes and returns focus. ===== -->
@@ -3254,7 +3311,7 @@
                           </StackPanel>
                           <StackPanel Grid.Column="1">
                             <TextBox Text="{Binding Shown, Mode=OneWay}" Style="{StaticResource ValueText}" FontFamily="{StaticResource F.Mono}" FontSize="12" AutomationProperties.Name="{Binding Say}"/>
-                            <TextBlock Text="{Binding Description}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            <TextBlock Text="{Binding Help}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                           </StackPanel>
                         </Grid>
                       </Border>
@@ -3288,6 +3345,8 @@
                     <TextBox Text="{Binding Honest, Mode=OneWay}" Style="{StaticResource ValueText}" FontWeight="SemiBold" Margin="0,6,0,0" AutomationProperties.Name="A lab proof is not a guarantee"/>
                   </StackPanel>
                 </Border>
+                <!-- GUI-7 W-04: the two ids, in a quiet place (they were in the header). -->
+                <TextBox Text="{Binding SupportLine, Mode=OneWay}" Style="{StaticResource ValueText}" FontSize="11" Foreground="{DynamicResource B.Muted}" Margin="0,10,0,0" AutomationProperties.Name="Reference for support"/>
               </StackPanel>
             </ScrollViewer>
           </DockPanel>

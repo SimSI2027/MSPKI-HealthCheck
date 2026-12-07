@@ -59,6 +59,34 @@ function Get-MspkiGuiEndpointLabel {
     return $leaf
 }
 
+function Get-MspkiGuiMapDistinctPart {
+    <#
+    .SYNOPSIS
+    GUI-7 W-19: for addresses that would carry the same words on the map, the short part of each address that tells them apart (one
+    text per address, in the same order; '' when nothing does). Tried in this order: the folders of a web address (nearest the file
+    first), the parts of a directory object's name after the first, what is read from the directory object ("base CRL", "delta CRL"),
+    the port, and at last a number. The first one whose values all differ wins. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][string[]]$Urls = @())
+    $n = @($Urls).Count
+    if ($n -lt 2) { return , ([string[]]@(foreach ($u in @($Urls)) { '' })) }
+    $dec = @(foreach ($u in $Urls) { try { [System.Uri]::UnescapeDataString([string]$u) } catch { [string]$u } })
+    $cands = New-Object System.Collections.ArrayList
+    $seg = @(foreach ($u in $dec) { $p = @(); if ($u -match '^(?i)https?://[^/]*/(.*)$') { $p = @((($Matches[1] -replace '[?#].*$', '').TrimEnd('/')) -split '/'); [array]::Reverse($p) }; , $p })
+    for ($i = 1; $i -le 3; $i++) { [void]$cands.Add([string[]]@(foreach ($p in $seg) { if (@($p).Count -gt $i) { [string]$p[$i] } else { '' } })) }
+    $rdn = @(foreach ($u in $dec) { $p = @(); if ($u -match '^(?i)ldaps?://[^/]*/([^?]+)') { $p = @($Matches[1] -split '(?<!\\),' | ForEach-Object { ($_ -replace '^\s*[A-Za-z]+=', '').Trim() }) }; , $p })
+    for ($i = 1; $i -le 3; $i++) { [void]$cands.Add([string[]]@(foreach ($p in $rdn) { if (@($p).Count -gt $i) { [string]$p[$i] } else { '' } })) }
+    $word = @{ certificaterevocationlist = 'base CRL'; deltarevocationlist = 'delta CRL'; cacertificate = 'CA certificate'; crosscertificatepair = 'cross certificate' }
+    [void]$cands.Add([string[]]@(foreach ($u in $dec) { if ($u -match '^(?i)ldaps?://[^?]*\?([^?]+)') { $a = [string]$Matches[1]; if ($word.ContainsKey($a.ToLowerInvariant())) { $word[$a.ToLowerInvariant()] } else { $a } } else { '' } }))
+    [void]$cands.Add([string[]]@(foreach ($u in $dec) { if ($u -match '^[a-zA-Z]+://[^/:]*:(\d+)') { 'port ' + $Matches[1] } else { '' } }))
+    foreach ($c in $cands) {
+        $vals = @($c | Where-Object { $_ })
+        if ($vals.Count -eq $n -and @($vals | Sort-Object -Unique).Count -eq $n) { return , $c }
+    }
+    return , ([string[]]@(for ($i = 1; $i -le $n; $i++) { '{0} of {1}' -f $i, $n }))
+}
+
 function Get-MspkiGuiWorseTone {
     # The more serious of two tones (Bad > Warn > Admin > Good > Neutral/Info).
     param([string]$A, [string]$B)
@@ -402,6 +430,15 @@ function Get-MspkiGuiMapModel {
     foreach ($grp in $same.Values) {
         if ($grp.Count -lt 2) { continue }
         foreach ($n in $grp) { if ([string]$n.Url -match '^[a-zA-Z]+://([^/:]+)') { $n.Sub = '{0} {1} {2}' -f $n.Sub, [char]0x00B7, (Get-MspkiGuiShortHost -Name $Matches[1]) } }
+    }
+    # GUI-7 W-19: addresses that still read the same (three CEP addresses on one host; the base and the delta CRL object of one CA in
+    # the directory) get the part of the address that tells them apart.
+    $same = @{}
+    foreach ($n in $nodes.Values) { if ($n.Kind -eq 'Endpoint') { $k = [string]$n.Label + '|' + [string]$n.Sub; if (-not $same.ContainsKey($k)) { $same[$k] = New-Object System.Collections.ArrayList }; [void]$same[$k].Add($n) } }
+    foreach ($grp in $same.Values) {
+        if ($grp.Count -lt 2) { continue }
+        $part = @(Get-MspkiGuiMapDistinctPart -Urls ([string[]]@($grp | ForEach-Object { [string]$_.Url })))
+        for ($i = 0; $i -lt $grp.Count; $i++) { if ($i -lt $part.Count -and $part[$i]) { $grp[$i].Sub = '{0} {1} {2}' -f $grp[$i].Sub, [char]0x00B7, $part[$i] } }
     }
     # Path health (owner review item 5) and the meaning of every link (item 6).
     foreach ($l in $links) {

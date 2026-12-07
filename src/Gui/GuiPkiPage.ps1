@@ -194,6 +194,34 @@ function Update-MspkiGuiPkiAddressFilter {
         $c = $ui.PkiHost.Content
         if ($null -ne $c -and $null -ne $c.PSObject.Properties['Sub'] -and [string]$c.Sub -eq 'Address') { Update-MspkiGuiPkiPaneForView }
     }
+    Update-MspkiGuiPkiAddressFilterMode
+}
+
+function Update-MspkiGuiPkiAddressFilterMode {
+    <#
+    .SYNOPSIS
+    GUI-7 W-13: on a short window the kind and result filters of the Addresses view are behind the "Filters" button (the rule and the
+    button of the Findings page), so the table shows two rows more; the button says how many filters are on.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    if ($null -eq $g) { return }
+    $ui = $g.Ui
+    if ($null -eq $ui.BtnPkiAddrFilters -or $null -eq $ui.PkiAddrFilterBlock -or $null -eq $ui.PkiAddrPanel) { return }
+    $compact = Test-MspkiGuiFindingsCompact -PanelHeight ([double]$ui.PkiAddrPanel.ActualHeight)
+    $btn = $(if ($compact) { 'Visible' } else { 'Collapsed' })
+    $block = $(if (-not $compact -or [bool]$ui.BtnPkiAddrFilters.IsChecked) { 'Visible' } else { 'Collapsed' })
+    if ([string]$ui.BtnPkiAddrFilters.Visibility -ne $btn) { $ui.BtnPkiAddrFilters.Visibility = $btn }
+    if ([string]$ui.PkiAddrFilterBlock.Visibility -ne $block) { $ui.PkiAddrFilterBlock.Visibility = $block }
+    $n = 0
+    foreach ($c in @('FltPkiAddrKind', 'FltPkiAddrResult')) { if ([int]$ui[$c].SelectedIndex -gt 0) { $n++ } }
+    if ([bool]$ui.ChipPkiAddrNot.IsChecked) { $n++ }
+    $t = Get-MspkiGuiFilterButtonText -Count $n
+    if ([string]$ui.TxtPkiAddrFiltersBtn.Text -ne [string]$t.Text) {
+        $ui.TxtPkiAddrFiltersBtn.Text = [string]$t.Text
+        [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnPkiAddrFilters, [string]$t.Name)
+    }
 }
 
 function Update-MspkiGuiPkiAddressColumns {
@@ -285,6 +313,8 @@ function Update-MspkiGuiPkiIssuedColumns {
         else { $col.Width = New-Object System.Windows.Controls.DataGridLength([double]$c.Width) }
     }
     $ui.PkiColumnList.ItemsSource = @($plan.Choices)
+    # GUI-7 W-24: where the names do not fit whole, a name takes a second line before it is cut (the style reads the table's Tag).
+    $ui.PkiIssuedGrid.Tag = $(if ([bool]$plan.Cut) { 'Wrap' } else { '' })
     # The domain every requester shares is said once, in the column header, and left out of the rows (the tooltip has the whole account).
     $dom = ''; if ($st.Chars.ContainsKey('RequesterDomain')) { $dom = [string]$st.Chars.RequesterDomain }
     $ui.ColIssRequester.Header = $(if ($dom) { 'Requester ({0})' -f $dom } else { 'Requester' })
@@ -1295,6 +1325,8 @@ function Initialize-MspkiGuiPkiPage {
     $ui.FltPkiAddrResult.Add_SelectionChanged($addrFilter)
     foreach ($ev in 'Checked', 'Unchecked') { $ui.ChipPkiAddrNot."Add_$ev"($addrFilter) }
     $ui.BtnPkiAddrClear.Add_Click({ Clear-MspkiGuiPkiAddressFilter })
+    foreach ($ev in 'Checked', 'Unchecked') { $ui.BtnPkiAddrFilters."Add_$ev"({ try { Update-MspkiGuiPkiAddressFilterMode } catch { $null = $_ } }) }
+    $ui.PkiAddrPanel.Add_SizeChanged({ param($s, $e) if ($e.HeightChanged) { try { Update-MspkiGuiPkiAddressFilterMode } catch { $null = $_ } } })
     $ui.PkiAddrGrid.Add_SizeChanged({ try { Update-MspkiGuiPkiAddressColumns } catch { $null = $_ } })
     $ui.BtnPkiAddrEmptyClear.Add_Click({ Clear-MspkiGuiPkiAddressFilter; Set-MspkiGuiFocusLater -Element $script:MspkiGui.Ui.FltPkiAddr })
     $ui.PkiAddrGrid.Add_SelectionChanged({
