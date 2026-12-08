@@ -389,14 +389,15 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
 - Rights needed:     DNS administrator (DnsAdmins or Domain Admins) on that DNS server.
 - Why it happens:    The alias was planned (put in the certificate request, or in a CA's URL list) but its DNS record was never added, or it was deleted. Clients that use that name fail to connect although the server works.
 - Why the fix works: A CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.
-- Safety:            The script stops without a change when the name already has a record or already resolves, when the zone is not on this server, or when the target does not resolve.
-- Parameters:        `-ZoneName` (required): The DNS zone that holds the alias, for example corp.example.test. · `-Alias` (required): The alias relative to the zone, for example app for app.corp.example.test (the name from the finding). · `-TargetHost` (required): The full name of the host that really serves the alias, for example web01.corp.example.test. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-03-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
+- Safety:            The script stops without a change when the name already has a record or already resolves, when no zone on that server holds the name, when a short name comes without -ZoneName, or when the target does not resolve. It never doubles the zone, and it says fixed only after that DNS server answers for the full name with the alias and an address of the target.
+- Parameters:        `-Alias` (required; filled from the finding): The name from the finding: the full name of the address (for example pki.corp.example.test), or its first label with -ZoneName. · `-TargetHost` (required): The full name of the host that really serves the alias, for example web01.corp.example.test. · `-ZoneName` (optional): The DNS zone that holds the alias. Without it, the script takes the longest zone on that DNS server that the full name lies in, and says which. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-03-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the alias resolves to the target. Then run the health check: the Warning "names ... in its Subject Alternative Name, but ... does not resolve" is gone (in the lab the run equalled the baseline). Clients that cached the failed lookup may need ipconfig /flushdns.
-- How to undo:       Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).
-- Risk:              Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when the zone is not on that server or the target does not resolve.
+- How to undo:       Run the line the script printed after "Undo:": Remove-DnsServerResourceRecord for the one alias it added.
+- Risk:              Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when no zone on that server holds the name or the target does not resolve.
 - Restart impact:    None: no service restarts.
-- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the HowToUndo (the CNAME removed again: the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Fail `DNS_FAIL` on the CRL address, cause `dns-alias-missing` confirmed by the forest's DNS servers asked directly; -Alias filled from the finding (administrator and normal user)) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line run (the alias removed again, the same action as the inject), then the script again with the full name and -ZoneName (no doubled zone); a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the HowToUndo (the CNAME removed again: the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the record removed again (the same action as the inject), then the script again)
   - Proven in lab (NIGHT-1): inject 2026-11-30 (CNAME deleted) · detect 2026-11-30 (`DNS_FAIL`, Warning, Confirmed) · fix · verify · rollback = the inject · `dc01`
 
@@ -404,36 +405,67 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
 <#
 Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (playbook RP-03).
 Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
-Example: .\Fix-MissingAlias.ps1 -ZoneName corp.example.test -Alias app -TargetHost web01.corp.example.test
+Example: .\Fix-MissingAlias.ps1 -Alias pki.corp.example.test -TargetHost web01.corp.example.test
+     or: .\Fix-MissingAlias.ps1 -Alias pki -ZoneName corp.example.test -TargetHost web01.corp.example.test
 
 Why the fault happens: the alias was planned (put in the certificate request, or in a CA's URL list) but its DNS record was never added,
 or it was deleted. Clients that use that name fail to connect although the server works.
 Why the fix works: a CNAME from the alias to the host that serves it makes the name resolve; the certificate already names it.
-Safety: the script stops without a change when the name already has a record or already resolves, when the zone is not on this
-server, or when the target does not resolve.
-Undo: Remove-DnsServerResourceRecord -ZoneName <zone> -Name <alias> -RRType CName -Force (only for a test).
+Safety: the script stops without a change when the name already has a record or already resolves, when no zone on this server holds
+the name, when a short name comes without -ZoneName, or when the target does not resolve. It says "fixed" only after this DNS server
+answers for the full name with the alias and an address of the target.
+Exit codes: 0 fixed or nothing to do; 1 not fixed, nothing changed; 2 stopped partway (the printed undo line removes the record).
+Undo: the script prints the exact command at the end ("Undo: ..."): it removes the alias it added.
 #>
 [CmdletBinding()]
 param(
-    # The DNS zone that holds the alias, for example corp.example.test.
-    [Parameter(Mandatory = $true)][string]$ZoneName,
-    # The alias relative to the zone, for example app for app.corp.example.test (the name from the finding).
+    # The name from the finding: the full name (pki.corp.example.test) or, with -ZoneName, its first label (pki).
     [Parameter(Mandatory = $true)][string]$Alias,
     # The full name of the host that really serves the alias, for example web01.corp.example.test.
     [Parameter(Mandatory = $true)][string]$TargetHost,
+    # The DNS zone that holds the alias, for example corp.example.test. Without it: the longest zone on this DNS server that the full name lies in.
+    [string]$ZoneName = '',
     # Folder for the record of the state before the change (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-03-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line and ends the script with its exit code; an unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0}' -f $_.Exception.Message); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 Import-Module DnsServer
-$fqdn = '{0}.{1}' -f $Alias, $ZoneName
-# 1. Precheck (read-only): the zone is here, the name has no record and does not resolve, the target resolves.
-if ($null -eq (Get-DnsServerZone -Name $ZoneName -ErrorAction SilentlyContinue)) { throw ('Result: not fixed - the zone {0} is not on this DNS server: run the script on a DNS server that holds it.' -f $ZoneName) }
-$have = Get-DnsServerResourceRecord -ZoneName $ZoneName -Name $Alias -ErrorAction SilentlyContinue
-if ($null -ne $have) { Write-Output ('Result: nothing to do - {0} already has a record ({1}).' -f $fqdn, (@($have.RecordType) -join ',')); return }
-if ($null -ne (Resolve-DnsName $fqdn -DnsOnly -ErrorAction SilentlyContinue)) { Write-Output ('Result: nothing to do - {0} already resolves (from a delegation or another server).' -f $fqdn); return }
-if ($null -eq (Resolve-DnsName $TargetHost -DnsOnly -ErrorAction SilentlyContinue)) { throw ('Result: not fixed - the target {0} does not resolve: nothing was changed.' -f $TargetHost) }
-Write-Output ('Before: no record named {0} in {1}' -f $Alias, $ZoneName)
+# What this DNS server itself answers for a name (asked directly, so no cached answer of this computer counts).
+function Get-LocalAnswer([string]$Name) { @(Resolve-DnsName -Name $Name -Server 127.0.0.1 -DnsOnly -ErrorAction SilentlyContinue) }
+# 1. Precheck (read-only): the name and its zone, no record and no answer for it, the target resolves.
+$name = $Alias.Trim().TrimEnd('.').ToLowerInvariant()
+$zone = $ZoneName.Trim().TrimEnd('.').ToLowerInvariant()
+if (-not $name) { Exit-Result 1 'Result: not fixed - -Alias is empty. Nothing was changed.' }
+if ($zone) {
+    if ($null -eq (Get-DnsServerZone -Name $zone -ErrorAction SilentlyContinue)) { Exit-Result 1 ('Result: not fixed - the zone {0} is not on this DNS server: run the script on a DNS server that holds it. Nothing was changed.' -f $zone) }
+    if ($name -eq $zone) { Exit-Result 1 ('Result: not fixed - {0} is the zone itself, not a name in it. Nothing was changed.' -f $name) }
+    if ($name.EndsWith('.' + $zone)) { $rel = $name.Substring(0, $name.Length - $zone.Length - 1) }
+    elseif ($name.Contains('.')) { Exit-Result 1 ('Result: not fixed - {0} is not a name in the zone {1}: give the full name from the finding, or its first label with the zone that holds it. Nothing was changed.' -f $name, $zone) }
+    else { $rel = $name }
+}
+else {
+    if (-not $name.Contains('.')) { Exit-Result 1 ('Result: not fixed - {0} is a short name: give the full name from the finding, or add -ZoneName. Nothing was changed.' -f $name) }
+    $zone = @(Get-DnsServerZone -ErrorAction SilentlyContinue | Where-Object { -not $_.IsReverseLookupZone } | ForEach-Object { ([string]$_.ZoneName).ToLowerInvariant() } |
+            Where-Object { $name.EndsWith('.' + $_) } | Sort-Object -Property Length -Descending | Select-Object -First 1)
+    if ($zone.Count -eq 0) { Exit-Result 1 ('Result: not fixed - no zone on this DNS server holds {0}: run the script on a DNS server that holds its zone. Nothing was changed.' -f $name) }
+    $zone = [string]$zone[0]
+    $rel = $name.Substring(0, $name.Length - $zone.Length - 1)
+}
+$fqdn = '{0}.{1}' -f $rel, $zone
+$target = $TargetHost.Trim().TrimEnd('.').ToLowerInvariant()
+$have = Get-DnsServerResourceRecord -ZoneName $zone -Name $rel -ErrorAction SilentlyContinue
+if ($null -ne $have) { Exit-Result 0 ('Result: nothing to do - {0} already has a record in the zone {1} ({2}).' -f $fqdn, $zone, (@($have.RecordType) -join ',')) }
+if (@(Get-LocalAnswer $fqdn | Where-Object { $_.Type -in 'A', 'AAAA', 'CNAME' }).Count -gt 0) { Exit-Result 0 ('Result: nothing to do - {0} already resolves on this DNS server (from a delegation or another zone).' -f $fqdn) }
+if (@(Get-LocalAnswer $target | Where-Object { $_.Type -in 'A', 'AAAA' }).Count -eq 0) { Exit-Result 1 ('Result: not fixed - the target {0} does not resolve on this DNS server. Nothing was changed.' -f $target) }
+Write-Output ('Before: no record named {0} in the zone {1}; the target {2} resolves' -f $rel, $zone, $target)
 # 2. Backup (the name has no record, so nothing can be overwritten; the state is written down).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -445,17 +477,25 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-('{0}: no record before the change (zone {1})' -f $fqdn, $ZoneName) | Out-File (Join-Path $BackupPath 'alias-before.txt')
+('{0}: no record before the change (zone {1}, name {2})' -f $fqdn, $zone, $rel) | Out-File (Join-Path $BackupPath 'alias-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'alias-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change.
-Add-DnsServerResourceRecordCName -ZoneName $ZoneName -Name $Alias -HostNameAlias $TargetHost
-# 4. Verify.
-$r = @(Resolve-DnsName $fqdn -DnsOnly -ErrorAction SilentlyContinue)
-Write-Output ('After: {0}' -f (@($r | ForEach-Object { '{0} {1} {2}{3}' -f $_.Name, $_.Type, $_.NameHost, $_.IPAddress }) -join ' | '))
-if (@($r | Where-Object { $_.Type -eq 'CNAME' -and $_.NameHost.TrimEnd('.') -eq $TargetHost.TrimEnd('.') }).Count -eq 0) { throw ('Result: not fixed - {0} does not resolve to {1} yet.' -f $fqdn, $TargetHost) }
-Write-Output ('Result: fixed - {0} is an alias of {1}.' -f $fqdn, $TargetHost)
+$undo = 'Undo: Remove-DnsServerResourceRecord -ZoneName {0} -Name {1} -RRType CName -Force' -f $zone, $rel
+$changed = $true
+Add-DnsServerResourceRecordCName -ZoneName $zone -Name $rel -HostNameAlias $target
+# 4. Verify: this DNS server answers for the full name with the alias and an address of the target (read every 2 seconds, up to 20 seconds).
+$ok = $false
+for ($i = 0; $i -lt 10 -and -not $ok; $i++) {
+    if ($i -gt 0) { Start-Sleep -Seconds 2 }
+    $r = Get-LocalAnswer $fqdn
+    $ok = (@($r | Where-Object { $_.Type -eq 'CNAME' -and ([string]$_.NameHost).TrimEnd('.').ToLowerInvariant() -eq $target }).Count -gt 0 -and @($r | Where-Object { $_.Type -in 'A', 'AAAA' }).Count -gt 0)
+}
+Write-Output ('After: {0}' -f $(if (@($r).Count) { (@($r | ForEach-Object { '{0} {1} {2}{3}' -f $_.Name, $_.Type, $_.NameHost, $_.IPAddress }) -join ' | ') } else { 'no answer' }))
+if (-not $ok) { Exit-Result 2 ('Result: stopped partway - the alias was added, but after 20 seconds this DNS server does not answer for {0} with {1} and its address. Check the record in the zone {2}; the undo line below removes it.' -f $fqdn, $target, $zone) }
+Exit-Result 0 ('Result: fixed - {0} is an alias of {1} and resolves on this DNS server.' -f $fqdn, $target)
 ```
 
 ### RP-04: Remove a leftover CA certificate of an earlier installation from NTAuth (`Fix-NtAuthLeftover.ps1`)
