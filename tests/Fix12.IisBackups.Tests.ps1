@@ -28,6 +28,9 @@ Describe 'V2-06: RP-21 and RP-22 write their backup to the D32 folder' {
     It '<_> copies the IIS configuration and the section it changes into the folder, checks both, and says where they are' -ForEach @('RP-21', 'RP-22') {
         $s = [string]$script:Cat[$_].Script
         $s | Should -Match ([regex]::Escape("Copy-Item -LiteralPath (Join-Path `$env:windir 'System32\inetsrv\config\applicationHost.config') -Destination `$BackupPath"))
+        # Live cycle L1: the copy line and the next statement were joined on one line, so the copy got a stray argument and the script
+        # stopped before any change. Each ends its own line.
+        $s | Should -Match ('(?m)' + [regex]::Escape("-Destination `$BackupPath") + '\r?$')
         $s | Should -Match 'the backup could not be written; nothing was changed'
         $s | Should -Match ([regex]::Escape("Write-Output ('Backup written to {0}' -f `$BackupPath)"))
         $written = $s.IndexOf("Write-Output ('Backup written to {0}' -f `$BackupPath)")

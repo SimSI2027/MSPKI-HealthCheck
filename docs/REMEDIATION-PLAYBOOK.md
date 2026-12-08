@@ -2161,7 +2161,7 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
 ```
 
 ### RP-21: Serve CRLs and CA certificates with the RFC content types (`Fix-WebCrlMimeType.ps1`)
-- Offered by the product: no, under revision: FIX-12 (owner decisions D32, D33 and D44): the script now writes its backup to the D32 folder and says so; offerable again only after a passed live cycle of the FIX-12 build.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`http-content-type-wrong`; docs/FIX-MODE.md section 12).
 - Applies to:        `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL`.
 - Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the web server.
@@ -2173,8 +2173,9 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
 - How to undo:       Run the lines the script printed after "Undo:": they put back the content types the folder served before. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.
 - Risk:              Low: it changes the .crl and .crt content types of that one folder, after a copy of the IIS configuration.
 - Restart impact:    None: IIS applies the folder setting by itself (about 2 seconds in the lab).
-- Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: text/plain again; the script again)
+- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Warning `CONTENT_WRONG_TYPE`, cause `http-content-type-wrong` confirmed (administrator and normal user)) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo lines run (text/plain again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS's own store)
 - Earlier sessions:
+  - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: text/plain again; the script again)
   - Proven in lab (BUILD-2): inject 2026-11-30 (`.crl` mapped to `text/plain` at `/pki`) · **not detected** by the product (B2-08: the Content-Type is read into evidence and never judged) · fix (`text/plain` -> `application/pkix-crl`) · verify · rollback proven (the script's IIS backup restored: `text/plain` again), fixed again · `web01`
 
 ```powershell
@@ -2231,7 +2232,8 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath($current -join "`r`n") | Out-File (Join-Path $BackupPath 'staticContent-before.txt')
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
+($current -join "`r`n") | Out-File (Join-Path $BackupPath 'staticContent-before.txt')
 if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'staticContent-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # The undo, worked out before the change: per extension, the folder's entry goes, and the content type it served before comes back.
@@ -2259,7 +2261,7 @@ $undo | ForEach-Object { Write-Output $_ }
 ```
 
 ### RP-22: Allow the delta CRL's plus sign on the publication folder (IIS double escaping) (`Fix-WebDoubleEscaping.ps1`)
-- Offered by the product: no, under revision: FIX-12 (owner decisions D32, D33 and D44): the script now writes its backup to the D32 folder and says so; offerable again only after a passed live cycle of the FIX-12 build.
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`web-double-escaping-off`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `web-double-escaping-off`; class Repair
 - Applies to:        `HTTP_404`, message like "*delta CRL could not be downloaded*".
 - Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
@@ -2272,8 +2274,9 @@ $undo | ForEach-Object { Write-Output $_ }
 - How to undo:       Run the line the script printed after "Undo:": it turns double escaping off again for that folder only. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.
 - Risk:              Low: it allows double escaping on the publication folder only, which holds only static signed files; a URL without a plus sign is refused.
 - Restart impact:    None: IIS applies the folder setting by itself (about 2 seconds in the lab).
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Fail `HTTP_404` "The delta CRL could not be downloaded", cause `web-double-escaping-off` confirmed when the web server names the IIS substatus 404.11 (its detailed error page; IIS shows it to remote clients only when detailed errors are on); otherwise the cause stays unconfirmed and nothing is offered) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run (double escaping off again, the delta answered 404 and was detected), then the script again; refused: an address outside the folder, a missing file, a URL without a plus sign, an unknown IIS path, a second run)
+- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Fail `HTTP_404` "The delta CRL could not be downloaded", cause `web-double-escaping-off` confirmed from the IIS substatus 404.11 (administrator and normal user)) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line run (double escaping off again, the delta answered 404), then the script again; a second run said nothing to do; refused: a URL without a plus sign; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS's own store)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Fail `HTTP_404` "The delta CRL could not be downloaded", cause `web-double-escaping-off` confirmed when the web server names the IIS substatus 404.11 (its detailed error page; IIS shows it to remote clients only when detailed errors are on); otherwise the cause stays unconfirmed and nothing is offered) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run (double escaping off again, the delta answered 404 and was detected), then the script again; refused: an address outside the folder, a missing file, a URL without a plus sign, an unknown IIS path, a second run)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `HTTP_404` "The delta CRL could not be downloaded", cause `web-double-escaping-off` confirmed when the web server names the IIS substatus 404.11 (its detailed error page; IIS shows it to remote clients only when detailed errors are on); otherwise the cause stays unconfirmed and nothing is offered) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: the delta answers 404 again; the script again)
   - Proven in lab (BUILD-2): inject 2026-11-30 (`allowDoubleEscaping=false` at `/pki`: the delta answers 404, the base 200) · detect (both accounts: Fail `HTTP_404` "the delta CRL could not be downloaded"; **first cause wrong**, B2-09: the double-escaping cause sits only under HTTP 400) · fix (404 -> 200) · verify · rollback proven (IIS backup restored: 404 again), fixed again · `web01`
 
@@ -2369,7 +2372,8 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath$cfg | Out-File (Join-Path $BackupPath 'requestFiltering-before.txt')
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
+$cfg | Out-File (Join-Path $BackupPath 'requestFiltering-before.txt')
 if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'requestFiltering-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 $undo = 'Undo: & "{0}" set config "{1}" -section:system.webServer/security/requestFiltering /allowDoubleEscaping:false /commit:apphost' -f $appcmd, $SitePath

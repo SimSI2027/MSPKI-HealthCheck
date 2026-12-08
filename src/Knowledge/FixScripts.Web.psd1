@@ -591,8 +591,8 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
             Id             = 'RP-21'
             Title          = 'Serve CRLs and CA certificates with the RFC content types'
             ScriptName     = 'Fix-WebCrlMimeType.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'FIX-12 (owner decision D44, VERIFY-2 V2-06): the script now writes its backup to the D32 folder and says so. Under revision until a passed live cycle of the FIX-12 build (D33).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'http-content-type-wrong'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -613,8 +613,8 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
             HowToUndo      = 'Run the lines the script printed after "Undo:": they put back the content types the folder served before. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.'
             RiskLevel      = 'Low: it changes the .crl and .crt content types of that one folder, after a copy of the IIS configuration.'
             RestartImpact  = 'None: IIS applies the folder setting by itself (about 2 seconds in the lab).'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'appcmd restore backup of the backup the script made: text/plain again; the script again' }
+            ProvenOn       = '2026-12-08 (FIX-12)'
+            Proof          = @{ Session = 'FIX-12'; Injected = '2026-12-08'; Detected = '2026-12-08'; Fixed = '2026-12-08'; Verified = '2026-12-08'; Undone = '2026-12-08'; UndoHow = 'the printed undo lines run (text/plain again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS''s own store' }
             Script         = @'
 <#
 Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type (playbook RP-21).
@@ -669,7 +669,8 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath($current -join "`r`n") | Out-File (Join-Path $BackupPath 'staticContent-before.txt')
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
+($current -join "`r`n") | Out-File (Join-Path $BackupPath 'staticContent-before.txt')
 if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'staticContent-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # The undo, worked out before the change: per extension, the folder's entry goes, and the content type it served before comes back.
@@ -700,8 +701,8 @@ $undo | ForEach-Object { Write-Output $_ }
             Id             = 'RP-22'
             Title          = 'Allow the delta CRL''s plus sign on the publication folder (IIS double escaping)'
             ScriptName     = 'Fix-WebDoubleEscaping.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'FIX-12 (owner decision D44, VERIFY-2 V2-06): the script now writes its backup to the D32 folder and says so. Under revision until a passed live cycle of the FIX-12 build (D33).'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'web-double-escaping-off'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -722,8 +723,8 @@ $undo | ForEach-Object { Write-Output $_ }
             HowToUndo      = 'Run the line the script printed after "Undo:": it turns double escaping off again for that folder only. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.'
             RiskLevel      = 'Low: it allows double escaping on the publication folder only, which holds only static signed files; a URL without a plus sign is refused.'
             RestartImpact  = 'None: IIS applies the folder setting by itself (about 2 seconds in the lab).'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run (double escaping off again, the delta answered 404 and was detected), then the script again; refused: an address outside the folder, a missing file, a URL without a plus sign, an unknown IIS path, a second run' }
+            ProvenOn       = '2026-12-08 (FIX-12)'
+            Proof          = @{ Session = 'FIX-12'; Injected = '2026-12-08'; Detected = '2026-12-08'; Fixed = '2026-12-08'; Verified = '2026-12-08'; Undone = '2026-12-08'; UndoHow = 'the printed undo line run (double escaping off again, the delta answered 404), then the script again; a second run said nothing to do; refused: a URL without a plus sign; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS''s own store' }
             Script         = @'
 <#
 Fix: the delta CRL (a file name with a plus sign, such as Example-Sub-CA2+.crl) cannot be downloaded from IIS: HTTP 404
@@ -816,7 +817,8 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath$cfg | Out-File (Join-Path $BackupPath 'requestFiltering-before.txt')
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
+$cfg | Out-File (Join-Path $BackupPath 'requestFiltering-before.txt')
 if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'requestFiltering-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 $undo = 'Undo: & "{0}" set config "{1}" -section:system.webServer/security/requestFiltering /allowDoubleEscaping:false /commit:apphost' -f $appcmd, $SitePath
