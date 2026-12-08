@@ -1493,3 +1493,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (3840 x 1080): 4,070 tests, 4,066 passed, 0 failed, 4 skipped, 23 min 47 s; leftover check clean. Three earlier runs failed: once on
   three guards the new screens tripped (fixed), twice on a single-sample 50 ms window test that fails the same way before GUI-7.
 - Next: independent check of GUI-7 (rubric scores, frames, screens); owner items G7-2, G7-6, G7-10 in ROADMAP "GUI-7 follow-ups".
+
+## 2026-12-07: VERIFY-2, independent verification of FIX-7 to FIX-11, LAB-5 and GUI-7 (record: `docs/VERIFY-2.md`)
+- Judge and report only: no product code, test, catalog entry or state changed. Three live cycles (RP-28, RP-35, RP-42) passed,
+  for both accounts, each restored and checked. Live D28 window test and live D34 checks done. The suite through the harness
+  (3840 x 1080): 4,070 run, 4,066 passed, 0 failed, 4 skipped, 24 min 12 s; leftover check clean.
+- Verdict at `957d109`: **not ready for a test release.**
+  - V2-01 (High): "Open report" hands out fix-script text from a file opened from disk (D28).
+  - V2-02 (High): W-19 not closed, `System.String[]` on map labels.
+- Four Medium findings (badge in high contrast, watch-list in the score, RP-42 gating, RP-21/22 and D32), Low/Info items, state
+  recommendations and the rubric (A4 7, A9 6, A10 6, C4 7; the rest as FINISH-1) are in the record.
+- Next: fix V2-01 (Opus High) and V2-02 (Sonnet Medium), then re-prove; owner decisions in ROADMAP "VERIFY-2 work package".

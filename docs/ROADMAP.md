@@ -616,3 +616,21 @@ CRL, CA certificate, OCSP, CEP, CES, NDES; LDAP where published) and was compare
 | G7-8 | Needs a person: a screen reader on the new views and sheets; a real Windows high-contrast theme; a real display at 125 % and 150 %; focus visibility with a real keyboard. | Owner or tester. |
 | G7-9 | Independent check of GUI-7: rubric scores (A10 and every other line), the frame set, the seven screens, the defect fixes. | Not started. |
 | G7-10 | Two window tests of the 50 ms rule fail now and then with nothing wrong: `Finish1.Addresses` (the worst of 47 timed steps; median 13 ms, worst 30 to 54 ms) and `Gui1.PkiWindow` (one sample of the "CAs and templates" apply step; usually 34 to 41 ms, now and then 54 to 67 ms). Both behave the same on the commit before GUI-7 (measured, `docs/GUI-7.md` section 5), on an idle machine. Each cost one full suite in GUI-7. The rule and its budget were not changed. | Owner decision: keep as they are, or measure a pause apart from a slow step (the History test already takes the best of several). |
+
+## VERIFY-2 work package (2026-12-07; record: `docs/VERIFY-2.md`)
+Verdict at `957d109`: not ready for a test release until V2-01 and V2-02 are fixed and re-proven. G7-9 (independent check of GUI-7)
+is done by VERIFY-2.
+| # | Severity | Item | Session | State |
+|---|---|---|---|---|
+| V2-01 | **High** | D28: "Open report" (button and palette) opens the `report.html` beside a results file opened from disk, and that report prints full fix-script text. Off unless the run on show is live, or open a rebuilt copy with no script text; add a window test with a report beside own, edited and foreign files. | Opus High | Not started. **Blocks the test release.** |
+| V2-02 | **High** | W-19 not closed: map labels read `System.String[]` (`GuiMap.ps1` near 440 wraps the `, $c` return in `@()`); test the caller, not only the function. | Sonnet Medium | Not started. **Blocks the test release.** |
+| V2-03 | Medium | High contrast: the Administrator badge's word keeps a system colour on a fixed purple background (1.63:1). | GUI session | Not started. |
+| V2-04 | Medium | Watch-list findings count in the PKI score (Publication area) and in the exit code; the trend does not separate runs by watch-list. | Owner decision, then Opus High | Not started. |
+| V2-05 | Medium | RP-42: the same membership fact is Confirmed (offered) for a CA without AD-publishing templates, Inferred (not offered) for the CA that matters. Stamp the cause on the membership read; keep the impact wording. | Opus High | Not started. |
+| V2-06 | Medium | RP-21, RP-22 take an IIS backup but no D32 folder; FIX-8 says they take none. | Owner decision (accept IIS backup or Under revision), then Sonnet Medium plus a live cycle each (D33) | Not started. |
+| V2-07 | Low | IIS configuration backups left by FIX-8 cycles on `root-ca01` (4) and `cepces01` (4); 13 older ones on `web01`. | Owner authorisation for a clean-up | Not started. |
+| V2-08 | Low | D34 checks only the first listed address per host. | Opus High (engine) | Not started. |
+| V2-09 | Low | Map: minimap over a label at 125 %; top node of the right column under the filter bar at 150 % and minimum size. | GUI session | Not started. |
+| V2-10 | Low | RP-07, 08, 26, 36 restart CertSvc with no pending-state check or time limit (D37 covers starts only). | With F11-2 | Not started. |
+| V2-11 to V2-18 | Low / Info | `throw` endings (F11-2), D32 parent folder, RP-03 fill (G7-1), OCSP cache note moves exit 0/2, G7-2 judgement, RP-28 over remoting, frame-set staging, D34 (b) scope. | See `docs/VERIFY-2.md` | Recorded. |
+| V2-S | - | Recommended states: RP-37 and RP-41 to Under revision; RP-38 to 40 Offerable after one ghost-CA cycle each on the build that fixes V2-01; RP-21 and RP-22 per V2-06; RP-29 and RP-33 unchanged. | Owner decision | Waiting. |
