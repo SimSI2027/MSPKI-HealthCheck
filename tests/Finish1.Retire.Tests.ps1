@@ -230,18 +230,29 @@ Describe 'Decommission readiness: the real window (keyboard routes, links, Copy,
                 $r.PaletteStates = $states.ToArray()
                 $r.PaletteSelected = [string]$ui.PkiHierList.SelectedItem.Name
                 $r.PaletteMode = Get-MspkiGuiPkiMode
-                foreach ($i in 1..10) {
-                    foreach ($row in $rows) {
+                # The 50 ms rule (FIX-12, prompt item 9): for every CA, the show and the layout that follows are each timed once as a warm-up
+                # (not counted) and then five times; the median of the five is held to the rule (a single sample on a shared desktop failed the
+                # same way before GUI-7).
+                $medians = New-Object System.Collections.ArrayList
+                foreach ($row in $rows) {
+                    $show = New-Object System.Collections.ArrayList; $lay = New-Object System.Collections.ArrayList
+                    foreach ($i in 0..5) {
                         Show-MspkiGuiPkiPane -Tag ('pkica:' + [string]$row.Key); Wait-MspkiGuiIdle -Rounds 1
                         $sw = [Diagnostics.Stopwatch]::StartNew()
                         Show-MspkiGuiPkiPane -Tag ('pkiretire:' + [string]$row.Key) -Push
-                        [void]$times.Add([double]$sw.Elapsed.TotalMilliseconds)
+                        $ms = [double]$sw.Elapsed.TotalMilliseconds
                         # The layout and the first drawing of the new pane are one step of the window's thread too.
-                        $sw2 = [Diagnostics.Stopwatch]::StartNew(); $win.UpdateLayout(); [void]$times.Add([double]$sw2.Elapsed.TotalMilliseconds)
+                        $sw2 = [Diagnostics.Stopwatch]::StartNew(); $win.UpdateLayout(); $ms2 = [double]$sw2.Elapsed.TotalMilliseconds
+                        [void]$times.Add($ms); [void]$times.Add($ms2)
+                        if ($i -gt 0) { [void]$show.Add($ms); [void]$lay.Add($ms2) }
                         Wait-MspkiGuiIdle -Rounds 1
                     }
+                    [void]$medians.Add([pscustomobject]@{ Step = ('show the readiness of {0}' -f [string]$row.Name); Ms = @($show | Sort-Object)[2] })
+                    [void]$medians.Add([pscustomobject]@{ Step = ('lay out the readiness of {0}' -f [string]$row.Name); Ms = @($lay | Sort-Object)[2] })
                 }
                 $r.Times = $times.ToArray()
+                $r.Medians = $medians.ToArray()
+                $r.RowCount = @($rows).Count
                 # 6. The issued certificates of a CA that has valid ones.
                 $withValid = @($rows | Where-Object { $n = [string]$_.CAName; @($g.Data.Inventory.DecommissionReadiness.CAs | Where-Object { $_.CA -eq $n -and @($_.Items | Where-Object { $_.Kind -eq 'ValidCertificates' }).Count -gt 0 }).Count -gt 0 })[0]
                 if ($null -ne $withValid) {
@@ -331,8 +342,10 @@ Describe 'Decommission readiness: the real window (keyboard routes, links, Copy,
         $script:W.Older.State | Should -Be 'NotInResult'
         $script:W.Older.Pills | Should -Be 'Not worked out'
     }
-    It 'showing the view (the model, the layout) never holds the window''s thread for more than 50 ms' -Tag 'Perf' {
-        @($script:W.Times).Count | Should -BeGreaterOrEqual 40
-        ($script:W.Times | Measure-Object -Maximum).Maximum | Should -BeLessThan (Get-TestPerfBudget 50)
+    It 'showing the view (the model, the layout) never holds the window''s thread for more than 50 ms (median of five after a warm-up, per CA and step)' -Tag 'Perf' {
+        ('readiness pane, median per step: {0}' -f ((@($script:W.Medians | ForEach-Object { '{0} {1:N1} ms' -f $_.Step, [double]$_.Ms })) -join '; ')) | Write-Host
+        [int]$script:W.RowCount | Should -BeGreaterOrEqual 2
+        @($script:W.Medians).Count | Should -Be (2 * [int]$script:W.RowCount)
+        foreach ($x in @($script:W.Medians)) { [double]$x.Ms | Should -BeLessThan (Get-TestPerfBudget 50) -Because $x.Step }
     }
 }

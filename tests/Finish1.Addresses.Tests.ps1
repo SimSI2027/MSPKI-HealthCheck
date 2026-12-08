@@ -210,10 +210,27 @@ Describe 'Addresses: the real window (view, filters, pane, copy, CSV, palette, k
                 $r.NotSelected = ($null -ne $ui.PkiAddrGrid.SelectedItem)
                 $r.NotPaneKey = $(if ($null -ne $ui.PkiHost.Content -and $null -ne $ui.PkiHost.Content.PSObject.Properties['Key']) { [string]$ui.PkiHost.Content.Key } else { '' })
                 & $timed { Clear-MspkiGuiPkiAddressFilter }; & $settle
-                foreach ($i in 1..10) { & $timed { $ui.FltPkiAddr.Text = ('pki', 'crl', 'ocsp', 'example', 'http')[$i % 5] }; & $timed { $ui.FltPkiAddr.Text = '' } }
-                foreach ($i in 1..10) { & $timed { $ui.PkiAddrGrid.SelectedIndex = ($i % [Math]::Max(1, $ui.PkiAddrGrid.Items.Count)); Show-MspkiGuiPkiPane -Tag ('addr:' + [string]$ui.PkiAddrGrid.SelectedItem['Url']) } }
-                foreach ($i in 1..5) { & $timed { Set-MspkiGuiPkiView -Mode Hierarchy }; & $timed { Set-MspkiGuiPkiView -Mode Addresses } }
                 $r.Times = $times.ToArray()
+                # The 50 ms rule (FIX-12, prompt item 9): every action is timed in pairs that change the state each time (A, then B back), one
+                # warm-up pair first and not counted, then five; the median of the five is held to the rule (a single sample on a shared desktop
+                # failed the same way before GUI-7). Each sample includes the layout that follows.
+                $medians = [ordered]@{}
+                $pair = {
+                    param([string]$NameA, [scriptblock]$A, [string]$NameB, [scriptblock]$B)
+                    $sa = New-Object System.Collections.ArrayList; $sb = New-Object System.Collections.ArrayList
+                    foreach ($i in 0..5) {
+                        $sw = [Diagnostics.Stopwatch]::StartNew(); & $A $i; $win.UpdateLayout(); $ms = [double]$sw.Elapsed.TotalMilliseconds; if ($i -gt 0) { [void]$sa.Add($ms) }; Wait-MspkiGuiIdle -Rounds 1
+                        $sw = [Diagnostics.Stopwatch]::StartNew(); & $B $i; $win.UpdateLayout(); $ms = [double]$sw.Elapsed.TotalMilliseconds; if ($i -gt 0) { [void]$sb.Add($ms) }; Wait-MspkiGuiIdle -Rounds 1
+                    }
+                    $medians[$NameA] = @($sa | Sort-Object)[2]; $medians[$NameB] = @($sb | Sort-Object)[2]
+                }
+                & $pair 'type a word in the search' { param($i) $ui.FltPkiAddr.Text = ('pki', 'crl', 'ocsp', 'example', 'http', 'pki')[$i] } 'empty the search' { param($i) $ui.FltPkiAddr.Text = '' }
+                & $pair 'choose a kind' { param($i) $ui.FltPkiAddrKind.SelectedIndex = 1 } 'clear the filters (after a kind)' { param($i) Clear-MspkiGuiPkiAddressFilter }
+                & $pair 'tick "not contacted"' { param($i) $ui.ChipPkiAddrNot.IsChecked = $true } 'clear the filters (after the chip)' { param($i) Clear-MspkiGuiPkiAddressFilter }
+                $nRows = [Math]::Max(1, $ui.PkiAddrGrid.Items.Count)
+                & $pair 'open a row' { param($i) $ui.PkiAddrGrid.SelectedIndex = ((2 * $i) % $nRows); Show-MspkiGuiPkiPane -Tag ('addr:' + [string]$ui.PkiAddrGrid.SelectedItem['Url']) } 'open another row' { param($i) $ui.PkiAddrGrid.SelectedIndex = ((2 * $i + 1) % $nRows); Show-MspkiGuiPkiPane -Tag ('addr:' + [string]$ui.PkiAddrGrid.SelectedItem['Url']) }
+                & $pair 'switch to the hierarchy' { param($i) Set-MspkiGuiPkiView -Mode Hierarchy } 'switch back to the addresses' { param($i) Set-MspkiGuiPkiView -Mode Addresses }
+                $r.Medians = [pscustomobject]$medians
                 # 5. Export CSV: into the run's own folder, the rows on show.
                 $r.Export = [string](Export-MspkiGuiPkiView -Grid Addresses); & $settle
                 # 6. Keyboard: Ctrl+F lands in the view's search; the palette entries open the view with their filter.
@@ -345,8 +362,10 @@ Describe 'Addresses: the real window (view, filters, pane, copy, CSV, palette, k
         $script:W.Older.Filters | Should -BeFalse
         $script:W.Older.ClearShown | Should -BeFalse
     }
-    It 'filtering, opening a row and switching the view never hold the window''s thread for more than 50 ms' -Tag 'Perf' {
-        @($script:W.Times).Count | Should -BeGreaterOrEqual 40
-        ($script:W.Times | Measure-Object -Maximum).Maximum | Should -BeLessThan (Get-TestPerfBudget 50)
+    It 'filtering, opening a row and switching the view never hold the window''s thread for more than 50 ms (median of five after a warm-up, per action)' -Tag 'Perf' {
+        $m = @($script:W.Medians.PSObject.Properties)
+        ('addresses view, median per action: {0}' -f ((@($m | ForEach-Object { '{0} {1:N1} ms' -f $_.Name, [double]$_.Value })) -join '; ')) | Write-Host
+        $m.Count | Should -Be 10
+        foreach ($x in $m) { [double]$x.Value | Should -BeLessThan (Get-TestPerfBudget 50) -Because $x.Name }
     }
 }
