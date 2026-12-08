@@ -294,7 +294,21 @@ BeforeAll {
             Open-MspkiGuiResultsFile -Path $big; & $settle
             Invoke-MspkiGuiCommand -Name 'pkitpl'; Wait-MspkiGuiIdle -Rounds 4
             $r.BigRows = [int]$ui.PkiGrid.Items.Count; $r.BigCols = [int]$ui.PkiGrid.Columns.Count
-            $r.BigWorkerMs = [int]$g.Pki.BuildMs; $r.BigApplyMs = [int]$g.Pki.ApplyMs
+            $r.BigWorkerMs = [int]$g.Pki.BuildMs
+            # Putting a new run's page on screen (FIX-12, prompt item 9): the opening above is the warm-up; the file is opened five times more
+            # and the median of the five is held to the 50 ms rule (one sample failed now and then on a shared desktop, G7-10). Each sample
+            # must come from a fresh apply: the page's state is replaced on every opening.
+            $applies = New-Object System.Collections.ArrayList; $fresh = 0
+            foreach ($i in 1..5) {
+                $before = $g.Pki
+                [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
+                Open-MspkiGuiResultsFile -Path $big; & $settle
+                Invoke-MspkiGuiCommand -Name 'pkitpl'; Wait-MspkiGuiIdle -Rounds 4
+                if (-not [object]::ReferenceEquals($before, $g.Pki)) { $fresh++ }
+                [void]$applies.Add([double]$g.Pki.ApplyMs)
+            }
+            $r.BigApplySamples = (@($applies | ForEach-Object { [int]$_ }) -join '/'); $r.BigApplyFresh = $fresh
+            $r.BigApplyMs = @($applies | Sort-Object)[2]
             $realized = 0; for ($i = 0; $i -lt $ui.PkiGrid.Items.Count; $i++) { if ($null -ne $ui.PkiGrid.ItemContainerGenerator.ContainerFromIndex($i)) { $realized++ } }
             $r.BigRealizedRows = $realized
 
@@ -550,7 +564,9 @@ Describe 'The 50 ms rule on the page (measured)' -Tag 'Perf' {
     It 'keeps every action on the matrix under 50 ms of the window''s thread' -Tag 'Perf' {
         foreach ($k in 'BigFilterMs', 'BigClearMs', 'BigChipMs', 'BigSortMs', 'BigPageDownMs', 'BigPageRightMs', 'BigSelectMs', 'BigTplPaneMs', 'BigCaFilterMs', 'BigCaPaneMs', 'BigViewSwitchMs') { [double]$script:W.$k | Should -BeLessThan (Get-TestPerfBudget 50) -Because $k }
     }
-    It 'puts a new run''s hierarchy and matrix on screen in one short step' -Tag 'Perf' {
+    It 'puts a new run''s hierarchy and matrix on screen in one short step (median of five openings after a warm-up)' -Tag 'Perf' {
+        ('apply samples: {0} ms' -f $script:W.BigApplySamples) | Write-Host
+        [int]$script:W.BigApplyFresh | Should -Be 5
         [double]$script:W.BigApplyMs | Should -BeLessThan (Get-TestPerfBudget 50)
     }
     It 'reads 50,000 issued rows in the background and says the list was capped' -Tag 'Perf' {

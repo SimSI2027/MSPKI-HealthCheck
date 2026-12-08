@@ -1504,3 +1504,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Four Medium findings (badge in high contrast, watch-list in the score, RP-42 gating, RP-21/22 and D32), Low/Info items, state
   recommendations and the rubric (A4 7, A9 6, A10 6, C4 7; the rest as FINISH-1) are in the record.
 - Next: fix V2-01 (Opus High) and V2-02 (Sonnet Medium), then re-prove; owner decisions in ROADMAP "VERIFY-2 work package".
+## 2026-12-08: FIX-12, VERIFY-2's blockers, removal scripts, RP-03, RP-21, RP-22, RP-38 to RP-40 (record: `docs/FIX-12.md`)
+- Owner decisions D39 to D45 recorded. V2-01 closed: a loaded file's "Open report" builds a fresh read-only report, and no report holds
+  removal-script text (D39, D40), proven in the real window. V2-02: map labels (live: no type name on 44 nodes).
+- V2-04 and the OCSP cache note (D41, D42); D34 for every listed address (D43); V2-05: RP-42's cause is Confirmed on the same read.
+- RP-21 and RP-22: D32 backups, no IIS-store backup; live cycles passed. The 8 listed IIS backups were moved to private storage. Their
+  source, RP-16/19/28/32/34, was not changed: ROADMAP F12-1.
+- RP-03: alias filled from the finding, no doubled zone, D38 exit codes; live cycle passed. RP-38 to RP-40: one ghost-CA cycle each passed.
+  The cycle found a gate defect: removal entries were matched by cause alone. Fixed: AppliesTo now narrows Removal entries.
+- States: 27 Offerable, 16 Under revision, 1 Withdrawn. The 50 ms window tests (G7-10) take the median of five after a warm-up.
+- Suite (3840 x 1080): 4,156 run, 4,152 passed, 0 failed, 4 skipped, 25 min 15 s; clean. Next: an independent check (F12-7), then the test release with the owner.
