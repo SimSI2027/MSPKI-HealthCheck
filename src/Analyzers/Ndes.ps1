@@ -687,13 +687,19 @@ function Add-MspkiNdesListedNote {
     finding in place.
     #>
     [CmdletBinding()]
-    param([AllowEmptyCollection()][object[]]$Findings = @(), [Parameter(Mandatory = $true)]$Check)
+    param([AllowEmptyCollection()][object[]]$Findings = @(), [Parameter(Mandatory = $true)][object[]]$Check)
     $f = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'NDES' }) | Select-Object -First 1
     if ($null -eq $f) { return }
+    # FIX-12 (D43): every address listed for the host, in the order checked; one that confirmed the host is enough.
+    $checks = @($Check | Where-Object { $null -ne $_ })
+    if ($checks.Count -eq 0) { return }
     $m = ([string]$f.Message).TrimEnd()
-    if ($Check.Confirmed) { $f.Message = ('{0} Confirmed through an address you listed ({1}).' -f $m, $Check.Url) }
-    else { $f.Message = ('{0} An address you listed ({1}) did not confirm this host as the NDES server it names: step ({2}) failed: {3}. The host stays probable.' -f $m, $Check.Url, $Check.Step, $Check.Reason) }
-    $f.Evidence = @(@($f.Evidence) + @($Check.Evidence))
+    $ok = @($checks | Where-Object { [bool]$_.Confirmed }) | Select-Object -First 1
+    $failed = @($checks | Where-Object { -not [bool]$_.Confirmed -and -not ($null -ne $_.PSObject.Properties['Skipped'] -and [bool]$_.Skipped) })
+    if ($null -ne $ok) { $f.Message = ('{0} Confirmed through an address you listed ({1}).' -f $m, $ok.Url) }
+    elseif ($failed.Count -eq 1) { $f.Message = ('{0} An address you listed ({1}) did not confirm this host as the NDES server it names: step ({2}) failed: {3}. The host stays probable.' -f $m, $failed[0].Url, $failed[0].Step, $failed[0].Reason) }
+    else { $f.Message = ('{0} None of the {1} addresses you listed for this host confirmed it as the NDES server they name: {2}. The host stays probable.' -f $m, $failed.Count, (($failed | ForEach-Object { '{0}: step ({1}) failed: {2}' -f $_.Url, $_.Step, $_.Reason }) -join '; ')) }
+    $f.Evidence = @(@($f.Evidence) + @($checks | ForEach-Object { @($_.Evidence) }))
     if (@($f.Sources) -notcontains 'User:WatchAddress') { $f.Sources = @(@($f.Sources) + 'User:WatchAddress') }
 }
 
@@ -859,7 +865,10 @@ function Invoke-MspkiNdesAnalysis {
 
     # 2d. FIX-9 (L5-G3): a SCEP service address the user listed may name a PROBABLE NDES host (steps (a) to (c), Test-MspkiNdesListedReference).
     # It never adds a host: an address on any other host is reported and nothing is sent to that host for NDES.
+    # FIX-12 (owner decision D43, VERIFY-2 V2-08): every address listed for a host is checked, in the order listed, until one passes (a), (b)
+    # and (c); the host is confirmed if any one does. The checks of a host are kept as a list; once one confirms it, nothing more is sent.
     $listedChecks = @{}
+    $listedConfirmed = @{}
     foreach ($t in @(ConvertTo-MspkiNdesListedAddress -Address $ListedAddress)) {
         $common = @{ Stage = 'Probe'; Category = 'NDES'; Role = 'NDESEndpoint'; Status = 'Information'; StatusCode = 'NOT_APPLICABLE'; Confidence = 'Confirmed'; Sources = @('User:WatchAddress'); Scope = 'Unknown'; Layers = @{ DiscoveryStatus = 'Pass' } }
         if (-not $t.Valid) {
@@ -873,6 +882,11 @@ function Invoke-MspkiNdesAnalysis {
                 -Message ('The address you listed, {0}, did not confirm {1} as an NDES server: step (a) failed: the name did not resolve in DNS in this run ({2}). The host stays an unconfirmed candidate and nothing was sent to it.' -f $t.Url, $t.Host, [string]$ud.StatusCode)))
             continue
         }
+        if ($listedConfirmed.ContainsKey($t.Host)) {
+            [void]$listedChecks[$t.Host].Add([pscustomobject]@{ Url = $t.Url; Address = $t.Address; Host = $t.Host; Confirmed = $false; Skipped = $true; Step = ''; Reason = 'not needed'
+                Evidence = @(('Address you listed: {0} (not checked: {1} was already confirmed through {2})' -f $t.Address, $t.Host, [string]$listedConfirmed[$t.Host])) })
+            continue
+        }
         if ($null -ne $pi -and [string]$pi.Origin -eq 'Referenced') {
             [void]$findings.Add((New-MspkiFinding @common -Target $t.Host -Endpoint $t.Url -Message ('The address you listed, {0}, was not needed: AD, a certificate or policy already names {1} as an NDES address.' -f $t.Url, $t.Host)))
             continue
@@ -883,14 +897,15 @@ function Invoke-MspkiNdesAnalysis {
                 -Notes 'A listed address can only confirm a host that the run''s own NDES evidence already names; it never adds a host to the run.'))
             continue
         }
-        if ($listedChecks.ContainsKey($t.Host)) { continue }
+        if (-not $listedChecks.ContainsKey($t.Host)) { $listedChecks[$t.Host] = New-Object System.Collections.ArrayList }
         if ($SkipNetwork) {
-            $listedChecks[$t.Host] = [pscustomobject]@{ Url = $t.Url; Address = $t.Address; Host = $t.Host; Confirmed = $false; Step = 'a'; Reason = 'the run was started with -SkipNetwork, so nothing was looked up or contacted'; Evidence = @(('Address you listed: {0} (not checked: -SkipNetwork)' -f $t.Address)) }
+            [void]$listedChecks[$t.Host].Add([pscustomobject]@{ Url = $t.Url; Address = $t.Address; Host = $t.Host; Confirmed = $false; Step = 'a'; Reason = 'the run was started with -SkipNetwork, so nothing was looked up or contacted'; Evidence = @(('Address you listed: {0} (not checked: -SkipNetwork)' -f $t.Address)) })
             continue
         }
         $chk = Invoke-MspkiNdesListedReferenceCheck -Listed $t -ProbableHost $t.Host -Inventory $inv -TimeoutSeconds $TimeoutSeconds
-        $listedChecks[$t.Host] = $chk
+        [void]$listedChecks[$t.Host].Add($chk)
         if ($chk.Confirmed) {
+            $listedConfirmed[$t.Host] = [string]$t.Url
             $pi.Origin = 'Referenced'
             [void]$pi.Lines.Add(('Confirmed through an address you listed: {0} (steps (a), (b) and (c) held in this run)' -f $t.Url))
             if (-not $pi.Sources.Contains('User:WatchAddress')) { [void]$pi.Sources.Add('User:WatchAddress') }
@@ -931,7 +946,7 @@ function Invoke-MspkiNdesAnalysis {
                 -Evidence (@($infoObj.Lines) + @($asked) + @('Only GetCACaps and GetCACert were sent (anonymous GET); the admin page is never asked on a CA host.'))))
             continue
         }
-        if ($listedChecks.ContainsKey($lead.Host)) { Add-MspkiNdesListedNote -Findings @($r.Findings) -Check $listedChecks[$lead.Host] }
+        if ($listedChecks.ContainsKey($lead.Host)) { Add-MspkiNdesListedNote -Findings @($r.Findings) -Check @($listedChecks[$lead.Host]) }
         foreach ($f in $r.Findings) { [void]$findings.Add($f) }
         [void]$hosts.Add([pscustomobject]@{ Host = $lead.Host; Classification = $r.Classification; Confirmed = $r.Confirmed })
         try { Add-MspkiNdesResultToGraph -Result $r -Lead $lead -Templates @($inv.Templates) }

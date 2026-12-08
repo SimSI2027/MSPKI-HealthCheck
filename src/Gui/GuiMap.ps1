@@ -437,7 +437,8 @@ function Get-MspkiGuiMapModel {
     foreach ($n in $nodes.Values) { if ($n.Kind -eq 'Endpoint') { $k = [string]$n.Label + '|' + [string]$n.Sub; if (-not $same.ContainsKey($k)) { $same[$k] = New-Object System.Collections.ArrayList }; [void]$same[$k].Add($n) } }
     foreach ($grp in $same.Values) {
         if ($grp.Count -lt 2) { continue }
-        $part = @(Get-MspkiGuiMapDistinctPart -Urls ([string[]]@($grp | ForEach-Object { [string]$_.Url })))
+        # FIX-12 V2-02: the function returns ONE array (", $c"); wrapping the call in @() made a one-element array of that array.
+        $part = [string[]](Get-MspkiGuiMapDistinctPart -Urls ([string[]]@($grp | ForEach-Object { [string]$_.Url })))
         for ($i = 0; $i -lt $grp.Count; $i++) { if ($i -lt $part.Count -and $part[$i]) { $grp[$i].Sub = '{0} {1} {2}' -f $grp[$i].Sub, [char]0x00B7, $part[$i] } }
     }
     # Path health (owner review item 5) and the meaning of every link (item 6).
@@ -1119,6 +1120,12 @@ function Invoke-MspkiGuiMapJob {
     if ($Request.Kind -eq 'Stage') {
         if ($Request.Options.Stage -eq 'Tree' -and -not (Get-Command -Name Get-MspkiDiscoveryTree -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
         return (Invoke-MspkiGuiStageJob -Request $Request)
+    }
+    # D39 (FIX-12, V2-01): the read-only report of results opened from a file, built fresh by the engine's report writer (GuiModel.ps1).
+    if ($Request.Kind -eq 'Report') {
+        $o = $Request.Options
+        try { return [pscustomobject]@{ Kind = 'Report'; Gen = $Request.Gen; Data = $o.Data; Path = (New-MspkiGuiReadOnlyReport -Data $o.Data -OutputRoot ([string]$o.OutputRoot)); Error = '' } }
+        catch { return [pscustomobject]@{ Kind = 'Report'; Gen = $Request.Gen; Data = $o.Data; Path = ''; Error = [string]$_.Exception.Message } }
     }
     # "Copy fix script" (GUI-2): what each finding offers, from the catalog. The catalog is the engine's data: the worker imports the module.
     if ($Request.Kind -eq 'Fix') {

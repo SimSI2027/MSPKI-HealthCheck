@@ -66,8 +66,8 @@ Describe 'RP-37 rebuilt for VERIFY-1 V1-02: the Enrollment Services object goes 
         [string]$script:e.Safety | Should -Match 'CDP'
         [string]$script:e.Safety | Should -Match 'NTAuth'
     }
-    It 'stays withdrawn' {
-        [string]$script:e.State | Should -Be 'Withdrawn'
+    It 'is not offerable: under revision since FIX-12 (D44)' {
+        [string]$script:e.State | Should -Be 'UnderRevision'
         [string]$script:e.StateWhy | Should -Match 'V1-02'
     }
 }

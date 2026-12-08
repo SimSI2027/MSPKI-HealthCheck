@@ -591,8 +591,8 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
             Id             = 'RP-21'
             Title          = 'Serve CRLs and CA certificates with the RFC content types'
             ScriptName     = 'Fix-WebCrlMimeType.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-12 (owner decision D44, VERIFY-2 V2-06): the script now writes its backup to the D32 folder and says so. Under revision until a passed live cycle of the FIX-12 build (D33).'
             Repairs        = 'http-content-type-wrong'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -677,8 +677,8 @@ Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served
             Id             = 'RP-22'
             Title          = 'Allow the delta CRL''s plus sign on the publication folder (IIS double escaping)'
             ScriptName     = 'Fix-WebDoubleEscaping.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-12 (owner decision D44, VERIFY-2 V2-06): the script now writes its backup to the D32 folder and says so. Under revision until a passed live cycle of the FIX-12 build (D33).'
             Repairs        = 'web-double-escaping-off'
             Class          = 'Repair'
             AppliesTo      = @(

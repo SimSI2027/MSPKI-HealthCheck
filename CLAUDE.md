@@ -119,6 +119,21 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D37. Settle wait (F10-2).** RP-01, RP-19, RP-24 and RP-28 get RP-15's settle-wait pattern: before any change, wait up to 60 s (a read every 2 s) for a settled state; still pending = one plain sentence and an exit having changed nothing; after a start, wait up to 60 s for the final state and report it. Each went Under revision and returns to Offerable only after a passed live cycle of the FIX-11 build in FIX-11.
 - **D38. Fix-script exit codes.** The catalog had no exit-code convention, so the owner's default applies: 0 = fixed or nothing to do; 1 = not fixed, nothing changed; 2 = stopped partway, use the printed backup. Applied in FIX-11 to RP-01, 15, 19, 24 and 28 only; the other entries differ (listed in `docs/FIX-11.md`) and "align exit codes" is on the ROADMAP for after the release.
 
+### Owner decisions of 2026-12-08 (standing; given for session FIX-12; record in `docs/FIX-12.md`)
+- **D39. Loaded-file report.** For a results file opened from disk, "Open report" (button and palette) builds a fresh read-only report
+  from the loaded data with no fix-script text and the read-only line; it never opens a report file found beside the loaded file.
+- **D40. Removal scripts never in a report.** No report from any run, live or loaded, contains removal-script text. Removal scripts
+  appear only in the typed-confirmation sheet.
+- **D41. Watch-list apart.** Watch-list results never change the PKI score or the exit code; they keep their own status.
+- **D42. OCSP cache note.** The OCSP response-cache note is information only and never changes the exit code.
+- **D43. D34, every address.** D34 checks every address listed for a host; the host is confirmed if any one address passes (a), (b) and (c).
+- **D44. Entry states for FIX-12.** RP-29 stays Under revision; RP-33 stays Withdrawn; RP-37 and RP-41 move to Under revision; RP-38,
+  RP-39, RP-40 become Offerable only after one passed ghost-CA cycle each on FIX-12's build, run after V2-01 is closed; RP-03, RP-21 and
+  RP-22 go Under revision and return to Offerable only after a passed live cycle of FIX-12's build.
+- **D45. After the release (ROADMAP).** Settle waits for CertSvc restarts; replace "throw" endings with D38's exit-code convention across
+  the catalog (together with F11-2). V2-03, the map overlays at scaling and minimum size, the minimum window height and rubric lines A4,
+  A9, A10, C4 go to GUI-8. G7-2 stays as it is.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

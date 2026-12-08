@@ -217,6 +217,39 @@ Describe 'FIX-9 L5-G3: the NDES stage with a listed address' {
     }
 }
 
+Describe 'FIX-12 D43 (VERIFY-2 V2-08): every address listed for a host is checked; one that passes (a), (b) and (c) confirms it' {
+    BeforeAll {
+        $script:wrongPort = 'https://ndes01.corp.example.test:8443/certsrv/mscep/mscep.dll'
+        $script:timeoutProbe = { [pscustomobject]@{ GetCACaps = [pscustomobject]@{ HttpStatus = 0; Code = 'TIMEOUT'; Bytes = @(); Server = ''; Url = ''; ContentType = ''; Redirected = $false; ProxyMode = 'Direct (no proxy)' }; GetCACert = $null; AdminAnonymous = $null } }
+        InModuleScope MspkiHealthCheck -Parameters @{ O = $script:okProbe; B = $script:timeoutProbe } { param($O, $B) $script:f9ok = $O; $script:f9bad = $B }
+        # The SCEP service answers on the standard port only; port 8443 gets no answer in time.
+        $script:byPort = [scriptblock]::Create('if ([int]$Port -eq 8443) { & $script:f9bad } else { & $script:f9ok }')
+    }
+    It 'confirms the host when a wrong address is listed BEFORE the right one (the order no longer decides)' {
+        $r = & $script:stage -Listed @($script:wrongPort, $script:listed) -Probe $script:byPort
+        $f = & $script:hostFinding $r
+        $f.Message | Should -Match ('Confirmed through an address you listed \({0}\)' -f [regex]::Escape($script:listed))
+        $f.Message | Should -Not -Match 'The host stays probable'
+        # Both addresses were tried, at exactly their own scheme and port.
+        @($script:probeLog | Where-Object { [int]$_.Port -eq 8443 }).Count | Should -BeGreaterThan 0
+        ($f.Evidence -join "`n") | Should -Match '8443'
+    }
+    It 'stops at the first address that confirms the host: nothing more is sent for the ones after it' {
+        $r = & $script:stage -Listed @($script:listed, $script:wrongPort) -Probe $script:byPort
+        (& $script:hostFinding $r).Message | Should -Match 'Confirmed through an address you listed'
+        @($script:probeLog | Where-Object { [int]$_.Port -eq 8443 }).Count | Should -Be 0
+    }
+    It 'names the failed step of each address when none confirms the host, and the host stays probable' {
+        $r = & $script:stage -Listed @($script:wrongPort, 'http://ndes01.corp.example.test:8080/certsrv/mscep/mscep.dll') -Probe $script:timeoutProbe
+        $f = & $script:hostFinding $r
+        $f.Message | Should -Not -Match 'Confirmed through an address you listed'
+        $f.Message | Should -Match '8443'
+        $f.Message | Should -Match '8080'
+        @([regex]::Matches([string]$f.Message, 'step \(b\) failed')).Count | Should -Be 2
+        $f.Message | Should -Match 'The host stays probable'
+    }
+}
+
 Describe 'FIX-9 L5-G3: a results file opened from disk (D28 unchanged)' {
     It 'never offers the script, even when the file says the cause was confirmed through a listed address' {
         $f = $script:raceFinding

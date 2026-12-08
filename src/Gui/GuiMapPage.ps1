@@ -55,7 +55,7 @@ function Request-MspkiGuiMapJob {
     request of each kind wins; the result is drawn when it arrives (results of an older generation are dropped).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][ValidateSet('Overview', 'Page', 'Timeline', 'History', 'HistoryCompare', 'Pki', 'Issued', 'IssuedView', 'Open', 'Fix', 'Stage')][string]$Kind, [double]$Width = 0, [hashtable]$Options = @{})
+    param([Parameter(Mandatory = $true)][ValidateSet('Overview', 'Page', 'Timeline', 'History', 'HistoryCompare', 'Pki', 'Issued', 'IssuedView', 'Open', 'Fix', 'Stage', 'Report')][string]$Kind, [double]$Width = 0, [hashtable]$Options = @{})
     $g = $script:MspkiGui
     $req = @{ Kind = $Kind; Gen = [int]$g.MapGen; Width = $Width; Options = $Options; Asked = [DateTime]::Now }
     $g.MapQueue[$Kind] = $req
@@ -76,7 +76,7 @@ function Start-MspkiGuiMapNextJob {
     $g = $script:MspkiGui
     if ($null -ne $g.MapJob) { return }
     $req = $null
-    foreach ($k in @('Open', 'Stage', 'Overview', 'Page', 'Pki', 'Fix', 'Timeline', 'HistoryCompare', 'History', 'Issued', 'IssuedView')) { if ($g.MapQueue.ContainsKey($k)) { $req = $g.MapQueue[$k]; $g.MapQueue.Remove($k); break } }
+    foreach ($k in @('Open', 'Report', 'Stage', 'Overview', 'Page', 'Pki', 'Fix', 'Timeline', 'HistoryCompare', 'History', 'Issued', 'IssuedView')) { if ($g.MapQueue.ContainsKey($k)) { $req = $g.MapQueue[$k]; $g.MapQueue.Remove($k); break } }
     if ($null -eq $req) { return }
     $ps = [powershell]::Create()
     $ps.Runspace = $g.MapWorker
@@ -101,7 +101,7 @@ function Receive-MspkiGuiMapJob {
         try { $out = @($j.PS.EndInvoke($j.Async)); if ($j.PS.Streams.Error.Count -gt 0) { $err = $j.PS.Streams.Error[0] } } catch { $err = $_ }
         try { $j.PS.Dispose() } catch { $null = $_ }
         if ($j.Request.Kind -ne 'Init') {
-            if (($null -ne $err -or $null -eq $out -or $out.Count -eq 0) -and $j.Request.Kind -in @('History', 'HistoryCompare', 'Issued', 'IssuedView', 'Open')) {
+            if (($null -ne $err -or $null -eq $out -or $out.Count -eq 0) -and $j.Request.Kind -in @('History', 'HistoryCompare', 'Issued', 'IssuedView', 'Open', 'Report')) {
                 # Reading earlier runs is never done on the window's thread: the page says what went wrong instead.
                 $why = $(if ($null -ne $err) { [string]$err } else { 'The background reader returned nothing.' })
                 Complete-MspkiGuiMapJob -Result ([pscustomobject]@{ Kind = $j.Request.Kind; Gen = $j.Request.Gen; Error = $why }) -Request $j.Request
@@ -125,6 +125,8 @@ function Complete-MspkiGuiMapJob {
     $g = $script:MspkiGui
     # A results file read in the background (A5-13) belongs to no results generation: it starts the next one.
     if ($Request.Kind -eq 'Open') { Complete-MspkiGuiOpenJob -Result $Result; return }
+    # D39: the read-only report checks for itself that the results it was built from are still the ones on show.
+    if ($Request.Kind -eq 'Report') { Complete-MspkiGuiReportJob -Result $Result -Request $Request; return }
     # A5-23: what a result of the worker puts on the page gets its terms explained too (Explain mode on: one pass, when the window is idle).
     Request-MspkiGuiExplainUpdate
     if ([int]$Result.Gen -ne [int]$g.MapGen) {

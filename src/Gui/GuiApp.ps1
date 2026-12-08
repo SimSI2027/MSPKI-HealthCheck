@@ -1469,10 +1469,66 @@ function Update-MspkiGuiReportButton {
     $ui = $g.Ui
     $d = $g.Data
     if ($null -eq $d -or $null -ne $g.Run) { return }
+    # D39 (FIX-12, VERIFY-2 V2-01): results opened from a file get a fresh read-only report built from the loaded data; a report.html
+    # beside the file is never looked for or opened (it can print fix-script text from another run, account or computer).
+    if (-not (Test-MspkiGuiLiveShown)) {
+        $busy = ($null -ne $g.ReportJob -and [object]::ReferenceEquals($g.ReportJob, $d))
+        $ui.BtnOpenReport.IsEnabled = -not $busy
+        $ui.BtnOpenReport.ToolTip = $(if ($busy) { 'Building a read-only report of the results on show...' } else { 'Build a read-only report of the results on show and open it in the browser: it holds no fix script, because these results were opened from a file.' })
+        return
+    }
     $p = Find-MspkiGuiReportPath -ResultsPath ([string]$d.ResultsPath) -Known ([string]$d.ReportPath)
     if ($p -ne [string]$d.ReportPath) { $d.ReportPath = $p }
     $ui.BtnOpenReport.IsEnabled = [bool]$p
     $ui.BtnOpenReport.ToolTip = $(if ($p) { 'Open {0} in the browser' -f $p } else { 'There is no HTML report next to this results.json (report.html), so there is nothing to open.' })
+}
+
+function Open-MspkiGuiReport {
+    <#
+    .SYNOPSIS
+    "Open report" (the button and the palette's "Open the HTML report"). The check run live in this window opens its own report.html.
+    Results opened from a file (Open results, History, -OpenResults, even this tool's own earlier save) get a fresh read-only report built
+    from the loaded data in the background (owner decision D39): no fix-script text, the read-only line, never the report beside the file.
+    A report already built for the same results on show is opened again rather than built twice.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    $d = $g.Data
+    if ($null -eq $d) { return }
+    if (Test-MspkiGuiLiveShown) { Open-MspkiGuiPath -Path ([string]$d.ReportPath) -What 'HTML report'; return }
+    $done = $g.ReadOnlyReport
+    if ($null -ne $done -and [object]::ReferenceEquals($done.Data, $d) -and (Test-Path -LiteralPath ([string]$done.Path) -PathType Leaf)) { Open-MspkiGuiPath -Path ([string]$done.Path) -What 'read-only report'; return }
+    if ($null -ne $g.ReportJob -and [object]::ReferenceEquals($g.ReportJob, $d)) { return }
+    $g.ReportJob = $d
+    Update-MspkiGuiReportButton
+    [void](Show-MspkiGuiToast -Text 'Building a read-only report of these results (no fix scripts, because they were opened from a file)...' -Tone Info)
+    Request-MspkiGuiMapJob -Kind Report -Options @{ Data = $d; OutputRoot = [string]$g.OutputRoot }
+}
+
+function Complete-MspkiGuiReportJob {
+    <#
+    .SYNOPSIS
+    The read-only report of D39 is ready (or failed): opened only when the results it was built from are still the ones on show and are
+    still not a live run; otherwise it is kept for a later click and nothing opens.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Result, [Parameter(Mandatory = $true)][hashtable]$Request)
+    $g = $script:MspkiGui
+    $src = $(if ($null -ne $Result.PSObject.Properties['Data'] -and $null -ne $Result.Data) { $Result.Data } else { $Request.Options.Data })
+    if ($null -ne $g.ReportJob -and [object]::ReferenceEquals($g.ReportJob, $src)) { $g.ReportJob = $null }
+    $path = $(if ($null -ne $Result.PSObject.Properties['Path']) { [string]$Result.Path } else { '' })
+    $err = [string]$Result.Error
+    $current = ($null -ne $g.Data -and [object]::ReferenceEquals($g.Data, $src) -and -not (Test-MspkiGuiLiveShown))
+    if ($path -and -not $err) { $g.ReadOnlyReport = @{ Data = $src; Path = $path } }
+    Update-MspkiGuiReportButton
+    if (-not $current) { return }
+    if ($err -or -not $path) {
+        $say = 'The read-only report could not be built: {0}' -f $(if ($err) { $err } else { 'the report writer returned no file.' })
+        if (-not (Show-MspkiGuiToast -Text $say -Tone Warn)) { Show-MspkiGuiMessage -Text $say -Icon 'Warning' }
+        return
+    }
+    Open-MspkiGuiPath -Path $path -What 'read-only report'
 }
 
 function Show-MspkiGuiLogFile {
@@ -2668,10 +2724,7 @@ function Initialize-MspkiGuiApplication {
     $ui.BtnErrLog.Add_Click({ Select-MspkiGuiTab -Index 7 })
     $ui.BtnErrOptions.Add_Click({ $u = $script:MspkiGui.Ui; $u.ExpOptions.IsExpanded = $true; [void]$u.TxtTimeout.Focus(); $u.TxtTimeout.SelectAll() })
     $g.Window.Add_Activated({ try { Update-MspkiGuiReportButton } catch { $null = $_ } })
-    $ui.BtnOpenReport.Add_Click({
-        $d = $script:MspkiGui.Data
-        if ($null -ne $d) { Open-MspkiGuiPath -Path ([string]$d.ReportPath) -What 'HTML report' }
-    })
+    $ui.BtnOpenReport.Add_Click({ Open-MspkiGuiReport })
     $ui.BtnOpenFolder.Add_Click({
         $s = $script:MspkiGui
         $p = $s.OutputRoot

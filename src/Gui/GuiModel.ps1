@@ -704,6 +704,29 @@ function Find-MspkiGuiReportPath {
     return ''
 }
 
+function New-MspkiGuiReadOnlyReport {
+    <#
+    .SYNOPSIS
+    Owner decision D39 (FIX-12, VERIFY-2 V2-01): the report of results opened from a file. Builds a FRESH report.html from the loaded data
+    (run info, inventory, findings, exit code) with the engine's own report writer in its read-only form (-SavedReport: no fix-script
+    text, and the line that says why), in a new folder <OutputRoot>\read-only-reports\<time>. A report.html found beside the loaded file
+    is never used: it may come from another computer, an edited file or an earlier live run, and can print script text. Returns the path.
+    Runs in the window's background worker (it takes a few seconds for a large run).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)]$Data, [Parameter(Mandatory = $true)][string]$OutputRoot)
+    $mod = Get-Module -Name MspkiHealthCheck
+    if ($null -eq $mod -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop; $mod = Get-Module -Name MspkiHealthCheck }
+    if ($null -eq $mod) { throw 'The report writer is not loaded, so no report could be built.' }
+    $root = Join-Path ([System.IO.Path]::GetFullPath($OutputRoot)) 'read-only-reports'
+    return [string](& $mod {
+            param($Root, $D)
+            $folder = New-MspkiOutputFolder -Root $Root
+            Export-MspkiHtml -Path (Join-Path $folder 'report.html') -RunInfo $D.RunInfo -Inventory $D.Inventory -Findings @($D.Findings) -ExitCode ([int]$D.ExitCode) -SavedReport
+        } $root $Data)
+}
+
 function Test-MspkiGuiTimeout {
     <#
     .SYNOPSIS

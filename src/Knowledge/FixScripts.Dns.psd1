@@ -114,8 +114,8 @@ Write-Output ('Result: fixed - the reverse zone {0} exists and every host has it
             Id             = 'RP-03'
             Title          = 'Add the DNS alias that a certificate or a published address names'
             ScriptName     = 'Fix-MissingAlias.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'FIX-12 (owner decision D44, VERIFY-2 V2-13): the script now fills the alias and zone from the finding, accepts a short or full name without doubling the zone, says fixed only after the expected name resolves, and uses the D38 exit codes. Under revision until a passed live cycle of the FIX-12 build (D33).'
             Repairs        = 'dns-alias-missing'
             Class          = 'Repair'
             AppliesTo      = @(

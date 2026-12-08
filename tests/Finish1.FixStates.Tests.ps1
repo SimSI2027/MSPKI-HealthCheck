@@ -20,11 +20,12 @@ BeforeAll {
     $script:Causes = & (Get-Module MspkiHealthCheck) { Get-MspkiFixCause }
     # --- the pin (AUDIT-6B Part B2: verdict A = Offerable, B = UnderRevision, C = Withdrawn; RP-45 has no check that finds its fault) ---
     # FIX-8 (owner decisions D32 and D33): an entry whose script text changed returned to Offerable only after a passed live cycle of this build in FIX-8; the rest stay under revision or withdrawn (docs/FIX-8.md).
+    # FIX-12 (owner decision D44): RP-03, RP-21 and RP-22 under revision until a passed live cycle of the FIX-12 build; RP-37 and RP-41 from Withdrawn to Under revision.
     # LAB-5: RP-17 passed its live cycle on the NDES's own CA (the prompt's rule: a passed cycle makes the entry Offerable; docs/LAB-5.md).
     $script:Pin = @{
-        Offerable     = @('RP-01', 'RP-03', 'RP-04', 'RP-07', 'RP-08', 'RP-09', 'RP-10', 'RP-11', 'RP-12', 'RP-13', 'RP-16', 'RP-17', 'RP-18', 'RP-19', 'RP-20', 'RP-21', 'RP-22', 'RP-24', 'RP-26', 'RP-28', 'RP-34', 'RP-35', 'RP-36', 'RP-42')
-        UnderRevision = @('RP-02', 'RP-05', 'RP-06', 'RP-14', 'RP-15', 'RP-23', 'RP-25', 'RP-29', 'RP-30', 'RP-31', 'RP-32', 'RP-38', 'RP-39', 'RP-40', 'RP-43', 'RP-44', 'RP-45')
-        Withdrawn     = @('RP-33', 'RP-37', 'RP-41')
+        Offerable     = @('RP-01', 'RP-04', 'RP-07', 'RP-08', 'RP-09', 'RP-10', 'RP-11', 'RP-12', 'RP-13', 'RP-16', 'RP-17', 'RP-18', 'RP-19', 'RP-20', 'RP-24', 'RP-26', 'RP-28', 'RP-34', 'RP-35', 'RP-36', 'RP-42')
+        UnderRevision = @('RP-02', 'RP-03', 'RP-05', 'RP-06', 'RP-14', 'RP-15', 'RP-21', 'RP-22', 'RP-23', 'RP-25', 'RP-29', 'RP-30', 'RP-31', 'RP-32', 'RP-37', 'RP-38', 'RP-39', 'RP-40', 'RP-41', 'RP-43', 'RP-44', 'RP-45')
+        Withdrawn     = @('RP-33')
     }
     # The removal class (owner decision D25): everything that deletes directory data of a CA or a service.
     $script:Removal = @('RP-04', 'RP-33', 'RP-37', 'RP-38', 'RP-39', 'RP-40', 'RP-41')
@@ -57,11 +58,12 @@ Describe 'D26: the state of every catalog entry (pinned; an owner decision chang
         $state = $_
         @($script:Catalog | Where-Object { [string]$_.State -ceq $state } | ForEach-Object { [string]$_.Id } | Sort-Object) | Should -Be @($script:Pin[$state] | Sort-Object)
     }
-    It 'counts 24 offerable, 17 under revision and 3 withdrawn (FIX-8, D32 and D33; LAB-5: RP-17)' {
-        $script:Pin.Offerable.Count | Should -Be 24; $script:Pin.UnderRevision.Count | Should -Be 17; $script:Pin.Withdrawn.Count | Should -Be 3
+    It 'counts 21 offerable, 22 under revision and 1 withdrawn (FIX-12, D44)' {
+        $script:Pin.Offerable.Count | Should -Be 21; $script:Pin.UnderRevision.Count | Should -Be 22; $script:Pin.Withdrawn.Count | Should -Be 1
     }
-    It 'withdraws RP-33, RP-37 and RP-41 and says why' {
-        foreach ($id in 'RP-33', 'RP-37', 'RP-41') {
+    It 'withdraws RP-33 and says why; RP-37 and RP-41 keep that history under revision (D44)' {
+        foreach ($id in 'RP-37', 'RP-41') { $x = @($script:Catalog | Where-Object { $_.Id -eq $id })[0]; $x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'D44' }
+        foreach ($id in 'RP-33') {
             $e = @($script:Catalog | Where-Object { $_.Id -eq $id })[0]
             $e.State | Should -Be 'Withdrawn'
             [string]$e.StateWhy | Should -Match 'withdrawn \(owner decision D26\)'
@@ -158,7 +160,7 @@ Describe 'A3: an entry that is under revision or withdrawn reaches nothing' {
         $s.State | Should -Be 'UnderRevision'
         $s.Why | Should -Be 'A proven script for this problem is being revised.'
         $s.Text | Should -Be 'Use the guided steps below.'
-        foreach ($id in 'RP-37', 'RP-41', 'RP-33') {
+        foreach ($id in 'RP-33') {
             $w = @($script:Catalog | Where-Object { $_.Id -eq $id })[0]
             foreach ($rule in @($w.AppliesTo)) {
                 $w2 = $w.Clone(); $w2.AppliesTo = @($rule)
