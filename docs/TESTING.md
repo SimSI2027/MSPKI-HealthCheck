@@ -235,7 +235,8 @@ For a normal user they say **needs rights**: that is expected, it is not a fault
 3. History (Ctrl+8) shows both runs; **What changed** lists what the extra rights revealed.
 
 ### 16. Copy fix script (5 minutes; read only, run nothing)
-1. On the Findings page (Ctrl+2) turn on the **Fix script** chip: only findings with a proven repair script remain. If the chip is not
+Use results from a run you just made in this window: a results file opened with Ctrl+O is a read-only report and offers no scripts.
+1. On the Findings page (Ctrl+2) turn on the **Fix script** chip: only findings with a repair script for a confirmed cause remain. If the chip is not
    there or nothing remains, your PKI has none of the faults the catalog covers: say so in your report and go to step 17.
 2. Select one and press **Open fix script**. **You should see**, in this order: what is wrong, why it happens, why the fix works, risk
    and restart, rights and where to run it, the values, the script, how to verify, how to undo, and the lab proof with dates.
@@ -385,7 +386,7 @@ with an exit code (type `$LASTEXITCODE` to see it again):
 | 3 | At least one warning. |
 | 4 | At least one failure, for example an expired certificate or a web address that does not answer. |
 | 5 | The run is incomplete: a check could not be completed (not supported on this computer, an error, a CA that did not answer for an unknown reason, a service that could not be tested), or you stopped it. A check that is not applicable or skipped by design does not count. |
-| 6 | The run is incomplete because the account lacks permission for some checks. Expected for a normal user. |
+| 6 | The run is incomplete because the account lacks permission for checks a normal user is expected to complete. Checks that only an administrator can complete do not cause it. |
 
 ## What the tool does and does not do
 

@@ -7,7 +7,7 @@ no installation and no external modules. It discovers the PKI by itself from Act
 certificates, CRLs and local policy, then checks:
 
 - Certification Authorities, CA certificates (every generation) and the hierarchy (two or more hierarchies are shown each under its root)
-- CRLs (base and delta) and the AIA / CDP / OCSP locations they publish, with one anonymous OCSP request per responder address
+- CRLs (base and delta) and the AIA / CDP / OCSP locations they publish, with a few anonymous OCSP requests per responder address (one for each CA behind it, plus follow-ups about cached answers and revoked certificates)
 - Certificate templates (defensive configuration review, including ESC1 to ESC4, ESC9, ESC13, ESC15) and which CA publishes which template
 - With the rights to read them, the CA-side settings: auditing and the flags and permissions behind ESC6, ESC7, ESC11 and ESC16
 - Certificate Enrollment Policy / Enrollment Web Services (CEP/CES) with their service account, SPN and delegation, NDES/SCEP, Web Enrollment, and relay risk (ESC8: Windows sign-in offered over plain HTTP)
@@ -46,6 +46,7 @@ world, and the site never contacts anything but itself.
 .\Invoke-MspkiHealthCheck.ps1 -NoOpen                 # do not open report.html at the end (it opens by default in an interactive session, never in a scheduled task)
 .\Invoke-MspkiHealthCheck.ps1 -IncludeIssuedCertificates   # also read what each CA issued (needs rights to read the CA; off by default)
 .\Invoke-MspkiHealthCheck.ps1 -DecommissionCA Example-Old-CA   # decommission readiness for this CA only (default: every CA)
+.\Invoke-MspkiHealthCheck.ps1 -WatchAddress router01.corp.example.test   # also read the certificate of an address you list
 ```
 
 Two opt-in switches are off by default: `-UseSystemProxy` (the web checks use the system proxy settings, without
@@ -60,7 +61,7 @@ behind (STALE_DATA) from one where publication failed (PUBLICATION_FAIL).
 
 Output goes to `out\<yyyyMMdd-HHmmss>\`: `results.json`, `findings.csv` (opens in Excel), a single offline
 `report.html` (summary, Discovery Map, every CA under its root, the template matrix, filterable findings with source, confidence,
-evidence and proven fix scripts, the addresses of the run, this computer's certificates, decommission readiness, which right unlocks which
+evidence and fix scripts (never removal scripts), the addresses of the run, this computer's certificates, decommission readiness, which right unlocks which
 check, run details) and `run.log`; also `template-matrix.csv`, `endpoints.csv`, `local-certificates.csv`,
 `decommission-readiness.csv`, `issued-certificates.csv` (with the option) and the CA certificates the run read as public `.cer` files.
 `docs/USER-GUIDE.md` explains every page and report section.
@@ -74,7 +75,8 @@ To see what the report looks like without a domain, run the demo (it uses saniti
 Exit codes: `0` passed · `2` informational · `3` warnings · `4` failures · `5` incomplete (a check could not be
 completed: unsupported here, an error, a CA or service that could not be asked) · `6` incomplete (permissions). When several apply,
 the order is 4, 6, 5, 3, 2, 0. A check that is not applicable or skipped by design does not make a run incomplete, and neither does a
-check that only an administrator can complete (it says **needs rights** instead; `docs/REQUIREMENTS.md` §2).
+check that only an administrator can complete (it says **needs rights** instead; `docs/REQUIREMENTS.md` §2). Watch-list results and the
+OCSP response-cache note never change the exit code or the score.
 
 ## Using the window
 
@@ -99,7 +101,7 @@ The window has ten pages, each one key away (Ctrl+1 to Ctrl+9 follow the navigat
 |---|---|---|
 | Overview | Ctrl+1 | A one-line headline; the health score (0 to 100) with its band and what holds it down, or "Partial score" when some checks could not run; one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens its findings; **What to do next**, the most urgent actions with their probable cause; the discovery map with **Replay discovery**; **Executive summary** |
 | Findings | Ctrl+2 | Every finding, with search, status chips, severity, category and confidence filters, grouping, sorting, copy and CSV export of the filtered view |
-| CAs and templates | Ctrl+3 | Three views of the estate. **Hierarchy**: every CA under the CA that signed it, one block per root, with its type, validity and time left, CRL state, templates served and certificates issued when known; an offline root is shown as expected to be off, never as a fault. **Templates**: which CA publishes which certificate template, and whether Active Directory and the CA agree, with search, filters, a details pane per template and CSV export. **Issued certificates** (only when the run option was on): what each CA issued, what expires within 30, 60 and 90 days, top requesters, and a searchable table |
+| CAs and templates | Ctrl+3 | Views of the estate. **Hierarchy**: every CA under the CA that signed it, one block per root, with its type, validity and time left, CRL state, templates served and certificates issued when known; an offline root is shown as expected to be off, never as a fault. **Templates**: which CA publishes which certificate template, and whether Active Directory and the CA agree, with search, filters, a details pane per template and CSV export. **Issued certificates** (only when the run option was on): what each CA issued, what expires within 30, 60 and 90 days, top requesters, and a searchable table. Also **Addresses**, **This computer** (its certificates), your **Watch-list**, and, from a CA's pane, **Can I retire this CA?** |
 | Discovery map | Ctrl+4 | The whole map: zoom (Ctrl+plus, Ctrl+minus, Ctrl+0 fits), search, "Only problems", replay, PNG export, and the same objects as a tree for screen readers |
 | Timeline | Ctrl+5 | What runs out when, counted from the time of the run: CA certificates per generation, CRLs with the copy served at every address, and the chain of a certificate with the result of each AIA and CDP address |
 | Objects | Ctrl+6 | Everything the run found, by type, with search and "Only objects that need attention"; each object shows what it is, where it exists, where it is expected but missing, and its related objects |
@@ -127,10 +129,19 @@ The window has ten pages, each one key away (Ctrl+1 to Ctrl+9 follow the navigat
   company PKI, each with its chain checked from this computer's own stores (nothing is downloaded), the roots copied from AD earlier, the
   enrollment history and the autoenrollment errors.
 
-- **Copy fix script.** When a proven repair script exists for a finding, its details show a **Proven fix script** card. The script screen
-  says what is wrong, why the fix works, the risk, the rights needed and where to run it, the values filled from the finding (anything
-  uncertain stays `<REPLACE-ME:...>`), how to verify and how to undo, and how it was proven in the lab. The window **never runs it**: you
-  copy or save it, read it and run it yourself (`docs/USER-GUIDE.md`, "Copy fix script").
+- **Copy fix script.** When the run confirmed a cause that a lab-proven repair script covers, the finding's details show a **Fix script**
+  card. The script screen says which cause it repairs, why the fix works, the risk, the rights needed and where to run it, the values
+  filled from the finding (anything uncertain stays `<REPLACE-ME:...>`), how to verify and how to undo, and how it was proven in the lab.
+  The window **never runs it**: you copy or save it, read it and run it yourself (`docs/USER-GUIDE.md`, "Copy fix script"). The catalog
+  holds 44 scripts: 27 are offered, 16 are under revision and 1 is withdrawn.
+
+### Rules worth knowing
+
+- **A results file opened from disk is a read-only report.** It offers no fix scripts, even if this tool saved it. Run the check again.
+- **A removal script** (one that deletes something) appears only after you type the CA's name to confirm. It is never in a report.
+- **Your watch-list** and the note that an OCSP responder answered from its cache never change the score or the exit code.
+- **"Confirmed through an address you listed"** means: a SCEP address you typed resolved, answered as NDES with a certificate of one of
+  your Enterprise CAs, and matched a server the run already suspected. A listed address never adds a server.
 
 The window only shows and filters what the engine found; it checks nothing itself, and it changes nothing on any server.
 
@@ -141,8 +152,9 @@ The window only shows and filters what the engine found; it checks nothing itsel
 - Without the CA database reader (`CertificateAuthority.View`, not in-box on clients) NDES is found from template permissions and
   service accounts instead of from the issued certificates.
 - A CA that does not answer over DCOM is not read. The tool then asks that CA host, read-only, whether Certificate Services is running
-  (this needs rights on the CA host that a normal user does not have): "service not running" (Confirmed), "this account was refused"
+  (the CA host decides whether your account may ask): "service not running" (Confirmed), "this account was refused"
   (Inferred, only when the service is known to run), or "cause not known" with ranked causes. It never guesses a refusal from timing.
+- Some fix scripts are under revision and are not offered; their findings keep the guided steps.
 - A service that could not be asked at all (for example CES and CEP on a CA host whose HTTPS is broken) is "could not be tested",
   kept apart from "not found".
 - Web Enrollment, CES or OCSP on a server that nothing in AD or the certificates names cannot be found: the tool never scans.
@@ -158,6 +170,11 @@ The window only shows and filters what the engine found; it checks nothing itsel
 - When the read of a CA fails, one read-only query of the state of the one service `CertSvc` is made on that CA host (a host named
   by Active Directory), with the in-box `Get-Service`. Nothing is started, stopped or changed. For hosts without a reverse DNS record
   the DNS server is asked whether the reverse zone exists (DNS queries only).
+- IIS state (administrator only): when an address on a web server that is not a CA fails in a way a stopped site or application pool
+  would explain, the tool reads the web service, site and pool state on that host over WinRM (the IIS management provider). Read-only.
+- Watch-list: one TLS handshake with each address you list yourself, and nothing else (no web request, no sign-in).
+- Before it calls a CA host gone, or a published DNS alias missing, it asks the forest's own DNS servers directly; for a CA host it also
+  searches the global catalog for the computer account.
 - No `Invoke-Expression`, no `Add-Type` that compiles code (it only loads assemblies that come with Windows: the WPF assemblies for
   the window and `System.Web.Extensions` to read large results files), no encoded commands, no downloaded code.
 - It never reads or exports private keys, passwords or challenge passwords.
@@ -190,7 +207,7 @@ The window only shows and filters what the engine found; it checks nothing itsel
   account and WMI method calls on `root/default:StdRegProv` (event logs such as Microsoft-Windows-WinRM/Operational and
   Microsoft-Windows-WMI-Activity/Operational on the CA or NDES host).
 - Warn your security team before a run. The tool reads every template with its security descriptor, the CA properties,
-  the CA database view and SCEP capabilities, and, for an administrator, the remote registry reads above; directory and CA monitoring
+  the CA database view and SCEP capabilities, and, for an administrator, the remote registry and IIS reads above; directory and CA monitoring
   may see that as reconnaissance.
 
 ## Testing on a real domain
@@ -201,14 +218,20 @@ files to send back (they contain real names and must never be committed or poste
 
 ## Status
 
-The tool passed its fourth audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)); the conditions are now met (the owner's keyboard-focus session on 2026-11-29; the real high-contrast check was accepted in writing for the test round). The pre-release **v0.1.0-test1** (2026-11-29) is in human test round 1 ([docs/TEST-ROUND-1.md](docs/TEST-ROUND-1.md)). Everything
-built since then is listed in [docs/CHANGELOG.md](docs/CHANGELOG.md); it was proven in a lab of two hierarchies with enrolment web
-services and awaits the next release audit ([docs/AUDIT-6-SCOPE.md](docs/AUDIT-6-SCOPE.md)). The plan of record is [docs/ROADMAP.md](docs/ROADMAP.md);
-history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+The published pre-release is **v0.1.0-test1** (2026-11-29, [docs/TEST-ROUND-1.md](docs/TEST-ROUND-1.md)). Its build passed the fourth
+audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)), and the
+conditions are now met (the owner's keyboard-focus session on 2026-11-29; the real high-contrast check was accepted in writing for the
+test round). That audit does not cover what came after. Everything built since then is
+listed under "Unreleased" in [docs/CHANGELOG.md](docs/CHANGELOG.md) and is **not released**. The last independent check
+([docs/VERIFY-2.md](docs/VERIFY-2.md)) found the build of that day not ready for a test release; its two High findings were fixed
+afterwards ([docs/FIX-12.md](docs/FIX-12.md)), and that fix has not yet been checked independently. The plan of record is
+[docs/ROADMAP.md](docs/ROADMAP.md); history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in
+[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
 ## Development
 
-Tests use Pester 5 or later on the development machine only: `Invoke-Pester .\tests`.
+Tests use Pester 5 or later on the development machine only. Run them through the harness, which cleans up after itself
+([docs/TESTING.md](docs/TESTING.md)): `powershell.exe -NoProfile -File .\tests\Invoke-MspkiTestSuite.ps1`.
 
 Author: ED
 

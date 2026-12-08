@@ -221,7 +221,7 @@ changes being `Example-Sub-CA3`'s sixth template (`IPSECIntermediateOffline`, pu
 
 **Found in TRUST-FW (2026-12-05)**, from one administrator and one normal-user run (exit 3 both; 219 / 214 findings) while the router
 still let only `dc01` reach the trusted outside forest (`docs/LAB-BUILD.md` §13; the router rules were designed but not applied in that
-session). The product's whole view of the trust is one evidence line, "Trust (Forest): partner.example.test Forest Inbound", the same
+session) (applied and proven later the same day, `docs/LAB-BUILD.md` §13.9). The product's whole view of the trust is one evidence line, "Trust (Forest): partner.example.test Forest Inbound", the same
 before and after; it never contacts the other forest (correct, rule 4).
 
 | Id | Defect | Severity | Status |

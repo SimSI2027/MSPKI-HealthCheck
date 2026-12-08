@@ -365,6 +365,7 @@ of every defect of the independent round is in `docs/REVIEW-GUI-1.md` ("Status a
   wording of the run limits and of some finding messages (they name components such as the CA database reader).
 - [ ] **The Findings filter row at the minimum size** takes three lines once the "Fix script" chip is there (R15: a collapsible row).
 ## Fix scripts (FIX-3 Part D, 2026-11-30; completed in FIX-4, 2026-12-01): the catalog is data; the screen comes next
+*The counts below are those of their date. Current (FIX-12): 44 entries, 27 offerable, 16 under revision, 1 withdrawn (`docs/FIX-12.md`).*
 - [x] **Catalog** `src/Knowledge/FixScripts.*.psd1`, loader and matcher in `src/Model/FixScripts.ps1`, the matching ids on each finding in
   results.json (`FixScripts`). FIX-4: 26 entries, **24 offerable** (RP-01 to RP-24 and RP-26), RP-25 proven but not offered (no finding,
   F4-05). Awaiting independent verification.

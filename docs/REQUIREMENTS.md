@@ -561,7 +561,7 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
   with the AD CS management tools present (the "permission denied" state is covered by tests and by the sample only).
 
 ### 11.6 Status (FIX-3, 2026-11-30): fixed, awaiting independent verification
-- FS-01 to FS-05, data part: the catalog `src/Knowledge/FixScripts.*.psd1` holds 23 entries, one per playbook fix proven by inject,
+- FS-01 to FS-05, data part: the catalog `src/Knowledge/FixScripts.*.psd1` then held 23 entries (current numbers: 44 entries, 27 offerable, 16 under revision, 1 withdrawn; `docs/FIX-12.md`), one per playbook fix proven by inject,
   fix, verify and rollback (RP-01 to RP-19, RP-21 to RP-24; RP-20 has no rollback run, RP-25 no script). Each script is the playbook's,
   unchanged, read with `Import-PowerShellDataFile` and never run by the product (`tests/Fix3.FixScripts.Tests.ps1` proves it with a
   poisoned catalog). Each finding in results.json lists the ids of the entries that apply to it (`FixScripts`). Not built: the
@@ -602,6 +602,7 @@ Each requirement has an id and a test. "Lab-proven" means all four steps ran in 
 | DR-03 | Data in `Inventory.DecommissionReadiness` (results.json), `decommission-readiness.csv` (one row per item and per not-checked line), a report.html section "Decommission readiness" in the existing style with the advice per kind (`src/Knowledge/Decommission.psd1`, data only). Read-only; nothing is ever changed. The window screen is in the GUI backlog (`docs/GUI-DESIGN.md` section 15). | as above; live: three legacy and new CAs "Not ready" with their dependencies (SCENARIOS §3.9) |
 
 ### 11.10 Status (FINISH-1, 2026-12-05): fixed, awaiting final verification
+*Counts of that date. Current (FIX-12): 44 entries, 27 offerable, 16 under revision, 1 withdrawn; every offerable cause can be confirmed (`docs/FIX-MODE.md` 12.8).*
 - FS-07 to FS-10 (owner decisions D23 to D26): built. A script is offered only for a cause the run confirmed on a Confirmed finding;
   several are chosen by cause; a removal script needs proof of retirement and the CA's name typed, and is never in report.html; every
   entry has a state (16 offerable, 25 under revision, 3 withdrawn). Design and "as built": `docs/FIX-MODE.md` section 12. No script

@@ -845,7 +845,7 @@ window's one pane component, with new contents: a **template**, a **CA (what it 
   findings, each a link that opens the finding with its walkthrough.
 - Copy (`Ctrl+C`, context menu) and "Export CSV" (the rows and columns on show, to the run folder; same quoting as findings.csv).
 - Scale: rows and columns are virtualised with recycling; filtering replaces the row list in one pass. Budget: 500 templates x 20 CAs
-  never hold the window's thread for more than 50 ms (measured in `tests/GuiPki.Tests.ps1`, numbers in section 7).
+  never hold the window's thread for more than 50 ms (measured in `tests/Gui1.PkiWindow.Tests.ps1`, numbers in section 7).
 
 ### 11.6 Issued certificates view
 - The rows are not in results.json. The window reads `issued-certificates.csv` beside the results file in the background worker into an

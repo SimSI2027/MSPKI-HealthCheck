@@ -1514,3 +1514,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   The cycle found a gate defect: removal entries were matched by cause alone. Fixed: AppliesTo now narrows Removal entries.
 - States: 27 Offerable, 16 Under revision, 1 Withdrawn. The 50 ms window tests (G7-10) take the median of five after a warm-up.
 - Suite (3840 x 1080): 4,156 run, 4,152 passed, 0 failed, 4 skipped, 25 min 15 s; clean. Next: an independent check (F12-7), then the test release with the owner.
+
+## 2026-12-08: DOCS-1, public documents made true for the build at HEAD (record: `docs/DOCS-1.md`)
+- Documents only: AUDIT-6B 51 to 54; catalog statements to 27 Offerable, 16 Under revision, 1 Withdrawn; trust router rules recorded as applied
+  and proven (LAB-BUILD 13.9); user rules since D27 in README and USER-GUIDE; CHANGELOG "Unreleased" draft; playbook index; links.
+- Full suite (3840 x 1080): 4,156 run, 4,152 passed, 0 failed, 4 skipped, 23 min 50 s; clean. Two earlier runs had one failure each: a README
+  statement a test requires (restored), and one 50 ms-family window timing spike (431 ms against 150; passed alone and on the next run).
+- Next: independent check of FIX-12 (F12-7), then release preparation with the owner.

@@ -872,6 +872,11 @@ may move an entry **away** from `Offerable` on its own when it finds a danger, a
 
 ### 12.8 What is offered today, and the engine gaps
 
+**Current state (FIX-12, 2026-12-08, owner decision D44):** 27 `Offerable`, 16 `UnderRevision` (RP-02, 05, 06, 14, 15, 23, 25, 29, 30, 31,
+32, 37, 41, 43, 44, 45), 1 `Withdrawn` (RP-33); pinned in `tests/Finish1.FixStates.Tests.ps1`. RP-37 and RP-41 are no longer withdrawn but
+are not offered. The engine can confirm the cause of every Offerable entry; a cause still needs this run's own evidence, and some need
+administrator rights. The paragraphs and tables below are the history of how the numbers got there.
+
 FIX-8 (2026-12-06, owner decisions D31 to D33): 23 `Offerable`, 18 `UnderRevision`, 3 `Withdrawn`. Every script that takes a backup
 writes it under `%ProgramData%\MSPKI-HealthCheck\Backups` for Administrators and SYSTEM only (D32), so every changed entry went under
 revision and came back only after a passed live cycle of this build (D33): RP-01, 03, 04, 07 to 13, 16, 18 to 20, 24, 26, 28, 34 to 36

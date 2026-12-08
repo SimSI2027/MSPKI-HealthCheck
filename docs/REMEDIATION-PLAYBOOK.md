@@ -16,165 +16,88 @@ the same. Names are the generic ones of `docs/NAMING.md`.
 
 ## Entry format
 
+Each entry under "Tested fix scripts" is generated from the product's catalog, in this order:
+
 ```
-### <Fix id> <Title>
-- Status:            Candidate | Proven in the lab on <date> (scenario <S-nn>, product commit <hash>)
-- Symptom:           what the user and the product see (finding, status code, message)
-- Cause:             the one cause this entry repairs
-- How to confirm:    read-only checks that prove this cause and rule out the neighbours (each marked "check")
-- Exact fix steps:   numbered; each marked "change"; the exact command or console path; what each one alters
-- Rights needed:     the least rights that work, and on what
-- Risk and impact:   Low | Medium | High; restart impact; who notices; change-window advice
-- Verify:            what to run and what it must show (including the product run)
-- Rollback:          the exact steps back, from the backup taken in step 1; and the restore check
-- Proven in lab:     inject <date> · detect <date> · fix <date> · verify <date> · rollback <date> · by whom · on which lab hosts (generic names)
-- Sources:           ids from docs/KNOWLEDGE-SOURCES.md
-- Notes:             what surprised us; what the product still gets wrong about this fault
+### <Fix id>: <Title> (<script file name>)
+- Offered by the product:  yes, or no with the reason (under revision, withdrawn)
+- Repairs (cause):         the one cause this script repairs; class Repair or Removal
+- Applies to:              the status codes and topics of the findings the entry is about
+- Where to run / Rights needed
+- Why it happens / Why the fix works
+- Safety:                  what the script refuses to touch
+- Parameters
+- How to verify / How to undo
+- Risk / Restart impact
+- Proven in lab:           the dates of inject, detect, fix, verify and undo; earlier sessions below
+  (then the script itself)
 ```
+
+How to confirm a cause by hand is not part of these entries: the finding's own walkthrough in the product lists the read-only checks
+for it, and `docs/SCENARIOS.md` records how each fault was set up in the lab.
 
 ## Proven fixes
 
-**FIX-4 (2026-12-01):** all 24 fixes with a tested script (RP-01 to RP-24) are proven again end to end with their final script text and are offered by the product; see "Tested fix scripts" below for each entry's five dates. The paragraphs below are the earlier record.
+The catalog holds 44 entries (RP-01 to RP-45; RP-27 was disproven and is not in it): **27 Offerable, 16 Under revision, 1 Withdrawn** (since FIX-12, 2026-12-08).
+Only an Offerable entry is ever offered, and only on a finding whose run confirmed the cause it repairs (`docs/FIX-MODE.md` section 12).
+Every entry has been run in the lab at some point; the state says whether the product offers it today. RP-01b (below, under History) is not
+proven and is not in the catalog.
 
-RP-01, RP-02, RP-03, RP-04 and RP-05 are **proven** since session NIGHT-1 (2026-11-30, owner-approved unattended run, product commit `9d68b28`): each fault was
-re-injected on the repaired lab, detected by the product as `CORP\std-user` and as `CORP\pki-admin`, fixed with the tested script in
-"Tested fix scripts" below (not by hand), verified on the server and by a product run of both accounts, rolled back (for RP-05 with the
-script's own backup, which differs from the inject; for the others the rollback is the same action as the inject) and restored; the final
-run of both accounts equals the baseline apart from time-moving values. RP-01b is not proven (its effect shows only at a cold start). RP-06 to RP-13 (NIGHT-1 D3) are proven the same way; their entries are the "Tested fix scripts" below (why, fix, rights, verify and undo are in each script's comment block). RP-06 to RP-09 repair faults the product does not detect today (CA-side settings): they are proven fixes, but no finding offers them yet.
+## Index: from a finding to its entry
 
-## Proven fix entries (fix and verify first run 2026-11-29 in Lab Batch 1A; full cycle 2026-11-30 in NIGHT-1)
+Find the finding's topic or status code, then read the entry under "Tested fix scripts". The last column says in one line how the fault
+is put there **in an isolated lab, for learning only; never do it on a production PKI**.
 
-Lab Batch 1A, 2026-11-29 local time (00:39 to 00:49 UTC on 2026-11-30), approved by the owner; product commit `bf1879c`. The "inject" of
-each was the real fault found in the lab. NIGHT-1 re-injected each one and ran the full cycle (dates in each entry).
-
-### RP-01 Start Certificate Services on the issuing CA (S-01)
-- Status:            Proven in the lab on 2026-11-30 (scenario S-01, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
-- Symptom:           The product cannot read the CA (today it says "the CA host turned down this account", `PERMISSION_DENIED`, also for an
-                     administrator: product defect PD-1); NDES answers HTTP 500 to GetCACaps and GetCACert (`SERVICE_FAILING`); the CA's delta
-                     CRL is past its next-publish time (Timeline only, PD-4). `certutil -ping` fails at once for every account.
-- Cause:             The service `CertSvc` on the CA host is stopped. In the lab it stopped itself at boot with `0x80092013`: the directory was
-                     not ready, and the CA certificate's revocation can only be checked over LDAP. Service recovery does not cover a failed start.
-- How to confirm:    (check) on `sub-ca01`: `sc.exe query CertSvc` shows `STOPPED`, `SERVICE_EXIT_CODE 0x80092013`. (check) Application log,
-                     source CertificationAuthority: events 91, 94, 48, 100 at the stop. (check) `certutil -config "sub-ca01\Example-Sub-CA" -ping`
-                     fails as an administrator too, which rules out a permission.
-- Exact fix steps:   0. (backup, read-only) save `sc.exe query`, `sc.exe qc` and `sc.exe qfailure` of `CertSvc`; export the CA's configuration key;
-                     export the CA's CDP object from AD. 1. (change) on `sub-ca01`: `Start-Service CertSvc`. Starts the service; no setting changes.
-                     2. (check) after 20 seconds: `Get-Service CertSvc` is Running, event 26 is logged. 3. (change, only if the base CRL should
-                     also be new; the CA publishes the overdue delta CRL by itself) on `sub-ca01`: `certutil -CRL`.
-- Rights needed:     Local Administrators on the CA host (start rights on the service are enough for step 1).
-- Risk and impact:   Low. No restart (the service is not running). Enrollment and revocation start working again. Safe during working hours.
-- Verify:            `certutil -ping` answers; the CDP object in AD holds a delta CRL with a higher number and a future next update (in the lab
-                     16 seconds after the start); NDES answers GetCACaps and GetCACert with 200 without any change on the NDES host; product run:
-                     the CA is read by both accounts, the NDES failure is gone.
-- Rollback:          `Stop-Service CertSvc` on the CA host; restore check: `certutil -ping` fails and the product's CA read fails as before. CRL
-                     numbers that moved on are not put back. **Untested.**
-- Proven in lab:     inject: real fault (stopped since the lab's cold start) · detect 2026-11-29 (wrongly described, PD-1, PD-3, PD-4) · fix
-                     2026-11-29 · verify 2026-11-29 · rollback: not run · by an approved session as `CORP\pki-admin` · on `sub-ca01`, `ndes01`, `dc01`
-- Sources:           S03, S17
-- Notes:             One start cleared three faults. NDES needed no application pool recycle. The CA published only the overdue delta CRL by
-                     itself; the base CRL was not due and stayed, so "publish a new CRL now" is its own step. Hardening applied with it: RP-01b.
-
-### RP-01b Delayed automatic start for Certificate Services on the issuing CA (S-01, hardening)
-- Status:            Applied on 2026-11-29; the setting is verified, **the effect is not** (it shows only at the next cold start of the lab).
-- Symptom / Cause:   As RP-01: at a cold start the CA service starts before the directory answers and stops itself.
-- Exact fix steps:   (change) on `sub-ca01`: `sc.exe config CertSvc start= delayed-auto`. (check) `sc.exe qc CertSvc` shows `AUTO_START (DELAYED)`.
-- Rights needed:     Local Administrators on the CA host. Risk: Low; no restart; the CA comes up about two minutes later after a boot.
-- Rollback:          `sc.exe config CertSvc start= auto`. **Untested.**
-- Notes:             A stop-gap. The real repair is an HTTP CDP in the CA's own certificate (S-03, then a renewal, S-90).
-
-### RP-02 Create the reverse lookup zone and the PTR records of the PKI hosts (S-07)
-- Status:            Proven in the lab on 2026-11-30 (scenario S-07, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
-- Symptom:           One Information finding per host: "No reverse DNS (PTR) record for <host> (<address>)" (`NOT_CONFIGURED`). Five in the lab.
-- Cause:             The DNS server has no reverse lookup zone for the server subnet (the product does not say this: PD-7).
-- How to confirm:    (check) on `dc01`: `Get-DnsServerZone` lists no reverse zone for the subnet. (check) `Resolve-DnsName <address> -Type PTR -DnsOnly` fails.
-- Exact fix steps:   0. (backup, read-only) save the zone list. 1. (change) on `dc01`: `Add-DnsServerPrimaryZone -NetworkId '<subnet>/24'
-                     -ReplicationScope Forest -DynamicUpdate Secure`. 2. (change) per host: `Add-DnsServerResourceRecordPtr -ZoneName
-                     '<reverse zone>' -Name '<last octet>' -PtrDomainName '<host>.corp.example.test'`.
-- Rights needed:     DNS administrator (in the lab: Domain Admins).
-- Risk and impact:   Low. Additive. No restart. Safe during working hours.
-- Verify:            `Resolve-DnsName <address> -Type PTR -DnsOnly` answers the host name for each address (clear the client's DNS cache first);
-                     product run: the five findings are gone for both accounts.
-- Rollback:          `Remove-DnsServerZone -Name '<reverse zone>' -Force` on `dc01`; restore check: the five findings are back. **Untested.**
-- Proven in lab:     inject: real fault · detect 2026-11-29 · fix 2026-11-29 · verify 2026-11-29 · rollback: not run · `CORP\pki-admin` · on `dc01`
-- Sources:           none yet (standard DNS server administration)
-- Notes:             One zone cleared five findings. Guided only in Fix mode version 1 (DNS, OD-6).
-
-### RP-03 Add the DNS alias that a certificate names (S-08)
-- Status:            Proven in the lab on 2026-11-30 (scenario S-08, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
-- Symptom:           Warning `DNS_FAIL`: a certificate in the computer store names `app.corp.example.test` in its Subject Alternative Name, but
-                     the name has no DNS record; plus an identity note for the name.
-- Cause:             The alias was put into the certificate request and never created in DNS.
-- How to confirm:    (check) on `dc01`: `Get-DnsServerResourceRecord -ZoneName 'corp.example.test' -Name 'app'` finds nothing. (check) the owner
-                     confirms the alias is wanted (the other valid repair is a certificate without it, which needs a new key: by hand).
-- Exact fix steps:   0. (backup, read-only) record that no such record exists. 1. (change) on `dc01`: `Add-DnsServerResourceRecordCName -ZoneName
-                     'corp.example.test' -Name 'app' -HostNameAlias 'web01.corp.example.test'`.
-- Rights needed:     DNS administrator.
-- Risk and impact:   Low. Additive. No restart. Clients may hold the "no such name" answer for a few minutes.
-- Verify:            `Resolve-DnsName app.corp.example.test -DnsOnly` answers the alias and the host's address; product run: the warning and the
-                     note are gone, new Pass "Every DNS name in the certificate ... resolves", for both accounts.
-- Rollback:          `Remove-DnsServerResourceRecord -ZoneName 'corp.example.test' -Name 'app' -RRType CName -Force`; restore check: the warning
-                     is back. **Untested.**
-- Proven in lab:     inject: real fault · detect 2026-11-29 · fix 2026-11-29 · verify 2026-11-29 · rollback: not run · `CORP\pki-admin` · on `dc01`
-- Sources:           none yet (standard DNS server administration)
-- Notes:             A decision, not only a repair: adding the alias makes the name reachable. Guided only in Fix mode version 1 (OD-6).
-
-### RP-04 Remove a leftover CA certificate of an earlier installation from NTAuth (S-06)
-- Status:            Proven in the lab on 2026-11-30 (scenario S-06, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
-- Symptom:           Warning `CONFIG_MISMATCH`: "A generation of Example-Sub-CA (valid to ...) is in NTAuth but not in the AIA container."
-- Cause:             The CA was removed and installed again with the same name and a new key; AIA was cleaned, NTAuth was not.
-- How to confirm:    (check) the CA is running and its own certificate (the file in its `CertEnroll` folder, or the CA's certificate list) is a
-                     different certificate. (check) list NTAuth: thumbprint, subject, validity, serial number of every value. (check) nobody still
-                     uses certificates of the old key (the product cannot know this: the PKI owner decides).
-- Exact fix steps:   0. (backup, read-only) `ldifde -f ntauth-before.ldf -d "CN=NTAuthCertificates,CN=Public Key Services,CN=Services,
-                     CN=Configuration,DC=corp,DC=example,DC=test" -p base`, and save every value as a `.cer` file named by its thumbprint; read
-                     each file back. 1. (change) with `System.DirectoryServices`: bind to the NTAuth object, find the **one** value whose
-                     thumbprint is the leftover's, remove that value, `CommitChanges()`. Stop if not exactly one value matches.
-- Rights needed:     Enterprise Admins (write on the NTAuth object).
-- Risk and impact:   Medium to High: a forest-wide trust object. Removing the wrong value breaks certificate sign-in. No restart; computers
-                     pick it up at their next policy refresh.
-- Verify:            Bind again and list the values: the current CA certificate and the root are still there, the leftover is not; product
-                     run: the warning is gone, new Pass "Every CA certificate in NTAuth that has not expired (2) is also in AIA", one generation
-                     of the CA is listed, for both accounts.
-- Rollback:          `certutil -dspublish -f ntauth-<thumbprint>.cer NTAuthCA` with the saved file; restore check: three values, the warning is
-                     back. **Untested.**
-- Proven in lab:     inject: real fault (leftover of a reinstall) · detect 2026-11-29 · fix 2026-11-29 · verify 2026-11-29 · rollback: not run ·
-                     `CORP\pki-admin` (Enterprise Admins) · AD through `dc01`
-- Sources:           S24, S41
-- Notes:             Script trap met in the lab: in PowerShell a single matching value (a byte array) is unwrapped, so "count the matches" counted
-                     its bytes and the guard stopped the script before any change. Count values one by one. Before the removal, once the CA
-                     could be read, the product called this certificate "Unknown" instead of "Historical" and added a second warning (PD-10).
-
-### RP-05 Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host (S-02)
-- Status:            Proven in the lab on 2026-11-30 (scenario S-02, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
-- Symptom:           A normal user cannot read the CA: `PERMISSION_DENIED` ("the CA host turned down this account"); `certutil -ping` fails for
-                     the user and works for an administrator. Enrollment by non-administrators fails in the same way.
-- Cause:             The machine-wide limits `MachineAccessRestriction` and `MachineLaunchRestriction` (`HKLM\SOFTWARE\Microsoft\Ole`) have no
-                     entry for the group "Certificate Service DCOM Access" (S-1-5-32-574), **and** the CA's `SetupStatus` still carries
-                     `SETUP_DCOM_SECURITY_UPDATED_FLAG` (0x2000), so the CA service believes the entries exist and never writes them again.
-                     The group and its members (Authenticated Users) were correct all the time.
-- How to confirm:    (check) read both values as SDDL on the CA host and on a healthy CA host: the healthy one has `(A;;CCDCLC;;;CD)` in the
-                     access limit and `(A;;CCSWRP;;;CD)` in the launch limit; the faulty one has neither. (check) `SetupStatus` under the CA's
-                     configuration key has the 0x2000 bit set. (check) the group contains Authenticated Users (rules out the group cause).
-- Exact fix steps:   0. (backup) on the CA host: `reg export "HKLM\SOFTWARE\Microsoft\Ole" <file>` and export the CA's configuration key; copy
-                     both off the host; read them back. 1. (change) on `root-ca01`: `certutil -setreg SetupStatus -SETUP_DCOM_SECURITY_UPDATED_FLAG`
-                     (clears the one bit: 0x6003 became 0x4003). 2. (change) on `root-ca01`: `Restart-Service CertSvc`. At start the CA writes both
-                     entries and sets the bit again. Never write the two binary values by hand.
-- Rights needed:     Local Administrators on the CA host.
-- Risk and impact:   High (machine-wide COM security on a CA host). The CA service restarts: enrollment and CRL signing pause for seconds. No
-                     host restart. Do it in a change window; keep a checkpoint or system backup.
-- Verify:            (check) both limits now carry the group's entries, equal to the healthy host; `SetupStatus` is 0x6003 again. The normal
-                     user's product run, started one minute after the restart, reads the CA: `PERMISSION_DENIED` is gone and the CA's
-                     templates, Enrollment Services object and own CRLs are checked (6 more Pass). Administrator run unchanged.
-- Rollback:          On the CA host `reg import <saved Ole file>`, then restart `CertSvc`; restore check: the normal user is refused again. The
-                     flag stays set after the import, which is the faulty state. **Untested.**
-- Proven in lab:     inject: real fault (cause of the loss unknown; both CA hosts were upgraded in place) · detect 2026-11-29 (first cause wrong,
-                     PD-2) · fix 2026-11-29 · verify 2026-11-29 · rollback: not run · `CORP\pki-admin` · on `root-ca01`; reference `sub-ca01`
-- Sources:           S17; lab result (a Microsoft source for the setup flag is still to be added to `docs/KNOWLEDGE-SOURCES.md`)
-- Notes:             The flag method was enough: no Component Services dialog, no second restart, no host restart. The CA configuration holds
-                     two values named `SetupStatus` (one per CA, one for the service); the flag is in the service-level one. The product's
-                     advice names neither the flag nor this repair (PD-12).
+| Entry | State | Findings it is about | How the lab puts the fault there |
+|---|---|---|---|
+| RP-01 | Offerable | `CA_SERVICE_STOPPED` | Stop Certificate Services on the CA host. |
+| RP-02 | Under revision | `REVERSE_ZONE_MISSING` | Remove the reverse lookup zone of the server subnet. |
+| RP-03 | Offerable | `SAN_NO_DNS`, `DNS_NO_ANSWER` | Remove the DNS alias that a published address uses. |
+| RP-04 | Offerable | `NTAUTH_AIA_MISMATCH` | Publish the certificate of an earlier CA installation into NTAuth. |
+| RP-05 | Under revision | `RPC_ACCESS_DENIED` | Remove the group's entries from the machine-wide DCOM limits of the CA host. |
+| RP-06 | Under revision | `CA_AUDIT_OFF` | Turn CA auditing off. |
+| RP-07 | Offerable | `ESC6` | Set the "SAN from request attributes" policy flag on the CA. |
+| RP-08 | Offerable | `ESC11` | Clear "enforce encryption for requests" on the CA. |
+| RP-09 | Offerable | `ESC7` | Give an empty test group "Manage CA". |
+| RP-10 | Offerable | `NTAUTH_MISSING` | Remove the current CA certificate from NTAuth (value saved first). |
+| RP-11 | Offerable | `AD_CA_CERT_NOT_PUBLISHED`, `CONFIG_MISMATCH` | Remove the current CA certificate from the CA's AIA object (value saved first). |
+| RP-12 | Offerable | `TEMPLATE_OBJECT_MISSING` | Add a template name with no template object to the CA's list. |
+| RP-13 | Offerable | `CRL_STALE` | Write a saved older delta CRL back into Active Directory. |
+| RP-14 | Under revision | `ESC1`, `ESC2`, `ESC3`, `ESC4`, `ESC9`, `ESC13`, `ESC15` | Create a new test template with the risky settings and a broad right. |
+| RP-15 | Under revision | `SERVICE_FAILING`, `NDES_UNREACHABLE` | Stop the SCEP application pool on the NDES host. |
+| RP-16 | Offerable | `ESC8` | Turn Require SSL and Extended Protection off for Web Enrollment. |
+| RP-17 | Offerable | `NDES_RA_TEMPLATE_UNPUBLISHED`, `NDES_TEMPLATE_UNPUBLISHED` | Remove a template the service uses from its CA's list. |
+| RP-18 | Offerable | `OCSP_ERROR_STATUS` | Stop the Online Responder service. |
+| RP-19 | Offerable | `OCSP_UNAVAILABLE` | Stop the Online Responder's application pool. |
+| RP-20 | Offerable | `HTTP_NOT_FOUND` | Move the CRL file out of the web folder. |
+| RP-21 | Offerable | `HTTP_CONTENT_LABEL` | Serve the CRL and certificate files as text/plain. |
+| RP-22 | Offerable | `HTTP_404` | Turn double escaping off on the publication folder. |
+| RP-23 | Under revision | `CRL_STALE` | Remove the CA computer account's write right on the publication share. |
+| RP-24 | Offerable | `TCP_FAIL` | Stop the web site that serves the publication folder. |
+| RP-25 | Under revision | `OCSP_REVOKED_ANSWERED_GOOD` | Ask the responder about a test certificate, then revoke it and publish the CRL. |
+| RP-26 | Offerable | `ESC16` | Add the SID security extension to the CA's disabled extensions. |
+| RP-28 | Offerable | `CES_CEP_ENDPOINT_FAIL` | Stop the application pool of the enrollment web service. |
+| RP-29 | Under revision | `CES_SPN_MISSING` | Remove the HTTP service name from the web service account. |
+| RP-30 | Under revision | `CES_DELEGATION_MISSING` | Remove constrained delegation from the web service account. |
+| RP-31 | Under revision | `CES_ACCOUNT_DISABLED` | Disable the web service account. |
+| RP-32 | Under revision | `TLS_NAME_MISMATCH`, `TLS_HANDSHAKE_FAIL` | Bind a certificate that does not name the address in use. |
+| RP-33 | Withdrawn | `DNS_NO_ANSWER` | Publish a test CES address on a host that does not exist. |
+| RP-34 | Offerable | `ESC8` | Allow plain HTTP and turn Extended Protection off on the web service. |
+| RP-35 | Offerable | `LOCAL_CERT_TEMPLATE_UNPUBLISHED` | Remove from the CA's list a template that a certificate in use came from. |
+| RP-36 | Offerable | `CA_KBR_FLAG_MISSING` | Remove the CA's renew-on-behalf-of flag. |
+| RP-37 | Under revision | `STALE_CA_OBJECT` | Create test directory objects for a CA that never existed. |
+| RP-38 | Offerable | `CA_LEFTOVER_AIA` | Create test directory objects for a CA that never existed. |
+| RP-39 | Offerable | `CA_LEFTOVER_CDP` | Create test directory objects for a CA that never existed. |
+| RP-40 | Offerable | `CA_LEFTOVER_KRA` | Create test directory objects for a CA that never existed. |
+| RP-41 | Under revision | `CA_LEFTOVER_NTAUTH` | Put the certificate of a test CA that does not exist into NTAuth. |
+| RP-42 | Offerable | `CA_NOT_CERT_PUBLISHER` | Remove the CA's computer account from Cert Publishers of the other domain. |
+| RP-43 | Under revision | `NETWORK_TIMEOUT` | Add a firewall block rule on the CA host for one other computer. |
+| RP-44 | Under revision | `DNS_NO_ANSWER` | Add a local name-resolution rule that sends a PKI name elsewhere. |
+| RP-45 | Under revision | no finding yet | Set a manual time source on a domain member. |
 
 ## Tested fix scripts ("Copy fix script", REQUIREMENTS FS-01 to FS-06)
+
+Entries added or changed after FIX-4 carry their own, later proof dates.
 
 **FIX-4 (2026-11-30 to 2026-12-01, owner-approved unattended session).** Every script below was rewritten so that a stranger can run it against a
 production PKI: a header that says where to run it, why the fault happens, why the fix works, what it refuses (Safety) and how to undo it;
@@ -4150,7 +4073,7 @@ Write-Output $undo
 ```
 
 ### RP-37: Remove the Enrollment Services object of a retired CA (`Remove-RetiredCaEnrollmentObject.ps1`)
-- Offered by the product: no, withdrawn: AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-02: it refuses while the CA's AIA, CDP or KRA objects or its NTAuth entry remain, so it runs last. Stays withdrawn until verified by another session and an owner decision (D26, D33).
+- Offered by the product: no, under revision: FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-02: it refuses while the CA's AIA, CDP or KRA objects or its NTAuth entry remain, so it runs last. Stays withdrawn until verified by another session and an owner decision (D26, D33).
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `DNS_FAIL`, category `StaleRef`, topic `STALE_CA_OBJECT`; or `TCP_FAIL`, category `StaleRef`, topic `STALE_CA_OBJECT`; or `TIMEOUT`, category `StaleRef`, topic `STALE_CA_OBJECT`; or `STALE_REFERENCE`, category `StaleRef`, topic `STALE_CA_OBJECT`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Run it last: the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries read the host name in this object.
@@ -4710,7 +4633,7 @@ Write-Output $undo
 ```
 
 ### RP-41: Remove a retired CA's certificate from NTAuth (`Remove-RetiredCaNtAuthCertificate.ps1`)
-- Offered by the product: no, withdrawn: AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).
+- Offered by the product: no, under revision: FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `STALE_REFERENCE`, category `StaleRef`, topic `CA_LEFTOVER_NTAUTH`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first, and run it before the CA's Enterprise CA object is removed (its host name is the proof).
@@ -5376,3 +5299,138 @@ Root causes below were established by read-only investigation on 2026-11-29 (`do
 | S-03 | AIA and CDP over LDAP only | Web publication point, HTTP entries on both CAs, restarts, new CRLs | Not run (not approved in Batch 1A). A design change. |
 | S-04 | Online Responder installed, never configured | Remove the role, or configure it fully | Not run. Owner's choice. |
 | S-05 | HTTPS binding names a certificate that is not in the store | Remove the binding and unneeded web roles, or bind a new certificate | Not run (not approved in Batch 1A). Owner's choice. |
+
+## History: the first hand-run records (2026-11-29 and 2026-11-30)
+
+**This section is history, not current advice.** The symptoms and the product behaviour described here are those of the build of that day;
+many are no longer true. For the current text of RP-01 to RP-05 use "Tested fix scripts" above.
+
+Lab Batch 1A, 2026-11-29 local time (00:39 to 00:49 UTC on 2026-11-30), approved by the owner; product commit `bf1879c`. The "inject" of
+each was the real fault found in the lab. NIGHT-1 re-injected each one and ran the full cycle (dates in each entry).
+
+### History of RP-01: Start Certificate Services on the issuing CA (S-01)
+- Status:            Proven in the lab on 2026-11-30 (scenario S-01, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
+- Symptom:           The product cannot read the CA (today it says "the CA host turned down this account", `PERMISSION_DENIED`, also for an
+                     administrator: product defect PD-1); NDES answers HTTP 500 to GetCACaps and GetCACert (`SERVICE_FAILING`); the CA's delta
+                     CRL is past its next-publish time (Timeline only, PD-4). `certutil -ping` fails at once for every account.
+- Cause:             The service `CertSvc` on the CA host is stopped. In the lab it stopped itself at boot with `0x80092013`: the directory was
+                     not ready, and the CA certificate's revocation can only be checked over LDAP. Service recovery does not cover a failed start.
+- How to confirm:    (check) on `sub-ca01`: `sc.exe query CertSvc` shows `STOPPED`, `SERVICE_EXIT_CODE 0x80092013`. (check) Application log,
+                     source CertificationAuthority: events 91, 94, 48, 100 at the stop. (check) `certutil -config "sub-ca01\Example-Sub-CA" -ping`
+                     fails as an administrator too, which rules out a permission.
+- Exact fix steps:   0. (backup, read-only) save `sc.exe query`, `sc.exe qc` and `sc.exe qfailure` of `CertSvc`; export the CA's configuration key;
+                     export the CA's CDP object from AD. 1. (change) on `sub-ca01`: `Start-Service CertSvc`. Starts the service; no setting changes.
+                     2. (check) after 20 seconds: `Get-Service CertSvc` is Running, event 26 is logged. 3. (change, only if the base CRL should
+                     also be new; the CA publishes the overdue delta CRL by itself) on `sub-ca01`: `certutil -CRL`.
+- Rights needed:     Local Administrators on the CA host (start rights on the service are enough for step 1).
+- Risk and impact:   Low. No restart (the service is not running). Enrollment and revocation start working again. Safe during working hours.
+- Verify:            `certutil -ping` answers; the CDP object in AD holds a delta CRL with a higher number and a future next update (in the lab
+                     16 seconds after the start); NDES answers GetCACaps and GetCACert with 200 without any change on the NDES host; product run:
+                     the CA is read by both accounts, the NDES failure is gone.
+- Rollback:          `Stop-Service CertSvc` on the CA host; restore check: `certutil -ping` fails and the product's CA read fails as before. CRL
+                     numbers that moved on are not put back. **Untested.**
+- Proven in lab:     inject: real fault (stopped since the lab's cold start) · detect 2026-11-29 (wrongly described, PD-1, PD-3, PD-4) · fix
+                     2026-11-29 · verify 2026-11-29 · rollback: not run · by an approved session as `CORP\pki-admin` · on `sub-ca01`, `ndes01`, `dc01`
+- Sources:           S03, S17
+- Notes:             One start cleared three faults. NDES needed no application pool recycle. The CA published only the overdue delta CRL by
+                     itself; the base CRL was not due and stayed, so "publish a new CRL now" is its own step. Hardening applied with it: RP-01b.
+
+### History of RP-01b: Delayed automatic start for Certificate Services on the issuing CA (S-01, hardening)
+- Status:            Applied on 2026-11-29; the setting is verified, **the effect is not** (it shows only at the next cold start of the lab).
+- Symptom / Cause:   As RP-01: at a cold start the CA service starts before the directory answers and stops itself.
+- Exact fix steps:   (change) on `sub-ca01`: `sc.exe config CertSvc start= delayed-auto`. (check) `sc.exe qc CertSvc` shows `AUTO_START (DELAYED)`.
+- Rights needed:     Local Administrators on the CA host. Risk: Low; no restart; the CA comes up about two minutes later after a boot.
+- Rollback:          `sc.exe config CertSvc start= auto`. **Untested.**
+- Notes:             A stop-gap. The real repair is an HTTP CDP in the CA's own certificate (S-03, then a renewal, S-90).
+
+### History of RP-02: Create the reverse lookup zone and the PTR records of the PKI hosts (S-07)
+- Status:            Proven in the lab on 2026-11-30 (scenario S-07, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
+- Symptom:           One Information finding per host: "No reverse DNS (PTR) record for <host> (<address>)" (`NOT_CONFIGURED`). Five in the lab.
+- Cause:             The DNS server has no reverse lookup zone for the server subnet (the product does not say this: PD-7).
+- How to confirm:    (check) on `dc01`: `Get-DnsServerZone` lists no reverse zone for the subnet. (check) `Resolve-DnsName <address> -Type PTR -DnsOnly` fails.
+- Exact fix steps:   0. (backup, read-only) save the zone list. 1. (change) on `dc01`: `Add-DnsServerPrimaryZone -NetworkId '<subnet>/24'
+                     -ReplicationScope Forest -DynamicUpdate Secure`. 2. (change) per host: `Add-DnsServerResourceRecordPtr -ZoneName
+                     '<reverse zone>' -Name '<last octet>' -PtrDomainName '<host>.corp.example.test'`.
+- Rights needed:     DNS administrator (in the lab: Domain Admins).
+- Risk and impact:   Low. Additive. No restart. Safe during working hours.
+- Verify:            `Resolve-DnsName <address> -Type PTR -DnsOnly` answers the host name for each address (clear the client's DNS cache first);
+                     product run: the five findings are gone for both accounts.
+- Rollback:          `Remove-DnsServerZone -Name '<reverse zone>' -Force` on `dc01`; restore check: the five findings are back. **Untested.**
+- Proven in lab:     inject: real fault · detect 2026-11-29 · fix 2026-11-29 · verify 2026-11-29 · rollback: not run · `CORP\pki-admin` · on `dc01`
+- Sources:           none yet (standard DNS server administration)
+- Notes:             One zone cleared five findings. Guided only in Fix mode version 1 (DNS, OD-6).
+
+### History of RP-03: Add the DNS alias that a certificate names (S-08)
+- Status:            Proven in the lab on 2026-11-30 (scenario S-08, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
+- Symptom:           Warning `DNS_FAIL`: a certificate in the computer store names `app.corp.example.test` in its Subject Alternative Name, but
+                     the name has no DNS record; plus an identity note for the name.
+- Cause:             The alias was put into the certificate request and never created in DNS.
+- How to confirm:    (check) on `dc01`: `Get-DnsServerResourceRecord -ZoneName 'corp.example.test' -Name 'app'` finds nothing. (check) the owner
+                     confirms the alias is wanted (the other valid repair is a certificate without it, which needs a new key: by hand).
+- Exact fix steps:   0. (backup, read-only) record that no such record exists. 1. (change) on `dc01`: `Add-DnsServerResourceRecordCName -ZoneName
+                     'corp.example.test' -Name 'app' -HostNameAlias 'web01.corp.example.test'`.
+- Rights needed:     DNS administrator.
+- Risk and impact:   Low. Additive. No restart. Clients may hold the "no such name" answer for a few minutes.
+- Verify:            `Resolve-DnsName app.corp.example.test -DnsOnly` answers the alias and the host's address; product run: the warning and the
+                     note are gone, new Pass "Every DNS name in the certificate ... resolves", for both accounts.
+- Rollback:          `Remove-DnsServerResourceRecord -ZoneName 'corp.example.test' -Name 'app' -RRType CName -Force`; restore check: the warning
+                     is back. **Untested.**
+- Proven in lab:     inject: real fault · detect 2026-11-29 · fix 2026-11-29 · verify 2026-11-29 · rollback: not run · `CORP\pki-admin` · on `dc01`
+- Sources:           none yet (standard DNS server administration)
+- Notes:             A decision, not only a repair: adding the alias makes the name reachable. Guided only in Fix mode version 1 (OD-6).
+
+### History of RP-04: Remove a leftover CA certificate of an earlier installation from NTAuth (S-06)
+- Status:            Proven in the lab on 2026-11-30 (scenario S-06, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
+- Symptom:           Warning `CONFIG_MISMATCH`: "A generation of Example-Sub-CA (valid to ...) is in NTAuth but not in the AIA container."
+- Cause:             The CA was removed and installed again with the same name and a new key; AIA was cleaned, NTAuth was not.
+- How to confirm:    (check) the CA is running and its own certificate (the file in its `CertEnroll` folder, or the CA's certificate list) is a
+                     different certificate. (check) list NTAuth: thumbprint, subject, validity, serial number of every value. (check) nobody still
+                     uses certificates of the old key (the product cannot know this: the PKI owner decides).
+- Exact fix steps:   0. (backup, read-only) `ldifde -f ntauth-before.ldf -d "CN=NTAuthCertificates,CN=Public Key Services,CN=Services,
+                     CN=Configuration,DC=corp,DC=example,DC=test" -p base`, and save every value as a `.cer` file named by its thumbprint; read
+                     each file back. 1. (change) with `System.DirectoryServices`: bind to the NTAuth object, find the **one** value whose
+                     thumbprint is the leftover's, remove that value, `CommitChanges()`. Stop if not exactly one value matches.
+- Rights needed:     Enterprise Admins (write on the NTAuth object).
+- Risk and impact:   Medium to High: a forest-wide trust object. Removing the wrong value breaks certificate sign-in. No restart; computers
+                     pick it up at their next policy refresh.
+- Verify:            Bind again and list the values: the current CA certificate and the root are still there, the leftover is not; product
+                     run: the warning is gone, new Pass "Every CA certificate in NTAuth that has not expired (2) is also in AIA", one generation
+                     of the CA is listed, for both accounts.
+- Rollback:          `certutil -dspublish -f ntauth-<thumbprint>.cer NTAuthCA` with the saved file; restore check: three values, the warning is
+                     back. **Untested.**
+- Proven in lab:     inject: real fault (leftover of a reinstall) · detect 2026-11-29 · fix 2026-11-29 · verify 2026-11-29 · rollback: not run ·
+                     `CORP\pki-admin` (Enterprise Admins) · AD through `dc01`
+- Sources:           S24, S41
+- Notes:             Script trap met in the lab: in PowerShell a single matching value (a byte array) is unwrapped, so "count the matches" counted
+                     its bytes and the guard stopped the script before any change. Count values one by one. Before the removal, once the CA
+                     could be read, the product called this certificate "Unknown" instead of "Historical" and added a second warning (PD-10).
+
+### History of RP-05: Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host (S-02)
+- Status:            Proven in the lab on 2026-11-30 (scenario S-02, session NIGHT-1, product commit `9d68b28`): re-inject, detect (both accounts), fix by the tested script, verify, rollback, restore check. First fix and verify 2026-11-29 (`bf1879c`).
+- Symptom:           A normal user cannot read the CA: `PERMISSION_DENIED` ("the CA host turned down this account"); `certutil -ping` fails for
+                     the user and works for an administrator. Enrollment by non-administrators fails in the same way.
+- Cause:             The machine-wide limits `MachineAccessRestriction` and `MachineLaunchRestriction` (`HKLM\SOFTWARE\Microsoft\Ole`) have no
+                     entry for the group "Certificate Service DCOM Access" (S-1-5-32-574), **and** the CA's `SetupStatus` still carries
+                     `SETUP_DCOM_SECURITY_UPDATED_FLAG` (0x2000), so the CA service believes the entries exist and never writes them again.
+                     The group and its members (Authenticated Users) were correct all the time.
+- How to confirm:    (check) read both values as SDDL on the CA host and on a healthy CA host: the healthy one has `(A;;CCDCLC;;;CD)` in the
+                     access limit and `(A;;CCSWRP;;;CD)` in the launch limit; the faulty one has neither. (check) `SetupStatus` under the CA's
+                     configuration key has the 0x2000 bit set. (check) the group contains Authenticated Users (rules out the group cause).
+- Exact fix steps:   0. (backup) on the CA host: `reg export "HKLM\SOFTWARE\Microsoft\Ole" <file>` and export the CA's configuration key; copy
+                     both off the host; read them back. 1. (change) on `root-ca01`: `certutil -setreg SetupStatus -SETUP_DCOM_SECURITY_UPDATED_FLAG`
+                     (clears the one bit: 0x6003 became 0x4003). 2. (change) on `root-ca01`: `Restart-Service CertSvc`. At start the CA writes both
+                     entries and sets the bit again. Never write the two binary values by hand.
+- Rights needed:     Local Administrators on the CA host.
+- Risk and impact:   High (machine-wide COM security on a CA host). The CA service restarts: enrollment and CRL signing pause for seconds. No
+                     host restart. Do it in a change window; keep a checkpoint or system backup.
+- Verify:            (check) both limits now carry the group's entries, equal to the healthy host; `SetupStatus` is 0x6003 again. The normal
+                     user's product run, started one minute after the restart, reads the CA: `PERMISSION_DENIED` is gone and the CA's
+                     templates, Enrollment Services object and own CRLs are checked (6 more Pass). Administrator run unchanged.
+- Rollback:          On the CA host `reg import <saved Ole file>`, then restart `CertSvc`; restore check: the normal user is refused again. The
+                     flag stays set after the import, which is the faulty state. **Untested.**
+- Proven in lab:     inject: real fault (cause of the loss unknown; both CA hosts were upgraded in place) · detect 2026-11-29 (first cause wrong,
+                     PD-2) · fix 2026-11-29 · verify 2026-11-29 · rollback: not run · `CORP\pki-admin` · on `root-ca01`; reference `sub-ca01`
+- Sources:           S17; lab result (a Microsoft source for the setup flag is still to be added to `docs/KNOWLEDGE-SOURCES.md`)
+- Notes:             The flag method was enough: no Component Services dialog, no second restart, no host restart. The CA configuration holds
+                     two values named `SetupStatus` (one per CA, one for the service); the flag is in the service-level one. The product's
+                     advice names neither the flag nor this repair (PD-12).

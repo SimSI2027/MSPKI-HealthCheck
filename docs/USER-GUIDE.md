@@ -1,11 +1,12 @@
 # MSPKI Health Check: user guide
 
 This guide is for the people who run the tool and read what it says: PKI administrators, system administrators and the people they
-report to. It describes the product as it is now (after session BUILD-3, version 0.1.x). For a step-by-step test script see
+report to. It describes the current build (version 0.1.x, not yet released). For a step-by-step test script see
 [TESTING.md](TESTING.md); for what changed since the pre-release see [CHANGELOG.md](CHANGELOG.md).
 
 > **Privacy.** Everything a run writes (results, report, CSV files, the log, screenshots of a real run) holds your company's real server,
-> CA, template and account names. Keep it inside your company. Never attach it to a public issue.
+> CA, template and account names. With the issued-certificate option, `results.json` and `issued-certificates.csv` also list who
+> requested each certificate (account names). Keep it inside your company. Never attach it to a public issue.
 
 ## 1. What the tool does, and what it never does
 
@@ -14,8 +15,12 @@ what is broken, why, and what to do. It discovers everything itself: from Active
 CRLs it finds. It contacts only hosts and addresses those sources name; it never scans a network.
 
 It **never** changes anything: no enrolment, no request, no revocation, no restart, no write to AD, the registry, a CA or any server. It
-writes only its own output folder. Web requests are anonymous; it never sends your credentials to an enrolment service. Proven repair
+writes only its own output folder. Web requests are anonymous; it never sends your credentials to an enrolment service. Repair
 scripts are **shown and copied**, never run by the tool (section 6).
+
+**Tell your security team before a run.** The tool asks Active Directory and the CAs many questions quickly. A run by an
+administrator also opens a remote management session (WinRM) to each CA host and reads the Certificate Services registry settings with
+their security, and may do the same on an NDES server or read IIS state on a web server. README "Safety" lists each read.
 
 ## 2. Running as a normal user, and running with rights
 
@@ -27,8 +32,9 @@ A few checks need more, and say so instead of guessing:
 | Check | What it needs | What a normal user sees |
 |---|---|---|
 | CA-side settings (auditing; the flags and permissions behind ESC6, ESC7, ESC11, ESC16) | Remote management rights on the CA host (its local administrators; Domain Admins are by default) | **Needs rights**: the settings were not read and not judged |
-| Whether Certificate Services is running on a CA that does not answer | Rights to query services on the CA host | "Cause not known", with the likely causes ranked |
+| Whether Certificate Services is running on a CA that does not answer | Permission to query that service on the CA host (in the lab a normal user had it) | If refused: "Cause not known", with the likely causes ranked |
 | The certificates a CA issued (the issued-certificate inventory, an option) | The CA administration view component on this computer, and Read on the CA | "Component not present" or "needs rights" for that CA |
+| Whether a web site or application pool on a web server is stopped | Administrator on that web server | The finding says "Could not check" |
 | Whether the account of a key-based-renewal CES may read its CA | The same rights as the CA-side settings (the CA security is read with them) | A note in the CES finding: "not checked" |
 
 **What "needs rights" means.** The check could not be done with the account that ran the tool. It is **not** a pass and **not** a fault:
@@ -43,7 +49,7 @@ the two runs on the **History** page.
 
 - **The window** (most people): open Windows PowerShell (the blue one, not PowerShell 7, not as administrator), go to the tool's folder,
   run `.\Start-MspkiHealthCheckGui.ps1`, then **Run health check** (F5). **Run options** hold the probe timeout, *Skip network*, *Use the
-  system proxy*, *Also probe the NDES admin page* and *Also read what each CA has issued*; all are off by default.
+  system proxy*, *Also probe the NDES admin page* and *Also read what each CA has issued*; all are off by default. **Thresholds** (also there) apply to this window only.
 - **The command line**: `.\Invoke-MspkiHealthCheck.ps1`, with the same options as parameters (README "Usage").
 
 Each run writes a new folder under `out\` (section 8). **Ctrl+O** opens an earlier run's `results.json` without scanning anything.
@@ -58,7 +64,7 @@ Every page is one key away; the navigation pane lists them in this order.
   discovery map with **Replay discovery**; **Executive summary**.
 - **Findings (Ctrl+2).** Every result with its status, severity, category, target, confidence and sources. Search, status chips (also
   "Fix script"), filters, grouping, sorting, copy and CSV export of what is shown. Select a finding to see its evidence and, when it
-  is not passing, the walkthrough (section 5) and any proven fix script (section 6).
+  is not passing, the walkthrough (section 5) and any fix script (section 6).
 - **CAs and templates (Ctrl+3).** Section 7.
 - **Discovery map (Ctrl+4).** The forest, the CAs, their certificates, the addresses they publish and the hosts that serve them, as the
   run found them. Zoom, search, "Only problems", replay, PNG export; the same objects as a tree for screen readers. **M** on a selected
@@ -88,15 +94,26 @@ A finding that is not passing opens a walkthrough: what it means; the likely cau
 marked **Observed in this run**); for each cause a read-only check you can copy and tick off (ticks are kept with the run); how to fix it
 and who fixes it; and the sources. A cause is probable, never proven: the checks are how you prove it.
 
-Review findings about **leftovers** (for example an AIA or NTAuth entry of a CA whose host no longer answers) are deliberately careful: a
-CA that is down for maintenance looks the same. Confirm with the PKI owner before any clean-up.
+Findings about **leftovers** (for example an AIA or NTAuth entry of a retired CA) are deliberately careful: a CA that is down, or that only
+your computer cannot resolve, is not called retired. Where the run cannot prove it, it says what it saw. Confirm with the PKI owner before any
+clean-up.
 
 ## 6. "Copy fix script", and how to use a script responsibly
 
-When a repair script exists that was **proven in a lab** for exactly this kind of finding, the finding's details show a **Proven fix
-script** card ("Fix script" chip on the Findings page, the same card in `report.html`). **Open fix script** shows one screen, in
-this order: what is wrong; why it happens; why the fix works; the risk and any restart; the rights needed and where to run it; the
-values; the script; how to verify; how to undo; the lab proof (inject, detect, fix, verify, undo, with dates).
+A fix script is offered only when **this run confirmed the exact cause** that the script repairs. A finding that merely looks similar
+gets the guided steps instead. The finding's details then show a **Fix script** card ("Fix script" chip on the Findings page, the same
+card in `report.html`). **Open fix script** shows one screen: which cause it repairs and what confirmed it; why it happens; why the fix
+works; the risk, any restart and how to undo; the rights needed and where to run it; the values; the script; how to verify; the lab
+proof (inject, detect, fix, verify, undo, with dates). When more than one script fits, you choose; the tool never picks for you.
+
+The catalog holds 44 scripts: **27 are offered, 16 are under revision and 1 is withdrawn**. A finding that a script under revision is
+about says so; use the guided steps.
+
+**Opened a saved results file?** It is a **read-only report**: no fix scripts anywhere, even if this tool saved the file. A bar at the
+top says so and offers **Run the check now**. "Open report" then builds a new report without scripts.
+
+**Removal scripts** (they delete a directory entry or a certificate from NTAuth) appear only in the window, and only after you **type the
+CA's name** to confirm what is retired. They are never written into `report.html`.
 
 **Values.** Only values the tool is certain of are filled in, each from the field of the finding the catalog names. Anything else stays
 `<REPLACE-ME:Name>`, and the screen counts them: replace each one in your own editor before running.
@@ -106,18 +123,30 @@ values; the script; how to verify; how to undo; the lab proof (inject, detect, f
 1. Read the whole script. It is plain Windows PowerShell 5.1 in four numbered steps: precheck (read-only), backup, change, verify.
 2. Run it where the screen says (for example on the CA host, elevated) with the rights it names, and in a change window if it restarts
    anything ("Restart" on the screen says what and for how long).
-3. Every script refuses a system that is already healthy or not in the state it fixes (for example a clean-up script refuses a CA whose
-   host still answers), backs up what it changes first, and ends with a plain line: **Result: fixed**, **Result: nothing to do** or
-   **Result: not fixed** with the reason.
-4. Keep the backup folder it names until you have verified the result; **How to undo** says how to go back.
+3. Each script checks first and is written to stop on a system that is healthy or not in the state it fixes; read its **Safety** text to
+   see what it refuses. A script cannot know everything about your environment, so the decision to run it is yours. It backs up what it
+   changes and reports a plain result such as **Result: fixed**, **Result: nothing to do** or **Result: not fixed** with the reason.
+4. Keep the backup folder it names (under `%ProgramData%\MSPKI-HealthCheck\Backups` unless you give `-BackupPath`) until you have
+   verified the result; **How to undo** says how to go back.
 5. Run the health check again: the finding should be gone or changed as **How to verify** says.
+
+**Exit codes of a fix script.** These matter if you run a script from another script or a scheduled job.
+
+| Code | Meaning | Entries |
+|---|---|---|
+| 0 | Fixed, or nothing to do | RP-01, 03, 15, 19, 24, 28 |
+| 1 | Not fixed, nothing was changed | the same |
+| 2 | Stopped partway: use the backup the script printed | the same |
+
+(RP-15 is under revision and is not offered.) **The other entries do not use these codes yet**: some stop with a PowerShell error and
+some just print their result. For them, read the **Result:** line and any error, not the exit code.
 
 Some scripts ask you to confirm a fact the tool cannot know (for example `-NoValidCertificateLeft` when removing a retired CA's AIA or
 CDP object: only you can say that no certificate it issued is still in use). Give such a switch only when you know it is true.
 
 ## 7. The "CAs and templates" page
 
-Three views of the estate:
+The views of the estate:
 
 - **Hierarchy.** Every CA under the CA that signed it, one block per root, with its type, validity and time left, CRL state, the number of
   templates it serves and, when known, of certificates it issued. An offline root is "expected to be off", never a fault.
@@ -131,6 +160,17 @@ Three views of the estate:
   serial number and status, never a certificate itself. It needs the CA administration view component (part of the AD CS management
   tools) on the computer that runs the tool and Read permission on the CA; otherwise each CA says which is missing. A CA database can be
   large: the read is paged, capped at 50,000 rows per CA (`-IssuedCertificateMaxRows`), time-limited and can be cancelled.
+- **Addresses.** Every address the run found, with what each layer (DNS, TCP, HTTP, TLS, content) saw.
+- **This computer.** The certificates this computer holds from your company PKI, soonest to expire first.
+- **Watch-list.** Addresses you add yourself (a router, a web site). For each, the tool reads the certificate it presents and says when it
+  expires and whether this computer trusts it. Results here **never change the score or the exit code**. See
+  [HOWTO/watch-list.md](HOWTO/watch-list.md).
+- **Can I retire this CA?** (from a CA's details): the decommission readiness of section 9.
+
+**"Confirmed through an address you listed".** Sometimes the run only suspects that a server runs NDES. If you add its full SCEP address to
+the watch-list, the next run can confirm it: the name resolves, the answers are those of NDES with a certificate of one of your Enterprise
+CAs, and it is the same computer as in AD. The finding then says so. If a step fails, the finding names the step. An address you list never
+adds a server the run did not already suspect.
 
 ## 8. The report and the run folder
 
@@ -145,7 +185,7 @@ Three views of the estate:
 | This computer's certificates | The certificates this computer holds from the company PKI, with their chain and expiry |
 | Decommission readiness | For each CA, what still depends on it before it can be retired, and a verdict (section 9) |
 | Which right unlocks which check | Each check that needs a right, the right, and what happened in this run |
-| Findings and evidence | Every finding with filters, evidence, the walkthrough and any proven fix script |
+| Findings and evidence | Every finding with filters, evidence, the walkthrough and any fix script (never a removal script) |
 | Run details | Parameters, thresholds, timings, the tool version, the run limits |
 
 The run folder also holds `results.json` (everything, for the window and for tools), `findings.csv`, `template-matrix.csv`,
@@ -153,7 +193,8 @@ The run folder also holds `results.json` (everything, for the window and for too
 the run read as public `.cer` files, `executive-summary.html` (when made in the window) and `run.log`.
 
 **Exit codes** (command line): 0 passed, 2 informational, 3 warnings, 4 failures, 5 incomplete, 6 incomplete because of permissions;
-when several apply the order is 4, 6, 5, 3, 2, 0.
+when several apply the order is 4, 6, 5, 3, 2, 0. Watch-list results and the note that an OCSP responder answered from its cache never
+change the exit code or the score.
 
 ## 9. Decommission readiness
 

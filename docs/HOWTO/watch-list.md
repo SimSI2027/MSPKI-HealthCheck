@@ -36,6 +36,7 @@ Each non-passing finding also lists likely causes, how to confirm each and how t
 
 ## Notes
 - With `-SkipNetwork` nothing is contacted; each address says "not tested".
-- The window shows the same data from GUI-7 on; until then, read the report or `results.json`.
+- The window shows the same data: "CAs and templates", view "Watch-list", where you can also add and remove addresses.
+- Watch-list results never change the PKI score or the exit code.
 - In the lab, the router's LAN address timed out from web01: traffic between those subnets is blocked by design. That is recorded,
   not "fixed" by opening router rules.

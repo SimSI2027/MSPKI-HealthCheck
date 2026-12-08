@@ -1,4 +1,4 @@
-# Lab build: the second, clean hierarchy (offline standalone root)
+# Lab build guide: the second hierarchy, enrollment services, the second tree and the forest trust
 
 Built in session NIGHT-1 (2026-11-29/30) under owner decision D7. Generic names from `docs/NAMING.md`: `root-ca02` (the offline root
 host), `Example-Root-CA2` (its CA name), `web01` (the PKI web server, also the computer the tool runs on), `pki.corp.example.test`
@@ -9,7 +9,7 @@ this build and keeps its LDAP-only AIA/CDP as a permanent real fault. Real names
 
 | Piece | State |
 |---|---|
-| `root-ca02` | Windows Server 2025, workgroup (not domain-joined), no default gateway, no DNS server. Reached only from `web01` with PowerShell remoting (WinRM over HTTP with Negotiate, the host's local Administrator; `web01` lists its IP address in the WinRM client's TrustedHosts). Left running. |
+| `root-ca02` | Windows Server 2025, workgroup (not domain-joined), no default gateway, no DNS server. Reached only from `web01` with PowerShell remoting (WinRM over HTTP with Negotiate, the host's local Administrator; `web01` lists its IP address in the WinRM client's TrustedHosts). Shut down once the sub CA ran, as an offline root is (section 7.9). |
 | `Example-Root-CA2` | Standalone Root CA, RSA 4096 in the Microsoft Software Key Storage Provider, SHA-256, 20 years (2026-11-30 to 2046-11-30). Its own certificate holds only Key Usage, Basic Constraints, Subject Key Identifier and CA Version: **no CDP and no AIA**. |
 | CRL | Base CRL every 26 weeks (next update about 183 days after publication, with the CA's default overlap). No delta CRL. |
 | Issued CA certificates | 10 years. CDP and AIA in issued certificates: HTTP first (`http://pki.corp.example.test/pki/...`), then LDAP (the Configuration partition). |
@@ -803,17 +803,18 @@ of `Example-Sub-CA3` if it is not wanted.
 ## 13. A forest trust through a router: what the network must allow (session TRUST-FW, 2026-12-05)
 
 A one-time owner authorisation allowed the session to ADD router rules (pfSense) so that the existing forest trust works, and nothing
-else. **The rules are still not applied.** Session TRUST-FW could not sign in. Session TRUST-FW-2 signed in, read the real rule base,
-corrected the design (§13.8), added the aliases and the first rule, found that rule saved in the wrong place, and took everything out
-again, as its stop rule requires; the router's behaviour is as before (proven, §13.8). The owner applies the corrected design by hand;
-the measured "after" is added here then. Generic names and
+else. **The rules are applied and proven** (2026-12-05, session TRUST-FW-5; the method and the results are in §13.9). It took five
+sessions: no sign-in (TRUST-FW), a rule saved in the wrong place and taken out again (TRUST-FW-2, §13.8), a duplicated rule list taken
+out again (TRUST-FW-3), a method that worked but was taken out by that session's own stop rule (TRUST-FW-4), and the rules loaded and
+kept (TRUST-FW-5). Generic names and
 documentation addresses: `corp.example.test` (`dc01`, 192.0.2.100, router 192.0.2.1), the second tree `branch.example.test`
 (`branch-dc01`, 198.51.100.100, router 198.51.100.1), and the trusted outside forest with **two trees**, `partner.example.test`
 (`partner-dc01`, 203.0.113.100) and `partner2.example.test` (`partner2-dc01`, 203.0.113.200). Nothing in the partner forest was touched.
 
 ### 13.1 The trust as it is (read from this forest's AD only)
 - Direction **inbound** on our side: the partner forest trusts ours. Our users may use partner resources; partner users never sign in
-  here (the BUILD-3 design, §9). Forest-transitive; no selective authentication; no TGT delegation across the trust.
+  here (the BUILD-3 design, §9). Forest-transitive; no TGT delegation across the trust. Our side's object shows no selective authentication,
+  but that says nothing about the partner side: the proof later showed that the partner forest does use it (§13.9).
 - The partner's **second tree** was found in our own trusted domain object (`msDS-TrustForestTrustInfo` lists both name suffixes), not by
   probing the partner. A forest trust covers every tree, so a user may need a KDC in either tree.
 - The trust password is changed by the trusting side every 30 days. Our root DC logged it (Security 4716, "Trusted domain information was
@@ -861,11 +862,12 @@ partner's side), listed with every value in the owner's private steps.
 | `Resolve-DnsName <name> -Server <each DNS server>` | Asking each server directly (a client with two DNS servers hides a dead first one) | `dc01`'s DNS: every partner name in 0-3 ms. `branch-dc01`'s DNS: time-out or "server failure" for both partner zones |
 | TCP connects to the design's ports | Which conversations the router passes | `dc01`: every trust port open to both partner DCs (ICMP not). Everyone else: nothing |
 | `klist get <service>/<partner DC>` from a member | **The end-to-end proof**: a service ticket that a partner KDC issued after our referral | Today: `0x51f` "no logon servers" (no partner KDC reachable) |
-| Firewall log filtered on `TRUST-FW` during the checks | Each rule fires; any remaining block names its port | (after the rules) |
+| Firewall log filtered on `TRUST-FW` during the checks | Each rule fires; any remaining block names its port | With the rules in: the new rules passed members' TCP 88 and UDP 389; no block on 88, UDP 389 or the DCs' DNS |
 | On the partner root DC (its owner): `nltest /sc_verify:corp.example.test`, the trust's "Validate" | The trusting side's secure channel and the trust itself | (owner side) |
 One read-only script runs all of it from five machines (both DCs, three members in both subnets) and scores it against the design:
-before 8 pass / 22 fail; expected after 30 / 0, including a ticket from each partner KDC and proof that members still reach no RPC,
-SMB, LDAP-TCP or global catalogue port on the partner DCs.
+before 8 pass / 22 fail; with the rules in 28 pass / 2 fail. All 24 network checks passed, and so did the 4 checks that members still
+reach no RPC, SMB, LDAP-TCP or global catalogue port on the partner DCs. The 2 failures are the service tickets from the partner KDCs,
+refused by the partner forest's selective authentication (§13.9): expected, and not a router matter.
 
 ### 13.5 Mistakes to avoid
 - **Opening the trust for the DC only.** The trust works between DCs, but it is **used by clients**: every member must reach the partner
@@ -902,7 +904,8 @@ SMB, LDAP-TCP or global catalogue port on the partner DCs.
 
 ### 13.7 How to undo it
 Delete every rule whose description starts with `TRUST-FW` (each interface tab), then every alias whose name starts with `TRUST_` (an alias
-in use cannot be deleted), apply; or restore the backup taken first (the router reloads). The proof script must then score the "before"
+in use cannot be deleted), apply; or, as the rules were in fact loaded (§13.9), restore the saved "Firewall Rules" and "Aliases" areas
+taken before the change. The proof script must then score the "before"
 again. Nothing on a domain controller, the trust or the partner forest is part of this change.
 
 ### 13.8 What the real rule base showed, and what was proven (session TRUST-FW-2, 2026-12-05)
@@ -947,3 +950,27 @@ LDAP-TCP or global catalogue port on the partner DCs. The router's firewall log 
 DNS forwarding (UDP 53) stopped by the boundary block rule; the root DC passed on the owner's rules; nothing arrived from the partner. Those
 blocks name exactly the ports the corrected design opens (53 for the forwarders; 88 TCP/UDP and UDP 389 for members). The product, run as
 an administrator and as a normal user, showed the same trust view as before (as expected: the router was unchanged).
+
+### 13.9 What was applied, and what was proven (sessions TRUST-FW-3 to TRUST-FW-5, 2026-12-05)
+**Applied and kept:** 6 pass rules (3 on the root subnet's interface, 3 on the second tree's, directly above the boundary block) and 2
+new address aliases, beside 3 port aliases the owner had already created by hand. No existing rule or alias changed; nothing was added
+on the partner side; no reboot.
+
+**The method that works on pfSense 2.8.1** (the web forms did not: an inserted rule landed at the bottom of its tab, and "Save rule
+order" sent by a script stored rules two or three times):
+1. Back up the "Aliases" and "Firewall Rules" areas (Diagnostics > Backup & Restore).
+2. Build the new area files offline by inserting text only, and prove that the new file minus the inserts equals the backup, with the
+   expected rule count and order on each interface.
+3. Restore the aliases area, then the firewall rules area. The router reloads its filter by itself.
+4. Compare the whole configuration with the backup: only the 2 aliases, the 6 rules and the revision stamp may differ.
+The undo is the same restore with the area files from step 1. Never press Apply on a rule list you have not read back and counted.
+
+**Proven:** 28 pass / 2 fail from five machines (network 24 of 24, closed ports 4 of 4).
+
+**Two errors that look alike and are not** (the lesson of the 2 failures):
+| `klist get` error | What it means | Where to look |
+|---|---|---|
+| `0x51f` / `0xC000005E`, "no logon servers" | No partner KDC could be reached | The network: DNS, UDP 389, port 88 |
+| `0x78f` / `0xC0000413`, "authentication firewall failed" | The partner KDC was reached and refused this user | The trusting side's policy: selective authentication and "Allowed to Authenticate". Not the firewall |
+
+Selective authentication on the partner side is that forest's deliberate design and was left alone.
