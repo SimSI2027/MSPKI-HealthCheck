@@ -79,18 +79,23 @@ function Test-MspkiCertPublishersMembership {
             # groups of its own domain included) were read; with direct members alone it is Inferred, and no cause is stamped.
             $tokRead = ($null -ne $ca.PSObject.Properties['TokenSids'] -and @($ca.TokenSids).Count -gt 0)
             if ($own) { $st = 'Warning'; $conf = $(if ($tokRead) { 'Confirmed' } else { 'Inferred' }); $msg += ' It is the CA''s own domain, where setup adds it.' }
-            elseif ($toDs.Count -gt 0) { $st = 'Warning'; $conf = 'Inferred'; $msg += (' It publishes {0} template(s) that store certificates in AD ({1}); users or computers of {2} that enrol on them get no directory copy.' -f $toDs.Count, ($toDs -join ', '), $g.Domain) }
+            # FIX-12 (VERIFY-2 V2-05): the membership of another domain's group is read the same way whether or not the CA publishes templates
+            # that store certificates in AD (its direct members and the CA's account), so both findings are Confirmed on that read and carry
+            # the cause. Whether users or computers of that domain enrol on such templates is not known from here: the message states the
+            # loss only as a condition, and the evidence says so.
+            elseif ($toDs.Count -gt 0) { $st = 'Warning'; $conf = 'Confirmed'; $msg += (' It publishes {0} template(s) that store certificates in AD ({1}); users or computers of {2} that enrol on them get no directory copy.' -f $toDs.Count, ($toDs -join ', '), $g.Domain) }
             else { $st = 'Information'; $conf = 'Confirmed'; $msg += ' None of its published templates stores certificates in AD today, so nothing is lost yet; add it before such a template is published.' }
             $cpFinding = (New-MspkiFinding @common -Status $st -StatusCode 'CONFIG_MISMATCH' -Confidence $conf -Severity $(if ($st -eq 'Warning') { 'Medium' } else { 'Low' }) `
                 -Message $msg `
-                -Evidence @(('CA computer account: {0} (host {1}; its domain {2})' -f $ca.ComputerDN, $ca.Host, $ownDomain), ('Group: {0} ({1}), {2} direct member(s); the CA is not one of them' -f $g.GroupDN, $g.Name, @($g.Members).Count),
+                -Evidence @(@(('CA computer account: {0} (host {1}; its domain {2})' -f $ca.ComputerDN, $ca.Host, $ownDomain), ('Group: {0} ({1}), {2} direct member(s); the CA is not one of them' -f $g.GroupDN, $g.Name, @($g.Members).Count),
                     ('Published templates that store certificates in AD (enrolment flag 0x8): {0}' -f $(if ($toDs.Count) { $toDs -join ', ' } else { 'none' })),
+                    $(if (-not $own -and $toDs.Count -gt 0) { 'Whether users or computers of {0} enrol on these templates is not known from here; the membership itself was read in this run.' -f $g.Domain } else { '' }),
                     $(if ($own -and $tokRead) { 'The CA computer''s token groups (its groups of its own domain, nested ones included) were read in this run: none of them is this group.' } else { 'Only direct membership was read: a CA added through a nested group is not seen (setup and the Microsoft steps add the CA directly).' }),
-                    ('Domain: {0}' -f $g.Domain)) `
+                    ('Domain: {0}' -f $g.Domain)) | Where-Object { $_ }) `
                 -Notes 'Certificates are still issued; only their copy in the directory (userCertificate) is missing, so features that look certificates up in AD (for example EFS recovery agents, S/MIME address books, credential roaming) do not see them.')
             # FINISH-1 (D23): confirmed here and only here: the group of that domain was read (Status Found, its direct members listed)
-            # and the CA's computer account, also read, is not one of them. The finding about another domain is Inferred (whether its
-            # users lose anything is not known from here): Add-MspkiConfirmedCause stamps nothing on it (AUDIT-6A A6A-17).
+            # and the CA's computer account, also read, is not one of them. Its own domain without the token groups is Inferred (A6B-32):
+            # Add-MspkiConfirmedCause stamps nothing on it (AUDIT-6A A6A-17).
             Add-MspkiConfirmedCause -Finding $cpFinding -Cause 'ca-not-in-cert-publishers' -Evidence ('The direct members of the Cert Publishers group of {0} ({1}) and the computer account of {2} were read in this run: the account is not among the {3} direct member(s).' -f $g.Domain, $g.GroupDN, $ca.Name, @($g.Members).Count)
             [void]$out.Add($cpFinding)
         }

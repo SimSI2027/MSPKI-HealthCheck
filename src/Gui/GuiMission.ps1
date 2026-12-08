@@ -63,6 +63,22 @@ function Get-MspkiGuiServiceSummaryText {
     return ($t + '.')
 }
 
+function Test-MspkiGuiWatchListResult {
+    <#
+    .SYNOPSIS
+    Owner decision D41 (FIX-12): a watch-list result, a finding whose only sources are the user's list of addresses and the TLS handshake
+    made for it (the engine's Test-MspkiWatchListFinding, the same rule). It keeps its status in Findings and on the watch-list, but it
+    is not scored: listing a web site of your own never makes the PKI look less healthy. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param($Finding)
+    if ($null -eq $Finding) { return $false }
+    $src = @(@($Finding.Sources) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+    if ($src -notcontains 'User:WatchAddress') { return $false }
+    return (@($src | Where-Object { $_ -notin @('User:WatchAddress', 'TLS:Handshake') }).Count -eq 0)
+}
+
 function Get-MspkiGuiFindingPenalty {
     <#
     .SYNOPSIS
@@ -110,7 +126,8 @@ function Get-MspkiGuiHealthScore {
         [bool]$AdRead = $true,
         $Coverage = $null
     )
-    $all = @($Findings | Where-Object { $null -ne $_ })
+    # FIX-12 (owner decision D41, VERIFY-2 V2-04): watch-list results keep their own status and never change the score.
+    $all = @($Findings | Where-Object { $null -ne $_ -and -not (Test-MspkiGuiWatchListResult -Finding $_) })
     $areas = New-Object System.Collections.ArrayList
     foreach ($a in $script:MspkiGuiScoreAreas) {
         $mine = @($all | Where-Object { Test-MspkiGuiAreaMember -Area $a -Category ([string]$_.Category) -StatusCode ([string]$_.StatusCode) })

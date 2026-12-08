@@ -55,7 +55,7 @@ Describe 'B4-12: an Enterprise CA missing from the Cert Publishers group of a do
         $w = @($f | Where-Object { $_.Status -eq 'Warning' })
         $w.Count | Should -Be 1
         $w[0].StatusCode | Should -Be 'CONFIG_MISMATCH'
-        $w[0].Confidence | Should -Be 'Inferred'
+        $w[0].Confidence | Should -Be 'Confirmed'   # FIX-12 V2-05: the membership read is the same as for the Information case
         $w[0].Message | Should -Be 'Example-Sub-CA3 is not a member of the Cert Publishers group of corp.example.test: it cannot publish the certificates it issues to the user and computer objects of corp.example.test. It publishes 1 template(s) that store certificates in AD (Example-UserAuth); users or computers of corp.example.test that enrol on them get no directory copy.'
         @($f | Where-Object { $_.Status -eq 'Pass' }).Count | Should -Be 0
         # No template that stores certificates in AD: the gap is shown, but nothing is lost yet.
@@ -74,11 +74,11 @@ Describe 'B4-12: an Enterprise CA missing from the Cert Publishers group of a do
         $own[0].Message | Should -Match 'own domain'
         $d = InModuleScope MspkiHealthCheck -Parameters @{ F = $w[0] } { param($F) Get-MspkiFindingDiagnosis -Finding $F }
         $d.Topic | Should -Be 'CA_NOT_CERT_PUBLISHER'
-        # FINISH-1 (D23, AUDIT-6A A6A-17): the finding about another domain is Inferred (whether its users lose anything is not known
-        # from here), so it carries no confirmed cause and no script is offered on it, whatever its topic.
-        $w[0].PSObject.Properties['ConfirmedCauses'] | Should -BeNullOrEmpty
+        # FIX-12 (VERIFY-2 V2-05): the finding about another domain is Confirmed on the same read as the Information case (the cause's own
+        # definition of evidence), so it carries the cause and RP-42 is offered; what is not known is said in its evidence (tests/Fix12.CertPublishers).
+        @($w[0].ConfirmedCauses | ForEach-Object { [string]$_.Cause }) | Should -Be @('ca-not-in-cert-publishers')
         $ids = @(InModuleScope MspkiHealthCheck -Parameters @{ F = $w[0]; D = $d } { param($F, $D) $F | Add-Member -NotePropertyName Diagnosis -NotePropertyValue $D -Force; Get-MspkiFixScriptMatch -Finding $F | ForEach-Object { $_.Id } })
-        $ids.Count | Should -Be 0
+        $ids | Should -Be @('RP-42')
         # The CA's own domain is Confirmed: the offer rests on the cause the analyzer confirmed where it read the group, not on the topic.
         $own[0].Confidence | Should -Be 'Confirmed'
         @($own[0].ConfirmedCauses | ForEach-Object { [string]$_.Cause }) | Should -Be @('ca-not-in-cert-publishers')

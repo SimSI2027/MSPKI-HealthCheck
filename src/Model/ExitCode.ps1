@@ -65,6 +65,43 @@ function Test-MspkiAdminOnlyGapFinding {
     return $false
 }
 
+# FIX-12 (owner decisions D41 and D42): results that keep their own status and never change the exit code (nor the GUI's score).
+$script:MspkiWatchListSources = @('User:WatchAddress', 'TLS:Handshake')
+
+function Test-MspkiWatchListFinding {
+    <#
+    .SYNOPSIS
+    D41: True for a watch-list result, a finding whose only sources are the user's own list of addresses (and the TLS handshake made for
+    it): the watch-list stage's findings and the notes about a listed address the NDES stage did not use. A PKI finding that a listed
+    address helped confirm (the NDES host of D34) keeps its own sources and is not one.
+    #>
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding) { return $false }
+    $src = @(@($Finding.Sources) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+    if ($src -notcontains 'User:WatchAddress') { return $false }
+    return (@($src | Where-Object { $script:MspkiWatchListSources -notcontains $_ }).Count -eq 0)
+}
+
+function Test-MspkiOcspCacheNoteFinding {
+    <#
+    .SYNOPSIS
+    D42: True for the OCSP response-cache note (Information / STALE_DATA in OCSP: a Windows Online Responder answered from its cache).
+    Information only. A stale answer that matters is a Warning or a Fail and is not this note.
+    #>
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding) { return $false }
+    return ([string]$Finding.Category -eq 'OCSP' -and [string]$Finding.Status -eq 'Information' -and [string]$Finding.StatusCode -eq 'STALE_DATA')
+}
+
+function Test-MspkiExitNeutralFinding {
+    # D41, D42: a finding that never changes the exit code (a watch-list result, the OCSP response-cache note).
+    [CmdletBinding()]
+    param($Finding)
+    return ((Test-MspkiWatchListFinding -Finding $Finding) -or (Test-MspkiOcspCacheNoteFinding -Finding $Finding))
+}
+
 function Test-MspkiUserRefusedFinding {
     <#
     .SYNOPSIS
@@ -118,7 +155,8 @@ function Get-MspkiExitCode {
     #>
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Findings = @(), [switch]$Incomplete)
-    $all = @($Findings | Where-Object { $null -ne $_ })
+    # D41, D42 (FIX-12): watch-list results and the OCSP response-cache note keep their own status and are not counted.
+    $all = @($Findings | Where-Object { $null -ne $_ -and -not (Test-MspkiExitNeutralFinding -Finding $_) })
     if (@($all | Where-Object { $_.Status -eq 'Fail' -or $_.Status -eq 'Critical' }).Count -gt 0) { return 4 }
     if (@($all | Where-Object { Test-MspkiUserRefusedFinding -Finding $_ }).Count -gt 0) { return 6 }
     if ($Incomplete) { return 5 }
@@ -135,7 +173,8 @@ function Get-MspkiExitCodeInfo {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][int]$Code, [AllowEmptyCollection()][object[]]$Findings = @(), [bool]$Completed = $true)
-    $all = @($Findings | Where-Object { $null -ne $_ })
+    $every = @($Findings | Where-Object { $null -ne $_ })
+    $all = @($every | Where-Object { -not (Test-MspkiExitNeutralFinding -Finding $_) })
     $t = $script:MspkiExitCodeTable[$Code]
     if ($null -eq $t) { $t = @{ Name = 'Unknown'; Meaning = 'Not a defined exit code.' } }
     $drivers = @()
@@ -157,6 +196,11 @@ function Get-MspkiExitCodeInfo {
     elseif ($adminGap -gt 1) { $notes.Add(('{0} checks that only an administrator can complete could not be completed (no answer, or an error); they do not change the exit code.' -f $adminGap)) }
     $readerMissing = @($all | Where-Object { Test-MspkiReaderMissingFinding -Finding $_ }).Count
     if ($readerMissing -gt 0) { $notes.Add(('The issued-certificate inventory was not read for {0} CA(s): the CA database reader is not installed on this computer; this does not change the exit code.' -f $readerMissing)) }
+    # D41, D42 (FIX-12): what was not counted, said in one line each.
+    $watch = @($every | Where-Object { Test-MspkiWatchListFinding -Finding $_ }).Count
+    if ($watch -eq 1) { $notes.Add('1 watch-list result keeps its own status and does not change the exit code.') }
+    elseif ($watch -gt 1) { $notes.Add(('{0} watch-list results keep their own status and do not change the exit code.' -f $watch)) }
+    if (@($every | Where-Object { Test-MspkiOcspCacheNoteFinding -Finding $_ }).Count -gt 0) { $notes.Add('The OCSP response-cache note is information only and does not change the exit code.') }
     $note = ($notes -join ' ')
     return [pscustomobject][ordered]@{
         Code = $Code; Name = $t.Name; Meaning = $t.Meaning; Note = $note
