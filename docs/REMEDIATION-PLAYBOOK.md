@@ -2161,17 +2161,17 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
 ```
 
 ### RP-21: Serve CRLs and CA certificates with the RFC content types (`Fix-WebCrlMimeType.ps1`)
-- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`http-content-type-wrong`; docs/FIX-MODE.md section 12).
+- Offered by the product: no, under revision: FIX-12 (owner decisions D32, D33 and D44): the script now writes its backup to the D32 folder and says so; offerable again only after a passed live cycle of the FIX-12 build.
 - Applies to:        `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL`.
 - Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the web server.
 - Why it happens:    Someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl, and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.
 - Why the fix works: A mimeMap at the publication folder's own location overrides any inherited mapping; IIS then sends the RFC types.
-- Safety:            The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after a full IIS configuration backup.
-- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-TestUrl` (required): One .crl address in that folder, from the finding. · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
+- Safety:            The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after it has copied the IIS configuration and the folder's content types into its backup folder (owner decision D32).
+- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-TestUrl` (required): One .crl address in that folder, from the finding. · `-BackupPath` (optional; default `%ProgramData%\MSPKI-HealthCheck\Backups\RP-21-<time>`): Folder for the copy of the IIS configuration and of the folder's content types taken before the change (created when needed, with access for Administrators and SYSTEM only). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the CRL address is now served as application/pkix-crl. Then run the health check: the Warnings "served with Content-Type text/plain" are gone.
-- How to undo:       appcmd restore backup <the name the script printed> (only for a test).
-- Risk:              Low: it changes the .crl and .crt content types of that one folder, after a full IIS configuration backup.
+- How to undo:       Run the lines the script printed after "Undo:": they put back the content types the folder served before. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.
+- Risk:              Low: it changes the .crl and .crt content types of that one folder, after a copy of the IIS configuration.
 - Restart impact:    None: IIS applies the folder setting by itself (about 2 seconds in the lab).
 - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: text/plain again; the script again)
 - Earlier sessions:
@@ -2189,8 +2189,9 @@ and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows cli
 (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.
 Why the fix works: a mimeMap at the publication folder's own location overrides any inherited mapping; IIS then sends the RFC types.
 Safety: the script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of
-that one folder, after a full IIS configuration backup.
-Undo: "%windir%\System32\inetsrv\appcmd.exe restore backup <name the script printed>".
+that one folder, after it has copied the IIS configuration and the folder's content types into its backup folder.
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-21-<time> (or -BackupPath), with access for Administrators and SYSTEM only.
+Undo: the script prints the exact commands at the end ("Undo: ..."): they put back the content types the folder served before.
 #>
 [CmdletBinding()]
 param(
@@ -2198,6 +2199,8 @@ param(
     [Parameter(Mandatory = $true)][string]$SitePath,
     # One .crl address in that folder, from the finding.
     [Parameter(Mandatory = $true)][string]$TestUrl,
+    # Folder for the copy of the IIS configuration taken before the change (created when needed).
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-21-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each test request.
     [int]$TimeoutSeconds = 15
 )
@@ -2215,39 +2218,58 @@ Write-Output ('Before: {0} -> Content-Type {1}' -f $TestUrl, $before)
 if ($before -eq $wanted['.crl']) { Write-Output ('Result: nothing to do - {0} is already served as {1}.' -f $TestUrl, $before); return }
 $current = & $appcmd list config $SitePath -section:system.webServer/staticContent
 if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - {0} is not an IIS path on this server. Nothing was changed.' -f $SitePath) }
-# 2. Backup of the whole IIS configuration.
-$backup = 'pki-mime-' + (Get-Date).ToString('yyyyMMdd-HHmmss')
-& $appcmd add backup $backup | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
-Write-Output ('IIS configuration backup: {0}' -f $backup)
+# 2. Backup: a copy of the IIS configuration and of the folder's content types, in the backup folder.
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath($current -join "`r`n") | Out-File (Join-Path $BackupPath 'staticContent-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'staticContent-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
+# The undo, worked out before the change: per extension, the folder's entry goes, and the content type it served before comes back.
+$undo = New-Object System.Collections.ArrayList
+foreach ($ext in $wanted.Keys) {
+    [void]$undo.Add(('Undo: & "{0}" set config "{1}" -section:system.webServer/staticContent "/-[fileExtension=''{2}'']" /commit:apphost' -f $appcmd, $SitePath, $ext))
+    $old = [regex]::Match(($current -join "`n"), ('fileExtension="{0}" mimeType="([^"]+)"' -f [regex]::Escape($ext)))
+    if ($old.Success) { [void]$undo.Add(('Undo: & "{0}" set config "{1}" -section:system.webServer/staticContent "/+[fileExtension=''{2}'',mimeType=''{3}'']" /commit:apphost' -f $appcmd, $SitePath, $ext, $old.Groups[1].Value)) }
+}
 # 3. Change: at the folder's location, replace the map of each extension with the RFC type.
 foreach ($ext in $wanted.Keys) {
     if (($current -join "`n") -match [regex]::Escape("fileExtension=""$ext""")) {
         & $appcmd set config $SitePath -section:system.webServer/staticContent "/-[fileExtension='$ext']" /commit:apphost | Out-Null
     }
     & $appcmd set config $SitePath -section:system.webServer/staticContent "/+[fileExtension='$ext',mimeType='$($wanted[$ext])']" /commit:apphost | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Result: not fixed - setting the map for $ext failed; restore with: appcmd restore backup $backup" }
+    if ($LASTEXITCODE -ne 0) { $undo | ForEach-Object { Write-Output $_ }; throw ("Result: not fixed - setting the map for $ext failed; the undo lines above put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
 }
 Start-Sleep -Seconds 2
 # 4. Verify.
 $after = Get-ContentType $TestUrl
 Write-Output ('After: {0} -> Content-Type {1}' -f $TestUrl, $after)
-if ($after -ne $wanted['.crl']) { throw "Result: not fixed - still $after (a web.config in the folder may override it); restore with: appcmd restore backup $backup" }
+if ($after -ne $wanted['.crl']) { $undo | ForEach-Object { Write-Output $_ }; throw ("Result: not fixed - still $after (a web.config in the folder may override it); the undo lines above put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
 Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served with the RFC content types.'
+$undo | ForEach-Object { Write-Output $_ }
 ```
 
 ### RP-22: Allow the delta CRL's plus sign on the publication folder (IIS double escaping) (`Fix-WebDoubleEscaping.ps1`)
-- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`web-double-escaping-off`; docs/FIX-MODE.md section 12).
+- Offered by the product: no, under revision: FIX-12 (owner decisions D32, D33 and D44): the script now writes its backup to the D32 folder and says so; offerable again only after a passed live cycle of the FIX-12 build.
 - Repairs (cause):  `web-double-escaping-off`; class Repair
 - Applies to:        `HTTP_404`, message like "*delta CRL could not be downloaded*".
 - Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the web server.
 - Why it happens:    AD CS names delta CRLs <CA name>+.crl. IIS request filtering treats "+" as a risky character (it may be decoded as a space) and, unless double escaping is allowed, rejects the request with 404.11. Clients that use HTTP then never get the delta CRL, and revocations published since the last base CRL stay unknown to them (with a weekly base: up to a week).
 - Why the fix works: AllowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.
-- Safety:            The script acts only on a URL with a plus sign that answers 404 (404.11 when IIS names the substatus), whose file is in the folder on disk, while double escaping is off for that folder. It refuses an address outside the folder, a missing file (RP-20), any other answer and a second run. It changes that one setting of that one folder, after a full IIS configuration backup.
-- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-DeltaUrl` (required): The delta CRL address (with "+") that answers 404, from the finding. · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
+- Safety:            The script acts only on a URL with a plus sign that answers 404 (404.11 when IIS names the substatus), whose file is in the folder on disk, while double escaping is off for that folder. It refuses an address outside the folder, a missing file (RP-20), any other answer and a second run. It changes that one setting of that one folder, after it has copied the IIS configuration and the folder's request filtering into its backup folder (owner decision D32).
+- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-DeltaUrl` (required): The delta CRL address (with "+") that answers 404, from the finding. · `-BackupPath` (optional; default `%ProgramData%\MSPKI-HealthCheck\Backups\RP-22-<time>`): Folder for the copy of the IIS configuration and of the folder's request filtering taken before the change (created when needed, with access for Administrators and SYSTEM only). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the delta CRL address answers HTTP 200. Then run the health check: the Fail "The delta CRL could not be downloaded: HTTP 404" is gone.
-- How to undo:       Run the line the script printed after "Undo:": it turns double escaping off again for that folder only. The full IIS configuration backup it made is there too (appcmd restore backup <name>), but it would also undo any later IIS change.
+- How to undo:       Run the line the script printed after "Undo:": it turns double escaping off again for that folder only. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.
 - Risk:              Low: it allows double escaping on the publication folder only, which holds only static signed files; a URL without a plus sign is refused.
 - Restart impact:    None: IIS applies the folder setting by itself (about 2 seconds in the lab).
 - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Fail `HTTP_404` "The delta CRL could not be downloaded", cause `web-double-escaping-off` confirmed when the web server names the IIS substatus 404.11 (its detailed error page; IIS shows it to remote clients only when detailed errors are on); otherwise the cause stays unconfirmed and nothing is offered) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run (double escaping off again, the delta answered 404 and was detected), then the script again; refused: an address outside the folder, a missing file, a URL without a plus sign, an unknown IIS path, a second run)
@@ -2268,8 +2290,10 @@ CRL, and revocations published since the last base CRL stay unknown to them (wit
 Why the fix works: allowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only
 static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.
 Safety: the script acts only on a URL with a plus sign that answers 404 (IIS 404.11 when IIS names it), whose file is in the
-folder on disk, while double escaping is off for that folder; it changes that one setting of that one folder, after a full IIS
-configuration backup. It refuses an address outside the folder, a missing file (RP-20), any other answer and a second run.
+folder on disk, while double escaping is off for that folder; it changes that one setting of that one folder, after it has copied
+the IIS configuration and the folder's request filtering into its backup folder. It refuses an address outside the folder, a missing
+file (RP-20), any other answer and a second run.
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-22-<time> (or -BackupPath), with access for Administrators and SYSTEM only.
 Undo: the script prints the exact command at the end ("Undo: ..."): it turns double escaping off again for that folder.
 #>
 [CmdletBinding()]
@@ -2278,6 +2302,8 @@ param(
     [Parameter(Mandatory = $true)][string]$SitePath,
     # The delta CRL address (with "+") that answers 404, from the finding.
     [Parameter(Mandatory = $true)][string]$DeltaUrl,
+    # Folder for the copy of the IIS configuration taken before the change (created when needed).
+    [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-22-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each test request.
     [int]$TimeoutSeconds = 15
 )
@@ -2330,15 +2356,26 @@ $cfg = (& $appcmd list config $SitePath -section:system.webServer/security/reque
 if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - the request filtering of {0} could not be read. Nothing was changed.' -f $SitePath) }
 if ($cfg -match 'allowDoubleEscaping="true"') { throw 'Result: not fixed - double escaping is already allowed for this folder: the 404 has another cause. Nothing was changed.' }
 Write-Output ('Before: {0} -> 404{1}; the file is in {2}; allowDoubleEscaping is off' -f $DeltaUrl, $(if ($before.Sub) { ' (IIS ' + $before.Sub + ')' } else { '' }), $folder)
-# 2. Backup of the whole IIS configuration.
-$backup = 'pki-escaping-' + (Get-Date).ToString('yyyyMMdd-HHmmss')
-& $appcmd add backup $backup | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed. Nothing was changed.' }
-Write-Output ('IIS configuration backup: {0}' -f $backup)
+# 2. Backup: a copy of the IIS configuration and of the folder's request filtering, in the backup folder.
+# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# already exists is used as it is. Nothing is changed before the backup below is written and checked.
+if (-not (Test-Path -LiteralPath $BackupPath)) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sid in @('S-1-5-32-544', 'S-1-5-18')) {
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+    }
+    [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
+}
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+Write-Output ('Backup folder: {0}' -f $BackupPath)
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath$cfg | Out-File (Join-Path $BackupPath 'requestFiltering-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'requestFiltering-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 $undo = 'Undo: & "{0}" set config "{1}" -section:system.webServer/security/requestFiltering /allowDoubleEscaping:false /commit:apphost' -f $appcmd, $SitePath
 # 3. Change: allow double escaping for the publication folder only.
 & $appcmd set config $SitePath -section:system.webServer/security/requestFiltering /allowDoubleEscaping:true /commit:apphost | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Output $undo; throw ('Result: not fixed - the change failed; the whole configuration is in the IIS backup {0}.' -f $backup) }
+if ($LASTEXITCODE -ne 0) { Write-Output $undo; throw ('Result: not fixed - the change failed; the IIS configuration as it was is in {0}.' -f $BackupPath) }
 Start-Sleep -Seconds 2
 # 4. Verify.
 $after = Get-UrlAnswer $DeltaUrl
