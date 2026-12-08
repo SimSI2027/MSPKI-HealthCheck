@@ -646,3 +646,12 @@ is done by VERIFY-2.
 | F12-5 | GUI-8 (Fable, D45): V2-03, the map overlays at scaling and minimum size (V2-09), the minimum window height (G7-6), rubric lines A4, A9, A10, C4. G7-2 stays as it is. | GUI-8. |
 | F12-6 | The trend does not separate runs by watch-list (the rest of V2-04). | Not started. |
 | F12-7 | The gate now offers a Removal entry only on a finding one of its AppliesTo rules fits (the retired-CA removals share one cause). An independent check should confirm that RP-04 is still offered on the real NTAuth leftover finding of a live run (unit-tested on the analyzer's wording; no such fault in the lab in FIX-12). | Independent check. |
+
+## LAB-6 follow-ups (2026-12-08; record: `docs/LAB-6.md`)
+| # | Item | State |
+|---|---|---|
+| L6-1 | Build the post-quantum pilot hierarchy (`docs/HOWTO/pqc-pilot-hierarchy.md`). LAB-6 stopped at the prerequisite gate: both new servers run a pre-release Windows Server 2028 build, not Windows Server 2025 with KB5087539 or later. | Owner decision (reinstall on Windows Server 2025, or accept the build). |
+| L6-2 | The PQC-1 baseline (both accounts, the product before PQC-1, compared with FIX-12's final runs) is taken right after L6-1, before any PQC-1 code (red then green). | After L6-1. |
+| L6-3 | A dedicated Online Responder server on Windows Server 2025 at the ML-DSA update level, to serve all three hierarchies (ML-DSA response signing included). | Planned; owner. |
+| L6-4 | Sub CA CRL publishing for the pilot: a new share of the new web subfolder, write rights for the sub CA computer account, a firewall rule (not authorised in LAB-6). | Next build prompt. |
+| L6-5 | `docs/NAMING.md` rows for the pilot's hosts, CA names and templates. | With L6-1. |

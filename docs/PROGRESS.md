@@ -1521,3 +1521,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Full suite (3840 x 1080): 4,156 run, 4,152 passed, 0 failed, 4 skipped, 23 min 50 s; clean. Two earlier runs had one failure each: a README
   statement a test requires (restored), and one 50 ms-family window timing spike (431 ms against 150; passed alone and on the next run).
 - Next: independent check of FIX-12 (F12-7), then release preparation with the owner.
+
+## 2026-12-08: LAB-6, post-quantum pilot hierarchy: stopped at the prerequisite gate (record: `docs/LAB-6.md`)
+- Microsoft Learn's ML-DSA pages checked first. Both new servers run a pre-release Windows Server 2028 build (29706), not Windows Server
+  2025 with KB5087539 or later; Windows knows the ML-DSA OIDs there, but that is not the documented AD CS platform. Build stopped as the
+  prompt requires; nothing created on them, root time source not changed. Only lab change: one WinRM TrustedHosts entry on the dev VM.
+- Written: `docs/HOWTO/pqc-pilot-hierarchy.md` (prepared, not yet run), `docs/LAB-6.md`; `docs/PQC-DESIGN.md` committed as it was;
+  ROADMAP L6-1 to L6-5. No product code changed, so no suite; leftover check clean.
+- Next: the owner's platform decision (L6-1), then the build and the PQC-1 baseline (L6-2).
