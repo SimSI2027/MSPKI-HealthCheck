@@ -21,7 +21,7 @@ BeforeAll {
         $common = @{ Sources = @('Test'); Confidence = 'Confirmed'; Stage = 'Analysis'; Evidence = @('Test data (example names).') }
         $one = New-MspkiFinding @common -Category 'CA' -Target 'Example-Sub-CA2' -RelatedCA 'Example-Sub-CA2' -Status 'Fail' -StatusCode 'SERVICE_STOPPED' -Message 'Certificate Services on sub-ca02.corp.example.test is stopped.'
         Add-MspkiConfirmedCause -Finding $one -Cause 'ca-service-stopped' -Evidence 'The state of Certificate Services was read on the CA host sub-ca02.corp.example.test in this run: Stopped.'
-        $rm = New-MspkiFinding @common -Category 'Hierarchy' -Target '0A1B2C3D4E5F60718293A4B5C6D7E8F901234567' -RelatedCA 'Example Issuing CA 01' -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Message 'NTAuth holds a certificate of an earlier installation of Example Issuing CA 01.'
+        $rm = New-MspkiFinding @common -Category 'Hierarchy' -Target '0A1B2C3D4E5F60718293A4B5C6D7E8F901234567' -RelatedCA 'Example Issuing CA 01' -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Message 'A certificate with the name of Example Issuing CA 01 (valid to 2027-01-01) that the CA itself does not list is in NTAuth but not in the AIA container: a leftover of an earlier installation that is still trusted for logon.'
         $proof = Get-MspkiCaRetirementProof -Kind InstallationRetired -Subject 'Example Issuing CA 01' -CaAnswered $true -CaListsCertificate $false -InAia $false -Thumbprint '0A1B2C3D4E5F60718293A4B5C6D7E8F901234567'
         Add-MspkiConfirmedCause -Finding $rm -Cause 'ca-installation-retired' -Evidence $proof.Evidence -Proof $proof
         $n = 0
@@ -192,15 +192,17 @@ Describe 'D40: no report holds removal-script text, live or loaded' {
             $r = @($e.AppliesTo)[0]
             $code = $(if ($r.ContainsKey('StatusCode')) { [string]$r.StatusCode } else { 'CONFIG_MISMATCH' })
             $cat = $(if ($r.ContainsKey('Category')) { [string]$r.Category } else { 'CA' })
+            # FIX-12: a removal entry is offered only on the finding it is about (its AppliesTo rule: code, category, topic, message).
+            $msg = $(if ($r.ContainsKey('MessageLike')) { 'A certificate of Example Issuing CA 01' + ([string]$r.MessageLike).Trim('*') + ' (test data).' } else { 'A leftover of a retired CA (test data).' })
             $f = & $script:Mod {
-                param($c, $k, $cause, $id)
-                $x = New-MspkiFinding -Category $c -Target 'Example Issuing CA 01' -RelatedCA 'Example Issuing CA 01' -Status 'Warning' -StatusCode $k -Sources 'Test' -Confidence 'Confirmed' -Message 'A leftover of a retired CA (test data).'
+                param($c, $k, $cause, $id, $m)
+                $x = New-MspkiFinding -Category $c -Target 'Example Issuing CA 01' -RelatedCA 'Example Issuing CA 01' -Status 'Warning' -StatusCode $k -Sources 'Test' -Confidence 'Confirmed' -Message $m
                 $proof = $(if ($cause -eq 'ca-installation-retired') { Get-MspkiCaRetirementProof -Kind InstallationRetired -Subject 'Example Issuing CA 01' -CaAnswered $true -CaListsCertificate $false -InAia $false -Thumbprint '0A1B2C3D4E5F60718293A4B5C6D7E8F901234567' }
                     else { Get-MspkiCaRetirementProof -Kind HostRetired -Subject 'Example Issuing CA 01' -HostName 'old-ca01.corp.example.test' -Dns ([pscustomobject]@{ State = 'NoSuchName'; Detail = 'd' }) -Directory ([pscustomobject]@{ State = 'NoAccount'; Detail = 'a' }) })
                 Add-MspkiConfirmedCause -Finding $x -Cause $cause -Evidence 'Observed in this run (test data).' -Proof $proof
                 $x.Id = $id
                 $x
-            } $cat $code ([string]$e.Repairs) ('F97{0:00}' -f $n)
+            } $cat $code ([string]$e.Repairs) ('F97{0:00}' -f $n) $msg
             $f | Add-Member -NotePropertyName Diagnosis -NotePropertyValue ([pscustomobject]@{ Topic = [string]$r.Topic; Title = 'A test topic'; Summary = ''; BasisNote = ''; Basis = 'Typical'; Causes = @(); Sources = @() }) -Force
             [void]$script:Findings.Add($f)
         }

@@ -199,6 +199,7 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
                     $x.Parameters = @(@($x.Parameters) | Where-Object { $null -ne $_ } | ForEach-Object { $p = $_.Clone(); $p.Description = 'test'; $p })
                     $x.Proof = @{ Session = 'TEST'; Injected = '2026-01-01'; Detected = '2026-01-01'; Fixed = '2026-01-01'; Verified = '2026-01-01'; Undone = '2026-01-01' }
                     if (@($x.AppliesTo | Where-Object { $_ -is [hashtable] -and $_.Count -gt 0 }).Count -eq 0) { $x.AppliesTo = @(@{ StatusCode = 'NO_SUCH_CODE' }) }
+                    if ([string]$x.Class -eq 'Removal') { $x.AppliesTo = @(@{ MessageLike = '*' }) }   # FIX-12: a removal entry is offered only on a finding it is about; here, every finding
                     $x.Script = "# 1. Precheck`r`n# 2. Backup`r`n# 3. Change`r`n# 4. Verify`r`n" + $x.Script
                     $x })
             # Every cause the registry calls confirmable is stamped on every finding (the retirement causes with a proof).
@@ -253,6 +254,7 @@ Describe 'D3: the product never runs a catalog script (it is shown and copied on
                     $x.Parameters = @(@($x.Parameters) | Where-Object { $null -ne $_ } | ForEach-Object { $p = $_.Clone(); $p.Description = 'test'; $p })
                     $x.Proof = @{ Session = 'TEST'; Injected = '2026-01-01'; Detected = '2026-01-01'; Fixed = '2026-01-01'; Verified = '2026-01-01'; Undone = '2026-01-01' }
                     if (@($x.AppliesTo | Where-Object { $_ -is [hashtable] -and $_.Count -gt 0 }).Count -eq 0) { $x.AppliesTo = @(@{ StatusCode = 'NO_SUCH_CODE' }) }
+                    if ([string]$x.Class -eq 'Removal') { $x.AppliesTo = @(@{ MessageLike = '*' }) }   # FIX-12: a removal entry is offered only on a finding it is about; here, every finding
                     $x.Script = "# 1. Precheck`r`n# 2. Backup`r`n# 3. Change`r`n# 4. Verify`r`n" + $x.Script
                     $x })
             # Every cause the registry calls confirmable is stamped on every finding (the retirement causes with a proof).

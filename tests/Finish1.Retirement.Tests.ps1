@@ -122,9 +122,19 @@ Describe 'Positive proof: the host of the CA no longer exists (ruling B4-16)' {
             [string]@($f.ConfirmedCauses)[0].Evidence | Should -Be 'The DNS servers of the domain, asked directly, say that sub-ca01.corp.example.test does not exist, and the directory holds no computer account with that DNS host name.'
         }
     }
-    It 'still offers no script today: the removal scripts for a retired host are withdrawn or under revision (owner decision D26)' {
+    It 'offers only the removal scripts that are offerable, each on its own leftover (FIX-12, owner decision D44: RP-38, RP-39, RP-40)' {
+        # FINISH-1 pinned "no script" while every removal entry was withdrawn or under revision (D26). FIX-12 made RP-38, RP-39 and RP-40
+        # Offerable after one ghost-CA cycle each; RP-37 (the Enterprise CA object) and RP-41 (NTAuth) stay under revision and are never offered.
         $out = @(& $script:Run (& $script:Inv) $script:Proven)
-        @(& $script:Offers $out).Count | Should -Be 0
+        $ids = @(& $script:Offers $out | Sort-Object -Unique)
+        $ids | Should -Be @('RP-38', 'RP-39', 'RP-40')
+        foreach ($k in @(@{ Kind = 'AIA'; Id = 'RP-38' }, @{ Kind = 'CDP'; Id = 'RP-39' }, @{ Kind = 'KRA'; Id = 'RP-40' })) {
+            foreach ($f in @($out | Where-Object { @($_.Evidence) -contains ('Leftover kind: ' + $k.Kind) })) { @(& $script:Offers @($f)) | Should -Be @($k.Id) }
+        }
+        # The Enterprise CA object's own finding carries the same cause, but none of these scripts removes it (RP-37 does, under revision).
+        $obj = @($out | Where-Object { $_.Message -like 'The Enterprise CA object*' })
+        $obj.Count | Should -Be 1
+        @(& $script:Offers $obj).Count | Should -Be 0
     }
     It 'keeps the certificate-expiry case as it was: a candidate, review only, and never a confirmed cause' {
         # Every CA certificate expired and the host does not answer: a stale-reference candidate (Inferred), with no proof of retirement.

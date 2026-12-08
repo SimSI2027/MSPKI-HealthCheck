@@ -16,6 +16,8 @@ BeforeAll {
     $script:Catalog = @(& (Get-Module MspkiHealthCheck) { Get-MspkiFixScriptCatalog -Reload })
     $script:Entry = { param([string]$Id) @($script:Catalog | Where-Object { [string]$_.Id -eq $Id })[0] }
     # A real finding with the given confidence; -Cause stamps a confirmed cause the way an analyzer does.
+    # FIX-12: a removal entry is offered only on the finding it is about (its AppliesTo); the RP-04 finding reads as the analyzer writes it.
+    $script:AsNtAuthLeftover = { param($f) $f.Message = 'A certificate with the name of Example-Sub-CA (valid to 2027-01-01) that the CA itself does not list is in NTAuth but not in the AIA container: a leftover of an earlier installation that is still trusted for logon.'; $f | Add-Member -NotePropertyName Diagnosis -NotePropertyValue ([pscustomobject]@{ Topic = 'NTAUTH_AIA_MISMATCH'; Title = 'A test topic'; Summary = ''; BasisNote = ''; Basis = 'Typical'; Causes = @(); Sources = @() }) -Force; $f }
     $script:Finding = {
         param([string]$Cause = '', [string]$Confidence = 'Confirmed', [string]$Status = 'Fail', [string]$Target = 'Example-Sub-CA')
         $f = & (Get-Module MspkiHealthCheck) { param($s, $c, $t) New-MspkiFinding -Category 'CA' -Target $t -RelatedCA 'Example-Sub-CA' -Status $s -StatusCode 'CONFIG_MISMATCH' -Sources 'test' -Confidence $c -Message 'A finding of a test.' } $Status $Confidence $Target
@@ -132,6 +134,7 @@ Describe 'A6B-15: the risk pill' {
         $f = & $script:Finding
         $proof = & (Get-Module MspkiHealthCheck) { Get-MspkiCaRetirementProof -Kind InstallationRetired -Subject 'Example-Sub-CA' -CaAnswered $true -CaListsCertificate $false -InAia $false -Thumbprint 'AB12' }
         & (Get-Module MspkiHealthCheck) { param($x, $p) Add-MspkiConfirmedCause -Finding $x -Cause 'ca-installation-retired' -Evidence $p.Evidence -Proof $p } $f $proof
+        [void](& $script:AsNtAuthLeftover $f)
         $v = @(& (Get-Module MspkiHealthCheck) { param($x) Get-MspkiFixScriptView -Finding $x } $f)[0]
         $v.Id | Should -Be 'RP-04'
         $v.IsRemoval | Should -BeTrue
@@ -155,6 +158,7 @@ Describe 'D25: the screen model of a removal script' {
         $script:Rm = & $script:Finding
         $proof = & (Get-Module MspkiHealthCheck) { Get-MspkiCaRetirementProof -Kind InstallationRetired -Subject 'Example-Sub-CA' -CaAnswered $true -CaListsCertificate $false -InAia $false -Thumbprint 'AB12' }
         & (Get-Module MspkiHealthCheck) { param($x, $p) Add-MspkiConfirmedCause -Finding $x -Cause 'ca-installation-retired' -Evidence $p.Evidence -Proof $p } $script:Rm $proof
+        [void](& $script:AsNtAuthLeftover $script:Rm)
     }
     It 'cannot copy, holds no script text and says what is missing until the name is typed' {
         $s = Get-MspkiGuiFixSheet -Finding $script:Rm -EntryId 'RP-04'

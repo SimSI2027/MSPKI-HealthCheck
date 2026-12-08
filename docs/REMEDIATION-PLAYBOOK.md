@@ -4294,7 +4294,7 @@ Write-Output $undo
 ```
 
 ### RP-38: Remove a leftover AIA object of a retired CA (`Remove-RetiredCaAiaObject.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA's host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run's proof of retirement. Re-proven in the lab in FIX-6 on test objects of a nonexistent CA. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-host-retired`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `STALE_REFERENCE`, category `StaleRef`, topic `CA_LEFTOVER_AIA`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the Enrollment Services object of the CA last: its host name is what the proof of retirement is made for.
@@ -4307,8 +4307,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it re-creates the object with every value it had.
 - Risk:              Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, clients could fail to build their chains).
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
+- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Information (AIA object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line re-created the object with every value (equal to the original bytes), the fault back and detected again (Confirmed, ca-host-retired, both accounts), then the script again; a second run said nothing to do; refused: the live sub CA pointed at by hand (not proven; nothing changed), and a valid CA certificate without -NoValidCertificateLeft; the test objects removed afterwards, the Public Key Services subtree equal to before)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_AIA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported certificate, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
 
 ```powershell
@@ -4432,7 +4433,7 @@ Write-Output $undo
 ```
 
 ### RP-39: Remove a leftover CDP object of a retired CA (`Remove-RetiredCaCdpObject.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA's host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run's proof of retirement. Re-proven in the lab in FIX-6 on test objects of a nonexistent CA. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-host-retired`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `STALE_REFERENCE`, category `StaleRef`, topic `CA_LEFTOVER_CDP`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the Enrollment Services object of the CA last: its host name is what the proof of retirement is made for.
@@ -4445,8 +4446,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it re-creates the object with every value it had (and its host container when the script removed it).
 - Risk:              Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, revocation checks through LDAP could fail).
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the host container and the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
+- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Information (CDP object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line re-created the host container and the object with every value (equal to the original bytes), the fault back and detected again (Confirmed, ca-host-retired, both accounts), then the script again; a second run said nothing to do; refused: the live sub CA pointed at by hand (not proven; nothing changed), and a valid CA certificate without -NoValidCertificateLeft; the test objects removed afterwards, the Public Key Services subtree equal to before)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the host container and the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_CDP` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported CRL, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
 
 ```powershell
@@ -4577,7 +4579,7 @@ Write-Output $undo
 ```
 
 ### RP-40: Remove a leftover KRA object of a retired CA (`Remove-RetiredCaKraObject.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-01, A6B-20 and A6B-50a: the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the CA's host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo that re-creates the object; its cause ca-host-retired is stamped only through the run's proof of retirement. Re-proven in the lab in FIX-6 on test objects of a nonexistent CA. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-host-retired`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `STALE_REFERENCE`, category `StaleRef`, topic `CA_LEFTOVER_KRA`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the Enrollment Services object of the CA last: its host name is what the proof of retirement is made for.
@@ -4590,8 +4592,9 @@ Write-Output $undo
 - How to undo:       Run the line the script printed after "Undo:": it re-creates the object with every value it had.
 - Risk:              Low: a retired CA cannot use it.
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
+- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Information (KRA object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired, both accounts), then the script again; a second run said nothing to do; refused: the live sub CA pointed at by hand (not proven; nothing changed); the test objects removed afterwards, the Public Key Services subtree equal to before)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_KRA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again)
 
 ```powershell

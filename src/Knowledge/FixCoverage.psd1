@@ -152,9 +152,9 @@
         SIZE_LIMIT = @{ Coverage = 'Guided'; Why = 'A large CRL is a revocation or partitioning decision.' }
         STALE_CA_OBJECT = @{ Coverage = 'Guided'; Why = 'Removing the directory object of a CA is a deletion: the PKI owner does it, and only with proof that the CA is retired. A name that this computer cannot resolve is not such proof.' }
         # BUILD-3 F4: the directory entries a retired CA leaves behind.
-        CA_LEFTOVER_AIA = @{ Coverage = 'Guided'; Why = 'Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again.' }
-        CA_LEFTOVER_CDP = @{ Coverage = 'Guided'; Why = 'Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again.' }
-        CA_LEFTOVER_KRA = @{ Coverage = 'Guided'; Why = 'Removing the published data of a CA is done only with proof that the CA is retired. A proven script for it is being revised; use the guided steps until it is offered again.' }
+        CA_LEFTOVER_AIA = @{ Coverage = 'Offerable'; When = 'Only with positive proof that the CA host no longer exists (its own domain''s DNS servers and the directory, never this computer''s view), and only after you confirm in words that the CA is retired; never one-click.' }
+        CA_LEFTOVER_CDP = @{ Coverage = 'Offerable'; When = 'Only with positive proof that the CA host no longer exists (its own domain''s DNS servers and the directory, never this computer''s view), and only after you confirm in words that the CA is retired; never one-click.' }
+        CA_LEFTOVER_KRA = @{ Coverage = 'Offerable'; When = 'Only with positive proof that the CA host no longer exists (its own domain''s DNS servers and the directory, never this computer''s view), and only after you confirm in words that the CA is retired; never one-click.' }
         CA_LEFTOVER_NTAUTH = @{ Coverage = 'Guided'; Why = 'Removing a CA certificate from NTAuth ends the logon trust of everything that CA issued: the PKI owner does it, and only with proof that the CA is retired.' }
         CA_LEFTOVER_ROOT = @{ Coverage = 'Guided'; Why = 'Removing a trusted root changes the trust of every computer of the forest; it is the last, attended step of retiring a hierarchy.' }
         STALE_DC_OBJECT = @{ Coverage = 'Guided'; Why = 'Server objects of the Configuration partition belong to the directory team; deletion is never automated.' }

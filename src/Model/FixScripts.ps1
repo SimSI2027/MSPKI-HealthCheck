@@ -3,7 +3,7 @@
 # Import-PowerShellDataFile only. This file never runs, loads, dot-sources or writes a script text.
 # THE GATE (owner decision D23): Get-MspkiFixScriptMatch offers an entry only when its State is Offerable, it passes the shape test, the
 # finding is not a pass, and the finding's ConfirmedCauses (written only by Add-MspkiConfirmedCause, where the engine read the fact)
-# holds the cause the entry repairs. Status code, category, topic and message (AppliesTo) can never offer a script: they only say which
+# holds the cause the entry repairs. Status code, category, topic and message (AppliesTo) can never offer a script (they narrow a Removal entry to the object it removes, FIX-12); otherwise they only say which
 # findings an entry is ABOUT, for two honest lines (Get-MspkiFixScriptRelated). Every screen, report, copied text, saved file and
 # count takes its entries from Get-MspkiFixScriptMatch and from nowhere else.
 
@@ -152,8 +152,11 @@ function Get-MspkiFixScriptMatch {
     THE GATE (owner decisions D23, D25, D26; docs/FIX-MODE.md section 12.2): the catalog entries that are offered on a finding. An
     entry is offered only when ALL hold: its State is exactly "Offerable"; it passes Test-MspkiFixScriptOfferable; the finding is not a
     pass and not "not applicable"; and the finding's ConfirmedCauses (Get-MspkiFindingConfirmedCause) holds the cause the entry names
-    in Repairs. A Removal entry also needs the finding to name the CA (RelatedCA) that the user must confirm in words.
-    Status code, category, topic and message are never looked at here. Returns the entries; nothing in them is run.
+    in Repairs. A Removal entry also needs the finding to name the CA (RelatedCA) that the user must confirm in words, and to be about
+    the object that the entry removes (one of its AppliesTo rules fits the finding: FIX-12, the removal entries of a retired CA share one
+    cause, so the cause alone would offer the AIA removal on the CDP leftover and every removal on the CA object itself).
+    Status code, category, topic and message never offer an entry by themselves; they only narrow a Removal entry. Returns the entries;
+    nothing in them is run.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [AllowEmptyCollection()][object[]]$Catalog = $null)
@@ -171,6 +174,9 @@ function Get-MspkiFixScriptMatch {
         if ([string]$e['Class'] -ceq 'Removal') {
             $ca = $Finding.PSObject.Properties['RelatedCA']
             if ($null -eq $ca -or [string]::IsNullOrWhiteSpace([string]$ca.Value)) { continue }
+            $about = $false
+            foreach ($r in @($e['AppliesTo'])) { if ($r -is [hashtable] -and (Test-MspkiFixScriptRule -Finding $Finding -Rule $r)) { $about = $true; break } }
+            if (-not $about) { continue }
         }
         [void]$hits.Add($e)
     }

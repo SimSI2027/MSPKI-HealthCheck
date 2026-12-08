@@ -23,8 +23,8 @@ BeforeAll {
     # FIX-12 (owner decision D44): RP-03, RP-21 and RP-22 under revision until a passed live cycle of the FIX-12 build (all three passed: Offerable); RP-37 and RP-41 from Withdrawn to Under revision.
     # LAB-5: RP-17 passed its live cycle on the NDES's own CA (the prompt's rule: a passed cycle makes the entry Offerable; docs/LAB-5.md).
     $script:Pin = @{
-        Offerable     = @('RP-01', 'RP-03', 'RP-04', 'RP-07', 'RP-08', 'RP-09', 'RP-10', 'RP-11', 'RP-12', 'RP-13', 'RP-16', 'RP-17', 'RP-18', 'RP-19', 'RP-20', 'RP-21', 'RP-22', 'RP-24', 'RP-26', 'RP-28', 'RP-34', 'RP-35', 'RP-36', 'RP-42')
-        UnderRevision = @('RP-02', 'RP-05', 'RP-06', 'RP-14', 'RP-15', 'RP-23', 'RP-25', 'RP-29', 'RP-30', 'RP-31', 'RP-32', 'RP-37', 'RP-38', 'RP-39', 'RP-40', 'RP-41', 'RP-43', 'RP-44', 'RP-45')
+        Offerable     = @('RP-01', 'RP-03', 'RP-04', 'RP-07', 'RP-08', 'RP-09', 'RP-10', 'RP-11', 'RP-12', 'RP-13', 'RP-16', 'RP-17', 'RP-18', 'RP-19', 'RP-20', 'RP-21', 'RP-22', 'RP-24', 'RP-26', 'RP-28', 'RP-34', 'RP-35', 'RP-36', 'RP-38', 'RP-39', 'RP-40', 'RP-42')
+        UnderRevision = @('RP-02', 'RP-05', 'RP-06', 'RP-14', 'RP-15', 'RP-23', 'RP-25', 'RP-29', 'RP-30', 'RP-31', 'RP-32', 'RP-37', 'RP-41', 'RP-43', 'RP-44', 'RP-45')
         Withdrawn     = @('RP-33')
     }
     # The removal class (owner decision D25): everything that deletes directory data of a CA or a service.
@@ -58,8 +58,8 @@ Describe 'D26: the state of every catalog entry (pinned; an owner decision chang
         $state = $_
         @($script:Catalog | Where-Object { [string]$_.State -ceq $state } | ForEach-Object { [string]$_.Id } | Sort-Object) | Should -Be @($script:Pin[$state] | Sort-Object)
     }
-    It 'counts 24 offerable, 19 under revision and 1 withdrawn (FIX-12, D44; RP-03, RP-21 and RP-22 after their live cycles)' {
-        $script:Pin.Offerable.Count | Should -Be 24; $script:Pin.UnderRevision.Count | Should -Be 19; $script:Pin.Withdrawn.Count | Should -Be 1
+    It 'counts 27 offerable, 16 under revision and 1 withdrawn (FIX-12, D44; RP-03, RP-21, RP-22 after their live cycles, RP-38, RP-39, RP-40 after their ghost-CA cycles)' {
+        $script:Pin.Offerable.Count | Should -Be 27; $script:Pin.UnderRevision.Count | Should -Be 16; $script:Pin.Withdrawn.Count | Should -Be 1
     }
     It 'withdraws RP-33 and says why; RP-37 and RP-41 keep that history under revision (D44)' {
         foreach ($id in 'RP-37', 'RP-41') { $x = @($script:Catalog | Where-Object { $_.Id -eq $id })[0]; $x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'D44' }
