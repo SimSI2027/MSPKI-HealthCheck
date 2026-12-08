@@ -261,6 +261,9 @@ Describe 'Addresses: the real window (view, filters, pane, copy, CSV, palette, k
         foreach ($k in 'Open', 'Search', 'NoMatch', 'Kind', 'Not', 'PalFail', 'Older') { '{0}: {1}' -f $k, (($script:W.$k | Format-List | Out-String -Width 300).Trim() -replace '\s*\r?\n\s*', '; ') | Write-Host }
         $t = @($script:W.Times | Sort-Object)
         ('addresses view: {0} samples, median {1:N0} ms, worst {2:N0} ms; summary: {3}' -f $t.Count, $t[[int][math]::Floor($t.Count / 2)], $t[-1], $script:W.Summary) | Write-Host
+        # Which steps were the slowest (GUI-7): 0-6 the first filters, 7-26 twenty searches, 27-36 ten rows opened, 37-46 ten view switches.
+        $n = 0; $byStep = @($script:W.Times | ForEach-Object { [pscustomobject]@{ Step = $n; Ms = [double]$_ }; $n++ })
+        ('addresses view, slowest steps: {0}' -f ((@($byStep | Sort-Object Ms -Descending | Select-Object -First 5 | ForEach-Object { '#{0} {1:N1} ms' -f $_.Step, $_.Ms })) -join ', ')) | Write-Host
     }
     It 'the sample holds the address table and no Windows message box opened' {
         $script:Msg.Count | Should -Be 0
