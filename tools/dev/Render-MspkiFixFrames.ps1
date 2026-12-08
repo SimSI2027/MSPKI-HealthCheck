@@ -84,7 +84,11 @@ $files = New-Object System.Collections.Generic.List[string]
 try {
     $g = $script:MspkiGui; $ui = $g.Ui
     $g.MapSync = $true
-    $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = 1360; $win.Height = 860; $win.Show()
+    # The window itself gets the frame's size, as the snapshot helper does: a window smaller than the frame clips its content
+    # (GUI-7 finish: the 1920 x 1080 frames showed a 1360 x 860 window in the corner of the canvas).
+    $winW = 1360.0; $winH = 860.0
+    if (-not $Minimum) { $winW = [double]$Width; $winH = [double]$Height }
+    $win.WindowStartupLocation = 'Manual'; $win.Left = -32000; $win.Top = 0; $win.Width = $winW; $win.Height = $winH; $win.Show()
     $settle = { Wait-MspkiGuiIdle -Rounds 3; Wait-MspkiGuiMapIdle -TimeoutMs 60000; Wait-MspkiGuiIdle -Rounds 3 }
     & $settle
     $w = [double]$Width; $h = [double]$Height

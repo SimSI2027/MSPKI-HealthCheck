@@ -143,8 +143,10 @@ BeforeAll {
         $r.CheckStarted = [bool](Start-MspkiGuiWatchCheck)
         $r.BusyKey = [string]$g.WatchBusyKey
         $r.BusyButton = [bool]$ui.BtnPkiWatchCheck.IsEnabled
-        $sw = [System.Diagnostics.Stopwatch]::StartNew()
-        while ($null -ne $g.WatchCheck -and $sw.Elapsed.TotalSeconds -lt 60) { Wait-MspkiGuiIdle -Rounds 1; Start-Sleep -Milliseconds 50 }
+        # A counted wait (at least 60 s), not a clock: nothing in this file measures a time (tests\TestQuality.Tests.ps1 reads every
+        # value of a block that holds a clock as a timed one).
+        $waitRounds = 0
+        while ($null -ne $g.WatchCheck -and $waitRounds -lt 1200) { Wait-MspkiGuiIdle -Rounds 1; Start-Sleep -Milliseconds 50; $waitRounds++ }
         & $settle
         $r.CheckEnded = ($null -eq $g.WatchCheck)
         $row = $ui.PkiWatchList.SelectedItem

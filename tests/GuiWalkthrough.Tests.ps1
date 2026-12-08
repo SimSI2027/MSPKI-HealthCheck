@@ -169,7 +169,16 @@ Describe 'The walkthrough never runs a check (static)' {
             'Sync-MspkiGuiTreeSelection',
             # GUI-2 Part B: "Open fix script" opens the screen that SHOWS a fix script (text only; tests/Fix3.FixScripts.Tests.ps1
             # proves that nothing behind it runs a script text).
-            'Open-MspkiGuiFixSheet')
+            'Open-MspkiGuiFixSheet',
+            # GUI-7 Priority 3c: "Open your watch-list" in the card of a finding that an address the user listed confirmed. It opens a
+            # page and a view and moves the keyboard there; it checks nothing (asserted below).
+            'Show-MspkiGuiWatchList')
+        $watchAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RepoRoot 'src\Gui\GuiCertsPage.ps1'), [ref]$null, [ref]$null)
+        $watchFn = $watchAst.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'Show-MspkiGuiWatchList' }, $true)
+        $watchFn | Should -Not -BeNullOrEmpty
+        foreach ($c in @($watchFn.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] }, $true))) {
+            $c.GetCommandName() | Should -BeIn @('Select-MspkiGuiTab', 'Set-MspkiGuiPkiView', 'Set-MspkiGuiFocusLater') -Because 'opening the watch-list is navigation only: no check starts'
+        }
         foreach ($n in 'Invoke-MspkiGuiPaneCommand', 'Show-MspkiGuiCopiedMark') {
             $fn = & $script:FnAst $n
             $fn | Should -Not -BeNullOrEmpty

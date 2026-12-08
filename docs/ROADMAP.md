@@ -602,3 +602,16 @@ CRL, CA certificate, OCSP, CEP, CES, NDES; LDAP where published) and was compare
 | F11-1 | RP-01 asked the CA once with `certutil -ping` the instant the service reported Running; the CA answers a second or two later, so a correct start could end as "not fixed". | Fixed in FIX-11 (asks every 2 s for up to 60 s), unit-tested and live-proven; awaiting independent verification. |
 | F11-2 | **After the release: align exit codes.** Only RP-01, 15, 19, 24 and 28 follow the catalog's exit-code convention (D38: 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway). The other 39 entries set no exit code of their own (a "not fixed" is a `throw`, which gives 1 only under `powershell -File`) and give 1, not 2, when they stop after the change began (list: `docs/FIX-11.md` section 4). | Not started; each changed entry needs a passed live cycle (D33). |
 | F11-3 | RP-15: the exit codes are in (D38) but the entry stays Under revision (D36: its cause cannot be confirmed in the lab while SCEP does not answer; F10-1). | Waits for F10-1. |
+
+## GUI-7 follow-ups (2026-12-07; record: `docs/GUI-7.md` section 6)
+| # | Item | State |
+|---|---|---|
+| G7-1 | W-12: RP-03's Alias value is not filled from the finding. It needs a change of the catalog entry's fill rule (the catalog was out of scope in GUI-7), then a live cycle (D33). | Not started. |
+| G7-2 | W-21: "Issued certificates" with no rows at 1920 x 1080 is a standard centred empty state on a large empty page. | Owner to judge. |
+| G7-3 | W-31 (focus after Enter in the command palette) has a guard test only: the live cause did not reproduce in-process. | Needs a person with a real keyboard. |
+| G7-4 | Addresses view: "Check again" works for the addresses of the user's own watch-list only, not for addresses a run found, and the list does not fill live during a run (FINISH-1 follow-up 5). | Not built. |
+| G7-5 | Discovery map, tree view at the minimum window size: scrolls sideways with a cut "contains ..." pill. | Kept (normal tree behaviour). |
+| G7-6 | The window's minimum height (700) is higher than the work area of a 1920 x 1080 screen at 150 % scaling with the taskbar on show (1280 x 672). Lowering it means proving the short-window layout again (eight findings on show, A6A-11). | Owner decision. |
+| G7-7 | `docs/TESTING.md` keyboard checklist: add a step for "one more Tab leaves the table" (tables are one Tab stop since GUI-7). | Not started (file out of scope in GUI-7). |
+| G7-8 | Needs a person: a screen reader on the new views and sheets; a real Windows high-contrast theme; a real display at 125 % and 150 %; focus visibility with a real keyboard. | Owner or tester. |
+| G7-9 | Independent check of GUI-7: rubric scores (A10 and every other line), the frame set, the seven screens, the defect fixes. | Not started. |

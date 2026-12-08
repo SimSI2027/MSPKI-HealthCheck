@@ -678,9 +678,10 @@ function Invoke-MspkiGuiSnapshot {
             $listedId = [string](@($data.Findings | Where-Object { $null -ne $_ -and [string]$_.Message -match 'address you listed \(' -and $g.RowById.ContainsKey([string]$_.Id) } | ForEach-Object { [string]$_.Id }) | Select-Object -First 1)
             if ($listedId) {
                 Show-MspkiGuiFinding -Id $listedId; Wait-MspkiGuiIdle -Rounds 3
-                $lbl = Find-MspkiGuiSnapshotVisual -Root $ui.FindingHost -Test { param($v) $v -is [System.Windows.Controls.TextBlock] -and $v.Text -eq 'The address you listed' -and $v.IsVisible }
+                # The whole card from its heading down (the first frames scrolled to a label inside it and cut the heading off).
+                $lbl = Find-MspkiGuiSnapshotVisual -Root $ui.FindingHost -Test { param($v) $v -is [System.Windows.Controls.Border] -and $v.IsVisible -and [System.Windows.Automation.AutomationProperties]::GetName($v) -eq 'Where this confirmation came from' }
                 $fsv2 = Find-MspkiGuiSnapshotVisual -Root $ui.FindingHost -Test { param($v) $v -is [System.Windows.Controls.ScrollViewer] }
-                if ($null -ne $lbl -and $null -ne $fsv2 -and $null -ne $fsv2.Content) { & $scrollTo $fsv2 $lbl $fsv2.Content 60 }
+                if ($null -ne $lbl -and $null -ne $fsv2 -and $null -ne $fsv2.Content) { & $scrollTo $fsv2 $lbl $fsv2.Content 12 }
                 & $shot '25h-finding-listed-address'
             }
             if ($g.Rows.Count -gt 0) { $ui.FindingsGrid.SelectedIndex = 0 }
@@ -927,7 +928,20 @@ function Invoke-MspkiGuiSnapshot {
                 & $shot '49b-pki-local'
                 if ($ui.PkiLocalList.Items.Count -gt 0) { $ui.PkiLocalList.SelectedIndex = 0; Wait-MspkiGuiIdle -Rounds 3; & $shot '49c-pki-local-certificate'; $ui.PkiLocalList.SelectedItem = $null }
                 Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
-                $certOf = [string](@($data.Inventory.CACertificates | Where-Object { $null -ne $_ -and $_.Thumbprint -and $_.CAName } | ForEach-Object { [string]$_.Thumbprint }) | Select-Object -First 1)
+                # The certificate of the CA that is selected behind the sheet (the pane's own button opens it for that CA); when that CA
+                # has none in the run, the first CA that has one is selected first.
+                $certRows = @($data.Inventory.CACertificates | Where-Object { $null -ne $_ -and $_.Thumbprint -and $_.CAName })
+                $certRow = $null
+                $hierRow = $ui.PkiHierList.SelectedItem
+                if ($null -ne $hierRow) { $certRow = $certRows | Where-Object { [string]$_.CAName -eq [string]$hierRow.Name } | Select-Object -First 1 }
+                if ($null -eq $certRow -and $certRows.Count -gt 0) {
+                    $certRow = $certRows[0]
+                    if ($null -ne $g.Pki) {
+                        $rowOfCert = $g.Pki.View.Rows | Where-Object { [string]$_.Name -eq [string]$certRow.CAName } | Select-Object -First 1
+                        if ($null -ne $rowOfCert) { $ui.PkiHierList.SelectedItem = $rowOfCert; Wait-MspkiGuiIdle -Rounds 3 }
+                    }
+                }
+                $certOf = ''; if ($null -ne $certRow) { $certOf = [string]$certRow.Thumbprint }
                 if ($certOf -and (Open-MspkiGuiCaCertSheet -Thumbprint $certOf)) { Wait-MspkiGuiIdle -Rounds 3; & $shot '49d-sheet-ca-certificate'; [void](Close-MspkiGuiSheet) }
                 if (Open-MspkiGuiThresholdSheet) {
                     Wait-MspkiGuiIdle -Rounds 3; & $shot '49e-sheet-thresholds'
