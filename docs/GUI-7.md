@@ -113,6 +113,52 @@ Decisions: `docs/GUI-DESIGN.md` section 17.
 
 The snapshot helper renders the scaled frames with the window's own `-SnapshotScale` (1536 x 864 at 1.25 and 1280 x 720 at 1.5).
 
+## 5. Frames and the full suite (Finish)
+
+**Frames for the independent check:** `out\review-set\gui7-20261207-214331` (not in the repository), rendered off-screen from commit
+`6c2ebda` with `tools\dev\Render-MspkiReviewSet.ps1`: 48 sets, 2,234 frames, every set ended with exit code 0 and an empty error file.
+
+| Set | What it shows | Variants |
+|---|---|---|
+| `user`, `admin` | The final runs of FIX-11 of a normal user and of an administrator, opened as results files: every page, pane and dialog (99 frames each) | Light and Dark, each at the minimum size and at 1920 x 1080; Light at 125 % and 150 % scaling |
+| `sample` | The populated example estate (102 frames) | the same six |
+| `issued-*` (five states) | Issued certificates: not requested, component missing, refused, capped, partial | Light and Dark, minimum and 1920 x 1080 |
+| `certs` | The screens of section 3 on an example estate that has a watch-list, certificates of this computer and a finding confirmed through a listed address (17 frames) | the same six as `user` |
+| `fix` | What a results file can never show (D28): the fix card, the list to choose from, the fix-script screen, the removal confirmation; a staged live run with example names, said so in its index | Light and Dark, minimum and 1920 x 1080 |
+
+High contrast: frames `90`, `92`, `93` and `94` of the `user`, `admin`, `sample` and `certs` sets (the palette of system colours; a real
+Windows high-contrast theme still needs a person, section 6). The `user` and `admin` frames hold the lab's real names and stay under `out\`.
+
+Reading the first render of the set (`gui7-20261207-192156`, from commit `973050c`, kept beside the final one) found three faults in the
+frame tooling, none in the window. All three are fixed and the final set was rendered again in full:
+
+| Frame | Fault | Fix |
+|---|---|---|
+| `fix-*` at 1920 x 1080 | The window was 1360 x 860 in a corner of the canvas, its right pane cut | `Render-MspkiFixFrames.ps1` gives the window the frame's size |
+| `25h` | Scrolled to a label inside the D34 card: the heading "Confirmed through an address you listed" was cut off | Scrolls to the card from its heading down |
+| `49d` | Opened the first CA certificate of the run, while another CA was selected behind the sheet | Opens the certificate of the selected CA |
+
+**Full suite**, through `tests\Invoke-MspkiTestSuite.ps1`, desktop 3840 x 1080 throughout, leftover check clean before and after each run.
+It took four runs to get a clean one; all four are listed because the first three each failed for a reason worth knowing:
+
+| Run | Commit | Result | What failed |
+|---|---|---|---|
+| 1 | `973050c` | 4,070 run, 4,063 passed, 3 failed, 4 skipped, 23 min 18 s | Three guards the new screens tripped: the walkthrough's list of pane commands did not know "Open your watch-list" (added, with an assertion that it only opens a page); a window test of section 3 waited with a stopwatch, which makes `TestQuality` read every value of that block as a time (the wait is counted now) |
+| 2 | `2b4fa4f` | 4,070 run, 4,065 passed, 1 failed, 4 skipped, 22 min 36 s | `Finish1.Addresses`, the 50 ms rule: 52.5 ms |
+| 3 | `6c2ebda` | 4,070 run, 4,065 passed, 1 failed, 4 skipped, 22 min 46 s | `Gui1.PkiWindow`, the 50 ms rule on the apply step: 54 ms |
+| 4 | `6c2ebda` | **4,070 run, 4,066 passed, 0 failed, 4 skipped, 23 min 47 s** | nothing |
+
+The two timing failures are not GUI-7 changes. Each test was run alone, several times, on this commit and on the commit before GUI-7
+(`77c70e3`), on an idle machine:
+
+| Test | What it measures | This commit | Before GUI-7 |
+|---|---|---|---|
+| `Finish1.Addresses` | The worst of 47 timed steps (median 13 ms) | worst 33 to 42 ms in five runs; 54.3 ms once in three harness runs | worst 30 to 52 ms in six runs (one fails) |
+| `Gui1.PkiWindow` | One sample of the apply step | 39, 36, 35, 67 ms | 41, 36, 34, 61 ms |
+
+The slowest step of the Addresses test is a different one in every run (the test prints its five slowest steps now), which points at a
+pause in the process, not at a slow operation. The rule and its budget were not changed (ROADMAP G7-10).
+
 ## 6. What is left
 
 Defects and screens:
@@ -124,6 +170,11 @@ Defects and screens:
 - **Addresses view:** "Check again" exists for the addresses of the user's own watch-list only, not for the addresses a run found
   (FINISH-1 follow-up 5), and the list does not fill live during a run.
 - **Discovery map, tree view at the minimum size:** scrolls sideways with a cut "contains ..." pill (normal tree behaviour).
+
+Tests:
+
+- **Two window tests of the 50 ms rule fail now and then with nothing wrong** (section 5; ROADMAP G7-10). Both do the same on the
+  commit before GUI-7. The rule and its budget were not changed here; how to measure a pause apart from a slow step is an owner decision.
 
 Accessibility:
 

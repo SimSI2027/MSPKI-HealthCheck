@@ -1478,3 +1478,18 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Full suite through the harness (3840 x 1080 throughout): 3,917 tests, 3,913 passed, 0 failed, 4 skipped, 22 min 24 s; leftover check
   clean. Earlier attempts lost window tests to the desktop switching size mid-run (FIX-11.md section 6).
 - Next: independent verification of FIX-11; F11-2 and F10-1 after the release; GUI-7.
+
+## 2026-12-07: GUI-7, the window at release quality (record: `docs/GUI-7.md`; decisions: `docs/GUI-DESIGN.md` sections 16 and 17)
+- Defects: W-03 to W-31, W-33 and V1-24, V1-26 to V1-29 changed, each with a pure or window test where the harness can say it (the page
+  list uses manual activation, WCAG 3.2.1); W-01, W-02, W-05 were FIX-7's and hold. Left: RP-03's Alias fill (needs a catalog change),
+  the Issued empty state at 1920 x 1080 (owner to judge), W-31 has a guard test only.
+- Rubric A10: nothing is cut without a way to read it (what changed per item is in GUI-7.md section 2; not scored here).
+- Screens built: watch-list (add, remove, list, "Check again" for one address), the read-only bar of a loaded results file, the D34
+  card, this computer's certificates, the CA certificate sheet, threshold options (session only), the rights table. No engine check,
+  catalog entry, entry state or exit-code rule changed; four existing engine functions are exported for the window.
+- Accessibility in code: one Tab stop per table, sensible order on six panels and every sheet, every control reached by Tab and named,
+  system colours in high contrast, layout held at 125 % and 150 % (`Gui7.Access.Tests.ps1`).
+- Finish: frames in `out\review-set\gui7-20261207-214331` (48 sets, 2,234 frames, both accounts). Full suite through the harness
+  (3840 x 1080): 4,070 tests, 4,066 passed, 0 failed, 4 skipped, 23 min 47 s; leftover check clean. Three earlier runs failed: once on
+  three guards the new screens tripped (fixed), twice on a single-sample 50 ms window test that fails the same way before GUI-7.
+- Next: independent check of GUI-7 (rubric scores, frames, screens); owner items G7-2, G7-6, G7-10 in ROADMAP "GUI-7 follow-ups".
