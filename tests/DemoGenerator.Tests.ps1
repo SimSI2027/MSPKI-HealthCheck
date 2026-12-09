@@ -149,7 +149,8 @@ Describe 'DS1: the baseline world runs end to end through the real engine, and n
 
     It 'DS3: the output names only the demo world (hosts, addresses, e-mail) and nothing of the machine that built it' {
         $hostRx = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b'
-        $allowed = '(?i)^((?:[a-z0-9-]+\.)*(?:alcyone-orbital|flightops|launchpartner)\.example|learn\.microsoft\.com|docs\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|techcommunity\.microsoft\.com|github\.com|(?:[a-z0-9-]+\.)?specterops\.io|www\.w3\.org|www\.rfc-editor\.org|system\.(?:[a-z]+\.)*(?:io|net))$'
+        # Source publishers the knowledge files cite are allowed; csrc.nist.gov since PQC-1 (Quantum Readiness sources: FIPS 203-205, IR 8547).
+        $allowed = '(?i)^((?:[a-z0-9-]+\.)*(?:alcyone-orbital|flightops|launchpartner)\.example|learn\.microsoft\.com|csrc\.nist\.gov|docs\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|techcommunity\.microsoft\.com|github\.com|(?:[a-z0-9-]+\.)?specterops\.io|www\.w3\.org|www\.rfc-editor\.org|system\.(?:[a-z]+\.)*(?:io|net))$'
         $me = @([Environment]::MachineName, [Environment]::UserName) | Where-Object { $_ -and $_.Length -ge 4 }
         foreach ($f in Get-ChildItem -LiteralPath $script:GenRoot -Recurse -File -Filter '*.json') {
             $t = [System.IO.File]::ReadAllText($f.FullName)

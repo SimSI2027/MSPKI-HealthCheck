@@ -46,8 +46,8 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $top = 'MSPKI-HealthCheck'
-$allowed = '^' + $top + '/(Invoke-MspkiHealthCheck\.ps1|Start-MspkiHealthCheckGui\.ps1|README\.md|LICENSE(\.(txt|md))?|docs/TESTING\.md|docs/TEST-ROUND-1\.md|docs/USER-GUIDE\.md|docs/CHANGELOG\.md|tests/fixtures/demo-results\.json|src/[^\\]+)$'
-$required = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/MspkiHealthCheck.psm1', 'src/BuildInfo.psd1', 'LICENSE')
+$allowed = '^' + $top + '/(Invoke-MspkiHealthCheck\.ps1|Start-MspkiHealthCheckGui\.ps1|README\.md|LICENSE(\.(txt|md))?|docs/TESTING\.md|docs/TEST-ROUND-1\.md|docs/USER-GUIDE\.md|docs/CHANGELOG\.md|docs/HOWTO/watch-list\.md|tests/fixtures/demo-results\.json|src/[^\\]+)$'
+$required = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'docs/HOWTO/watch-list.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/MspkiHealthCheck.psm1', 'src/BuildInfo.psd1', 'LICENSE')
 
 function Get-ReleaseHygieneRule {
     # The repository's own scan patterns, read as string constants from tests\Hygiene.Tests.ps1 (no code is run).
@@ -177,7 +177,8 @@ $name = 'MSPKI-HealthCheck-v{0}.zip' -f $Version
 $zipPath = Join-Path $OutFolder $name
 $tmp = Join-Path $OutFolder ('archive-' + $sha.Substring(0, 12) + '.zip')
 # FIX-6 (AUDIT-6A A6A-19): the testers' page links the user guide and the changelog, so both ship.
-$paths = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'tests/fixtures/demo-results.json', 'src')
+# PQC-1 finish: the user guide links the watch-list how-to (DOCS-1), so it ships too.
+$paths = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'docs/HOWTO/watch-list.md', 'tests/fixtures/demo-results.json', 'src')
 $tree = @(& $git @('ls-tree', '--name-only', $sha))
 foreach ($l in @('LICENSE', 'LICENSE.txt', 'LICENSE.md')) { if ($tree -contains $l) { $paths += $l } }
 & git -C $repo -c core.autocrlf=true -c core.eol=crlf archive --format=zip ('--prefix=' + $top + '/') -o $tmp $sha -- @paths
