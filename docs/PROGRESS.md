@@ -1529,3 +1529,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Written: `docs/HOWTO/pqc-pilot-hierarchy.md` (prepared, not yet run), `docs/LAB-6.md`; `docs/PQC-DESIGN.md` committed as it was;
   ROADMAP L6-1 to L6-5. No product code changed, so no suite; leftover check clean.
 - Next: the owner's platform decision (L6-1), then the build and the PQC-1 baseline (L6-2).
+
+## 2026-12-08: LAB-6 run 2, post-quantum pilot hierarchy built; PQC-1 baseline (record: `docs/LAB-6.md`)
+- Owner decisions D46 to D48 recorded (preview platform, CRL share, naming rows). Gate passed: in-box AD CS on the Windows Server 2028
+  preview (build 29706, expires 2027-10-15) installs ML-DSA-87 with the Microsoft Software Key Storage Provider.
+- Built: ML-DSA-87 offline root (CRL to 2027-05-28; shut down), ML-DSA-65 enterprise sub CA publishing its CRLs itself through a new share
+  (no firewall rule needed), two ML-DSA-65 templates; one certificate each for the dev VM; both chains verify with `certutil -verify -urlfetch`.
+- PQC-1 baseline (both accounts): the pilot is found and named, but the product cannot verify ML-DSA signatures, so the run becomes exit 5
+  (incomplete); a Pass overstates an unchecked signature; key size shown as 0 (ROADMAP L6-7 to L6-9). HOWTO now describes the real build.
+- Needs the owner: the second tree's CA stopped answering RPC reliably (exit 4 in later runs; not the pilot); L6-6 before the preview
+  expires. No product code changed, so no suite.

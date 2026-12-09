@@ -36,6 +36,8 @@ Names say the role, then a two-digit number. A new host gets the next number (`s
 | The throwaway CA of the stale-object test (BUILD-3 F4; its objects were removed again, its host names never resolved) | CA `Example-Ghost-CA`, host `ghost-ca01.corp.example.test`, CES host `ghost-ces01.corp.example.test` |
 | Domain controller of the second tree (BUILD-4) | `branch-dc01.branch.example.test` |
 | The third sub CA, a member of the second tree, for devices and NDES (BUILD-4) | `sub-ca03.branch.example.test` (CA name `Example-Sub-CA3`) |
+| Offline root CA of the post-quantum pilot hierarchy (LAB-6; workgroup, kept switched off) | `pqc-root01` (workgroup host: no DNS suffix) |
+| Enterprise sub CA of the post-quantum pilot hierarchy (LAB-6; member of the root domain) | `pqc-sub01.corp.example.test` |
 | Domain controller of the trusted outside forest (BUILD-4; only resolved and port-tested, never touched) | `partner-dc01.partner.example.test` |
 | Domain controller of the outside forest's second tree (TRUST-FW; only resolved and port-tested, never touched) | `partner2-dc01.partner2.example.test` |
 | The lab router between the subnets and the outside forest (TRUST-FW) | "the router"; from LAB-5 its web interface has a DNS name: `router01.corp.example.test`, addresses shown as `192.0.2.1` (LAN) and `198.51.100.1` (root domain) |
@@ -74,6 +76,9 @@ table above.
 | Templates of the third sub CA (BUILD-4) | `Example-DeviceAuth` (computers of both domains), `Example-SCEPDevice` (NDES) |
 | The NDES device template in use before BUILD-4 Part D | `Example-NDES-DeviceClient` |
 | Plain user of the second tree, for normal-user runs there (BUILD-4) | `BRANCH\std-user` |
+| The post-quantum (ML-DSA) pilot root CA and sub CA (LAB-6; hosts `pqc-root01`, `pqc-sub01`) | `Example-PQC-Root-CA`, `Example-PQC-Sub-CA` |
+| Templates of the post-quantum pilot sub CA (LAB-6) | `Example-PQC-WebServer`, `Example-PQC-ComputerAuth` |
+| Publishing share of the pilot's web subfolder (LAB-6) | `PKIPQC$` (a generic name, not mapped); folder `C:\PKI\pqc`, served as `/pki/pqc/` |
 
 Microsoft's own names (`SubCA`, `CA`, `WebServer`, `User`, `Machine`, `EnrollmentAgent`, `MSCEP-RA`, container names such as
 `Public Key Services`) are not lab names and stay as they are.

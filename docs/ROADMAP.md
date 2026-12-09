@@ -650,8 +650,12 @@ is done by VERIFY-2.
 ## LAB-6 follow-ups (2026-12-08; record: `docs/LAB-6.md`)
 | # | Item | State |
 |---|---|---|
-| L6-1 | Build the post-quantum pilot hierarchy (`docs/HOWTO/pqc-pilot-hierarchy.md`). LAB-6 stopped at the prerequisite gate: both new servers run a pre-release Windows Server 2028 build, not Windows Server 2025 with KB5087539 or later. | Owner decision (reinstall on Windows Server 2025, or accept the build). |
-| L6-2 | The PQC-1 baseline (both accounts, the product before PQC-1, compared with FIX-12's final runs) is taken right after L6-1, before any PQC-1 code (red then green). | After L6-1. |
+| L6-1 | Build the post-quantum pilot hierarchy (`docs/HOWTO/pqc-pilot-hierarchy.md`). Run 1 stopped at the gate; the owner then accepted the Windows Server 2028 preview (D46). | Done (LAB-6 run 2). |
+| L6-2 | The PQC-1 baseline (both accounts, the product before PQC-1, compared with FIX-12's final runs), before any PQC-1 code (red then green). | Done (LAB-6 run 2, `docs/LAB-6.md` section 8). |
 | L6-3 | A dedicated Online Responder server on Windows Server 2025 at the ML-DSA update level, to serve all three hierarchies (ML-DSA response signing included). | Planned; owner. |
-| L6-4 | Sub CA CRL publishing for the pilot: a new share of the new web subfolder, write rights for the sub CA computer account, a firewall rule (not authorised in LAB-6). | Next build prompt. |
-| L6-5 | `docs/NAMING.md` rows for the pilot's hosts, CA names and templates. | With L6-1. |
+| L6-4 | Sub CA CRL publishing for the pilot: a new share of the new web subfolder, write rights for the sub CA computer account (D47). | Done (no new firewall rule was needed). |
+| L6-5 | `docs/NAMING.md` rows for the pilot's hosts, CA names and templates (D48). | Done. |
+| L6-6 | Move the pilot CAs to a supported release before the preview expires (2027-10-15): a CA backup and restore lab (both pilot CAs to Windows Server 2025 at the ML-DSA update level or the released successor). | Before 2027-10-15; owner. |
+| L6-7 | PQC-1 baseline defect: the product's own signature check cannot verify ML-DSA ("Unsupported signature algorithm"), so each pilot chain is "could not be checked on this computer" (UNSUPPORTED) and the run is exit 5 (incomplete) for both accounts, although Windows on the same computer verifies both chains. | PQC-1 (red first). |
+| L6-8 | PQC-1 baseline defect: the CA-generation finding says "chain ... key ... and signature ... are fine" (Pass) when the signature was not checked; ML-DSA keys are named with a size of 0 ("ML-DSA-65 0"). | PQC-1. |
+| L6-9 | PQC-1 baseline observation: CA setup publishes its first CRL to AD with the default LDAP setting; after the switch to HTTP only that object goes stale, and the product calls it "publication may still be in progress" although the CA no longer publishes there. The lab object was removed; the wording and the admin read of the CA's publication list are for PQC-1 or a later fix. | PQC-1 or later; owner. |

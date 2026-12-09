@@ -134,6 +134,15 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   the catalog (together with F11-2). V2-03, the map overlays at scaling and minimum size, the minimum window height and rubric lines A4,
   A9, A10, C4 go to GUI-8. G7-2 stays as it is.
 
+### Owner decisions of 2026-12-08, late (standing; given for LAB-6 run 2; record in `docs/LAB-6.md`)
+- **D46. Pilot platform.** The post-quantum pilot hierarchy (`pqc-root01`, `pqc-sub01`) runs on the Windows Server 2028 Datacenter preview
+  (build 29706 or later) instead of Windows Server 2025. The guide says plainly that production uses Windows Server 2025 with the May 2026
+  update (KB5087539) or later.
+- **D47. Pilot CRL publishing.** Mirror the modern sub CA: one new share limited to the pilot's web subfolder, Modify for the pilot sub CA's
+  computer account and Administrators only; a dev VM firewall rule only if existing rules do not already allow it, scoped to the pilot sub
+  CA's address only.
+- **D48. Pilot names.** `docs/NAMING.md` may carry rows for the pilot's generic names.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
