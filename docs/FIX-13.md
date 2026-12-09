@@ -108,3 +108,14 @@ This was a hard power-off from outside the guest. Its cause on the Hyper-V side 
 ran: no remote session reached the host after the inject. Stopping an application pool cannot power off a computer. **The power-off is not
 counted as a script failure.** The pool had started again at boot, so the fault was already gone. The restore check passed (equal to the
 baseline), and the cycle was run again from the start. It passed, as the table shows.
+
+## 3. F12-2: the older IIS backups on `web01` (D57)
+
+These are the 13 that FIX-12 listed (ROADMAP F12-2):
+- eight `pki-mime-*` and `pki-escaping-*` backups from RP-21 and RP-22 runs of 2026-11-30;
+- five older named ones from BUILD-2, FIX-4 and NIGHT-1.
+
+Each was copied privately, and every file was checked by SHA-256 (three files each, all equal). Each was then removed with
+`appcmd delete backup` by its exact name. IIS's own configuration history (`CFGHISTORY_*`) was not touched, and the running configuration
+did not change (same `applicationHost.config` hash). Restoring one means copying its folder back into IIS's backup folder. Nothing else in
+IIS was changed.
