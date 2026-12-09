@@ -82,8 +82,14 @@ BeforeAll {
             # The step itself, timed on the window's thread (the first time the map page is shown in this window, then once more).
             $sw = [System.Diagnostics.Stopwatch]::StartNew(); Invoke-MspkiGuiPkiPaneCommand -Tag ([string]$pane.MapTag); $r.MapFirstMs = [math]::Round($sw.Elapsed.TotalMilliseconds, 1); & $settle
             $r.FirstOpensMap = ([string]$ui.Tabs.SelectedItem.Name -eq 'TabMap')
-            [void](Invoke-MspkiGuiShortcut -Key 'D3' -Ctrl $true -Alt $false -Shift $false); & $settle
-            $sw = [System.Diagnostics.Stopwatch]::StartNew(); Invoke-MspkiGuiPkiPaneCommand -Tag ([string]$pane.MapTag); $r.MapLinkMs = [math]::Round($sw.Elapsed.TotalMilliseconds, 1); & $settle
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            # FIX-14: the median of five after a warm-up, coming back to the hierarchy before each.
+            $r.MapLinkMs = [math]::Round((Measure-TestMedianOfFive {
+                        [void](Invoke-MspkiGuiShortcut -Key 'D3' -Ctrl $true -Alt $false -Shift $false); [void](& $settle)
+                        $sw = [System.Diagnostics.Stopwatch]::StartNew(); [void](Invoke-MspkiGuiPkiPaneCommand -Tag ([string]$pane.MapTag)); $linkMs = $sw.Elapsed.TotalMilliseconds
+                        [void](& $settle)
+                        $linkMs
+                    }), 1)
             [void](Invoke-MspkiGuiShortcut -Key 'D3' -Ctrl $true -Alt $false -Shift $false); & $settle
             $link = @(@(& $buttons $ui.PkiHost) | Where-Object { ([string]$_.Tag).StartsWith('pkimap:') })[0]
             & $invoke $link; & $settle
@@ -94,13 +100,19 @@ BeforeAll {
             $row2 = @($ui.PkiHierList.Items | Where-Object { $_.Enterprise })[-1]
             $ui.PkiHierList.SelectedItem = $row2; & $settle
             $want2 = ([string]$ui.PkiHost.Content.MapTag).Substring(7)
-            [void]$ui.PkiHierList.Focus(); Wait-MspkiGuiIdle -Rounds 2
-            $src = [System.Windows.PresentationSource]::FromVisual($win)
-            $target = [System.Windows.Input.Keyboard]::FocusedElement; if ($null -eq $target) { $target = $ui.PkiHierList }
-            $ke = New-Object System.Windows.Input.KeyEventArgs([System.Windows.Input.Keyboard]::PrimaryDevice, $src, 0, [System.Windows.Input.Key]::M)
-            $ke.RoutedEvent = [System.Windows.Input.Keyboard]::PreviewKeyDownEvent
-            $sw = [System.Diagnostics.Stopwatch]::StartNew(); $target.RaiseEvent($ke); $r.MapKeyMs = [math]::Round($sw.Elapsed.TotalMilliseconds, 1); & $settle
-            $r.KeyHandled = [bool]$ke.Handled
+            $r.MapKeyMs = [math]::Round((Measure-TestMedianOfFive {
+                        param($run)
+                        if ($run -gt 0) { [void](Invoke-MspkiGuiShortcut -Key 'D3' -Ctrl $true -Alt $false -Shift $false); [void](& $settle) }
+                        [void]$ui.PkiHierList.Focus(); [void](Wait-MspkiGuiIdle -Rounds 2)
+                        $src = [System.Windows.PresentationSource]::FromVisual($win)
+                        $target = [System.Windows.Input.Keyboard]::FocusedElement; if ($null -eq $target) { $target = $ui.PkiHierList }
+                        $ke = New-Object System.Windows.Input.KeyEventArgs([System.Windows.Input.Keyboard]::PrimaryDevice, $src, 0, [System.Windows.Input.Key]::M)
+                        $ke.RoutedEvent = [System.Windows.Input.Keyboard]::PreviewKeyDownEvent
+                        $sw = [System.Diagnostics.Stopwatch]::StartNew(); $target.RaiseEvent($ke); $keyMs = $sw.Elapsed.TotalMilliseconds
+                        $r.KeyHandled = [bool]$ke.Handled
+                        [void](& $settle)
+                        $keyMs
+                    }), 1)
             $r.KeyOpensMap = ([string]$ui.Tabs.SelectedItem.Name -eq 'TabMap')
             $r.KeySelected = ([string]$g.MapSelectedEntity -eq $want2)
             # --- the issued tiles: the one on show is marked and says "Selected" -----------------------------------------------------------

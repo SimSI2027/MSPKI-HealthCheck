@@ -327,7 +327,7 @@ Describe 'The Timeline page in the real window (scenario expired-crl, keyboard, 
             # Pages: Ctrl+5 is the Timeline, Ctrl+9 the run log (GUI-1: the shortcuts follow the navigation pane); the switch time.
             $sw = [Diagnostics.Stopwatch]::StartNew()
             [void](& $key 'D5' $true)
-            $r.SwitchMs = $sw.ElapsedMilliseconds
+            $r.SwitchFirstMs = $sw.ElapsedMilliseconds
             $r.OnTimeline = ($ui.Tabs.SelectedItem -eq $ui.TabTimeline)
             # Opened on the view of what runs out first, with it selected and open in the pane.
             $r.View = $(if ($ui.RbTlCrls.IsChecked) { 'Crls' } elseif ($ui.RbTlCerts.IsChecked) { 'Certificates' } else { 'Chain' })
@@ -389,6 +389,15 @@ Describe 'The Timeline page in the real window (scenario expired-crl, keyboard, 
             foreach ($i in 1..3) { $sw.Restart(); Complete-MspkiGuiTimelineJob -Result $res2; Wait-MspkiGuiIdle -Rounds 1; $best = [math]::Min($best, $sw.Elapsed.TotalMilliseconds) }
             $r.LargeApplyMs = $best
             $r.LargeRows = @($g.TlItems).Count
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            # FIX-14: the page switch as the median of five after a warm-up, each on a freshly opened run (waits included, as before).
+            $r.SwitchMs = Measure-TestMedianOfFive {
+                [void](Open-MspkiGuiResultsFile -Path $results); [void](Wait-MspkiGuiMapIdle); [void](Wait-MspkiGuiIdle -Rounds 2)
+                [void](& $key 'D1' $true)
+                $sw.Restart(); [void](& $key 'D5' $true); $switchMs = $sw.Elapsed.TotalMilliseconds
+                if ($ui.Tabs.SelectedItem -ne $ui.TabTimeline) { throw 'Ctrl+5 did not open the Timeline' }
+                $switchMs
+            }
             $win.Close()
             [pscustomobject]$r
         }
@@ -400,7 +409,7 @@ Describe 'The Timeline page in the real window (scenario expired-crl, keyboard, 
         $script:WinR.OnTimeline | Should -BeTrue
         $script:WinR.SwitchMs | Should -BeLessThan (Get-TestPerfBudget 150)
         $script:WinR.Ctrl7 | Should -BeTrue
-        Write-Host ('    window: switch to the Timeline {0} ms; LARGE estate rows ({1}) put on screen in {2:0} ms' -f $script:WinR.SwitchMs, $script:WinR.LargeRows, $script:WinR.LargeApplyMs)
+        Write-Host ('    window: switch to the Timeline {0:0} ms (median of five); LARGE estate rows ({1}) put on screen in {2:0} ms' -f $script:WinR.SwitchMs, $script:WinR.LargeRows, $script:WinR.LargeApplyMs)
     }
     It 'opens on the CRLs with the expired CRL selected and open in the details pane, counted from the run' {
         $script:WinR.View | Should -Be 'Crls'

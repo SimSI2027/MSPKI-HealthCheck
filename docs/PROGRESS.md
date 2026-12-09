@@ -1567,3 +1567,9 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   accounts (PQC-1: 4); every difference is explained; Quantum Readiness unchanged.
 - Full suite 4,268 run, 4,263 passed, 1 failed (the A6A-34 50 ms timing test; it passed twice alone afterwards), 4 skipped, 26 min;
   leftover check clean. Next: ROADMAP F13-1 (correlation folds two checks of one LDAP address), F13-2, F13-3.
+
+## 2026-12-09: FIX-14, no timing test fails on one noisy sample (record: `docs/FIX-14.md`)
+- One shared helper (`tests\TestTiming.ps1`: median of five after a warm-up, with its own test) now serves every timed test that rested on
+  one sample or a worst case (18 rows in 11 files, F13-3's included). No budget value, product code or lab change.
+- The 12 changed or new test files passed five times in a row (283 of 283). Full suite 4,273 run, 4,269 passed, 0 failed, 4 skipped,
+  27 min 47 s; leftover check clean. ROADMAP G7-10 and F13-3 closed. Next: ROADMAP F13-1, F13-2.

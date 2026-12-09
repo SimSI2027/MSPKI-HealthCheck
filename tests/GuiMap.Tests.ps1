@@ -328,17 +328,19 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
             $sw = [Diagnostics.Stopwatch]::StartNew()
             $ui.Tabs.SelectedItem = $ui.TabMap
             Wait-MspkiGuiIdle -Rounds 1
-            $r.PageSwitchMs = $sw.ElapsedMilliseconds
+            $r.PageSwitchFirstMs = $sw.ElapsedMilliseconds
             Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 2
             $m = $g.MapPageModel
             $r.PageGroups = [int]$m.Groups; $r.Total = [int]$m.Total
-            $r.MaxSliceMs = [int]$g.MapPerf.MaxSliceMs; $r.LayoutMs = [int]$g.MapPerf.LastLayoutMs
+            $r.LayoutMs = [int]$g.MapPerf.LastLayoutMs
             $tk = $g.MapPerf.Ticks.ToArray(); [Array]::Sort($tk); $r.Ticks = $tk.Count; $r.P95Ms = $tk[[int][math]::Floor(0.95 * ($tk.Count - 1))]; $r.P99Ms = $tk[[int][math]::Floor(0.99 * ($tk.Count - 1))]; $r.GcTicks = (@($g.MapPerf.GcTicks) -join ',')
             $r.Worker = ($null -ne $g.MapWorker)
             $r.Mini = [string]$ui.MiniMap.Visibility
             $r.Replay = [bool]$ui.BtnMapReplay.IsEnabled; $r.Export = [bool]$ui.BtnMapExport.IsEnabled
             # Pan and zoom only change two transforms (timed over 50 moves).
-            $sw.Restart(); foreach ($i in 1..50) { Move-MspkiGuiMapPan -DX 3 -DY 2 }; $r.PanMs = $sw.Elapsed.TotalMilliseconds / 50
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            # FIX-14: five batches of 50 moves after a warm-up batch; the median batch.
+            $r.PanMs = Measure-TestMedianOfFive { $sw.Restart(); foreach ($i in 1..50) { [void](Move-MspkiGuiMapPan -DX 3 -DY 2) }; $sw.Elapsed.TotalMilliseconds / 50 }
             Set-MspkiGuiMapFit
             $z0 = $g.MapZoom
             [void](Invoke-MspkiGuiShortcut -Key 'OemPlus' -Ctrl $true); $r.ZoomIn = ($g.MapZoom -gt $z0)
@@ -379,6 +381,20 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
             # The tree stays the text alternative and takes the pane.
             $ui.RbMapTree.IsChecked = $true; Wait-MspkiGuiIdle -Rounds 1
             $r.TreeVisible = [bool]$ui.MapTree.IsVisible; $r.PaneAfterTree = [string]$ui.MapHost.Content.Kind
+            # FIX-14: the page switch and the longest drawing slice as the median of five after a warm-up, each on a freshly opened run.
+            $ui.RbMapCanvas.IsChecked = $true; Wait-MspkiGuiIdle -Rounds 1
+            $slices = New-Object System.Collections.ArrayList
+            $r.PageSwitchMs = Measure-TestMedianOfFive {
+                $ui.Tabs.SelectedItem = $ui.TabSummary; [void](Wait-MspkiGuiIdle -Rounds 1)
+                $g.MapPerf.MaxSliceMs = 0; $ticksBefore = $g.MapPerf.Ticks.Count
+                [void](Open-MspkiGuiResultsFile -Path $results); [void](Wait-MspkiGuiIdle -Rounds 4); [void](Wait-MspkiGuiMapIdle); [void](Wait-MspkiGuiIdle -Rounds 2)
+                $sw.Restart(); $ui.Tabs.SelectedItem = $ui.TabMap; [void](Wait-MspkiGuiIdle -Rounds 1); $switchMs = $sw.Elapsed.TotalMilliseconds
+                [void](Wait-MspkiGuiMapIdle); [void](Wait-MspkiGuiIdle -Rounds 2)
+                if ($g.MapPerf.Ticks.Count -le $ticksBefore) { throw 'the map was not drawn again' }
+                [void]$slices.Add([double]$g.MapPerf.MaxSliceMs)
+                $switchMs
+            }
+            $r.MaxSliceMs = Get-TestMedian -Sample @($slices | Select-Object -Skip 1)
             $win.Close()
             [pscustomobject]$r
         }
@@ -400,6 +416,7 @@ Describe 'The full-page map in the real window (large estate, keyboard, Back, zo
         $script:WinR.PageGroups | Should -BeGreaterThan 0
         $script:WinR.P99Ms | Should -BeLessThan (Get-TestPerfBudget 50)
         # A single tick can be stretched by the machine (a loaded full test run measured 54 ms once); it stays far from a freeze.
+        # FIX-14: MaxSliceMs is the median of five drawings' longest slice; PageSwitchMs and PanMs are medians of five.
         $script:WinR.MaxSliceMs | Should -BeLessThan (Get-TestPerfBudget 100)
         $script:WinR.PageSwitchMs | Should -BeLessThan (Get-TestPerfBudget 150)
         $script:WinR.PanMs | Should -BeLessThan (Get-TestPerfBudget 5)

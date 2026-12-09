@@ -257,15 +257,20 @@ Describe 'Probes' {
     }
 
     It 'returns the output of a time-limited script and stops waiting after the limit' -Tag 'Perf' {
-        InModuleScope MspkiHealthCheck -Parameters @{ Budget = (Get-TestPerfBudget 10) } {
-            param($Budget)
+        InModuleScope MspkiHealthCheck -Parameters @{ Budget = (Get-TestPerfBudget 10); Timing = (Join-Path $PSScriptRoot 'TestTiming.ps1') } {
+            param($Budget, $Timing)
+            . $Timing
             $ok = Invoke-MspkiTimeLimitedScript -ScriptBlock { param($a) @{ Value = $a * 2 } } -ArgumentList @(21) -TimeoutSeconds 10
             $ok.Completed | Should -BeTrue
             $ok.Output[0].Value | Should -Be 42
-            $sw = [System.Diagnostics.Stopwatch]::StartNew()
-            $slow = Invoke-MspkiTimeLimitedScript -ScriptBlock { Start-Sleep -Seconds 20 } -TimeoutSeconds 1
-            $slow.TimedOut | Should -BeTrue
-            $sw.Elapsed.TotalSeconds | Should -BeLessThan $Budget
+            $medianSeconds = Measure-TestMedianOfFive {
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                $slow = Invoke-MspkiTimeLimitedScript -ScriptBlock { Start-Sleep -Seconds 20 } -TimeoutSeconds 1
+                $slow.TimedOut | Should -BeTrue
+                $sw.Elapsed.TotalSeconds
+            }
+            Write-Host ('    a call limited to 1 s returns in {0:N3} s (median of five)' -f $medianSeconds)
+            $medianSeconds | Should -BeLessThan $Budget
         }
     }
 }

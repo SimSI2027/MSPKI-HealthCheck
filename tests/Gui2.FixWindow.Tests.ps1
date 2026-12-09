@@ -83,7 +83,16 @@ BeforeAll {
 
             # --- the run: which findings have a proven script -----------------------------------------------------------------------------
             $r.FixMap = (@($g.FixMap.Keys | Sort-Object) -join ',')
-            $r.FixJobMs = [int]$g.FixJobMs; $r.FixApplyMs = [double]$g.FixApplyMs
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            # FIX-14: the run is shown again for each sample, so each is a fresh apply; the median of five after a warm-up.
+            $r.FixApplyMs = Measure-TestMedianOfFive {
+                $g.FixApplyMs = -1.0
+                [void](Show-MspkiGuiRunResult -Result ([pscustomobject]@{ RunInfo = $d.RunInfo; Inventory = $d.Inventory; Findings = @($d.Findings); ExitCode = $d.ExitCode; OutputFolder = (Split-Path -Parent $run); ResultsPath = $run; ReportPath = '' }))
+                [void](& $settle)
+                if ([double]$g.FixApplyMs -lt 0) { throw 'the answer of the fix job was not applied again' }
+                [double]$g.FixApplyMs
+            }
+            $r.FixJobMs = [int]$g.FixJobMs
             $r.StatesCount = [int]$g.FixStates.Count
             $r.ChipVisible = [bool]($ui.ChipFix.Visibility -eq 'Visible'); $r.ChipCount = [string]$ui.RunChipFix.Text
             # --- Overview: the pill on an action and the line under the list ---------------------------------------------------------------

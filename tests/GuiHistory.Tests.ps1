@@ -238,7 +238,7 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
             # Click 1 (J4): Ctrl+8 opens History (GUI-1: the shortcuts follow the navigation pane); the UI thread only asks the worker (timed), the runs and the comparison arrive after.
             $sw = [Diagnostics.Stopwatch]::StartNew()
             [void](Invoke-MspkiGuiShortcut -Key 'D8' -Ctrl $true -Alt $false -Shift $false)
-            $r.SwitchMs = $sw.ElapsedMilliseconds
+            $r.SwitchFirstMs = $sw.ElapsedMilliseconds
             $r.OnHistory = ($ui.Tabs.SelectedItem -eq $ui.TabHistory)
             & $settle
             $rows = @($ui.HistList.ItemsSource)
@@ -286,6 +286,17 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
             $best = [double]::MaxValue
             foreach ($i in 1..3) { $sw.Restart(); Complete-MspkiGuiHistoryJob -Result $big; Wait-MspkiGuiIdle -Rounds 1; $best = [math]::Min($best, $sw.Elapsed.TotalMilliseconds) }
             $r.BigApplyMs = $best
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            # FIX-14: the page switch as the median of five after a warm-up, each on a freshly opened run with the history not yet read.
+            $r.SwitchMs = Measure-TestMedianOfFive {
+                [void](Open-MspkiGuiResultsFile -Path $results); [void](Wait-MspkiGuiMapIdle); [void](Wait-MspkiGuiIdle -Rounds 2)
+                [void](Invoke-MspkiGuiShortcut -Key 'D1' -Ctrl $true -Alt $false -Shift $false); [void](& $settle)
+                $g.HistRuns = $null; $g.HistStale = $true
+                $sw.Restart(); [void](Invoke-MspkiGuiShortcut -Key 'D8' -Ctrl $true -Alt $false -Shift $false); $switchMs = $sw.Elapsed.TotalMilliseconds
+                if ($ui.Tabs.SelectedItem -ne $ui.TabHistory) { throw 'Ctrl+8 did not open History' }
+                [void](& $settle)
+                $switchMs
+            }
             $win.Close()
             [pscustomobject]$r
         }
@@ -303,7 +314,7 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
         $script:WinR.DefaultOld | Should -Be $script:PairH.A
         $script:WinR.NewCount | Should -Be 'New problems (1)'
         $script:WinR.Trend | Should -BeGreaterThan 3
-        Write-Host ('    window: switch to History {0} ms; a big comparison put on screen in {1:0} ms' -f $script:WinR.SwitchMs, $script:WinR.BigApplyMs)
+        Write-Host ('    window: switch to History {0:0} ms (median of five); a big comparison put on screen in {1:0} ms' -f $script:WinR.SwitchMs, $script:WinR.BigApplyMs)
     }
     It 'J4 click 2: Compare on another run compares that one; a new problem opens its finding' {
         $script:WinR.PickedOld | Should -Be $script:PathC

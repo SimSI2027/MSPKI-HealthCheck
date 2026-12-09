@@ -433,6 +433,8 @@ function Get-TestPerfBudget {
     return ($Budget * (Get-TestPerfScale))
 }
 
+. (Join-Path $PSScriptRoot 'TestTiming.ps1')   # FIX-14: Get-TestMedian, Measure-TestMedianOfFive
+
 function Measure-TestMedian {
     # Runs the script block three times and returns the median of the numbers it returns (a time in ms or s).
     param([Parameter(Mandatory = $true)][scriptblock]$Script)

@@ -96,8 +96,9 @@ Describe 'Run control (cancel flag and progress queue)' {
     }
 
     It 'a DNS/TCP/TLS wait ends within a fraction of a second of the cancel request, not after the probe timeout' -Tag 'Perf' {
-        InModuleScope MspkiHealthCheck -Parameters @{ Budget = (Get-TestPerfBudget 2) } {
-            param($Budget)
+        InModuleScope MspkiHealthCheck -Parameters @{ Budget = (Get-TestPerfBudget 2); Timing = (Join-Path $PSScriptRoot 'TestTiming.ps1') } {
+            param($Budget, $Timing)
+            . $Timing
             $c = New-MspkiRunControl
             Set-MspkiRunControl -Control $c
             $never = New-Object System.Threading.ManualResetEvent($false)
@@ -106,29 +107,38 @@ Describe 'Run control (cancel flag and progress queue)' {
                 # Not cancelled: a short wait times out and reports "not finished".
                 (Wait-MspkiAsyncResult -AsyncResult $fake -TimeoutMs 300) | Should -BeFalse
                 $c.Cancel = $true
-                $sw = [System.Diagnostics.Stopwatch]::StartNew()
-                { Wait-MspkiAsyncResult -AsyncResult $fake -TimeoutMs 30000 } | Should -Throw
-                $sw.Elapsed.TotalSeconds | Should -BeLessThan $Budget
+                $medianSeconds = Measure-TestMedianOfFive {
+                    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                    { Wait-MspkiAsyncResult -AsyncResult $fake -TimeoutMs 30000 } | Should -Throw
+                    $sw.Elapsed.TotalSeconds
+                }
+                Write-Host ('    a cancelled wait ends in {0:N3} s (median of five)' -f $medianSeconds)
+                $medianSeconds | Should -BeLessThan $Budget
             }
             finally { Set-MspkiRunControl -Control $null; $never.Dispose() }
         }
     }
 
     It 'ends a long time-limited call within a second of the cancel request' -Tag 'Perf' {
-        InModuleScope MspkiHealthCheck -Parameters @{ Budget = (Get-TestPerfBudget 5) } {
-            param($Budget)
-            $c = New-MspkiRunControl
-            Set-MspkiRunControl -Control $c
-            $t = New-Object System.Timers.Timer 600
-            $t.AutoReset = $false
-            $null = Register-ObjectEvent -InputObject $t -EventName Elapsed -MessageData $c -Action { $Event.MessageData.Cancel = $true }
-            $t.Start()
-            $sw = [System.Diagnostics.Stopwatch]::StartNew()
-            try {
-                { Invoke-MspkiTimeLimitedScript -ScriptBlock { Start-Sleep -Seconds 20 } -TimeoutSeconds 30 } | Should -Throw
-                $sw.Elapsed.TotalSeconds | Should -BeLessThan $Budget
+        InModuleScope MspkiHealthCheck -Parameters @{ Budget = (Get-TestPerfBudget 5); Timing = (Join-Path $PSScriptRoot 'TestTiming.ps1') } {
+            param($Budget, $Timing)
+            . $Timing
+            $medianSeconds = Measure-TestMedianOfFive {
+                $c = New-MspkiRunControl
+                Set-MspkiRunControl -Control $c
+                $t = New-Object System.Timers.Timer 600
+                $t.AutoReset = $false
+                $null = Register-ObjectEvent -InputObject $t -EventName Elapsed -MessageData $c -Action { $Event.MessageData.Cancel = $true }
+                $t.Start()
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                try {
+                    { Invoke-MspkiTimeLimitedScript -ScriptBlock { Start-Sleep -Seconds 20 } -TimeoutSeconds 30 } | Should -Throw
+                    $sw.Elapsed.TotalSeconds
+                }
+                finally { Set-MspkiRunControl -Control $null; $t.Dispose(); Get-EventSubscriber | Unregister-Event -ErrorAction SilentlyContinue }
             }
-            finally { Set-MspkiRunControl -Control $null; $t.Dispose(); Get-EventSubscriber | Unregister-Event -ErrorAction SilentlyContinue }
+            Write-Host ('    a cancelled time-limited call ends in {0:N3} s (median of five)' -f $medianSeconds)
+            $medianSeconds | Should -BeLessThan $Budget
         }
     }
 

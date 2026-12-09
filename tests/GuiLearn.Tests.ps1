@@ -137,8 +137,13 @@ Describe 'GX9 in the real window: Explain mode, Learn page, tour' {
             $r.OfferedOnce = [bool]$g.Settings.TourDone
             $r.TourAutoStarted = ($ui.TourLayer.Visibility -eq 'Visible')
             # Explain mode: labels underlined with a tooltip, timed; off restores them.
-            $ui.TglExplain.IsChecked = $true
-            $sw = [Diagnostics.Stopwatch]::StartNew(); $r.Explained = Update-MspkiGuiExplain; $r.ExplainMs = $sw.ElapsedMilliseconds
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            # FIX-14: switched off before each sample, then timed switching on; the median of five after a warm-up. It stays on after.
+            $r.ExplainMs = Measure-TestMedianOfFive {
+                $ui.TglExplain.IsChecked = $false; [void](Update-MspkiGuiExplain)
+                $ui.TglExplain.IsChecked = $true
+                $sw = [Diagnostics.Stopwatch]::StartNew(); $r.Explained = Update-MspkiGuiExplain; $sw.Elapsed.TotalMilliseconds
+            }
             $tb = @($g.ExplainSaved.Keys)[0]
             $hl = @($tb.Inlines | Where-Object { $_ -is [System.Windows.Documents.Hyperlink] })[0]
             $r.Tip = [System.Windows.Automation.AutomationProperties]::GetHelpText($hl)
@@ -173,6 +178,7 @@ Describe 'GX9 in the real window: Explain mode, Learn page, tour' {
     }
     It 'underlines the terms of the page with their meaning, within budget, and restores them' -Tag 'Perf' {
         $script:Win.Explained | Should -BeGreaterThan 5
+        Write-Host ('    Explain mode on in {0:N1} ms (median of five)' -f $script:Win.ExplainMs)
         $script:Win.ExplainMs | Should -BeLessThan (Get-TestPerfBudget 400)
         $script:Win.Tip | Should -Match 'Learn page \(F1\)'
         $script:Win.After | Should -Be 0

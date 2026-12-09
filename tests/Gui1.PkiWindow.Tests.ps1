@@ -335,11 +335,15 @@ BeforeAll {
             $r.BigViewSwitchMs = & $med { Set-MspkiGuiPkiView -Mode Hierarchy; $ui.PkiHierPanel.UpdateLayout(); $sw.Restart(); Set-MspkiGuiPkiView -Mode Templates; $ui.PkiGrid.UpdateLayout() }
 
             # --- 50,000 issued rows: read in the worker; the window's thread only takes the finished view ---------------------------
-            Open-MspkiGuiResultsFile -Path $large; & $settle
-            $sw = [Diagnostics.Stopwatch]::StartNew()
-            Invoke-MspkiGuiCommand -Name 'pkiissued'
-            $r.LargeAskMs = [math]::Round($sw.Elapsed.TotalMilliseconds, 1)
-            & $settle
+            . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+            # FIX-14: the ask is timed on a freshly opened run each time; the median of five after a warm-up.
+            $r.LargeAskMs = [math]::Round((Measure-TestMedianOfFive {
+                        [void](Open-MspkiGuiResultsFile -Path $large); [void](& $settle)
+                        $sw = [Diagnostics.Stopwatch]::StartNew()
+                        [void](Invoke-MspkiGuiCommand -Name 'pkiissued')
+                        $sw.Elapsed.TotalMilliseconds
+                        [void](& $settle)
+                    }), 1)
             $r.LargeRows = [int]$ui.PkiIssuedGrid.Items.Count
             $r.LargeShowing = [string]$ui.TxtPkiIssuedShowing.Text
             $r.LargeNotice = (@($ui.PkiNoticeList.ItemsSource) -join ' ')
@@ -371,10 +375,15 @@ BeforeAll {
             function Show-MspkiGuiMessage { param($Text, $Title, $Icon) [void]$global:TestMsgs.Add([string]$Text) }
             $bad = Join-Path $outRoot 'bad\results.json'; [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $bad)); [System.IO.File]::WriteAllText($bad, '{ "not": "a results file" }')
             $before = [string]$g.Data.ResultsPath
-            $sw = [Diagnostics.Stopwatch]::StartNew(); Open-MspkiGuiResultsFile -Path $missing -Background; $r.OpenAskMs = [math]::Round($sw.Elapsed.TotalMilliseconds, 1)
-            $r.OpenAskStillOld = ([string]$g.Data.ResultsPath -eq $before)
-            $r.OpenAskQueued = ($null -ne $g.MapJob -or $g.MapQueue.Count -gt 0)
-            & $settle
+            # FIX-14: the median of five after a warm-up; each time the earlier run is put back on show first.
+            $r.OpenAskMs = [math]::Round((Measure-TestMedianOfFive {
+                        if ([string]$g.Data.ResultsPath -ne $before) { [void](Open-MspkiGuiResultsFile -Path $before); [void](& $settle) }
+                        $sw = [Diagnostics.Stopwatch]::StartNew(); [void](Open-MspkiGuiResultsFile -Path $missing -Background); $askMs = $sw.Elapsed.TotalMilliseconds
+                        $r.OpenAskStillOld = ([string]$g.Data.ResultsPath -eq $before)
+                        $r.OpenAskQueued = ($null -ne $g.MapJob -or $g.MapQueue.Count -gt 0)
+                        [void](& $settle)
+                        $askMs
+                    }), 1)
             $r.OpenShown = ([string]$g.Data.ResultsPath -eq $missing)
             $r.OpenTab = (& $tab)
             $r.OpenNote = [string]$ui.TxtNote.Text; $r.OpenNoteTip = [string]$ui.TxtNote.ToolTip

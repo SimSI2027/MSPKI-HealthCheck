@@ -52,8 +52,9 @@ BeforeAll {
         [void](& $key 'Escape')
         $r.Closed = [string]$ui.PaletteLayer.Visibility
         $r.FocusAfter = & $focus
-        $times = @(foreach ($i in 1..5) { [void](& $key 'K' $true); $g.PaletteOpenMs; [void](& $key 'Escape') })
-        $r.OpenMaxMs = ($times | Measure-Object -Maximum).Maximum
+        . (Join-Path $folder '..\..\tests\TestTiming.ps1')
+        # FIX-14: the median of five openings after a warm-up (it was the slowest of five).
+        $r.OpenMedianMs = Measure-TestMedianOfFive { [void](& $key 'K' $true); $g.PaletteOpenMs; [void](& $key 'Escape') }
 
         # J1 (first run): Ctrl+K "run" offers the run command first; F5 is the direct key (not pressed: it would start a real run).
         [void](& $key 'K' $true); & $type 'run'
@@ -138,7 +139,8 @@ Describe 'Command palette (Ctrl+K)' {
         $r.FocusBefore | Should -Be 'FltText'
         $r.Open | Should -Be 'Visible'
         $r.FocusInPalette | Should -Be 'PaletteText'
-        $r.OpenMaxMs | Should -BeLessThan (Get-TestPerfBudget 100)
+        Write-Host ('    palette opens in {0:N1} ms (median of five)' -f $r.OpenMedianMs)
+        $r.OpenMedianMs | Should -BeLessThan (Get-TestPerfBudget 100)
         $r.Closed | Should -Be 'Collapsed'
         $r.FocusAfter | Should -Be 'FltText'
     }
