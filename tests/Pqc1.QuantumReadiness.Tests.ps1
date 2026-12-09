@@ -224,6 +224,71 @@ Describe 'PQC-1 2g: a normal user (no rights on the CA hosts)' {
     }
 }
 
+Describe 'PQC-1 PQ1-1 (D54): PQ-10 covers only the PKI servers the run reads and this computer, never the forest' {
+    BeforeAll {
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLocalComputerIdentity { [pscustomobject]@{ ComputerName = 'DEVPC01'; DnsDomain = 'corp.example.test' } }
+        Mock -ModuleName MspkiHealthCheck Get-MspkiHostOperatingSystem {
+            @($HostName | ForEach-Object { [pscustomobject]@{ HostName = $_; Found = $true; OperatingSystem = 'Windows Server 2025 Datacenter'; Version = '10.0 (26100)'; Build = 26100; Detail = 'test' } }) }
+        $e = & $script:Estate
+        $e.Discovery.Inventory.AdContext = [pscustomobject]@{ DomainController = 'dc01.corp.example.test' }
+        $script:P = & $script:Analyze $e
+    }
+    It 'asks only for the CA hosts the run proved and this computer' {
+        Should -Invoke -ModuleName MspkiHealthCheck Get-MspkiHostOperatingSystem -Times 1 -Exactly -Scope Describe -ParameterFilter {
+            $want = @('ca01.corp.example.test', 'pqc-sub01.corp.example.test', 'devpc01.corp.example.test')
+            (@($HostName).Count -eq 3) -and (@($HostName | Where-Object { $want -notcontains $_ }).Count -eq 0) }
+    }
+    It 'PQ-10 says what it covered and tells administrators to check the wider estate with their own management tools' {
+        $f = @($script:P.Findings | Where-Object Rule -eq 'PQ-10')[0]
+        $f | Should -Not -BeNullOrEmpty
+        $f.Message | Should -Match 'only the PKI servers this run read and this computer'
+        $f.Message | Should -Match 'your own management tools'
+        $f.Message | Should -Not -Match 'census|every computer in the forest'
+    }
+    It 'the model names the scope of the relying-party list for the window page' {
+        $script:P.Model.RelyingPartiesScope | Should -Match 'PKI servers this run read and this computer'
+        $script:P.Model.RelyingPartiesScope | Should -Match 'own management tools'
+    }
+    It 'a learning card for PQ-10 explains the wider estate and points to the administrator''s own tools' {
+        $lc = @($script:P.Model.LearningCards | Where-Object Id -eq 'wider-estate')
+        $lc.Count | Should -Be 1
+        @($lc[0].Findings) | Should -Contain 'PQ-10'
+        $lc[0].Text | Should -Match 'own management tools'
+        $lc[0].Text | Should -Match 'never lists the computers'
+        @($lc[0].Sources).Count | Should -BeGreaterThan 0
+    }
+    It 'the PQ-10 card plans the wider estate with the administrator''s own tools' {
+        $c = @($script:P.Model.Cards | Where-Object Id -eq 'PQ-10')[0]
+        $c.WhatToPlan | Should -Match 'own management tools'
+    }
+    It 'the report shows the wider-estate card with the finding it goes with' {
+        $i = [pscustomobject]@{ QuantumReadiness = $script:P.Model }
+        $h = InModuleScope MspkiHealthCheck -Parameters @{ I = $i } { param($I) New-MspkiHtmlQuantumReadiness -Inventory $I }
+        $h | Should -Match 'Relying parties beyond the PKI servers'
+        $h | Should -Match 'Goes with PQ-10'
+    }
+}
+
+Describe 'PQC-1 PQ1-1 (D54): the operating-system reader is bounded to the host names it is given' {
+    It 'the operating-system reader makes no directory call without host names' {
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLdapObject { @() }
+        InModuleScope MspkiHealthCheck { @(Get-MspkiHostOperatingSystem -HostName @() -Server 'dc01.corp.example.test').Count | Should -Be 0 }
+        Should -Invoke -ModuleName MspkiHealthCheck Get-MspkiLdapObject -Times 0 -Exactly
+    }
+    It 'every search the reader makes names each host exactly, with no wildcard' {
+        Mock -ModuleName MspkiHealthCheck Get-MspkiLdapObject { @() }
+        InModuleScope MspkiHealthCheck { [void](Get-MspkiHostOperatingSystem -HostName @('ca01.corp.example.test', 'web*.corp.example.test') -Server 'dc01.corp.example.test') }
+        Should -Invoke -ModuleName MspkiHealthCheck Get-MspkiLdapObject -Times 1 -Exactly -ParameterFilter {
+            $ldapFilter = [string]$PesterBoundParameters['Filter']
+            $ldapFilter -match '^\(&\(objectCategory=computer\)\(\|(\(dNSHostName=[^()*]+\))+\)\)$' -and $ldapFilter -match 'web\\2a\.corp' }
+    }
+    It 'no engine code searches computer objects without naming a host (hard rule 4)' {
+        $hits = @(Get-ChildItem -Path (Join-Path $script:RepoRoot 'src') -Recurse -Include '*.ps1', '*.psm1' | Select-String -Pattern 'objectCategory=computer|objectClass=computer' |
+            Where-Object { $_.Line -notmatch 'dNSHostName=' })
+        @($hits | ForEach-Object { '{0}:{1}' -f $_.Path, $_.LineNumber }) | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'PQC-1 D53: Quantum Readiness never changes the exit code' {
     It 'the exit code is the same with and without the Quantum Readiness findings, for both accounts' {
         foreach ($std in @($false, $true)) {

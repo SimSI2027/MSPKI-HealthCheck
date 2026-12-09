@@ -160,6 +160,7 @@ function New-MspkiHtmlQuantumReadiness {
         [void]$sb.Append('<h3>Learn</h3><div class="grid g2">')
         foreach ($l in @($m.LearningCards)) {
             [void]$sb.AppendFormat('<div class="card"><b>{0}</b><p class="small">{1}</p>', (& $e $l.Title), (& $e $l.Text))
+            if (@($l.Findings | Where-Object { $_ }).Count -gt 0) { [void]$sb.AppendFormat('<div class="small muted">Goes with {0}</div>', (& $e (@($l.Findings | Where-Object { $_ }) -join ', '))) }
             if (@($l.Sources).Count -gt 0) { [void]$sb.AppendFormat('<div class="small muted">{0}</div>', (@($l.Sources | ForEach-Object { '{0} ({1}) {2}' -f (& $e $_.Title), (& $e $_.Publisher), (& $e $_.Url) }) -join ' &middot; ')) }
             [void]$sb.Append('</div>')
         }

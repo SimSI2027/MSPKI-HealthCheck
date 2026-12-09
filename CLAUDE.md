@@ -154,6 +154,11 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   (labelled "preview" while it is one). Anything else, or unreadable, says so plainly.
 - **D53. Quantum Readiness apart.** Quantum Readiness never changes the PKI score or the exit code. No fix scripts for it.
 
+### Owner decisions of 2026-12-08, late (standing; given for PQC-1 FINISH; record in `docs/PQC-1.md`)
+- **D54. No forest-wide computer enumeration, ever (PQ1-1).** Hard rule 4 stands with no opt-in. PQ-10 covers only the PKI servers the run
+  already reads and this computer; its learning card tells administrators to check the wider estate with their own management tools.
+- **D55. Legacy OCSP HTTP 500.** A lab fault, to be fixed in a later session (ROADMAP PQ1-8); nothing in the lab is changed for it now.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

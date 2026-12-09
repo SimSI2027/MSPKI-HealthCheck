@@ -171,7 +171,10 @@ Colours never carry meaning alone: every class also has a label and an icon. Wor
 - **Platform (D52).** Judged by build number: 26100 needs update level 32860 or later; a higher build is a Windows Server 2028 build,
   marked preview while the host reports a pre-release channel, quoting the host's own product name when it differs; a lower build cannot.
   A CA whose own certificate has a post-quantum key proves its platform by existence, which a normal user can see.
-- **PQ-10 bounded.** Only the PKI hosts the run proved and this computer are counted: hard rule 4 forbids enumerating domain computers.
+- **PQ-10 bounded (owner decision D54, PQ1-1, taken while building).** Section 7's "how many AD computers" is replaced: the product
+  never enumerates the forest's computer objects (hard rule 4 stands, with no opt-in). PQ-10 covers only the PKI servers the run already
+  reads and this computer, and says so; its learning card "Relying parties beyond the PKI servers" tells administrators to check the wider
+  estate with their own management tools. The window model carries the same scope sentence (`RelyingPartiesScope`).
 - **Stage 4 (section 6).** A post-quantum certificate only in this computer's store is counted as pilot evidence, not "in use outside the
   pilot": Stage 4 needs a watch-list address or a PKI service presenting a post-quantum or composite certificate (or, later, issued counts).
 - **Issued certificates.** Not counted yet: the reader has no algorithm column (ROADMAP PQ1-2).

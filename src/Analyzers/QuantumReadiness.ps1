@@ -489,7 +489,9 @@ function Invoke-MspkiQuantumReadinessAnalysis {
                 -Items @($encPub | Select-Object -First 30 | ForEach-Object { '{0}: purpose {1}' -f $_.Name, $_.Purpose })))
         }
     }
-    # PQ-10: the PKI hosts this run proved (never the forest's computers, hard rule 4) and this computer.
+    # PQ-10: the PKI hosts this run proved and this computer, never the forest's computers (hard rule 4; owner decision D54, PQ1-1).
+    # The wider estate is the administrator's to check with their own management tools: the finding, the card and the model say so.
+    $rpScope = 'Covers only the PKI servers this run read and this computer: the product never lists the computers of the forest (hard rule 4). Check the rest of the estate with your own management tools.'
     $hostsForOs = @(@($hostRole.Keys) + @($(try { $me = Get-MspkiLocalComputerIdentity; if ($me.DnsDomain) { ('{0}.{1}' -f $me.ComputerName, $me.DnsDomain).ToLowerInvariant() } else { '' } } catch { '' })) | Where-Object { $_ } | Select-Object -Unique)
     $dc = ''; try { $dc = [string]$inv.AdContext.DomainController } catch { $dc = '' }
     $osRows = @()
@@ -499,7 +501,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     if ($osFound.Count -gt 0) {
         $canV = @($osFound | Where-Object { $_.Build -ge $script:MspkiQrWs2025Build })
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-10' -Target 'Relying parties (PKI hosts)' -Code 'OK' -Severity 'Information' -Confidence 'Inferred' -Sources @('AD:ComputerObject') `
-            -Message ('{0} of {1} PKI host(s) run a Windows family (build 26100 or later) that can validate ML-DSA once updated. The operating system version alone does not prove the update level, and only the PKI hosts this run found and this computer are counted.' -f $canV.Count, $osFound.Count) `
+            -Message ('{0} of {1} PKI host(s) run a Windows family (build 26100 or later) that can validate ML-DSA once updated. The operating system version alone does not prove the update level. This covers only the PKI servers this run read and this computer; check the rest of your estate (build and update level of every computer that will validate post-quantum certificates) with your own management tools.' -f $canV.Count, $osFound.Count) `
             -Items @($osFound | ForEach-Object { '{0}: {1} {2}' -f $_.HostName, $_.OperatingSystem, $_.Version })))
     }
     foreach ($hf in @($hierFacts | Where-Object { $_.Fact -eq 'PostQuantum' -or ($_.Fact -eq 'Mixed' -and @($_.Chain | Where-Object { $_.KeyClass -in @('PostQuantum', 'Composite') }).Count -gt 0) })) {
@@ -586,7 +588,8 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     $exec = 'Quantum readiness: {0}. {1} of {2} CA certificate(s) are quantum-vulnerable; {3} stay valid after 2035.' -f $stageText, $counts.CaQuantumVulnerable, $counts.CaCertificates, $counts.CaAfter2035
     $src = @{}; foreach ($s in $k.Sources) { $src[$s.Id] = $s }
     $learning = @(foreach ($lc in @($k.LearningCards)) { [pscustomobject][ordered]@{ Id = [string]$lc.Id; Title = [string]$lc.Title; Text = [string]$lc.Text
-                Sources = @(foreach ($sid in @($lc.SourceIds)) { if ($src.ContainsKey($sid)) { [pscustomobject][ordered]@{ Title = $src[$sid].Title; Publisher = $src[$sid].Publisher; Url = $src[$sid].Url } } }) } })
+                Findings = @(@($lc.FindingIds) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+                Sources =@(foreach ($sid in @($lc.SourceIds)) { if ($src.ContainsKey($sid)) { [pscustomobject][ordered]@{ Title = $src[$sid].Title; Publisher = $src[$sid].Publisher; Url = $src[$sid].Url } } }) } })
     $cards = @(foreach ($f in $out) { $q = $f.Quantum; [pscustomobject][ordered]@{ FindingId = [string]$f.Id; Id = $q.Id; Title = $q.Title; Target = [string]$f.Target; Status = [string]$f.Status
                 Severity = [string]$f.Severity; WhatWasFound = $q.WhatWasFound; WhyItMatters = $q.WhyItMatters; WhatToPlan = $q.WhatToPlan; Items = @($q.Items); Sources = @($q.Sources) } })
     $model = [pscustomobject][ordered]@{
@@ -596,7 +599,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
         Timeline = [pscustomobject][ordered]@{ From = [int]$k.Timeline.From; To = [int]$k.Timeline.To; Lines = @($k.Timeline.Lines | ForEach-Object { [pscustomobject][ordered]@{ Year = [int]$_.Year; Label = [string]$_.Label } }); Bars = @($bars) }
         Hierarchies = @($hierFacts)
         Inventory = [pscustomobject][ordered]@{ Columns = @('Touchpoint', 'Hierarchy', 'Subject', 'Issuer', 'Role', 'KeyFamily', 'KeyParameter', 'SignatureFamily', 'SignatureHash', 'SignatureAlgorithm', 'Class', 'ValidFrom', 'ValidTo', 'After2030', 'After2035', 'SourceAddress'); Rows = @($rows) }
-        Templates = @($templates); Platforms = @($platforms); RelyingParties = @($osRows)
+        Templates = @($templates); Platforms = @($platforms); RelyingParties = @($osRows); RelyingPartiesScope = $rpScope
         Cards = @($cards); LearningCards = @($learning)
         Classes = @($k.Classes | ForEach-Object { [pscustomobject][ordered]@{ Id = [string]$_.Id; Label = [string]$_.Label; Icon = [string]$_.Icon; Meaning = [string]$_.Meaning } })
         Coverage = @($coverage); Counts = $counts; ExecutiveLine = $exec

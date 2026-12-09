@@ -111,7 +111,7 @@
             Sources = @('Q6', 'Q11') }
         'PQ-10' = @{ Title = 'Relying parties: which PKI hosts run Windows that can validate ML-DSA'
             Why = 'A post-quantum certificate only helps where the relying party can validate it. Windows 11 and Windows Server 2025 got ML-DSA in CNG with the November 2025 update; older Windows cannot validate ML-DSA signatures at all.'
-            Plan = 'Use this as a first sample, not a census: it covers the PKI hosts this run found and this computer only. The operating system version alone does not prove the update level.'
+            Plan = 'Use this as a first sample: it covers only the PKI servers this run read and this computer, and the product never lists the computers of your forest. Check the rest of the estate with your own management tools (device management or inventory reports), build and update level, and move first the computers that will validate the first post-quantum certificates.'
             Causes = @(
                 @{ Id = 'os-family'; Cause = 'Hosts on Windows Server 2022 or older, or Windows 10, cannot validate ML-DSA.'; Confirm = @('Read winver on the host (build and update level), or the operatingSystemVersion of its computer object.'); Fix = @('Plan the relying parties that must move first (those that validate the certificates you will issue first).') }
             )
@@ -142,6 +142,8 @@
             Text = 'A pure certificate has one post-quantum algorithm. A composite certificate (RFC 10073) carries a classical and a post-quantum key and signature together, and stays safe while either holds. AD CS issues pure ML-DSA today.' }
         @{ Id = 'adcs-today'; Title = 'What AD CS supports today'; SourceIds = @('Q2', 'Q3', 'Q4', 'Q7')
             Text = 'Windows Server 2025 with KB5087539 (OS build 26100.32860) or later can run an ML-DSA CA: a new install with a CNG key storage provider, ML-DSA-44, -65 or -87, and templates at Windows Server 2008 compatibility with the Signature purpose.' }
+        @{ Id = 'wider-estate'; Title = 'Relying parties beyond the PKI servers'; SourceIds = @('Q8', 'Q2'); FindingIds = @('PQ-10')
+            Text = 'Every computer that validates your certificates is a relying party, not only the PKI servers. This product never lists the computers of your forest: it reads only the PKI servers it found and this computer. Check the rest of the estate with your own management tools (device management or inventory reports): the Windows build and update level decide whether a computer can validate ML-DSA.' }
         @{ Id = 'dates'; Title = 'What 2030 and 2035 mean'; SourceIds = @('Q1')
             Text = 'NIST IR 8547 deprecates quantum-vulnerable signature algorithms after 2030 and disallows them after 2035, at every key size. A CA certificate created today with RSA often lives past both dates.' }
     )

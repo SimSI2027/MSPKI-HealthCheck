@@ -663,7 +663,8 @@ is done by VERIFY-2.
 ## PQC-1 follow-ups (2026-12-08; record: `docs/PQC-1.md`)
 | # | Item | State |
 |---|---|---|
-| PQ1-1 | PQ-10 counts only the PKI hosts a run proved and this computer: hard rule 4 forbids enumerating domain computers. A forest-wide count of relying parties by operating system would need an owner decision on rule 4 (for example an opt-in switch with a count-only result). | Owner decision. |
+| PQ1-1 | PQ-10 counts only the PKI hosts a run proved and this computer: hard rule 4 forbids enumerating domain computers. A forest-wide count of relying parties by operating system would need an owner decision on rule 4. | Closed by owner decision D54 (2026-12-08): no forest-wide enumeration of computer objects, ever. PQ-10, its learning card "Relying parties beyond the PKI servers" and the window model say what was covered and tell administrators to check the wider estate with their own management tools; tests guard the bound. |
+| PQ1-8 | The legacy OCSP responder (on the legacy root CA host) answers HTTP 500 to every request since that host moved to a newer preview build during PQC-1 (three Fail findings; the Online Responder service runs). A lab fault, not a product defect: the product reports it correctly. Nothing in the lab was changed in PQC-1. | A later lab session (approved scenario batch, D2). |
 | PQ1-2 | Issued certificates per algorithm (design section 3): the issued-certificate reader reads no algorithm column. Add the public-key algorithm column of the CA database view to the opt-in reader, counts only. | Later. |
 | PQ1-3 | Verify the signature of an ML-DSA OCSP answer (today it is named, not verified) through the same in-box Windows verifier (D49). | Later. |
 | PQ1-4 | TLS key exchange: whether an address negotiates hybrid ML-KEM (design section 12). | Later. |

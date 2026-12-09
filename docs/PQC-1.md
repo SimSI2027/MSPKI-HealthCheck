@@ -4,7 +4,7 @@
 `docs/PQC-DESIGN.md` (everything except the window page): inventory from every touchpoint, classification, a fact per hierarchy, the
 readiness stage with its next step, findings PQ-01 to PQ-12, a model for the window page, a report section with an executive line, and the
 QuantumInventory exports. Lab proof for both accounts: **Stage 3, Pilot**; the pilot hierarchy **Post-quantum**; the legacy and modern
-hierarchies **Classical**; Quantum Readiness changes no exit code. Owner decisions D49 to D53 are in `CLAUDE.md`.
+hierarchies **Classical**; Quantum Readiness changes no exit code. Owner decisions D49 to D53, and D54 and D55 from the finish, are in `CLAUDE.md`.
 
 Generic names (`docs/NAMING.md`): legacy hierarchy `Example-Root-CA` (host `root-ca01`, which also serves the legacy OCSP responder) and
 `Example-Sub-CA` (`sub-ca01`); modern hierarchy under the offline `Example-Root-CA2` with `Example-Sub-CA2` (`sub-ca02`) and
@@ -48,8 +48,10 @@ the exit code ignores. It has no fix scripts.
   "(preview)" while the host reports a pre-release channel, quoting the host's own product name when it differs (one lab host on build
   29667 names itself Windows Server 2025); a lower build cannot. A CA whose own certificate has a post-quantum key proves its platform by
   existence, which a normal user can see.
-- **PQ-10 bounded.** Only the PKI hosts the run proved and this computer: hard rule 4 forbids enumerating domain computers. A forest-wide
-  count needs an owner decision (ROADMAP PQ1-1).
+- **PQ-10 bounded (D54).** Only the PKI hosts the run proved and this computer: hard rule 4 forbids enumerating domain computers. The owner
+  decided (D54, PQ1-1 closed) that there is never a forest-wide enumeration; PQ-10, a new learning card "Relying parties beyond the PKI
+  servers" and the window model (`RelyingPartiesScope`) say what was covered and send administrators to their own management tools for the
+  wider estate. Red first: 5 behaviour tests failed on the Part 2 code, then all 9 PQ1-1 tests passed (3 of them guard the bound).
 - **Stage 4.** A post-quantum certificate only in this computer's store counts as pilot evidence, not "in use outside the pilot"; Stage 4
   needs a watched address or a PKI service presenting one. The design listed this computer's store as Stage 4 evidence; the cautious
   reading was chosen because those certificates come from the pilot's own templates.
@@ -87,7 +89,7 @@ only observed (no change outside Part 0).
 5. `Example-Sub-CA3`'s base CRL is now past 75% of its lifetime (Warning): time passing.
 6. Ten Quantum Readiness findings are new (the normal user's PQ-07 is "Could not check").
 
-## 6. Coverage gaps (ROADMAP PQ1-1 to PQ1-7)
-Forest-wide relying-party count (owner decision on rule 4); issued certificates per algorithm; verification of an ML-DSA OCSP answer
+## 6. Coverage gaps (ROADMAP PQ1-2 to PQ1-7; PQ1-1 closed by D54, PQ1-8 is the lab's OCSP fault)
+Relying parties beyond the PKI servers (by design, D54: the administrator's own tools); issued certificates per algorithm; verification of an ML-DSA OCSP answer
 signature; TLS key exchange (hybrid ML-KEM); the window page; a health check for weak leaf signatures and template key sizes; composite
 ML-DSA with RSA-PSS until Windows knows it. Details: `docs/PQC-COVERAGE.md`.

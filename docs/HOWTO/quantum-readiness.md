@@ -60,7 +60,7 @@ An item takes the worse of its key and signature class: an ML-DSA key signed wit
 | PQ-07 | CA keys in a legacy CSP (such a CA can never use post-quantum algorithms) |
 | PQ-08 | templates able to issue post-quantum certificates: Windows Server 2008 compatibility or later, a key storage provider, the Signature purpose |
 | PQ-09 | encryption and key-exchange templates: no post-quantum path in AD CS yet (a wait-and-watch card) |
-| PQ-10 | the operating systems of the PKI hosts (relying parties); the version alone does not prove the update level |
+| PQ-10 | the operating systems of the PKI servers this run read and of this computer (relying parties); the version alone does not prove the update level. The product never lists the other computers of your forest (owner decision D54): check the rest of the estate with your own management tools (see the learning card "Relying parties beyond the PKI servers") |
 | PQ-11 | a post-quantum hierarchy's publication: CA certificates and CRLs over HTTP and LDAP, and their sizes |
 | PQ-12 | whether an OCSP responder answers for a post-quantum CA, and with which signature |
 
@@ -70,7 +70,7 @@ Each finding has the same three parts: what was found, why it matters, what to p
 | Read | Normal user | Administrator of the CA host |
 |---|---|---|
 | CA certificates, templates, AIA, CDP, OCSP, TLS, NDES, this computer, watch-list | yes | yes |
-| PKI hosts' operating system (AD computer objects) | yes | yes |
+| PKI hosts' operating system (AD computer objects of the PKI servers and this computer only) | yes | yes |
 | CA platform build and update level, CA key provider | no: "Could not check: needs rights" (PQ-06 still proves a CA that already has a post-quantum certificate) | yes |
 
 ## QuantumInventory.csv and .json
