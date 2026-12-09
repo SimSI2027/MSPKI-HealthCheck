@@ -1548,3 +1548,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   Exit-neutral (D53). Lab: Stage 3 Pilot for both accounts; pilot Post-quantum, the other two hierarchies Classical.
 - Open: the legacy OCSP responder answers HTTP 500 since the legacy root CA host updated during the session (lab fault, owner); the window
   page (ROADMAP PQ1-5); gaps PQ1-1 to PQ1-7.
+- Finish: owner decisions D54 (PQ1-1 closed: no forest-wide computer enumeration, ever; PQ-10, a "Relying parties beyond the PKI servers"
+  learning card and the window model send administrators to their own management tools; red 5, then 9 of 9 green) and D55 (legacy OCSP
+  HTTP 500 is a lab fault, ROADMAP PQ1-8). A Part 3 doc line that the name scan flagged was corrected inside its unpushed commit.
+- Full suite (3840 x 1080): first run 10 failures from before PQC-1's engine work (the release did not ship the watch-list how-to the user
+  guide links since DOCS-1; the demo-world check did not allow the NIST source host); both fixed. Second run 4,241 run, 4,237 passed,
+  0 failed, 4 skipped, 23 min 51 s; leftover check clean. Peak memory of the harness tree 2.0 GB (Pester process 1.9 GB, falls back to
+  1.4 GB; 1.0 GB at about 2,000 tests on 2026-11-29): grows with the test count, no leak found. Windows saw 6.1 to 6.6 GB, not 16 GB.

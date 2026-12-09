@@ -89,6 +89,12 @@ only observed (no change outside Part 0).
 5. `Example-Sub-CA3`'s base CRL is now past 75% of its lifetime (Warning): time passing.
 6. Ten Quantum Readiness findings are new (the normal user's PQ-07 is "Could not check").
 
+## 5a. Finish: full suite and memory
+Second full suite through the harness (3840 x 1080): 4,241 run, 4,237 passed, 0 failed, 4 skipped, 23 min 51 s; leftover check clean.
+The first run had 10 failures that PQC-1's engine did not cause (a user-guide link to a how-to the release did not ship, since DOCS-1; the
+NIST source host not yet allowed by the demo-world name check); both were fixed. Peak memory of the harness process tree: 2.0 GB (the Pester
+process 1.9 GB, falling back to 1.4 GB), against 1.0 GB at about 2,000 tests in November: it grows with the test count; no leak was found.
+
 ## 6. Coverage gaps (ROADMAP PQ1-2 to PQ1-7; PQ1-1 closed by D54, PQ1-8 is the lab's OCSP fault)
 Relying parties beyond the PKI servers (by design, D54: the administrator's own tools); issued certificates per algorithm; verification of an ML-DSA OCSP answer
 signature; TLS key exchange (hybrid ML-KEM); the window page; a health check for weak leaf signatures and template key sizes; composite
