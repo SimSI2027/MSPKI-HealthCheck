@@ -1555,3 +1555,15 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   guide links since DOCS-1; the demo-world check did not allow the NIST source host); both fixed. Second run 4,241 run, 4,237 passed,
   0 failed, 4 skipped, 23 min 51 s; leftover check clean. Peak memory of the harness tree 2.0 GB (Pester process 1.9 GB, falls back to
   1.4 GB; 1.0 GB at about 2,000 tests on 2026-11-29): grows with the test count, no leak found. Windows saw 6.1 to 6.6 GB, not 16 GB.
+
+## 2026-12-09: FIX-13, legacy OCSP fixed, IIS-store backups gone, older IIS backups removed (record: `docs/FIX-13.md`)
+- PQ1-8 (D58): the preview upgrade had left the legacy responder's three signing certificates without keys (HTTP 500). The stale entries
+  were removed and the responder enrolled new ones from the existing template. OCSP Pass for all three CAs (product, both accounts; certutil).
+- F12-1 (D56): RP-16, 19, 28, 32 and 34 back up only to their D32 folder. Red, then green (`Fix13.IisBackups`, 27). A passed live cycle each,
+  with no IIS-store backup after any run. RP-16, 19, 28 and 34 are Offerable again; RP-32 stays Under revision. The RP-32 cycle also found
+  and fixed its printed undo line, which had lost `$_`. The first RP-28 cycle was cut off when its host was powered off from outside the
+  guest (event 41, no bugcheck; the script never ran there): not counted as a script failure; restore check passed and the cycle was re-run.
+- F12-2 (D57): the 13 older IIS backups on `web01` were copied privately, checked by hash and removed. Final runs exit 3 for both
+  accounts (PQC-1: 4); every difference is explained; Quantum Readiness unchanged.
+- Full suite 4,268 run, 4,263 passed, 1 failed (the A6A-34 50 ms timing test; it passed twice alone afterwards), 4 skipped, 26 min;
+  leftover check clean. Next: ROADMAP F13-1 (correlation folds two checks of one LDAP address), F13-2, F13-3.
