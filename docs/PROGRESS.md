@@ -1539,3 +1539,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (incomplete); a Pass overstates an unchecked signature; key size shown as 0 (ROADMAP L6-7 to L6-9). HOWTO now describes the real build.
 - Needs the owner: the second tree's CA stopped answering RPC reliably (exit 4 in later runs; not the pilot); L6-6 before the preview
   expires. No product code changed, so no suite.
+
+## 2026-12-08: PQC-1, Quantum Readiness engine and the three ML-DSA defects (record: `docs/PQC-1.md`)
+- Fixed L6-7 to L6-9: ML-DSA signatures are verified by Windows' in-box enrollment verifier (D49), the generation finding no longer passes
+  an unchecked signature (D50), post-quantum keys show their NIST level (D51). Red 11 of 11, then green.
+- Built the Quantum Readiness engine (all of `docs/PQC-DESIGN.md` except the window page): inventory from every touchpoint, D52 platform
+  verdicts, hierarchy facts, Stage 1 to 4 with next step, PQ-01 to PQ-12, report section and executive line, QuantumInventory.csv/.json.
+  Exit-neutral (D53). Lab: Stage 3 Pilot for both accounts; pilot Post-quantum, the other two hierarchies Classical.
+- Open: the legacy OCSP responder answers HTTP 500 since the legacy root CA host updated during the session (lab fault, owner); the window
+  page (ROADMAP PQ1-5); gaps PQ1-1 to PQ1-7.
