@@ -38,9 +38,9 @@ BeforeAll {
         # The demo world (docs/DEMO-WORLD.md) uses three names under the reserved .example TLD; any other .example name fails.
         # One exact exception (already in history): a FIX-6 test used pki.other.example as a name outside the forest (reserved .example TLD,
         # RFC 2606; never a real host); the test now uses pki.example.test. No other .example name is allowed.
-        $script:hostAllowed = '(?i)^((?:[a-z0-9-]+\.)*example\.test|pki\.other\.example|(?:[a-z0-9-]+\.)*(?:alcyone-orbital|flightops|launchpartner)\.example|system\.(?:[a-z]+\.)*(?:io|net)|asp\.net|simsi2027\.github\.io|learn\.microsoft\.com|docs\.microsoft\.com|github\.com|www\.powershellgallery\.com|claude\.com|anthropic\.com|www\.w3\.org|schemas\.xmlsoap\.org|schemas\.microsoft\.com|techcommunity\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|msrc\.microsoft\.com|trustedsec\.com|(?:[a-z0-9-]+\.)?specterops\.io|www\.rfc-editor\.org)$'
+        $script:hostAllowed = '(?i)^((?:[a-z0-9-]+\.)*example\.test|pki\.other\.example|(?:[a-z0-9-]+\.)*(?:alcyone-orbital|flightops|launchpartner)\.example|system\.(?:[a-z]+\.)*(?:io|net)|asp\.net|simsi2027\.github\.io|learn\.microsoft\.com|docs\.microsoft\.com|github\.com|www\.powershellgallery\.com|claude\.com|anthropic\.com|www\.w3\.org|schemas\.xmlsoap\.org|schemas\.microsoft\.com|techcommunity\.microsoft\.com|support\.microsoft\.com|technet\.microsoft\.com|msrc\.microsoft\.com|trustedsec\.com|(?:[a-z0-9-]+\.)?specterops\.io|www\.rfc-editor\.org|csrc\.nist\.gov)$'   # csrc.nist.gov: the NIST algorithm register (PQC-1 sources)
         $script:ipv4 = '(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])'
-        $script:ipAllowed = '^(127\.|0\.0\.0\.0$|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|2\.5\.29\.|2\.5\.4\.|4\.2\.1\.13$|4\.2\.2\.1$)'   # 4.2.1.13 / 4.2.2.1: RFC 5280 section numbers cited in BUILD-2 docs (in history)
+        $script:ipAllowed = '^(127\.|0\.0\.0\.0$|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|2\.5\.29\.|2\.5\.4\.|4\.2\.1\.13$|4\.2\.2\.1$|1\.3\.101\.11[0-3]$)'   # 4.2.1.13 / 4.2.2.1: RFC 5280 section numbers cited in BUILD-2 docs (in history); 1.3.101.110-113: the RFC 8410 algorithm OIDs (X25519, X448, Ed25519, Ed448; PQC-1)
         $script:email = '(?i)[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+'
         $script:emailAllowed = '(?i)(@(?:[a-z0-9-]+\.)*example\.test|@(?:[a-z0-9-]+\.)*alcyone-orbital\.example|^noreply@anthropic\.com|@users\.noreply\.github\.com)$'
 
@@ -343,7 +343,7 @@ Describe 'Audit 2 N7: the hygiene patterns match the rules they guard' {
         # Files whose functions take an already built certificate as a typed parameter. PowerShell converts a byte array or a path string to
         # [X509Certificate2] when a caller passes one, which builds a certificate without the content-type check, so a typed parameter
         # in any other file is a decision to make on purpose, not by accident.
-        $script:typedCertParamFiles = @('CACertificateHealth.ps1', 'EndpointHealth.ps1', 'LocalEvidence.ps1', 'Certificate.ps1', 'CertificateTemplateInfo.ps1', 'CertificateUrls.ps1', 'Signature.ps1')
+        $script:typedCertParamFiles = @('CACertificateHealth.ps1', 'EndpointHealth.ps1', 'LocalEvidence.ps1', 'Certificate.ps1', 'CertificateTemplateInfo.ps1', 'CertificateUrls.ps1', 'Signature.ps1', 'CryptoAlgorithm.ps1')   # PQC-1: CryptoAlgorithm.ps1 reads the key and signature algorithm of a certificate already built
 
         function Get-CertificateBuildSite {
             # Every place that can turn bytes or a path into a certificate object: [X509Certificate2]::new(...) or any static member other than

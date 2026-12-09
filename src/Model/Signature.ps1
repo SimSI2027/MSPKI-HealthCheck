@@ -110,7 +110,7 @@ function Test-MspkiSignature {
         [Parameter(Mandatory = $true)][byte[]]$SignedBytes,
         [Parameter(Mandatory = $true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Issuer
     )
-    $r = [pscustomobject]@{ Valid = $null; Algorithm = ''; Reason = '' }
+    $r = [pscustomobject]@{ Valid = $null; Algorithm = ''; Reason = ''; Method = 'Product'; PlatformLimit = $false }
     try { $sd = Split-MspkiSignedData -Bytes $SignedBytes }
     catch { $r.Reason = (Get-MspkiErrorInfo $_).Message; return $r }
     $r.Algorithm = $sd.AlgorithmOid
@@ -118,7 +118,11 @@ function Test-MspkiSignature {
         $r.Reason = 'This .NET Framework lacks the public-key signature APIs (4.6.2 or later is needed), so signatures cannot be checked.'
         return $r
     }
-    if (-not $script:MspkiSignatureAlgorithms.ContainsKey($sd.AlgorithmOid)) { $r.Reason = 'Unsupported signature algorithm.'; return $r }
+    if (-not $script:MspkiSignatureAlgorithms.ContainsKey($sd.AlgorithmOid)) {
+        # PQC-1 (owner decision D49): an algorithm this product cannot verify itself (ML-DSA, for example) is handed to Windows' own
+        # in-box verifier. If this Windows cannot verify it either, the result is "Not checked" with the platform reason, never a pass.
+        return (Test-MspkiSignatureByWindows -SignedBytes $SignedBytes -Issuer $Issuer -Split $sd)
+    }
     $alg = $script:MspkiSignatureAlgorithms[$sd.AlgorithmOid]
     $hashName = $alg.Hash
     if ($alg.Key -eq 'RSAPSS') { $hashName = $sd.PssHash }
@@ -144,6 +148,143 @@ function Test-MspkiSignature {
     }
     catch { $r.Valid = $null; $r.Reason = (Get-MspkiErrorInfo $_).Message }
     return $r
+}
+
+# PQC-1 (D49): how many signatures this run handed to Windows' own verifier. Reset per run.
+$script:MspkiWindowsSignatureCount = 0
+
+function Reset-MspkiSignatureHelper {
+    # A new run: the count of signatures checked by Windows starts again.
+    [CmdletBinding()]
+    param()
+    $script:MspkiWindowsSignatureCount = 0
+}
+
+function Get-MspkiSignedObjectKind {
+    <#
+    .SYNOPSIS
+    'Certificate', 'Crl' or 'Other' (an OCSP answer, or anything else), read from the shape of the signed part (RFC 5280 sections 4.1 and
+    5.1): a certificate's TBS has a [0] version or an INTEGER serial followed by algorithm, issuer and a validity SEQUENCE; a CRL's has
+    the issuer followed by a time.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][byte[]]$Tbs)
+    try {
+        $root = Read-MspkiDerElement -Bytes $Tbs -Offset 0
+        $k = Get-MspkiDerChild -Bytes $Tbs -Element $root
+        if ($k.Count -ge 6 -and $k[0].Tag -eq 0xA0 -and $k[1].Tag -eq 0x02 -and $k[4].Tag -eq 0x30) { return 'Certificate' }
+        if ($k.Count -ge 5 -and $k[0].Tag -eq 0x02 -and $k[1].Tag -eq 0x30 -and $k[2].Tag -eq 0x30 -and $k[3].Tag -eq 0x30 -and $k[4].Tag -eq 0x30) { return 'Certificate' }
+        $i = 0
+        if ($k.Count -gt 0 -and $k[0].Tag -eq 0x02) { $i = 1 }
+        if ($k.Count -ge ($i + 3) -and $k[$i].Tag -eq 0x30 -and $k[$i + 1].Tag -eq 0x30 -and @(0x17, 0x18) -contains $k[$i + 2].Tag) { return 'Crl' }
+    }
+    catch { return 'Other' }
+    return 'Other'
+}
+
+function Test-MspkiWindowsKnowsSignatureAlgorithm {
+    # True when this Windows registers the OID as a signature algorithm (CryptFindOIDInfo through .NET). Windows names only what it implements.
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Oid)
+    try {
+        $o = [System.Security.Cryptography.Oid]::FromOidValue($Oid, [System.Security.Cryptography.OidGroup]::SignatureAlgorithm)
+        return [bool]$o.FriendlyName
+    }
+    catch { return $false }
+}
+
+function Get-MspkiAlgorithmDisplayName {
+    # The table's name for an algorithm OID, else Windows' name, else the raw OID: never a guess.
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Oid)
+    $e = $null
+    try { $e = Get-MspkiCryptoAlgorithm -Oid $Oid } catch { $e = $null }
+    if ($null -ne $e) { return [string]$e.Name }
+    try { $n = [System.Security.Cryptography.Oid]::FromOidValue($Oid, [System.Security.Cryptography.OidGroup]::SignatureAlgorithm).FriendlyName; if ($n) { return [string]$n } } catch { }
+    return ('algorithm {0}' -f $Oid)
+}
+
+function Test-MspkiSignatureByWindows {
+    <#
+    .SYNOPSIS
+    PQC-1 (owner decision D49): verifies a signature this product cannot check itself with Windows' own in-box verifier, the certificate
+    enrollment component (CertEnroll): X509Enrollment.CX509CertificateRequestCertificate for a certificate and
+    X509Enrollment.CX509CertificateRevocationList for a CRL, each decoded and checked with CheckPublicKeySignature against the issuer's
+    public key. Read-only: nothing is requested, enrolled, installed, compiled or written. Unlike the chain engine (Audit 4 M-5) it builds
+    no chain and fetches nothing, so it is safe with -SkipNetwork and on the away-from-the-office path.
+
+    .OUTPUTS
+    The same shape as Test-MspkiSignature. Valid $true or $false only when Windows really checked it. When this Windows cannot verify the
+    algorithm, Valid is $null, PlatformLimit is $true and Reason starts "Not checked: this Windows can't verify ...".
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][byte[]]$SignedBytes,
+        [Parameter(Mandatory = $true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Issuer,
+        [Parameter(Mandatory = $true)]$Split
+    )
+    $oid = [string]$Split.AlgorithmOid
+    $name = Get-MspkiAlgorithmDisplayName -Oid $oid
+    $r = [pscustomobject]@{ Valid = $null; Algorithm = $oid; Reason = ''; Method = 'Windows'; PlatformLimit = $false }
+    $limit = ('Not checked: this Windows can''t verify {0}.' -f $name)
+    if (-not (Test-MspkiWindowsKnowsSignatureAlgorithm -Oid $oid)) { $r.PlatformLimit = $true; $r.Reason = $limit; return $r }
+    $kind = Get-MspkiSignedObjectKind -Tbs $Split.Tbs
+    if ($kind -ne 'Certificate' -and $kind -ne 'Crl') {
+        $r.Reason = ('Not checked: this product cannot check a {0} signature on this kind of object, and Windows has no in-box check for it.' -f $name)
+        return $r
+    }
+    $what = $(if ($kind -eq 'Crl') { 'CRL' } else { 'certificate' })
+    $obj = $null
+    try {
+        if ($kind -eq 'Crl') { $obj = New-Object -ComObject 'X509Enrollment.CX509CertificateRevocationList' }
+        else { $obj = New-Object -ComObject 'X509Enrollment.CX509CertificateRequestCertificate' }
+        # 1 = XCN_CRYPT_STRING_BASE64 (the encoding CertEnroll takes; this encodes data, it decodes nothing).
+        $obj.InitializeDecode([Convert]::ToBase64String($SignedBytes), 1)
+    }
+    catch {
+        $hr = Get-MspkiComErrorCode -ErrorRecord $_
+        # CRYPT_E_NOT_FOUND (0x80092004): this Windows has no verifier for the signature or key algorithm, so it cannot even read the object.
+        if ($hr -eq -2146885628) { $r.PlatformLimit = $true; $r.Reason = $limit; return $r }
+        $r.Reason = ('Not checked: Windows could not read this {0} to check its {1} signature: {2}' -f $what, $name, (Get-MspkiErrorInfo $_).Message)
+        return $r
+    }
+    $pk = $null
+    try {
+        $alg = New-Object -ComObject 'X509Enrollment.CObjectId'
+        $alg.InitializeFromValue([string]$Issuer.PublicKey.Oid.Value)
+        $pk = New-Object -ComObject 'X509Enrollment.CX509PublicKey'
+        $par = ''
+        if ($null -ne $Issuer.PublicKey.EncodedParameters -and $null -ne $Issuer.PublicKey.EncodedParameters.RawData -and $Issuer.PublicKey.EncodedParameters.RawData.Length -gt 0) {
+            $par = [Convert]::ToBase64String($Issuer.PublicKey.EncodedParameters.RawData)
+        }
+        $pk.Initialize($alg, [Convert]::ToBase64String($Issuer.PublicKey.EncodedKeyValue.RawData), $par, 1)
+    }
+    catch {
+        $r.Reason = ('Not checked: Windows could not read the public key of {0} [{1}] to check this {2} signature: {3}' -f $Issuer.Subject, $Issuer.Thumbprint, $name, (Get-MspkiErrorInfo $_).Message)
+        return $r
+    }
+    $script:MspkiWindowsSignatureCount++
+    try {
+        $obj.CheckPublicKeySignature($pk)
+        $r.Valid = $true; $r.Reason = ('Verified by Windows on this computer (in-box certificate enrollment component, {0}).' -f $name)
+    }
+    catch {
+        $hr = Get-MspkiComErrorCode -ErrorRecord $_
+        # NTE_BAD_SIGNATURE (0x80090006) and STATUS_INVALID_SIGNATURE (0xC000A000, from the CNG verifier): Windows checked the signature and
+        # it does not verify with this key. Anything else: not checked.
+        if ($hr -eq -2146893818 -or $hr -eq -1073700864) { $r.Valid = $false; $r.Reason = ('Windows on this computer reports that this {0} {1} signature does not verify with the issuer public key.' -f $name, $what) }
+        else { $r.Reason = ('Not checked: Windows could not check this {0} {1} signature: {2}' -f $name, $what, (Get-MspkiErrorInfo $_).Message) }
+    }
+    return $r
+}
+
+function Get-MspkiComErrorCode {
+    # The HRESULT of the first COM exception in an error record (0 if none).
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$ErrorRecord)
+    $ex = $ErrorRecord.Exception
+    while ($null -ne $ex) { if ($ex -is [System.Runtime.InteropServices.COMException]) { return [int]$ex.ErrorCode }; $ex = $ex.InnerException }
+    return 0
 }
 
 function Test-MspkiTrustedRoot {

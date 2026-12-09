@@ -206,21 +206,13 @@ function ConvertFrom-MspkiPreviousCAHashExtension {
 function Get-MspkiPublicKeyInfo {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+    # PQC-1 (L6-9): the key is named from the algorithm table and its DER (no key provider is asked). A post-quantum key has a level,
+    # not a bit size: KeySize is $null for it (never 0) and Text says "ML-DSA-65 (middle dot) NIST category 3".
+    $k = Get-MspkiPublicKeyCrypto -Certificate $Certificate
     $alg = [string]$Certificate.PublicKey.Oid.FriendlyName
-    $size = 0
-    try {
-        $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($Certificate)
-        if ($null -ne $rsa) { $size = $rsa.KeySize; $alg = 'RSA'; $rsa.Dispose() }
-    }
-    catch { }
-    if ($size -eq 0) {
-        try {
-            $ec = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPublicKey($Certificate)
-            if ($null -ne $ec) { $size = $ec.KeySize; $alg = 'ECDSA'; $ec.Dispose() }
-        }
-        catch { }
-    }
-    return [pscustomobject]@{ Algorithm = $alg; KeySize = $size }
+    if ($k.Known) { $alg = $(if (@('RSA', 'ECDSA', 'DSA') -contains $k.Family) { $k.Family } else { [string]$k.Name }) }
+    elseif (-not $alg) { $alg = [string]$k.Oid }
+    return [pscustomobject]@{ Algorithm = $alg; KeySize = $k.KeySize; Text = [string]$k.Text; Class = [string]$k.Class; Oid = [string]$k.Oid; NistCategory = [int]$k.NistCategory }
 }
 
 function Get-MspkiCertificateInfo {
@@ -260,6 +252,7 @@ function Get-MspkiCertificateInfo {
     $prevExt = Get-MspkiCertificateExtension -Certificate $c -Oid $script:MspkiOid.PreviousCAHash
     if ($null -ne $prevExt) { $prev = ConvertFrom-MspkiPreviousCAHashExtension -RawData $prevExt.RawData }
     $key = Get-MspkiPublicKeyInfo -Certificate $c
+    $sig = Get-MspkiSignedObjectCrypto -Bytes $c.RawData
     $notAfterUtc = $c.NotAfter.ToUniversalTime()
     $daysLeft = [int][math]::Floor(($notAfterUtc - $Now.ToUniversalTime()).TotalDays)
 
@@ -282,7 +275,13 @@ function Get-MspkiCertificateInfo {
         KeyUsage           = $kuText
         KeyAlgorithm       = $key.Algorithm
         KeySize            = $key.KeySize
-        SignatureAlgorithm = [string]$c.SignatureAlgorithm.FriendlyName
+        KeyText            = $key.Text
+        KeyClass           = $key.Class
+        KeyOid             = $key.Oid
+        SignatureAlgorithm = $(if ([string]$c.SignatureAlgorithm.FriendlyName) { [string]$c.SignatureAlgorithm.FriendlyName } else { [string]$sig.Text })
+        SignatureOid       = [string]$c.SignatureAlgorithm.Value
+        SignatureText      = [string]$sig.Text
+        SignatureClass     = [string]$sig.Class
         SubjectKeyId       = $skiText
         AuthorityKeyId     = (Get-MspkiCertificateAuthorityKeyId -Certificate $c)
         CAVersion          = $verLabel

@@ -199,7 +199,7 @@ function New-MspkiCACertificateFinding {
         ('Serial number: {0}' -f $i.SerialNumber),
         ('Valid from {0} to {1} ({2} days left)' -f $i.NotBefore, $i.NotAfter, $i.DaysLeft),
         ('Self-issued: {0}' -f $i.SelfIssued),
-        ('Key: {0} {1}; signature: {2}' -f $i.KeyAlgorithm, $i.KeySize, $i.SignatureAlgorithm),
+        ('Key: {0}; signature: {1}' -f $(if ($null -ne $i.PSObject.Properties['KeyText'] -and $i.KeyText) { $i.KeyText } else { ('{0} {1}' -f $i.KeyAlgorithm, $i.KeySize).Trim() }), $i.SignatureAlgorithm),
         ('Basic Constraints: {0}' -f $bc),
         ('Key Usage: {0}' -f $i.KeyUsage),
         ('Role: {0} ({1})' -f $Entry.Role, $Entry.RoleBasis),

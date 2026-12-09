@@ -143,6 +143,17 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   CA's address only.
 - **D48. Pilot names.** `docs/NAMING.md` may carry rows for the pilot's generic names.
 
+### Owner decisions of 2026-12-08, evening (standing; given for session PQC-1; record in `docs/PQC-1.md`)
+- **D49. Signatures the product cannot check.** Where the product cannot verify an algorithm itself, it asks Windows' own in-box verifier.
+  If Windows cannot verify it either, the result is "Not checked: this Windows can't verify <algorithm>" with a learning note; that never
+  changes the exit code and never makes the run "incomplete". (Built with the in-box certificate enrollment verifier, not the chain
+  engine, which Audit 4 M-5 bans because it fetches addresses by itself; see `docs/PQC-1.md`.)
+- **D50. Truthfulness, product-wide.** No check reports Pass unless it actually performed the check.
+- **D51. Post-quantum key level.** A post-quantum key shows its level (for example "ML-DSA-65 · NIST category 3"), never a bit size of 0.
+- **D52. PQ-06 platform.** Ready means Windows Server 2025 at build 26100.32860 or later (KB5087539) or a Windows Server 2028 build
+  (labelled "preview" while it is one). Anything else, or unreadable, says so plainly.
+- **D53. Quantum Readiness apart.** Quantum Readiness never changes the PKI score or the exit code. No fix scripts for it.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

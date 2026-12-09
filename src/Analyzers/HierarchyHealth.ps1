@@ -192,6 +192,51 @@ function Test-MspkiRetrievalOrder {
     return (New-MspkiHierarchyFinding -P $p -EntityIds $EntityIds)
 }
 
+function Get-MspkiGenerationKeyText {
+    # PQC-1 (L6-9): "RSA 4096", "ECDSA P-256" or "ML-DSA-65 (middle dot) NIST category 3"; never "ML-DSA-65 0".
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Generation)
+    if ($null -ne $Generation.PSObject.Properties['KeyText'] -and [string]$Generation.KeyText) { return [string]$Generation.KeyText }
+    $size = [string]$Generation.KeySize
+    if (-not $size -or $size -eq '0') { return [string]$Generation.KeyAlgorithm }
+    return ('{0} {1}' -f $Generation.KeyAlgorithm, $size).Trim()
+}
+
+function Get-MspkiGenerationSignatureCheck {
+    <#
+    .SYNOPSIS
+    PQC-1 (L6-8): the result of really checking a CA certificate generation's signature (its self-signature, or the signature by one of its
+    parents), so the generation finding never says a signature is fine without a check. Returns State (Verified, VerifiedByWindows,
+    Invalid, NotChecked), Text and Reason.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Generation)
+    $out = [pscustomobject]@{ State = 'NotChecked'; Text = ''; Reason = '' }
+    $c = $(if ($null -ne $Generation.PSObject.Properties['Certificate']) { $Generation.Certificate } else { $null })
+    if ($null -eq $c -or $c -isnot [System.Security.Cryptography.X509Certificates.X509Certificate2]) {
+        $out.Text = 'the signature itself is checked in the chain finding'; $out.Reason = 'no certificate data in this view'; return $out
+    }
+    $issuers = @()
+    if ($Generation.SelfIssued) { $issuers = @($c) }
+    else { $issuers = @(@($Generation.Parents) | Where-Object { $null -ne $_ -and $null -ne $_.PSObject.Properties['Certificate'] -and $_.Certificate -is [System.Security.Cryptography.X509Certificates.X509Certificate2] } | ForEach-Object { $_.Certificate }) }
+    if ($issuers.Count -eq 0) { $out.Text = 'the signature was not checked (no issuer certificate)'; $out.Reason = 'no issuer certificate'; return $out }
+    $anyFalse = $false; $reason = ''
+    foreach ($i in $issuers) {
+        $v = Test-MspkiSignature -SignedBytes $c.RawData -Issuer $i
+        if ($v.Valid -eq $true) {
+            if ([string]$v.Method -eq 'Windows') { $out.State = 'VerifiedByWindows'; $out.Text = 'its signature verified (checked by Windows on this computer)' }
+            else { $out.State = 'Verified'; $out.Text = 'its signature verified' }
+            return $out
+        }
+        if ($v.Valid -eq $false) { $anyFalse = $true }
+        $reason = [string]$v.Reason
+    }
+    if ($anyFalse) { $out.State = 'Invalid'; $out.Text = 'its signature does NOT verify with its issuer (the chain finding has the detail)'; $out.Reason = $reason; return $out }
+    $out.Text = 'its signature was not checked ({0})' -f $reason.TrimEnd('.')
+    $out.Reason = $reason
+    return $out
+}
+
 function Test-MspkiCaGeneration {
     <#
     .SYNOPSIS
@@ -213,7 +258,7 @@ function Test-MspkiCaGeneration {
             $warn = New-Object System.Collections.ArrayList
             $ev = New-Object System.Collections.ArrayList
             [void]$ev.Add(('Generation {0} of {1}; lifecycle {2}; valid {3:yyyy-MM-dd} to {4:yyyy-MM-dd}' -f ($i + 1), $gens.Count, $g.Lifecycle, $g.NotBefore, $g.NotAfter))
-            [void]$ev.Add(('Key: {0} {1}; signature: {2}' -f $g.KeyAlgorithm, $g.KeySize, $g.SignatureAlgorithm))
+            [void]$ev.Add(('Key: {0}; signature: {1}' -f (Get-MspkiGenerationKeyText -Generation $g), $g.SignatureAlgorithm))
             if ($g.KeyAlgorithm -eq 'RSA' -and [int]$g.KeySize -gt 0 -and [int]$g.KeySize -lt 2048) {
                 [void]$bad.Add(('RSA key of {0} bits: below 2048 bits it is considered breakable and current clients reject it' -f $g.KeySize))
             }
@@ -237,6 +282,12 @@ function Test-MspkiCaGeneration {
                 else { [void]$ev.Add(('No overlap: the next generation starts {0:yyyy-MM-dd}, after this one expired' -f $next.NotBefore)) }
             }
             if ($g.Lifecycle -eq 'Current') { [void]$ev.Add('This is the generation the CA signs with now.') }
+            # PQC-1 (L6-8): the signature is really checked here, and the message says only what was checked.
+            $sigCheck = Get-MspkiGenerationSignatureCheck -Generation $g
+            [void]$ev.Add(('Signature check: {0}' -f $sigCheck.Text))
+            if ($sigCheck.State -eq 'Invalid') { [void]$warn.Add($sigCheck.Text) }
+            $keyText = Get-MspkiGenerationKeyText -Generation $g
+            $linkText = $(if ($g.SelfIssued) { 'self-signed root, {0}' -f $sigCheck.Text } else { 'issuer found, {0}' -f $sigCheck.Text })
             # FIX-2 B7 (N1-01): a standalone root (self-signed, no Enrollment Services object) that no CA certificate found in AD names as its
             # issuer is described as what it is: trusted here, meant to be offline, nothing issued under it in this forest yet.
             $standaloneIdle = $false
@@ -253,8 +304,8 @@ function Test-MspkiCaGeneration {
                 RelatedCA = [string]$g.CAName; Sources = @('Analysis:Generations'); Confidence = 'Confirmed'; Evidence = @($ev) }
             if ($bad.Count -gt 0) { $p += @{ Status = 'Fail'; StatusCode = 'CONFIG_RISK'; Severity = 'High'; Message = ('CA certificate generation {0} of {1}: {2}.' -f ($i + 1), $ca.Name, ($bad -join '; ')); Remediation = 'Renew the CA certificate with a new key of at least RSA 2048 (or ECDSA P-256) and SHA-256, and re-issue what depends on it.' } }
             elseif ($warn.Count -gt 0) { $p += @{ Status = 'Warning'; StatusCode = 'CONFIG_RISK'; Severity = 'Low'; Message = ('CA certificate generation {0} of {1}: {2}.' -f ($i + 1), $ca.Name, ($warn -join '; ')) } }
-            elseif ($standaloneIdle) { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('CA certificate generation {0} of {1} ({2}): a standalone root that this forest trusts, meant to be offline; no subordinate CA under it is published here yet. Key {3} {4} and signature {5} are fine.' -f ($i + 1), $ca.Name, $g.Lifecycle, $g.KeyAlgorithm, $g.KeySize, $g.SignatureAlgorithm) } }
-            else { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('CA certificate generation {0} of {1} ({2}): chain, validity within its issuer, key {3} {4} and signature {5} are fine.' -f ($i + 1), $ca.Name, $g.Lifecycle, $g.KeyAlgorithm, $g.KeySize, $g.SignatureAlgorithm) } }
+            elseif ($standaloneIdle) { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('CA certificate generation {0} of {1} ({2}): a standalone root that this forest trusts, meant to be offline; no subordinate CA under it is published here yet. Key {3} and signature algorithm {4} are fine; {5}.' -f ($i + 1), $ca.Name, $g.Lifecycle, $keyText, $g.SignatureAlgorithm, $sigCheck.Text) } }
+            else { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('CA certificate generation {0} of {1} ({2}): {3}; validity within its issuer, key {4} and signature algorithm {5} are fine.' -f ($i + 1), $ca.Name, $g.Lifecycle, $linkText, $keyText, $g.SignatureAlgorithm) } }
             [void]$out.Add((New-MspkiHierarchyFinding -P $p -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $g.Thumbprint))))
         }
     }
@@ -609,7 +660,7 @@ function Invoke-MspkiHierarchyAnalysis {
         $ski = ConvertTo-MspkiKeyIdHex (Get-MspkiCertificateSubjectKeyId -Certificate $c)
         $aki = ConvertTo-MspkiKeyIdHex (Get-MspkiCertificateAuthorityKeyId -Certificate $c)
         [pscustomobject]@{ Thumbprint = $c.Thumbprint; Subject = $c.Subject; Issuer = $c.Issuer; NotBefore = $c.NotBefore.ToUniversalTime(); NotAfter = $c.NotAfter.ToUniversalTime()
-            KeyAlgorithm = $e.Info.KeyAlgorithm; KeySize = $e.Info.KeySize; SignatureAlgorithm = $c.SignatureAlgorithm.FriendlyName; SignatureOid = $c.SignatureAlgorithm.Value
+            KeyAlgorithm = $e.Info.KeyAlgorithm; KeySize = $e.Info.KeySize; KeyText = $(if ($null -ne $e.Info.PSObject.Properties['KeyText']) { [string]$e.Info.KeyText } else { '' }); SignatureAlgorithm = $c.SignatureAlgorithm.FriendlyName; SignatureOid = $c.SignatureAlgorithm.Value
             SelfIssued = [bool]$e.Info.SelfIssued; Lifecycle = $e.Lifecycle; LifecycleConfidence = $e.LifecycleConfidence; LifecycleBasis = $e.LifecycleBasis
             CAVersion = [string]$e.Info.CAVersion; CertIndex = $e.Info.CertIndex; CAName = $e.CAName; Ski = $ski; Aki = $aki; Certificate = $c
             InAIA = [bool]$e.InAIA; InNTAuth = [bool]$e.InNTAuth; Parents = @(); Role = $(if ($null -ne $e.PSObject.Properties['Role']) { [string]$e.Role } else { '' })

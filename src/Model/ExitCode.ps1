@@ -95,11 +95,40 @@ function Test-MspkiOcspCacheNoteFinding {
     return ([string]$Finding.Category -eq 'OCSP' -and [string]$Finding.Status -eq 'Information' -and [string]$Finding.StatusCode -eq 'STALE_DATA')
 }
 
-function Test-MspkiExitNeutralFinding {
-    # D41, D42: a finding that never changes the exit code (a watch-list result, the OCSP response-cache note).
+# PQC-1 (owner decision D49): "Not checked: this Windows can't verify <algorithm>" is a limit of the computer that runs the check, not of
+# the PKI. It never changes the exit code and never makes the run incomplete by itself. Such findings carry this source.
+$script:MspkiPlatformLimitSource = 'Local:SignatureAlgorithmSupport'
+
+function Get-MspkiPlatformLimitNote {
+    # The learning note shown with a platform-limit finding (D49).
+    [CmdletBinding()]
+    param()
+    return 'Learning note: this computer''s Windows has no verifier for this signature algorithm, so neither this product nor Windows could check the signature here. That is a limit of this computer, not a fault of the PKI, and it does not change the exit code. Post-quantum algorithms (ML-DSA) need a Windows release or update that implements them (for clients, Windows 11 24H2 or later with the November 2025 update; see the Quantum Readiness section). Run the check on such a computer to verify these signatures.'
+}
+
+function Test-MspkiPlatformLimitFinding {
+    # D49: True for a finding whose only gap is that this Windows cannot verify a signature algorithm.
     [CmdletBinding()]
     param($Finding)
-    return ((Test-MspkiWatchListFinding -Finding $Finding) -or (Test-MspkiOcspCacheNoteFinding -Finding $Finding))
+    if ($null -eq $Finding) { return $false }
+    return (@($Finding.Sources | Where-Object { [string]$_ -eq $script:MspkiPlatformLimitSource }).Count -gt 0)
+}
+
+function Test-MspkiQuantumReadinessFinding {
+    # PQC-1 (design section 2): a Quantum Readiness finding (PQ-01 to PQ-12) never changes the PKI score or the exit code.
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding) { return $false }
+    return (@($Finding.Sources | Where-Object { [string]$_ -eq 'Analysis:QuantumReadiness' }).Count -gt 0)
+}
+
+function Test-MspkiExitNeutralFinding {
+    # D41, D42: a finding that never changes the exit code (a watch-list result, the OCSP response-cache note). PQC-1: also a platform
+    # limit (D49) and every Quantum Readiness finding (design section 2).
+    [CmdletBinding()]
+    param($Finding)
+    return ((Test-MspkiWatchListFinding -Finding $Finding) -or (Test-MspkiOcspCacheNoteFinding -Finding $Finding) -or
+        (Test-MspkiPlatformLimitFinding -Finding $Finding) -or (Test-MspkiQuantumReadinessFinding -Finding $Finding))
 }
 
 function Test-MspkiUserRefusedFinding {
@@ -201,6 +230,11 @@ function Get-MspkiExitCodeInfo {
     if ($watch -eq 1) { $notes.Add('1 watch-list result keeps its own status and does not change the exit code.') }
     elseif ($watch -gt 1) { $notes.Add(('{0} watch-list results keep their own status and do not change the exit code.' -f $watch)) }
     if (@($every | Where-Object { Test-MspkiOcspCacheNoteFinding -Finding $_ }).Count -gt 0) { $notes.Add('The OCSP response-cache note is information only and does not change the exit code.') }
+    # PQC-1 (D49, design section 2).
+    $plat = @($every | Where-Object { Test-MspkiPlatformLimitFinding -Finding $_ }).Count
+    if ($plat -eq 1) { $notes.Add('1 signature was not checked because this Windows cannot verify its algorithm; a limit of this computer, it does not change the exit code.') }
+    elseif ($plat -gt 1) { $notes.Add(('{0} signatures were not checked because this Windows cannot verify their algorithm; a limit of this computer, they do not change the exit code.' -f $plat)) }
+    if (@($every | Where-Object { Test-MspkiQuantumReadinessFinding -Finding $_ }).Count -gt 0) { $notes.Add('Quantum Readiness findings are information for planning and never change the exit code.') }
     $note = ($notes -join ' ')
     return [pscustomobject][ordered]@{
         Code = $Code; Name = $t.Name; Meaning = $t.Meaning; Note = $note

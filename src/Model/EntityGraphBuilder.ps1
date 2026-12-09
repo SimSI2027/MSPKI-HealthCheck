@@ -155,7 +155,7 @@ function Add-MspkiInventoryToEntityGraph {
         $i = $c.Info
         $props = @{ CAName = $c.CAName; Role = $c.Role; Lifecycle = $c.Lifecycle; LifecycleConfidence = $c.LifecycleConfidence; Generation = $c.Generation }
         if ($null -ne $i) {
-            foreach ($p in @('Subject', 'Issuer', 'SerialNumber', 'NotBefore', 'NotAfter', 'KeyAlgorithm', 'KeySize', 'SignatureAlgorithm', 'SubjectKeyId', 'AuthorityKeyId', 'SelfIssued', 'CAVersion', 'Sha256')) {
+            foreach ($p in @('Subject', 'Issuer', 'SerialNumber', 'NotBefore', 'NotAfter', 'KeyAlgorithm', 'KeySize', 'KeyText', 'KeyClass', 'KeyOid', 'SignatureAlgorithm', 'SignatureOid', 'SignatureText', 'SignatureClass', 'SubjectKeyId', 'AuthorityKeyId', 'SelfIssued', 'CAVersion', 'Sha256')) {
                 if ($null -ne $i.PSObject.Properties[$p]) { $props[$p] = $i.$p }
             }
         }

@@ -465,7 +465,9 @@ function Get-MspkiGuiCaCertSheet {
             [void]$facts.Add((Get-MspkiGuiCertFact 'Valid from' (Format-MspkiGuiTime -Value (& $g 'NotBefore'))))
             [void]$facts.Add((Get-MspkiGuiCertFact 'Valid until' (Format-MspkiGuiTime -Value (& $g 'NotAfter'))))
             if ([string](& $g 'SerialNumber')) { [void]$facts.Add((Get-MspkiGuiCertFact 'Serial number' ([string](& $g 'SerialNumber')))) }
-            $key = (@([string](& $g 'KeyAlgorithm'), $(if ([string](& $g 'KeySize')) { '{0} bits' -f [string](& $g 'KeySize') } else { '' })) | Where-Object { $_ }) -join ', '
+            $key = (@([string](& $g 'KeyAlgorithm'), $(if ([string](& $g 'KeySize') -and [string](& $g 'KeySize') -ne '0') { '{0} bits' -f [string](& $g 'KeySize') } else { '' })) | Where-Object { $_ }) -join ', '
+            # PQC-1 (L6-9): a post-quantum key shows its level from the algorithm table, never a bit size of 0.
+            if ([string](& $g 'KeyText')) { $key = [string](& $g 'KeyText') }
             if ($key) { [void]$facts.Add((Get-MspkiGuiCertFact 'Public key' $key)) }
             if ([string](& $g 'SignatureAlgorithm')) { [void]$facts.Add((Get-MspkiGuiCertFact 'Signature algorithm' ([string](& $g 'SignatureAlgorithm')))) }
             if ([string](& $g 'SubjectKeyId')) { [void]$facts.Add((Get-MspkiGuiCertFact 'Subject key identifier' ([string](& $g 'SubjectKeyId')))) }

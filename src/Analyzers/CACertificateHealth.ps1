@@ -41,9 +41,9 @@ function Get-MspkiCertificateParent {
     $selfIssued = ($issuerHex -eq (ConvertTo-MspkiHex $Certificate.SubjectName.RawData))
     if ($selfIssued) {
         $v = Test-MspkiSignature -SignedBytes $Certificate.RawData -Issuer $Certificate
-        if ($v.Valid -eq $true) { return [pscustomobject]@{ Parent = $Certificate; Status = 'SelfSigned'; Reason = '' } }
+        if ($v.Valid -eq $true) { return [pscustomobject]@{ Parent = $Certificate; Status = 'SelfSigned'; Reason = ''; Method = [string]$v.Method; Algorithm = [string]$v.Algorithm } }
         if ($v.Valid -eq $false) { return [pscustomobject]@{ Parent = $null; Status = 'SignatureInvalid'; Reason = $v.Reason } }
-        return [pscustomobject]@{ Parent = $null; Status = 'Unverifiable'; Reason = $v.Reason }
+        return [pscustomobject]@{ Parent = $null; Status = 'Unverifiable'; Reason = $v.Reason; PlatformLimit = [bool]$v.PlatformLimit }
     }
     $cands = @($Candidates | Where-Object { $null -ne $_ -and (ConvertTo-MspkiHex $_.SubjectName.RawData) -eq $issuerHex -and $_.Thumbprint -ne $Certificate.Thumbprint })
     if ($cands.Count -eq 0) { return [pscustomobject]@{ Parent = $null; Status = 'NotFound'; Reason = 'No discovered certificate has the issuer name.' } }
@@ -61,13 +61,14 @@ function Get-MspkiCertificateParent {
     }
     $reason = ''
     $unverifiable = $false
+    $platform = $true
     foreach ($m in @($cands | Sort-Object NotAfter -Descending)) {
         $v = Test-MspkiSignature -SignedBytes $Certificate.RawData -Issuer $m
-        if ($v.Valid -eq $true) { return [pscustomobject]@{ Parent = $m; Status = 'Found'; Reason = '' } }
-        if ($null -eq $v.Valid) { $unverifiable = $true }
+        if ($v.Valid -eq $true) { return [pscustomobject]@{ Parent = $m; Status = 'Found'; Reason = ''; Method = [string]$v.Method; Algorithm = [string]$v.Algorithm } }
+        if ($null -eq $v.Valid) { $unverifiable = $true; if (-not [bool]$v.PlatformLimit) { $platform = $false } }
         $reason = $v.Reason
     }
-    if ($unverifiable) { return [pscustomobject]@{ Parent = $null; Status = 'Unverifiable'; Reason = $reason } }
+    if ($unverifiable) { return [pscustomobject]@{ Parent = $null; Status = 'Unverifiable'; Reason = $reason; PlatformLimit = $platform } }
     return [pscustomobject]@{ Parent = $null; Status = 'SignatureInvalid'; Reason = ('{0} certificate(s) with the issuer name, none verifies the signature.' -f $cands.Count) }
 }
 
@@ -106,10 +107,16 @@ function Test-MspkiCACertificateHealth {
         $chainEv = New-Object System.Collections.ArrayList
         $cur = $c
         $parent = $null
+        $platformLimit = $false
+        $byWindows = New-Object System.Collections.ArrayList
         for ($depth = 0; $depth -lt 8; $depth++) {
             [void]$path.Add($cur)
             $p = Get-MspkiCertificateParent -Certificate $cur -Candidates $all
             if ($depth -eq 0 -and $p.Status -eq 'Found') { $parent = $p.Parent }
+            # PQC-1 (D49): a signature this product cannot check itself is checked by Windows; the evidence says which ones.
+            if (@('Found', 'SelfSigned') -contains $p.Status -and $null -ne $p.PSObject.Properties['Method'] -and [string]$p.Method -eq 'Windows') {
+                [void]$byWindows.Add(('Signature of {0} ({1}) verified by Windows on this computer (this product does not implement that algorithm itself).' -f $cur.Subject, (Get-MspkiAlgorithmDisplayName -Oid ([string]$p.Algorithm))))
+            }
             if ($p.Status -eq 'SelfSigned') {
                 $trusted = $null
                 try { $trusted = [bool](& $TrustTest $cur.Thumbprint) } catch { [void]$chainEv.Add(('Trust store not readable: {0}' -f (Get-MspkiErrorInfo $_).Message)) }
@@ -131,9 +138,13 @@ function Test-MspkiCACertificateHealth {
                 # a bad chain and not a bad signature, so it is reported as a check that could not be done.
                 $chainStatus = 'Information'; $chainCode = 'UNSUPPORTED'; $chainLayer = 'Unknown'
                 [void]$chainEv.Add(('Signature of {0} could not be checked: {1}' -f $cur.Subject, $p.Reason))
+                # D49: when the only reason is that this Windows cannot verify the algorithm, it is a limit of this computer, not of the
+                # PKI and not an incomplete run.
+                if ($null -ne $p.PSObject.Properties['PlatformLimit'] -and [bool]$p.PlatformLimit) { $platformLimit = $true }
             }
             break
         }
+        foreach ($w in $byWindows) { [void]$chainEv.Add($w) }
         $pathText = @($path | ForEach-Object { '{0} [{1}]' -f $_.Subject, $_.Thumbprint }) -join ' -> '
         [void]$chainEv.Insert(0, ('Path: {0}' -f $pathText))
         $isRootRole = @('EnterpriseRoot', 'StandaloneRoot') -contains $e.Role
@@ -158,13 +169,21 @@ function Test-MspkiCACertificateHealth {
             'CHAIN_UNTRUSTED_ROOT' { 'Chain of {0} ends in a root that this computer does not trust.' -f $who }
             'CHAIN_PARTIAL' { 'Chain of {0} is incomplete: an issuer certificate was not found in AD or on the CA.' -f $who }
             'SIGNATURE_INVALID' { 'Chain of {0} has a signature that does not verify.' -f $who }
-            'UNSUPPORTED' { 'The signatures in the chain of {0} could not be checked on this computer.' -f $who }
+            'UNSUPPORTED' {
+                if ($platformLimit) { 'Not checked: this Windows can''t verify the signature algorithm in the chain of {0}.' -f $who }
+                else { 'The signatures in the chain of {0} could not be checked on this computer.' -f $who }
+            }
             default { 'Chain of {0} needs review.' -f $who }
         }
         $notes = ''
         if ($chainCode -eq 'CHAIN_UNTRUSTED_ROOT') { $notes = 'This is local trust on this computer, not an endpoint failure. Domain members normally receive AD roots through Group Policy.' }
+        $chainSources = $sources
+        if ($platformLimit) {
+            $notes = Get-MspkiPlatformLimitNote
+            $chainSources = @($sources) + @($script:MspkiPlatformLimitSource)
+        }
         [void]$findings.Add((New-MspkiFinding -Stage Analysis -Category 'Hierarchy' -Role $e.Role -Target $target -RelatedCA $related `
-            -Status $chainStatus -StatusCode $chainCode -Confidence $confidence -Sources $sources -Scope 'Local' `
+            -Status $chainStatus -StatusCode $chainCode -Confidence $confidence -Sources $chainSources -Scope 'Local' `
             -Message $chainMsg -Evidence @($chainEv) -Notes $notes -Layers @{ ChainStatus = $chainLayer }))
 
         # Validity, limited by the parent's expiry.
@@ -182,7 +201,7 @@ function Test-MspkiCACertificateHealth {
             ('Days left: {0}{1}' -f $days, $(if ($limitedBy) { ' (limited by the parent {0}, which expires first)' -f $limitedBy } else { '' })),
             ('Thresholds ({0}): warning {1} days, critical {2} days' -f $kind, $warn, $crit),
             ('Lifecycle: {0} [{1}] ({2})' -f $e.Lifecycle, $e.LifecycleConfidence, $e.LifecycleBasis),
-            ('Key: {0} {1}; signature: {2}' -f $i.KeyAlgorithm, $i.KeySize, $i.SignatureAlgorithm)
+            ('Key: {0}; signature: {1}' -f $(if ($null -ne $i.PSObject.Properties['KeyText'] -and $i.KeyText) { $i.KeyText } else { ('{0} {1}' -f $i.KeyAlgorithm, $i.KeySize).Trim() }), $i.SignatureAlgorithm)
         )
         if ($null -ne $parent) { $ev += ('Parent: {0} [{1}] valid until {2}' -f $parent.Subject, $parent.Thumbprint, $parent.NotAfter.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')) }
         # Only a certificate that is confirmed or referenced as the current one is graded as being in use. An inferred or unknown

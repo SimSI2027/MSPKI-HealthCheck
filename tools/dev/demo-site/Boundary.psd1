@@ -33,6 +33,7 @@
         'Invoke-MspkiHttpGet'            = 'Asks Windows for the system proxy object only with -UseSystemProxy (never set by the generator); every request goes through Invoke-MspkiHttpRequest (replaced).'
         'Get-MspkiWebHostReadTarget'     = 'Reads only this computer''s own name and network addresses (System.Net.NetworkInformation, no call leaves the computer) to tell whether the host of a PKI address is this computer (D31); its DNS answer comes from Resolve-MspkiDnsEntry (replaced), and the IIS read it leads to runs only through Invoke-MspkiTimeLimitedScript (replaced).'
         'Invoke-MspkiReaderCall'         = 'Defined inside the CA property reader script, which runs only through Invoke-MspkiTimeLimitedScript (replaced).'
+        'Test-MspkiSignatureByWindows'   = 'PQC-1 (D49): its COM objects are the in-box certificate enrollment decoders, used only to check a signature on bytes already in memory against a key already in memory; they build no chain and contact nothing.'
     }
     # Shadowed inside the module scope for the engine's own DNS scripts, which then run unchanged (DNS identity, SRV records).
     Shadowed = @('Resolve-DnsName')

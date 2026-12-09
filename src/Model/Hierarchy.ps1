@@ -103,7 +103,8 @@ function Get-MspkiCaHierarchy {
             $n.Subject = [string]$i.Subject; $n.Thumbprint = [string](& $prop $current 'Thumbprint'); $n.SubjectKeyId = [string](& $prop $i 'SubjectKeyId'); $n.AuthorityKeyId = [string](& $prop $i 'AuthorityKeyId')
             $n.NotBefore = [string](& $prop $i 'NotBefore'); $n.NotAfter = [string](& $prop $i 'NotAfter')
             $d = & $prop $i 'DaysLeft'; if ($null -ne $d -and '' -ne [string]$d) { $n.DaysLeft = [int][math]::Floor([double]$d) }
-            $kt = @(@(('{0} {1}' -f [string](& $prop $i 'KeyAlgorithm'), [string](& $prop $i 'KeySize')).Trim(), [string](& $prop $i 'SignatureAlgorithm')) | Where-Object { $_ })
+            $kTxt = [string](& $prop $i 'KeyText'); if (-not $kTxt) { $kSz = [string](& $prop $i 'KeySize'); $kTxt = $(if ($kSz -and $kSz -ne '0') { ('{0} {1}' -f [string](& $prop $i 'KeyAlgorithm'), $kSz).Trim() } else { [string](& $prop $i 'KeyAlgorithm') }) }
+            $kt = @(@($kTxt, [string](& $prop $i 'SignatureAlgorithm')) | Where-Object { $_ })
             $n.KeyText = $kt -join ', '
             if (-not $self) { $n.IssuerName = Get-MspkiCommonName -DistinguishedName ([string]$i.Issuer) }
             # Every generation's key can be the parent of a CA below (a child signed before a renewal names the older key).
