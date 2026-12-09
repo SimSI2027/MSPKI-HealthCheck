@@ -162,3 +162,19 @@ Colours never carry meaning alone: every class also has a label and an icon. Wor
 - NIST FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA).
 - NIST IR 8547, Transition to Post-Quantum Cryptography Standards (final, October 2026).
 - NIST Computer Security Objects Register (algorithm OIDs).
+
+## 14. Decisions taken while building (PQC-1, 2026-12-08; recorded here as decisions, the sections above are unchanged)
+
+- **Signature check (D49).** Where the product cannot verify an algorithm itself it asks Windows' in-box certificate enrollment verifier
+  (CertEnroll `CheckPublicKeySignature`), not the chain engine (Audit 4 M-5 bans it: it fetches addresses by itself).
+- **Algorithm table location.** `src/Knowledge/CryptoAlgorithms.psd1` (the product's data folder), not `data/`.
+- **Platform (D52).** Judged by build number: 26100 needs update level 32860 or later; a higher build is a Windows Server 2028 build,
+  marked preview while the host reports a pre-release channel, quoting the host's own product name when it differs; a lower build cannot.
+  A CA whose own certificate has a post-quantum key proves its platform by existence, which a normal user can see.
+- **PQ-10 bounded.** Only the PKI hosts the run proved and this computer are counted: hard rule 4 forbids enumerating domain computers.
+- **Stage 4 (section 6).** A post-quantum certificate only in this computer's store is counted as pilot evidence, not "in use outside the
+  pilot": Stage 4 needs a watch-list address or a PKI service presenting a post-quantum or composite certificate (or, later, issued counts).
+- **Issued certificates.** Not counted yet: the reader has no algorithm column (ROADMAP PQ1-2).
+- **Hierarchy fact "Not classified".** A hierarchy with an element the product cannot name is not classified rather than guessed.
+- **Severity.** Planning findings that ask for a decision (PQ-01, 02, 03, 05, a legacy CSP, no capable template, LDAP-only publication)
+  are "review required"; the others are information. A read that needs rights is "Could not check (needs rights)", never a pass (D50).

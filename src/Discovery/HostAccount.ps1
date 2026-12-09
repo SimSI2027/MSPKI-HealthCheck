@@ -93,3 +93,60 @@ function Get-MspkiForestDnsAnswer {
     $servers = @(@($dcs | Where-Object { $zone -and $_.EndsWith('.' + $zone) }) + @($(if ($selected) { ConvertTo-MspkiHostName $selected })) + @($dcs) | Where-Object { $_ } | Select-Object -Unique)
     return (Get-MspkiDomainDnsAnswer -HostName $h -Servers $servers -Roots $roots -TimeoutMs ($TimeoutSeconds * 1000) -SkipNetwork:$SkipNetwork)
 }
+
+function Get-MspkiHostOperatingSystem {
+    <#
+    .SYNOPSIS
+    PQC-1 (PQ-10): the operating system that AD records for the computer accounts of the given PKI hosts. Returns one row per host:
+    { HostName; Found; OperatingSystem; Version; Build; Detail }.
+
+    .DESCRIPTION
+    Bounded (hard rule 4): only host names this run already proved to be PKI hosts are passed in (CA hosts, hosts that serve PKI addresses,
+    NDES, CEP and CES hosts, and this computer); the forest's computers are never enumerated. One global catalog search on the selected
+    domain controller for the dNSHostName values, attributes operatingSystem and operatingSystemVersion only. A normal user can read them.
+    #>
+    [CmdletBinding()]
+    param(
+        [string[]]$HostName = @(),
+        [AllowEmptyString()][string]$Server = '',
+        [ValidateRange(1, 600)][int]$TimeoutSeconds = 10,
+        [switch]$SkipNetwork
+    )
+    $names = @($HostName | Where-Object { $_ } | ForEach-Object { ConvertTo-MspkiHostName ([string]$_) } | Where-Object { $_ -and $_.Contains('.') } | Select-Object -Unique)
+    $rows = [ordered]@{}
+    foreach ($n in $names) { $rows[$n] = [pscustomobject][ordered]@{ HostName = $n; Found = $false; OperatingSystem = ''; Version = ''; Build = 0; Detail = 'not searched' } }
+    if ($names.Count -eq 0) { return @() }
+    if (-not $Server) { foreach ($r in $rows.Values) { $r.Detail = 'not searched: no domain controller is selected' }; return @($rows.Values) }
+    $filter = '(&(objectCategory=computer)(|{0}))' -f (($names | ForEach-Object { '(dNSHostName={0})' -f (ConvertTo-MspkiLdapFilterValue -Value $_) }) -join '')
+    try {
+        # The global catalog finds the account in any domain of the forest; it does not carry operatingSystem, so each account is then read
+        # (base scope, two attributes) in its own domain: on the selected domain controller for its domain, otherwise through the domain's
+        # DNS name, which reaches a domain controller of this forest (hard rule 4). With -SkipNetwork only the selected one is asked.
+        $hits = @(Get-MspkiLdapObject -Server $Server -BaseDN '' -GlobalCatalog -Scope Subtree -Filter $filter -Properties @('dNSHostName', 'distinguishedName') -TimeoutSeconds $TimeoutSeconds)
+        foreach ($r in $rows.Values) { $r.Detail = 'no computer account with this DNS host name in the global catalog' }
+        $myDomain = ''; $i = $Server.IndexOf('.'); if ($i -gt 0) { $myDomain = $Server.Substring($i + 1).ToLowerInvariant() }
+        foreach ($h in $hits) {
+            $hn = ConvertTo-MspkiHostName ([string]@($h['dnshostname'])[0])
+            if (-not $hn -or -not $rows.Contains($hn)) { continue }
+            $r = $rows[$hn]
+            $r.Found = $true
+            $dn = [string]@($h['distinguishedname'])[0]
+            $dom = ((@([regex]::Matches($dn, '(?i)(?:^|,)DC=([^,]+)') | ForEach-Object { $_.Groups[1].Value })) -join '.').ToLowerInvariant()
+            $srv = $(if (-not $dom -or $dom -eq $myDomain) { $Server } elseif ($SkipNetwork) { '' } else { $dom })
+            if (-not $srv) { $r.Detail = 'found in the global catalog; its domain was not asked (-SkipNetwork)'; continue }
+            try {
+                $o = @(Get-MspkiLdapObject -Server $srv -BaseDN $dn -Scope Base -Properties @('operatingSystem', 'operatingSystemVersion') -TimeoutSeconds $TimeoutSeconds)
+                if ($o.Count -gt 0) {
+                    $r.OperatingSystem = [string]@($o[0]['operatingsystem'])[0]; $r.Version = [string]@($o[0]['operatingsystemversion'])[0]
+                    if ($r.Version -match '\((\d+)\)') { $r.Build = [int]$Matches[1] }
+                    $r.Detail = ('computer object read on {0}' -f $srv)
+                }
+            }
+            catch [System.OperationCanceledException] { throw }
+            catch { $r.Detail = ('found in the global catalog; its operating system was not read: {0}' -f (Get-MspkiErrorInfo $_).Message) }
+        }
+    }
+    catch [System.OperationCanceledException] { throw }
+    catch { foreach ($r in $rows.Values) { $r.Detail = ('not searched: {0}' -f (Get-MspkiErrorInfo $_).Message) } }
+    return @($rows.Values)
+}

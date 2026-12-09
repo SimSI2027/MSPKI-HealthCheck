@@ -5,7 +5,9 @@
 $script:MspkiTemplateProperties = @('cn', 'displayName', 'distinguishedName', 'whenChanged', 'msPKI-Cert-Template-OID',
     'msPKI-Template-Schema-Version', 'msPKI-Certificate-Name-Flag', 'msPKI-Enrollment-Flag', 'msPKI-RA-Signature',
     'pKIExtendedKeyUsage', 'msPKI-Certificate-Application-Policy', 'msPKI-RA-Application-Policies', 'msPKI-RA-Policies',
-    'msPKI-Certificate-Policy', 'nTSecurityDescriptor', 'pKIExpirationPeriod', 'pKIOverlapPeriod', 'msPKI-Minimal-Key-Size')
+    'msPKI-Certificate-Policy', 'nTSecurityDescriptor', 'pKIExpirationPeriod', 'pKIOverlapPeriod', 'msPKI-Minimal-Key-Size',
+    # PQC-1 (Quantum Readiness, design section 3): the key provider list, key spec and compatibility flags.
+    'pKIDefaultCSPs', 'pKIDefaultKeySpec', 'msPKI-Private-Key-Flag')
 
 function ConvertFrom-MspkiPkiPeriod {
     <#
@@ -107,9 +109,57 @@ function ConvertFrom-MspkiTemplateRecord {
         ValidityDays          = $validity.Days
         RenewalText           = $renewal.Text
         MinimalKeySize        = $minKey
+        # PQC-1: what Quantum Readiness reads (docs/PQC-DESIGN.md section 3). Providers in the order of pKIDefaultCSPs; KeySpec 1 = key
+        # exchange, 2 = signature; KeyFlag carries the compatibility settings; CryptoSettings are the name/type/value settings of a
+        # schema version 3 or later template (msPKI-Asymmetric-Algorithm, msPKI-Hash-Algorithm, msPKI-Key-Usage), from msPKI-RA-Application-Policies.
+        Providers             = @(ConvertFrom-MspkiTemplateProviderList (& $m 'pKIDefaultCSPs'))
+        KeySpec               = $($v = & $g 'pKIDefaultKeySpec'; if ($null -ne $v) { [int](ConvertTo-MspkiUInt32 $v) } else { $null })
+        KeyFlag        = $($v = & $g 'msPKI-Private-Key-Flag'; if ($null -ne $v) { ConvertTo-MspkiUInt32 $v } else { $null })
+        CryptoSettings        = (ConvertFrom-MspkiTemplateCryptoSetting -Value $raApp)
     }
 }
 
+function ConvertFrom-MspkiTemplateProviderList {
+    <#
+    .SYNOPSIS
+    pKIDefaultCSPs ("1,Microsoft Software Key Storage Provider") as provider names in priority order. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Value)
+    $rows = @(foreach ($v in (ConvertTo-MspkiStringList $Value)) {
+        $p = ([string]$v).Split([char[]]@(','), 2)
+        if ($p.Count -eq 2) { [pscustomobject]@{ Order = $(try { [int]$p[0] } catch { 99 }); Name = $p[1].Trim() } } else { [pscustomobject]@{ Order = 99; Name = ([string]$v).Trim() } }
+    })
+    return @($rows | Sort-Object Order | ForEach-Object { $_.Name } | Where-Object { $_ })
+}
+
+function ConvertFrom-MspkiTemplateCryptoSetting {
+    <#
+    .SYNOPSIS
+    The cryptography settings of a schema version 3 or later template, which msPKI-RA-Application-Policies holds as name`type`value
+    triplets (for example "msPKI-Asymmetric-Algorithm`PZPWSTR`ML-DSA:65`msPKI-Key-Usage`DWORD`2`"). Returns { Read; AsymmetricAlgorithm;
+    HashAlgorithm; KeyUsage; Settings } ; Read is $false when the value holds no settings (a schema version 1 or 2 template keeps RA policy
+    OIDs there). Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Value)
+    $set = [ordered]@{}
+    foreach ($v in (ConvertTo-MspkiStringList $Value)) {
+        $t = [string]$v
+        if ($t.IndexOf([char]96) -lt 0) { continue }
+        $parts = $t.Split([char]96)
+        for ($i = 0; $i + 2 -lt $parts.Count; $i += 3) { if ($parts[$i]) { $set[$parts[$i]] = $parts[$i + 2] } }
+    }
+    $ku = $null
+    if ($set.Contains('msPKI-Key-Usage')) { try { $ku = [int64]$set['msPKI-Key-Usage'] } catch { $ku = $null } }
+    return [pscustomobject][ordered]@{
+        Read                = ($set.Count -gt 0)
+        AsymmetricAlgorithm = $(if ($set.Contains('msPKI-Asymmetric-Algorithm')) { [string]$set['msPKI-Asymmetric-Algorithm'] } else { '' })
+        HashAlgorithm       = $(if ($set.Contains('msPKI-Hash-Algorithm')) { [string]$set['msPKI-Hash-Algorithm'] } else { '' })
+        KeyUsage            = $ku
+        Settings            = [pscustomobject]$set
+    }
+}
 function ConvertTo-MspkiTemplateExport {
     <#
     .SYNOPSIS

@@ -123,3 +123,23 @@ RP-05), in addition to the sources above. It is marked as lab-proven in the text
   condition whose CA update level cannot be read (Inferred).
 - Security research cited here (SpecterOps, Certipy) explains how a weakness works. It is not a recommendation to test it. Use the Microsoft guidance in the fixes.
 - Add new sources to `Diagnosis.psd1` (Sources) and to this table together; run the Pester tests.
+
+## Quantum Readiness sources (`src/Knowledge/QuantumReadiness.psd1`, session PQC-1)
+
+The Quantum Readiness section (`docs/PQC-DESIGN.md`) has its own knowledge file and its own source ids (Q1 to Q13). Paraphrased; nothing copied.
+
+| Id | Title | Publisher | Address | How read | Date read |
+|---|---|---|---|---|---|
+| Q1 | Transition to Post-Quantum Cryptography Standards (NIST IR 8547, final, October 2026) | NIST | `https://csrc.nist.gov/pubs/ir/8547/final` | Read: quantum-vulnerable algorithms deprecated after 2030, disallowed after 2035 | 2026-12-08 |
+| Q2 | What is ML-DSA support in AD CS? | Microsoft Learn | `https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/ml-dsa-overview` | Read | 2026-12-08 |
+| Q3 | Configure a certification authority to use ML-DSA | Microsoft Learn | `https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/configure-ml-dsa-certification-authority` | Read: new installation, CNG key storage provider | 2026-12-08 |
+| Q4 | Configure certificate templates for ML-DSA | Microsoft Learn | `https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/configure-ml-dsa-certificate-templates` | Read: Windows Server 2008 compatibility, key storage provider, Signature purpose | 2026-12-08 |
+| Q5 | Configure Online Responders (OCSP) to use ML-DSA | Microsoft Learn | `https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/configure-ml-dsa-online-responder` | Read | 2026-12-08 |
+| Q6 | Post-quantum cryptography in AD CS overview | Microsoft Learn | `https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/post-quantum-cryptography-overview` | Read | 2026-12-08 |
+| Q7 | May 12, 2026: KB5087539 (OS Build 26100.32860) | Microsoft Support | `https://support.microsoft.com/en-us/servicing/os/windows-server/2026/05/may-12-2026-kb5087539-os-build-26100-32860` | Read: the build number and that it adds ML-DSA to AD CS | 2026-12-08 |
+| Q8 | Post-Quantum Cryptography APIs Now Generally Available on Microsoft Platforms | Microsoft Security Community blog | `https://techcommunity.microsoft.com/blog/microsoft-security-blog/post-quantum-cryptography-apis-now-generally-available-on-microsoft-platforms/4469093` | Search summary | 2026-12-08 |
+| Q9 | FIPS 204, Module-Lattice-Based Digital Signature Standard (ML-DSA) | NIST | `https://csrc.nist.gov/pubs/fips/204/final` | Known standard (parameter sets, security categories) | 2026-12-08 |
+| Q10 | FIPS 205, Stateless Hash-Based Digital Signature Standard (SLH-DSA) | NIST | `https://csrc.nist.gov/pubs/fips/205/final` | Known standard | 2026-12-08 |
+| Q11 | FIPS 203, Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM) | NIST | `https://csrc.nist.gov/pubs/fips/203/final` | Known standard | 2026-12-08 |
+| Q12 | RFC 10073: Composite ML-DSA for use in X.509 Public Key Infrastructure | IETF | `https://www.rfc-editor.org/rfc/rfc10073` | Read (identifiers and test vectors) | 2026-12-08 |
+| Q13 | Computer Security Objects Register (algorithm object identifiers) | NIST | `https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration` | Read (object identifiers) | 2026-12-08 |

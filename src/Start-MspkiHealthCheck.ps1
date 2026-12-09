@@ -363,6 +363,24 @@ function Start-MspkiHealthCheck {
             }
             Add-MspkiStageTiming -Stage 'Probe:WatchList' -Stopwatch $sw
         }
+        # PQC-1: Quantum Readiness, last, from what the run already read (docs/PQC-DESIGN.md). It sends nothing new except one global catalog
+        # search for the PKI hosts' operating systems (PQ-10), and it never changes the score or the exit code (D53).
+        if ($null -ne $d -and $null -ne $inventory) {
+            $sw = Start-MspkiStageTimer -Stage 'Analysis:QuantumReadiness'
+            try {
+                $qr = Invoke-MspkiQuantumReadinessAnalysis -Discovery $d -Findings @($findings) -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+                foreach ($f in $qr.Findings) { [void]$findings.Add($f) }
+                $inventory | Add-Member -NotePropertyName 'QuantumReadiness' -NotePropertyValue $qr.Model -Force
+                Write-MspkiLog -Message ('Quantum readiness: {0}; {1} item(s), {2} finding(s).' -f $qr.Model.Stage.Text, $qr.Model.Counts.Items, @($qr.Findings).Count)
+            }
+            catch [System.OperationCanceledException] { throw }
+            catch {
+                Write-MspkiLog -Level Error -Message ('Quantum readiness stopped: {0} | {1}' -f $_.Exception.Message, (($_.ScriptStackTrace -split "`r?`n" | Select-Object -First 3) -join ' <- '))
+                [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'QuantumReadiness' -Role 'Run' `
+                    -Target 'Quantum readiness' -Sources @('Analysis:QuantumReadiness') -Action 'building the Quantum Readiness section' -Stage 'Run'))
+            }
+            Add-MspkiStageTiming -Stage 'Analysis:QuantumReadiness' -Stopwatch $sw
+        }
         if (Test-MspkiCancelled) { throw (New-Object System.OperationCanceledException('The run was cancelled.')) }
         $completed = $true
     }

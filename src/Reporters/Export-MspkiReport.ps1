@@ -65,6 +65,22 @@ function Write-MspkiRunReport {
             [void]$result.Errors.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' -Target 'decommission-readiness.csv' -Sources 'Run' -Action 'writing decommission-readiness.csv' -Stage 'Report'))
         }
     }
+    # PQC-1 (design section 10): QuantumInventory.csv and .json, when the run built the Quantum Readiness section.
+    $qm = Get-MspkiQuantumModel -Inventory $Inventory
+    if ($null -ne $qm) {
+        foreach ($x in @(@{ Name = 'QuantumInventory.csv'; Csv = $true }, @{ Name = 'QuantumInventory.json'; Csv = $false })) {
+            $p = Join-Path $Folder $x.Name
+            try {
+                if ($x.Csv) { Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiQuantumInventoryCsv -Model $qm) -Bom }
+                else { Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiQuantumInventoryJson -Model $qm -RunInfo $RunInfo) }
+                Write-MspkiLog -Message ('Wrote {0}' -f $p)
+            }
+            catch {
+                Write-MspkiLog -Level Error -Message ('Could not write {0}: {1}' -f $x.Name, $_.Exception.Message)
+                [void]$result.Errors.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' -Target $x.Name -Sources 'Run' -Action ('writing ' + $x.Name) -Stage 'Report'))
+            }
+        }
+    }
     try {
         $result.HtmlPath = Export-MspkiHtml -Path $html -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings -ExitCode $ExitCode -SavedReport:$SavedReport
         Write-MspkiLog -Message ('Wrote {0}' -f $html)

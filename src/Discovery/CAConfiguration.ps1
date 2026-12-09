@@ -58,6 +58,25 @@ $script:MspkiCaConfigReader = {
             $v.DisableExtensionListRead = ([int]$dx.ReturnValue -eq 0 -or [int]$dx.ReturnValue -eq 1)
             $v.DisableExtensionList = @($(if ([int]$dx.ReturnValue -eq 0) { @($dx.sValue | ForEach-Object { [string]$_ }) } else { @() }))
         }
+        # PQC-1 (Quantum Readiness, design section 3; D11, D52): the CA host's Windows build and update level, and the CA's own key
+        # provider and hash algorithm. Read methods only, as above.
+        $nt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+        $b = & $get 'GetStringValue' $nt 'CurrentBuildNumber'
+        $v.OsRead = ([int]$b.ReturnValue -eq 0)
+        if ($v.OsRead) {
+            $v.OsBuild = [string]$b.sValue
+            $u = & $get 'GetDWORDValue' $nt 'UBR'; if ([int]$u.ReturnValue -eq 0) { $v.OsUbr = [int64]$u.uValue }
+            foreach ($n in @('ProductName', 'DisplayVersion', 'EditionID', 'InstallationType')) { $x = & $get 'GetStringValue' $nt $n; if ([int]$x.ReturnValue -eq 0) { $v[('Os' + $n)] = [string]$x.sValue } }
+        }
+        $ck = '{0}\CSP' -f $base
+        $p = & $get 'GetStringValue' $ck 'Provider'
+        $v.CspRead = ([int]$p.ReturnValue -eq 0)
+        if ($v.CspRead) {
+            $v.CspProvider = [string]$p.sValue
+            $pt = & $get 'GetDWORDValue' $ck 'ProviderType'; if ([int]$pt.ReturnValue -eq 0) { $v.CspProviderType = [int64]$pt.uValue }
+            foreach ($n in @('CNGHashAlgorithm', 'CNGPublicKeyAlgorithm')) { $x = & $get 'GetStringValue' $ck $n; if ([int]$x.ReturnValue -eq 0) { $v[$n] = [string]$x.sValue } }
+            $ha = & $get 'GetDWORDValue' $ck 'HashAlgorithm'; if ([int]$ha.ReturnValue -eq 0) { $v.HashAlgorithm = [int64]$ha.uValue }
+        }
         $sd = & $get 'GetBinaryValue' $base 'Security'
         $v.SecurityRead = ([int]$sd.ReturnValue -eq 0)
         if ($v.SecurityRead) { $v.Security = [byte[]]@($sd.uValue) }
@@ -103,7 +122,9 @@ function Get-MspkiCaConfiguration {
     $hostName = [string]$CA.DnsHostName
     $o = [ordered]@{ CA = $name; HostName = $hostName; Outcome = 'Skipped'; Detail = ''; ActiveCa = ''; AuditFilter = $null; AuditFilterRead = $false
         AuditFilterMissing = $false; InterfaceFlags = $null; InterfaceFlagsRead = $false; PolicyModule = ''; EditFlags = $null; EditFlagsRead = $false
-        DisableExtensionList = @(); DisableExtensionListRead = $false; Security = $null; SecurityRead = $false; ElapsedMs = [int64]0 }
+        DisableExtensionList = @(); DisableExtensionListRead = $false; Security = $null; SecurityRead = $false; ElapsedMs = [int64]0
+        OsRead = $false; OsBuild = ''; OsUbr = $null; OsProductName = ''; OsDisplayVersion = ''; OsEditionID = ''; OsInstallationType = ''
+        CspRead = $false; CspProvider = ''; CspProviderType = $null; CNGHashAlgorithm = ''; CNGPublicKeyAlgorithm = ''; HashAlgorithm = $null }
     if ($SkipNetwork) { $o.Detail = '-SkipNetwork'; return [pscustomobject]$o }
     if (-not $hostName -or -not $name) { $o.Detail = 'the CA object in AD names no host'; return [pscustomobject]$o }
     $key = 'caconfig|{0}|{1}' -f $hostName.ToLowerInvariant(), $name
@@ -124,7 +145,8 @@ function Get-MspkiCaConfiguration {
         $v = $raw.Values
         if ($null -ne $v) {
             foreach ($k in @('AuditFilter', 'AuditFilterRead', 'AuditFilterMissing', 'InterfaceFlags', 'InterfaceFlagsRead', 'PolicyModule', 'EditFlags', 'EditFlagsRead',
-                    'DisableExtensionListRead', 'SecurityRead')) { if ($v.ContainsKey($k)) { $o[$k] = $v[$k] } }
+                    'DisableExtensionListRead', 'SecurityRead', 'OsRead', 'OsBuild', 'OsUbr', 'OsProductName', 'OsDisplayVersion', 'OsEditionID',
+                    'OsInstallationType', 'CspRead', 'CspProvider', 'CspProviderType', 'CNGHashAlgorithm', 'CNGPublicKeyAlgorithm', 'HashAlgorithm')) { if ($v.ContainsKey($k)) { $o[$k] = $v[$k] } }
             if ($v.ContainsKey('DisableExtensionList')) { $o.DisableExtensionList = @($v.DisableExtensionList) }
             if ($v.ContainsKey('Security') -and $null -ne $v.Security) { $o.Security = [byte[]]@($v.Security) }
         }

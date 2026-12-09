@@ -47,6 +47,7 @@ function Initialize-MspkiRun {
     Reset-MspkiLog
     Reset-MspkiLeadRegistry
     Reset-MspkiSignatureHelper
+    Reset-MspkiCryptoSighting
 
     $hostInfo = Get-MspkiRunHostInfo
 

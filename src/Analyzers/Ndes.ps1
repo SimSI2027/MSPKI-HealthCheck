@@ -25,7 +25,7 @@ function ConvertFrom-MspkiNdesCaCertificate {
     certificates as public data (subject, thumbprint, validity).
     #>
     [CmdletBinding()]
-    param([AllowNull()][byte[]]$Bytes, [DateTime]$Now = (Get-MspkiUtcNow))
+    param([AllowNull()][byte[]]$Bytes, [DateTime]$Now = (Get-MspkiUtcNow), [string]$Address = '')
     $out = New-Object System.Collections.ArrayList
     if ($null -eq $Bytes -or $Bytes.Length -eq 0) { return , $out.ToArray() }
     # Only a certificate or a PKCS #7 is read; a PKCS #12 / PFX is refused before any object is built (audit 2 M10).
@@ -41,6 +41,8 @@ function ConvertFrom-MspkiNdesCaCertificate {
         if ($null -ne $kux) { $ku = [string](New-Object System.Security.Cryptography.X509Certificates.X509KeyUsageExtension($kux, $kux.Critical)).KeyUsages }
         # GetCACert returns the CA certificate(s) and the NDES RA certificates (signing and encryption, Certificate Request Agent EKU).
         $role = $(if ($isCA) { 'CA' } elseif ($ekus -contains $script:MspkiCertRequestAgentOid) { 'RA' } else { 'Other' })
+        # PQC-1: the CA and RA certificates an NDES host returned, for the Quantum Readiness inventory (only when the caller names the address).
+        if ($Address) { Add-MspkiCryptoSighting -Touchpoint 'NDES' -Role $role -Address $Address -Certificate $c }
         $ti = ConvertFrom-MspkiTemplateExtension -Certificate $c
         [void]$out.Add([pscustomobject][ordered]@{
             Subject = $c.Subject; Thumbprint = $c.Thumbprint; NotAfter = $na.ToString('yyyy-MM-ddTHH:mm:ssZ'); Expired = ($na -lt $Now.ToUniversalTime())
@@ -184,7 +186,7 @@ function Test-MspkiNdesHost {
     $certs = @()
     if ($cc.HttpStatus -eq 200) {
         # The parser returns its list as one object; unroll it (with several certificates a wrapped list would turn every field into an array).
-        $certs = @(ConvertFrom-MspkiNdesCaCertificate -Bytes $cc.Bytes -Now $Now | ForEach-Object { $_ })
+        $certs = @(ConvertFrom-MspkiNdesCaCertificate -Bytes $cc.Bytes -Now $Now -Address ([string]$cc.Url) | ForEach-Object { $_ })
         $result.Certificates = $certs; $result.CertUrl = [string]$cc.Url
         if ($certs.Count -gt 0) {
             $confirmed = $true

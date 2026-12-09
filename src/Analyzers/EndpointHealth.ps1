@@ -473,6 +473,7 @@ function Test-MspkiLeadEndpoint {
         $read = ConvertFrom-MspkiCertificateBytes -Bytes $bytes
         if (@($read.Certificates).Count -gt 0) {
             $cert = @($read.Certificates)[0]
+            Add-MspkiCryptoSighting -Touchpoint 'AIA' -Role 'CA' -Address $Url -RelatedCA ((@($Lead.RelatedCAs) | Where-Object { $_ }) -join ', ') -Certificate $cert
             if ($read.ContentType -eq 'Pkcs7') { [void]$ev.Add(('PKCS #7 with {0} certificate(s); the first is checked.' -f @($read.Certificates).Count)) }
         }
         elseif ($read.Error) { [void]$ev.Add(('Content type: {0}. {1}' -f $read.ContentType, $read.Error)) }
@@ -541,6 +542,7 @@ function Test-MspkiLeadEndpoint {
         return $out
     }
     $out.Crl = $crl
+    Add-MspkiCryptoSighting -Touchpoint 'CDP' -Address $Url -RelatedCA ((@($Lead.RelatedCAs) | Where-Object { $_ }) -join ', ') -Crl $crl
     $layers['ContentStatus'] = 'Pass'
     [void]$ev.Add(('CRL: issuer {0}, number {1}, {2}, next update {3}' -f $crl.Issuer, $crl.CrlNumber, $(if ($crl.IsDelta) { 'delta' } else { 'base' }), $crl.NextUpdate))
     [void]$out.Findings.Add((New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Pass' -Code 'OK' -Layers $layers -Evidence @($ev) `
@@ -707,6 +709,9 @@ function Test-MspkiOcspResponderAnswer {
         return (New-MspkiEndpointFinding -Lead $Lead -Url $Url -Status 'Fail' -Code 'CONTENT_WRONG_TYPE' -Confidence 'Confirmed' -Layers $l -Evidence @($ev) `
             -Message ('The OCSP responder at {0} answers HTTP 200 to a valid OCSP request, but the answer is not an OCSP response.' -f $Url) -Notes $fallback)
     }
+    # PQC-1 (PQ-12): the signature algorithm of the answer and the certificates the responder sent with it.
+    Add-MspkiCryptoSighting -Touchpoint 'OCSP' -Address $Url -RelatedCA $ca -OcspResponse $r
+    foreach ($ocb in @($r.Certificates)) { try { Add-MspkiCryptoSighting -Touchpoint 'OCSP' -Role 'OCSP' -Address $Url -RelatedCA $ca -Certificate (New-MspkiCertificate -Bytes ([byte[]]$ocb)) } catch { } }
     [void]$ev.Add(('OCSP response status: {0} ({1}); type {2}; produced at {3}; {4} certificate(s) included' -f $r.StatusName, $r.ResponseStatus, $(if ($r.ResponseType) { $r.ResponseType } else { '(none)' }), $(if ($r.ProducedAt) { $r.ProducedAt.ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '-' }), $r.CertificateCount))
     if ($r.ResponseStatus -ne 0) {
         $l['ContentStatus'] = 'Fail'

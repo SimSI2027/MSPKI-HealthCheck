@@ -659,3 +659,14 @@ is done by VERIFY-2.
 | L6-7 | PQC-1 baseline defect: the product's own signature check cannot verify ML-DSA ("Unsupported signature algorithm"), so each pilot chain is "could not be checked on this computer" (UNSUPPORTED) and the run is exit 5 (incomplete) for both accounts, although Windows on the same computer verifies both chains. | PQC-1 (red first). |
 | L6-8 | PQC-1 baseline defect: the CA-generation finding says "chain ... key ... and signature ... are fine" (Pass) when the signature was not checked; ML-DSA keys are named with a size of 0 ("ML-DSA-65 0"). | PQC-1. |
 | L6-9 | PQC-1 baseline observation: CA setup publishes its first CRL to AD with the default LDAP setting; after the switch to HTTP only that object goes stale, and the product calls it "publication may still be in progress" although the CA no longer publishes there. The lab object was removed; the wording and the admin read of the CA's publication list are for PQC-1 or a later fix. | PQC-1 or later; owner. |
+
+## PQC-1 follow-ups (2026-12-08; record: `docs/PQC-1.md`)
+| # | Item | State |
+|---|---|---|
+| PQ1-1 | PQ-10 counts only the PKI hosts a run proved and this computer: hard rule 4 forbids enumerating domain computers. A forest-wide count of relying parties by operating system would need an owner decision on rule 4 (for example an opt-in switch with a count-only result). | Owner decision. |
+| PQ1-2 | Issued certificates per algorithm (design section 3): the issued-certificate reader reads no algorithm column. Add the public-key algorithm column of the CA database view to the opt-in reader, counts only. | Later. |
+| PQ1-3 | Verify the signature of an ML-DSA OCSP answer (today it is named, not verified) through the same in-box Windows verifier (D49). | Later. |
+| PQ1-4 | TLS key exchange: whether an address negotiates hybrid ML-KEM (design section 12). | Later. |
+| PQ1-5 | The window page "Quantum Readiness" (design section 8) from `Inventory.QuantumReadiness`. | A GUI session. |
+| PQ1-6 | PQ-03 cross-links to a health check only for chain signatures; a health check finding for weak template minimum key sizes and weak leaf signatures does not exist yet. | Later. |
+| PQ1-7 | Composite ML-DSA with RSA-PSS (RFC 10073, `mldsa44-rsa2048-pss`) is unknown to this Windows build: such a signature is "Not checked: this Windows can't verify" (D49) until Windows knows it. | Watch. |

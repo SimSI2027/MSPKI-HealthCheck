@@ -93,6 +93,8 @@ function Get-MspkiWatchedCertificateResult {
     $sources = @('User:WatchAddress', 'TLS:Handshake')
     $leaf = $null
     if ($null -ne $Tls.PSObject.Properties['ServerCertificate']) { $leaf = $Tls.ServerCertificate }
+    # PQC-1: the certificate a watched address presents, for the Quantum Readiness inventory (stage 4 evidence).
+    if ($null -ne $leaf) { Add-MspkiCryptoSighting -Touchpoint 'WatchList' -Role 'TLS' -Address ([string]$Target.Address) -Certificate $leaf }
 
     if ($null -eq $leaf) {
         $code = [string]$Tls.Code

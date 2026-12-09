@@ -288,7 +288,12 @@ function Invoke-MspkiCaConfigurationAnalysis {
         [void]$sum.Add([pscustomobject][ordered]@{ CA = [string]$ca.Name; Host = [string]$cfg.HostName; Outcome = [string]$cfg.Outcome
                 AuditFilter = $cfg.AuditFilter; EditFlags = $cfg.EditFlags; InterfaceFlags = $cfg.InterfaceFlags; PolicyModule = [string]$cfg.PolicyModule
                 DisableExtensionList = @($cfg.DisableExtensionList); ElapsedMs = $cfg.ElapsedMs
-                ReadGrants = $readGrants })
+                ReadGrants = $readGrants
+                # PQC-1 (Quantum Readiness, PQ-06 and PQ-07): the host's Windows build and the CA's key provider, when they were read.
+                Platform = [pscustomobject][ordered]@{ OsRead = [bool]$cfg.OsRead; OsBuild = [string]$cfg.OsBuild; OsUbr = $cfg.OsUbr; OsProductName = [string]$cfg.OsProductName
+                    OsDisplayVersion = [string]$cfg.OsDisplayVersion; OsEditionID = [string]$cfg.OsEditionID; OsInstallationType = [string]$cfg.OsInstallationType
+                    CspRead = [bool]$cfg.CspRead; CspProvider = [string]$cfg.CspProvider; CspProviderType = $cfg.CspProviderType
+                    CNGHashAlgorithm = [string]$cfg.CNGHashAlgorithm; CNGPublicKeyAlgorithm = [string]$cfg.CNGPublicKeyAlgorithm; HashAlgorithm = $cfg.HashAlgorithm } })
     }
     return [pscustomobject][ordered]@{ Findings = @($findings); Summary = @($sum) }
 }

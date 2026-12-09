@@ -210,6 +210,8 @@ function Invoke-MspkiLocalEvidenceAnalysis {
     foreach ($s in @(@('CurrentUser', 'My'), @('LocalMachine', 'My'), @('LocalMachine', 'Root'), @('LocalMachine', 'CA'), @('LocalMachine', 'NTAuth'))) {
         $r = Read-MspkiLocalStore -Location $s[0] -Name $s[1]
         $stores[$r.Store] = $r
+        # PQC-1: this computer's own certificates (the My stores) for the Quantum Readiness inventory; the trust stores are not inventory.
+        if ($s[1] -eq 'My') { foreach ($c in @($r.Certificates)) { Add-MspkiCryptoSighting -Touchpoint 'ThisComputer' -Role 'Leaf' -Address $r.Store -Certificate $c } }
         if ($null -ne $r.Error) {
             Add-MspkiMethodOutcome -Method ('Local:CertStore:{0}' -f $r.Store) -Outcome $r.Error.Class -Detail $r.Error.Message
             [void]$out.Add((New-MspkiErrorFinding -ErrorInfo $r.Error -Category 'LocalEvidence' -Role 'Computer' -Target $r.Store -Sources ('Local:CertStore:{0}' -f $r.Store) -Action ('reading the certificate store {0}' -f $r.Store) -Scope 'Local'))

@@ -388,7 +388,7 @@ function Get-MspkiReportHtml {
         $(if ($forest) { 'Forest ' + (& $e $forest) } else { 'Forest not discovered' }), $(if ($domain) { ' &middot; domain ' + (& $e $domain) } else { '' }), '',
         (& $e $RunInfo.StartedUtc), (& $e $RunInfo.Tool), (& $e $RunInfo.ToolVersion))
     [void]$sb.Append('</div><div><button class="btn" id="theme" type="button" title="Switch light or dark">Light / dark</button></div></div>')
-    [void]$sb.Append('<nav class="tabs" aria-label="Report sections"><a href="#summary">Summary</a><a href="#map">Discovery Map</a><a href="#template-matrix">CAs and templates</a><a href="#endpoints">Addresses</a><a href="#local-certificates">This computer</a><a href="#rights">Rights</a><a href="#findings">Findings and evidence</a><a href="#run">Run details</a></nav></header>')
+    [void]$sb.Append('<nav class="tabs" aria-label="Report sections"><a href="#summary">Summary</a><a href="#map">Discovery Map</a><a href="#template-matrix">CAs and templates</a><a href="#endpoints">Addresses</a><a href="#local-certificates">This computer</a><a href="#rights">Rights</a><a href="#quantum">Quantum Readiness</a><a href="#findings">Findings and evidence</a><a href="#run">Run details</a></nav></header>')
     [void]$sb.Append('<main>')
 
     # --- summary
@@ -421,6 +421,9 @@ function Get-MspkiReportHtml {
             elseif ($fixCount -eq 1) { '1 finding has a fix script for a cause this run confirmed: a script proven in a lab that you can read here and run yourself. Search the findings for "fix script".' }
             else { '{0} findings have a fix script for a cause this run confirmed: scripts proven in a lab that you can read here and run yourself. Search the findings for "fix script".' -f $fixCount }))
 
+    # PQC-1 (docs/PQC-DESIGN.md section 9): the one Quantum Readiness line of the executive summary (never part of the score).
+    $qrLine = ''; try { $qrLine = Get-MspkiQuantumExecutiveLine -Inventory $Inventory } catch { $qrLine = '' }
+    if ($qrLine) { [void]$sb.AppendFormat('<p><a href="#quantum">{0}</a></p>', (& $e $qrLine)) }
     [void]$sb.Append('<div class="grid g2" style="margin-top:14px">')
     # exit code
     [void]$sb.AppendFormat('<div class="card exit exit-{0}"><div class="code">{0}</div><div><b>{1}</b><div class="muted">{2}</div>', $exit.Code, (& $e $exit.Name), (& $e $exit.Meaning))
@@ -501,6 +504,8 @@ function Get-MspkiReportHtml {
     catch { Write-MspkiLog -Level Warning -Message ('Report section "Decommission readiness" not built: {0}' -f $_.Exception.Message) }
     try { [void]$sb.Append((New-MspkiHtmlRights -Findings $all -RunInfo $RunInfo -Inventory $Inventory)) }
     catch { Write-MspkiLog -Level Warning -Message ('Report section "Rights" not built: {0}' -f $_.Exception.Message) }
+    try { [void]$sb.Append((New-MspkiHtmlQuantumReadiness -Inventory $Inventory -Findings $all)) }
+    catch { Write-MspkiLog -Level Warning -Message ('Report section "Quantum Readiness" not built: {0}' -f $_.Exception.Message) }
 
     # --- findings
     [void]$sb.Append('<section id="findings"><h2>Findings and evidence</h2>')

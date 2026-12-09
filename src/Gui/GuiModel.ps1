@@ -32,7 +32,8 @@ $script:MspkiGuiStages = @(
     @('Analysis:LocalEvidence', 'Reading this computer''s certificates, events and policy'),
     @('Analysis:Identity', 'Recording endpoint identity and Web Enrollment'),
     @('Analysis:NdesCa', 'Tying each NDES to the CA it issues from'),
-    @('Probe:WatchList', 'Reading the certificates of the watched addresses')
+    @('Probe:WatchList', 'Reading the certificates of the watched addresses'),
+    @('Analysis:QuantumReadiness', 'Building the Quantum Readiness inventory')
 )
 
 # Icon (Segoe MDL2 Assets code point) and tone for every status word the window shows. Icon + text, never colour alone.
@@ -108,7 +109,7 @@ function Get-MspkiGuiReadableName {
 
 # F-15: one display name per finding category, for every visible string (titles, actions, the executive summary, the map, the demo site).
 $script:MspkiGuiCategoryWord = @{ ADContainer = 'AD container'; ADContainerObjects = 'AD objects'; EnrollmentServices = 'Enrollment services'; LocalEvidence = 'This computer'; StaleReference = 'Stale reference'
-    StaleRef = 'Stale reference'; ADDependency = 'Directory access'; IntuneConnector = 'Intune connector'; WebEnrollment = 'Web enrollment'; Hierarchy = 'CA chain'; Identity = 'Host identity'; Template = 'Template' }
+    StaleRef = 'Stale reference'; ADDependency = 'Directory access'; IntuneConnector = 'Intune connector'; WebEnrollment = 'Web enrollment'; Hierarchy = 'CA chain'; Identity = 'Host identity'; Template = 'Template'; QuantumReadiness = 'Quantum readiness' }
 
 function Get-MspkiGuiCategoryName {
     <#

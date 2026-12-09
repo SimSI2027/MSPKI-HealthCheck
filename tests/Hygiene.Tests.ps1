@@ -33,7 +33,9 @@ BeforeAll {
     # A second, exact: REVIEW-GUI-1 D14 (already in history) quotes a generic host broken over three lines (sub-ca0 / 1.pki + .example.te / st).
     # A third, exact: a GUI-2 code comment (already in history, since reworded) showed the same example host cut inside a label
     # ("1" + ".corp" + ".exa" followed by a quote, a bracket and a full stop).
-        $script:hostCi = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b(?!(?<=(?<![\w$.\\-])pki28\.corp)\.exa\.\.\.)(?!(?<=(?<![\w$.\\-])1\.pki\.example)\.te / st)(?!(?<=(?<![\w$.\\-])1\.corp)\.exa\x22\)\. Text with spaces)'
+# PQC-1: a match directly followed by ".test" and a non-letter is the front of an example.test name glued to a DER byte ("web.example.test0" in a
+# certificate fixture, where the next SEQUENCE tag is the byte "0"); it is never a real name of its own.
+        $script:hostCi = '(?i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:com|net|org|local|lan|corp|internal|intra|gov|edu|io|uk|de|nl|ie|eu|fr|ch|be|au|info|biz|cloud|online|tech|test|lab|example))\b(?!\.test(?![a-z-]))(?!(?<=(?<![\w$.\\-])pki28\.corp)\.exa\.\.\.)(?!(?<=(?<![\w$.\\-])1\.pki\.example)\.te / st)(?!(?<=(?<![\w$.\\-])1\.corp)\.exa\x22\)\. Text with spaces)'
         $script:hostLc = '(?-i)(?<![\w$.\\-])((?:[a-z0-9-]+\.)+(?:domain|ad|ca|co|us|int|home|site|priv|private))\b'
         # The demo world (docs/DEMO-WORLD.md) uses three names under the reserved .example TLD; any other .example name fails.
         # One exact exception (already in history): a FIX-6 test used pki.other.example as a name outside the forest (reserved .example TLD,

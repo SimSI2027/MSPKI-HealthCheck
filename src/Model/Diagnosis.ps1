@@ -167,6 +167,9 @@ function Get-MspkiFindingDiagnosis {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Finding, [switch]$Recompute, $Knowledge = $null)
+    # PQC-1: a Quantum Readiness finding carries its own planning card (src/Knowledge/QuantumReadiness.psd1); the health-check knowledge base
+    # has nothing to add to it, so it is kept even with -Recompute.
+    if ($null -ne $Finding.PSObject.Properties['Diagnosis'] -and $null -ne $Finding.Diagnosis -and (Test-MspkiQuantumReadinessFinding -Finding $Finding)) { return $Finding.Diagnosis }
     if (-not $Recompute -and $null -ne $Finding.PSObject.Properties['Diagnosis'] -and $null -ne $Finding.Diagnosis) {
         # Batch 2 item 6: a diagnosis stored by an earlier version has no verdict; the verdict is advice (not evidence of the run), so it comes
         # from the current knowledge base.
