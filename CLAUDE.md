@@ -159,6 +159,15 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   already reads and this computer; its learning card tells administrators to check the wider estate with their own management tools.
 - **D55. Legacy OCSP HTTP 500.** A lab fault, to be fixed in a later session (ROADMAP PQ1-8); nothing in the lab is changed for it now.
 
+### Owner decisions of 2026-12-09 (standing; given for session FIX-13; record in `docs/FIX-13.md`)
+- **D56. No IIS-store backups (F12-1).** RP-16, RP-19, RP-28, RP-32 and RP-34 stop creating backups in IIS's own store; each backs up only
+  to its D32 folder and says so. Each goes Under revision and returns to Offerable only after a passed live cycle of the FIX-13 build in FIX-13.
+- **D57. Older IIS backups on `web01` (F12-2).** The older IIS configuration backups FIX-12 listed on `web01` are copied privately, checked by
+  hash, then removed. Nothing else in IIS.
+- **D58. Legacy OCSP fix (PQ1-8).** On the legacy root CA host only: the Online Responder's own configuration, its revocation configurations,
+  its IIS application and pool, and a new OCSP signing certificate from the existing OCSP response signing template when the current one is
+  missing or expired. Never the CA on that host, its templates or another role.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
