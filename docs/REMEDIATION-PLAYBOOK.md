@@ -1621,13 +1621,14 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
 - Why it happens:    "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP; Extended Protection is off unless someone turned it on.
 - Why the fix works: With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and the script sets Extended Protection to Required for Windows Authentication on /CertSrv, which binds the sign-in to the TLS channel so a relayed sign-in is refused. That is Microsoft's guidance (KB5005413): HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.
 - Safety:            The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no https binding or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.
-- Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /CertSrv. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the old settings (an IIS configuration backup is made as well) (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
+- Parameters:        `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /CertSrv. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the copy of the IIS configuration and the record of the old settings (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
 - How to verify:     The script ends with "Result: fixed" only after it has read both settings back and HTTP /certsrv/ answers 403 with no sign-in offered while HTTPS still answers; a second run says "Result: nothing to do". Then run the health check: the Warning "offers Windows sign-in ... over plain HTTP: an NTLM relay target (ESC8)" is gone.
-- How to undo:       Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS.
+- How to undo:       Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.
 - Risk:              Medium: people and tools that use Web Enrollment over plain HTTP, or a client that cannot send Extended Protection (channel binding), can no longer sign in there; the script refuses when HTTPS does not answer.
 - Restart impact:    None: IIS applies both settings to /CertSrv by itself within a few seconds; nothing restarts.
-- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (FIX-13): inject 2026-12-09 · detect 2026-12-09 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed with the cause (administrator and normal user; the FIX-12 build the same)) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the settings before) for Administrators and SYSTEM only; nothing new in IIS's own backup store after any run)
 - Earlier sessions:
+  - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; refused: a site without /CertSrv, a second run)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: sslFlags None again; the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject ("Require SSL" cleared on /certsrv of `root-ca01`) · detect (both accounts, ESC8 `CONFIG_RISK`) · fix · verify (HTTP 403 with no sign-in offered; both runs equal the baseline) · rollback = the inject. The verify step first ran before IIS had applied the change; a 5-second wait was added and the amended script was run again against the same inject
@@ -1648,14 +1649,15 @@ Extended Protection, or removing Web Enrollment if nobody uses it.
 Safety: only /CertSrv of the site named; nothing changes when both settings are right already; refused when the site has no https binding
 or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable).
 Security tools: the script runs appcmd.exe to change IIS settings on a CA host; that is expected.
-Undo: the script prints the exact command at the end ("Undo: ..."): it sets both settings back to the values they had before. An IIS
-configuration backup is made as well (appcmd restore backup <name> reloads all of IIS: a last resort).
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-16-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
+the IIS configuration (applicationHost.config) and the two old values; nothing is written to IIS's own backup store.
+Undo: the script prints the exact command at the end ("Undo: ..."): it sets both settings back to the values they had before.
 #>
 [CmdletBinding()]
 param(
     # The IIS web site that hosts /CertSrv.
     [string]$SiteName = 'Default Web Site',
-    # Folder for the record of the old settings (an IIS configuration backup is made as well).
+    # Folder for the copy of the IIS configuration and the record of the old settings (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 15
@@ -1690,7 +1692,7 @@ if (-not $needSsl -and -not $needEpa) { Write-Output 'Result: nothing to do - SS
 if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { throw ('Result: not fixed - the site {0} has no https binding: add HTTPS with a trusted certificate first. Nothing was changed.' -f $SiteName) }
 $https = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
 if ($https.Code -lt 0) { throw 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
-# 2. Backup: the two old values and an IIS configuration backup.
+# 2. Backup: a copy of the IIS configuration and the two old values, in the backup folder.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
@@ -1703,12 +1705,10 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-$name = 'WebEnrollSsl-{0:yyyyMMddHHmmss}' -f (Get-Date)
-& $ac add backup $name | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
-('sslFlags={0}' -f $ssl), ('extendedProtection.tokenChecking={0}' -f $epa), ('IIS backup={0}' -f $name) | Out-File (Join-Path $BackupPath 'webenroll-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'webenroll-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0} and IIS configuration backup {1}' -f $BackupPath, $name)
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
+('sslFlags={0}' -f $ssl), ('extendedProtection.tokenChecking={0}' -f $epa) | Out-File (Join-Path $BackupPath 'webenroll-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'webenroll-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: Require SSL and Extended Protection (Required) on /CertSrv only.
 if ($needSsl) { & $ac set config $loc /section:access /sslFlags:"Ssl, Ssl128" /commit:apphost | Out-Null }
 if ($needEpa) { & $ac set config $loc -section:$win /extendedProtection.tokenChecking:"Require" /commit:apphost | Out-Null }
@@ -1913,13 +1913,14 @@ Write-Output $undo
 - Why it happens:    The responder's address (http://<host>/ocsp) is served by IIS from the application pool OCSPISAPIAppPool. When that pool is stopped (by hand, or by rapid-fail protection after repeated crashes) or the web site is stopped, the address answers HTTP 503 or does not answer at all, so no client gets an OCSP answer although the Online Responder service itself runs.
 - Why the fix works: Starting the pool (and the site) makes IIS route /ocsp requests to the responder again.
 - Safety:            The script only starts what is stopped and changes no setting. A pool or site that is still starting or stopping gets 60 seconds to settle; otherwise nothing is changed (this pool can take more than a minute to stop: then run the script again). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
-- Parameters:        `-PoolName` (optional; default `'OCSPISAPIAppPool'`): The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it). · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /ocsp. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-19-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the state before the change (an IIS configuration backup is made as well) (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for the local test request.
+- Parameters:        `-PoolName` (optional; default `'OCSPISAPIAppPool'`): The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it). · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts /ocsp. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-19-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the copy of the IIS configuration and the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for the local test request.
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that pool and site run and that /ocsp/ no longer answers 503. Then run the health check: the OCSP findings "answers HTTP 503 (service unavailable)" are gone.
 - How to undo:       Stop-WebAppPool OCSPISAPIAppPool (only for a test; the pool can take more than a minute to stop).
 - Risk:              Low: it only starts what is stopped (it waits for a pool that is still stopping) and changes no setting.
 - Restart impact:    None: the pool was not running; starting it took about 4 seconds in the lab.
-- Proven in lab (FIX-11): inject 2026-12-07 · detect 2026-12-07 (3 Fails `SERVICE_FAILING` (HTTP 503 from HTTP.sys), Confirmed with the cause (administrator and normal user)) · fix 2026-12-07 · verify 2026-12-07 · undo 2026-12-07 (Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again (exit code 0); a second run said nothing to do (exit 0); run while the pool was still stopping: after 60 s one "not fixed" sentence, nothing changed, exit code 1; backup folders under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (FIX-13): inject 2026-12-09 · detect 2026-12-09 (3 Fails `SERVICE_FAILING` (HTTP 503 from HTTP.sys), Confirmed with the cause (administrator and normal user; the FIX-12 build the same)) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the state before) for Administrators and SYSTEM only; nothing new in IIS's own backup store after any run)
 - Earlier sessions:
+  - Proven in lab (FIX-11): inject 2026-12-07 · detect 2026-12-07 (3 Fails `SERVICE_FAILING` (HTTP 503 from HTTP.sys), Confirmed with the cause (administrator and normal user)) · fix 2026-12-07 · verify 2026-12-07 · undo 2026-12-07 (Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again (exit code 0); a second run said nothing to do (exit 0); run while the pool was still stopping: after 60 s one "not fixed" sentence, nothing changed, exit code 1; backup folders under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (Stop-WebAppPool (the same action as the inject; the pool needed about 72 s to stop), then the script again)
   - Proven in lab (FIX-2, 2026-11-30): inject (OCSPISAPIAppPool stopped on `root-ca01`; the address answers 503) · detected after the F2-02 fix (both accounts, Warning `SERVICE_FAILING`, topic OCSP_UNAVAILABLE) · fix · verify (pool and site Started) · rollback = the inject · proven three times (the pool can take more than a minute to stop; the script waits for a settled state).
@@ -1940,6 +1941,8 @@ seconds to settle; if it does not, nothing is changed (this pool can take more t
 After a start the script waits up to 60 seconds for both to be Started.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in
 the backup folder the script printed).
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-19-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
+the IIS configuration (applicationHost.config) and the state before the change; nothing is written to IIS's own backup store.
 Undo: Stop-WebAppPool OCSPISAPIAppPool (only if the responder must be off on purpose).
 #>
 [CmdletBinding()]
@@ -1948,7 +1951,7 @@ param(
     [string]$PoolName = 'OCSPISAPIAppPool',
     # The IIS web site that hosts /ocsp.
     [string]$SiteName = 'Default Web Site',
-    # Folder for the record of the state before the change (an IIS configuration backup is made as well).
+    # Folder for the copy of the IIS configuration and the record of the state before the change (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-19-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for the local test request.
     [int]$TimeoutSeconds = 15
@@ -2002,10 +2005,10 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 ('Pool={0}; Site={1}' -f $pool, $site) | Out-File (Join-Path $BackupPath 'state-before.txt')
-& "$env:windir\system32\inetsrv\appcmd.exe" add backup ('OcspPoolFix-{0:yyyyMMddHHmmss}' -f (Get-Date)) | Out-Null
-if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0} (and an IIS configuration backup)' -f $BackupPath)
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change. A start that IIS refuses is not shown as an error: the states read below say what happened.
 if ($site -ne 'Started') { $changed = $true; try { Start-Website -Name $SiteName } catch { Write-Output 'IIS did not accept the start of the web site.' } }
 if ($pool -ne 'Started') { $changed = $true; try { Start-WebAppPool -Name $PoolName } catch { Write-Output 'IIS did not accept the start of the application pool.' } }
@@ -2928,14 +2931,15 @@ Proven in session BUILD-3 Part D on the build of `docs/LAB-BUILD.md` section 9 (
 - Rights needed:     Local administrator on the CES/CEP server.
 - Why it happens:    A pool or the site was stopped by hand, or IIS disabled a pool after repeated failures, typically because its identity cannot sign in: the account was disabled or locked out, or its password was changed in Active Directory but not in IIS.
 - Why the fix works: Starting the site and the pools lets IIS load the CEP and CES applications again; giving the pools the account's current password (-PoolCredential) lets them sign in. A disabled or locked-out identity is refused: enabling it is a directory change, made by hand (see the finding about the account).
-- Safety:            It only starts what is stopped (and, with -PoolCredential, stores the given password for pools that already run as that account), makes an IIS configuration backup first and refuses when the identity is disabled or locked out. The site and each pool, when still starting or stopping, get 60 seconds to settle; otherwise nothing is changed. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
-- Parameters:        `-PoolName` (optional; default `@('WSEnrollmentServer', 'WSEnrollmentPolicyServer')`): The application pools of CES and CEP (the names their setup gives them); a pool that does not exist here is skipped. · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts the CES and CEP applications. · `-HostName` (optional; default `([Net.Dns]::GetHostEntry([string]$env:COMPUTERNAME).HostName)`): The name in the CES/CEP addresses that the TLS certificate of this server covers (used for the local test requests). · `-PoolCredential` (optional): Only when the identity's password was changed in Active Directory: a credential object with the account and its current password. · `-PurgeKerberosTickets` (optional): Switch: after a change to the identity's delegation or service names, empty the Kerberos ticket caches of its logon sessions on this server. · `-Recycle` (optional): Switch: restart running pools too (after a change on the CA that a renewal-only CES read at its start). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-28-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `20`): Time limit in seconds for each local test request.
+- Safety:            It only starts what is stopped (and, with -PoolCredential, stores the given password for pools that already run as that account), writes its backup (a copy of the IIS configuration) first and refuses when the identity is disabled or locked out. The site and each pool, when still starting or stopping, get 60 seconds to settle; otherwise nothing is changed. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
+- Parameters:        `-PoolName` (optional; default `@('WSEnrollmentServer', 'WSEnrollmentPolicyServer')`): The application pools of CES and CEP (the names their setup gives them); a pool that does not exist here is skipped. · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts the CES and CEP applications. · `-HostName` (optional; default `([Net.Dns]::GetHostEntry([string]$env:COMPUTERNAME).HostName)`): The name in the CES/CEP addresses that the TLS certificate of this server covers (used for the local test requests). · `-PoolCredential` (optional): Only when the identity's password was changed in Active Directory: a credential object with the account and its current password. · `-PurgeKerberosTickets` (optional): Switch: after a change to the identity's delegation or service names, empty the Kerberos ticket caches of its logon sessions on this server. · `-Recycle` (optional): Switch: restart running pools too (after a change on the CA that a renewal-only CES read at its start). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-28-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the copy of the IIS configuration and the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `20`): Time limit in seconds for each local test request.
 - How to verify:     The script ends with "Result: fixed" only after every CES and CEP address of the site answers without a server error (400, 401 or 403 are the normal answers to an unsigned request); a second run says "Result: nothing to do". Then run the health check: the HTTP 503 Fails (or "does not accept connections on TCP 443") of the CES addresses and the CEP Warning are gone.
-- How to undo:       Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test); the IIS backup it printed restores an old identity password.
+- How to undo:       Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test). After -PoolCredential the old identity settings are in the copy of applicationHost.config in the backup folder; copying that file back puts back all of IIS's configuration (a last resort).
 - Risk:              Low: it starts what is stopped; with -PoolCredential or -Recycle it restarts the pools (a few seconds).
 - Restart impact:    None: what it starts was not running. With -PoolCredential or -Recycle it restarts both pools: about 5 seconds in the lab; a request in that moment gets HTTP 503 and is retried by the client.
-- Proven in lab (FIX-11): inject 2026-12-07 · detect 2026-12-07 (3 Fails `HTTP_500` (HTTP 503 from HTTP.sys), Confirmed with the cause (administrator and normal user)) · fix 2026-12-07 · verify 2026-12-07 · undo 2026-12-07 (Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again (exit code 0); a second run said nothing to do (exit 0); the pool caught while stopping: the script waited, then fixed it (exit 0); backup folders under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (FIX-13): inject 2026-12-09 · detect 2026-12-09 (3 Fails `HTTP_500` (HTTP 503 from HTTP.sys), Confirmed with the cause (administrator and normal user; the FIX-12 build the same)) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the state before) for Administrators and SYSTEM only; nothing new in IIS's own backup store after any run)
 - Earlier sessions:
+  - Proven in lab (FIX-11): inject 2026-12-07 · detect 2026-12-07 (3 Fails `HTTP_500` (HTTP 503 from HTTP.sys), Confirmed with the cause (administrator and normal user)) · fix 2026-12-07 · verify 2026-12-07 · undo 2026-12-07 (Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again (exit code 0); a second run said nothing to do (exit 0); the pool caught while stopping: the script waited, then fixed it (exit 0); backup folders under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (BUILD-3): inject 2026-12-01 · detect 2026-12-01 · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (the CEP pool stopped as a second fault (the same kind of action as the inject), then the script again; later the site stopped (D2), the identity disabled (D7a) and its password out of step (D7b, with -PoolCredential), each fixed by the script)
 
@@ -2955,12 +2959,16 @@ Why the fix works: starting the site and the pools lets IIS load the CEP and CES
 current password lets them sign in. A disabled or locked-out account is refused here: enabling it is a directory change for a domain
 administrator, and the script says so.
 Safety: the script only starts what is stopped and, with -PoolCredential, stores the given password for pools that already run as that
-account. It changes no other setting, makes an IIS configuration backup first, and refuses when the identity is disabled or locked out.
+account. It changes no other setting, writes its backup first, and refuses when the identity is disabled or locked out.
 The site and each pool, when still starting or stopping, are given 60 seconds to settle; if one does not, nothing is changed. After a
 start or restart the script waits up to 60 seconds for each to be Started.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in
-the backup folder and the IIS configuration backup the script printed).
-Undo: Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test); the IIS backup it printed restores the old identity.
+the backup folder the script printed).
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-28-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
+the IIS configuration (applicationHost.config, which holds each pool's identity) and the state before the change;
+nothing is written to IIS's own backup store.
+Undo: Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test). After -PoolCredential the old identity settings are in
+the copy of applicationHost.config in the backup folder; copying that file back puts back all of IIS's configuration (a last resort).
 #>
 [CmdletBinding()]
 param(
@@ -2977,7 +2985,7 @@ param(
     [switch]$PurgeKerberosTickets,
     # Restart running pools too (after a change on the CA that a renewal-only CES read at its start, such as the renew-on-behalf-of flag).
     [switch]$Recycle,
-    # Folder for the record of the state before the change (created when needed).
+    # Folder for the copy of the IIS configuration and the record of the state before the change (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-28-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 20
@@ -3064,11 +3072,10 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-$bk = 'EnrollWebPoolFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)
-& $appcmd add backup $bk | Out-Null
-if ($LASTEXITCODE -ne 0) { Exit-Result 1 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 (@("Site $SiteName=$site") + @($pools | ForEach-Object { '{0}={1}' -f $_, $state[$_] })) | Out-File (Join-Path $BackupPath 'state-before.txt')
-Write-Output ('Backup: IIS configuration backup {0}; state in {1}' -f $bk, $BackupPath)
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change. A start or restart that IIS refuses is not shown as an error: the states read below say what happened.
 if ($PoolCredential) {
     foreach ($p in $pools) {
@@ -3100,7 +3107,7 @@ $site = Wait-IisState 'site' $SiteName @('Started')
 foreach ($p in $pools) { $state[$p] = Wait-IisState 'pool' $p @('Started') }
 $down = @($pools | Where-Object { $state[$_] -ne 'Started' } | ForEach-Object { '{0} {1}' -f $_, $state[$_] })
 Write-Output ('After: site {0}; {1}' -f $site, (($pools | ForEach-Object { '{0} {1}' -f $_, $state[$_] }) -join '; '))
-$undoText = $(if ($changed) { ' The state before the change is in {0} (and the IIS configuration backup {1}).' -f $BackupPath, $bk } else { ' Nothing was changed.' })
+$undoText = $(if ($changed) { ' The state before the change is in {0}.' -f $BackupPath } else { ' Nothing was changed.' })
 if ($site -ne 'Started' -or $down.Count -gt 0) {
     Exit-Result $(if ($changed) { 2 } else { 1 }) ('Result: {0} - after waiting 60 seconds the web site is {1} and not every pool is Started ({2}): look at the System log (source WAS: 5021 identity invalid, 5059 pool disabled) and the pool identity.{3}' -f $(if ($changed) { 'stopped partway' } else { 'not fixed' }), $site, $(if ($down.Count -gt 0) { $down -join '; ' } else { 'pools Started' }), $undoText)
 }
@@ -3423,21 +3430,22 @@ Write-Output $undo
 ```
 
 ### RP-32: Bind a valid TLS certificate for every name to the enrollment web services (`Fix-EnrollmentWebTlsBinding.ps1`)
-- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-12 (the certificate's names are read as DER and its chain with Test-Certificate, the same in every display language; the key is proven by the binding and a handshake; any failure of the change or the check puts the old binding back; an undo command is printed; the backup is kept under ProgramData). Not offerable while its cause is not confirmed by the run (docs/ROADMAP.md, engine gaps). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).
+- Offered by the product: no, under revision: Repaired in FIX-6 for AUDIT-6B A6B-12 (the certificate's names are read as DER and its chain with Test-Certificate, the same in every display language; the key is proven by the binding and a handshake; any failure of the change or the check puts the old binding back; an undo command is printed; the backup is kept under ProgramData). Not offerable while its cause is not confirmed by the run (docs/ROADMAP.md, engine gaps). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). FIX-13 (owner decision D56): it backs up only to its D32 folder (nothing in IIS's own backup store), and its printed undo line keeps $_ (before, the line lost it and could not bind the old certificate again); re-proven in the lab in FIX-13.
 - Repairs (cause):  `enrollment-web-tls-certificate-wrong`; class Repair
 - Applies to:        `TLS_NAME_MISMATCH`, category `CES`; or `TLS_HANDSHAKE_FAIL`, category `CES`.
 - Where to run:      On the CES/CEP server named in the finding, in an elevated Windows PowerShell 5.1 window. A valid certificate for the names must already be in the computer's Personal store.
 - Rights needed:     Local administrator on the CES/CEP server.
 - Why it happens:    The certificate was deleted or renewed and the binding still names the old thumbprint (the server keeps serving it from memory until a restart), or a certificate for another name (often the server's own name only, not the alias in the addresses) was bound.
 - Why the fix works: IIS hands every client the certificate the binding names; binding a valid certificate that covers every name clients use, with its private key, lets the handshake and the name check succeed.
-- Safety:            It only chooses a certificate that is valid now, allows Server Authentication, chains to a trusted root without a revoked certificate and covers every name given; it refuses when none does, makes an IIS configuration backup and records the old thumbprint first. The key is proven by the binding and a handshake with every name: when either fails, the old binding is put back at once.
-- Parameters:        `-HostName` (required): Every DNS name clients use for the CES/CEP addresses (the alias from the finding first; add the server's own name, separated by commas). · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts CES and CEP. · `-Port` (optional; default `443`): The HTTPS port of the site. · `-BindingInformation` (optional; default `''`): Only when the site has several https bindings on that port: the one to repair, as IIS writes it (address:port:host name). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-32-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the record of the old binding (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
+- Safety:            It only chooses a certificate that is valid now, allows Server Authentication, chains to a trusted root without a revoked certificate and covers every name given; it refuses when none does, and records the old thumbprint and a copy of the IIS configuration first. The key is proven by the binding and a handshake with every name: when either fails, the old binding is put back at once.
+- Parameters:        `-HostName` (required): Every DNS name clients use for the CES/CEP addresses (the alias from the finding first; add the server's own name, separated by commas). · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts CES and CEP. · `-Port` (optional; default `443`): The HTTPS port of the site. · `-BindingInformation` (optional; default `''`): Only when the site has several https bindings on that port: the one to repair, as IIS writes it (address:port:host name). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-32-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the copy of the IIS configuration and the record of the old binding (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only after a handshake with every name gets the new certificate and passes the name and chain checks; a second run says "Result: nothing to do". Then run the health check: the TLS Warnings of the CES addresses (and "closes every TLS handshake") are gone.
 - How to undo:       Run the line the script printed after "Undo:": it binds the old certificate again (or removes the binding when there was none). The script itself puts the old binding back when its change or check fails.
 - Risk:              Low: it only rebinds HTTPS to a certificate that passes the same checks clients make.
 - Restart impact:    None: the new binding is used for the next connection (within 2 seconds in the lab).
-- Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (a certificate naming only the server (no Server Authentication purpose) bound; the printed undo line run on the CES server, the fault back and detected again (Warning CHAIN_INVALID), then the script again; a second run said nothing to do; refused a name that no certificate covers (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run)
+- Proven in lab (FIX-13): inject 2026-12-09 · detect 2026-12-09 (3 Warnings `CHAIN_INVALID`, no cause confirmed (administrator and normal user; the FIX-12 build the same)) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (a certificate naming only the server (no Server Authentication purpose) bound; refused a name that no certificate covers (exit 1, nothing changed); the printed undo line run as printed (FIX-13 corrected it: it had lost $_ and could not bind the old certificate again), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the old binding) for Administrators and SYSTEM only; nothing new in IIS's own backup store after any run; not offered by the product (cause not confirmable), so the catalog text was run)
 - Earlier sessions:
+  - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (a certificate naming only the server (no Server Authentication purpose) bound; the printed undo line run on the CES server, the fault back and detected again (Warning CHAIN_INVALID), then the script again; a second run said nothing to do; refused a name that no certificate covers (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run)
   - Proven in lab (BUILD-3): inject 2026-12-01 · detect 2026-12-02 (Warning `TLS_NAME_MISMATCH`, topic `CES_CEP_ENDPOINT_FAIL` (administrator and normal user); Warning `TLS_HANDSHAKE_FAIL`, topic `CES_CEP_ENDPOINT_FAIL` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (a certificate naming only the server bound again (the inject of D4), then deleted while bound and the server restarted (D3), and the script again)
 
 ```powershell
@@ -3453,8 +3461,11 @@ name (often the server's own name only, not the alias in the addresses) was boun
 Why the fix works: IIS hands every client the certificate the binding names; binding a valid certificate that covers every name clients
 use (and has its private key) lets the handshake and the name check succeed.
 Safety: the script only chooses a certificate that is valid now, has its private key, allows Server Authentication, chains to a trusted
-root and covers every name given; it refuses when none does, makes an IIS configuration backup and records the old thumbprint first.
-Undo: bind the old thumbprint again (IIS Manager > Site > Bindings > https), or restore the IIS backup it printed (only for a test).
+root and covers every name given; it refuses when none does, and records the old thumbprint and a copy of the IIS configuration first.
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-32-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
+the IIS configuration (applicationHost.config) and the old thumbprint; nothing is written to IIS's own backup store.
+Undo: the script prints the exact command at the end ("Undo: ..."): it binds the old certificate again (or removes the binding when there
+was none).
 #>
 [CmdletBinding()]
 param(
@@ -3466,7 +3477,7 @@ param(
     [int]$Port = 443,
     # Only when the site has several https bindings on that port: the one to repair, as IIS writes it (address:port:host name), for example *:443:enroll.corp.example.test.
     [string]$BindingInformation = '',
-    # Folder for the record of the old binding (created when needed).
+    # Folder for the copy of the IIS configuration and the record of the old binding (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-32-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
@@ -3543,12 +3554,11 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-$bk = 'EnrollWebTlsFix-{0:yyyyMMdd-HHmmss}' -f (Get-Date)
-& $appcmd add backup $bk | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 ('old thumbprint {0}' -f $oldHash) | Out-File (Join-Path $BackupPath 'binding-before.txt')
-Write-Output ('Backup: IIS configuration backup {0}; old thumbprint in {1}' -f $bk, $BackupPath)
-$undo = $(if ($oldHash) { "Undo: Import-Module WebAdministration; Remove-Item '{3}'; (Get-WebBinding -Name '{1}' -Protocol https | Where-Object {{ $_.bindingInformation -eq '{4}' }}).AddSslCertificate('{2}', 'My')" -f $Port, $SiteName, $oldHash, $sslPath, $binding.bindingInformation } else { "Undo: Import-Module WebAdministration; Remove-Item '{0}'" -f $sslPath })
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'binding-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
+$undo = $(if ($oldHash) { "Undo: Import-Module WebAdministration; Remove-Item '{3}'; (Get-WebBinding -Name '{1}' -Protocol https | Where-Object {{ `$_.bindingInformation -eq '{4}' }}).AddSslCertificate('{2}', 'My')" -f $Port, $SiteName, $oldHash, $sslPath, $binding.bindingInformation } else { "Undo: Import-Module WebAdministration; Remove-Item '{0}'" -f $sslPath })
 # 3. Change: bind the chosen certificate to the https binding. Any failure puts the old binding back at once.
 $rollback = {
     Remove-Item $sslPath -ErrorAction SilentlyContinue
@@ -3712,14 +3722,15 @@ Write-Output $undo
 - Rights needed:     Local administrator on the CES/CEP server.
 - Why it happens:    "Require SSL" was cleared or Extended Protection was set to Off or Accept on the Windows sign-in application (often while troubleshooting a client), and the site also listens on HTTP.
 - Why the fix works: Microsoft's KB5005413: with "Require SSL" IIS answers HTTP with 403 before any sign-in, and Extended Protection "Required" in IIS with policyEnforcement="Always" in the service's web.config binds the Windows sign-in to the TLS channel, which a relayed sign-in cannot match. Removing the HTTP binding as well (-RemoveHttpBinding) leaves nothing on HTTP, which only a site that serves nothing else can afford.
-- Safety:            The script changes only the CES and CEP applications with Windows sign-in (*_Kerberos) of the site named, keeps every HTTP binding unless -RemoveHttpBinding is given, and refuses that switch when the site serves other applications, virtual directories or files (a CRL folder, OCSP or NDES on HTTP would stop). It refuses when HTTPS does not answer here, changes nothing when all is right already, and makes an IIS configuration backup and copies of every web.config first. The HTTP firewall rule is found by its name and turned off only when no site on the server keeps an HTTP binding. Security tools: it changes IIS settings and web.config files on a PKI server; that is expected.
-- Parameters:        `-HostName` (optional; default `([Net.Dns]::GetHostEntry([string]$env:COMPUTERNAME).HostName)`): The name in the CES/CEP addresses that the TLS certificate covers (used for the local checks), from the finding. · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts CES and CEP. · `-RemoveHttpBinding` (optional): Switch: also remove the HTTP bindings of the site (refused when the site serves anything besides CES and CEP). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-34-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for copies of the web.config files and the state before the change. Under ProgramData, not TEMP: the undo needs these copies. Delete it when the undo is no longer needed (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
+- Safety:            The script changes only the CES and CEP applications with Windows sign-in (*_Kerberos) of the site named, keeps every HTTP binding unless -RemoveHttpBinding is given, and refuses that switch when the site serves other applications, virtual directories or files (a CRL folder, OCSP or NDES on HTTP would stop). It refuses when HTTPS does not answer here, changes nothing when all is right already, and copies the IIS configuration and every web.config into its backup folder first. The HTTP firewall rule is found by its name and turned off only when no site on the server keeps an HTTP binding. Security tools: it changes IIS settings and web.config files on a PKI server; that is expected.
+- Parameters:        `-HostName` (optional; default `([Net.Dns]::GetHostEntry([string]$env:COMPUTERNAME).HostName)`): The name in the CES/CEP addresses that the TLS certificate covers (used for the local checks), from the finding. · `-SiteName` (optional; default `'Default Web Site'`): The IIS web site that hosts CES and CEP. · `-RemoveHttpBinding` (optional): Switch: also remove the HTTP bindings of the site (refused when the site serves anything besides CES and CEP). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-34-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for copies of the IIS configuration, the web.config files and the state before the change. Under ProgramData, not TEMP: the undo needs these copies. Delete it when the undo is no longer needed (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each local test request.
 - How to verify:     The script ends with "Result: fixed" only after it has read the settings back on every Windows sign-in application (Require SSL, Extended Protection Required, web.config Always) and HTTP offers no Windows sign-in there while HTTPS answers; a second run says "Result: nothing to do". Then run the health check: the Warning "served over HTTP, not HTTPS, as well ... offers Windows sign-in" is gone.
 - How to undo:       Run the line the script printed after "Undo:". It sets Require SSL and Extended Protection back to the old values, copies the saved web.config files back, and (after -RemoveHttpBinding) adds the HTTP bindings back and turns the firewall rule on again if the script turned it off.
 - Risk:              Medium: clients that reach CES or CEP over plain HTTP, or that cannot send Extended Protection (channel binding), can no longer sign in there. With -RemoveHttpBinding everything else on that site stops answering over HTTP (CRL and CA certificate downloads, OCSP, NDES), so the script refuses it when the site serves anything besides CES and CEP.
 - Restart impact:    Restarts the CES and CEP applications it changes: about 1 second (a settings or web.config change makes IIS start that application again; an application already right is not touched); a request in that second fails and the client retries.
-- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (appcmd sslFlags and EPA back, web.config copied back), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (FIX-13): inject 2026-12-09 · detect 2026-12-09 (Warning `CONFIG_RISK`, topic `ESC8`, Confirmed with the cause (administrator and normal user; the FIX-12 build the same)) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (the printed undo line run (appcmd sslFlags and EPA back, web.config copied back from the backup folder; the injected state exactly), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config, each web.config it changes and the old values) for Administrators and SYSTEM only; nothing new in IIS's own backup store after any run)
 - Earlier sessions:
+  - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the printed undo line run (appcmd sslFlags and EPA back, web.config copied back), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run, the fault back, then the script again; -RemoveHttpBinding proven on the CES/CEP server and refused on a CA host whose site also serves CertEnroll, OCSP and NDES; refused: a host without IIS, a second run)
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `CONFIG_RISK`, topic `ESC8` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (Extended Protection, Require SSL and the HTTP binding undone again (the same action as the inject), then the script again)
 
@@ -3741,8 +3752,10 @@ Safety: only the CES and CEP applications with Windows sign-in (*_Kerberos) of t
 folder, OCSP or NDES on HTTP would stop). Refused when HTTPS does not answer here; nothing changes when all is right already. The HTTP
 firewall rule is found by its name and turned off only when no site on this server keeps an HTTP binding.
 Security tools: the script changes IIS settings and web.config files on a PKI server; that is expected.
-Undo: the script prints the exact command at the end ("Undo: ..."). An IIS configuration backup is made as well (appcmd restore backup
-<name> reloads all of IIS: a last resort).
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-34-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
+the IIS configuration (applicationHost.config), of every web.config it changes and the old values (the undo needs them);
+nothing is written to IIS's own backup store.
+Undo: the script prints the exact command at the end ("Undo: ...").
 #>
 [CmdletBinding()]
 param(
@@ -3797,7 +3810,7 @@ Write-Output ('Before: HTTP bindings on {0}: {1}' -f $SiteName, $(if ($http.Coun
 if ($wrong -eq 0 -and ($http.Count -eq 0 -or -not $RemoveHttpBinding)) { Write-Output 'Result: nothing to do - Require SSL, Extended Protection Required and web.config Always on every Windows sign-in application.'; return }
 $probe = 'https://{0}{1}/service.svc' -f $HostName, $apps[0].path
 if ((Get-Answer $probe).Code -lt 0) { throw ('Result: not fixed - HTTPS does not answer at {0} with a trusted certificate: repair HTTPS first (or give -HostName the name the certificate covers). Nothing was changed.' -f $probe) }
-# 2. Backup: an IIS configuration backup, every web.config, the old values.
+# 2. Backup: a copy of the IIS configuration, every web.config, the old values.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
@@ -3810,9 +3823,8 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-$bk = 'EnrollWebEpaFix-{0:yyyyMMddHHmmss}' -f (Get-Date)
-& $appcmd add backup $bk | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
 $undo = New-Object System.Collections.Generic.List[string]
 foreach ($s in @($state | Where-Object { $_.Wrong })) {
     $copy = Join-Path $BackupPath ($s.Path.Trim('/') + '.web.config')
@@ -3823,7 +3835,7 @@ foreach ($s in @($state | Where-Object { $_.Wrong })) {
     $undo.Add(('Copy-Item -LiteralPath {0} -Destination {1} -Force' -f (Get-Literal $copy), (Get-Literal (Join-Path $s.Dir 'web.config'))))
 }
 $state | Format-List | Out-File (Join-Path $BackupPath 'state-before.txt')
-Write-Output ('Backup: IIS configuration backup {0}; web.config copies in {1}' -f $bk, $BackupPath)
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change, only where it is not right yet: Require SSL, Extended Protection Required and web.config Always on each Windows sign-in
 # application (an application already right is not touched, so it does not restart); HTTP only with -RemoveHttpBinding.
 foreach ($s in @($state | Where-Object { $_.Wrong })) {

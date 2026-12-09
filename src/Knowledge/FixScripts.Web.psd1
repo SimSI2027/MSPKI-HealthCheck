@@ -155,15 +155,15 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
             WhereToRun     = 'On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.'
             Parameters     = @(
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /CertSrv.' },
-                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the old settings (an IIS configuration backup is made as well) (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the copy of the IIS configuration and the record of the old settings (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for each local test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after it has read both settings back and HTTP /certsrv/ answers 403 with no sign-in offered while HTTPS still answers; a second run says "Result: nothing to do". Then run the health check: the Warning "offers Windows sign-in ... over plain HTTP: an NTLM relay target (ESC8)" is gone.'
-            HowToUndo      = 'Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS.'
+            HowToUndo      = 'Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.'
             RiskLevel      = 'Medium: people and tools that use Web Enrollment over plain HTTP, or a client that cannot send Extended Protection (channel binding), can no longer sign in there; the script refuses when HTTPS does not answer.'
             RestartImpact  = 'None: IIS applies both settings to /CertSrv by itself within a few seconds; nothing restarts.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-09 (FIX-13)'
+            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the settings before) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run' }
             Script         = @'
 <#
 Fix: Web Enrollment (/certsrv) accepts Windows sign-in (NTLM or Negotiate) over plain HTTP (the "ESC8" pattern): an attacker who makes a
@@ -180,14 +180,15 @@ Extended Protection, or removing Web Enrollment if nobody uses it.
 Safety: only /CertSrv of the site named; nothing changes when both settings are right already; refused when the site has no https binding
 or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable).
 Security tools: the script runs appcmd.exe to change IIS settings on a CA host; that is expected.
-Undo: the script prints the exact command at the end ("Undo: ..."): it sets both settings back to the values they had before. An IIS
-configuration backup is made as well (appcmd restore backup <name> reloads all of IIS: a last resort).
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-16-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
+the IIS configuration (applicationHost.config) and the two old values; nothing is written to IIS's own backup store.
+Undo: the script prints the exact command at the end ("Undo: ..."): it sets both settings back to the values they had before.
 #>
 [CmdletBinding()]
 param(
     # The IIS web site that hosts /CertSrv.
     [string]$SiteName = 'Default Web Site',
-    # Folder for the record of the old settings (an IIS configuration backup is made as well).
+    # Folder for the copy of the IIS configuration and the record of the old settings (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 15
@@ -222,7 +223,7 @@ if (-not $needSsl -and -not $needEpa) { Write-Output 'Result: nothing to do - SS
 if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { throw ('Result: not fixed - the site {0} has no https binding: add HTTPS with a trusted certificate first. Nothing was changed.' -f $SiteName) }
 $https = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
 if ($https.Code -lt 0) { throw 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
-# 2. Backup: the two old values and an IIS configuration backup.
+# 2. Backup: a copy of the IIS configuration and the two old values, in the backup folder.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
@@ -235,12 +236,10 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-$name = 'WebEnrollSsl-{0:yyyyMMddHHmmss}' -f (Get-Date)
-& $ac add backup $name | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Result: not fixed - the IIS configuration backup failed; nothing was changed.' }
-('sslFlags={0}' -f $ssl), ('extendedProtection.tokenChecking={0}' -f $epa), ('IIS backup={0}' -f $name) | Out-File (Join-Path $BackupPath 'webenroll-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'webenroll-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0} and IIS configuration backup {1}' -f $BackupPath, $name)
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
+('sslFlags={0}' -f $ssl), ('extendedProtection.tokenChecking={0}' -f $epa) | Out-File (Join-Path $BackupPath 'webenroll-before.txt')
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'webenroll-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: Require SSL and Extended Protection (Required) on /CertSrv only.
 if ($needSsl) { & $ac set config $loc /section:access /sslFlags:"Ssl, Ssl128" /commit:apphost | Out-Null }
 if ($needEpa) { & $ac set config $loc -section:$win /extendedProtection.tokenChecking:"Require" /commit:apphost | Out-Null }
@@ -380,15 +379,15 @@ Write-Output $undo
             Parameters     = @(
                 @{ Name = 'PoolName'; Required = $false; Default = '''OCSPISAPIAppPool'''; Description = 'The IIS application pool of the Online Responder (OCSPISAPIAppPool is the name setup gives it).' },
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /ocsp.' },
-                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-19-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the record of the state before the change (an IIS configuration backup is made as well) (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
+                @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-19-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the copy of the IIS configuration and the record of the state before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
                 @{ Name = 'TimeoutSeconds'; Required = $false; Default = '15'; Description = 'Time limit in seconds for the local test request.' }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that pool and site run and that /ocsp/ no longer answers 503. Then run the health check: the OCSP findings "answers HTTP 503 (service unavailable)" are gone.'
             HowToUndo      = 'Stop-WebAppPool OCSPISAPIAppPool (only for a test; the pool can take more than a minute to stop).'
             RiskLevel      = 'Low: it only starts what is stopped (it waits for a pool that is still stopping) and changes no setting.'
             RestartImpact  = 'None: the pool was not running; starting it took about 4 seconds in the lab.'
-            ProvenOn       = '2026-12-07 (FIX-11)'
-            Proof          = @{ Session = 'FIX-11'; Injected = '2026-12-07'; Detected = '2026-12-07'; Fixed = '2026-12-07'; Verified = '2026-12-07'; Undone = '2026-12-07'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again (exit code 0); a second run said nothing to do (exit 0); run while the pool was still stopping: after 60 s one "not fixed" sentence, nothing changed, exit code 1; backup folders under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-09 (FIX-13)'
+            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the state before) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run' }
             Script         = @'
 <#
 Fix: the IIS application pool of the Online Responder (or its web site) is stopped on an OCSP host, so its address answers HTTP 503 or
@@ -405,6 +404,8 @@ seconds to settle; if it does not, nothing is changed (this pool can take more t
 After a start the script waits up to 60 seconds for both to be Started.
 Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in
 the backup folder the script printed).
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-19-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
+the IIS configuration (applicationHost.config) and the state before the change; nothing is written to IIS's own backup store.
 Undo: Stop-WebAppPool OCSPISAPIAppPool (only if the responder must be off on purpose).
 #>
 [CmdletBinding()]
@@ -413,7 +414,7 @@ param(
     [string]$PoolName = 'OCSPISAPIAppPool',
     # The IIS web site that hosts /ocsp.
     [string]$SiteName = 'Default Web Site',
-    # Folder for the record of the state before the change (an IIS configuration backup is made as well).
+    # Folder for the copy of the IIS configuration and the record of the state before the change (created when needed).
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-19-{0:yyyyMMdd-HHmmss}' -f (Get-Date))),
     # Time limit in seconds for the local test request.
     [int]$TimeoutSeconds = 15
@@ -467,10 +468,10 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
+Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 ('Pool={0}; Site={1}' -f $pool, $site) | Out-File (Join-Path $BackupPath 'state-before.txt')
-& "$env:windir\system32\inetsrv\appcmd.exe" add backup ('OcspPoolFix-{0:yyyyMMddHHmmss}' -f (Get-Date)) | Out-Null
-if (-not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
-Write-Output ('Backup written to {0} (and an IIS configuration backup)' -f $BackupPath)
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'state-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
+Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change. A start that IIS refuses is not shown as an error: the states read below say what happened.
 if ($site -ne 'Started') { $changed = $true; try { Start-Website -Name $SiteName } catch { Write-Output 'IIS did not accept the start of the web site.' } }
 if ($pool -ne 'Started') { $changed = $true; try { Start-WebAppPool -Name $PoolName } catch { Write-Output 'IIS did not accept the start of the application pool.' } }

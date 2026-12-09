@@ -44,3 +44,67 @@ were removed from the host. Their issued records stay in the CA databases, becau
   `-verify -urlfetch` made the same fetches on the console.
 
 The preview build was not the cause in itself. The fix worked on it, so nothing about the build had to be recorded as a stop.
+
+## 2. F12-1: the five IIS entries back up only to their D32 folder (D56)
+
+**What changed in each script.** RP-16 (Web Enrollment over HTTPS with Extended Protection), RP-19 (Online Responder pool), RP-28
+(enrolment web service pools), RP-32 (TLS binding of the enrolment web services) and RP-34 (Extended Protection on the enrolment web
+services) each ran `appcmd add backup` into IIS's own backup store as well as writing their D32 folder. Every run left a backup behind
+there, which is where VERIFY-2 V2-07 and FIX-12 F12-2 found them. Now each script:
+- copies `applicationHost.config` into its D32 folder (`%ProgramData%\MSPKI-HealthCheck\Backups\<RP-id>-<time>`, or `-BackupPath`;
+  Administrators and SYSTEM only), next to the record it took before (state, settings, web.config copies or old thumbprint);
+- checks that the copy is there before changing anything, and stops with "the backup could not be written; nothing was changed" if not;
+- says where the backup is ("Backup written to ...") and, in its help, that nothing is written to IIS's own backup store;
+- no longer mentions an IIS backup in its undo text or the catalog's undo field. Restoring the whole of `applicationHost.config` from the
+  folder is named only as a last resort, where it applies.
+
+The playbook blocks carry the same text: the catalog is a copy of them.
+
+**A second defect, found in the live cycle (RP-32, older than this session).** RP-32 builds its "Undo:" line in a double-quoted string, so
+`$_` expanded to nothing. The printed line read `Where-Object { .bindingInformation -eq '*:443:' }`. Run as printed, it would remove the
+HTTPS binding and then fail to add the old one back. The FIX-12 text had the same line. It was not run on the host. RP-32 is one of the
+five scripts this session may change, so `$_` is now escaped. The corrected line was then run as printed in a repeated cycle and put the
+old binding back. A catalog scan found no other entry with an unintended expansion. RP-44's `" $_ "` is inside a pipeline, where it is meant.
+
+**Tests (red, then green).** `tests/Fix13.IisBackups.Tests.ps1`:
+- 21 tests for D56. Red: 16 failed on the old text (the 5 `-BackupPath` tests already passed). Green: 21 of 21.
+- 2 more for the undo line. Red: "no double-quoted string expands `$_`" failed for RP-32 at the undo line. Green: 27 of 27 with the pin
+  that the printed line keeps `$_.bindingInformation`.
+- The session pins in `Fix3.FixScripts`, `Fix6.Catalog` and `Finish1.FixStates` name FIX-13 now. The 91 fix-script test files: 1,661
+  passed, 0 failed, 3 skipped.
+
+**Live proof, one cycle each on the host its earlier proof used.** Each cycle followed the same steps:
+- inject the fault and confirm it on the server;
+- detect it with this build (administrator and normal user) and with the FIX-12 build (administrator);
+- save the offer as the product saves it (old text: `add backup`; new text: the D32 copy);
+- fix, run a second time ("nothing to do"), undo with the printed line or HowToUndo, and fix again;
+- verify both accounts, restore, and check the restore.
+
+After every script run the host's IIS backup list held no new backup. The only IIS-store entries that changed were IIS's own configuration
+history (`CFGHISTORY_*`), which IIS rotates on every configuration change.
+
+| Entry | Host | Fault injected | Detected (both accounts; FIX-12 build the same) | Fix / second run / undo / fix again | Verify (exit) |
+|---|---|---|---|---|---|
+| RP-19 | `root-ca01` | Online Responder pool stopped (about 72 s to stop) | 3 Fails `SERVICE_FAILING`, cause confirmed | 0 / 0 nothing to do / Stop-WebAppPool, 503 again / 0 | 3, 3 |
+| RP-16 | `root-ca01` | `/CertSrv` Require SSL and Extended Protection off | Warning `CONFIG_RISK` (ESC8), cause confirmed | 0 / 0 / printed line, 401 over HTTP again / 0 | 3, 3 |
+| RP-28 | `cepces01` | CES pool stopped | 3 Fails `HTTP_500` (503 from HTTP.sys), cause confirmed | 0 / 0 / Stop-WebAppPool, 503 again / 0 | 3, 3 |
+| RP-34 | `cepces01` | HTTP binding added, CES Windows sign-in app without Require SSL and Extended Protection | Warning `CONFIG_RISK` (ESC8), cause confirmed | 0 / 0 / printed line, the injected state exactly / 0 | 3, 3 |
+| RP-32 | `cepces01` | HTTPS bound to a certificate naming only the server (no Server Authentication) | 3 Warnings `CHAIN_INVALID`, no cause confirmed: not offered (D23) | refusal for a name no certificate covers (exit 1, nothing changed) / 0 / 0 / printed line (corrected), fault back / 0 | 3, 3 |
+
+The verify runs matched the run before them, apart from two things that move with time. The second tree's sub CA (`Example-Sub-CA3`)
+renewed its CRL on schedule, and the OCSP response-cache note appeared (information only, D42). Each host ended equal to the baseline taken before the
+cycles: the same `applicationHost.config` hash, pools, bindings, SSL binding and settings; no D32 folder left (copied privately by hash,
+then removed).
+
+**The RP-28 cycle was interrupted, then run again.** The first run of the RP-28 cycle stopped after its detect runs: the session lost its
+connection, and the owner found `cepces01` powered off. Read from that host's event logs after the owner started it:
+- Event 6008: the previous shutdown was unexpected. The last time the system recorded was about 2 h 11 min after the session's last
+  remote contact with the host.
+- Event 41: bugcheck code 0, no power-button press, no crash dump. No event 1074 and no guest shutdown request came before it.
+- The Hyper-V guest logs show nothing at that time, and no update was installing.
+- No other lab server went down.
+
+This was a hard power-off from outside the guest. Its cause on the Hyper-V side cannot be read from inside the guest. The fix script never
+ran: no remote session reached the host after the inject. Stopping an application pool cannot power off a computer. **The power-off is not
+counted as a script failure.** The pool had started again at boot, so the fault was already gone. The restore check passed (equal to the
+baseline), and the cycle was run again from the start. It passed, as the table shows.
