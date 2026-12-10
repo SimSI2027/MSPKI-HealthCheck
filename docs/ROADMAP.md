@@ -706,3 +706,10 @@ is done by VERIFY-2.
 | MIG-2 | The other roles on a server: Web Enrolment, OCSP, CEP, CES, NDES, publishing paths (remaining MR rules). | Not built. Needs owner decisions on new remote reads (MIGRATION-EVIDENCE section 4). |
 | MIG-GUI | The "Plan a migration" page. | Not built; a Fable GUI session. |
 | MIG-LAB | The real pilot sub CA move, from the product's own runbook. | Not built; needs an approved scenario batch (D2). |
+
+## NIGHT-2 follow-ups (2026-12-09; record: `docs/MIG-1.md` on branch `feature/migration-planner`)
+| ID | Item | State |
+|---|---|---|
+| N2-1 | D64 wording: every "could not check" names the exact right ("local Administrators on <host>", "the CA's Read permission"). Engine texts listed in MIG-1 section 3; GUI texts in a GUI session. | Done in DAY-3 (D69) for engine, model, reports and diagnosis data: `Get-MspkiRightPhrase` (`src/Model/RightsText.ps1`); test `tests/Day3.Rights.Tests.ps1` (behaviour and a static scan of loose wording). Left for a GUI session: the window's own texts (`GuiView.ps1` service-state line, `GuiPki.ps1` database actions). |
+| N2-2 | CA-side reader: compare StdRegProv return values as 64-bit everywhere (a type-mismatch code overflows `[int]`). | Not built |
+| N2-3 | CLAUDE.md rule 6: a clarification for `src/Knowledge/MigrationRunbook.psd1` like the fix catalog's (owner; only the decisions list could change in NIGHT-2), and the same exception in `tools\dev\New-MspkiRelease.ps1` (until then its 9 release-zip tests fail on the branch). | Owner decided in DAY-3; built on the branch. |

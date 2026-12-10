@@ -258,7 +258,8 @@ function Test-MspkiCesServiceAccount {
             foreach ($cn in $roCas) {
                 $s = @($settings | Where-Object { $null -ne $_ -and [string]$_.CA -eq $cn }) | Select-Object -First 1
                 if ($null -eq $s -or [string]$s.Outcome -ne 'Read' -or $null -eq $s.PSObject.Properties['ReadGrants'] -or $null -eq $s.ReadGrants) {
-                    [void]$ev.Add(('Read on {0}: not checked (the CA security is read with the CA-side settings, which need administrator rights on the CA)' -f $cn)); continue
+                    $cnHost = [string](@(@($Inventory.EnterpriseCAs) | Where-Object { $null -ne $_ -and [string]$_.Name -eq $cn }) | Select-Object -First 1 | ForEach-Object { $_.DnsHostName })
+                    [void]$ev.Add(('Read on {0}: not checked (the CA security is read with the CA-side settings, which need {1})' -f $cn, (Get-MspkiRightPhrase -Kind LocalAdmin -Name $cnHost -Role ('the CA host of ' + $cn)))); continue
                 }
                 if ($null -eq $tok) {
                     $tokServer = $server; if ($acct.ReadFrom) { $tokServer = [string]$acct.ReadFrom }

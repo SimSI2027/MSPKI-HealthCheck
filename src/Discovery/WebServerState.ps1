@@ -6,7 +6,7 @@
 #     time-limited runspace that is closed afterwards.
 # Nothing is started, stopped, recycled or changed. Bounded: the read is made only for a host that is not a CA host and that this run's own
 # evidence shows serving a PKI address (an address from AD, CA properties or a verified certificate or CRL) that failed in a way a stopped
-# site or pool explains (Add-MspkiWebSiteStateEvidence). Reading IIS needs administrator rights on the web server: without them the result
+# site or pool explains (Add-MspkiWebSiteStateEvidence). Reading IIS needs local Administrators on the web server (the message names the host): without that the result
 # is "not read" with the reason, never a guess, and the finding says "Could not check". The read adds evidence only: it never changes a
 # status, so it never changes the exit code (D19, D27).
 

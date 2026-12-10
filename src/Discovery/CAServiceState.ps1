@@ -2,7 +2,7 @@
 # one named service through the Windows service manager of that host (the Get-Service cmdlet). Nothing is started, stopped or changed.
 # Bounded: the host is an Enterprise CA host named by the Enrollment Services container in AD (an authoritative source), and the query is
 # made only after the read of that CA failed, to tell "the service is not running" from "this account is refused".
-# The query needs rights on the CA host that a normal domain user does not have; then the result is "not read", never a guess.
+# The query needs local Administrators on the CA host, which a normal domain user does not have; then the result is "not read", never a guess.
 # FIX-6 (A6B-10): the same read, on the same hosts, of the Online Responder service (OCSPSvc), made only after an OCSP responder on an
 # Enterprise CA host answered a valid OCSP request with an error, to tell "the service is stopped" from another fault behind /ocsp.
 
@@ -132,7 +132,7 @@ function Get-MspkiCaServiceEvidenceLine {
     param([AllowNull()]$ServiceState)
     if ($null -eq $ServiceState) { return 'Certificate Services service state on the CA host: not asked.' }
     if ($ServiceState.Read) { return ('Certificate Services service state on the CA host {0}: {1} (read from the host''s service manager in this run).' -f $ServiceState.HostName, $ServiceState.State) }
-    return ('Certificate Services service state on the CA host {0}: could not be read with this account ({1}). Reading it needs rights on the CA host, or its service manager is not reachable from this computer; the tool cannot tell which.' -f $ServiceState.HostName, (ConvertTo-MspkiServiceReadReason -Detail ([string]$ServiceState.Detail)))
+    return ('Certificate Services service state on the CA host {0}: could not be read with this account ({1}). Reading it needs {2}, or its service manager is not reachable from this computer; the tool cannot tell which.' -f $ServiceState.HostName, (ConvertTo-MspkiServiceReadReason -Detail ([string]$ServiceState.Detail)), (Get-MspkiRightPhrase -Kind LocalAdmin -Name ([string]$ServiceState.HostName) -Role 'the CA host'))
 }
 
 function Get-MspkiCaServiceExitLine {
@@ -146,7 +146,7 @@ function Get-MspkiCaServiceExitLine {
     if ($null -eq $ServiceState -or -not $ServiceState.Read -or $ServiceState.Running) { return '' }
     if ($null -eq $ServiceState.PSObject.Properties['ExitRead']) { return '' }
     if (-not $ServiceState.ExitRead) {
-        return ('Why Certificate Services stopped on {0}: its exit code was not read ({1}). Reading it needs remote management rights on the CA host (as for the CA-side settings).' -f $ServiceState.HostName, ([string]$ServiceState.ExitDetail).TrimEnd('.'))
+        return ('Why Certificate Services stopped on {0}: its exit code was not read ({1}). Reading it needs {2} (remote management, as for the CA-side settings).' -f $ServiceState.HostName, ([string]$ServiceState.ExitDetail).TrimEnd('.'), (Get-MspkiRightPhrase -Kind LocalAdmin -Name ([string]$ServiceState.HostName) -Role 'the CA host'))
     }
     $spec = [uint32]([int64]$ServiceState.SpecificExitCode -band 0xFFFFFFFFL)
     $mode = $(if ([string]$ServiceState.StartMode) { ', start mode {0}' -f $ServiceState.StartMode } else { '' })

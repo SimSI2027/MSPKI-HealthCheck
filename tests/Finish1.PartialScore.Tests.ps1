@@ -77,7 +77,7 @@ Describe 'The audit''s example: the same PKI, an administrator and a normal user
         $g.NeedsRights | Should -Be 1
         @($g.Items)[0].Key | Should -Be 'caside'
         @(@($g.Items)[0].Cas).Count | Should -Be 4
-        $g.Text | Should -Be 'Not read: the CA-side settings of 4 CAs (needs an administrator of the CA hosts).'
+        $g.Text | Should -Be 'Not read: the CA-side settings of 4 CAs (needs local Administrators on each of these hosts: the CA host of Example-Root-CA, the CA host of Example-Sub-CA, the CA host of Example-Sub-CA2, the CA host of Example-Sub-CA3).'
         $g.HeadlineTail | Should -Be '1 check was refused to this account: the CA-side settings of 4 CAs.'
         $a = Get-MspkiAdminOnlyGap -Findings @($script:Admin.Findings)
         $a.NotRead | Should -Be 0
@@ -94,10 +94,10 @@ Describe 'The audit''s example: the same PKI, an administrator and a normal user
         $u.OverallLabel | Should -Be '82 or lower'
         $u.OfText | Should -Be 'or lower, out of 100'
         $u.Partial | Should -BeTrue
-        $u.PartialText | Should -Match 'the CA-side settings of 4 CAs \(needs an administrator of the CA hosts\)'
+        $u.PartialText | Should -Match 'the CA-side settings of 4 CAs \(needs local Administrators on each of these hosts: the CA host of Example-Root-CA'
         $u.PartialText | Should -Match 'can only lower the score: with them it is 82 or lower'
         (Get-MspkiGuiScoreReasonLine -Score $u -Short) | Should -Match 'Not read: the CA-side settings of 4 CAs'
-        (Get-MspkiGuiScoreReasonLine -Score $u) | Should -Match 'Not read: the CA-side settings of 4 CAs \(needs an administrator of the CA hosts\)'
+        (Get-MspkiGuiScoreReasonLine -Score $u) | Should -Match 'Not read: the CA-side settings of 4 CAs \(needs local Administrators on each of these hosts: the CA host of Example-Root-CA'
     }
     It 'leaves the administrator''s score a plain number' {
         $a = $script:AdminScore
@@ -113,7 +113,7 @@ Describe 'The audit''s example: the same PKI, an administrator and a normal user
         $s = Get-MspkiGuiHealthScore -Findings @($script:User.Findings) -Completed $true -HasCa $true -AdRead $true -Coverage $old
         $s.OverallLabel | Should -Be '82 or lower'
     }
-    It 'says "not read" without "needs an administrator" when the reason is not rights (network checks off)' {
+    It 'says "not read" without "needs local Administrators" when the reason is not rights (network checks off)' {
         $d = & $script:Data (& $script:UserFindings -Code 'NOT_APPLICABLE') 'CORP\user' '2026-12-05T11:00:00Z'
         $g = Get-MspkiAdminOnlyGap -Findings @($d.Findings)
         $g.NotRead | Should -Be 1
@@ -127,7 +127,7 @@ Describe 'The audit''s example: the same PKI, an administrator and a normal user
         $g = Get-MspkiAdminOnlyGap -Findings $f
         $g.NotRead | Should -Be 2
         $g.NeedsRights | Should -Be 2
-        $g.Text | Should -Be 'Not read: the CA-side settings of 4 CAs (needs an administrator of the CA hosts); the CA database of Example-Sub-CA2 (needs the right to read the CA database).'
+        $g.Text | Should -Be 'Not read: the CA-side settings of 4 CAs (needs local Administrators on each of these hosts: the CA host of Example-Root-CA, the CA host of Example-Sub-CA, the CA host of Example-Sub-CA2, the CA host of Example-Sub-CA3); the CA database of Example-Sub-CA2 (needs the Read permission on the CA Example-Sub-CA2).'
         $g.HeadlineTail | Should -Be '2 checks were refused to this account: the CA-side settings of 4 CAs; the CA database of Example-Sub-CA2.'
     }
 }
@@ -205,7 +205,7 @@ Describe 'The executive summary and report.html say the same' {
     It 'executive summary: "82 or lower", what was not read, for the normal user only' {
         $html = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:UserScore -RunCoverage (Get-MspkiGuiCoverageOf -Data $script:User) -Forest 'example.test'
         $html | Should -Match '<div class="score">82</div><div class="of">or lower, out of 100</div>'
-        $html | Should -Match 'the CA-side settings of 4 CAs \(needs an administrator of the CA hosts\)'
+        $html | Should -Match 'the CA-side settings of 4 CAs \(needs local Administrators on each of these hosts: the CA host of Example-Root-CA'
         $html | Should -Match 'with them it is 82 or lower'
         $adm = ConvertTo-MspkiGuiExecutiveSummaryHtml -Score $script:AdminScore -RunCoverage (Get-MspkiGuiCoverageOf -Data $script:Admin) -Forest 'example.test'
         $adm | Should -Match '<div class="score">72</div><div class="of">out of 100</div>'
@@ -215,7 +215,7 @@ Describe 'The executive summary and report.html say the same' {
         $cov = Get-MspkiRunCoverage -Findings @($script:User.Findings) -RunInfo $script:User.RunInfo -Inventory $script:User.Inventory
         $html = InModuleScope MspkiHealthCheck -Parameters @{ C = $cov } { param($C) New-MspkiHtmlCoverage -Coverage $C }
         $html | Should -Match 'Administrator-only checks not read'
-        $html | Should -Match 'the CA-side settings of 4 CAs \(needs an administrator of the CA hosts\)'
+        $html | Should -Match 'the CA-side settings of 4 CAs \(needs local Administrators on each of these hosts: the CA host of Example-Root-CA'
         $html | Should -Match 'can only be the same or lower'
         $covA = Get-MspkiRunCoverage -Findings @($script:Admin.Findings) -RunInfo $script:Admin.RunInfo -Inventory $script:Admin.Inventory
         (InModuleScope MspkiHealthCheck -Parameters @{ C = $covA } { param($C) New-MspkiHtmlCoverage -Coverage $C }) | Should -Not -Match 'Administrator-only checks not read'

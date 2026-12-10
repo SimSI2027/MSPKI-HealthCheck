@@ -286,7 +286,7 @@
 
         'INTUNE_REMOTE_NOT_CHECKED' = @{
             Title = 'The Intune Certificate Connector on an NDES host was not checked'
-            What = 'The Certificate Connector for Microsoft Intune runs on the NDES server. This tool reads only the computer it runs on, because checking a remote server''s services and software reliably needs administrator rights on that server. So whether the connector there is healthy is unknown, not "fine".'
+            What = 'The Certificate Connector for Microsoft Intune runs on the NDES server. This tool reads only the computer it runs on, because checking a remote server''s services and software reliably needs local Administrators on that server. So whether the connector there is healthy is unknown, not "fine".'
             Sources = @('S10', 'S07', 'S08', 'S09')
             Causes = @(
                 @{ Id = 'remote-not-possible'; Cause = 'The tool does not check other computers.'

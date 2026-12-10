@@ -387,7 +387,7 @@ function Get-MspkiCaRpcFailureDiagnosis {
             Message = ('{0} on {1} could not be read, and this run cannot tell why: the host answered and then ended the request at once. Either Certificate Services is not running there, or the host refuses this account. The service state could not be read with this account.' -f ($caText.Substring(0, 1).ToUpperInvariant() + $caText.Substring(1)), $HostName)
             Evidence = @(('DCOM reported "RPC server unavailable" (error 0x{0}) after {1} ms, while TCP 135 on the CA host answered.' -f $hr, $ElapsedMs), $timing, $svcLine,
                 'A quick failure after TCP 135 answered fits a stopped CA service and a DCOM refusal of this account equally; both were seen in the lab with this exact signature. A blocked dynamic RPC port would have taken many seconds.')
-            Notes = 'Windows reports the same error (0x800706BA, "RPC server unavailable") when Certificate Services is stopped and when the CA host refuses the account at the DCOM layer. The tool can only separate them by reading the service state on the CA host, which needs rights there. Until someone with those rights checks, treat this as a possible CA outage.'
+            Notes = 'Windows reports the same error (0x800706BA, "RPC server unavailable") when Certificate Services is stopped and when the CA host refuses the account at the DCOM layer. The tool can only separate them by reading the service state on the CA host, which needs {0}. Until someone with that right checks, treat this as a possible CA outage.' -f (Get-MspkiRightPhrase -Kind LocalAdmin -Name $HostName -Role 'the CA host')
             Remediation = 'Ask the CA owner to check on the CA host that Certificate Services is running (Get-Service CertSvc). If it is running, the host refuses this account: see the DCOM causes listed for this finding. Then run the tool again.'
         }
     }
@@ -605,7 +605,7 @@ function Get-MspkiCAProperty {
         }
         else {
             $notes = ''
-            if ($class -eq 'PermissionDenied') { $notes = 'The CA itself answered "access denied": the CA service is running and refuses this account. The account running the tool needs Read (or Request Certificates) permission on the CA.' }
+            if ($class -eq 'PermissionDenied') { $notes = 'The CA itself answered "access denied": the CA service is running and refuses this account. The account running the tool needs {0} (or its Request Certificates permission).' -f (Get-MspkiRightPhrase -Kind CaRead -Name ([string]$CA.Name)) }
             if ($class -eq 'Unreachable') { $notes = 'TCP 135 answered but the CA did not: the Certificate Services service may be stopped, or dynamic RPC ports are blocked.' }
             $f = New-MspkiErrorFinding -ErrorInfo (New-MspkiErrorInfo -Class $class -HResult ('0x' + $hr) -Message $raw.Fatal.Message) `
                 -Category 'CA' -Target $CA.Name -Endpoint $CA.Config -RelatedCA $CA.Name -Sources $src -Scope $scope -Evidence $triedEvidence `

@@ -97,20 +97,20 @@ function Get-MspkiAdminOnlyGap {
     $all = @($Findings | Where-Object { $null -ne $_ })
     $items = New-Object System.Collections.ArrayList
     $add = {
-        param([string]$Key, [string]$Name, [object[]]$Set, [string]$RightsWhy, [switch]$ByHost)
+        param([string]$Key, [string]$Name, [object[]]$Set, [string]$RightKind, [string]$Role, [switch]$ByHost)
         $gap = @($Set | Where-Object { [string]$_.Status -in @('Skipped', 'Error') })
         if ($gap.Count -eq 0) { return }
         # FIX-7 V1-11: settings read on a host that is not a CA (the NDES template settings) are named by that host, not by its CA.
         $cas = @($gap | ForEach-Object { $(if (-not $ByHost -and $null -ne $_.PSObject.Properties['RelatedCA'] -and [string]$_.RelatedCA) { [string]$_.RelatedCA } else { [string]$_.Target }) } | Where-Object { $_ } | Select-Object -Unique)
         $rights = (@($gap | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' }).Count -gt 0)
         $of = $(if ($cas.Count -eq 1) { $cas[0] } elseif ($ByHost) { $(if ($cas.Count -eq 0) { 'the hosts' } else { '{0} hosts' -f $cas.Count }) } elseif ($cas.Count -eq 0) { 'the CAs' } else { '{0} CAs' -f $cas.Count })
-        [void]$items.Add([pscustomobject][ordered]@{ Key = $Key; Name = $Name; Cas = [string[]]$cas; NeedsRights = $rights; Why = $(if ($rights) { $RightsWhy } else { '' }); Text = ('{0} of {1}' -f $Name, $of) })
+        [void]$items.Add([pscustomobject][ordered]@{ Key = $Key; Name = $Name; Cas = [string[]]$cas; NeedsRights = $rights; Why = $(if ($rights) { Format-MspkiCoverageRightWhy -Denied @($gap | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' }) -Kind $RightKind -Role $Role } else { '' }); Text = ('{0} of {1}' -f $Name, $of) })
     }
     $has = { param($f, [string]$s) @($f.Sources | ForEach-Object { [string]$_ }) -contains $s }
-    & $add 'caside' 'the CA-side settings' @($all | Where-Object { [string]$_.Category -eq 'CA' -and (& $has $_ 'CAHost:WMI:StdRegProv') }) 'needs an administrator of the CA hosts'
-    & $add 'cadb' 'the CA database' @($all | Where-Object { & $has $_ 'CA:CertificateAuthority.View' }) 'needs the right to read the CA database'
+    & $add 'caside' 'the CA-side settings' @($all | Where-Object { [string]$_.Category -eq 'CA' -and (& $has $_ 'CAHost:WMI:StdRegProv') }) 'LocalAdmin' 'each CA host'
+    & $add 'cadb' 'the CA database' @($all | Where-Object { & $has $_ 'CA:CertificateAuthority.View' }) 'CaRead' 'each CA'
     # FIX-6 (B4-15): the templates an NDES server uses, read from its registry.
-    & $add 'ndesside' 'the NDES template settings' @($all | Where-Object { [string]$_.Category -eq 'NDES' -and (& $has $_ 'NdesHost:WMI:StdRegProv') }) 'needs an administrator of the NDES hosts' -ByHost
+    & $add 'ndesside' 'the NDES template settings' @($all | Where-Object { [string]$_.Category -eq 'NDES' -and (& $has $_ 'NdesHost:WMI:StdRegProv') }) 'LocalAdmin' 'each NDES host' -ByHost
     $list = @($items.ToArray())
     $rightsItems = @($list | Where-Object { $_.NeedsRights })
     $text = ''; $short = ''; $tail = ''
@@ -197,7 +197,7 @@ function Get-MspkiRunCoverage {
             $offCa = @($caSideF | Where-Object { [string]$_.StatusCode -eq 'NOT_APPLICABLE' } | ForEach-Object { [string]$_.Target } | Select-Object -Unique)
             if ($notRead.Count -eq 0) { $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State 'Ran' -Done 'each CA''s CA-side settings read' }
             else {
-                $why = $(if ($deniedCa.Count -eq $notRead.Count) { 'needs rights on the CA host (this account was refused)' } elseif ($offCa.Count -eq $notRead.Count) { $netOff } else { 'not read (see the CA findings)' })
+                $why = $(if ($deniedCa.Count -eq $notRead.Count) { '{0} (this account was refused)' -f (Format-MspkiCoverageRightWhy -Denied @($caSideF | Where-Object { [string]$_.StatusCode -eq 'PERMISSION_DENIED' }) -Kind 'LocalAdmin' -Role 'each CA host') } elseif ($offCa.Count -eq $notRead.Count) { $netOff } else { 'not read (see the CA findings)' })
                 $state = $(if ($notRead.Count -lt $caNames.Count) { 'Partial' } elseif ($deniedCa.Count -eq $notRead.Count) { 'Refused' } elseif ($offCa.Count -eq $notRead.Count) { 'NotAttempted' } else { 'Failed' })
                 $caSide = New-MspkiCoverageCheck -Id 'security.caside' -What $caSideWhat -State $state -Detail ('CA-side settings not read for {0}: {1}.' -f ($notRead -join ', '), $why) `
                     -Done 'CA-side settings read' -Gap ('CA-side settings not read ({0})' -f $why)
@@ -279,7 +279,7 @@ function Get-MspkiRunCoverage {
                 # FIX-6 (AUDIT-6B A6B-42): each reason with its own count, when there is more than one.
                 $other = $dbSkipped.Count - $denied.Count - @($noReader | Where-Object { [string]$_.StatusCode -ne 'PERMISSION_DENIED' }).Count
                 $parts = @()
-                if ($denied.Count -gt 0) { $parts += ('{0}: this account may not read the CA database' -f (Format-MspkiCoverageCount $denied.Count 'CA')) }
+                if ($denied.Count -gt 0) { $parts += ('{0}: this account may not read the CA database ({1})' -f (Format-MspkiCoverageCount $denied.Count 'CA'), (Format-MspkiCoverageRightWhy -Denied $denied -Kind 'CaRead' -Role 'each CA')) }
                 if ($noReader.Count -gt 0) { $parts += ('{0}: the CA database reader is not installed on this computer' -f (Format-MspkiCoverageCount $noReader.Count 'CA')) }
                 if ($other -gt 0) { $parts += ('{0}: the CA itself could not be read' -f (Format-MspkiCoverageCount $other 'CA')) }
                 $why = $(if ($parts.Count -eq 1) { ($parts[0] -split ': ', 2)[1] } else { $parts -join '; ' })
@@ -390,6 +390,28 @@ function ConvertTo-MspkiCoveragePluralWhy {
     param([string]$Why)
     return ($Why -replace '^the CA host ', 'the CA hosts ' -replace '^the CA could', 'the CAs could' -replace '^the CA did not answer', 'the CAs did not answer' `
             -replace 'its service may be stopped, or its host refuses', 'their service may be stopped, or their hosts refuse' -replace 'on the CA host$', 'on the CA hosts')
+}
+
+function Format-MspkiCoverageRightWhy {
+    <#
+    .SYNOPSIS
+    DAY-3 N2-1 (D64): the exact right a refused read needs, with the hosts or CAs it was refused on: "needs local Administrators on
+    <host>" (the CA-side and NDES settings, read over remote management; the host is the finding's Endpoint, or its Target for a host
+    finding) or "needs the Read permission on the CA <CA>" (the CA database). Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Denied = @(), [ValidateSet('LocalAdmin', 'CaRead')][string]$Kind = 'LocalAdmin', [string]$Role = 'the host')
+    $names = @($Denied | Where-Object { $null -ne $_ } | ForEach-Object {
+            if ($Kind -eq 'CaRead') { $(if ($null -ne $_.PSObject.Properties['RelatedCA'] -and [string]$_.RelatedCA) { [string]$_.RelatedCA } else { [string]$_.Target }) }
+            elseif ([string]$_.Category -eq 'CA' -and $null -ne $_.PSObject.Properties['Endpoint'] -and [string]$_.Endpoint) { [string]$_.Endpoint }
+            elseif ([string]$_.Category -eq 'CA' -and [string]$_.Target) { 'the CA host of ' + [string]$_.Target }
+            else { [string]$_.Target }
+        } | Where-Object { $_ } | Sort-Object -Unique)
+    if ($names.Count -eq 0) { return ('needs {0}' -f (Get-MspkiRightPhrase -Kind $Kind -Role $Role)) }
+    if ($names.Count -eq 1) { return ('needs {0}' -f (Get-MspkiRightPhrase -Kind $Kind -Name $names[0])) }
+    # Several: the right once, then every host or CA it is needed on.
+    if ($Kind -eq 'CaRead') { return ('needs the Read permission on each of these CAs: {0}' -f ($names -join ', ')) }
+    return ('needs local Administrators on each of these hosts: {0}' -f ($names -join ', '))
 }
 
 function Format-MspkiCoverageCount {

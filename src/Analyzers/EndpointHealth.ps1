@@ -1318,7 +1318,7 @@ function Add-MspkiWebSiteStateEvidence {
         $how = $(if ($t.Local) { 'read on this computer in this run' } else { 'read on {0} through remote management (WinRM) in this run' -f $t.HostName })
         $svc = $(if ([string]$s.Service) { 'web service (W3SVC) {0}' -f $s.Service } else { 'web service (W3SVC) not read' })
         if (-not $s.Read) {
-            $line = ('IIS on {0}: Could not check the state of the web site that serves {1} ({2}; {3}). Reading it needs administrator rights on that web server; nothing is confirmed and no fix script is offered from it.' -f $where, $u.GetLeftPart([System.UriPartial]::Authority), (ConvertTo-MspkiWebReadReason -Detail ([string]$s.Detail) -Local ([bool]$t.Local)), $svc)
+            $line = ('IIS on {0}: Could not check the state of the web site that serves {1} ({2}; {3}). Reading it needs {4}; nothing is confirmed and no fix script is offered from it.' -f $where, $u.GetLeftPart([System.UriPartial]::Authority), (ConvertTo-MspkiWebReadReason -Detail ([string]$s.Detail) -Local ([bool]$t.Local)), $svc, (Get-MspkiRightPhrase -Kind LocalAdmin -Name ([string]$t.HostName) -Role 'the web server'))
             if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
             continue
         }
@@ -1408,7 +1408,7 @@ function Add-MspkiOcspServiceState {
         if ($caHosts -notcontains $h) { continue }
         $s = Get-MspkiCaServiceState -HostName $h -ServiceName 'OCSPSvc' -TimeoutSeconds ([math]::Max(30, $TimeoutSeconds * 6))
         if ($s.Read) { $line = 'Online Responder service (OCSPSvc) on {0}: {1} (read from the host''s service manager in this run).' -f $h, $s.State }
-        else { $line = 'Online Responder service (OCSPSvc) on {0}: could not be read with this account ({1}). Reading it needs rights on that host; the error has a cause this run cannot see.' -f $h, (ConvertTo-MspkiServiceReadReason -Detail ([string]$s.Detail)) }
+        else { $line = 'Online Responder service (OCSPSvc) on {0}: could not be read with this account ({1}). Reading it needs {2}; the error has a cause this run cannot see.' -f $h, (ConvertTo-MspkiServiceReadReason -Detail ([string]$s.Detail)), (Get-MspkiRightPhrase -Kind LocalAdmin -Name $h) }
         if (@($f.Evidence) -notcontains $line) { $f.Evidence = [string[]](@($f.Evidence) + $line); $n++ }
         if ($s.Read -and [string]$s.State -eq 'Stopped') {
             Add-MspkiConfirmedCause -Finding $f -Cause 'ocsp-service-stopped' -Evidence ('The OCSP responder on {0} answered a valid OCSP request with an error, and the state of its Online Responder service was read on that host in this run: Stopped.' -f $h)

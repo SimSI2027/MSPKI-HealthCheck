@@ -266,7 +266,7 @@ function Get-MspkiNdesCaEvidence {
         if ($script:MspkiHResultClass.ContainsKey([string]$raw.Fatal.HResult)) { $class = $script:MspkiHResultClass[[string]$raw.Fatal.HResult] }
         Add-MspkiMethodOutcome -Method 'CA:CertificateAuthority.View' -Outcome $class -Detail ('{0}: 0x{1}' -f $cfg, $raw.Fatal.HResult) -ElapsedMs $run.ElapsedMs
         $notes = ''
-        if ($class -eq 'PermissionDenied') { $notes = 'Reading the CA database needs Read permission on the CA (certificate managers and CA administrators see all requests). Without it, NDES hosts can only be found from references.' }
+        if ($class -eq 'PermissionDenied') { $notes = 'Reading the CA database needs {0} (certificate managers and CA administrators see all requests). Without it, NDES hosts can only be found from references.' -f (Get-MspkiRightPhrase -Kind CaRead -Name ([string]$CA.Name)) }
         [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (New-MspkiErrorInfo -Class $class -HResult ('0x' + $raw.Fatal.HResult) -Message $raw.Fatal.Message) -Category 'NDES' -Target $CA.Name `
             -Endpoint $CA.Config -RelatedCA $CA.Name -Sources $src -Scope 'Local' -Action 'reading the CA database for NDES evidence' -UnreachableStatus 'Warning' -Notes $notes))
         $out.Findings = @($findings); return $out
