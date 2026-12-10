@@ -1,0 +1,84 @@
+# NIGHT-3 Part 1 (owner decisions F11-2 and D45): every revised catalog script follows the exit-code convention and carries the shared parts
+# of tests/CatalogBlocks.ps1 word for word. 0 = fixed or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup
+# or the printed undo line). No script ends with an error block: no "throw", every "exit" is the result block's. A script that restarts
+# Certificate Services waits for the CA to answer (D45). Static checks on the script text (AST); the behaviour of the shared parts is tested
+# in tests/Night3.CatalogHelpers.Tests.ps1, and each script's behaviour in the lab (docs/NIGHT-3.md).
+
+BeforeDiscovery {
+    # The entries revised in NIGHT-3 (grows entry by entry). Restart: the entry restarts Certificate Services.
+    $script:Revised = @(
+        @{ Id = 'RP-42'; Restart = $false }
+    )
+}
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'CatalogBlocks.ps1')
+    $script:Entries = @{}
+    foreach ($f in Get-ChildItem (Join-Path (Split-Path -Parent $PSScriptRoot) 'src\Knowledge') -Filter 'FixScripts.*.psd1') { foreach ($e in @((Import-PowerShellDataFile $f.FullName).Entries)) { $script:Entries[[string]$e.Id] = $e } }
+    $script:Norm = { param([string]$t) $t.Replace("`r`n", "`n").Trim() }
+    $script:Ast = { param([string]$Id) $e = $null; $a = [System.Management.Automation.Language.Parser]::ParseInput([string]$script:Entries[$Id].Script, [ref]$null, [ref]$e); @($e).Count | Should -Be 0; $a }
+    # The Exit-Result calls of a script: code (the first argument as written) and the text of the second, with their offsets.
+    $script:Calls = {
+        param($Ast)
+        @($Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Exit-Result' }, $true) | ForEach-Object {
+            $el = @($_.CommandElements)
+            [pscustomobject]@{ Code = $(if ($el.Count -gt 1) { $el[1].Extent.Text } else { '' }); Text = $(if ($el.Count -gt 2) { $el[2].Extent.Text } else { '' }); Offset = $_.Extent.StartOffset }
+        })
+    }
+}
+
+Describe 'NIGHT-3: the revised scripts follow the exit-code convention' {
+    It '<Id>: carries the result block word for word and the "Exit code:" header line' -ForEach $script:Revised {
+        $s = & $script:Norm ([string]$script:Entries[$Id].Script)
+        $s.Contains((& $script:Norm $script:CatalogResultBlock)) | Should -BeTrue
+        $s | Should -Match ('(?m)^' + [regex]::Escape($script:CatalogExitHeader))
+    }
+    It '<Id>: no throw statement, and no exit outside the result block' -ForEach $script:Revised {
+        $a = & $script:Ast $Id
+        @($a.FindAll({ param($n) $n -is [System.Management.Automation.Language.ThrowStatementAst] }, $true)).Count | Should -Be 0
+        $exits = @($a.FindAll({ param($n) $n -is [System.Management.Automation.Language.ExitStatementAst] }, $true))
+        foreach ($x in $exits) {
+            $p = $x.Parent; $inside = $false
+            while ($null -ne $p) { if (($p -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $p.Name -eq 'Exit-Result') -or $p -is [System.Management.Automation.Language.TrapStatementAst]) { $inside = $true; break }; $p = $p.Parent }
+            $inside | Should -BeTrue -Because $x.Extent.Text
+        }
+    }
+    It '<Id>: no bare "return" at the top level (every ending goes through Exit-Result)' -ForEach $script:Revised {
+        $a = & $script:Ast $Id
+        foreach ($r in @($a.FindAll({ param($n) $n -is [System.Management.Automation.Language.ReturnStatementAst] }, $true))) {
+            $p = $r.Parent; $inFn = $false
+            while ($null -ne $p) { if ($p -is [System.Management.Automation.Language.FunctionDefinitionAst] -or $p -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { $inFn = $true; break }; $p = $p.Parent }
+            $inFn | Should -BeTrue -Because $r.Extent.Text
+        }
+    }
+    It '<Id>: every Exit-Result prints a "Result:" line; 1 says nothing was changed; 2 says stopped partway; ends with "Result: fixed"' -ForEach $script:Revised {
+        $calls = & $script:Calls (& $script:Ast $Id)
+        $calls.Count | Should -BeGreaterThan 2
+        foreach ($c in $calls) {
+            $c.Text | Should -Match 'Result: ' -Because $c.Text
+            if ($c.Code -eq '1') { $c.Text | Should -Match '(?i)nothing was changed|nothing changed' -Because $c.Text }
+            if ($c.Code -eq '2') { $c.Text | Should -Match 'stopped partway' -Because $c.Text }
+            $c.Code | Should -BeIn @('0', '1', '2', '$code', '$(if ($changed) { 2 } else { 1 })') -Because $c.Text
+        }
+        @($calls | Where-Object { $_.Code -eq '0' -and $_.Text -match 'Result: fixed' }).Count | Should -BeGreaterThan 0
+        @($calls | Where-Object { $_.Code -eq '0' -and $_.Text -match 'Result: nothing to do' }).Count | Should -BeGreaterThan 0
+    }
+    It '<Id>: "changed" is set before the first change, and no "not fixed, nothing was changed" (1) follows it' -ForEach $script:Revised {
+        $s = [string]$script:Entries[$Id].Script
+        $set = [regex]::Match($s, '(?m)^\s*\$changed = \$true')
+        $set.Success | Should -BeTrue
+        $a = & $script:Ast $Id
+        foreach ($c in (& $script:Calls $a)) { if ($c.Offset -gt $set.Index) { $c.Code | Should -Not -Be '1' -Because $c.Text } }
+    }
+    It '<Id>: a script that restarts Certificate Services carries the CA restart block, refuses a stopped CA and uses no Restart-Service' -ForEach $script:Revised {
+        $s = & $script:Norm ([string]$script:Entries[$Id].Script)
+        if ($Restart) {
+            $s.Contains((& $script:Norm $script:CatalogCaRestartBlock)) | Should -BeTrue
+            $s.Contains((& $script:Norm $script:CatalogCaRunningCheck)) | Should -BeTrue
+            $s | Should -Match 'Restart-CaService'
+        }
+        # As a command (the printed undo line is text for the user and may name it).
+        $cmds = @((& $script:Ast $Id).FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and @('Restart-Service', 'Start-Service', 'Stop-Service') -contains $n.GetCommandName() -and $n.Extent.Text -match 'CertSvc' }, $true))
+        $cmds.Count | Should -Be 0
+    }
+}

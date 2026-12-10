@@ -5018,14 +5018,15 @@ device template unpublished). RP-45 is not offered yet: the product does not det
 - Rights needed:     A Domain Admin of the domain whose group changes (or an account delegated to manage that group).
 - Why it happens:    Setup adds the CA's computer account only to the Cert Publishers group of its own domain; the group of every other domain of the forest is changed by hand, or a clean-up removed the CA from it.
 - Why the fix works: Cert Publishers (a domain local group) holds the write right on the userCertificate attribute of that domain's users and computers; members can come from any domain of the forest.
-- Safety:            It adds only the one CA computer account, found by the CA's host name in its Enrollment Services object and in the global catalog, and writes the current member list to a file first.
+- Safety:            It adds only the one CA computer account, found by the CA's host name in its Enrollment Services object and in the global catalog, and writes the current member list to a file first. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
 - Parameters:        `-CAName` (required): The CA's name (its Enrollment Services object), from the finding, for example Example-Sub-CA3. · `-Domain` (required): The DNS name of the domain whose Cert Publishers group should hold the CA, from the finding, for example corp.example.test. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-42-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the member list written before the change (created when needed).
 - How to verify:     The script ends with "Result: fixed" only when the CA is a member; a second run says "Result: nothing to do". The CA uses the membership after a restart of Certificate Services (or within about 10 hours); then a certificate it issues to a user or computer of that domain is published to the object (no event 80 on the CA).
-- How to undo:       Remove the CA computer account from that domain's Cert Publishers group again (Active Directory Users and Computers); only for a test.
+- How to undo:       Run the line the script printed after "Undo:". It removes the CA computer account from that domain's Cert Publishers group again (only for a test).
 - Risk:              Low: the CA gets only the publishing right that every Enterprise CA is meant to have in each domain of the forest.
 - Restart impact:    None: nothing restarts; the CA uses the membership at its next sign-in to the directory (a restart of Certificate Services applies it at once).
-- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the member removed again (the HowToUndo; the lab baseline lacks it), then the script again; a second run said nothing to do; the baseline restored after the cycle; backup folder under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (NIGHT-3): inject 2026-12-10 · detect 2026-12-10 (Warning CONFIG_MISMATCH with the confirmed cause, both accounts, old and new build) · fix 2026-12-10 · verify 2026-12-10 · undo 2026-12-10 (the fault is the lab baseline (the CA not a member); refused with exit code 1 and nothing changed: a CA name and a domain that do not exist; fixed (exit 0), the health check then showed Pass; the printed undo line run, then the script again (exit 0); a second run said nothing to do (exit 0); restored with the undo line, the member list hash-equal to before; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the member removed again (the HowToUndo; the lab baseline lacks it), then the script again; a second run said nothing to do; the baseline restored after the cycle; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (BUILD-4): inject 2026-12-02 · detect 2026-12-02 · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (removing the member again (the injection) is the undo; the script then added it back)
 
 ```powershell
@@ -5043,7 +5044,9 @@ Why the fix works: Cert Publishers (a domain local group) holds the write right 
 Safety: it adds only the one CA computer account, found by the CA's host name in the Enrollment Services object and the global catalog;
 it writes the current member list to a file first. The CA uses the new membership after its next logon to the directory (restart of
 Certificate Services, or the next ticket renewal within about 10 hours).
-Undo: remove the computer account from the group again (Active Directory Users and Computers, or the same ADSI call with Remove).
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the member list before the change is in
+the backup folder the script printed, and the printed undo line removes the member again).
+Undo: the script prints the exact command at the end ("Undo: ..."): it removes the CA's computer account from the group again.
 #>
 [CmdletBinding()]
 param(
@@ -5055,26 +5058,55 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-42-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
+# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# comma, a plus sign or another special character is found under its own name, never under another one.
+function ConvertTo-RdnValue([string]$Value) {
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt $Value.Length; $i++) {
+        $ch = $Value[$i]
+        if ('\,+"<>;='.IndexOf($ch) -ge 0 -or ($i -eq 0 -and ($ch -eq '#' -or $ch -eq ' ')) -or ($i -eq $Value.Length - 1 -and $ch -eq ' ')) { [void]$sb.Append('\') }
+        [void]$sb.Append($ch)
+    }
+    return $sb.ToString()
+}
+# A value inside a directory search filter (RFC 4515).
+function ConvertTo-FilterValue([string]$Value) {
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $Value.ToCharArray()) { if ('\*()'.IndexOf($ch) -ge 0 -or $ch -eq [char]0) { [void]$sb.AppendFormat('\{0:x2}', [int]$ch) } else { [void]$sb.Append($ch) } }
+    return $sb.ToString()
+}
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 # 1. Precheck (read-only): the CA, its host, its computer account, the group.
-$caPath = 'LDAP://CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CAName, $cfg
-if (-not [ADSI]::Exists($caPath)) { throw ('Result: not fixed - no Enterprise CA named {0} in this forest.' -f $CAName) }
+$caPath = 'LDAP://' + ('CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f (ConvertTo-RdnValue $CAName), $cfg).Replace('/', '\/')
+if (-not [ADSI]::Exists($caPath)) { Exit-Result 1 ('Result: not fixed - no Enterprise CA named {0} in this forest (use the CA name from the finding). Nothing was changed.' -f $CAName) }
 $caHost = [string]([ADSI]$caPath).Properties['dNSHostName'].Value
-if (-not $caHost) { throw 'Result: not fixed - the CA object names no host.' }
+if (-not $caHost) { Exit-Result 1 'Result: not fixed - the CA object names no host, so its computer account cannot be found. Nothing was changed.' }
 # The whole global catalog (every tree of the forest, not only the forest root domain's subtree).
 $gc = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().FindGlobalCatalog().GetDirectorySearcher()
-$gc.Filter = '(&(objectCategory=computer)(dNSHostName={0}))' -f $caHost
+$gc.Filter = '(&(objectCategory=computer)(dNSHostName={0}))' -f (ConvertTo-FilterValue $caHost)
 [void]$gc.PropertiesToLoad.AddRange(@('distinguishedName', 'objectSid'))
 $hits = @($gc.FindAll())
-if ($hits.Count -ne 1) { throw ('Result: not fixed - {0} computer account(s) found for {1} in the global catalog (expected 1).' -f $hits.Count, $caHost) }
+if ($hits.Count -ne 1) { Exit-Result 1 ('Result: not fixed - {0} computer account(s) found for {1} in the global catalog (expected 1). Nothing was changed.' -f $hits.Count, $caHost) }
 $caDn = [string]$hits[0].Properties['distinguishedname'][0]
 $caSid = (New-Object Security.Principal.SecurityIdentifier([byte[]]$hits[0].Properties['objectsid'][0], 0)).Value
-$dom = [ADSI]('LDAP://{0}' -f $Domain)
-$domSid = (New-Object Security.Principal.SecurityIdentifier([byte[]]$dom.Properties['objectSid'].Value, 0)).Value
-$group = [ADSI]('LDAP://{0}/<SID={1}-517>' -f $Domain, $domSid)
+$domSidBytes = $null
+try { $domSidBytes = [byte[]](([ADSI]('LDAP://{0}' -f $Domain)).Properties['objectSid'].Value) } catch { $domSidBytes = $null }
+if ($null -eq $domSidBytes) { Exit-Result 1 ('Result: not fixed - the domain {0} could not be read (use the DNS name of a domain of this forest, from the finding). Nothing was changed.' -f $Domain) }
+$domSid = (New-Object Security.Principal.SecurityIdentifier($domSidBytes, 0)).Value
+$groupPath = 'LDAP://{0}/<SID={1}-517>' -f $Domain, $domSid
+$group = [ADSI]$groupPath
 $members = @($group.Properties['member'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: CA {0} on {1} = {2}; {3}\Cert Publishers has {4} member(s); the CA is a member: {5}' -f $CAName, $caHost, $caDn, $Domain, $members.Count, ($members -contains $caDn))
-if ($members -contains $caDn) { Write-Output 'Result: nothing to do - the CA is already a member.'; return }
+if ($members -contains $caDn) { Exit-Result 0 'Result: nothing to do - the CA is already a member.' }
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -5086,19 +5118,22 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $file = Join-Path $BackupPath ('CertPublishers-{0}-before.txt' -f $Domain)
 Set-Content -Path $file -Value $members -Encoding UTF8
+if (-not (Test-Path -LiteralPath $file)) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup: {0}' -f $file)
 # 3. Change.
+$undo = 'Undo: ([ADSI]''{0}'').Remove(''LDAP://<SID={1}>'')' -f $groupPath, $caSid
+$changed = $true
 $group.Add(('LDAP://<SID={0}>' -f $caSid))
 # 4. Verify.
 $group.RefreshCache(@('member'))
 $after = @($group.Properties['member'] | ForEach-Object { [string]$_ })
 Write-Output ('After: {0}\Cert Publishers has {1} member(s)' -f $Domain, $after.Count)
-if ($after -notcontains $caDn) { throw 'Result: not fixed - the CA is still not a member.' }
-Write-Output ('Result: fixed - {0} may publish certificates to the objects of {1}. It uses the membership after a restart of Certificate Services on {2} (or within about 10 hours).' -f $CAName, $Domain, $caHost)
+if ($after -notcontains $caDn) { Exit-Result 2 ('Result: stopped partway - the CA is still not a member after the change. The member list before the change is in {0}.' -f $file) }
+Exit-Result 0 ('Result: fixed - {0} may publish certificates to the objects of {1}. It uses the membership after a restart of Certificate Services on {2} (or within about 10 hours).' -f $CAName, $Domain, $caHost)
 ```
 
 ### RP-43: Turn off a Windows Firewall block rule you name on the CA host's RPC ports (`Fix-CaFirewallBlock.ps1`)
