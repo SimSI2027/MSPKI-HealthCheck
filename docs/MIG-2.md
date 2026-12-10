@@ -74,7 +74,31 @@ The before/after comparison of item 8 (the modern sub CA against the NIGHT-2 run
 
 ## 5. Open for the owner
 
-- The rights marked "verify" (design section 19): Microsoft states the classic requirement (Enterprise Admins for NDES; Request
-  Certificates on the CA for CES) but no delegated alternative.
+- The rights marked "verify" (design section 19): closed in NIGHT-3. Each now states the requirement Microsoft documents, with the source.
+  Where Microsoft documents no delegated alternative (NDES configuration, CES installation, one DNS record), the plan says exactly that.
 - The legacy root host carries an NDES application whose service account has no HTTP SPN for that host: the plan shows it as
-  Unresolved. Lab cleanup, if wanted, is a scenario batch (D2); nothing was changed.
+  Unresolved. Lab cleanup, if wanted, is a scenario batch (D2); nothing was changed. NIGHT-3 checked what is behind it (section 6).
+
+## 6. Teaching fault of the legacy hierarchy: a second NDES that cannot start (NIGHT-3, read-only)
+
+On 2026-12-10 the legacy root CA host (`root-ca01`) was read, read-only, to settle whether its NDES application is a leftover. **It is not a
+bare leftover: it is a configured NDES instance that cannot start.** Nothing in the lab was changed.
+
+| Read | What it showed |
+|---|---|
+| Windows features | The NDES role service is installed, beside Web Enrolment, CEP, CES and the Online Responder. |
+| NDES configuration (registry) | Present: its three template values are set (all name the same IPsec offline template) and its password settings exist. |
+| IIS | The NDES application and its admin page run in their own pool. The pool's identity is the group managed service account of the real NDES server (`ndes01`). The CES pool runs as the same account. |
+| RA certificates (computer store) | Two RA certificates (CEP encryption and the offline enrolment agent), valid until 2028-06-01. Their private key files grant only SYSTEM and Administrators (and the default read of the file for Everyone). The pool's account has no entry. |
+| Application log | Since the oldest entry kept (two days), every attempt to start fails: NDES events 10 ("cannot retrieve one of its required certificates", 0x80070057) and 2 ("cannot be started"), 176 times each. |
+| Directory | The service account's HTTP SPNs name only `ndes01`; none names the legacy root host. |
+| Anonymous request | GetCACaps on the legacy root host answers HTTP 403. |
+
+**Most likely cause (not proven, nothing changed):** the NDES application was configured on the legacy root host with the account that
+belongs to `ndes01`. That account cannot open the RA private keys enrolled for this computer, so NDES cannot load its RA certificates
+and never starts. The missing SPN for this host would also stop Kerberos sign-in to it.
+
+**What a learner takes from it:** a role can be installed, configured and "running" in IIS and still serve nothing. A migration plan must not
+count it as a working NDES to move. The plan's Unresolved service account (MR-10) is the right signal. Before a move, the owner decides
+whether this instance is retired (remove the role, its application and its RA certificates) or repaired (its own account, key access and
+SPN). Either is a scenario batch (D2).
