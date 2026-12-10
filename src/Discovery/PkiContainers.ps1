@@ -126,7 +126,8 @@ function Get-MspkiAdCdpObject {
             if (-not $cn -or -not $odn) { continue }
             $ca = $cn; $idx = 0
             if ($cn -match '^(.*)\((\d+)\)$') { $ca = $Matches[1]; $idx = [int]$Matches[2] }
-            $parent = ''; if ($odn -match '^CN=[^,]+,CN=([^,]+),CN=CDP,') { $parent = $Matches[1] }
+            # FIX-15 (C3-05): a CA name may hold an escaped comma (RFC 4514), so the first name is read escape by escape.
+            $parent = ''; if ($odn -match '^CN=(?:\\.|[^,\\])+,CN=((?:\\.|[^,\\])+),CN=CDP,') { $parent = $Matches[1] }
             [pscustomobject]@{ DistinguishedName = $odn; Name = $cn; CAName = $ca; KeyIndex = $idx; HostName = $parent
                 # A CA without delta CRLs keeps an empty placeholder value (one zero byte) in AD: only a value with content is a CRL.
                 HasBase = (Test-MspkiLdapCrlValue -Values (Get-MspkiLdapValues -Record $r -Name 'certificateRevocationList'))

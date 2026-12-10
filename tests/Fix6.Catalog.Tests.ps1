@@ -640,11 +640,13 @@ Describe 'RP-38, RP-39, RP-40 (leftover objects of a retired CA): AUDIT-6B A6B-0
     It 'writes every value to files, prints an undo that re-creates the object, and keeps the backup under ProgramData' {
         foreach ($id in 'RP-38', 'RP-39', 'RP-40') {
             $e = & $script:Entry $id; $s = [string]$e.Script
-            $s | Should -Match '"Undo: \{0\}`\$n = \(\[adsi\]' -Because $id
+            # FIX-15 (D60, C3-04): the undo re-creates every object it removed from the backup file, every value and the security descriptor.
+            $s | Should -Match '"Undo: foreach \(`\$r in @\(Import-Clixml -LiteralPath ''\{0\}''\)\) \{\{ if \(\[adsi\]::Exists\(`\$r\.Path\)\)' -Because $id
             $s | Should -Match 'MSPKI-HealthCheck\\Backups\\RP-' -Because $id
             [string]$e.HowToUndo | Should -Match 'Undo:' -Because $id
         }
-        [string](& $script:Entry 'RP-39').Script | Should -Match "'deltaRevocationList'"
+        # FIX-15: every value of the object is kept (the base and delta CRL among them), not a fixed list of byte attributes.
+        [string](& $script:Entry 'RP-39').Script | Should -Match 'foreach \(\$n in @\(\$Entry\.Properties\.PropertyNames'
         [string](& $script:Entry 'RP-39').Script | Should -Match 'is not the container of the host'
         [string](& $script:Entry 'RP-38').Script | Should -Match 'NoValidCertificateLeft'
         [string](& $script:Entry 'RP-40').Script | Should -Not -Match '\$aia'

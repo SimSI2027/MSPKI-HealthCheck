@@ -131,6 +131,23 @@ function Get-MspkiLdapValues {
     return , @($Record[$k])
 }
 
+function ConvertTo-MspkiLdapRdnValue {
+    <#
+    .SYNOPSIS
+    FIX-15 (owner decision D60, CHECK-3A C3-05): escapes a value (a CA name) for use in a distinguished name (RFC 4514 section 2.4):
+    the characters \ , + " < > ; = always, a leading "#" or space and a trailing space. A name that needs none comes back unchanged.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Value)
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt $Value.Length; $i++) {
+        $ch = $Value[$i]
+        if ('\,+"<>;='.IndexOf($ch) -ge 0 -or ($i -eq 0 -and ($ch -eq '#' -or $ch -eq ' ')) -or ($i -eq $Value.Length - 1 -and $ch -eq ' ')) { [void]$sb.Append('\') }
+        [void]$sb.Append($ch)
+    }
+    return $sb.ToString()
+}
+
 function ConvertTo-MspkiLdapFilterValue {
     <#
     .SYNOPSIS

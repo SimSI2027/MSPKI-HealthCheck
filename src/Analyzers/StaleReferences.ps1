@@ -393,7 +393,13 @@ function Get-MspkiCaLeftoverFinding {
     $lastText = $(if ($null -ne $last) { $last.ToString('yyyy-MM-dd') } else { 'unknown' })
     $pks = ''
     if ([string]$CA.DistinguishedName -match '(CN=Public Key Services,.+)$') { $pks = $Matches[1] }
-    $why = $(if ($proven) { ('The Enterprise CA object {0} is still registered, but its host {1} no longer exists. {2}' -f $CA.Name, $CA.DnsHostName, $Proof.Evidence) }
+    # FIX-15 (owner decision D60, CHECK-3A C3-05): AD CS names a CA's directory objects with its directory name (the Enrollment Services
+    # object's cn: a sanitised form when the CA name holds special characters), which can differ from its display name. The objects are
+    # matched by either name, and a name is escaped (RFC 4514) in every path this function builds.
+    $names = @(@([string]$CA.Name, [string]$CA.CommonName) | Where-Object { $_ } | Select-Object -Unique)
+    $dirName = $(if ([string]$CA.CommonName) { [string]$CA.CommonName } else { [string]$CA.Name })
+    $rdn = 'CN=' + (ConvertTo-MspkiLdapRdnValue -Value $dirName)
+    $why =$(if ($proven) { ('The Enterprise CA object {0} is still registered, but its host {1} no longer exists. {2}' -f $CA.Name, $CA.DnsHostName, $Proof.Evidence) }
         else { ('The Enterprise CA object {0} is still registered, its host {1} does not answer from this computer ({2}), and every CA certificate of it has expired.' -f $CA.Name, $CA.DnsHostName, $Layer) })
     $gone = $(if ($proven) { 'the CA''s host no longer exists' } else { 'the CA''s host does not answer' })
     $conf = $(if ($proven) { 'Confirmed' } else { 'Inferred' })
@@ -409,13 +415,13 @@ function Get-MspkiCaLeftoverFinding {
         [void]$out.Add($f)
     }
     foreach ($m in @($mine | Where-Object { $_.InAIA })) {
-        $dn = $(if ($pks) { 'CN={0},CN=AIA,{1}' -f $CA.Name, $pks } else { 'AIA: ' + $CA.Name })
+        $dn = $(if ($pks) { '{0},CN=AIA,{1}' -f $rdn, $pks } else { 'AIA: ' + $CA.Name })
         & $mk 'AIA' $dn $(if ($allExpired) { 'Warning' } else { 'Information' }) ('The AIA object of {0} is still in AD (CA certificate {1}), but {2}.' -f $CA.Name, $m.Thumbprint, $gone) @($keep, ('CA certificate {0}, valid until {1}' -f $m.Thumbprint, $m.Info.NotAfter)) 'AD:AIA'
     }
-    foreach ($o in @($Inventory.CdpObjects | Where-Object { $null -ne $_ -and $_.CAName -eq $CA.Name })) {
+    foreach ($o in @($Inventory.CdpObjects | Where-Object { $null -ne $_ -and $names -contains [string]$_.CAName })) {
         & $mk 'CDP' ([string]$o.DistinguishedName) $(if ($allExpired) { 'Warning' } else { 'Information' }) ('The CDP object of {0} under {1} is still in AD, but {2}: nobody publishes a new CRL there.' -f $CA.Name, $o.HostName, $gone) @($keep, 'When its CRL passes its next update, clients that still check certificates of this CA fail revocation; publish a final CRL with a long validity before the CA is removed.') 'AD:CDP'
     }
-    foreach ($o in @($Inventory.Kra | Where-Object { $null -ne $_ -and $_.Name -eq $CA.Name })) {
+    foreach ($o in @($Inventory.Kra | Where-Object { $null -ne $_ -and $names -contains [string]$_.Name })) {
         & $mk 'KRA' ([string]$o.DistinguishedName) 'Information' ('The KRA object of {0} is still in AD ({1} certificate(s)), but {2}.' -f $CA.Name, @($o.Certificates).Count, $gone) @('Key recovery agents of a retired CA have no CA to recover keys from; archived keys stay in the old CA database (or its backup), not in this object.') 'AD:KRA'
     }
     foreach ($m in @($mine | Where-Object { $_.InNTAuth })) {
@@ -423,7 +429,7 @@ function Get-MspkiCaLeftoverFinding {
         & $mk 'NTAuth' ('CN=NTAuthCertificates,{0}' -f $pks) $st ('The NTAuth store still trusts the CA certificate {0} of {1} for smart card and certificate logon, but {2}.' -f $m.Thumbprint, $CA.Name, $gone) @(('CA certificate {0}, valid until {1}' -f $m.Thumbprint, $m.Info.NotAfter), 'Domain controllers accept logon certificates from every CA in NTAuth: a retired CA (or a copy of its key) should not stay trusted for logon.') 'AD:NTAuth'
     }
     foreach ($m in @($mine | Where-Object { $_.InCertificationAuthorities })) {
-        & $mk 'Root' ('CN={0},CN=Certification Authorities,{1}' -f $CA.Name, $pks) 'Information' ('The Certification Authorities entry (trusted root) of {0} is still in AD (CA certificate {1}), but {2}.' -f $CA.Name, $m.Thumbprint, $gone) @($keep, 'Every computer of the forest trusts this root through Group Policy: remove it last, after every certificate under it has expired or been replaced.') 'AD:CertificationAuthorities'
+        & $mk 'Root' ('{0},CN=Certification Authorities,{1}' -f $rdn, $pks) 'Information' ('The Certification Authorities entry (trusted root) of {0} is still in AD (CA certificate {1}), but {2}.' -f $CA.Name, $m.Thumbprint, $gone) @($keep, 'Every computer of the forest trusts this root through Group Policy: remove it last, after every certificate under it has expired or been replaced.') 'AD:CertificationAuthorities'
     }
     return $out.ToArray()
 }

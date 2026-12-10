@@ -4236,14 +4236,15 @@ Write-Output $undo
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
 - Why it happens:    Uninstalling a CA removes only its Enrollment Services object; the AIA object stays (on purpose: clients still need the CA certificate for the certificates it issued) until someone removes it.
 - Why the fix works: Once no certificate of the CA can be valid, nothing needs its CA certificate in AD; removing the object ends the leftover.
-- Safety:            It acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it), and refuses while a CA certificate of the CA has not expired unless you confirm with -NoValidCertificateLeft that no certificate it issued is still valid. It writes every value of the object to files first.
+- Safety:            It acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it), and refuses while a CA certificate of the CA has not expired unless you confirm with -NoValidCertificateLeft that no certificate it issued is still valid. It writes every value of the object to files first. It finds the CA by the name in the finding (its display name or its directory name) and escapes the name in every directory path (RFC 4514). Before it changes anything it names what no undo can give back.
 - Parameters:        `-CAName` (required): The CA's name (the AIA object's name), from the finding. · `-NoValidCertificateLeft` (optional): Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-38-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the object (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover AIA finding is gone.
-- How to undo:       Run the line the script printed after "Undo:": it re-creates the object with every value it had.
+- How to undo:       Run the line the script printed after "Undo:": it re-creates the object from the backup with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.
 - Risk:              Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, clients could fail to build their chains).
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Information (AIA object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line re-created the object with every value (equal to the original bytes), the fault back and detected again (Confirmed, ca-host-retired, both accounts), then the script again; a second run said nothing to do; refused: the live sub CA pointed at by hand (not proven; nothing changed), and a valid CA certificate without -NoValidCertificateLeft; the test objects removed afterwards, the Public Key Services subtree equal to before)
+- Proven in lab (FIX-15): inject 2026-12-09 · detect 2026-12-09 (Warning (AIA object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed, its name holding a comma and a plus sign) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (the printed undo line re-created the object from the backup: every value, the owner (a non-default one), the explicit access entry and the audit list equal to before (object state hash equal; only the GUID and the directory's own stamps differ, which the script named before the change), the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: the ghost host pointed at a live host (not proven; nothing changed); the test objects removed afterwards, the Public Key Services subtree equal to before)
 - Earlier sessions:
+  - Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Information (AIA object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line re-created the object with every value (equal to the original bytes), the fault back and detected again (Confirmed, ca-host-retired, both accounts), then the script again; a second run said nothing to do; refused: the live sub CA pointed at by hand (not proven; nothing changed), and a valid CA certificate without -NoValidCertificateLeft; the test objects removed afterwards, the Public Key Services subtree equal to before)
   - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_AIA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported certificate, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
 
@@ -4262,7 +4263,9 @@ have no such name and the directory has no computer account for it; "this comput
 refuses while a CA certificate of the CA has not expired unless you confirm with -NoValidCertificateLeft that no certificate it issued
 is still valid. It writes every value of the object to files first. Remove the Enrollment Services object last (its host name is the
 proof).
-Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object with every value it had.
+Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object from the backup with every value and its
+owner, group and access list (and its audit list when this account could read it). Before it changes anything, the script names what no
+undo can give back (the GUID and the creation and change stamps that the directory sets itself).
 #>
 [CmdletBinding()]
 param(
@@ -4314,22 +4317,91 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-$Kind = 'AIA'; $ByteAttributes = @('cACertificate', 'authorityRevocationList', 'certificateRevocationList', 'crossCertificatePair'); $UndoPrefix = ''
+# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# comma, a plus sign or another special character is found under its own name, never under another one.
+function ConvertTo-RdnValue([string]$Value) {
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt $Value.Length; $i++) {
+        $ch = $Value[$i]
+        if ('\,+"<>;='.IndexOf($ch) -ge 0 -or ($i -eq 0 -and ($ch -eq '#' -or $ch -eq ' ')) -or ($i -eq $Value.Length - 1 -and $ch -eq ' ')) { [void]$sb.Append('\') }
+        [void]$sb.Append($ch)
+    }
+    return $sb.ToString()
+}
+# A value inside a directory search filter (RFC 4515).
+function ConvertTo-FilterValue([string]$Value) {
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $Value.ToCharArray()) { if ('\*()'.IndexOf($ch) -ge 0 -or $ch -eq [char]0) { [void]$sb.AppendFormat('\{0:x2}', [int]$ch) } else { [void]$sb.Append($ch) } }
+    return $sb.ToString()
+}
+# A distinguished name as an ADSI path (ADSI also needs a slash escaped).
+function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
+# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
+# named, with the reason, before anything is changed.
+$DirectorySet = [ordered]@{
+    objectGUID            = 'the directory gives every new object a new GUID'
+    whenCreated           = 'the directory stamps the time an object is created'
+    whenChanged           = 'the directory stamps the time an object is changed'
+    uSNCreated            = 'the directory numbers every creation itself'
+    uSNChanged            = 'the directory numbers every change itself'
+    dSCorePropagationData = 'the directory stamps it when it propagates permissions'
+}
+# Given back by re-creating the object with the same class and name in the same place (instanceType: the directory sets the same value).
+$SameByItself = @('distinguishedName', 'name', 'cn', 'objectClass', 'instanceType', 'nTSecurityDescriptor')
+function Get-UndoRecord($Entry, [string]$ParentDn, [string]$Rdn) {
+    $values = New-Object System.Collections.ArrayList; $lost = [ordered]@{}; $odd = New-Object System.Collections.ArrayList
+    foreach ($n in @($Entry.Properties.PropertyNames | Sort-Object)) {
+        if ($SameByItself -contains $n) { continue }
+        if ($DirectorySet.Contains($n)) { $lost[$n] = $DirectorySet[$n]; continue }
+        $vals = @($Entry.Properties[$n])
+        if (@($vals | Where-Object { $_ -is [byte[]] -or $_ -is [string] -or $_ -is [int] -or $_ -is [bool] }).Count -ne $vals.Count) { [void]$odd.Add($n); continue }
+        [void]$values.Add([pscustomobject]@{ Name = $n; Values = @($vals) })
+    }
+    $masks = 'Owner, Group, Dacl, Sacl'; $sections = 'Owner, Group, Access, Audit'; $sddl = ''
+    try { $sd = New-Object DirectoryServices.DirectoryEntry($Entry.psbase.Path); $sd.psbase.Options.SecurityMasks = $masks; $sd.psbase.RefreshCache(); $sddl = $sd.psbase.ObjectSecurity.GetSecurityDescriptorSddlForm('All') } catch { $sddl = '' }
+    if (-not $sddl) {
+        $masks = 'Owner, Group, Dacl'; $sections = 'Owner, Group, Access'
+        try { $sd = New-Object DirectoryServices.DirectoryEntry($Entry.psbase.Path); $sd.psbase.Options.SecurityMasks = $masks; $sd.psbase.RefreshCache(); $sddl = $sd.psbase.ObjectSecurity.GetSecurityDescriptorSddlForm('Owner, Group, Access') } catch { $sddl = '' }
+        if (-not $sddl) { throw ('Result: not fixed - the security descriptor of {0},{1} could not be read, so the undo could not give it back. Nothing was changed.' -f $Rdn, $ParentDn) }
+        $lost['audit list (SACL)'] = 'this account could not read it (that needs the right to manage auditing and the security log)'
+    }
+    $dn = '{0},{1}' -f $Rdn, $ParentDn
+    return [pscustomobject]@{ Dn = $dn; Path = (Get-AdsPath $dn); ParentPath = (Get-AdsPath $ParentDn); Rdn = $Rdn.Replace('/', '\/'); Class = [string]@($Entry.Properties['objectClass'])[-1]
+        Values = @($values); Sddl = $sddl; Masks = $masks; Sections = $sections; Lost = $lost; Odd = @($odd) }
+}
+$Kind = 'AIA'
 $parent = 'CN=AIA,{0}' -f $pks
-$dn = 'CN={0},{1}' -f $CAName, $parent
+# The CA's Enterprise CA object, found by the name in the finding: its display name or its directory name (AD CS stores a CA name that
+# holds special characters in a sanitised form, so the two can differ). Its directory name names the CA's other objects.
+$sr = New-Object DirectoryServices.DirectorySearcher(([ADSI](Get-AdsPath ('CN=Enrollment Services,' + $pks))), ('(&(objectClass=pKIEnrollmentService)(|(cn={0})(displayName={0})))' -f (ConvertTo-FilterValue $CAName)))
+$sr.SearchScope = 'OneLevel'
+$hits = @($sr.FindAll())
+if ($hits.Count -gt 1) { throw ('Result: not fixed - {0} Enterprise CA objects answer to the name {1}: give the CA''s directory name (the name of its object). Nothing was changed.' -f $hits.Count, $CAName) }
+$cn = $(if ($hits.Count -eq 1) { [string]$hits[0].Properties['cn'][0] } else { $CAName })
+$rdn = 'CN=' + (ConvertTo-RdnValue $cn)
+$dn = '{0},{1}' -f $rdn, $parent
 # 1. Precheck (read-only).
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no AIA object {0}.' -f $dn); return }
-$o = [ADSI]('LDAP://' + $dn)
-$es = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
-if (-not [ADSI]::Exists('LDAP://' + $es)) { throw ('Result: not fixed - {0} has no Enrollment Services object, so this script cannot prove that its host is gone (it reads the host name there). Remove the Enrollment Services object last. Nothing was changed.' -f $CAName) }
-$eo = [ADSI]('LDAP://' + $es); $caHost = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
+if (-not [ADSI]::Exists((Get-AdsPath $dn))) { Write-Output ('Result: nothing to do - no AIA object {0}.' -f $dn); return }
+$o = [ADSI](Get-AdsPath $dn)
+if ($hits.Count -eq 0) { throw ('Result: not fixed - {0} has no Enrollment Services object, so this script cannot prove that its host is gone (it reads the host name there). Remove the Enrollment Services object last. Nothing was changed.' -f $CAName) }
+$eo = $hits[0].GetDirectoryEntry(); $caHost = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
 $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
-if ([ADSI]::Exists(('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks))) { $aia = @(([ADSI]('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks)).Properties['cACertificate']) } else { $aia = @() }
+$aiaPath = Get-AdsPath ('{0},CN=AIA,{1}' -f $rdn, $pks); if ([ADSI]::Exists($aiaPath)) { $aia = @(([ADSI]$aiaPath).Properties['cACertificate']) } else { $aia = @() }
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
 if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need this entry. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
+# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+$records = New-Object System.Collections.ArrayList
+[void]$records.Add((Get-UndoRecord $o $parent $rdn))
+$odd = @($records | ForEach-Object { $_.Odd })
+if ($odd.Count -gt 0) { throw ('Result: not fixed - the undo could not give back {0}: they are of a kind the undo cannot write back. Nothing was changed.' -f ($odd -join ', ')) }
+foreach ($r in $records) {
+    Write-Output ('Undo restores: {0}: {1} value(s) of {2} attribute(s), and its {3}' -f $r.Dn, [int](@($r.Values | ForEach-Object { @($_.Values).Count }) | Measure-Object -Sum).Sum, @($r.Values).Count, $(if ($r.Sections -match 'Audit') { 'owner, group, access list and audit list' } else { 'owner, group and access list' }))
+    foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
+}
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -4343,25 +4415,19 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-$cls = [string]@($o.Properties['objectClass'])[-1]
+$safe = $cn -replace '[\\/:*?"<>|]', '_'
 $lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
-@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $CAName))
-$set = New-Object System.Collections.ArrayList; $i = 0
-foreach ($n in @($ByteAttributes)) {
-    foreach ($v in @($o.Properties[$n])) {
-        if ($v -isnot [byte[]]) { continue }
-        $i++; $f = Join-Path $BackupPath ('{0}-{1}-{2}-{3}.bin' -f $Kind, $CAName, $n, $i)
-        [IO.File]::WriteAllBytes($f, [byte[]]$v)
-        if (-not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne $v.Length) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
-        [void]$set.Add(("[void]`$n.Properties['{0}'].Add([byte[]][IO.File]::ReadAllBytes('{1}'))" -f $n, ($f -replace "'", "''")))
-    }
-}
-Write-Output ('Backup: {0} ({1} value(s) as files)' -f $BackupPath, $i)
-$undo = "Undo: {0}`$n = ([adsi]'LDAP://{1}').Create('{2}', 'CN={3}'); {4}; `$n.CommitChanges()" -f $UndoPrefix, ($parent -replace "'", "''"), $cls, ($CAName -replace "'", "''"), ($set -join '; ')
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $safe))
+$data = Join-Path $BackupPath ('{0}-{1}-undo.xml' -f $Kind, $safe)
+$records | Select-Object Dn, Path, ParentPath, Rdn, Class, Values, Sddl, Masks, Sections | Export-Clixml -LiteralPath $data -Depth 5
+$check = @(Import-Clixml -LiteralPath $data)
+if ($check.Count -ne $records.Count -or @($check | Where-Object { -not $_.Sddl }).Count -gt 0) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+Write-Output ('Backup: {0} (every value and the security descriptor, in {1})' -f $BackupPath, (Split-Path -Leaf $data))
+$undo = "Undo: foreach (`$r in @(Import-Clixml -LiteralPath '{0}')) {{ if ([adsi]::Exists(`$r.Path)) {{ continue }}; `$n = ([adsi]`$r.ParentPath).Create(`$r.Class, `$r.Rdn); foreach (`$a in @(`$r.Values)) {{ foreach (`$v in @(`$a.Values)) {{ [void]`$n.Properties[`$a.Name].Add(`$v) }} }}; `$n.CommitChanges(); `$n.psbase.Options.SecurityMasks = `$r.Masks; `$n.psbase.ObjectSecurity.SetSecurityDescriptorSddlForm(`$r.Sddl, `$r.Sections); `$n.CommitChanges() }}" -f ($data -replace "'", "''")
 # 3. Change.
 $o.DeleteTree()
 # 4. Verify.
-if ([ADSI]::Exists('LDAP://' + $dn)) { Write-Output $undo; throw 'Result: not fixed - the object is still there.' }
+if ([ADSI]::Exists((Get-AdsPath $dn))) { Write-Output $undo; throw 'Result: not fixed - the object is still there.' }
 Write-Output 'After: the object is gone'
 Write-Output 'Result: fixed - the AIA object of the retired CA is removed.'
 Write-Output $undo
@@ -4375,14 +4441,15 @@ Write-Output $undo
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
 - Why it happens:    Uninstalling a CA leaves its CDP objects (on purpose: clients still check revocation of the certificates it issued) until someone removes them.
 - Why the fix works: Once no certificate of the CA can be valid, nobody reads its CRL; removing the object (and its host container when it is empty) ends the leftover.
-- Safety:            It acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it) and the CDP container is that host's, and refuses while a CA certificate of the CA has not expired unless you confirm with -NoValidCertificateLeft. It writes every value (base and delta CRL) to files first and removes the host container only when it is empty.
+- Safety:            It acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it) and the CDP container is that host's, and refuses while a CA certificate of the CA has not expired unless you confirm with -NoValidCertificateLeft. It writes every value (base and delta CRL) to files first and removes the host container only when it is empty. It finds the CA by the name in the finding (its display name or its directory name) and escapes the name in every directory path (RFC 4514). Before it changes anything it names what no undo can give back.
 - Parameters:        `-CAName` (required): The CA's name (the CDP object's name), from the finding. · `-HostName` (required): The CDP host container the object is in (the CA host's short name), from the finding. · `-NoValidCertificateLeft` (optional): Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired). · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-39-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the object (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover CDP finding and the CRL findings of that object are gone.
-- How to undo:       Run the line the script printed after "Undo:": it re-creates the object with every value it had (and its host container when the script removed it).
+- How to undo:       Run the line the script printed after "Undo:": it re-creates the host container (when the script removed it) and the object from the backup, each with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.
 - Risk:              Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, revocation checks through LDAP could fail).
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Information (CDP object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line re-created the host container and the object with every value (equal to the original bytes), the fault back and detected again (Confirmed, ca-host-retired, both accounts), then the script again; a second run said nothing to do; refused: the live sub CA pointed at by hand (not proven; nothing changed), and a valid CA certificate without -NoValidCertificateLeft; the test objects removed afterwards, the Public Key Services subtree equal to before)
+- Proven in lab (FIX-15): inject 2026-12-09 · detect 2026-12-09 (Warning (CDP object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed, its name holding a comma and a plus sign) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (the printed undo line re-created the host container and the object from the backup: every value, the owner, the explicit access entry and the audit list of each equal to before (object state hashes equal; only the GUIDs and the directory's own stamps differ, which the script named before the change), the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; the test objects removed afterwards, the Public Key Services subtree equal to before)
 - Earlier sessions:
+  - Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Information (CDP object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line re-created the host container and the object with every value (equal to the original bytes), the fault back and detected again (Confirmed, ca-host-retired, both accounts), then the script again; a second run said nothing to do; refused: the live sub CA pointed at by hand (not proven; nothing changed), and a valid CA certificate without -NoValidCertificateLeft; the test objects removed afterwards, the Public Key Services subtree equal to before)
   - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the host container and the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: a valid CA certificate without -NoValidCertificateLeft, and the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_CDP` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (certutil -dspublish of the exported CRL, then the script again; it refused without -NoValidCertificateLeft while the CA certificate was valid)
 
@@ -4402,8 +4469,10 @@ have no such name and the directory has no computer account for it; "this comput
 the CDP container is that host's; it refuses while a CA certificate of the CA has not expired unless you confirm with
 -NoValidCertificateLeft that no certificate it issued is still valid. It writes every value of the object (base and delta CRL) to files
 first and removes the host container only when it is empty. Remove the Enrollment Services object last (its host name is the proof).
-Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the container when it was removed and the object with
-every value it had.
+Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the container when it was removed and the object
+from the backup, each with every value and its owner, group and access list (and its audit list when this account could read it).
+Before it changes anything, the script names what no undo can give back (the GUID and the creation and change stamps that the directory
+sets itself).
 #>
 [CmdletBinding()]
 param(
@@ -4457,24 +4526,95 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-$Kind = 'CDP'; $ByteAttributes = @('certificateRevocationList', 'deltaRevocationList')
-$parent = 'CN={0},CN=CDP,{1}' -f $HostName, $pks
-$dn = 'CN={0},{1}' -f $CAName, $parent
-$UndoPrefix = "if (-not [adsi]::Exists('LDAP://{0}')) {{ `$c = ([adsi]'LDAP://CN=CDP,{1}').Create('container', 'CN={2}'); `$c.CommitChanges() }}; " -f ($parent -replace "'", "''"), ($pks -replace "'", "''"), ($HostName -replace "'", "''")
+# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# comma, a plus sign or another special character is found under its own name, never under another one.
+function ConvertTo-RdnValue([string]$Value) {
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt $Value.Length; $i++) {
+        $ch = $Value[$i]
+        if ('\,+"<>;='.IndexOf($ch) -ge 0 -or ($i -eq 0 -and ($ch -eq '#' -or $ch -eq ' ')) -or ($i -eq $Value.Length - 1 -and $ch -eq ' ')) { [void]$sb.Append('\') }
+        [void]$sb.Append($ch)
+    }
+    return $sb.ToString()
+}
+# A value inside a directory search filter (RFC 4515).
+function ConvertTo-FilterValue([string]$Value) {
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $Value.ToCharArray()) { if ('\*()'.IndexOf($ch) -ge 0 -or $ch -eq [char]0) { [void]$sb.AppendFormat('\{0:x2}', [int]$ch) } else { [void]$sb.Append($ch) } }
+    return $sb.ToString()
+}
+# A distinguished name as an ADSI path (ADSI also needs a slash escaped).
+function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
+# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
+# named, with the reason, before anything is changed.
+$DirectorySet = [ordered]@{
+    objectGUID            = 'the directory gives every new object a new GUID'
+    whenCreated           = 'the directory stamps the time an object is created'
+    whenChanged           = 'the directory stamps the time an object is changed'
+    uSNCreated            = 'the directory numbers every creation itself'
+    uSNChanged            = 'the directory numbers every change itself'
+    dSCorePropagationData = 'the directory stamps it when it propagates permissions'
+}
+# Given back by re-creating the object with the same class and name in the same place (instanceType: the directory sets the same value).
+$SameByItself = @('distinguishedName', 'name', 'cn', 'objectClass', 'instanceType', 'nTSecurityDescriptor')
+function Get-UndoRecord($Entry, [string]$ParentDn, [string]$Rdn) {
+    $values = New-Object System.Collections.ArrayList; $lost = [ordered]@{}; $odd = New-Object System.Collections.ArrayList
+    foreach ($n in @($Entry.Properties.PropertyNames | Sort-Object)) {
+        if ($SameByItself -contains $n) { continue }
+        if ($DirectorySet.Contains($n)) { $lost[$n] = $DirectorySet[$n]; continue }
+        $vals = @($Entry.Properties[$n])
+        if (@($vals | Where-Object { $_ -is [byte[]] -or $_ -is [string] -or $_ -is [int] -or $_ -is [bool] }).Count -ne $vals.Count) { [void]$odd.Add($n); continue }
+        [void]$values.Add([pscustomobject]@{ Name = $n; Values = @($vals) })
+    }
+    $masks = 'Owner, Group, Dacl, Sacl'; $sections = 'Owner, Group, Access, Audit'; $sddl = ''
+    try { $sd = New-Object DirectoryServices.DirectoryEntry($Entry.psbase.Path); $sd.psbase.Options.SecurityMasks = $masks; $sd.psbase.RefreshCache(); $sddl = $sd.psbase.ObjectSecurity.GetSecurityDescriptorSddlForm('All') } catch { $sddl = '' }
+    if (-not $sddl) {
+        $masks = 'Owner, Group, Dacl'; $sections = 'Owner, Group, Access'
+        try { $sd = New-Object DirectoryServices.DirectoryEntry($Entry.psbase.Path); $sd.psbase.Options.SecurityMasks = $masks; $sd.psbase.RefreshCache(); $sddl = $sd.psbase.ObjectSecurity.GetSecurityDescriptorSddlForm('Owner, Group, Access') } catch { $sddl = '' }
+        if (-not $sddl) { throw ('Result: not fixed - the security descriptor of {0},{1} could not be read, so the undo could not give it back. Nothing was changed.' -f $Rdn, $ParentDn) }
+        $lost['audit list (SACL)'] = 'this account could not read it (that needs the right to manage auditing and the security log)'
+    }
+    $dn = '{0},{1}' -f $Rdn, $ParentDn
+    return [pscustomobject]@{ Dn = $dn; Path = (Get-AdsPath $dn); ParentPath = (Get-AdsPath $ParentDn); Rdn = $Rdn.Replace('/', '\/'); Class = [string]@($Entry.Properties['objectClass'])[-1]
+        Values = @($values); Sddl = $sddl; Masks = $masks; Sections = $sections; Lost = $lost; Odd = @($odd) }
+}
+$Kind = 'CDP'
+$hostRdn = 'CN=' + (ConvertTo-RdnValue $HostName)
+$parent = '{0},CN=CDP,{1}' -f $hostRdn, $pks
+# The CA's Enterprise CA object, found by the name in the finding: its display name or its directory name (AD CS stores a CA name that
+# holds special characters in a sanitised form, so the two can differ). Its directory name names the CA's other objects.
+$sr = New-Object DirectoryServices.DirectorySearcher(([ADSI](Get-AdsPath ('CN=Enrollment Services,' + $pks))), ('(&(objectClass=pKIEnrollmentService)(|(cn={0})(displayName={0})))' -f (ConvertTo-FilterValue $CAName)))
+$sr.SearchScope = 'OneLevel'
+$hits = @($sr.FindAll())
+if ($hits.Count -gt 1) { throw ('Result: not fixed - {0} Enterprise CA objects answer to the name {1}: give the CA''s directory name (the name of its object). Nothing was changed.' -f $hits.Count, $CAName) }
+$cn = $(if ($hits.Count -eq 1) { [string]$hits[0].Properties['cn'][0] } else { $CAName })
+$rdn = 'CN=' + (ConvertTo-RdnValue $cn)
+$dn = '{0},{1}' -f $rdn, $parent
 # 1. Precheck (read-only).
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no CDP object {0}.' -f $dn); return }
-$o = [ADSI]('LDAP://' + $dn)
-$es = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
-if (-not [ADSI]::Exists('LDAP://' + $es)) { throw ('Result: not fixed - {0} has no Enrollment Services object, so this script cannot prove that its host is gone (it reads the host name there). Remove the Enrollment Services object last. Nothing was changed.' -f $CAName) }
-$eo = [ADSI]('LDAP://' + $es); $caHost = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
+if (-not [ADSI]::Exists((Get-AdsPath $dn))) { Write-Output ('Result: nothing to do - no CDP object {0}.' -f $dn); return }
+$o = [ADSI](Get-AdsPath $dn)
+if ($hits.Count -eq 0) { throw ('Result: not fixed - {0} has no Enrollment Services object, so this script cannot prove that its host is gone (it reads the host name there). Remove the Enrollment Services object last. Nothing was changed.' -f $CAName) }
+$eo = $hits[0].GetDirectoryEntry(); $caHost = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
 $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
 if ($HostName -ine ($caHost -split '\.')[0]) { throw ('Result: not fixed - the CDP container {0} is not the container of the host {1} that {2} is registered on: check the names. Nothing was changed.' -f $HostName, $caHost, $CAName) }
-if ([ADSI]::Exists(('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks))) { $aia = @(([ADSI]('LDAP://CN={0},CN=AIA,{1}' -f $CAName, $pks)).Properties['cACertificate']) } else { $aia = @() }
+$aiaPath = Get-AdsPath ('{0},CN=AIA,{1}' -f $rdn, $pks); if ([ADSI]::Exists($aiaPath)) { $aia = @(([ADSI]$aiaPath).Properties['cACertificate']) } else { $aia = @() }
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
 if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need this entry. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
+# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+$records = New-Object System.Collections.ArrayList
+$hc = [ADSI](Get-AdsPath $parent)
+if (@($hc.Children).Count -eq 1) { [void]$records.Add((Get-UndoRecord $hc ('CN=CDP,' + $pks) $hostRdn)) }
+[void]$records.Add((Get-UndoRecord $o $parent $rdn))
+$odd = @($records | ForEach-Object { $_.Odd })
+if ($odd.Count -gt 0) { throw ('Result: not fixed - the undo could not give back {0}: they are of a kind the undo cannot write back. Nothing was changed.' -f ($odd -join ', ')) }
+foreach ($r in $records) {
+    Write-Output ('Undo restores: {0}: {1} value(s) of {2} attribute(s), and its {3}' -f $r.Dn, [int](@($r.Values | ForEach-Object { @($_.Values).Count }) | Measure-Object -Sum).Sum, @($r.Values).Count, $(if ($r.Sections -match 'Audit') { 'owner, group, access list and audit list' } else { 'owner, group and access list' }))
+    foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
+}
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -4488,26 +4628,20 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-$cls = [string]@($o.Properties['objectClass'])[-1]
+$safe = $cn -replace '[\\/:*?"<>|]', '_'
 $lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
-@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $CAName))
-$set = New-Object System.Collections.ArrayList; $i = 0
-foreach ($n in @($ByteAttributes)) {
-    foreach ($v in @($o.Properties[$n])) {
-        if ($v -isnot [byte[]]) { continue }
-        $i++; $f = Join-Path $BackupPath ('{0}-{1}-{2}-{3}.bin' -f $Kind, $CAName, $n, $i)
-        [IO.File]::WriteAllBytes($f, [byte[]]$v)
-        if (-not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne $v.Length) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
-        [void]$set.Add(("[void]`$n.Properties['{0}'].Add([byte[]][IO.File]::ReadAllBytes('{1}'))" -f $n, ($f -replace "'", "''")))
-    }
-}
-Write-Output ('Backup: {0} ({1} value(s) as files)' -f $BackupPath, $i)
-$undo = "Undo: {0}`$n = ([adsi]'LDAP://{1}').Create('{2}', 'CN={3}'); {4}; `$n.CommitChanges()" -f $UndoPrefix, ($parent -replace "'", "''"), $cls, ($CAName -replace "'", "''"), ($set -join '; ')
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $safe))
+$data = Join-Path $BackupPath ('{0}-{1}-undo.xml' -f $Kind, $safe)
+$records | Select-Object Dn, Path, ParentPath, Rdn, Class, Values, Sddl, Masks, Sections | Export-Clixml -LiteralPath $data -Depth 5
+$check = @(Import-Clixml -LiteralPath $data)
+if ($check.Count -ne $records.Count -or @($check | Where-Object { -not $_.Sddl }).Count -gt 0) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+Write-Output ('Backup: {0} (every value and the security descriptor, in {1})' -f $BackupPath, (Split-Path -Leaf $data))
+$undo = "Undo: foreach (`$r in @(Import-Clixml -LiteralPath '{0}')) {{ if ([adsi]::Exists(`$r.Path)) {{ continue }}; `$n = ([adsi]`$r.ParentPath).Create(`$r.Class, `$r.Rdn); foreach (`$a in @(`$r.Values)) {{ foreach (`$v in @(`$a.Values)) {{ [void]`$n.Properties[`$a.Name].Add(`$v) }} }}; `$n.CommitChanges(); `$n.psbase.Options.SecurityMasks = `$r.Masks; `$n.psbase.ObjectSecurity.SetSecurityDescriptorSddlForm(`$r.Sddl, `$r.Sections); `$n.CommitChanges() }}" -f ($data -replace "'", "''")
 # 3. Change.
 $o.DeleteTree()
-$p = [ADSI]('LDAP://' + $parent); if (@($p.Children).Count -eq 0) { $p.DeleteTree(); Write-Output ('Removed the empty container {0}' -f $HostName) }
+$p = [ADSI](Get-AdsPath $parent); if (@($p.Children).Count -eq 0) { $p.DeleteTree(); Write-Output ('Removed the empty container {0}' -f $HostName) }
 # 4. Verify.
-if ([ADSI]::Exists('LDAP://' + $dn)) { Write-Output $undo; throw 'Result: not fixed - the object is still there.' }
+if ([ADSI]::Exists((Get-AdsPath $dn))) { Write-Output $undo; throw 'Result: not fixed - the object is still there.' }
 Write-Output 'After: the object is gone'
 Write-Output 'Result: fixed - the CDP object of the retired CA is removed.'
 Write-Output $undo
@@ -4521,14 +4655,15 @@ Write-Output $undo
 - Rights needed:     Enterprise Admin (the object is in the Configuration partition).
 - Why it happens:    Uninstalling a CA does not remove its KRA object.
 - Why the fix works: Without a CA there is nothing to recover keys from; keys the CA archived stay in its database or backup, not in this object. Removing it ends the leftover.
-- Safety:            It acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it). It writes every value of the object to files first.
+- Safety:            It acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it). It writes every value of the object to files first. It finds the CA by the name in the finding (its display name or its directory name) and escapes the name in every directory path (RFC 4514). Before it changes anything it names what no undo can give back.
 - Parameters:        `-CAName` (required): The CA's name (the KRA object's name), from the finding. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-40-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the export of the object (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover KRA finding is gone.
-- How to undo:       Run the line the script printed after "Undo:": it re-creates the object with every value it had.
+- How to undo:       Run the line the script printed after "Undo:": it re-creates the object from the backup with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.
 - Risk:              Low: a retired CA cannot use it.
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Information (KRA object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired, both accounts), then the script again; a second run said nothing to do; refused: the live sub CA pointed at by hand (not proven; nothing changed); the test objects removed afterwards, the Public Key Services subtree equal to before)
+- Proven in lab (FIX-15): inject 2026-12-09 · detect 2026-12-09 (Information (KRA object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed, its name holding a comma and a plus sign) · fix 2026-12-09 · verify 2026-12-09 · undo 2026-12-09 (the printed undo line re-created the object from the backup: every value, the owner, the explicit access entry and the audit list equal to before (object state hash equal; only the GUID and the directory's own stamps differ, which the script named before the change), the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: the ghost host pointed at a live host (not proven; nothing changed); the test objects removed afterwards, the Public Key Services subtree equal to before)
 - Earlier sessions:
+  - Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Information (KRA object) `STALE_REFERENCE`, cause `ca-host-retired` confirmed by the proof that the host is gone (its own domain's DNS server and the global catalog), administrator and normal user, on test objects of a CA that never existed) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired, both accounts), then the script again; a second run said nothing to do; refused: the live sub CA pointed at by hand (not proven; nothing changed); the test objects removed afterwards, the Public Key Services subtree equal to before)
   - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line re-created the object with every value, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it (not proven; nothing changed))
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Information `STALE_REFERENCE`, topic `CA_LEFTOVER_KRA` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again)
 
@@ -4544,7 +4679,9 @@ object. Removing it ends the leftover.
 Safety: it acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain
 have no such name and the directory has no computer account for it; "this computer cannot resolve or reach it" is never enough). It
 writes every value of the object to files first. Remove the Enrollment Services object last (its host name is the proof).
-Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object with every value it had.
+Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the object from the backup with every value and its
+owner, group and access list (and its audit list when this account could read it). Before it changes anything, the script names what no
+undo can give back (the GUID and the creation and change stamps that the directory sets itself).
 #>
 [CmdletBinding()]
 param(
@@ -4594,19 +4731,88 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-$Kind = 'KRA'; $ByteAttributes = @('userCertificate'); $UndoPrefix = ''
+# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# comma, a plus sign or another special character is found under its own name, never under another one.
+function ConvertTo-RdnValue([string]$Value) {
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt $Value.Length; $i++) {
+        $ch = $Value[$i]
+        if ('\,+"<>;='.IndexOf($ch) -ge 0 -or ($i -eq 0 -and ($ch -eq '#' -or $ch -eq ' ')) -or ($i -eq $Value.Length - 1 -and $ch -eq ' ')) { [void]$sb.Append('\') }
+        [void]$sb.Append($ch)
+    }
+    return $sb.ToString()
+}
+# A value inside a directory search filter (RFC 4515).
+function ConvertTo-FilterValue([string]$Value) {
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($ch in $Value.ToCharArray()) { if ('\*()'.IndexOf($ch) -ge 0 -or $ch -eq [char]0) { [void]$sb.AppendFormat('\{0:x2}', [int]$ch) } else { [void]$sb.Append($ch) } }
+    return $sb.ToString()
+}
+# A distinguished name as an ADSI path (ADSI also needs a slash escaped).
+function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
+# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
+# named, with the reason, before anything is changed.
+$DirectorySet = [ordered]@{
+    objectGUID            = 'the directory gives every new object a new GUID'
+    whenCreated           = 'the directory stamps the time an object is created'
+    whenChanged           = 'the directory stamps the time an object is changed'
+    uSNCreated            = 'the directory numbers every creation itself'
+    uSNChanged            = 'the directory numbers every change itself'
+    dSCorePropagationData = 'the directory stamps it when it propagates permissions'
+}
+# Given back by re-creating the object with the same class and name in the same place (instanceType: the directory sets the same value).
+$SameByItself = @('distinguishedName', 'name', 'cn', 'objectClass', 'instanceType', 'nTSecurityDescriptor')
+function Get-UndoRecord($Entry, [string]$ParentDn, [string]$Rdn) {
+    $values = New-Object System.Collections.ArrayList; $lost = [ordered]@{}; $odd = New-Object System.Collections.ArrayList
+    foreach ($n in @($Entry.Properties.PropertyNames | Sort-Object)) {
+        if ($SameByItself -contains $n) { continue }
+        if ($DirectorySet.Contains($n)) { $lost[$n] = $DirectorySet[$n]; continue }
+        $vals = @($Entry.Properties[$n])
+        if (@($vals | Where-Object { $_ -is [byte[]] -or $_ -is [string] -or $_ -is [int] -or $_ -is [bool] }).Count -ne $vals.Count) { [void]$odd.Add($n); continue }
+        [void]$values.Add([pscustomobject]@{ Name = $n; Values = @($vals) })
+    }
+    $masks = 'Owner, Group, Dacl, Sacl'; $sections = 'Owner, Group, Access, Audit'; $sddl = ''
+    try { $sd = New-Object DirectoryServices.DirectoryEntry($Entry.psbase.Path); $sd.psbase.Options.SecurityMasks = $masks; $sd.psbase.RefreshCache(); $sddl = $sd.psbase.ObjectSecurity.GetSecurityDescriptorSddlForm('All') } catch { $sddl = '' }
+    if (-not $sddl) {
+        $masks = 'Owner, Group, Dacl'; $sections = 'Owner, Group, Access'
+        try { $sd = New-Object DirectoryServices.DirectoryEntry($Entry.psbase.Path); $sd.psbase.Options.SecurityMasks = $masks; $sd.psbase.RefreshCache(); $sddl = $sd.psbase.ObjectSecurity.GetSecurityDescriptorSddlForm('Owner, Group, Access') } catch { $sddl = '' }
+        if (-not $sddl) { throw ('Result: not fixed - the security descriptor of {0},{1} could not be read, so the undo could not give it back. Nothing was changed.' -f $Rdn, $ParentDn) }
+        $lost['audit list (SACL)'] = 'this account could not read it (that needs the right to manage auditing and the security log)'
+    }
+    $dn = '{0},{1}' -f $Rdn, $ParentDn
+    return [pscustomobject]@{ Dn = $dn; Path = (Get-AdsPath $dn); ParentPath = (Get-AdsPath $ParentDn); Rdn = $Rdn.Replace('/', '\/'); Class = [string]@($Entry.Properties['objectClass'])[-1]
+        Values = @($values); Sddl = $sddl; Masks = $masks; Sections = $sections; Lost = $lost; Odd = @($odd) }
+}
+$Kind = 'KRA'
 $parent = 'CN=KRA,{0}' -f $pks
-$dn = 'CN={0},{1}' -f $CAName, $parent
+# The CA's Enterprise CA object, found by the name in the finding: its display name or its directory name (AD CS stores a CA name that
+# holds special characters in a sanitised form, so the two can differ). Its directory name names the CA's other objects.
+$sr = New-Object DirectoryServices.DirectorySearcher(([ADSI](Get-AdsPath ('CN=Enrollment Services,' + $pks))), ('(&(objectClass=pKIEnrollmentService)(|(cn={0})(displayName={0})))' -f (ConvertTo-FilterValue $CAName)))
+$sr.SearchScope = 'OneLevel'
+$hits = @($sr.FindAll())
+if ($hits.Count -gt 1) { throw ('Result: not fixed - {0} Enterprise CA objects answer to the name {1}: give the CA''s directory name (the name of its object). Nothing was changed.' -f $hits.Count, $CAName) }
+$cn = $(if ($hits.Count -eq 1) { [string]$hits[0].Properties['cn'][0] } else { $CAName })
+$rdn = 'CN=' + (ConvertTo-RdnValue $cn)
+$dn = '{0},{1}' -f $rdn, $parent
 # 1. Precheck (read-only).
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { Write-Output ('Result: nothing to do - no KRA object {0}.' -f $dn); return }
-$o = [ADSI]('LDAP://' + $dn)
-$es = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
-if (-not [ADSI]::Exists('LDAP://' + $es)) { throw ('Result: not fixed - {0} has no Enrollment Services object, so this script cannot prove that its host is gone (it reads the host name there). Remove the Enrollment Services object last. Nothing was changed.' -f $CAName) }
-$eo = [ADSI]('LDAP://' + $es); $caHost = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
+if (-not [ADSI]::Exists((Get-AdsPath $dn))) { Write-Output ('Result: nothing to do - no KRA object {0}.' -f $dn); return }
+$o = [ADSI](Get-AdsPath $dn)
+if ($hits.Count -eq 0) { throw ('Result: not fixed - {0} has no Enrollment Services object, so this script cannot prove that its host is gone (it reads the host name there). Remove the Enrollment Services object last. Nothing was changed.' -f $CAName) }
+$eo = $hits[0].GetDirectoryEntry(); $caHost = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
 $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
+# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+$records = New-Object System.Collections.ArrayList
+[void]$records.Add((Get-UndoRecord $o $parent $rdn))
+$odd = @($records | ForEach-Object { $_.Odd })
+if ($odd.Count -gt 0) { throw ('Result: not fixed - the undo could not give back {0}: they are of a kind the undo cannot write back. Nothing was changed.' -f ($odd -join ', ')) }
+foreach ($r in $records) {
+    Write-Output ('Undo restores: {0}: {1} value(s) of {2} attribute(s), and its {3}' -f $r.Dn, [int](@($r.Values | ForEach-Object { @($_.Values).Count }) | Measure-Object -Sum).Sum, @($r.Values).Count, $(if ($r.Sections -match 'Audit') { 'owner, group, access list and audit list' } else { 'owner, group and access list' }))
+    foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
+}
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -4620,25 +4826,19 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 }
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
-$cls = [string]@($o.Properties['objectClass'])[-1]
+$safe = $cn -replace '[\\/:*?"<>|]', '_'
 $lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
-@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $CAName))
-$set = New-Object System.Collections.ArrayList; $i = 0
-foreach ($n in @($ByteAttributes)) {
-    foreach ($v in @($o.Properties[$n])) {
-        if ($v -isnot [byte[]]) { continue }
-        $i++; $f = Join-Path $BackupPath ('{0}-{1}-{2}-{3}.bin' -f $Kind, $CAName, $n, $i)
-        [IO.File]::WriteAllBytes($f, [byte[]]$v)
-        if (-not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -ne $v.Length) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
-        [void]$set.Add(("[void]`$n.Properties['{0}'].Add([byte[]][IO.File]::ReadAllBytes('{1}'))" -f $n, ($f -replace "'", "''")))
-    }
-}
-Write-Output ('Backup: {0} ({1} value(s) as files)' -f $BackupPath, $i)
-$undo = "Undo: {0}`$n = ([adsi]'LDAP://{1}').Create('{2}', 'CN={3}'); {4}; `$n.CommitChanges()" -f $UndoPrefix, ($parent -replace "'", "''"), $cls, ($CAName -replace "'", "''"), ($set -join '; ')
+@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $safe))
+$data = Join-Path $BackupPath ('{0}-{1}-undo.xml' -f $Kind, $safe)
+$records | Select-Object Dn, Path, ParentPath, Rdn, Class, Values, Sddl, Masks, Sections | Export-Clixml -LiteralPath $data -Depth 5
+$check = @(Import-Clixml -LiteralPath $data)
+if ($check.Count -ne $records.Count -or @($check | Where-Object { -not $_.Sddl }).Count -gt 0) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+Write-Output ('Backup: {0} (every value and the security descriptor, in {1})' -f $BackupPath, (Split-Path -Leaf $data))
+$undo = "Undo: foreach (`$r in @(Import-Clixml -LiteralPath '{0}')) {{ if ([adsi]::Exists(`$r.Path)) {{ continue }}; `$n = ([adsi]`$r.ParentPath).Create(`$r.Class, `$r.Rdn); foreach (`$a in @(`$r.Values)) {{ foreach (`$v in @(`$a.Values)) {{ [void]`$n.Properties[`$a.Name].Add(`$v) }} }}; `$n.CommitChanges(); `$n.psbase.Options.SecurityMasks = `$r.Masks; `$n.psbase.ObjectSecurity.SetSecurityDescriptorSddlForm(`$r.Sddl, `$r.Sections); `$n.CommitChanges() }}" -f ($data -replace "'", "''")
 # 3. Change.
 $o.DeleteTree()
 # 4. Verify.
-if ([ADSI]::Exists('LDAP://' + $dn)) { Write-Output $undo; throw 'Result: not fixed - the object is still there.' }
+if ([ADSI]::Exists((Get-AdsPath $dn))) { Write-Output $undo; throw 'Result: not fixed - the object is still there.' }
 Write-Output 'After: the object is gone'
 Write-Output 'Result: fixed - the KRA object of the retired CA is removed.'
 Write-Output $undo
