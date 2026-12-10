@@ -1,0 +1,153 @@
+# Migration Planner: design
+
+**Status:** design, approved by the owner. Built in slices (section 14). Window page in a Fable GUI session.
+**Applies to:** MSPKI Health Check, 0.1.x line.
+**Rules this design never bends:** read-only; in-box components only; AV/EDR-safe; runs as a normal domain user; Windows PowerShell 5.1; the product never runs a command it prints.
+
+---
+
+## 1. Why this feature exists
+
+Every Microsoft PKI eventually moves: the server's OS goes out of support, hardware is replaced, a preview build expires, roles that grew together need separating. A CA move is one of the riskiest jobs in Windows administration, because a CA is tied to things that outlive the server: addresses printed inside every certificate it ever issued, objects in Active Directory, a private key that must exist in exactly one place, and consumers nobody wrote down.
+
+Most teams plan the move from memory and a generic article. This feature plans it from **their** PKI: what this server really does, what depends on it, what blocks a move, and a step-by-step runbook with every command tied to a machine and an account. Then it checks the result: run it before, run it after, see what changed.
+
+## 2. What it is, and what it is not
+
+**It is:** a per-server migration plan built from evidence the run already collected, a dependency picture, a blocker and risk list, an honest readiness verdict, a runbook, and a before/after comparison.
+
+**It is not:**
+- an executor. It never exports keys, backs anything up, submits requests, restarts services, publishes CRLs, or changes DNS, AD, IIS or the registry. Runbook commands are documentation, shown with the machine and account they belong to, copied by a person, run by a person;
+- a forest scanner. It reads only what discovery already reads, plus targeted reads of named PKI hosts (hard rule 4 stands: no forest-wide enumeration, no DNS zone listing, no GPO sweep);
+- a guess engine. A dependency without evidence is shown as Unresolved, never as fact. A runbook value without evidence is shown as `<UNRESOLVED: what is missing>`, never filled in;
+- a health check. Migration findings never change the PKI score or the exit code.
+
+## 3. What changed from the original request (and why)
+
+| Request | Decision | Why |
+|---|---|---|
+| Six scenarios at once | One scenario done properly first: **Replace a server** (new OS, new name, new IP, same roles). Others follow as slices. | A runbook is only useful if every step is right. Depth beats breadth. |
+| Cover Intune profiles, NPS, VPN, Wi-Fi, LDAPS, mTLS consumers | Shown as a **consumer checklist**, not discovered. | Finding every consumer would mean scanning the estate, which a read-only, AV-safe tool must not do. The tool says plainly what it cannot see and how an admin finds it. |
+| Autoenrollment GPOs | Not applicable to a server replacement. | Autoenrollment follows templates, not servers. If the new CA publishes the same templates, autoenrollment keeps working. Reading every GPO would also break hard rule 4. |
+| Migration Readiness Score (0 to 100) | **Readiness verdict** plus counts, and a **complexity rating** with named drivers. | A number suggests precision the evidence cannot give. "Blocked: 2 blockers, 5 prerequisites" is honest and actionable. |
+| An "owner" per risk | A blank "assigned to" field in the exports. | The tool cannot know who owns what in an organisation. |
+| Test restores | Never. The runbook documents the restore test; a person runs it. | Read-only is absolute. |
+| Missing | **Before/after comparison** added. | The product itself becomes the validation step, which no runbook alone can do. |
+| Missing | **Addresses inside issued certificates** added as the core analysis. | It is the most common way CA moves break things, and the hardest to see. |
+
+## 4. The ideas a learner must understand (shown as learning cards)
+
+1. **The CA's name is not the server's name.** A CA called "Contoso Issuing CA 1" can move to a server with a different host name and keep its name, its key and its database. Clients mostly care about the CA's name and its addresses, not the server.
+2. **Addresses printed in certificates live until those certificates expire.** Every certificate carries AIA and CDP addresses. You cannot edit them. If an address names the old server, it must keep answering (alias or redirect) until the last certificate carrying it expires.
+3. **Aliases are your friend.** Addresses built on a DNS alias move by pointing the alias at the new server. Addresses built on a host name do not.
+4. **One key, one place, one active CA.** The CA's private key and database move together. The old CA must be stopped before the new one starts issuing, or the two databases split.
+5. **An offline root is moved differently.** No enrolment, no AD enrolment object; its risk is the CRL window: the move must finish before its CRL expires.
+6. **A server often does more than one job.** Web enrolment, OCSP, CEP, CES and NDES each move in their own way, and a move is a good moment to separate them.
+
+## 5. Scenario 1: Replace a server
+
+The user picks a PKI server the run discovered and the scenario "Replace this server". Optional inputs: target host name, target address, target OS (all treated as "planned", never verified). With no inputs, the plan uses `<NEW SERVER>` style placeholders and says so.
+
+The plan covers every role the run found on that server: CA (root or subordinate, enterprise or standalone, online or offline), Web Enrolment, Online Responder, CEP, CES, NDES, PKI web publishing (CRL and CA certificate folders and their shares).
+
+## 6. Components and evidence
+
+For each component: what is read, which account can read it, and the evidence state. MIG-0 audits which of these the product already reads and lists the gaps.
+
+| Component | Evidence | Account |
+|---|---|---|
+| CA identity | CA name, CA type, certificate generations, key provider (legacy CSP, CNG KSP, HSM KSP), algorithm, validity | normal user (AD), admin (provider) |
+| CA configuration | CA registry configuration: validity periods, CRL periods, publication URLs with their tokens, policy and exit modules, edit flags, audit filter | admin |
+| CA database and logs | location, size, log location (drives time estimate and disk prerequisites) | admin |
+| CAPolicy.inf | present or not, and its content | admin |
+| Key archival | KRA certificates, archival enabled | normal user (AD), admin (CA) |
+| AD objects | Enrollment Services object (and its host name), AIA, CDP, Certification Authorities, NTAuth, KRA entries tied to this CA or host | normal user |
+| Templates | which templates this CA publishes; templates published by no other CA | normal user |
+| Addresses | every AIA, CDP and OCSP address in the CA's certificates, CRLs and configuration; whether each names the host or an alias; where each alias points now | normal user |
+| Certificates in use | latest expiry of certificates that carry each address (upper bound from CA validity; exact with issued-certificate reading on) | normal user, or CA database rights |
+| Web Enrolment, OCSP, CEP, CES | role present, IIS application and pool, binding certificate, revocation configurations (OCSP), which CA each serves, cross-forest use (CEP/CES) | admin (D31 scope) |
+| NDES | service account (the one named in its configuration only), its SPN state, RA certificates, the CA it uses | admin, targeted reads only |
+| Publishing paths | shares and write rights used to publish CRLs to the web folder | admin |
+| Network paths | which client subnets reach which addresses (from the PKI path check) | normal user |
+| Consumers outside the PKI | not discovered: checklist (VPN, Wi-Fi/NPS, Intune connectors, LDAPS, mTLS apps, scripts that name the CA's config string) | n/a |
+
+**Evidence states** (one per fact and per relationship): **Confirmed** (read this run), **Inferred** (derived from confirmed facts by a stated rule), **Unresolved** (expected but not found), **Inaccessible** (needs rights this account lacks; names the right), **Not applicable** (with the reason, e.g. "offline root: no enrolment object").
+
+## 7. The dependency picture
+
+Nodes: server, role, CA identity, key, address, alias, AD object, template, certificate population, consumer (checklist). Edges: hosts, serves, published-in, embedded-in, resolves-to, enrols-through, signs-for. Every edge carries its evidence state.
+
+Shown as a graph in the window and as a table in exports. The cutover sequence is derived from it: nothing moves before what it depends on.
+
+## 8. Analysis rules (prefix MR-)
+
+Each rule has: what it checks, evidence used, result (blocker, prerequisite, risk, info), the runbook steps it adds, and a learning link. Each gets synthetic tests, lab tests, and false-positive tests (offline roots, intentionally separated roles).
+
+| ID | Rule |
+|---|---|
+| MR-01 | An address that names the host appears in issued certificates: the old name must keep answering until the latest expiry shown. Blocker until a plan exists (alias, redirect or keep-alive). |
+| MR-02 | An address uses an alias that points at this host: move the alias at cutover (prerequisite, low risk). |
+| MR-03 | CA key in an HSM: vendor key-migration steps required (prerequisite; the runbook marks them as vendor steps). |
+| MR-04 | CA key on a legacy CSP: moves as is; note that this CA can never use CNG-only algorithms (links to Quantum Readiness). |
+| MR-05 | Key archival on: KRA certificates and archived keys travel with the database; test recovery after the move. |
+| MR-06 | Non-default policy or exit module: must be installed and registered on the target first (blocker if the module's source is unknown). |
+| MR-07 | CAPolicy.inf present: copy it to the target before role installation. |
+| MR-08 | Several roles on one server: plan each role's move; offer the separation option. |
+| MR-09 | CEP or CES serves another forest: cross-forest trust, firewall rules and selective authentication must be re-checked for the new host. |
+| MR-10 | NDES: service account, its SPN, RA certificates, and any Intune connector pointing at the server. |
+| MR-11 | OCSP: revocation configurations that point at this CA's config string or CRL addresses; signing certificates re-enrol on the new host. |
+| MR-12 | Enrolment object host name: updates when the CA is installed on the new host; stale object of the old host must be cleaned (reuses stale-object detection). |
+| MR-13 | Database and log size: time and disk prerequisites on the target. |
+| MR-14 | Offline root: the move must finish inside the current CRL's validity; shows the date. |
+| MR-15 | Publishing path to the web folder: shares and rights for the new host's computer account. |
+| MR-16 | Target OS supports the CA's algorithms (ML-DSA needs Windows Server 2025 at the KB5087539 level or a 2028 build). |
+| MR-17 | CA certificate near renewal: renew before or after the move, not during. |
+| MR-18 | Templates published only on this CA: enrolment for them stops during cutover (risk, with the window length). |
+| MR-19 | Client network paths to the new address (from the PKI path check): firewall prerequisites. |
+| MR-20 | Consumers outside the PKI: the checklist, always shown, never claimed complete. |
+
+## 9. Verdict and complexity
+
+**Per component:** Ready, Ready with prerequisites, Blocked, or Not enough evidence.
+
+**Overall verdict:** the worst component verdict, with counts ("Blocked: 1 blocker, 6 prerequisites, 3 risks"). Partial evidence is stated, as everywhere in the product.
+
+**Complexity:** Low, Medium, High or Very high, from named drivers, never from component count alone. Drivers: host-name addresses in live certificates, HSM, key archival, custom modules, roles on the host, cross-forest roles, NDES with Intune, OCSP serving several CAs, database size, offline root CRL window. The page lists which drivers applied.
+
+## 10. The runbook
+
+Phases: **Prepare** (inventory, backups planned, prerequisites), **Pre-stage target** (build, join, install prerequisites, aliases planned), **Coexistence** (what runs where during the change), **Cutover** (stop old, move key and database, install role, restore, move aliases), **Validate** (checks, then the before/after comparison), **Rollback** (what to do at each point; the old server is kept intact and off until validation passes), **Decommission** (remove old roles and objects, reuses "Can I retire this CA?").
+
+Every step: number, machine, account and context (elevated or not), what, why, command (documentation only), expected result, how to check, and its rollback point. Values come only from confirmed evidence; anything else stays `<UNRESOLVED: ...>`. Exports: Markdown and HTML for people, JSON for tools. A "Copy step" action like "Copy fix script"; the product never runs it.
+
+## 11. Before and after
+
+The user saves a "before" run, migrates, then runs again. The comparison shows: CA identity unchanged (name, key, serial continuity), every address answering from its new place, CRLs current, roles present on the new host, AD objects updated, stale objects of the old host listed, and anything that disappeared. Machine-readable, so it can also be used for regression over time.
+
+## 12. The window page: "Plan a migration"
+
+Built in a Fable GUI session. Pick a server, pick "Replace this server", optional target details. Then: verdict and complexity at the top; the dependency graph; components with their states; blockers and prerequisites; the runbook as phase tabs; learning cards; exports; and the before/after comparison when a "before" run exists.
+
+## 13. Proof
+
+- **Synthetic fixtures** for every MR rule, including false-positive cases: an offline root (no enrolment object is not a fault), separated roles, alias-only addresses.
+- **Lab:** the three hierarchies give real cases: the legacy multi-role root (complex, host-based LDAP addresses), the modern hierarchy (alias-based HTTP, easy), the pilot hierarchy (offline ML-DSA root, preview OS).
+- **Real migration:** the pilot sub CA must leave its preview OS before it expires. That move (new OS, new name, new address, same CA) is run in the lab **from the product's own runbook**, then checked with the before/after comparison. It proves the feature on a real job.
+- **Untestable paths** are listed by name (HSM, custom modules, Intune connector) with the fixtures used instead.
+
+## 14. Slices
+
+| Slice | Content | Model |
+|---|---|---|
+| MIG-0 | Evidence audit: what the product already reads for every row of section 6, where in code, which account; gaps. No code. | Sonnet Medium |
+| MIG-1 | Engine slice: scenario "Replace a server" for the CA role; addresses and aliases (MR-01, MR-02, MR-14, MR-16, MR-17, MR-18); dependency model; verdict and complexity; runbook for the CA role; JSON and Markdown export; before/after comparison. | Opus High |
+| MIG-2 | The other roles on a server: Web Enrolment, OCSP, CEP, CES, NDES, publishing paths (remaining MR rules). | Opus High |
+| MIG-GUI | The "Plan a migration" page. | Fable High |
+| MIG-LAB | The real pilot sub CA move, from the product's runbook. | Opus High |
+| Later | Scenarios: role separation, decommission (merge with "Can I retire this CA?"), parallel hierarchy (links to Quantum Readiness), consolidation, Microsoft Cloud PKI transition (guidance only). |  |
+
+## 15. Sources (verify current wording when building)
+
+- Microsoft Learn: AD CS migration guidance (migrating the certification authority), CA backup and restore, Online Responder, NDES, CEP and CES installation and configuration.
+- Microsoft Learn: AD CS ML-DSA requirements (for MR-16).
+- The product's own design documents: PQC-DESIGN.md (algorithms), FIX and LAB records (D31 IIS read scope, hard rule 4).

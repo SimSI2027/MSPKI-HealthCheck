@@ -698,3 +698,11 @@ is done by VERIFY-2.
 | F15-2 | Low, catalog. RP-37's printed undo line sets the access list through `$n.ObjectSecurity`; on an ADSI object PowerShell resolves that to an attribute, so the undo likely fails as RP-38 to RP-40's did before FIX-15 (fixed there with `.psbase`). RP-37 is Under revision. | With RP-37's rebuild (D33). |
 | F15-3 | Information, catalog. RP-39 removes the CDP object named after the CA (key index 0) only; CDP objects of earlier CA keys ("CA (1)") stay and are reported again. | Later; owner. |
 | F15-4 | Information, engine. The AIA association still uses the CA's display name where the directory object uses the sanitised name; leftovers are now matched by both names (FIX-15), the association itself is unchanged. | An engine session. |
+
+## Migration Planner (design: `docs/MIGRATION-DESIGN.md`; evidence audit MIG-0: `docs/MIGRATION-EVIDENCE.md`)
+| Slice | Content | State |
+|---|---|---|
+| MIG-1 | Engine: "Replace a server" for the CA role; addresses and aliases (MR-01, 02, 14, 16, 17, 18); dependency model; verdict and complexity; CA runbook; JSON and Markdown export; before/after comparison. | Not built. First: owner decision on the extra CA-side reads (MIGRATION-EVIDENCE section 5). |
+| MIG-2 | The other roles on a server: Web Enrolment, OCSP, CEP, CES, NDES, publishing paths (remaining MR rules). | Not built. Needs owner decisions on new remote reads (MIGRATION-EVIDENCE section 4). |
+| MIG-GUI | The "Plan a migration" page. | Not built; a Fable GUI session. |
+| MIG-LAB | The real pilot sub CA move, from the product's own runbook. | Not built; needs an approved scenario batch (D2). |

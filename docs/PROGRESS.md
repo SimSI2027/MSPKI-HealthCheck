@@ -1597,3 +1597,9 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Final runs: exit 3 for both accounts, every difference explained. Full suite 4,329 run, 4,325 passed, 0 failed, 4 skipped, 28 min; leftover check clean. Every lab change was removed and checked by
   hash.
 - Next: ROADMAP F15-1 to F15-4 and the rest of CHECK-3A (C3-08 to C3-18), then CHECK-3B.
+
+## 2026-12-09: MIG-0, evidence audit for the Migration Planner (no code, no lab change)
+- New `docs/MIGRATION-EVIDENCE.md`; `docs/MIGRATION-DESIGN.md` committed as approved. Components: 5 Yes, 5 Partly, 4 No. Rules: 9, 6, 5.
+- Cannot be filled within the rules (checklist): network paths from other subnets (MR-19) and consumers outside the PKI (MR-20). The
+  "PKI path check" the design names is a developer tool, not part of the product.
+- Next: owner decision on extra CA-side reads (widens D11), then MIG-1 (ROADMAP).
