@@ -12,7 +12,9 @@
         CA_CERT_EXPIRED = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
         CA_CERT_EXPIRING = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
         CA_CERT_WEAK = @{ Coverage = 'Guided'; Why = 'A new key is a ceremony and a hierarchy decision.' }
+        CA_CERT_LOOKALIKE = @{ Coverage = 'Guided'; Why = 'A certificate that only copies a CA''s subject (D59): the leftover''s own NTAuth or AIA finding carries any removal script; this topic explains that it is not the CA''s.' }
         CA_AUDIT_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'A value that could not be read; the check was not made.' }
+        CA_AUDIT_PARTLY_CHECKED = @{ Coverage = 'Guided'; Why = 'The half not read is the Windows audit policy, a Group Policy setting of the CA host (D62): the guided steps say how to read it and turn it on; never a script.' }
         CERT_PUBLISHERS_NOT_CHECKED = @{ Coverage = 'NothingToRepair'; Why = 'A check that could not be made: the CA''s computer account was not found.' }
         NDES_TEMPLATES_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'A read of the NDES server that could not be made.' }
         CA_COM_CLASS_MISSING = @{ Coverage = 'NothingToRepair'; Why = 'A component missing on the computer that runs the check.' }

@@ -1584,3 +1584,16 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   RP-34, which would change IIS authentication; D37 proven live). All lab changes restored, with hashes equal to before.
 - Full suite 4,273 run, 4,269 passed, 0 failed, 4 skipped, 28 min; leftover check clean. No code, test, catalog or entry state changed.
 - Next: an engine fix session for C3-01 (ROADMAP "CHECK-3A work package"), then CHECK-3B after the next GUI session.
+
+## 2026-12-09: FIX-15, CA identity by keys, damaged results files, removal undo, auditing, DSA (record: `docs/FIX-15.md`)
+- D59 (C3-01 High, C3-02): a CA's certificates are tied to it only by keys. A certificate that only copies its subject is a lookalike
+  leftover. OCSP requests are built only from the current, time-valid certificate that chains to a trusted root. F12-7 repeated live:
+  exit 3 (was 4).
+- D61 (C3-03): an edited or partly unreadable results file gets a read-only report of everything readable, plus one line naming what was
+  not read. D60 (C3-04, C3-05): the RP-38 to RP-40 undo restores every value and the security descriptor, and names what it cannot
+  restore before any change. CA names are escaped (RFC 4514). One ghost-CA cycle each, with a comma and a plus sign in the name, undo
+  hash-equal: Offerable again.
+- D62 (C3-06): "Partly checked: CA auditing". D63 (C3-07): DSA is weak today. F13-1: only the same check is folded.
+- Final runs: exit 3 for both accounts, every difference explained. Full suite 4,329 run, 4,325 passed, 0 failed, 4 skipped, 28 min; leftover check clean. Every lab change was removed and checked by
+  hash.
+- Next: ROADMAP F15-1 to F15-4 and the rest of CHECK-3A (C3-08 to C3-18), then CHECK-3B.
