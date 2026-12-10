@@ -239,6 +239,23 @@
                    Fix = @('Fix the CA connection and run again; the split is then usually clear.')
                    Signals = @(@{ When = 'could not be read|was not read'; Weight = 25; Because = 'the CA was not read in this run' }) }
             ) }
+        # FIX-15 (owner decision D59, CHECK-3A C3-02): a certificate with a CA's subject but none of its keys.
+        'CA_CERT_LOOKALIKE' = @{
+            Title = 'A certificate has a CA''s subject but none of that CA''s keys'
+            Verdict = 'Ask the PKI owner'
+            VerdictWhy = 'Only the PKI owner knows where the certificate came from and whether anything still depends on it.'
+            What = 'A certificate in AD (NTAuth, AIA or Certification Authorities) carries the exact subject of an Enterprise CA, but it is not one of that CA''s certificates: it is not on the CA''s Enrollment Services object, it does not have the public key of any certificate the CA publishes, and no certificate of the CA names it as its previous CA certificate. Clients pick an issuer by its key, so it is not used to build chains for what the CA issues now. Where AD trusts it (NTAuth for logon, Certification Authorities as a root), it is trusted under a name it does not own. This product never counts it as a generation of the CA and never uses it to build an OCSP request.'
+            Sources = @('S24', 'S26')
+            Causes = @(
+                @{ Id = 'earlier-installation'; Cause = 'The CA was rebuilt or reinstalled with the same name (a new key), and a certificate of the earlier installation stayed in AD.'
+                   Confirm = @('Compare the key and start date of the certificate with the CA''s current one in the evidence: an earlier installation has its own key and an earlier start date.', 'The CA''s own list of signing certificates (CA console > Properties > General > View Certificate for each entry) does not hold it.', 'certutil -viewstore -enterprise NTAuth  (read only) lists what AD trusts for logon.')
+                   Fix = @('If nothing issued under the earlier installation is still in use, keep a copy of the certificate and remove it from the AD containers that hold it. If something still depends on it, keep it and record why. Both are actions for the PKI owner (Enterprise Admin rights).')
+                   Signals = @(@{ When = 'not among the CA''s own signing certificates'; Weight = 20; Because = 'this run read the CA, and the CA does not list this certificate among its own signing certificates' }) }
+                @{ Id = 'copied-or-test'; Cause = 'A certificate made elsewhere with the same CA name was published by hand: a test certificate, a lab copy, or the certificate of a CA with the same name in another forest.'
+                   Confirm = @('Look at its issuer in the evidence: an issuer that no discovered certificate matches means it was made outside this PKI.', 'Check the change history of the AD object that holds it (whenChanged, and the directory audit log if auditing is on).')
+                   Fix = @('Confirm that nothing depends on it, keep a copy, then remove it from the containers that hold it (PKI owner, Enterprise Admin rights). Find out who published it and why.')
+                   Signals = @(@{ When = 'Chain: no issuer certificate for'; Weight = 15; Because = 'its issuer is none of the certificates this run discovered, so it was not issued inside this PKI' }) }
+            ) }
         'NTAUTH_AIA_MISMATCH' = @{
             Title = 'A CA certificate generation is in NTAuth but not in the AIA container'
             Verdict = 'Ask the PKI owner'

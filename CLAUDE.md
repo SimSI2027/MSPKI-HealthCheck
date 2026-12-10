@@ -168,6 +168,19 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   its IIS application and pool, and a new OCSP signing certificate from the existing OCSP response signing template when the current one is
   missing or expired. Never the CA on that host, its templates or another role.
 
+### Owner decisions of 2026-12-09 (standing; given for session FIX-15; record in `docs/FIX-15.md`)
+- **D59. CA identity (C3-01, C3-02).** A CA's certificate generations are identified from the CA's own published certificates and keys
+  (Enrollment Services object, CA configuration where readable, key identifiers), never by subject name alone. A certificate that only
+  copies a CA's subject is shown as a lookalike leftover, never as a generation. The OCSP check builds its request only from the CA's
+  current certificate that is time-valid and chains to a trusted root.
+- **D60. Removal undo (C3-04, C3-05).** A removal script's undo restores every value the script removed. Where a value truly cannot be
+  restored, the script names it and says why, before the removal is confirmed. CA names are escaped in every AD path (RFC 4514).
+- **D61. Partly unreadable results file (C3-03).** A results file that is edited or partly unreadable still gets a read-only report of
+  everything readable, with one plain line naming what could not be read. Never a crash or a blank report.
+- **D62. CA auditing (C3-06).** "CA auditing" shows Pass only when the Windows audit policy for Certification Services was also read;
+  otherwise "Partly checked", naming what was not read.
+- **D63. DSA (C3-07).** DSA is classed "Weak today: not approved for new signatures (FIPS 186-5)".
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

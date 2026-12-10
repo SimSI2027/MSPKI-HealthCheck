@@ -48,6 +48,8 @@ function Initialize-MspkiRun {
     Reset-MspkiLeadRegistry
     Reset-MspkiSignatureHelper
     Reset-MspkiCryptoSighting
+    # FIX-15 (D59): the OCSP issuer set belongs to one run; it is built from that run's CA identity in the endpoint analysis.
+    $script:MspkiOcspIssuerSet = $null
 
     $hostInfo = Get-MspkiRunHostInfo
 

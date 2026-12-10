@@ -7,6 +7,8 @@ $script:MspkiLeadRole = @{ AIA = 'AIAEndpoint'; CDP = 'CDPEndpoint'; FreshestCRL
 # A base CRL of a large PKI is 10-50 MB, so CRL downloads have their own, larger cap than the 10 MB general one (audit 2 M3). A CRL
 # above this cap is not read: it is reported with its own code (SIZE_LIMIT), never as a failure.
 $script:MspkiCrlMaxBytes = 67108864
+# FIX-15 (D59): the certificates an OCSP request may name (Get-MspkiOcspIssuerSet); set per run by Invoke-MspkiEndpointAnalysis.
+$script:MspkiOcspIssuerSet = $null
 # The size cap of every other download of this stage (AIA certificates, the default of Invoke-MspkiHttpGet). It is passed explicitly, so the
 # limit named in a message is the one that applied. A CA certificate is a few KB; an answer above this is not a certificate.
 $script:MspkiGeneralMaxBytes = 10485760
@@ -588,21 +590,82 @@ function Get-MspkiPublicationLabelIssue {
         LabelWrong = $labelWrong; ContentType = $type; Wanted = $want; What = $what }
 }
 
+function Get-MspkiOcspIssuerSet {
+    <#
+    .SYNOPSIS
+    FIX-15 (owner decision D59, CHECK-3A C3-01): the CA certificates an OCSP request may be built from. Only a CA's CURRENT certificate
+    (as the run's own CA identity says: the CA's signing-certificate list, its Enrollment Services object, or, for a CA that is not an
+    Enterprise CA, the newest of its own certificates), never a lookalike or a leftover, that is valid now, may issue, and chains through
+    the discovered CA certificates, every signature verified, to a root this computer trusts. Pure apart from the read-only trust-store
+    test; no chain engine, so Windows fetches nothing.
+
+    .OUTPUTS
+    { Eligible = objects { Certificate; Names (lower-case CA name and common name); Basis (one evidence sentence) };
+      Reasons = hashtable lower-case CA name -> why no certificate of that CA may be used }
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Entries = @(), [scriptblock]$TrustTest = $null, [datetime]$Now = (Get-MspkiUtcNow))
+    if ($null -eq $TrustTest) { $TrustTest = { param($tp) Test-MspkiTrustedRoot -Thumbprint $tp } }
+    $x509 = [System.Security.Cryptography.X509Certificates.X509Certificate2]
+    $prop = { param($o, $n) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
+    $usable = @($Entries | Where-Object { $null -ne $_ -and (& $prop $_ 'Certificate') -is $x509 })
+    $all = @($usable | ForEach-Object { $_.Certificate })
+    $eligible = New-Object System.Collections.ArrayList
+    $why = @{}
+    foreach ($e in $usable) {
+        $c = $e.Certificate
+        $cn = [string]$c.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+        $caName = [string](& $prop $e 'CAName')
+        $who = $(if ($caName) { $caName } else { $cn })
+        $names = @(@($caName, $cn) | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Sort-Object -Unique)
+        if ([bool](& $prop $e 'Lookalike') -or [bool](& $prop $e 'Leftover') -or [string](& $prop $e 'Lifecycle') -ne 'Current') { continue }
+        $reason = ''
+        if ($c.NotBefore.ToUniversalTime() -gt $Now -or $c.NotAfter.ToUniversalTime() -le $Now) { $reason = ('the current certificate of {0} [{1}] is not valid now (valid {2:yyyy-MM-dd} to {3:yyyy-MM-dd})' -f $who, $c.Thumbprint, $c.NotBefore.ToUniversalTime(), $c.NotAfter.ToUniversalTime()) }
+        elseif (-not (Test-MspkiCertificateMayIssue -Certificate $c)) { $reason = ('the current certificate of {0} [{1}] is not marked as a CA certificate' -f $who, $c.Thumbprint) }
+        $chainText = ''
+        if (-not $reason) {
+            $cur = $c
+            for ($depth = 0; $depth -lt 8; $depth++) {
+                $p = Get-MspkiCertificateParent -Certificate $cur -Candidates $all
+                if ($p.Status -eq 'Found') { $cur = $p.Parent; continue }
+                if ($p.Status -eq 'SelfSigned') {
+                    $trusted = $null
+                    try { $trusted = [bool](& $TrustTest $cur.Thumbprint) } catch { $trusted = $null }
+                    if ($trusted -eq $true) { $chainText = ('it chains, every signature verified, to the root {0} [{1}], which this computer trusts' -f $cur.Subject, $cur.Thumbprint) }
+                    elseif ($null -eq $trusted) { $reason = ('the trust store of this computer could not be read for the root {0} of the current certificate of {1}' -f $cur.Subject, $who) }
+                    else { $reason = ('the current certificate of {0} chains to the root {1} [{2}], which this computer does not trust' -f $who, $cur.Subject, $cur.Thumbprint) }
+                    break
+                }
+                if ($p.Status -eq 'NotFound') { $reason = ('the chain of the current certificate of {0} could not be built: the issuer of {1} was not found among the discovered CA certificates' -f $who, $cur.Subject) }
+                elseif ($p.Status -eq 'SignatureInvalid') { $reason = ('a signature in the chain of the current certificate of {0} does not verify ({1})' -f $who, $cur.Subject) }
+                else { $reason = ('a signature in the chain of the current certificate of {0} could not be checked on this computer ({1})' -f $who, $cur.Subject) }
+                break
+            }
+            if (-not $reason -and -not $chainText) { $reason = ('the chain of the current certificate of {0} is longer than this product follows' -f $who) }
+        }
+        if ($reason) { foreach ($n in $names) { if (-not $why.ContainsKey($n)) { $why[$n] = $reason } }; continue }
+        [void]$eligible.Add([pscustomobject]@{ Certificate = $c; Names = $names
+                Basis = ('the current certificate of {0} [{1}] ({2}), valid now; {3}' -f $who, $c.Thumbprint, ([string](& $prop $e 'LifecycleBasis')), $chainText) })
+    }
+    return [pscustomobject]@{ Eligible = @($eligible); Reasons = $why }
+}
+
 function Get-MspkiOcspIssuerCertificate {
     <#
     .SYNOPSIS
-    The CA certificate an OCSP request for this lead is built from: a trusted CA certificate of the CA the lead belongs to (its RelatedCAs,
-    taken from CA configuration or a verified certificate), currently valid, the newest one. $null when there is none.
+    The CA certificate an OCSP request for this lead is built from: the CA's current certificate that is valid now and chains to a trusted
+    root (Get-MspkiOcspIssuerSet), for a CA the lead belongs to (its RelatedCAs, taken from CA configuration or a verified certificate),
+    the newest one. $null when there is none. FIX-15 (D59, C3-01): never chosen by name alone from the certificates the run happens to
+    know; KnownCertificate is kept for the callers and not used to choose.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{})
+    param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{}, $IssuerSet = $script:MspkiOcspIssuerSet)
     $names = @($Lead.RelatedCAs | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
-    if ($names.Count -eq 0 -or $null -eq $KnownCertificate -or $KnownCertificate.Count -eq 0) { return $null }
+    if ($names.Count -eq 0 -or $null -eq $IssuerSet) { return $null }
     $now = Get-MspkiUtcNow
-    $c = @($KnownCertificate.Values | Where-Object { $_ -is [System.Security.Cryptography.X509Certificates.X509Certificate2] } | Where-Object {
-            $cn = $_.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
-            $cn -and $names -contains $cn.ToLowerInvariant() -and $_.NotBefore.ToUniversalTime() -le $now -and $_.NotAfter.ToUniversalTime() -gt $now } |
-        Sort-Object -Property NotBefore -Descending)
+    $c = @(@($IssuerSet.Eligible) | Where-Object { $null -ne $_ -and @($_.Names | Where-Object { $names -contains $_ }).Count -gt 0 -and
+            $_.Certificate.NotBefore.ToUniversalTime() -le $now -and $_.Certificate.NotAfter.ToUniversalTime() -gt $now } |
+        ForEach-Object { $_.Certificate } | Sort-Object -Property NotBefore -Descending)
     if ($c.Count -eq 0) { return $null }
     return $c[0]
 }
@@ -610,30 +673,36 @@ function Get-MspkiOcspIssuerCertificate {
 function Get-MspkiOcspIssuerCertificateList {
     <#
     .SYNOPSIS
-    FIX-6 (AUDIT-6B A6B-46, ruling G4): one CA certificate per CA behind a responder address (the newest trusted, currently valid one of
-    each CA the lead belongs to), the newest first, so every CA that names the address is asked about. Empty when there is none.
+    FIX-6 (AUDIT-6B A6B-46, ruling G4): one CA certificate per CA behind a responder address (the current, trusted, valid one of each CA
+    the lead belongs to; FIX-15 D59), the newest first, so every CA that names the address is asked about. Empty when there is none.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{})
-    $first = Get-MspkiOcspIssuerCertificate -Lead $Lead -KnownCertificate $KnownCertificate
+    param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{}, $IssuerSet = $script:MspkiOcspIssuerSet)
+    $first = Get-MspkiOcspIssuerCertificate -Lead $Lead -IssuerSet $IssuerSet
     if ($null -eq $first) { return @() }
     $out = New-Object System.Collections.ArrayList
     [void]$out.Add($first)
     $seen = @{ ($first.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false).ToLowerInvariant()) = $true }
+    $tps = @{ ($first.Thumbprint) = $true }
     foreach ($n in @($Lead.RelatedCAs | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Sort-Object -Unique)) {
         if ($seen.ContainsKey($n)) { continue }
-        $one = Get-MspkiOcspIssuerCertificate -Lead ([pscustomobject]@{ RelatedCAs = @($n) }) -KnownCertificate $KnownCertificate
-        if ($null -ne $one) { [void]$out.Add($one); $seen[$n] = $true }
+        $one = Get-MspkiOcspIssuerCertificate -Lead ([pscustomobject]@{ RelatedCAs = @($n) }) -IssuerSet $IssuerSet
+        if ($null -ne $one -and -not $tps.ContainsKey($one.Thumbprint)) { [void]$out.Add($one); $seen[$n] = $true; $tps[$one.Thumbprint] = $true }
     }
     return @($out)
 }
 
 function Get-MspkiOcspNotSentReason {
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{})
+    param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{}, $IssuerSet = $script:MspkiOcspIssuerSet)
     if ([string]$Lead.Trust -notin @('Authoritative', 'Verified')) { return 'the address was not taken from CA configuration or a verified certificate, so no request goes to it (rule 4).' }
     if (@($Lead.RelatedCAs | Where-Object { $_ }).Count -eq 0) { return 'no CA is known for this address, so the request could not name a certificate.' }
-    return ('no trusted, currently valid certificate of {0} was read in this run, so the request could not name its issuer.' -f (@($Lead.RelatedCAs) -join ', '))
+    # FIX-15 (D59): say why the CA's current certificate could not be used, when the run knows.
+    if ($null -ne $IssuerSet -and $null -ne $IssuerSet.Reasons) {
+        $r = @(@($Lead.RelatedCAs | Where-Object { $_ }) | ForEach-Object { ([string]$_).ToLowerInvariant() } | Where-Object { $IssuerSet.Reasons.ContainsKey($_) } | ForEach-Object { [string]$IssuerSet.Reasons[$_] } | Select-Object -Unique)
+        if ($r.Count -gt 0) { return ('{0}, so the request could not name its issuer (it is built only from a CA''s current certificate that is valid now and chains to a trusted root).' -f ($r -join '; ')) }
+    }
+    return ('no current certificate of {0} that is valid now and chains to a trusted root was read in this run, so the request could not name its issuer (a certificate that only has the CA''s name is never used).' -f (@($Lead.RelatedCAs) -join ', '))
 }
 
 function Test-MspkiOcspResponderAnswer {
@@ -675,6 +744,11 @@ function Test-MspkiOcspResponderAnswer {
     $ev = New-Object System.Collections.ArrayList
     foreach ($e in $Evidence) { [void]$ev.Add($e) }
     [void]$ev.Add(('OCSP request (RFC 6960, GET form, anonymous, no nonce): issuer {0} [{1}], SHA-1 name hash {2}, key hash {3}, test serial number {4} (unique to this run, so it cannot be answered from a cache)' -f $issuer.Subject, $issuer.Thumbprint, $q.NameHashHex, $q.KeyHashHex, $q.SerialHex))
+    # FIX-15 (D59): why this certificate names the issuer.
+    if ($null -ne $script:MspkiOcspIssuerSet) {
+        $b = @(@($script:MspkiOcspIssuerSet.Eligible) | Where-Object { $null -ne $_ -and $_.Certificate.Thumbprint -eq $issuer.Thumbprint } | ForEach-Object { [string]$_.Basis }) | Select-Object -First 1
+        if ($b) { [void]$ev.Add(('OCSP request issuer: {0}.' -f $b)) }
+    }
     [void]$ev.Add(('Answer: HTTP {0} ({1}), Content-Type {2}, {3} bytes, after {4} ms' -f $http.HttpStatus, $http.Code, $http.ContentType, @($http.Bytes).Count, $http.ElapsedMs))
     $l = @{}; foreach ($k in $Layers.Keys) { $l[$k] = $Layers[$k] }
     $fallback = 'Clients that get no usable OCSP answer fall back to the CRLs (when the certificate names them) or fail the revocation check; every client waits for the OCSP request first.'
@@ -1369,6 +1443,8 @@ function Invoke-MspkiEndpointAnalysis {
         if ($null -ne $c) { $authMap[(Get-MspkiSha256Hex -Bytes $c.RawData)] = $c }
     }
     $caCerts = @(Get-MspkiDiscoveredCertificateEntry -Discovery $Discovery)
+    # FIX-15 (D59, C3-01): an OCSP request names only a CA's current certificate that is valid now and chains to a trusted root.
+    $script:MspkiOcspIssuerSet = Get-MspkiOcspIssuerSet -Entries $caCerts
     $dc = ''
     if ($null -ne $Discovery.Inventory.AdContext) { $dc = $Discovery.Inventory.AdContext.DomainController }
     $kinds = @('AIA', 'CDP', 'FreshestCRL', 'OCSP')

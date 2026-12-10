@@ -90,6 +90,9 @@ function Test-MspkiCACertificateHealth {
     $all = @($Entries | ForEach-Object { $_.Certificate })
     $findings = New-Object System.Collections.ArrayList
     foreach ($e in $Entries) {
+        # FIX-15 (D59, C3-02): a lookalike (a CA's subject without any of its keys) is not a CA certificate of this PKI: its chain and
+        # validity are not graded as if it were one. Test-MspkiCaLookalike (hierarchy) reports it, with its chain in the evidence.
+        if ($null -ne $e.PSObject.Properties['Lookalike'] -and [bool]$e.Lookalike) { continue }
         $c = $e.Certificate
         $i = $e.Info
         $target = $i.Subject

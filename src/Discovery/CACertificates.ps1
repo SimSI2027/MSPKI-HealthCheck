@@ -69,18 +69,45 @@ function Merge-MspkiCACertificate {
             [void]$index[$a.Certificate.Thumbprint].ObjectNames.Add($a.ObjectName)
         }
     }
-    # 4. Same subject as a certificate already tied to a CA (inferred association).
-    $subjects = @{}
+    # 4. FIX-15 (D59, CHECK-3A C3-02): a certificate with the subject of a CA is tied to that CA only by the CA's own keys, never by its
+    #    name alone: it carries the public key of a certificate the CA itself publishes (a renewal with the same key, a cross
+    #    certificate), or a certificate of the CA names it as its previous CA certificate (the CA's "previous CA certificate hash"
+    #    extension). Tying repeats, so a chain of renewals is followed back. A certificate that only copies the subject is a lookalike:
+    #    it is recorded as such and never becomes a generation of the CA.
+    $keyHex = { param($c) try { (ConvertTo-MspkiHex $c.PublicKey.EncodedKeyValue.RawData) } catch { '' } }
+    $prevHex = { param($c) $x = Get-MspkiCertificateExtension -Certificate $c -Oid $script:MspkiOid.PreviousCAHash; if ($null -eq $x) { '' } else { ([string](ConvertFrom-MspkiPreviousCAHashExtension -RawData $x.RawData)).ToUpperInvariant() } }
+    $subjects = @{}; $keys = @{}; $prev = @{}
     foreach ($tp in $index.Keys) {
         $e = $index[$tp]
-        if ($e.CAName) { $subjects[$e.Certificate.Subject] = $e.CAName }
+        if (-not $e.CAName) { continue }
+        $subjects[$e.Certificate.Subject] = $e.CAName
+        $kn = [string]$e.CAName
+        if (-not $keys.ContainsKey($kn)) { $keys[$kn] = @{}; $prev[$kn] = @{} }
+        $k = & $keyHex $e.Certificate; if ($k) { $keys[$kn][$k] = $e.Certificate.Thumbprint }
+        $h = & $prevHex $e.Certificate; if ($h) { $prev[$kn][$h] = $e.Certificate.Thumbprint }
     }
+    do {
+        $tied = $false
+        foreach ($tp in $index.Keys) {
+            $e = $index[$tp]
+            if ($e.CAName -or -not $subjects.ContainsKey($e.Certificate.Subject)) { continue }
+            $kn = [string]$subjects[$e.Certificate.Subject]
+            $k = & $keyHex $e.Certificate
+            if ($k -and $keys[$kn].ContainsKey($k)) {
+                $e.CAName = $kn; $e.AssociationBasis = ('same public key as the certificate {0} that this CA publishes (a renewal with the same key, or a cross certificate)' -f $keys[$kn][$k])
+            }
+            elseif ($prev[$kn].ContainsKey(([string]$tp).ToUpperInvariant())) {
+                $e.CAName = $kn; $e.AssociationBasis = ('named as the previous CA certificate by the certificate {0} of this CA (previous CA certificate hash)' -f $prev[$kn][([string]$tp).ToUpperInvariant()])
+            }
+            else { continue }
+            $tied = $true
+            if ($k) { $keys[$kn][$k] = $tp }
+            $h = & $prevHex $e.Certificate; if ($h) { $prev[$kn][$h] = $tp }
+        }
+    } while ($tied)
     foreach ($tp in $index.Keys) {
         $e = $index[$tp]
-        if (-not $e.CAName -and $subjects.ContainsKey($e.Certificate.Subject)) {
-            $e.CAName = $subjects[$e.Certificate.Subject]
-            $e.AssociationBasis = 'Inferred: same subject as a certificate of this CA'
-        }
+        if (-not $e.CAName -and $subjects.ContainsKey($e.Certificate.Subject)) { $e['LookalikeOf'] = [string]$subjects[$e.Certificate.Subject] }
     }
 
     $caByName = @{}
@@ -129,6 +156,23 @@ function Merge-MspkiCACertificate {
             if ($info.SelfIssued) { $role = 'StandaloneRoot'; $roleBasis = 'Self-issued and not an Enterprise CA' }
             else { $role = 'Intermediate'; $roleBasis = 'Not self-issued and not an Enterprise CA' }
         }
+        $lookOf = $(if ($e.Contains('LookalikeOf')) { [string]$e['LookalikeOf'] } else { '' })
+        if ($lookOf) {
+            # FIX-15 (D59): the subject of a CA without any of its keys. Never a generation of that CA, so never "Current". When the CA was
+            # read, its own list confirms that the CA does not sign with it (the FIX-1 PD-10 wording, which the diagnosis reads, is kept).
+            $lp = $null
+            if ($CAProperties.ContainsKey($lookOf)) { $lp = $CAProperties[$lookOf] }
+            $roleBasis = ('Lookalike: it has the subject of {0}, but not the key of any certificate that {0} publishes; not a certificate of that CA' -f $lookOf)
+            $lifecycle = 'Historical'
+            if ($null -ne $lp) {
+                $leftover = $true; $lifecycleConfidence = 'Confirmed'
+                $lifecycleBasis = ('not among the CA''s own signing certificates (the CA was read and lists {0}): a leftover of an earlier installation of a CA with the same name, not a generation of this CA (lookalike: the subject of {1} without any of its keys)' -f $lp.SigningCertCount, $lookOf)
+            }
+            else {
+                $lifecycleConfidence = 'Inferred'
+                $lifecycleBasis = ('Lookalike: the subject of {0} without any of its keys (not on its Enrollment Services object, not the key of a certificate it publishes, not named as a previous certificate by one); a leftover, not a generation of this CA' -f $lookOf)
+            }
+        }
         [void]$out.Add([pscustomobject][ordered]@{
             Thumbprint          = $tp
             CAName              = $e.CAName
@@ -139,6 +183,8 @@ function Merge-MspkiCACertificate {
             LifecycleBasis      = $lifecycleBasis
             LifecycleConfidence = $lifecycleConfidence
             Leftover            = $leftover   # published in AD under the CA's name, but the CA (read in this run) does not list it
+            Lookalike           = [bool]$lookOf   # FIX-15 (D59): has a CA's subject but none of its keys; never a generation
+            LookalikeOf         = $lookOf
             Generation          = $(if ($e.ComCAVersion) { $e.ComCAVersion } else { $info.CAVersion })
             ComIndex            = $e.ComIndex
             ComState            = $e.ComState
@@ -186,6 +232,9 @@ function New-MspkiCACertificateFinding {
     $gen = ''
     if ($Entry.Generation) { $gen = ' ' + $Entry.Generation }
     $msg = 'CA certificate{0} of {1} ({2}, {3}): valid until {4} ({5} days).' -f $gen, $target, $Entry.Role, $Entry.Lifecycle, $i.NotAfter, $i.DaysLeft
+    # FIX-15 (D59): a lookalike is never described as a certificate (or a generation) of the CA whose subject it copies.
+    $look = ($null -ne $Entry.PSObject.Properties['Lookalike'] -and [bool]$Entry.Lookalike)
+    if ($look) { $msg = 'Lookalike certificate with the subject of {0} (not a certificate of that CA: none of its keys): valid until {1} ({2} days).' -f [string]$Entry.LookalikeOf, $i.NotAfter, $i.DaysLeft }
     $bc = 'absent'
     if ($null -ne $i.IsCA) {
         $bc = 'CA={0}' -f $i.IsCA
@@ -241,6 +290,8 @@ function New-MspkiEnterpriseCAFinding {
     # CA's certificates; it is counted and named apart.
     $left = @($all | Where-Object { $null -ne $_.PSObject.Properties['Leftover'] -and $_.Leftover })
     $mine = @($all | Where-Object { -not ($null -ne $_.PSObject.Properties['Leftover'] -and $_.Leftover) })
+    # FIX-15 (D59): a lookalike (this CA's subject, none of its keys) is not tied to the CA; it is named apart with the leftovers.
+    $left = @($left) + @($Certificates | Where-Object { $null -ne $_.PSObject.Properties['LookalikeOf'] -and [string]$_.LookalikeOf -eq [string]$CA.Name -and $_.CAName -ne $CA.Name })
     $current = @($mine | Where-Object { $_.Lifecycle -eq 'Current' })
     $sources = @('AD:EnrollmentServices')
     if ($null -ne $Properties) {
@@ -264,8 +315,11 @@ function New-MspkiEnterpriseCAFinding {
         ('CA certificates found: {0} ({1} current)' -f $mine.Count, $current.Count)
     )
     foreach ($c in $current) { $ev += ('Current certificate: {0} valid until {1}' -f $c.Thumbprint, $c.Info.NotAfter) }
-    if ($left.Count -gt 0) {
+    if ($left.Count -gt 0 -and $null -ne $Properties) {
         $ev += ('Published in AD under this CA''s name but not among the CA''s own signing certificates: {0} ({1}). A leftover of an earlier installation; see the NTAuth and AD container findings.' -f $left.Count, (@($left | ForEach-Object { $_.Thumbprint }) -join ', '))
+    }
+    elseif ($left.Count -gt 0) {
+        $ev += ('Published in AD with this CA''s subject but none of its keys (lookalike leftovers, not generations of this CA): {0} ({1}). See the NTAuth and AD container findings.' -f $left.Count, (@($left | ForEach-Object { $_.Thumbprint }) -join ', '))
     }
     foreach ($s in $CA.EnrollmentServers) {
         $ev += ('CES (msPKI-Enrollment-Servers): {0} auth {1} priority {2} renewal-only {3}' -f $s.Url, $s.AuthName, $s.Priority, $s.RenewalOnly)
@@ -273,7 +327,7 @@ function New-MspkiEnterpriseCAFinding {
     foreach ($e in $CA.CertificateErrors) { $ev += ('Unreadable cACertificate value: {0}' -f $e) }
     $ev += ('Scope: {0}' -f $scope)
     $msg = 'Enterprise CA {0} on {1}: {2}, {3} template(s), {4} CA certificate(s){5}.' -f $CA.Name, $CA.DnsHostName, $role, @($CA.Templates).Count, $mine.Count,
-        $(if ($left.Count -gt 0) { '; {0} more in AD under its name that the CA itself does not list (leftover of an earlier installation)' -f $left.Count } else { '' })
+        $(if ($left.Count -gt 0 -and $null -ne $Properties) { '; {0} more in AD under its name that the CA itself does not list (leftover of an earlier installation)' -f $left.Count } elseif ($left.Count -gt 0) { '; {0} more in AD with its subject but none of its keys (lookalike leftover)' -f $left.Count } else { '' })
     return (New-MspkiFinding -Category 'CA' -Role $role -Target $CA.Name -Endpoint $CA.Config -RelatedCA $CA.Name `
         -Status 'Information' -StatusCode 'OK' -Confidence $confidence -Sources $sources -Scope $scope `
         -Message $msg -Evidence $ev -Layers @{ DiscoveryStatus = 'Pass' })

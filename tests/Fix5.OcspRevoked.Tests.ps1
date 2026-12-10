@@ -49,7 +49,7 @@ BeforeAll {
         $before = $script:server.Log.Count
         $r = InModuleScope MspkiHealthCheck -Parameters @{ U = ($script:server.Base + '/ocsp'); K = @{ ($script:sub.Public.Thumbprint) = $script:sub.Public }; R = $Records } {
             param($U, $K, $R)
-            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption; $script:MspkiOcspTestSerial = '01'
+            [void](Initialize-MspkiRun); Reset-MspkiLeadRegistry; Reset-MspkiProbeCache; Set-MspkiWebProbeOption; $script:MspkiOcspIssuerSet = [pscustomobject]@{ Eligible = @(@($K.Values) | ForEach-Object { [pscustomobject]@{ Certificate = $_; Names = @($_.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false).ToLowerInvariant()); Basis = 'test: the CA''s current certificate, chain trusted (FIX-15 D59; selection tested in Fix15.CaIdentity)' } }); Reasons = @{} }; $script:MspkiOcspTestSerial = '01'
             $script:MspkiOcspAnswered = New-Object System.Collections.ArrayList
             $lead = Add-MspkiLead -Url $U -Kind OCSP -Source 'CA:Example-Sub-CA2:CertAiaOcspUrls' -Origin 'test' -RelatedCA 'Example-Sub-CA2' -Trust 'Authoritative'
             $pass = @((Test-MspkiLeadEndpoint -Lead $lead -Url $lead.Url -KnownCertificate $K).Findings)[0]

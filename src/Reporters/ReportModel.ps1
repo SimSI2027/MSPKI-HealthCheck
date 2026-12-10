@@ -186,7 +186,9 @@ function Get-MspkiDiscoveryTree {
         $label = 'CA certificate'
         if ($C.Generation) { $label += ' ' + $C.Generation }
         # D-37: "V1.0 · current" / "V0.0 · replaced" (GUI-DESIGN section 9 words).
-        $label += ' ' + [string][char]0x00B7 + ' ' + $(switch ([string]$C.Lifecycle) { 'Current' { 'current' } 'Historical' { 'replaced' } default { ([string]$C.Lifecycle).ToLowerInvariant() } })
+        # FIX-15 (D59): a lookalike (a CA's subject, none of its keys) is never shown as a generation: no version, no "replaced".
+        if ($null -ne $C.PSObject.Properties['Lookalike'] -and [bool]$C.Lookalike) { $label = 'Lookalike certificate ' + [string][char]0x00B7 + ' not a certificate of ' + [string]$C.LookalikeOf }
+        else { $label += ' ' + [string][char]0x00B7 + ' ' + $(switch ([string]$C.Lifecycle) { 'Current' { 'current' } 'Historical' { 'replaced' } default { ([string]$C.Lifecycle).ToLowerInvariant() } }) }
         $n = New-MspkiMapNode -Type 'Certificate' -Label $label -Detail $d -Sources @($C.Sources) -Confidence $conf -Findings (& $take $cf)
         foreach ($l in @(& $leadsForCert $C.Thumbprint)) {
             $leadPlaced[$l.Id] = $true

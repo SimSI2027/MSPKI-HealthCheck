@@ -249,7 +249,9 @@ function Test-MspkiCaGeneration {
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Generations = @(), [datetime]$Now = (Get-MspkiUtcNow))
     $out = New-Object System.Collections.ArrayList
-    foreach ($ca in @($Generations | Group-Object { if ($_.CAName) { $_.CAName } else { $_.Subject } })) {
+    # FIX-15 (D59, C3-02): a lookalike (a CA's subject without any of its keys) is never a generation; Test-MspkiCaLookalike reports it.
+    $own = @($Generations | Where-Object { -not ($null -ne $_.PSObject.Properties['Lookalike'] -and [bool]$_.Lookalike) })
+    foreach ($ca in @($own | Group-Object { if ($_.CAName) { $_.CAName } else { $_.Subject } })) {
         $gens = @($ca.Group | Sort-Object { $_.NotBefore })
         for ($i = 0; $i -lt $gens.Count; $i++) {
             $g = $gens[$i]
@@ -308,6 +310,50 @@ function Test-MspkiCaGeneration {
             else { $p += @{ Status = 'Pass'; StatusCode = 'OK'; Message = ('CA certificate generation {0} of {1} ({2}): {3}; validity within its issuer, key {4} and signature algorithm {5} are fine.' -f ($i + 1), $ca.Name, $g.Lifecycle, $linkText, $keyText, $g.SignatureAlgorithm) } }
             [void]$out.Add((New-MspkiHierarchyFinding -P $p -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $g.Thumbprint))))
         }
+    }
+    return $out.ToArray()
+}
+
+function Test-MspkiCaLookalike {
+    <#
+    .SYNOPSIS
+    FIX-15 (owner decision D59, CHECK-3A C3-02): one finding per certificate that has the subject of an Enterprise CA but none of that CA's
+    keys (not on its Enrollment Services object, not the key of a certificate it publishes, not named as a previous certificate by one).
+    It is shown as a lookalike leftover, never as a generation of the CA. Pure function.
+    .PARAMETER Generations
+    The same objects as Test-MspkiCaGeneration takes, with Lookalike, LookalikeOf, Leftover, InAIA, InNTAuth and Parents.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Generations = @(), [datetime]$Now = (Get-MspkiUtcNow))
+    $out = New-Object System.Collections.ArrayList
+    $prop = { param($o, $n) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
+    foreach ($g in @($Generations | Where-Object { [bool](& $prop $_ 'Lookalike') })) {
+        $of = [string](& $prop $g 'LookalikeOf')
+        $where = @()
+        if ([bool](& $prop $g 'InNTAuth')) { $where += 'NTAuth' }
+        if ([bool](& $prop $g 'InAIA')) { $where += 'AIA' }
+        if ([bool](& $prop $g 'InCertificationAuthorities')) { $where += 'Certification Authorities' }
+        $whereText = $(if ($where.Count -gt 0) { $where -join ', ' } else { 'AD' })
+        $own = @($Generations | Where-Object { -not [bool](& $prop $_ 'Lookalike') -and [string]$_.CAName -eq $of })
+        $ev = New-Object System.Collections.ArrayList
+        [void]$ev.Add(('Subject: {0} (the subject of the Enterprise CA {1})' -f $g.Subject, $of))
+        [void]$ev.Add(('Issuer: {0}' -f $g.Issuer))
+        [void]$ev.Add(('Thumbprint (SHA-1): {0}; valid {1:yyyy-MM-dd} to {2:yyyy-MM-dd}' -f $g.Thumbprint, $g.NotBefore, $g.NotAfter))
+        [void]$ev.Add(('Published in: {0}' -f $whereText))
+        [void]$ev.Add(('Keys of {0} read in this run: {1} certificate(s) the CA publishes ({2}); this certificate has none of their public keys, and none of them names it as its previous CA certificate.' -f $of, $own.Count, (@($own | ForEach-Object { $_.Thumbprint }) -join ', ')))
+        [void]$ev.Add(('Lifecycle: {0} [{1}] ({2})' -f $g.Lifecycle, [string](& $prop $g 'LifecycleConfidence'), [string](& $prop $g 'LifecycleBasis')))
+        if ($g.SelfIssued) { [void]$ev.Add('Chain: self-signed') }
+        elseif (@($g.Parents).Count -eq 0) { [void]$ev.Add(('Chain: no issuer certificate for {0} was found in the discovered certificates' -f $g.Issuer)) }
+        else { foreach ($par in @($g.Parents)) { [void]$ev.Add(('Chain: issued by {0} ({1})' -f $par.Subject, $par.Thumbprint)) } }
+        [void]$ev.Add('Not used by this run as a certificate of that CA: not counted as a generation, not used to build an OCSP request.')
+        $leftover = [bool](& $prop $g 'Leftover')
+        $p = @{ Category = 'Hierarchy'; Role = $(if ($g.SelfIssued) { 'StandaloneRoot' } else { 'IssuingCA' }); Target = ('{0} ({1})' -f $g.Subject, $g.Thumbprint)
+            RelatedCA = $of; Sources = @('Analysis:Generations'); Confidence = $(if ($leftover) { 'Confirmed' } else { 'Referenced' }); Evidence = @($ev)
+            Status = 'Warning'; StatusCode = 'CONFIG_MISMATCH'; Severity = 'Low'
+            Message = ('A certificate in {0} has the subject of {1} (valid to {2:yyyy-MM-dd}) but none of its keys: a lookalike leftover, not a generation of that CA.' -f $whereText, $of, $g.NotAfter)
+            Notes = $(if ($leftover) { ('{0} was read in this run and does not list this certificate among its own signing certificates.' -f $of) } else { ('{0} was not read in this run; its keys were taken from its Enrollment Services object and the certificates it publishes in AD.' -f $of) })
+            Remediation = 'Find out where it came from (an earlier installation of a CA with the same name, a test, or a copy from another forest). If nothing depends on it, the PKI owner keeps a copy and removes it from the containers that hold it (Enterprise Admins; the Enterprise PKI console, Manage AD Containers).' }
+        [void]$out.Add((New-MspkiHierarchyFinding -P $p -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $g.Thumbprint))))
     }
     return $out.ToArray()
 }
@@ -664,14 +710,17 @@ function Invoke-MspkiHierarchyAnalysis {
             SelfIssued = [bool]$e.Info.SelfIssued; Lifecycle = $e.Lifecycle; LifecycleConfidence = $e.LifecycleConfidence; LifecycleBasis = $e.LifecycleBasis
             CAVersion = [string]$e.Info.CAVersion; CertIndex = $e.Info.CertIndex; CAName = $e.CAName; Ski = $ski; Aki = $aki; Certificate = $c
             InAIA = [bool]$e.InAIA; InNTAuth = [bool]$e.InNTAuth; Parents = @(); Role = $(if ($null -ne $e.PSObject.Properties['Role']) { [string]$e.Role } else { '' })
-            Leftover = ($null -ne $e.PSObject.Properties['Leftover'] -and [bool]$e.Leftover) }
+            Leftover = ($null -ne $e.PSObject.Properties['Leftover'] -and [bool]$e.Leftover)
+            Lookalike = ($null -ne $e.PSObject.Properties['Lookalike'] -and [bool]$e.Lookalike); LookalikeOf = $(if ($null -ne $e.PSObject.Properties['LookalikeOf']) { [string]$e.LookalikeOf } else { '' })
+            InCertificationAuthorities = ($null -ne $e.PSObject.Properties['InCertificationAuthorities'] -and [bool]$e.InCertificationAuthorities) }
     }
     $gens = @($gens)
     foreach ($g in $gens) {
         if ($g.SelfIssued) { continue }
-        $g.Parents = @($gens | Where-Object { $_.Thumbprint -ne $g.Thumbprint -and (($g.Aki -and $_.Ski -eq $g.Aki) -or (-not $g.Aki -and $_.Subject -eq $g.Issuer)) })
+        $g.Parents = @($gens | Where-Object { $_.Thumbprint -ne $g.Thumbprint -and (($g.Aki -and $_.Ski -eq $g.Aki) -or (-not $g.Aki -and $_.Subject -eq $g.Issuer -and -not $_.Lookalike)) })
     }
     foreach ($f in (Test-MspkiCaGeneration -Generations $gens -Now $now)) { [void]$out.Add($f) }
+    foreach ($f in (Test-MspkiCaLookalike -Generations $gens -Now $now)) { [void]$out.Add($f) }
     foreach ($f in (Test-MspkiNtAuthAiaMatch -CACertificates $gens -Now $now)) { [void]$out.Add($f) }
 
     # URL design and retrieval order, per issuing CA: from the certificates it issued (exact order) and from its own URL properties.

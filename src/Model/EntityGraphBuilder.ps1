@@ -154,6 +154,8 @@ function Add-MspkiInventoryToEntityGraph {
     foreach ($c in @($Inventory.CACertificates | Where-Object { $_ -and $_.Thumbprint })) {
         $i = $c.Info
         $props = @{ CAName = $c.CAName; Role = $c.Role; Lifecycle = $c.Lifecycle; LifecycleConfidence = $c.LifecycleConfidence; Generation = $c.Generation }
+        # FIX-15 (D59): a lookalike carries the name of the CA whose subject it copies, so views never show it as that CA's generation.
+        if ($null -ne $c.PSObject.Properties['Lookalike'] -and [bool]$c.Lookalike) { $props['Lookalike'] = $true; $props['LookalikeOf'] = [string]$c.LookalikeOf }
         if ($null -ne $i) {
             foreach ($p in @('Subject', 'Issuer', 'SerialNumber', 'NotBefore', 'NotAfter', 'KeyAlgorithm', 'KeySize', 'KeyText', 'KeyClass', 'KeyOid', 'SignatureAlgorithm', 'SignatureOid', 'SignatureText', 'SignatureClass', 'SubjectKeyId', 'AuthorityKeyId', 'SelfIssued', 'CAVersion', 'Sha256')) {
                 if ($null -ne $i.PSObject.Properties[$p]) { $props[$p] = $i.$p }

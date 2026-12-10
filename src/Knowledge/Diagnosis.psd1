@@ -141,6 +141,7 @@
         @{ StatusCode = 'TLS_HANDSHAKE_FAIL'; Match = 'closes every TLS handshake'; Topic = 'TLS_CLOSED_BY_SERVER' }
         @{ StatusCode = 'NOT_DISCOVERED'; Match = 'no clear current/historical split|marked Unknown'; Topic = 'CA_GENERATION_UNKNOWN' }
         @{ StatusCode = 'CONFIG_MISMATCH'; Match = 'in NTAuth but not in the AIA'; Topic = 'NTAUTH_AIA_MISMATCH' }
+        @{ Category = 'Hierarchy'; StatusCode = 'CONFIG_MISMATCH'; Match = 'a lookalike leftover, not a generation'; Topic = 'CA_CERT_LOOKALIKE' }
         @{ Match = 'is not in NTAuthCertificates'; Topic = 'NTAUTH_MISSING' }
         @{ Category = 'ADContainer'; StatusCode = 'NOT_DISCOVERED'; Match = 'was not found in NTAuthCertificates\.'; Topic = 'NTAUTH_MISSING' }
         @{ Category = 'CEP'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' }
