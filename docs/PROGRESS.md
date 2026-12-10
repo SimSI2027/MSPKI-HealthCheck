@@ -1573,3 +1573,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   one sample or a worst case (18 rows in 11 files, F13-3's included). No budget value, product code or lab change.
 - The 12 changed or new test files passed five times in a row (283 of 283). Full suite 4,273 run, 4,269 passed, 0 failed, 4 skipped,
   27 min 47 s; leftover check clean. ROADMAP G7-10 and F13-3 closed. Next: ROADMAP F13-1, F13-2.
+
+
+## 2026-12-09: CHECK-3A, independent check before a test release, except the window's look (record: `docs/CHECK-3A.md`)
+- Verdict: not ready yet. One High finding blocks it: C3-01, a false Confirmed OCSP Fail (exit 4). It happens when a newer certificate
+  with a CA's subject sits in NTAuth or AIA, because the OCSP request uses the newest certificate with the CA's name, unverified. The
+  live F12-7 item proved it. Plus six Low and eleven Information items.
+- Held: V2-01 and D39/D40 on every route (own-saved, foreign and edited files, both accounts); the D23 and removal gates; D41, D42, D49,
+  D53, D54; all 77 algorithm identifiers. Live cycles passed for RP-04 (NTAuth test certificate), RP-40 (ghost CA) and RP-19 (in place of
+  RP-34, which would change IIS authentication; D37 proven live). All lab changes restored, with hashes equal to before.
+- Full suite 4,273 run, 4,269 passed, 0 failed, 4 skipped, 28 min; leftover check clean. No code, test, catalog or entry state changed.
+- Next: an engine fix session for C3-01 (ROADMAP "CHECK-3A work package"), then CHECK-3B after the next GUI session.
