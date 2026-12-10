@@ -1321,14 +1321,15 @@ Exit-Result 0 ('Result: fixed - {0} no longer lists {1}; the CA reloads its list
 - Rights needed:     Local administrator on the CA host and Enterprise Admins (write on the CA's CDP object).
 - Why it happens:    Publication to AD failed (the CA could not reach a domain controller, rights on the CDP object, replication), or an old CRL was written back by hand or by a restore.
 - Why the fix works: The CA's current CRL files in CertEnroll are what it last signed; certutil -dspublish writes exactly those bytes into the CA's CDP object, without making a new CRL.
-- Safety:            The script writes only when AD differs from the CA's own files and the CA's file is the NEWER CRL (a higher CRL number); it never replaces a newer CRL in AD with an older file.
+- Safety:            The script writes only when AD differs from the CA's own files and the CA's file is the NEWER CRL (a higher CRL number); it never replaces a newer CRL in AD with an older file. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
 - Parameters:        `-CaHost` (required): The CA host's DNS name, from the finding (its CertEnroll folder is read over \\<host>\ADMIN$). · `-CaName` (required): The CA's name as in its CDP object and CRL file names (a CA renewed with a new key adds (1), (2) ...), for example Example-Sub-CA. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-13-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the CRLs that AD serves now (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CDP object: AD holds the same base and delta CRL as the CA (numbers shown in hexadecimal, as in the finding). Then run the health check: the Warning "ldap:///... serves delta CRL number ... but the CA holds number ..." is gone.
 - How to undo:       certutil -dspublish -f <backup folder>\ad-delta-before.crl (or ad-base-before.crl) <CA host short name> (only for a test).
 - Risk:              Low: it writes the CA's own signed CRL into its CDP object and never replaces a newer CRL with an older one.
 - Restart impact:    None: no service restarts and no new CRL is made.
-- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (certutil -dspublish -f of the saved older delta from the backup folder (the HowToUndo): AD held the older delta again; then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (NIGHT-3): inject 2026-12-10 · detect 2026-12-10 (Warning PUBLICATION_FAIL with the confirmed cause, both accounts, old and new build) · fix 2026-12-10 · verify 2026-12-10 · undo 2026-12-10 (the fault made in AD only (an older, still valid delta CRL of the CA written into its CDP object; no CRL made on the CA); the HowToUndo (certutil -dspublish -f of the saved older delta, exit 0) put the fault back; refused with exit code 1 and nothing changed for a CDP object that does not exist; fixed (exit 0, delta 1D to 1E); fixed again (exit 0); a second run said nothing to do (exit 0); base, delta and security descriptor equal to the state before the cycle; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (certutil -dspublish -f of the saved older delta from the backup folder (the HowToUndo): AD held the older delta again; then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the saved older delta CRL from the script backup written back with certutil -dspublish, then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (newer delta CRL published, the older one written back to AD) · detect (both accounts, `STALE_DATA`) · fix · verify · rollback = the inject. The first version ran inside a remote session on the CA host and could not reach AD (no second hop); it now runs from a workstation
 
@@ -1346,6 +1347,8 @@ Why the fix works: the CA's current CRL files in CertEnroll are what it last sig
 CA's CDP object, without making a new CRL.
 Safety: the script writes only when AD differs from the CA's own files and the CA's file is the NEWER CRL (a higher CRL number); it never
 replaces a newer CRL in AD with an older file.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
+holds the CRLs that AD served before the change).
 Undo: write the saved old CRL back: certutil -dspublish -f <backup folder>\ad-base-before.crl (or ad-delta-before.crl) <CA host short name>
 (only for a test).
 #>
@@ -1359,6 +1362,15 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-13-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $short = ($CaHost -split '\.')[0]
 $dir = '\\{0}\ADMIN$\System32\CertSrv\CertEnroll' -f $CaHost
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
@@ -1372,9 +1384,9 @@ function Get-CrlNumber([byte[]]$b) {
 function Format-No([int64]$x) { if ($x -lt 0) { 'none' } else { '{0:X2}' -f $x } }   # hexadecimal, as the CRL and the health check show it
 function Test-SameBytes([byte[]]$a, [byte[]]$b) { if ($null -eq $a -or $null -eq $b -or $a.Count -ne $b.Count) { return $false }; for ($i = 0; $i -lt $a.Count; $i++) { if ($a[$i] -ne $b[$i]) { return $false } }; return $true }
 # 1. Precheck (read-only): compare the CA's files with AD.
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - no CDP object {0}: check -CaHost and -CaName. Nothing was changed.' -f $dn) }
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { Exit-Result 1 ('Result: not fixed - no CDP object {0}: check -CaHost and -CaName. Nothing was changed.' -f $dn) }
 $fBase = Join-Path $dir ('{0}.crl' -f $CaName); $fDelta = Join-Path $dir ('{0}+.crl' -f $CaName)
-if (-not (Test-Path -LiteralPath $fBase)) { throw ('Result: not fixed - {0} not found: check -CaName and that this account is an administrator of {1}. Nothing was changed.' -f $fBase, $CaHost) }
+if (-not (Test-Path -LiteralPath $fBase)) { Exit-Result 1 ('Result: not fixed - {0} not found: check -CaName and that this account is an administrator of {1}. Nothing was changed.' -f $fBase, $CaHost) }
 $o = [ADSI]('LDAP://' + $dn)
 $adBase = [byte[]]$o.Properties['certificateRevocationList'].Value; $adDelta = [byte[]]$o.Properties['deltaRevocationList'].Value
 $caBase = [IO.File]::ReadAllBytes($fBase); $caDelta = $null; if (Test-Path -LiteralPath $fDelta) { $caDelta = [IO.File]::ReadAllBytes($fDelta) }
@@ -1382,7 +1394,7 @@ $n = @{ AdBase = (Get-CrlNumber $adBase); CaBase = (Get-CrlNumber $caBase); AdDe
 Write-Output ('Before: base CRL number in AD {0} / on the CA {1}; delta in AD {2} / on the CA {3}' -f (Format-No $n.AdBase), (Format-No $n.CaBase), (Format-No $n.AdDelta), (Format-No $n.CaDelta))
 $doBase = -not (Test-SameBytes $adBase $caBase) -and $n.CaBase -gt $n.AdBase
 $doDelta = ($null -ne $caDelta) -and -not (Test-SameBytes $adDelta $caDelta) -and $n.CaDelta -gt $n.AdDelta
-if (-not $doBase -and -not $doDelta) { Write-Output 'Result: nothing to do - AD does not hold an older CRL than the CA''s own files.'; return }
+if (-not $doBase -and -not $doDelta) { Exit-Result 0 'Result: nothing to do - AD does not hold an older CRL than the CA''s own files.' }
 # 2. Backup: what AD serves now.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -1394,23 +1406,24 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 if ($adBase) { [IO.File]::WriteAllBytes((Join-Path $BackupPath 'ad-base-before.crl'), $adBase) }
 if ($adDelta) { [IO.File]::WriteAllBytes((Join-Path $BackupPath 'ad-delta-before.crl'), $adDelta) }
 ('AD base {0}, delta {1}; CA base {2}, delta {3}' -f (Format-No $n.AdBase), (Format-No $n.AdDelta), (Format-No $n.CaBase), (Format-No $n.CaDelta)) | Out-File (Join-Path $BackupPath 'crl-numbers-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'crl-numbers-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'crl-numbers-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: write the CA's current files into its CDP object.
+$changed = $true
 if ($doBase) { certutil -dspublish -f $fBase $short | Out-Null }
 if ($doDelta) { certutil -dspublish -f $fDelta $short | Out-Null }
 # 4. Verify.
 $o2 = [ADSI]('LDAP://' + $dn)
 $b2 = [byte[]]$o2.Properties['certificateRevocationList'].Value; $d2 = [byte[]]$o2.Properties['deltaRevocationList'].Value
 Write-Output ('After: base CRL number in AD {0}; delta in AD {1}' -f (Format-No (Get-CrlNumber $b2)), (Format-No (Get-CrlNumber $d2)))
-if ($doBase -and -not (Test-SameBytes $b2 $caBase)) { throw 'Result: not fixed - AD still does not hold the CA''s base CRL.' }
-if ($doDelta -and -not (Test-SameBytes $d2 $caDelta)) { throw 'Result: not fixed - AD still does not hold the CA''s delta CRL.' }
-Write-Output 'Result: fixed - AD serves the same CRLs as the CA.'
+if ($doBase -and -not (Test-SameBytes $b2 $caBase)) { Exit-Result 2 ('Result: stopped partway - AD still does not hold the CA''s base CRL. The CRLs AD served before are in {0}.' -f $BackupPath) }
+if ($doDelta -and -not (Test-SameBytes $d2 $caDelta)) { Exit-Result 2 ('Result: stopped partway - AD still does not hold the CA''s delta CRL. The CRLs AD served before are in {0}.' -f $BackupPath) }
+Exit-Result 0 'Result: fixed - AD serves the same CRLs as the CA.'
 ```
 
 ### RP-14: Remove a broad group's enroll or write rights from a risky template (`Fix-TemplateBroadRights.ps1`)
