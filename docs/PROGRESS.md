@@ -1613,3 +1613,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Owner decisions D64 to D68 recorded (rights principle, rights per runbook step, D11 widened, Migration view, network paths from this
   computer only). Full suite 4,344 run, 4,340 passed, 0 failed, 4 skipped, 29 min; leftover check clean.
 - Next: MIG-1 on branch `feature/migration-planner` (not merged into main).
+
+## 2026-12-10: DAY-3 Part 0 on main, rights wording, return codes, commit guard (ledger private)
+- N2-1 (D69): every "needs rights" text of the engine, reports and diagnosis data names the exact right and the host or CA
+  (`Get-MspkiRightPhrase`: "local Administrators on <host>", "the Read permission on the CA <CA>"); window texts left for a GUI session.
+- N2-2: the CA-side, NDES and IIS readers compare WMI return values as unsigned 32-bit numbers; a wrong-type answer no longer breaks the read.
+- D70: `tools\dev\Test-MspkiCommitMessage.ps1` (local commit-msg hook) refuses invisible characters in a subject; the three pushed subjects
+  with a byte-order mark stay (no rewrite). Tests: Day3.Rights, Day3.ReturnCodes, Day3.CommitGuard (red then green).
+- Full suite on main: 4,373 run, 4,369 passed, 0 failed, 4 skipped, 27 min 36 s; leftover check clean. Next: Parts 1 and 2 on the branch.
