@@ -26,20 +26,21 @@ BeforeDiscovery {
         @{ Id = 'RP-10'; Restart = $false }
         @{ Id = 'RP-21'; Restart = $false }
         @{ Id = 'RP-17'; Restart = $false }
-        @{ Id = 'RP-02'; Restart = $False }
-        @{ Id = 'RP-05'; Restart = $True }
-        @{ Id = 'RP-06'; Restart = $True }
-        @{ Id = 'RP-14'; Restart = $False }
-        @{ Id = 'RP-23'; Restart = $False }
-        @{ Id = 'RP-25'; Restart = $False }
-        @{ Id = 'RP-29'; Restart = $False }
-        @{ Id = 'RP-30'; Restart = $False }
-        @{ Id = 'RP-31'; Restart = $False }
-        @{ Id = 'RP-32'; Restart = $False }
-        @{ Id = 'RP-41'; Restart = $False }
-        @{ Id = 'RP-43'; Restart = $False }
-        @{ Id = 'RP-44'; Restart = $False }
-        @{ Id = 'RP-45'; Restart = $False }
+        @{ Id = 'RP-02'; Restart = $false }
+        @{ Id = 'RP-05'; Restart = $true }
+        @{ Id = 'RP-06'; Restart = $true }
+        @{ Id = 'RP-14'; Restart = $false }
+        @{ Id = 'RP-23'; Restart = $false }
+        @{ Id = 'RP-25'; Restart = $false }
+        @{ Id = 'RP-29'; Restart = $false }
+        @{ Id = 'RP-30'; Restart = $false }
+        @{ Id = 'RP-31'; Restart = $false }
+        @{ Id = 'RP-32'; Restart = $false }
+        @{ Id = 'RP-41'; Restart = $false }
+        @{ Id = 'RP-43'; Restart = $false }
+        @{ Id = 'RP-44'; Restart = $false }
+        @{ Id = 'RP-45'; Restart = $false }
+        @{ Id = 'RP-37'; Restart = $false }
     )
 }
 
@@ -129,5 +130,38 @@ Describe 'NIGHT-3: RP-21 checks the folder before it changes anything' {
         $folder | Should -BeLessThan $backup
         $s | Should -Match "Exit-Result 1 \('Result: not fixed - the test address \{0\} is not in the folder \{1\}, so the change could not be checked\. Nothing was changed\.'"
         $s | Should -Match "Exit-Result 1 \('Result: not fixed - there is no IIS site"
+    }
+}
+Describe 'NIGHT-3 Part 2 (F15-2, owner decision D60): RP-37''s undo gives back every value it removed' {
+    BeforeAll { $script:R37 = [string]$script:Entries['RP-37'].Script }
+    It 'backs up every value of the object to one record and its whole security descriptor, before the change' {
+        $set = $script:R37.IndexOf('$changed = $true')
+        $set | Should -BeGreaterThan 0
+        $script:R37.IndexOf('Export-Clixml') | Should -BeGreaterThan 0
+        $script:R37.IndexOf('Export-Clixml') | Should -BeLessThan $set
+        $script:R37 | Should -Match 'foreach \(\$n in @\(\$Entry\.Properties\.PropertyNames'
+        $script:R37 | Should -Match "GetSecurityDescriptorSddlForm\('All'\)"
+        $script:R37 | Should -Not -Match "foreach \(\`$n in @\('cACertificate', 'cACertificateDN'"
+    }
+    It 'names what no undo can give back before anything is changed' {
+        $set = $script:R37.IndexOf('$changed = $true')
+        $named = $script:R37.IndexOf("Write-Output ('Undo cannot restore:")
+        $named | Should -BeGreaterThan 0
+        $named | Should -BeLessThan $set
+        foreach ($a in @('objectGUID', 'whenCreated', 'whenChanged', 'uSNCreated', 'uSNChanged')) { $script:R37 | Should -Match ('{0}\s+= ''the directory' -f $a) }
+    }
+    It 'prints an undo that re-creates the object from the record and sets the security descriptor through psbase' {
+        $line = @($script:R37 -split "`n" | Where-Object { $_ -match '^\$undo = "Undo: ' })
+        $line.Count | Should -Be 1
+        $line[0] | Should -Match 'Import-Clixml'
+        $line[0] | Should -Match 'psbase\.ObjectSecurity\.SetSecurityDescriptorSddlForm'
+        $line[0] | Should -Not -Match '`\$n\.ObjectSecurity'
+        $script:R37 | Should -Not -Match '\$o\.ObjectSecurity'
+    }
+    It 'escapes the CA name in every directory path and search filter (RFC 4514, RFC 4515)' {
+        $script:R37 | Should -Match "\`$rdn = 'CN=' \+ \(ConvertTo-RdnValue \`$cn\)"
+        $script:R37 | Should -Match 'ConvertTo-FilterValue \$CAName'
+        $script:R37 | Should -Match 'ConvertTo-FilterValue \$cn'
+        $script:R37 | Should -Not -Match "'CN=\{0\},CN=Enrollment Services,\{1\}' -f \`$CAName"
     }
 }

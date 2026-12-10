@@ -679,7 +679,7 @@ Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of ret
         $s = [string](& $script:Entry 'RP-41').Script
         $s | Should -Match 'no Enterprise CA object of this forest holds the certificate'
         $s | Should -Match '-not \$NoValidCertificateLeft'
-        [string](& $script:Entry 'RP-37').Script | Should -Match "SetSecurityDescriptorSddlForm\(\[IO\.File\]::ReadAllText\('\{3\}'\), 'Access'\)"
+        [string](& $script:Entry 'RP-37').Script | Should -Match ('SetSecurityDescriptorSddlForm\(\[IO\.File\]::ReadAllText\(''\{3\}''\), ''Access''\)' + '|psbase\.ObjectSecurity\.SetSecurityDescriptorSddlForm\(`?\$r\.Sddl, `?\$r\.Sections\)')  # NIGHT-3 (F15-2, D60): the whole security descriptor from the backup record
     }
 }
 
