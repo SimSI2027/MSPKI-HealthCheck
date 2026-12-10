@@ -1,6 +1,6 @@
 # Migration Planner: design
 
-**Status:** design, approved by the owner. Built in slices (section 14). Window page in a Fable GUI session.
+**Status:** design, approved by the owner. Built in slices (section 14). Window page in a Fable GUI session. MIG-1 built in NIGHT-2 (docs/MIG-1.md); owner decisions of NIGHT-2 in section 16.
 **Applies to:** MSPKI Health Check, 0.1.x line.
 **Rules this design never bends:** read-only; in-box components only; AV/EDR-safe; runs as a normal domain user; Windows PowerShell 5.1; the product never runs a command it prints.
 
@@ -68,7 +68,7 @@ For each component: what is read, which account can read it, and the evidence st
 | Web Enrolment, OCSP, CEP, CES | role present, IIS application and pool, binding certificate, revocation configurations (OCSP), which CA each serves, cross-forest use (CEP/CES) | admin (D31 scope) |
 | NDES | service account (the one named in its configuration only), its SPN state, RA certificates, the CA it uses | admin, targeted reads only |
 | Publishing paths | shares and write rights used to publish CRLs to the web folder | admin |
-| Network paths | which client subnets reach which addresses (from the PKI path check) | normal user |
+| Network paths | from the computer the product runs on only (D68); other client networks: checklist (run the product on a client of each network) | normal user |
 | Consumers outside the PKI | not discovered: checklist (VPN, Wi-Fi/NPS, Intune connectors, LDAPS, mTLS apps, scripts that name the CA's config string) | n/a |
 
 **Evidence states** (one per fact and per relationship): **Confirmed** (read this run), **Inferred** (derived from confirmed facts by a stated rule), **Unresolved** (expected but not found), **Inaccessible** (needs rights this account lacks; names the right), **Not applicable** (with the reason, e.g. "offline root: no enrolment object").
@@ -103,7 +103,7 @@ Each rule has: what it checks, evidence used, result (blocker, prerequisite, ris
 | MR-16 | Target OS supports the CA's algorithms (ML-DSA needs Windows Server 2025 at the KB5087539 level or a 2028 build). |
 | MR-17 | CA certificate near renewal: renew before or after the move, not during. |
 | MR-18 | Templates published only on this CA: enrolment for them stops during cutover (risk, with the window length). |
-| MR-19 | Client network paths to the new address (from the PKI path check): firewall prerequisites. |
+| MR-19 | Client network paths to the new address: an always-shown checklist item; the product tests paths only from the computer it runs on (D68). |
 | MR-20 | Consumers outside the PKI: the checklist, always shown, never claimed complete. |
 
 ## 9. Verdict and complexity
@@ -151,3 +151,27 @@ Built in a Fable GUI session. Pick a server, pick "Replace this server", optiona
 - Microsoft Learn: AD CS migration guidance (migrating the certification authority), CA backup and restore, Online Responder, NDES, CEP and CES installation and configuration.
 - Microsoft Learn: AD CS ML-DSA requirements (for MR-16).
 - The product's own design documents: PQC-DESIGN.md (algorithms), FIX and LAB records (D31 IIS read scope, hard rule 4).
+
+## 16. Owner decisions of NIGHT-2 (2026-12-09; numbered D64 to D68 in CLAUDE.md)
+
+- **Rights principle (D64).** The product never needs Domain Admins or Enterprise Admins. Every read needs at most local Administrators on
+  the named PKI host, a CA role (CA Administrator, CA Manager) or the CA's default Read permission, and every "Could not check" names the
+  exact right that unlocks it. The check of the product against it is in `docs/MIG-1.md` section 3.
+- **Rights per runbook step (D65).** Every step names the minimum right and its least-privilege alternative, checked against Microsoft Learn
+  with the source; what no source states is marked "verify". The plan opens with "Before you start, you'll need:" listing every right and
+  machine (built from the steps of the plan, so it never lists a right no step needs).
+- **D11 widened (D66).** The reads of section 6 marked "admin" are approved within these limits: named PKI hosts the run discovered only;
+  administrator-only; never change the exit code; read-only; only through the channels the product already uses for administrator reads
+  (remote management with the in-box WMI registry and file classes); never admin$ or C$. A value that cannot be read is a checklist item.
+  MIG-1 reads the CA's values (periods, publication addresses with tokens, exit modules, database and log location and size, CAPolicy.inf
+  presence, size and date); CAPolicy.inf content is read only when the CA host is the computer the product runs on (WMI gives no file
+  content), otherwise it is a checklist item. MIG-2 adds OCSP revocation configurations, IIS on CA hosts, the NDES service account (its SPNs
+  and local group membership only) and the shares named in publication addresses (their permissions).
+- **Migration view (D67).** Section 7's picture is a view of the Discovery Map, not a second map: same nodes and stable ids (the entity
+  graph's ids where the node exists there; `mig:` ids for target, key, database and consumers), states Now, During cutover and After,
+  numbered cutover-order badges, blockers marked, coexistence during cutover, the evidence state of every node and edge, the evidence and
+  runbook steps of each node, the step sequence beside the map, deterministic 2D layout. MIG-1 builds the data model only
+  (`Get-MspkiMigrationView`); the window draws it in MIG-GUI.
+- **Network paths (D68, design correction).** The "PKI path check" is a developer-only tool (`tools\dev\`), never part of the product. The
+  product tests addresses only from the computer it runs on. Section 6's "Network paths" row and MR-19 change accordingly: MR-19 is an
+  always-shown checklist item ("run this health check on a client of each network after the move; the before/after comparison covers it").

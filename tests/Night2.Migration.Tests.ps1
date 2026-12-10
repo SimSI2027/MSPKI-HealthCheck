@@ -169,6 +169,12 @@ Describe 'Offline root (false-positive case: no enrolment object is not a fault)
         $s | Should -Contain 'X-07'; $s | Should -Contain 'S-03'; $s | Should -Contain 'P-07'; $s | Should -Contain 'X-14'
         $s | Should -Not -Contain 'X-06'; $s | Should -Not -Contain 'S-02'; $s | Should -Not -Contain 'X-12'; $s | Should -Not -Contain 'V-01'
     }
+    It 'names the offline root''s own administrators for the steps on it, never an online CA''s rights' {
+        $p = & $script:Plan (& $script:NewRun) 'Example Root CA'
+        $r = @($p.Plans[0].Runbook.BeforeYouStart.Rights | ForEach-Object { $_.Right + ' @ ' + $_.Where })
+        $r | Should -Contain 'The offline root''s local Administrators @ the offline root (old and new), with no network'
+        @($r | Where-Object { $_ -match 'CA Administrator|the source server|the target server' }).Count | Should -Be 0
+    }
     It 'names the root''s CDP container from its directory address' {
         $p = & $script:Plan (& $script:NewRun { param($r) $r.Inventory.Leads += [pscustomobject]@{ Kind = 'CDP'; UrlType = 'Ldap'; Url = 'ldap:///CN=Example%20Root%20CA,CN=ROOTPC,CN=CDP,CN=Public%20Key%20Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test?certificateRevocationList'; Host = ''; Sources = @('Cert:' + $script:TpIss + ':CDP') } }) 'Example Root CA'
         $p.Plans[0].Runbook.Placeholders.RootCdpContainer | Should -Be 'ROOTPC'

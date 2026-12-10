@@ -1613,3 +1613,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Owner decisions D64 to D68 recorded (rights principle, rights per runbook step, D11 widened, Migration view, network paths from this
   computer only). Full suite 4,344 run, 4,340 passed, 0 failed, 4 skipped, 29 min; leftover check clean.
 - Next: MIG-1 on branch `feature/migration-planner` (not merged into main).
+
+## 2026-12-09: NIGHT-2 Part 1, MIG-1 Migration Planner engine (branch `feature/migration-planner`; record: `docs/MIG-1.md`)
+- D66 reads in the CA-side reader (periods, publication addresses with tokens, exit modules, database and log size, CAPolicy.inf presence);
+  same WinRM channel, file metadata only, never a finding or the exit code. Lab: read on every CA host the admin may read.
+- Engine: facts with evidence states, address classification, offline roots as subjects, MR-01/02/06/07/13/14/16/17/18 (+19, 20), verdict
+  and complexity, seven-phase CA runbook with rights per step (D65), Migration view data model (D67), exports, before/after; `-MigrationPlan`.
+- Lab proof read-only: legacy root and modern sub CA Blocked (directory CDP path names the host container), pilot sub CA Ready with
+  prerequisites, offline roots "Not enough evidence" (read on the root). D64 check: no read needs Domain or Enterprise Admins; wording gaps N2-1.
+- MIG-2 not built (usage). Next: MIG-2, MIG-GUI, N2-1 to N2-3.

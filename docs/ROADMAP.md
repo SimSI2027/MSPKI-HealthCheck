@@ -702,7 +702,14 @@ is done by VERIFY-2.
 ## Migration Planner (design: `docs/MIGRATION-DESIGN.md`; evidence audit MIG-0: `docs/MIGRATION-EVIDENCE.md`)
 | Slice | Content | State |
 |---|---|---|
-| MIG-1 | Engine: "Replace a server" for the CA role; addresses and aliases (MR-01, 02, 14, 16, 17, 18); dependency model; verdict and complexity; CA runbook; JSON and Markdown export; before/after comparison. | Not built. First: owner decision on the extra CA-side reads (MIGRATION-EVIDENCE section 5). |
-| MIG-2 | The other roles on a server: Web Enrolment, OCSP, CEP, CES, NDES, publishing paths (remaining MR rules). | Not built. Needs owner decisions on new remote reads (MIGRATION-EVIDENCE section 4). |
+| MIG-1 | Engine: "Replace a server" for the CA role; addresses and aliases (MR-01, 02, 14, 16, 17, 18); dependency model; verdict and complexity; CA runbook; JSON and Markdown export; before/after comparison. | Built in NIGHT-2 on branch `feature/migration-planner` (not merged): also MR-06, 07, 13; Markdown, HTML and JSON; Migration view data model (D67). Record: `docs/MIG-1.md`. |
+| MIG-2 | The other roles on a server: Web Enrolment, OCSP, CEP, CES, NDES, publishing paths (remaining MR rules). | Not built. Its reads are approved (D66); NIGHT-2 stopped after MIG-1 to keep the finishing checks within the session. |
 | MIG-GUI | The "Plan a migration" page. | Not built; a Fable GUI session. |
 | MIG-LAB | The real pilot sub CA move, from the product's own runbook. | Not built; needs an approved scenario batch (D2). |
+
+## NIGHT-2 follow-ups (2026-12-09; record: `docs/MIG-1.md`)
+| ID | Item | State |
+|---|---|---|
+| N2-1 | D64 wording: every "could not check" names the exact right ("local Administrators on <host>", "the CA's Read permission"). Engine texts listed in MIG-1 section 3; GUI texts in a GUI session. | Not built |
+| N2-2 | CA-side reader: compare StdRegProv return values as 64-bit everywhere (a type-mismatch code overflows `[int]`). | Not built |
+| N2-3 | CLAUDE.md rule 6: a clarification for `src/Knowledge/MigrationRunbook.psd1` like the fix catalog's (owner; only the decisions list could change in NIGHT-2). | Owner |

@@ -88,7 +88,11 @@ function New-MspkiMigrationRunbook {
         $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } default { $false } }
         if (-not $on) { continue }
         $n++
-        $rights = @(@($s.Right) | ForEach-Object { $r = $kb.Rights[[string]$_]; [pscustomobject][ordered]@{ Key = [string]$_; Right = [string]$r.Name; Where = [string]$r.Where; LeastPrivilege = [string]$r.LeastPrivilege; Source = [string]$r.Source; Verified = [string]$r.Verified } })
+        # An offline root is a standalone CA with no network: its CA administrators are its local Administrators, on the old and the new
+        # computer alike, so the online CA's rights (source and target local Administrators, CA Administrator) become that one right.
+        $rk = @($s.Right | ForEach-Object { [string]$_ })
+        if ($off) { $rk = @($rk | ForEach-Object { if ($_ -in @('LocalAdminSource', 'LocalAdminTarget', 'CaAdmin')) { 'OfflineRootAdmin' } else { $_ } } | Select-Object -Unique) }
+        $rights = @($rk | ForEach-Object { $r = $kb.Rights[[string]$_]; [pscustomobject][ordered]@{ Key = [string]$_; Right = [string]$r.Name; Where = [string]$r.Where; LeastPrivilege = [string]$r.LeastPrivilege; Source = [string]$r.Source; Verified = [string]$r.Verified } })
         $cmd = Expand-MspkiMigrationText ([string]$s.Command) $ph
         $all = @((Expand-MspkiMigrationText ([string]$s.What) $ph), (Expand-MspkiMigrationText ([string]$s.Why) $ph), $cmd, (Expand-MspkiMigrationText ([string]$s.Expected) $ph), (Expand-MspkiMigrationText ([string]$s.Check) $ph))
         [void]$steps.Add([pscustomobject][ordered]@{
