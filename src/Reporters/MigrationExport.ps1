@@ -1,0 +1,176 @@
+#Requires -Version 5.1
+# Migration Planner exports (NIGHT-2, MIG-1; design section 10): Markdown and HTML for people, JSON for tools, for the plan and for the
+# before/after comparison. Writes only inside the run output folder (Write-MspkiOutputFile). The runbook commands appear as text in code
+# blocks: the product never runs them.
+
+function ConvertTo-MspkiMigrationMdText([string]$Text) {
+    if (-not $Text) { return '' }
+    return (($Text -replace '\r?\n', ' ') -replace '\|', '\|')
+}
+
+function ConvertTo-MspkiMigrationMarkdown {
+    <#
+    .SYNOPSIS
+    The migration plan as Markdown: verdict and complexity, "Before you start, you'll need:", rules, facts with their evidence states,
+    addresses, the runbook by phase (each step with machine, account, right, command, expected result, check and rollback point), the
+    Migration view's sequence, and the learning cards.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Plan)
+    $m = { param($t) ConvertTo-MspkiMigrationMdText ([string]$t) }
+    $sb = New-Object System.Text.StringBuilder
+    $ln = { param($t) [void]$sb.AppendLine([string]$t) }
+    & $ln ('# Migration plan: replace {0}' -f $Plan.Subject.Label)
+    & $ln ''
+    & $ln ('Scenario: **{0}** ({1}). Target: {2}, {3} ({4}). Built {5} from the run of {6} as {7}{8}.' -f $Plan.Scenario, $Plan.Slice, $Plan.Target.Host, $Plan.Target.OS, $Plan.Target.State, $Plan.BuiltAt, $Plan.FromRun.StartedAt, $Plan.FromRun.UserContext, $(if ($Plan.FromRun.IsAdmin) { ' (administrator)' } else { ' (not an administrator)' }))
+    & $ln ''
+    foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $ln ('> ' + (& $m $l)) }
+    foreach ($p in @($Plan.Plans)) {
+        & $ln ''
+        & $ln ('## CA {0}' -f $p.CA)
+        & $ln ''
+        & $ln ('**Verdict: {0}.** Complexity: **{1}**{2}.' -f $p.Verdict.OverallText, $p.Verdict.ComplexityText, $(if (@($p.Verdict.Drivers).Count) { ' (' + ((@($p.Verdict.Drivers | ForEach-Object { $_.Driver })) -join '; ') + ')' } else { ' (no driver applies)' }))
+        if (@($p.Verdict.DriversNotKnown).Count) { & $ln ''; & $ln ('Partial evidence: not known: ' + ((@($p.Verdict.DriversNotKnown)) -join '; ') + '.') }
+        & $ln ''
+        & $ln '| Component | Verdict |'; & $ln '|---|---|'
+        foreach ($c in @($p.Verdict.Components)) { & $ln ('| {0} | {1} |' -f (& $m $c.Component), (& $m $c.VerdictText)) }
+        & $ln ''
+        & $ln ('### ' + $p.Runbook.BeforeYouStart.Title)
+        & $ln ''
+        & $ln '| Right | Where | Least-privilege alternative | Steps | Source |'; & $ln '|---|---|---|---|---|'
+        foreach ($r in @($p.Runbook.BeforeYouStart.Rights)) { & $ln ('| {0} | {1} | {2} | {3} | {4}{5} |' -f (& $m $r.Right), (& $m $r.Where), (& $m $r.LeastPrivilege), ((@($r.Steps)) -join ', '), (& $m $r.Source), $(if ($r.Verified -ne 'yes') { ' (verify)' } else { '' })) }
+        & $ln ''
+        & $ln ('Machines: ' + ((@($p.Runbook.BeforeYouStart.Machines)) -join '; ') + '.')
+        & $ln ''
+        & $ln '### Rules'
+        & $ln ''
+        & $ln '| Rule | Result | Message | Evidence state | Assigned to |'; & $ln '|---|---|---|---|---|'
+        foreach ($r in @($p.Rules)) { & $ln ('| {0} {1} | {2} | {3} | {4} | |' -f $r.Rule, (& $m $r.Title), $r.Result, (& $m $r.Message), $r.EvidenceState) }
+        & $ln ''
+        & $ln '### Facts'
+        & $ln ''
+        & $ln '| Fact | Value | State | Source, right or reason |'; & $ln '|---|---|---|---|'
+        foreach ($f in @($p.Facts)) {
+            $v = $f.Value
+            $vt = $(if ($null -eq $v) { '' } elseif ($v -is [string] -or $v -is [int] -or $v -is [bool]) { [string]$v } else { (ConvertTo-Json -InputObject $v -Depth 4 -Compress) })
+            if ($vt.Length -gt 400) { $vt = $vt.Substring(0, 400) + '...' }
+            & $ln ('| {0} | {1} | {2} | {3} |' -f (& $m $f.Name), (& $m $vt), $f.State, (& $m $(if ($f.State -eq 'Inaccessible') { 'Needs ' + $f.Right } elseif ($f.Reason) { $f.Reason } else { $f.Source })))
+        }
+        & $ln ''
+        & $ln '### Addresses'
+        & $ln ''
+        & $ln '| Kind | Address | How it depends on this server | Live until |'; & $ln '|---|---|---|---|'
+        foreach ($a in @($p.Addresses)) { & $ln ('| {0} | {1} | {2}: {3} | {4} |' -f $a.Kind, (& $m $a.Url), $a.Class, (& $m $a.ClassDetail), $(if ($a.LatestExpiry) { $a.LatestExpiry.Substring(0, 10) + ' (' + $a.LatestExpiryState + ')' } else { 'not known' })) }
+        & $ln ''
+        & $ln '### Runbook'
+        & $ln ''
+        & $ln ('> ' + (& $m $p.Runbook.Note))
+        foreach ($ph in @($p.Runbook.Phases)) {
+            & $ln ''
+            & $ln ('#### {0}: {1}' -f $ph.Title, $ph.What)
+            foreach ($num in @($ph.Steps)) {
+                $s = @($p.Runbook.Steps | Where-Object { $_.Number -eq $num })[0]
+                & $ln ''
+                & $ln ('**{0}. {1}** ({2})' -f $s.Number, $s.What, $s.Id)
+                & $ln ''
+                & $ln ('- Machine: {0}' -f $s.MachineText)
+                & $ln ('- Account: {0} ({1})' -f $s.Account, $s.Context)
+                foreach ($r in @($s.Rights)) { & $ln ('- Right needed: {0} on {1}. Least privilege: {2} Source: {3}{4}' -f $r.Right, $r.Where, $r.LeastPrivilege, $r.Source, $(if ($r.Verified -ne 'yes') { ' (verify)' } else { '' })) }
+                & $ln ('- Why: {0}' -f $s.Why)
+                if ($s.Command) { & $ln '- Command (documentation: run it yourself):'; & $ln ''; & $ln '```powershell'; & $ln $s.Command; & $ln '```'; & $ln '' }
+                & $ln ('- Expected: {0}' -f $s.Expected)
+                & $ln ('- How to check: {0}' -f $s.Check)
+                if ($s.RollbackPoint) { & $ln ('- Rollback point: {0}' -f $s.RollbackPoint) }
+            }
+        }
+        & $ln ''
+        & $ln '### Migration view: step sequence'
+        & $ln ''
+        & $ln '| Step | Phase | What | Machine | Nodes |'; & $ln '|---|---|---|---|---|'
+        foreach ($q in @($p.View.Sequence)) { & $ln ('| {0} | {1} | {2} | {3} | {4} |' -f $q.Number, $q.Phase, (& $m $q.What), (& $m $q.Machine), (& $m ((@($q.Nodes)) -join ', '))) }
+    }
+    & $ln ''
+    & $ln '## Learning cards'
+    foreach ($c in @($Plan.Cards)) { & $ln ''; & $ln ('**{0}.** {1}' -f $c.Title, $c.Text) }
+    return $sb.ToString()
+}
+
+function ConvertTo-MspkiMigrationHtml {
+    <#
+    .SYNOPSIS
+    The migration plan as one standalone HTML page (no script, no external resource): the Markdown content as HTML elements, every value
+    escaped.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Plan)
+    $e = { param($t) [System.Net.WebUtility]::HtmlEncode([string]$t) }
+    $sb = New-Object System.Text.StringBuilder
+    $a = { param($t) [void]$sb.Append([string]$t) }
+    & $a ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Migration plan: {0}</title>' -f (& $e $Plan.Subject.Name))
+    & $a '<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;max-width:1200px;color:#1b1b1b}table{border-collapse:collapse;margin:8px 0;width:100%}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top;font-size:13px}th{background:#f2f2f2}pre{background:#f6f8fa;padding:8px;white-space:pre-wrap}.v{font-weight:600}.muted{color:#555}.step{border-left:3px solid #4a6fa5;padding:4px 12px;margin:12px 0}</style></head><body>'
+    & $a ('<h1>Migration plan: replace {0}</h1>' -f (& $e $Plan.Subject.Label))
+    & $a ('<p class="muted">Scenario: {0} ({1}). Target: {2}, {3} ({4}). Built {5} from the run of {6}.</p>' -f (& $e $Plan.Scenario), (& $e $Plan.Slice), (& $e $Plan.Target.Host), (& $e $Plan.Target.OS), (& $e $Plan.Target.State), (& $e $Plan.BuiltAt), (& $e $Plan.FromRun.StartedAt))
+    & $a '<ul>'; foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $a ('<li>{0}</li>' -f (& $e $l)) }; & $a '</ul>'
+    foreach ($p in @($Plan.Plans)) {
+        & $a ('<h2>CA {0}</h2>' -f (& $e $p.CA))
+        & $a ('<p class="v">Verdict: {0}. Complexity: {1}.</p>' -f (& $e $p.Verdict.OverallText), (& $e $p.Verdict.ComplexityText))
+        if (@($p.Verdict.Drivers).Count) { & $a '<ul>'; foreach ($d in @($p.Verdict.Drivers)) { & $a ('<li>{0}</li>' -f (& $e $d.Driver)) }; & $a '</ul>' }
+        if (@($p.Verdict.DriversNotKnown).Count) { & $a ('<p class="muted">Partial evidence: not known: {0}.</p>' -f (& $e ((@($p.Verdict.DriversNotKnown)) -join '; '))) }
+        & $a ('<h3>{0}</h3><table><tr><th>Right</th><th>Where</th><th>Least-privilege alternative</th><th>Steps</th><th>Source</th></tr>' -f (& $e $p.Runbook.BeforeYouStart.Title))
+        foreach ($r in @($p.Runbook.BeforeYouStart.Rights)) { & $a ('<tr><td>{0}</td><td>{1}</td><td>{2}</td><td>{3}</td><td>{4}{5}</td></tr>' -f (& $e $r.Right), (& $e $r.Where), (& $e $r.LeastPrivilege), (& $e ((@($r.Steps)) -join ', ')), (& $e $r.Source), $(if ($r.Verified -ne 'yes') { ' (verify)' } else { '' })) }
+        & $a ('</table><p>Machines: {0}.</p>' -f (& $e ((@($p.Runbook.BeforeYouStart.Machines)) -join '; ')))
+        & $a '<h3>Rules</h3><table><tr><th>Rule</th><th>Result</th><th>Message</th><th>Evidence state</th><th>Assigned to</th></tr>'
+        foreach ($r in @($p.Rules)) { & $a ('<tr><td>{0} {1}</td><td>{2}</td><td>{3}</td><td>{4}</td><td></td></tr>' -f (& $e $r.Rule), (& $e $r.Title), (& $e $r.Result), (& $e $r.Message), (& $e $r.EvidenceState)) }
+        & $a '</table><h3>Addresses</h3><table><tr><th>Kind</th><th>Address</th><th>How it depends on this server</th><th>Live until</th></tr>'
+        foreach ($x in @($p.Addresses)) { & $a ('<tr><td>{0}</td><td>{1}</td><td>{2}: {3}</td><td>{4}</td></tr>' -f (& $e $x.Kind), (& $e $x.Url), (& $e $x.Class), (& $e $x.ClassDetail), (& $e $(if ($x.LatestExpiry) { $x.LatestExpiry.Substring(0, 10) + ' (' + $x.LatestExpiryState + ')' } else { 'not known' }))) }
+        & $a ('</table><h3>Runbook</h3><p class="muted">{0}</p>' -f (& $e $p.Runbook.Note))
+        foreach ($ph in @($p.Runbook.Phases)) {
+            & $a ('<h4>{0}: {1}</h4>' -f (& $e $ph.Title), (& $e $ph.What))
+            foreach ($num in @($ph.Steps)) {
+                $s = @($p.Runbook.Steps | Where-Object { $_.Number -eq $num })[0]
+                & $a ('<div class="step"><p class="v">{0}. {1} <span class="muted">({2})</span></p><p>Machine: {3}<br>Account: {4} ({5})<br>Why: {6}</p>' -f $s.Number, (& $e $s.What), (& $e $s.Id), (& $e $s.MachineText), (& $e $s.Account), (& $e $s.Context), (& $e $s.Why))
+                if ($s.Command) { & $a ('<pre>{0}</pre>' -f (& $e $s.Command)) }
+                & $a ('<p>Expected: {0}<br>How to check: {1}{2}</p></div>' -f (& $e $s.Expected), (& $e $s.Check), $(if ($s.RollbackPoint) { '<br>Rollback point: ' + (& $e $s.RollbackPoint) } else { '' }))
+            }
+        }
+    }
+    & $a '<h2>Learning cards</h2>'
+    foreach ($c in @($Plan.Cards)) { & $a ('<p><b>{0}.</b> {1}</p>' -f (& $e $c.Title), (& $e $c.Text)) }
+    & $a '</body></html>'
+    return $sb.ToString()
+}
+
+function ConvertTo-MspkiMigrationCompareMarkdown {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Comparison)
+    $m = { param($t) ConvertTo-MspkiMigrationMdText ([string]$t) }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine(('# Before and after: {0}' -f $Comparison.CA))
+    [void]$sb.AppendLine('')
+    [void]$sb.AppendLine(('Before: {0} on {1}. After: {2} on {3}. {4}.' -f $Comparison.Before.StartedAt, $Comparison.Before.Host, $Comparison.After.StartedAt, $Comparison.After.Host, $Comparison.Summary.Text))
+    [void]$sb.AppendLine('')
+    [void]$sb.AppendLine('| Area | Check | Before | After | Result | Detail |'); [void]$sb.AppendLine('|---|---|---|---|---|---|')
+    foreach ($i in @($Comparison.Items)) { [void]$sb.AppendLine(('| {0} | {1} | {2} | {3} | {4} | {5} |' -f $i.Area, (& $m $i.Check), (& $m $i.Before), (& $m $i.After), $i.Result, (& $m $i.Detail))) }
+    return $sb.ToString()
+}
+
+function Write-MspkiMigrationExport {
+    <#
+    .SYNOPSIS
+    Writes migration-plan.json, migration-plan.md and migration-plan.html (and, with -Comparison, migration-compare.json and .md) into the
+    run output folder. Returns the paths written.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Folder, $Plan = $null, $Comparison = $null)
+    $out = New-Object System.Collections.ArrayList
+    if ($null -ne $Plan) {
+        $p = Join-Path $Folder 'migration-plan.json'; Write-MspkiOutputFile -Path $p -Content (ConvertTo-Json -InputObject $Plan -Depth 14); [void]$out.Add($p)
+        $p = Join-Path $Folder 'migration-plan.md'; Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiMigrationMarkdown -Plan $Plan); [void]$out.Add($p)
+        $p = Join-Path $Folder 'migration-plan.html'; Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiMigrationHtml -Plan $Plan); [void]$out.Add($p)
+    }
+    if ($null -ne $Comparison) {
+        $p = Join-Path $Folder 'migration-compare.json'; Write-MspkiOutputFile -Path $p -Content (ConvertTo-Json -InputObject $Comparison -Depth 8); [void]$out.Add($p)
+        $p = Join-Path $Folder 'migration-compare.md'; Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiMigrationCompareMarkdown -Comparison $Comparison); [void]$out.Add($p)
+    }
+    return @($out)
+}

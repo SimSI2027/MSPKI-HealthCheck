@@ -87,6 +87,14 @@ BeforeAll {
         $dir = [System.IO.Path]::GetDirectoryName($full)
         return ($dir -eq $script:catalogDir -and [System.IO.Path]::GetFileName($full) -match '^FixScripts\.[A-Za-z]+\.psd1$')
     }
+    # NIGHT-2 (MIG-1): the Migration Planner's runbook (src\Knowledge\MigrationRunbook.psd1, by full path) is DATA like the fix catalog: a person
+    # copies and runs its commands; the product never runs them (tests\Night2.Migration.Tests.ps1). Only there may the text name certutil,
+    # service changes and a file copy; every AV/EDR pattern stays banned.
+    function Test-HygieneMigrationRunbookFile {
+        param([string]$Path)
+        $full = [System.IO.Path]::GetFullPath($Path)
+        return ($full -eq [System.IO.Path]::GetFullPath((Join-Path $script:catalogDir 'MigrationRunbook.psd1')))
+    }
 }
 
 Describe 'Code file <Name>' -ForEach $script:codeFiles {
@@ -116,6 +124,7 @@ Describe 'Code file <Name>' -ForEach $script:codeFiles {
             # file or an AD value the script reads): .Import( and the static members stay banned there too.
             $isCatalog = Test-HygieneCatalogFile -Path $Path
             if ($isCatalog -and $k -in @('certutil', 'registry writes', 'service changes', 'AD writes')) { continue }
+            if ((Test-HygieneMigrationRunbookFile -Path $Path) -and $k -in @('certutil', 'service changes')) { continue }
             if ($isCatalog -and $k -eq 'certificate loading') { ($text -replace '(?i)X509Certificates\.X509Certificate2\s*\(', '') | Should -Not -Match $script:forbidden[$k]; continue }
             if ($k -eq 'certificate loading' -and $Name -eq 'Certificate.ps1') { continue }
             if ($k -eq 'certificate loading' -and $Name -eq 'WebProbes.ps1') {
@@ -133,7 +142,7 @@ Describe 'Code file <Name>' -ForEach $script:codeFiles {
 
     It 'writes files only through the output-folder guard' {
         # The fix-script catalog's scripts write their own backups when the user runs them; the product only reads the file (FIX-3 D).
-        if ($script:writeAllowed -notcontains $Name -and -not (Test-HygieneCatalogFile -Path $Path)) {
+        if ($script:writeAllowed -notcontains $Name -and -not (Test-HygieneCatalogFile -Path $Path) -and -not (Test-HygieneMigrationRunbookFile -Path $Path)) {
             Get-CodeText -Path $Path | Should -Not -Match $script:writePattern
         }
     }

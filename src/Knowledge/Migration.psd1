@@ -1,0 +1,64 @@
+# Migration Planner knowledge (NIGHT-2, MIG-1; design: docs/MIGRATION-DESIGN.md). DATA ONLY, read with Import-PowerShellDataFile by
+# src/Model/MigrationPlan.ps1. Never run. Commands named in the runbook are documentation that a person copies and runs; the product never
+# runs a command it prints (design section 2).
+# Rights (owner decision of NIGHT-2, "rights per runbook step"): every right names its least-privilege alternative where one exists and the
+# Microsoft Learn page it was checked against (paraphrased, never copied). Verified = 'yes' when the page states it; 'verify' when no page
+# states it exactly (the plan then says "verify").
+@{
+    Rights = @{
+        AnyUser = @{ Name = 'Any domain user'; Where = 'a domain-joined management computer'; LeastPrivilege = 'Nothing more is needed.'; Source = 'docs/REQUIREMENTS.md (normal user first, owner decision D5)'; Verified = 'yes' }
+        LocalAdminSource = @{ Name = 'Local Administrators'; Where = 'the source server'; LeastPrivilege = 'None: the backup, the service stop and the registry export run as a member of the local Administrators group of the source.'; Source = 'https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority'; Verified = 'yes' }
+        LocalAdminTarget = @{ Name = 'Local Administrators'; Where = 'the target server'; LeastPrivilege = 'None: installing the role binaries and importing the registry need the local Administrators group of the target.'; Source = 'https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority'; Verified = 'yes' }
+        CaAdmin = @{ Name = 'CA Administrator (Manage CA)'; Where = 'the CA (source, then target)'; LeastPrivilege = 'A delegated CA Administrator instead of a forest-wide group: on an enterprise CA the default CA administrators are local Administrators, Enterprise Admins and Domain Admins; on a standalone CA, local Administrators.'; Source = 'https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority ; https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/secure-delegate-audit-certification-authority'; Verified = 'yes' }
+        CaManager = @{ Name = 'CA Manager (Issue and Manage Certificates)'; Where = 'the CA'; LeastPrivilege = 'Only for approving or revoking test certificates during validation; not needed for the move itself.'; Source = 'https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/secure-delegate-audit-certification-authority'; Verified = 'yes' }
+        EnterpriseInstall = @{ Name = 'Enterprise Admins (or a delegated enterprise CA installation)'; Where = 'the forest (Configuration partition), from the target server'; LeastPrivilege = 'Delegated installation: a group given the rights on the Public Key Services container (and the computer added to Cert Publishers) can install an enterprise CA without Enterprise Admins.'; Source = 'https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcscertificationauthority ; https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/dn722303(v=ws.11)'; Verified = 'yes' }
+        PksContainers = @{ Name = 'Enterprise Admins, or a delegated write right on the Public Key Services container'; Where = 'the forest (Configuration partition: AIA, CDP, Enrollment Services objects)'; LeastPrivilege = 'Write on the AIA and CDP containers (or the single objects) delegated to the CA''s own computer account or a PKI admin group.'; Source = 'https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority'; Verified = 'yes' }
+        DomainJoin = @{ Name = 'Join computers to the domain'; Where = 'the target computer''s domain'; LeastPrivilege = 'A delegated right to join computers to one OU instead of Domain Admins.'; Source = 'https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority'; Verified = 'yes' }
+        BackupOperators = @{ Name = 'Backup Operators'; Where = 'the source server'; LeastPrivilege = 'Copies the CA folders as files only. The CA key and the CA database backup themselves need a CA administrator.'; Source = 'https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-R2-and-2012/dn786426(v=ws.11)'; Verified = 'verify' }
+        DnsZone = @{ Name = 'DnsAdmins, or full control of the zone (zone-level delegation)'; Where = 'the DNS zone that holds the alias'; LeastPrivilege = 'A group with full control of that zone only, instead of DnsAdmins (which controls every zone). Control of the single record: verify.'; Source = 'https://learn.microsoft.com/en-us/windows-server/networking/dns/zone-types ; https://learn.microsoft.com/en-us/windows-server/networking/dns/manage-resource-records'; Verified = 'yes' }
+        CertPublishers = @{ Name = 'Manage the membership of Cert Publishers'; Where = 'each domain of the forest where the CA publishes certificates'; LeastPrivilege = 'Delegated write on that group''s membership instead of Domain Admins.'; Source = 'https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups'; Verified = 'verify' }
+        OfflineRootAdmin = @{ Name = 'The offline root''s local Administrators'; Where = 'the offline root (old and new), with no network'; LeastPrivilege = 'None: a standalone CA''s administrators are its local Administrators.'; Source = 'https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority'; Verified = 'yes' }
+    }
+    Phases = @(
+        @{ Id = 'Prepare'; Title = 'Prepare'; What = 'Inventory, backups planned, prerequisites.' }
+        @{ Id = 'PreStage'; Title = 'Pre-stage the target'; What = 'Build, join, install prerequisites, aliases planned.' }
+        @{ Id = 'Coexistence'; Title = 'Coexistence'; What = 'What runs where during the change.' }
+        @{ Id = 'Cutover'; Title = 'Cutover'; What = 'Stop the old CA, move the key and database, install the role, restore, move aliases.' }
+        @{ Id = 'Validate'; Title = 'Validate'; What = 'Checks, then the before/after comparison.' }
+        @{ Id = 'Rollback'; Title = 'Rollback'; What = 'What to do at each point; the old server is kept intact and off until validation passes.' }
+        @{ Id = 'Decommission'; Title = 'Decommission'; What = 'Remove old roles and objects.' }
+    )
+    Rules = @{
+        'MR-01' = @{ Title = 'Addresses that name the host are printed in issued certificates'; Card = 'addresses-live' }
+        'MR-02' = @{ Title = 'Addresses use an alias that points at this host'; Card = 'aliases' }
+        'MR-06' = @{ Title = 'Policy or exit module that is not the Microsoft default'; Card = 'ca-name' }
+        'MR-07' = @{ Title = 'CAPolicy.inf on the source'; Card = 'ca-name' }
+        'MR-13' = @{ Title = 'Database and log size'; Card = 'one-key' }
+        'MR-14' = @{ Title = 'Offline root: finish inside the current CRL''s validity'; Card = 'offline-root' }
+        'MR-16' = @{ Title = 'The target''s Windows supports the CA''s algorithms'; Card = 'ca-name' }
+        'MR-17' = @{ Title = 'CA certificate near renewal'; Card = 'one-key' }
+        'MR-18' = @{ Title = 'Templates that only this CA publishes'; Card = 'one-key' }
+        'MR-19' = @{ Title = 'Network paths to the new address'; Card = 'addresses-live' }
+        'MR-20' = @{ Title = 'Consumers outside the PKI'; Card = 'more-than-one-job' }
+    }
+    Cards = @{
+        'ca-name' = @{ Title = 'The CA''s name is not the server''s name'; Text = 'A CA can move to a server with another host name and keep its name, its key and its database. Clients mostly care about the CA''s name and its addresses, not the server.' }
+        'addresses-live' = @{ Title = 'Addresses printed in certificates live until those certificates expire'; Text = 'Every certificate carries AIA and CDP addresses that cannot be edited. An address that names the old server must keep answering (alias or redirect) until the last certificate carrying it expires.' }
+        'aliases' = @{ Title = 'Aliases are your friend'; Text = 'An address built on a DNS alias moves by pointing the alias at the new server. An address built on a host name does not.' }
+        'one-key' = @{ Title = 'One key, one place, one active CA'; Text = 'The CA''s private key and database move together. The old CA is stopped before the new one starts issuing, or the two databases split.' }
+        'offline-root' = @{ Title = 'An offline root is moved differently'; Text = 'No enrolment, no directory enrolment object; its risk is the CRL window: the move must finish before its CRL expires.' }
+        'more-than-one-job' = @{ Title = 'A server often does more than one job'; Text = 'Web enrolment, OCSP, CEP, CES and NDES each move in their own way, and a move is a good moment to separate them.' }
+    }
+    # MR-20 (always shown, never claimed complete): consumers this read-only tool cannot see.
+    Consumers = @(
+        'VPN and Wi-Fi (NPS) servers that trust this CA or check its CRL'
+        'Intune certificate connectors and cloud certificate profiles that name this CA or its NDES'
+        'Domain controllers and LDAPS servers whose certificates this CA issued (renewal goes to the new host after the move)'
+        'Applications with mutual TLS that pin this CA or its intermediate certificate'
+        'Scripts and tools that name the CA''s configuration string (host\CA name)'
+        'Monitoring that watches the old host name or address'
+        'Firewall rules that allow clients to reach the old host''s address (CRL, AIA, enrolment)'
+    )
+    # MR-19 (design correction of NIGHT-2): the product tests paths from the computer it runs on only.
+    NetworkNote = 'This tool tests addresses from the computer it runs on only. Reachability from other client networks, and to the new server''s address, cannot be tested from here: run this health check on a client of each network after the move (the before/after comparison then covers it).'
+}

@@ -1,0 +1,237 @@
+#Requires -Version 5.1
+# Migration Planner (NIGHT-2, MIG-1): the runbook, the Migration view model and the plan itself. PURE: built from the facts and rules of
+# src/Model/MigrationPlan.ps1; nothing is read on the network and nothing is run. Runbook commands are text for a person (design
+# section 2): no product code runs, loads or dot-sources them (tests/Night2.Migration.Tests.ps1).
+
+function Get-MspkiMigrationPlaceholder {
+    # The values a runbook text may name, from confirmed or inferred evidence only; anything else is <UNRESOLVED: ...> (design section 5).
+    param($Subject, $Facts, [object[]]$Rules, [string]$TargetHost = '', [string]$TargetOS = '')
+    $kb = Get-MspkiMigrationKnowledge
+    $f = { param($id) Get-MspkiMigrationFactValue $Facts $id }
+    $un = { param($what) '<UNRESOLVED: ' + $what + '>' }
+    $val = { param($id, $what) $x = & $f $id; if ($null -ne $x -and $x.State -in @('Confirmed', 'Inferred') -and $null -ne $x.Value -and [string]$x.Value -ne '') { [string]$x.Value } else { & $un $what } }
+    $ph = @{}
+    $ph.CAName = [string]$Facts.CA
+    $ph.Config = & $val 'ca.config' 'configuration string (the CA did not answer this run)'
+    $src = [string]$Subject.Host
+    $ph.SourceHost = $(if ($src) { $src } else { 'the offline root computer' })
+    $ph.SourceShort = $(if ($src) { (Get-MspkiMigrationShortName $src).ToUpperInvariant() } else { & $un 'computer name of the offline root (not in the directory)' })
+    $ph.TargetHost = $(if ($TargetHost) { $TargetHost } else { '<NEW SERVER>' })
+    $ph.TargetOS = $(if ($TargetOS) { $TargetOS } else { '<NEW SERVER WINDOWS VERSION>' })
+    $ph.Domain = $(if ($src -and $src.Contains('.')) { $src.Substring($src.IndexOf('.') + 1) } else { & $un 'domain of the target' })
+    $type = & $f 'ca.type'
+    $ph.CAType = $(if ($type.State -in @('Confirmed', 'Inferred')) { [string]$type.Value } else { & $un 'CA type (the CA did not answer this run)' })
+    $ph.CATypeParameter = $(switch ([string]$type.Value) { 'EnterpriseRoot' { 'EnterpriseRootCa' } 'EnterpriseSubordinate' { 'EnterpriseSubordinateCa' } 'StandaloneRoot' { 'StandaloneRootCa' } 'StandaloneSubordinate' { 'StandaloneSubordinateCa' } default { & $un 'CA type' } })
+    $cert = & $f 'ca.cert'
+    $ph.CaThumbprint = $(if ($cert.State -eq 'Confirmed') { [string]$cert.Value.Thumbprint } else { & $un 'CA certificate thumbprint' })
+    $ph.CaNotAfter = $(if ($cert.State -eq 'Confirmed') { ([string]$cert.Value.NotAfter).Substring(0, 10) } else { & $un 'CA certificate expiry' })
+    $ph.AlgorithmSummary = $(if ($cert.State -eq 'Confirmed') { 'key ' + [string]$cert.Value.Key + ', signature ' + [string]$cert.Value.Signature } else { & $un 'CA key algorithm' })
+    $crl = & $f 'ca.crl'
+    $ph.CrlNextUpdate = $(if ($crl.State -eq 'Confirmed') { ([string]$crl.Value.NextUpdate).Substring(0, 10) } else { & $un 'next update of the current CRL' })
+    $tp = & $f 'ca.templates'
+    $ph.OnlyHereTemplates = $(if ($tp.State -eq 'Confirmed' -and @($tp.Value).Count) { (@($tp.Value)) -join ', ' } elseif ($tp.State -eq 'Confirmed') { 'none: every template here is also on another CA' } else { & $un 'templates of this CA' })
+    $pm = & $f 'ca.policymodule'; $em = & $f 'ca.exitmodules'
+    $ph.Modules = $(if ($pm.State -eq 'Confirmed' -and $em.State -eq 'Confirmed') { @(@([string]$pm.Value) + @($em.Value) | Where-Object { $_ -and $_ -notmatch '^CertificateAuthority_MicrosoftDefault\.(Policy|Exit)$' }) -join ', ' } else { & $un 'policy and exit modules (not read)' })
+    $addr = @($Facts.Addresses)
+    $al = @($addr | Where-Object { $_.Class -eq 'Alias' } | ForEach-Object { $_.Host } | Where-Object { $_ } | Sort-Object -Unique)
+    $ph.Aliases = $(if ($al.Count) { $al -join ', ' } else { 'none' })
+    $hn = @($addr | Where-Object { $_.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath') })
+    $ph.HostNamedAddresses = $(if ($hn.Count) { (@($hn | ForEach-Object { $_.Url })) -join ' ; ' } else { 'none' })
+    $latest = @($hn | Where-Object { $_.LatestExpiry } | Sort-Object LatestExpiry -Descending)[0]
+    $ph.LatestExpiry = $(if ($null -ne $latest) { $latest.LatestExpiry.Substring(0, 10) + $(if ($latest.LatestExpiryState -eq 'Inferred') { ' (upper bound)' } else { '' }) } else { & $un 'latest expiry of the certificates that carry these addresses' })
+    $per = & $f 'ca.periods'; $pub = & $f 'ca.publication'
+    $ph.ConfigSummary = $(if ($per.State -eq 'Confirmed') { 'validity {0}; base CRL {1}; delta CRL {2}' -f [string]$per.Value.Validity, [string]$per.Value.Crl, [string]$per.Value.DeltaCrl } else { & $un ('the CA''s periods (' + $(if ($per.Right) { 'needs ' + $per.Right } else { $per.Reason }) + ')') })
+    $cp = & $f 'ca.capolicy'
+    $ph.CaPolicySummary = $(if ($cp.State -eq 'Confirmed' -and [bool]$cp.Value.Present) { 'This run found it: ' + [string]$cp.Value.Path + '.' } else { '' })
+    $db = & $f 'ca.database'
+    $ph.DbSummary = $(if ($db.State -eq 'Confirmed') { 'database {0} ({1:N0} bytes), logs {2} ({3:N0} bytes)' -f [string]$db.Value.DatabaseDirectory, [double]$db.Value.DatabaseBytes, [string]$db.Value.LogDirectory, [double]$db.Value.LogBytes } else { & $un ('database and log size (' + $(if ($db.Right) { 'needs ' + $db.Right } else { $db.Reason }) + ')') })
+    $ph.Consumers = ((@($kb.Consumers)) -join '; ')
+    $ph.NetworkNote = [string]$kb.NetworkNote
+    $ph.RootCdpContainer = $(if ($Facts.CdpContainer) { [string]$Facts.CdpContainer } else { & $un 'CDP container name of the root (no directory CDP address was found)' })
+    return $ph
+}
+
+function Expand-MspkiMigrationText([string]$Text, [hashtable]$Values) {
+    if (-not $Text) { return '' }
+    return ([regex]::Replace($Text, '\{([A-Za-z]+)\}', { param($m) $k = $m.Groups[1].Value; if ($Values.ContainsKey($k)) { [string]$Values[$k] } else { $m.Value } }))
+}
+
+function New-MspkiMigrationRunbook {
+    <#
+    .SYNOPSIS
+    The CA-role runbook of the scenario "Replace a server" (seven phases, design section 10). Each step: number, machine, account and
+    context, the right it needs with its least-privilege alternative and source, what, why, the command (documentation only), the expected
+    result, how to check it and its rollback point. Steps whose rule does not apply are left out. Opens with "Before you start, you'll need:".
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Subject, [Parameter(Mandatory = $true)]$Facts, [Parameter(Mandatory = $true)][object[]]$Rules, [string]$TargetHost = '', [string]$TargetOS = '')
+    $kb = Get-MspkiMigrationKnowledge
+    $ph = Get-MspkiMigrationPlaceholder -Subject $Subject -Facts $Facts -Rules $Rules -TargetHost $TargetHost -TargetOS $TargetOS
+    $off = [bool]$Facts.Offline
+    $ruleOn = @{}; foreach ($r in $Rules) { if ($r.Result -in @('Blocker', 'Prerequisite', 'Risk')) { $ruleOn[[string]$r.Rule] = $true } }
+    $phaseOrder = @{}; $i = 0; foreach ($p in @($kb.Phases)) { $phaseOrder[[string]$p.Id] = $i; $i++ }
+    $machineText = @{
+        Source = $(if ($off) { 'The offline root (' + $ph.CAName + '), off the network' } else { [string]$Subject.Host + ' (the source)' })
+        Target = $(if ($ph.TargetHost -like '<*') { $ph.TargetHost + ' (the target)' } else { $ph.TargetHost + ' (the target, planned)' })
+        Management = 'A domain-joined management computer'
+        Dns = 'A DNS server of the zone that holds the alias (or DNS Manager)'
+        Client = 'A domain-joined client computer'
+    }
+    $steps = New-Object System.Collections.ArrayList
+    $n = 0
+    # Sort-Object is not stable in Windows PowerShell 5.1: order by phase, then by the position in the data file.
+    $tmp = New-Object System.Collections.ArrayList; $pos = 0
+    foreach ($s in @($kb.Steps)) { [void]$tmp.Add([pscustomobject]@{ S = $s; P = [int]$phaseOrder[[string]$s.Phase]; I = $pos }); $pos++ }
+    $ordered = @($tmp | Sort-Object P, I | ForEach-Object { $_.S })
+    foreach ($s in $ordered) {
+        $w = [string]$s.When
+        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } default { $false } }
+        if (-not $on) { continue }
+        $n++
+        $rights = @(@($s.Right) | ForEach-Object { $r = $kb.Rights[[string]$_]; [pscustomobject][ordered]@{ Key = [string]$_; Right = [string]$r.Name; Where = [string]$r.Where; LeastPrivilege = [string]$r.LeastPrivilege; Source = [string]$r.Source; Verified = [string]$r.Verified } })
+        $cmd = Expand-MspkiMigrationText ([string]$s.Command) $ph
+        $all = @((Expand-MspkiMigrationText ([string]$s.What) $ph), (Expand-MspkiMigrationText ([string]$s.Why) $ph), $cmd, (Expand-MspkiMigrationText ([string]$s.Expected) $ph), (Expand-MspkiMigrationText ([string]$s.Check) $ph))
+        [void]$steps.Add([pscustomobject][ordered]@{
+                Number = $n; Id = [string]$s.Id; Phase = [string]$s.Phase; When = $w
+                Machine = [string]$s.Machine; MachineText = [string]$machineText[[string]$s.Machine]
+                Account = ((@($rights | ForEach-Object { $_.Right })) -join ' + '); Context = [string]$s.Context; Rights = $rights
+                What = $all[0]; Why = $all[1]; Command = $cmd; Expected = $all[3]; Check = $all[4]; RollbackPoint = (Expand-MspkiMigrationText ([string]$s.Rollback) $ph)
+                Touches = @($s.Touches); Unresolved = (@($all | Where-Object { $_ -match '<UNRESOLVED:' }).Count -gt 0)
+            })
+    }
+    # Rollback references name step numbers once they are known.
+    $num = @{}; foreach ($s in $steps) { $num[$s.Id] = $s.Number }
+    foreach ($s in $steps) {
+        foreach ($p in 'What', 'Why', 'Expected', 'Check', 'RollbackPoint') {
+            $s.$p = [regex]::Replace([string]$s.$p, '\b(step )?([PSCXVRD]-\d\d)\b', { param($m) $id = $m.Groups[2].Value; if ($num.ContainsKey($id)) { $m.Groups[1].Value + $id + ' (#' + $num[$id] + ')' } else { $m.Value } })
+        }
+    }
+    # "Before you start, you'll need:" every right and machine the included steps name.
+    $need = [ordered]@{}
+    foreach ($s in $steps) { foreach ($r in $s.Rights) { $k = $r.Key; if (-not $need.Contains($k)) { $need[$k] = [pscustomobject][ordered]@{ Right = $r.Right; Where = $r.Where; LeastPrivilege = $r.LeastPrivilege; Source = $r.Source; Verified = $r.Verified; Steps = New-Object System.Collections.ArrayList } }; [void]$need[$k].Steps.Add($s.Number) } }
+    $machines = @($steps | ForEach-Object { $_.MachineText } | Select-Object -Unique)
+    $needList = @($need.Keys | ForEach-Object { $x = $need[$_]; [pscustomobject][ordered]@{ Right = $x.Right; Where = $x.Where; LeastPrivilege = $x.LeastPrivilege; Source = $x.Source; Verified = $x.Verified; Steps = @($x.Steps) } })
+    return [pscustomobject][ordered]@{
+        Scenario = 'Replace a server'; Role = 'CA'; BeforeYouStart = [pscustomobject][ordered]@{ Title = 'Before you start, you''ll need:'; Rights = $needList; Machines = $machines }
+        Phases = @($kb.Phases | ForEach-Object { $phid = [string]$_.Id; [pscustomobject][ordered]@{ Id = $phid; Title = [string]$_.Title; What = [string]$_.What; Steps = @($steps | Where-Object { $_.Phase -eq $phid } | ForEach-Object { $_.Number }) } })
+        Steps = @($steps)
+        Placeholders = $ph
+        Note = 'The commands are documentation: read each one, then run it yourself on the machine and as the account named. This product never runs them.'
+    }
+}
+
+function Get-MspkiMigrationView {
+    <#
+    .SYNOPSIS
+    The data model of the Discovery Map's Migration view (owner decision of NIGHT-2): the same node ids as the entity graph where a node
+    exists there, the states Now, During cutover and After, numbered cutover-order badges, blockers marked, the evidence state of each node
+    and edge, the evidence and runbook steps of each node, the step sequence beside the map, and a deterministic 2D layout (columns by kind,
+    rows by sorted id). Data only: the window draws it in a later GUI session.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Subject, [Parameter(Mandatory = $true)]$Facts, [Parameter(Mandatory = $true)][object[]]$Rules, [Parameter(Mandatory = $true)]$Runbook, $Graph = $null)
+    $nodes = [ordered]@{}; $edges = New-Object System.Collections.ArrayList
+    $off = [bool]$Facts.Offline
+    $caFact = Get-MspkiMigrationFactValue $Facts 'ca.config'
+    $caId = $(if ($caFact.State -eq 'Confirmed') { 'ca:' + ([string]$caFact.Value).ToLowerInvariant() } else { 'ca:' + ([string]$Facts.CA).ToLowerInvariant() })
+    if ($off) { $caId = 'offlineroot:' + ([string]$Facts.CA).ToLowerInvariant() }
+    $srcId = $(if ($Subject.Host) { 'host:' + ([string]$Subject.Host).ToLowerInvariant() } else { 'mig:source:' + ([string]$Facts.CA).ToLowerInvariant() })
+    $addNode = { param($id, $kind, $label, $state, $now, $during, $after, $ev)
+        if (-not $nodes.Contains($id)) { $nodes[$id] = [pscustomobject][ordered]@{ Id = $id; Kind = $kind; Label = $label; Evidence = $state; States = [pscustomobject][ordered]@{ Now = $now; During = $during; After = $after }; Badge = $null; Blocker = $false; Rules = New-Object System.Collections.ArrayList; Steps = New-Object System.Collections.ArrayList; EvidenceLines = New-Object System.Collections.ArrayList; X = 0; Y = 0 } }
+        foreach ($l in @($ev)) { if ($l) { [void]$nodes[$id].EvidenceLines.Add([string]$l) } }
+    }
+    $addEdge = { param($from, $to, $type, $state, $during)
+        [void]$edges.Add([pscustomobject][ordered]@{ Id = ('{0}|{1}|{2}' -f $from, $type, $to); From = $from; To = $to; Type = $type; Evidence = $state; During = $during })
+    }
+    $ph = $Runbook.Placeholders
+    & $addNode $srcId 'Server' $(if ($Subject.Host) { [string]$Subject.Host } else { [string]$Facts.CA + ' (offline root computer)' }) $(if ($Subject.Host) { 'Confirmed' } else { 'NotApplicable' }) 'Runs the CA' 'CA stopped; kept intact and off' 'Off until validation passes, then decommissioned' @($(if ($Subject.Host) { 'Host of the CA (AD: Enrollment Services)' } else { 'An offline root has no host name in the directory.' }))
+    & $addNode 'mig:target' 'Server' ([string]$ph.TargetHost) 'Unresolved' 'Not built' 'CA configured with the existing key' 'Runs the CA' @('Planned target: not verified by this tool.')
+    & $addNode $caId 'CA' ([string]$Facts.CA) 'Confirmed' ('On ' + [string]$ph.SourceHost) 'Stopped while the key and database move' ('On ' + [string]$ph.TargetHost) @('Same CA name and key on the target (one key, one place).')
+    $cert = Get-MspkiMigrationFactValue $Facts 'ca.cert'
+    & $addNode ('mig:key:' + ([string]$Facts.CA).ToLowerInvariant()) 'Key' ('Key of ' + [string]$Facts.CA) $cert.State ('On ' + [string]$ph.SourceHost) 'In the backup (password protected)' ('On ' + [string]$ph.TargetHost + '; the source copy destroyed') @($(if ($cert.State -eq 'Confirmed') { 'Certificate ' + [string]$cert.Value.Thumbprint + ', ' + [string]$cert.Value.Key } else { $cert.Reason }))
+    $db = Get-MspkiMigrationFactValue $Facts 'ca.database'
+    & $addNode ('mig:db:' + ([string]$Facts.CA).ToLowerInvariant()) 'Database' ('Database of ' + [string]$Facts.CA) $db.State ('On ' + [string]$ph.SourceHost) 'In the backup' ('On ' + [string]$ph.TargetHost) @($(if ($db.State -eq 'Confirmed') { [string]$ph.DbSummary } elseif ($db.Right) { 'Needs ' + $db.Right } else { $db.Reason }))
+    & $addEdge $caId $srcId 'hostedOn' $(if ($Subject.Host) { 'Confirmed' } else { 'NotApplicable' }) 'moves'
+    & $addEdge ('mig:key:' + ([string]$Facts.CA).ToLowerInvariant()) $caId 'signsFor' $cert.State 'moves'
+    & $addEdge ('mig:db:' + ([string]$Facts.CA).ToLowerInvariant()) $caId 'databaseOf' $db.State 'moves'
+    & $addEdge $caId 'mig:target' 'hostedOn' 'Unresolved' 'after cutover'
+    foreach ($a in @($Facts.Addresses)) {
+        $moves = $(switch ($a.Class) { 'Alias' { 'Moves with the alias' } 'HostName' { 'Must keep answering at the old name' } 'HostAddress' { 'Must keep answering at the old address' } 'DirectoryHostPath' { 'Must keep being published at the old path' } default { 'Unchanged' } })
+        & $addNode $a.Id 'Address' $a.Url $a.ClassState ('Answers (' + $a.Class + ')') $moves $(if ($a.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath')) { 'Kept alive until ' + $(if ($a.LatestExpiry) { $a.LatestExpiry.Substring(0, 10) } else { 'the latest expiry' }) } else { 'Answers' }) @($a.ClassDetail, $(if ($a.LatestExpiry) { 'Live in certificates until ' + $a.LatestExpiry.Substring(0, 10) + ' (' + $a.LatestExpiryState + ')' } else { $a.LatestExpiryWhy }))
+        & $addEdge $a.Id $caId 'publishedFor' $(if ($a.Configured -or @($a.CarriedBy).Count) { 'Confirmed' } else { 'Inferred' }) 'stays'
+        if ($a.Class -eq 'Alias' -and $a.Host) {
+            $hid = 'host:' + ([string]$a.Host).ToLowerInvariant()
+            & $addNode $hid 'Alias' ([string]$a.Host) $a.ClassState ('Points at ' + [string]$ph.SourceHost) ('Re-pointed at ' + [string]$ph.TargetHost) ('Points at ' + [string]$ph.TargetHost) @($a.ClassDetail)
+            & $addEdge $a.Id $hid 'servedVia' 'Confirmed' 'stays'
+            & $addEdge $hid $srcId 'resolvesTo' $a.ClassState 'moves to the target'
+        }
+        elseif ($a.Class -in @('HostName', 'HostAddress')) { & $addEdge $a.Id $srcId 'servedBy' $a.ClassState 'must keep answering' }
+    }
+    $tp = Get-MspkiMigrationFactValue $Facts 'ca.templates'
+    if ($tp.State -eq 'Confirmed') { foreach ($t in @($tp.Value)) { $tid = 'template:' + ([string]$t).ToLowerInvariant(); & $addNode $tid 'Template' ([string]$t) 'Confirmed' 'Enrols here only' 'No enrolment' 'Enrols on the target' @('Published by no other CA of this run'); & $addEdge $tid $caId 'enrollsThrough' 'Confirmed' 'paused' } }
+    & $addNode 'mig:consumers' 'Consumers' 'Consumers outside the PKI (checklist)' 'NotApplicable' 'Not discovered' 'Check each one' 'Check each one' @('A read-only tool cannot discover them; the checklist is never complete.')
+    & $addEdge 'mig:consumers' $caId 'dependsOn' 'NotApplicable' 'check'
+    # Rules: blockers and rule ids on the nodes they concern.
+    $ruleNodes = @{ 'MR-01' = @($Facts.Addresses | Where-Object { $_.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath') } | ForEach-Object { $_.Id }); 'MR-02' = @($Facts.Addresses | Where-Object { $_.Class -eq 'Alias' } | ForEach-Object { 'host:' + ([string]$_.Host).ToLowerInvariant() }); 'MR-06' = @($caId); 'MR-07' = @('mig:target'); 'MR-13' = @('mig:db:' + ([string]$Facts.CA).ToLowerInvariant()); 'MR-14' = @($caId); 'MR-16' = @('mig:key:' + ([string]$Facts.CA).ToLowerInvariant(), 'mig:target'); 'MR-17' = @($caId); 'MR-18' = @($nodes.Keys | Where-Object { $_ -like 'template:*' }); 'MR-20' = @('mig:consumers') }
+    foreach ($r in $Rules) {
+        if ($r.Result -notin @('Blocker', 'Prerequisite', 'Risk', 'NotKnown')) { continue }
+        foreach ($id in @($ruleNodes[[string]$r.Rule])) { if ($id -and $nodes.Contains($id)) { [void]$nodes[$id].Rules.Add([string]$r.Rule); if ($r.Result -eq 'Blocker') { $nodes[$id].Blocker = $true } } }
+    }
+    # Steps touching each node, and the cutover-order badge (the first cutover step that touches it).
+    $touch = @{
+        Source = @($srcId); Target = @('mig:target'); CA = @($caId); Key = @('mig:key:' + ([string]$Facts.CA).ToLowerInvariant()); Database = @('mig:db:' + ([string]$Facts.CA).ToLowerInvariant())
+        CRL = @($caId) + @($Facts.Addresses | Where-Object { $_.Kind -eq 'CDP' } | ForEach-Object { $_.Id }); Templates = @($nodes.Keys | Where-Object { $_ -like 'template:*' }); Alias = @($nodes.Keys | Where-Object { $nodes[$_].Kind -eq 'Alias' })
+        HostAddress = @($Facts.Addresses | Where-Object { $_.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath') } | ForEach-Object { $_.Id }); ADObjects = @($caId); Consumers = @('mig:consumers'); Network = @('mig:consumers'); Subject = @($srcId, $caId)
+    }
+    foreach ($s in @($Runbook.Steps)) {
+        foreach ($t in @($s.Touches)) { foreach ($id in @($touch[[string]$t])) { if ($id -and $nodes.Contains($id) -and -not $nodes[$id].Steps.Contains($s.Number)) { [void]$nodes[$id].Steps.Add($s.Number) } } }
+    }
+    $cut = @($Runbook.Steps | Where-Object { $_.Phase -eq 'Cutover' } | Sort-Object Number)
+    $order = 0; $badgeOf = @{}
+    foreach ($s in $cut) { foreach ($t in @($s.Touches)) { foreach ($id in @($touch[[string]$t])) { if ($id -and $nodes.Contains($id) -and -not $badgeOf.ContainsKey($id)) { $order++; $badgeOf[$id] = $order; $nodes[$id].Badge = $order } } } }
+    # Deterministic layout: a column per kind, rows by sorted id.
+    $cols = @{ Server = 0; CA = 1; Key = 1; Database = 1; Address = 2; Alias = 3; Template = 4; Consumers = 4 }
+    $row = @{}
+    foreach ($id in @($nodes.Keys | Sort-Object @{ Expression = { $cols[$nodes[$_].Kind] } }, @{ Expression = { $nodes[$_].Kind } }, @{ Expression = { $_ } })) {
+        $c = [int]$cols[$nodes[$id].Kind]; if (-not $row.ContainsKey($c)) { $row[$c] = 0 }
+        $nodes[$id].X = $c * 280; $nodes[$id].Y = $row[$c] * 84; $row[$c]++
+    }
+    $nodeList = @($nodes.Keys | ForEach-Object { $x = $nodes[$_]; $x.Steps = @($x.Steps | Sort-Object); $x.Rules = @($x.Rules | Sort-Object -Unique); $x.EvidenceLines = @($x.EvidenceLines); $x })
+    return [pscustomobject][ordered]@{
+        View = 'Migration'; States = @('Now', 'During', 'After'); Layout = 'Columns by kind (server, CA/key/database, addresses, aliases, templates and consumers); rows by sorted id. Deterministic, 2D.'
+        Nodes = $nodeList; Edges = @($edges | Sort-Object Id)
+        Sequence = @($Runbook.Steps | ForEach-Object { $num = $_.Number; [pscustomobject][ordered]@{ Number = $num; Id = $_.Id; Phase = $_.Phase; What = $_.What; Machine = $_.MachineText; Nodes = @($nodeList | Where-Object { $_.Steps -contains $num } | ForEach-Object { $_.Id }) } })
+    }
+}
+
+function New-MspkiMigrationPlan {
+    <#
+    .SYNOPSIS
+    The migration plan for one PKI server of a run (scenario "Replace a server", CA role; NIGHT-2 MIG-1): facts with their evidence states,
+    the MR rules, the verdict and complexity, the runbook and the Migration view model. Pure; never changes the exit code.
+    .EXAMPLE
+    New-MspkiMigrationPlan -Results $run -Server 'ca01.corp.example.test' -TargetHost 'ca02.corp.example.test'
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Results, [Parameter(Mandatory = $true)][string]$Server, [string]$TargetHost = '', [string]$TargetOS = '', [datetime]$Now = [datetime]::UtcNow)
+    $subject = Resolve-MspkiMigrationSubject -Results $Results -Name $Server
+    $ri = Get-MspkiMigrationProp $Results 'RunInfo'
+    $plans = New-Object System.Collections.ArrayList
+    foreach ($caName in @($subject.CAs)) {
+        $facts = Get-MspkiMigrationCaFacts -Results $Results -Subject $subject -CAName $caName -Now $Now
+        $rules = @(Test-MspkiMigrationRule -Facts $facts -Now $Now)
+        $verdict = Get-MspkiMigrationVerdict -Rules $rules -Facts $facts
+        $rb = New-MspkiMigrationRunbook -Subject $subject -Facts $facts -Rules $rules -TargetHost $TargetHost -TargetOS $TargetOS
+        $view = Get-MspkiMigrationView -Subject $subject -Facts $facts -Rules $rules -Runbook $rb -Graph (Get-MspkiMigrationProp $Results 'Graph')
+        [void]$plans.Add([pscustomobject][ordered]@{ CA = $caName; Facts = $facts.Facts; Addresses = $facts.Addresses; Rules = $rules; Verdict = $verdict; Runbook = $rb; View = $view })
+    }
+    $kb = Get-MspkiMigrationKnowledge
+    return [pscustomobject][ordered]@{
+        Kind = 'MspkiMigrationPlan'; Version = 1; Scenario = 'Replace a server'; Slice = 'MIG-1 (CA role)'
+        Subject = $subject; Target = [pscustomobject][ordered]@{ Host = $(if ($TargetHost) { $TargetHost } else { '<NEW SERVER>' }); OS = $(if ($TargetOS) { $TargetOS } else { '<NEW SERVER WINDOWS VERSION>' }); State = 'Planned: not verified by this tool' }
+        BuiltAt = $Now.ToString('yyyy-MM-ddTHH:mm:ssZ'); FromRun = [pscustomobject][ordered]@{ StartedAt = [string](Get-MspkiMigrationRunStart $Results); UserContext = [string](Get-MspkiMigrationProp $ri 'UserContext'); IsAdmin = [bool](Get-MspkiMigrationProp $ri 'IsAdmin') }
+        Plans = @($plans); Cards = @($kb.Cards.Keys | Sort-Object | ForEach-Object { [pscustomobject][ordered]@{ Id = $_; Title = [string]$kb.Cards[$_].Title; Text = [string]$kb.Cards[$_].Text } })
+        NotCovered = @('Web Enrolment, Online Responder, CEP, CES, NDES and publishing paths on this server are not in this plan (slice MIG-2).')
+        Limits = @('Read-only: nothing was changed and no command was run.', 'Migration results never change the PKI score or the exit code.', [string]$kb.NetworkNote)
+    }
+}

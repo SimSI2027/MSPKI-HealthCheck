@@ -65,8 +65,19 @@ each one the run makes one TLS handshake (nothing else is sent: no web request, 
 names, the issuer chain, the expiry (30 days for the server certificate; the CA thresholds above for the CAs in the chain), whether the
 chain is trusted on this computer and whether the name used matches. Empty by default; nothing is contacted with -SkipNetwork.
 
+.PARAMETER MigrationPlan
+Migration Planner: a plan for replacing this PKI server (host name, or the name of a CA on it; an offline root by its CA name). Written as
+migration-plan.json, .md and .html in the run folder. Read-only: the runbook commands are text for a person; the tool never runs them, and
+the plan never changes the exit code. -MigrationTarget and -MigrationTargetOS name the planned new server (never verified).
+
+.PARAMETER MigrationBefore
+A results.json saved before the move: the plan's CA is compared with it (migration-compare.json and .md).
+
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1
+
+.EXAMPLE
+.\Invoke-MspkiHealthCheck.ps1 -MigrationPlan ca01.corp.example.test -MigrationTarget ca03.corp.example.test
 
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1 -WatchAddress router01.corp.example.test, https://192.0.2.1
@@ -94,7 +105,11 @@ param(
     [switch]$IncludeIssuedCertificates,
     [ValidateRange(1, 1000000)][int]$IssuedCertificateMaxRows = 50000,
     [string[]]$DecommissionCA = @(),
-    [string[]]$WatchAddress = @()
+    [string[]]$WatchAddress = @(),
+    [string]$MigrationPlan = '',
+    [string]$MigrationTarget = '',
+    [string]$MigrationTargetOS = '',
+    [string]$MigrationBefore = ''
 )
 
 # Constrained Language Mode (AppLocker or WDAC) blocks COM objects, System.DirectoryServices, sockets and WPF. Say so now and stop,
@@ -124,6 +139,7 @@ $run = @{
     IncludeIssuedCertificates = $IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
     DecommissionCA = $DecommissionCA
     WatchAddress = $WatchAddress
+    MigrationPlan = $MigrationPlan; MigrationTarget = $MigrationTarget; MigrationTargetOS = $MigrationTargetOS; MigrationBefore = $MigrationBefore
 }
 try { $result = Start-MspkiHealthCheck @run }
 catch {
@@ -138,6 +154,11 @@ foreach ($f in @($result.Findings | Where-Object { $_.Status -notin @('Pass', 'I
 }
 Write-Host ('Results: {0}' -f $result.ResultsPath)
 if ($result.CsvPath) { Write-Host ('CSV:     {0}' -f $result.CsvPath) }
+if ($null -ne $result.Inventory -and $null -ne $result.Inventory.PSObject.Properties['MigrationPlan']) {
+    $mp = $result.Inventory.MigrationPlan
+    if ($null -ne $mp.PSObject.Properties['Error']) { Write-Host ('Migration plan not built: {0}' -f $mp.Error) }
+    else { Write-Host ('Migration: {0}' -f (Join-Path $result.OutputFolder 'migration-plan.html')) }
+}
 if ($result.ReportPath) { Write-Host ('Report:  {0}' -f $result.ReportPath) }
 Write-Host ('Exit code: {0}' -f $result.ExitCode)
 # Open the report (opt out with -NoOpen). Invoke-Item hands the one file this run just wrote to the shell; nothing else is started.

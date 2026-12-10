@@ -31,6 +31,14 @@ function Start-MspkiHealthCheck {
     A full http:// or https:// SCEP service address in the list may also confirm a probable NDES host, only when this run resolves it,
     gets valid NDES answers there and matches it with the probable host by DNS name and AD computer object (FIX-9, L5-G3).
 
+    .PARAMETER MigrationPlan
+    Migration Planner (NIGHT-2, MIG-1): a plan for replacing this PKI server (its host name, or the name of a CA on it; an offline root by
+    its CA name), CA role: facts, rules, verdict, runbook and the Migration view model, written as migration-plan.json, .md and .html.
+    Read-only and pure; never a finding, never the exit code. -MigrationTarget and -MigrationTargetOS are planned values, never verified.
+
+    .PARAMETER MigrationBefore
+    A results.json saved before the move: the plan's CA is compared with it (migration-compare.json and .md).
+
     .PARAMETER Control
     Optional object from New-MspkiRunControl, for a caller that runs this function in another runspace (the GUI). Setting
     $Control.Cancel to $true stops the run at the next stage or probe (partial results are still written); progress messages
@@ -61,6 +69,12 @@ function Start-MspkiHealthCheck {
         [string[]]$DecommissionCA = @(),
         # LAB-5: addresses whose certificate the run reads and reports (watch-list); empty by default.
         [string[]]$WatchAddress = @(),
+        # NIGHT-2 (MIG-1): a migration plan ("Replace a server", CA role) for this PKI server (host name or CA name); empty = none.
+        [string]$MigrationPlan = '',
+        [string]$MigrationTarget = '',
+        [string]$MigrationTargetOS = '',
+        # A results.json saved before the move: the plan's CA is compared with it (before and after).
+        [string]$MigrationBefore = '',
         [hashtable]$Control = $null
     )
     # The tool needs Full Language mode (audit 2 M13); stop before anything is written.
@@ -86,6 +100,7 @@ function Start-MspkiHealthCheck {
         IncludeIssuedCertificates = [bool]$IncludeIssuedCertificates; IssuedCertificateMaxRows = $IssuedCertificateMaxRows
         DecommissionCA = (@($DecommissionCA) -join ', ')
         WatchAddress = (@($WatchAddress | Where-Object { $_ } | ForEach-Object { (ConvertTo-MspkiWatchTarget -Address $_).Address }) -join ', ')
+        MigrationPlan = $MigrationPlan; MigrationTarget = $MigrationTarget; MigrationTargetOS = $MigrationTargetOS; MigrationBefore = $(if ($MigrationBefore) { Split-Path -Leaf $MigrationBefore } else { '' })
     }
     $folder = New-MspkiOutputFolder -Root $OutputPath
     Start-MspkiLogFile -Path (Join-Path $folder 'run.log')
@@ -451,6 +466,27 @@ function Start-MspkiHealthCheck {
                 Write-MspkiLog -Message ('Decommission readiness: {0}' -f ((@($dr.CAs) | ForEach-Object { '{0} {1}' -f $_.CA, $_.Verdict }) -join '; '))
             }
             catch { Write-MspkiLog -Level Warning -Message ('Decommission readiness not built: {0}' -f $_.Exception.Message) }
+            # NIGHT-2 (MIG-1): the Migration Planner, only when asked for (-MigrationPlan). Pure, from the data above; its results are not
+            # findings, so they never change the PKI score or the exit code. Its runbook commands are text: nothing here runs them.
+            if ($MigrationPlan) {
+                try {
+                    $mres = [pscustomobject]@{ RunInfo = [pscustomobject]$runInfo; Inventory = $inventory; Graph = $graph; Findings = @($findings) }
+                    $mp = New-MspkiMigrationPlan -Results $mres -Server $MigrationPlan -TargetHost $MigrationTarget -TargetOS $MigrationTargetOS
+                    $inventory | Add-Member -NotePropertyName 'MigrationPlan' -NotePropertyValue $mp -Force
+                    $cmp = $null
+                    if ($MigrationBefore) {
+                        $before = Read-MspkiResultsJson -Path $MigrationBefore
+                        $cmp = @(foreach ($pl in @($mp.Plans)) { Compare-MspkiMigrationRun -Before $before -After $mres -CAName $pl.CA })
+                        $inventory | Add-Member -NotePropertyName 'MigrationComparison' -NotePropertyValue $cmp -Force
+                    }
+                    $mf = @(Write-MspkiMigrationExport -Folder $folder -Plan $mp -Comparison $(if ($null -ne $cmp -and @($cmp).Count -eq 1) { $cmp[0] } elseif ($null -ne $cmp) { [pscustomobject]@{ Kind = 'MspkiMigrationComparison'; Items = @($cmp | ForEach-Object { $_.Items }); Summary = $cmp[0].Summary; CA = ((@($cmp | ForEach-Object { $_.CA })) -join ', '); Before = $cmp[0].Before; After = $cmp[0].After } } else { $null }))
+                    Write-MspkiLog -Message ('Migration plan for {0}: {1}. Wrote {2}.' -f $mp.Subject.Label, ((@($mp.Plans | ForEach-Object { '{0} {1}' -f $_.CA, $_.Verdict.OverallText })) -join '; '), ((@($mf | ForEach-Object { Split-Path -Leaf $_ })) -join ', '))
+                }
+                catch {
+                    $inventory | Add-Member -NotePropertyName 'MigrationPlan' -NotePropertyValue ([pscustomobject]@{ Kind = 'MspkiMigrationPlan'; Error = $_.Exception.Message }) -Force
+                    Write-MspkiLog -Level Warning -Message ('Migration plan not built: {0}' -f $_.Exception.Message)
+                }
+            }
             # PW-1: the CA certificates this run read (public part only) as .cer files beside results.json, listed in Inventory.CaCertificateFiles.
             try {
                 $cf = New-Object System.Collections.ArrayList
