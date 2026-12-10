@@ -210,3 +210,28 @@ Built in a Fable GUI session. Pick a server, pick "Replace this server", optiona
   executed, never assembled into a script file by the product (a step is copied one at a time), and it passes the catalog's content-safety
   scans. Its commands never contain a password: they prompt (`Read-Host -AsSecureString`, `certutil -p *`). CLAUDE.md rule 6 has the
   clarification; the release builder has an exception for that one path, and a test proves the exception covers nothing else.
+
+## 18. Rights checked against Microsoft Learn (DAY-3)
+
+NIGHT-2 marked some rights and one order "verify". Checked on 2026-12-10 (pages paraphrased, never copied):
+
+- **X-05, the order of removal.** Microsoft's guide removes the CA role service from the source before installing it on the target
+  (removing it also deletes the CA's directory configuration); its documented alternative is to disable Certificate Services and shut the
+  source down first. The plan keeps the alternative, because the untouched source is the rollback, and removes the role in D-02 after
+  validation; X-05 says so with the source. The guide also publishes a CRL with an extended validity first: X-01 now does (period set back
+  before the registry export in X-03). `-OverwriteExistingCAinDS` is for a reused computer name only (cmdlet reference), so X-06 does not
+  use it. Sources: https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority ;
+  https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcscertificationauthority
+- **Backup Operators: not offered.** No Learn page says the group can run the CA backup; the migration guide and the
+  `Backup-CARoleService` reference need a CA administrator, and the group would only copy files. No step used it; it is removed from the
+  rights data. Sources: https://learn.microsoft.com/en-us/powershell/module/adcsadministration/backup-caroleservice ;
+  https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups
+- **Cert Publishers membership: verified.** The least-privilege form is the Delegation of Control Wizard's common task "Modify the
+  membership of a group", given on the Cert Publishers group of each domain. Source:
+  https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/delegation-control-wizard
+- **CDP change on the new CA (MR-01 directory remedy, X-11, D-04): CA Administrator**, verified
+  (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/operate-certificate-revocation-crl-cdp); the restart of Certificate
+  Services needs local Administrators of the target.
+- **Still "verify":** control of a single DNS record instead of the zone (the DNS pages describe zone-level delegation only); the write on
+  the old CDP objects for the target's computer account (X-15) follows the migration guide's directory-object step, with the object-level
+  permission not stated on any page.

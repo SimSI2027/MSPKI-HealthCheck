@@ -113,10 +113,10 @@
             Command = ''
             Expected = 'One CA issuing at any time.'; Check = 'The target''s Certificate Services is not configured until step X-07.'; Rollback = 'Nothing has changed yet.' }
         # ---- Cutover
-        @{ Id = 'X-01'; Phase = 'Cutover'; When = 'Always'; Machine = 'Source'; Right = @('CaAdmin'); Context = 'Elevated'; Touches = @('CRL')
-            What = 'Publish a last CRL from the source.'
-            Why = 'Clients keep a valid CRL while the CA is moving.'
-            Command = 'certutil -crl'
+        @{ Id = 'X-01'; Phase = 'Cutover'; When = 'Always'; Machine = 'Source'; Right = @('CaAdmin', 'LocalAdminSource'); Context = 'Elevated'; Touches = @('CRL')
+            What = 'Publish a last CRL from the source, with a longer validity than usual.'
+            Why = 'Clients keep a valid CRL while the CA is moving; Microsoft''s migration procedure publishes a CRL with an extended validity first (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority). Set the period back before the registry export in step X-03, so the target keeps the usual period ({ConfigSummary}).'
+            Command = 'certutil -setreg CA\CRLPeriodUnits <LONGER PERIOD UNITS> ; Restart-Service CertSvc ; certutil -crl ; certutil -setreg CA\CRLPeriodUnits <USUAL PERIOD UNITS>'
             Expected = 'A new CRL in every place the CA publishes to.'; Check = 'certutil -dump on the new CRL: "This Update" is now.'; Rollback = 'Nothing to undo.' }
         @{ Id = 'X-02'; Phase = 'Cutover'; When = 'Always'; Machine = 'Source'; Right = @('CaAdmin', 'LocalAdminSource'); Context = 'Elevated'; Touches = @('Key', 'Database')
             What = 'Back up the CA''s key and database.'
@@ -135,12 +135,12 @@
             Expected = 'Certificate Services stopped and disabled.'; Check = 'Get-Service CertSvc'; Rollback = 'R-01.' }
         @{ Id = 'X-05'; Phase = 'Cutover'; When = 'Always'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Source')
             What = 'Copy the backup folder to the target and shut the source down. Keep the source intact and off until validation passes.'
-            Why = 'The old server is the rollback (design section 10). Microsoft''s procedure also removes the CA role service from the source; doing it only after validation keeps the rollback simple: verify the order with the page in the sources.'
-            Command = 'Stop-Computer'
+            Why = 'Microsoft recommends removing the CA role service from the source before installing it on the target (removing it also deletes the CA''s directory configuration); its documented alternative is to disable Certificate Services and shut the source down before the installation on the target (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority). This plan uses the documented alternative because the untouched source is the rollback (design section 10); the role is removed in step D-02, after validation.'
+            Command = 'Get-Service CertSvc (Stopped, Disabled since step X-04: Set-Service CertSvc -StartupType Disabled) ; Stop-Computer'
             Expected = 'The source is off; the backup is on the target.'; Check = 'The source does not answer; the target holds <BACKUP FOLDER>.'; Rollback = 'R-02.' }
         @{ Id = 'X-06'; Phase = 'Cutover'; When = 'Enterprise'; Machine = 'Target'; Right = @('EnterpriseInstall', 'LocalAdminTarget'); Context = 'Elevated'; Touches = @('Target', 'CA', 'Key', 'ADObjects')
             What = 'Configure the CA on the target with the existing key: {CAName}, {CAType}.'
-            Why = 'The CA keeps its name and key; only the server changes (learning card "The CA''s name is not the server''s name").'
+            Why = 'The CA keeps its name and key; only the server changes (learning card "The CA''s name is not the server''s name"). -OverwriteExistingCAinDS is not needed: its reference page describes it for a reused server with the same computer name, and the target has a new name (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcscertificationauthority).'
             Command = 'Install-AdcsCertificationAuthority -CAType {CATypeParameter} -CertFile "<BACKUP FOLDER>\{CAName}.p12" -CertFilePassword (Read-Host -AsSecureString -Prompt "Backup password")'
             Expected = 'The CA is configured with the existing certificate.'; Check = 'certutil -cainfo name ; the CA certificate thumbprint is {CaThumbprint}.'; Rollback = 'R-02.' }
         @{ Id = 'X-07'; Phase = 'Cutover'; When = 'Offline'; Machine = 'Target'; Right = @('OfflineRootAdmin'); Context = 'Elevated'; Touches = @('Target', 'CA', 'Key')
