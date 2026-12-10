@@ -7,6 +7,9 @@ Built in PQC-1 (`docs/PQC-DESIGN.md`).
 It is **planning information**. It never changes the PKI score or the exit code (D53), and it has no fix scripts. Nothing is sent or
 changed to build it: it reads what the run already read, plus one directory search for the operating systems of the PKI hosts.
 
+You read it in `report.html` and the two export files. The window does not have a Quantum Readiness page yet; it is coming in the next
+GUI session.
+
 Names used here are generic (`docs/NAMING.md`): the forest `corp.example.test`, a classical hierarchy under `Example-Root-CA` and a
 post-quantum pilot under `Example-PQC-Root-CA`.
 

@@ -1621,3 +1621,8 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - D70: `tools\dev\Test-MspkiCommitMessage.ps1` (local commit-msg hook) refuses invisible characters in a subject; the three pushed subjects
   with a byte-order mark stay (no rewrite). Tests: Day3.Rights, Day3.ReturnCodes, Day3.CommitGuard (red then green).
 - Full suite on main: 4,373 run, 4,369 passed, 0 failed, 4 skipped, 27 min 36 s; leftover check clean. Next: Parts 1 and 2 on the branch.
+
+## 2026-12-10: DOCS-2, public documents made true for test release 2 (documents only; record: `docs/DOCS-2.md`)
+- CHANGELOG "Unreleased" covers everything since DOCS-1; README and user guide gained Quantum Readiness and the rights principle (worded
+  for the health check: some repair scripts the user runs need Enterprise Admins). Catalog statements match main (27 / 16 / 1).
+- Next: release preparation (packaging). Open: the release zip does not ship `docs/HOWTO/quantum-readiness.md`, which the README links.

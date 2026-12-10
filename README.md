@@ -2,6 +2,11 @@
 
 A read-only health check for Microsoft Active Directory Certificate Services (AD CS).
 
+> **The health check never needs Domain Admin or Enterprise Admin.** Most checks run as a normal domain user; some need local
+> Administrators on one PKI server or a CA role, and the report names exactly which.
+> (Repair scripts are separate: the tool never runs them. If you choose to run one yourself, it says which rights it needs, and some,
+> such as a clean-up of forest-wide objects in Active Directory, need Enterprise Admins.)
+
 Run it on any domain-joined Windows computer with Windows PowerShell 5.1 in Full Language mode (on a computer where AppLocker or Windows Defender Application Control forces Constrained Language Mode, it says so and stops; your administrator may need to allow or sign the scripts). It needs no configuration file,
 no installation and no external modules. It discovers the PKI by itself from Active Directory, the CAs,
 certificates, CRLs and local policy, then checks:
@@ -12,14 +17,16 @@ certificates, CRLs and local policy, then checks:
 - With the rights to read them, the CA-side settings: auditing and the flags and permissions behind ESC6, ESC7, ESC11 and ESC16
 - Certificate Enrollment Policy / Enrollment Web Services (CEP/CES) with their service account, SPN and delegation, NDES/SCEP, Web Enrollment, and relay risk (ESC8: Windows sign-in offered over plain HTTP)
 - The certificates this computer holds from the company PKI, and the Intune Certificate Connector (local computer only)
-- Leftovers of retired CAs, and what still depends on each CA before it can be retired (decommission readiness)
+- Leftovers of retired CAs, certificates that only copy a CA's name (lookalikes), and what still depends on each CA before it can be retired (decommission readiness)
+- How ready the PKI is for post-quantum cryptography ([Quantum Readiness](#quantum-readiness))
 - Optionally, the certificates each CA issued (read-only, see `-IncludeIssuedCertificates`)
 
 ## Requirements
 
 - A Windows computer joined to the domain (Windows 10/11 or Windows Server), with the Windows PowerShell 5.1 that comes with Windows.
-- A **normal domain user account** is enough. Administrator rights on the CA hosts unlock more (the CA-side settings, the CA database);
-  they are never required, and what they would add is reported as **needs rights**, never as a pass.
+- A **normal domain user account** is enough. Local Administrators on a PKI server (for example the CA-side settings) or the Read
+  permission on a CA (its database) unlock more; they are never required, and what they would add is reported as **needs rights** with
+  the exact right and server or CA, never as a pass.
 - Nothing to install, no internet access, no external modules. The optional issued-certificate inventory needs the CA administration
   view component (part of the AD CS management tools) on the computer that runs it; without it the tool says so.
 
@@ -36,6 +43,27 @@ in `site/assets/media/discovery.mp4`.*
 (a healthy PKI, an expired CRL, a forged AIA certificate, a laptop away from the office and more), with the findings, the walkthrough
 for each problem and the discovery map. **All of its data is simulated**: it was produced by the real analysers against a simulated
 world, and the site never contacts anything but itself.
+
+## Quantum Readiness
+
+Today's certificates are signed with algorithms such as RSA and ECDSA. A large enough quantum computer could break them, so the US
+standards body NIST plans to **deprecate them after 2030** and **disallow them after 2035**. New "post-quantum" algorithms (for example
+ML-DSA) replace them. A CA certificate lasts for many years, so this is worth planning now.
+
+Quantum Readiness shows where your PKI stands: which CA certificates are still valid after 2030 and 2035, whether your CA servers and
+certificate templates can issue post-quantum certificates, and what to plan next. It places the PKI at one of four stages:
+
+| Stage | Name | In plain words |
+|---|---|---|
+| 1 | Know | You know which algorithms every CA certificate uses |
+| 2 | Prepare | A CA server and a template are able to issue post-quantum certificates, and that CA publishes over HTTP |
+| 3 | Pilot | A separate post-quantum test hierarchy works from end to end |
+| 4 | Transition | Post-quantum certificates are in real use outside the pilot |
+
+It is **planning information only**: it never changes the health score or the exit code, and it has no fix scripts. You find it in the
+**Quantum Readiness** section of `report.html`, and the full list in `QuantumInventory.csv` and `QuantumInventory.json`. The window
+does not have a Quantum Readiness page yet; it is coming in the next GUI session. More:
+[How to read Quantum Readiness](docs/HOWTO/quantum-readiness.md).
 
 ## Usage
 
@@ -62,8 +90,9 @@ behind (STALE_DATA) from one where publication failed (PUBLICATION_FAIL).
 Output goes to `out\<yyyyMMdd-HHmmss>\`: `results.json`, `findings.csv` (opens in Excel), a single offline
 `report.html` (summary, Discovery Map, every CA under its root, the template matrix, filterable findings with source, confidence,
 evidence and fix scripts (never removal scripts), the addresses of the run, this computer's certificates, decommission readiness, which right unlocks which
-check, run details) and `run.log`; also `template-matrix.csv`, `endpoints.csv`, `local-certificates.csv`,
-`decommission-readiness.csv`, `issued-certificates.csv` (with the option) and the CA certificates the run read as public `.cer` files.
+check, Quantum Readiness, run details) and `run.log`; also `template-matrix.csv`, `endpoints.csv`, `local-certificates.csv`,
+`decommission-readiness.csv`, `QuantumInventory.csv` and `.json`, `issued-certificates.csv` (with the option) and the CA certificates the
+run read as public `.cer` files.
 `docs/USER-GUIDE.md` explains every page and report section.
 
 To see what the report looks like without a domain, run the demo (it uses sanitised `example.test` data only):
@@ -75,8 +104,8 @@ To see what the report looks like without a domain, run the demo (it uses saniti
 Exit codes: `0` passed · `2` informational · `3` warnings · `4` failures · `5` incomplete (a check could not be
 completed: unsupported here, an error, a CA or service that could not be asked) · `6` incomplete (permissions). When several apply,
 the order is 4, 6, 5, 3, 2, 0. A check that is not applicable or skipped by design does not make a run incomplete, and neither does a
-check that only an administrator can complete (it says **needs rights** instead; `docs/REQUIREMENTS.md` §2). Watch-list results and the
-OCSP response-cache note never change the exit code or the score.
+check that only an administrator can complete (it says **needs rights** instead; `docs/REQUIREMENTS.md` §2). Watch-list results, the
+OCSP response-cache note and Quantum Readiness never change the exit code or the score.
 
 ## Using the window
 
@@ -139,7 +168,7 @@ The window has ten pages, each one key away (Ctrl+1 to Ctrl+9 follow the navigat
 
 - **A results file opened from disk is a read-only report.** It offers no fix scripts, even if this tool saved it. Run the check again.
 - **A removal script** (one that deletes something) appears only after you type the CA's name to confirm. It is never in a report.
-- **Your watch-list** and the note that an OCSP responder answered from its cache never change the score or the exit code.
+- **Your watch-list**, Quantum Readiness and the note that an OCSP responder answered from its cache never change the score or the exit code.
 - **"Confirmed through an address you listed"** means: a SCEP address you typed resolved, answered as NDES with a certificate of one of
   your Enterprise CAs, and matched a server the run already suspected. A listed address never adds a server.
 
@@ -196,6 +225,8 @@ The window only shows and filters what the engine found; it checks nothing itsel
   recorded and not followed, and a redirect is followed only to the same port or to the standard web ports 80 and 443. The TLS versions offered are set explicitly (1.2, 1.1 and 1.0, and 1.3 where
   the .NET Framework has it) for the run only and restored afterwards.
 - The Intune Certificate Connector is detected on the local computer only.
+- Quantum Readiness reads the operating system recorded in Active Directory for the PKI servers the run found and for this computer,
+  and no others: the tool never lists your domain's computers.
 - Remote registry reads (administrator only, AUDIT-6B A6B-51): an administrator's run opens one remote management session
   (WS-Management, WinRM, TCP 5985, Kerberos as the running account) to each Enterprise CA host that AD names, and reads, with the
   read methods of the in-box WMI registry provider `StdRegProv` only, the CA's settings under
@@ -203,7 +234,8 @@ The window only shows and filters what the engine found; it checks nothing itsel
   security). On a host that answered as NDES in the same run, it reads the three template names under
   `HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP` (ruling B4-15). When Certificate Services was read as not running, the same session
   type reads why it stopped: one `Win32_Service` query of `CertSvc` (exit codes and start mode; A6B-41). Nothing is written and no command, process or service is created on
-  those hosts; a normal user is refused and the report says "needs rights". Security software sees a WinRM logon of the running
+  those hosts; a normal user is refused and the report says "needs rights". For Quantum Readiness the same session also reads the CA
+  host's Windows version and update level and which key provider the CA uses (never the key). Security software sees a WinRM logon of the running
   account and WMI method calls on `root/default:StdRegProv` (event logs such as Microsoft-Windows-WinRM/Operational and
   Microsoft-Windows-WMI-Activity/Operational on the CA or NDES host).
 - Warn your security team before a run. The tool reads every template with its security descriptor, the CA properties,
@@ -223,8 +255,9 @@ audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/
 conditions are now met (the owner's keyboard-focus session on 2026-11-29; the real high-contrast check was accepted in writing for the
 test round). That audit does not cover what came after. Everything built since then is
 listed under "Unreleased" in [docs/CHANGELOG.md](docs/CHANGELOG.md) and is **not released**. The last independent check
-([docs/VERIFY-2.md](docs/VERIFY-2.md)) found the build of that day not ready for a test release; its two High findings were fixed
-afterwards ([docs/FIX-12.md](docs/FIX-12.md)), and that fix has not yet been checked independently. The plan of record is
+([docs/CHECK-3A.md](docs/CHECK-3A.md), 2026-12-09; it did not judge the window's look) found the build of that day not ready for a test
+release because of one High finding. That finding and the Low ones were fixed afterwards ([docs/FIX-15.md](docs/FIX-15.md)); those
+fixes, and the work after them, have not yet been checked independently. The plan of record is
 [docs/ROADMAP.md](docs/ROADMAP.md); history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in
 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 

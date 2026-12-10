@@ -700,6 +700,7 @@ is done by VERIFY-2.
 | F15-4 | Information, engine. The AIA association still uses the CA's display name where the directory object uses the sanitised name; leftovers are now matched by both names (FIX-15), the association itself is unchanged. | Done (NIGHT-2): an AD object's name no longer ties a certificate to a CA; only the CA's own keys do (same public key, previous-CA-certificate hash). A certificate that only sits in an object named after a CA is a lookalike of it. |
 
 ## Migration Planner (design: `docs/MIGRATION-DESIGN.md`; evidence audit MIG-0: `docs/MIGRATION-EVIDENCE.md`)
+The Migration Planner is in development on a separate branch; it is not part of main. The table below is main's view.
 | Slice | Content | State |
 |---|---|---|
 | MIG-1 | Engine: "Replace a server" for the CA role; addresses and aliases (MR-01, 02, 14, 16, 17, 18); dependency model; verdict and complexity; CA runbook; JSON and Markdown export; before/after comparison. | Not built. First: owner decision on the extra CA-side reads (MIGRATION-EVIDENCE section 5). |
