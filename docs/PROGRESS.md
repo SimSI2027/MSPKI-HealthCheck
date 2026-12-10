@@ -1622,3 +1622,5 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Lab proof read-only: legacy root and modern sub CA Blocked (directory CDP path names the host container), pilot sub CA Ready with
   prerequisites, offline roots "Not enough evidence" (read on the root). D64 check: no read needs Domain or Enterprise Admins; wording gaps N2-1.
 - MIG-2 not built (usage). Next: MIG-2, MIG-GUI, N2-1 to N2-3.
+- Finish: final runs of both accounts on main and the branch exit 3 with the same findings (only the OCSP cache note differs from FIX-15,
+  D42). Branch suite 4416/4403/9 failed (release-zip: builder refuses the runbook data file until N2-3)/4 skipped; clean.

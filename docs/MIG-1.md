@@ -78,8 +78,18 @@ Administrators); now an offline root's steps name its own local Administrators (
 
 A hardware security module key provider; a custom policy or exit module (and an exit module list stored as a single string); CAPolicy.inf
 content (the CA host is never the computer the product runs on in this lab); a database of 10 GB or more; an expired offline-root CRL; a
-CA certificate near its end (MR-17); an address that names the CA host by IP address; a real move compared before and after (MIG-LAB);
-a plan from a normal user's run (checked from the standard account's final run at the end of NIGHT-2: see PROGRESS).
+CA certificate near its end (MR-17); an address that names the CA host by IP address; a real move compared before and after (MIG-LAB).
+
+Normal user (checked at the end of NIGHT-2 from the standard account's final run): the modern sub CA's plan is "Blocked: 1 blocker, 1 risk,
+3 not known"; modules, CAPolicy.inf and database size are Inaccessible and each names "local Administrators on <the CA host>" (D64).
+
+## 4a. Final runs and suite
+
+Both accounts on main and on the branch: exit 3, the same findings on both branches (the migration engine adds none). Against FIX-15's final
+runs one difference on each account: the OCSP response-cache note is absent (information only, D42; it appears only when the responder
+answers from a cache old enough at that moment). Full suite on the branch: 4416 run, 4403 passed, 9 failed, 4 skipped, 27 min, leftover
+check clean. The 9 are the release-zip tests (section 6, N2-3). A first suite run also caught the migration files reading the clock
+directly (the demo boundary test); fixed to the product clock.
 
 ## 6. For the owner
 
