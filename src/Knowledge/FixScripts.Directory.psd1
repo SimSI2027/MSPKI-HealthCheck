@@ -1108,8 +1108,8 @@ Write-Output $undo
             Id             = 'RP-39'
             Title          = 'Remove a leftover CDP object of a retired CA'
             ScriptName     = 'Remove-RetiredCaCdpObject.ps1'
-            State          = 'Offerable'
-            StateWhy       = ''
+            State          = 'UnderRevision'
+            StateWhy       = 'NIGHT-2 (ROADMAP F15-3): it removes only the CDP object named after the CA (key index 0); the CDP objects of earlier CA keys ("CA(1)") stay and are reported again. Under revision until it removes, and its undo restores, every CDP object of the CA in that host container, proven by a ghost-CA cycle with several CDP objects.'
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_CDP' })

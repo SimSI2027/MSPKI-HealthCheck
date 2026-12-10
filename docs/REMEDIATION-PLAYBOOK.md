@@ -87,7 +87,7 @@ is put there **in an isolated lab, for learning only; never do it on a productio
 | RP-36 | Offerable | `CA_KBR_FLAG_MISSING` | Remove the CA's renew-on-behalf-of flag. |
 | RP-37 | Under revision | `STALE_CA_OBJECT` | Create test directory objects for a CA that never existed. |
 | RP-38 | Offerable | `CA_LEFTOVER_AIA` | Create test directory objects for a CA that never existed. |
-| RP-39 | Offerable | `CA_LEFTOVER_CDP` | Create test directory objects for a CA that never existed. |
+| RP-39 | Under revision | `CA_LEFTOVER_CDP` | Create test directory objects for a CA that never existed. |
 | RP-40 | Offerable | `CA_LEFTOVER_KRA` | Create test directory objects for a CA that never existed. |
 | RP-41 | Under revision | `CA_LEFTOVER_NTAUTH` | Put the certificate of a test CA that does not exist into NTAuth. |
 | RP-42 | Offerable | `CA_NOT_CERT_PUBLISHER` | Remove the CA's computer account from Cert Publishers of the other domain. |
@@ -4434,7 +4434,7 @@ Write-Output $undo
 ```
 
 ### RP-39: Remove a leftover CDP object of a retired CA (`Remove-RetiredCaCdpObject.ps1`)
-- Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`ca-host-retired`; docs/FIX-MODE.md section 12).
+- Offered by the product: no, under revision: NIGHT-2 (ROADMAP F15-3): it removes only the CDP object named after the CA (key index 0); the CDP objects of earlier CA keys ("CA(1)") stay and are reported again. Under revision until it removes, and its undo restores, every CDP object of the CA in that host container, proven by a ghost-CA cycle with several CDP objects.
 - Repairs (cause):  `ca-host-retired`; class Removal
 - Applies to:        `STALE_REFERENCE`, category `StaleRef`, topic `CA_LEFTOVER_CDP`.
 - Where to run:      On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the Enrollment Services object of the CA last: its host name is what the proof of retirement is made for.
