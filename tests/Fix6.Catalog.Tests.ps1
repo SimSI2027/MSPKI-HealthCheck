@@ -633,7 +633,7 @@ Describe 'RP-38, RP-39, RP-40 (leftover objects of a retired CA): AUDIT-6B A6B-0
             $s | Should -Match "GC://" -Because $id
             $s | Should -Match 'the search sees computer accounts' -Because $id
             $s | Should -Not -Match 'GetHostEntry|BeginConnect|Test-CaHostAnswers|TimeoutSeconds' -Because $id
-            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ throw' -Because $id
+            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ (throw|Exit-Result 1)' -Because $id  # NIGHT-3 (F11-2): a refusal ends with exit code 1
             $s | Should -Match 'Remove the Enrollment Services object last' -Because $id
         }
     }
@@ -669,7 +669,7 @@ Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of ret
         foreach ($id in 'RP-33', 'RP-37', 'RP-41') {
             $s = [string](& $script:Entry $id).Script
             $s | Should -Match 'function Get-RetirementProof' -Because $id
-            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ throw' -Because $id
+            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ (throw|Exit-Result 1)' -Because $id  # NIGHT-3 (F11-2): a refusal ends with exit code 1
             $s | Should -Not -Match 'GetHostEntry|BeginConnect|Test-CaHostAnswers|TimeoutSeconds' -Because $id
             $s | Should -Match '"Undo: ' -Because $id
             $s | Should -Match 'MSPKI-HealthCheck\\Backups\\' -Because $id
