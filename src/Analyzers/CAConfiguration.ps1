@@ -296,7 +296,9 @@ function Invoke-MspkiCaConfigurationAnalysis {
                 Platform = [pscustomobject][ordered]@{ OsRead = [bool]$cfg.OsRead; OsBuild = [string]$cfg.OsBuild; OsUbr = $cfg.OsUbr; OsProductName = [string]$cfg.OsProductName
                     OsDisplayVersion = [string]$cfg.OsDisplayVersion; OsEditionID = [string]$cfg.OsEditionID; OsInstallationType = [string]$cfg.OsInstallationType
                     CspRead = [bool]$cfg.CspRead; CspProvider = [string]$cfg.CspProvider; CspProviderType = $cfg.CspProviderType
-                    CNGHashAlgorithm = [string]$cfg.CNGHashAlgorithm; CNGPublicKeyAlgorithm = [string]$cfg.CNGPublicKeyAlgorithm; HashAlgorithm = $cfg.HashAlgorithm } })
+                    CNGHashAlgorithm = [string]$cfg.CNGHashAlgorithm; CNGPublicKeyAlgorithm = [string]$cfg.CNGPublicKeyAlgorithm; HashAlgorithm = $cfg.HashAlgorithm }
+                # NIGHT-2 (D66): what a CA move needs (Migration Planner); $null when not read. Never a finding, never the exit code.
+                Migration = $(if ($null -ne $cfg.PSObject.Properties['Migration']) { $cfg.Migration } else { $null }) })
     }
     return [pscustomobject][ordered]@{ Findings = @($findings); Summary = @($sum) }
 }

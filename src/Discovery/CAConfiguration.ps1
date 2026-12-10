@@ -80,6 +80,69 @@ $script:MspkiCaConfigReader = {
         $sd = & $get 'GetBinaryValue' $base 'Security'
         $v.SecurityRead = ([int]$sd.ReturnValue -eq 0)
         if ($v.SecurityRead) { $v.Security = [byte[]]@($sd.uValue) }
+        # NIGHT-2 (MIG-1; owner decision D11 as widened for the Migration Planner, D66): what a CA move needs. Read methods only, as above;
+        # the file metadata (CAPolicy.inf, database and log sizes) comes from the WMI file class CIM_DataFile over the same CIM session:
+        # names, sizes and dates only, never content, and no file share (no admin$ or C$).
+        $m = @{}
+        $per = @{}
+        foreach ($n in @('ValidityPeriod', 'CRLPeriod', 'CRLDeltaPeriod', 'CRLOverlapPeriod', 'CRLDeltaOverlapPeriod')) { $x = & $get 'GetStringValue' $base $n; if ([int64]$x.ReturnValue -eq 0) { $per[$n] = [string]$x.sValue } }
+        foreach ($n in @('ValidityPeriodUnits', 'CRLPeriodUnits', 'CRLDeltaPeriodUnits', 'CRLOverlapUnits', 'CRLDeltaOverlapUnits')) { $x = & $get 'GetDWORDValue' $base $n; if ([int64]$x.ReturnValue -eq 0) { $per[$n] = [int64]$x.uValue } }
+        $m.PeriodsRead = ($per.ContainsKey('ValidityPeriod') -and $per.ContainsKey('ValidityPeriodUnits') -and $per.ContainsKey('CRLPeriod') -and $per.ContainsKey('CRLPeriodUnits'))
+        $m.Periods = $per
+        $pubOk = 0
+        foreach ($n in @('CRLPublicationURLs', 'CACertPublicationURLs')) {
+            $x = & $get 'GetMultiStringValue' $base $n
+            if ([int64]$x.ReturnValue -eq 0) { $m[$n] = @($x.sValue | ForEach-Object { [string]$_ }); $pubOk++ }
+            elseif ([int64]$x.ReturnValue -eq 1) { $m[$n] = @(); $pubOk++ }
+        }
+        $m.PublicationRead = ($pubOk -eq 2)
+        $ek = '{0}\ExitModules' -f $base
+        $x = & $get 'GetMultiStringValue' $ek 'Active'
+        if ([int64]$x.ReturnValue -eq 0) { $m.ExitModules = @($x.sValue | ForEach-Object { [string]$_ } | Where-Object { $_ }); $m.ExitModulesRead = $true }
+        elseif ([int64]$x.ReturnValue -eq 1) { $m.ExitModules = @(); $m.ExitModulesRead = $true }
+        else {
+            $y = & $get 'GetStringValue' $ek 'Active'
+            if ([int64]$y.ReturnValue -eq 0) { $m.ExitModules = @(@([string]$y.sValue) | Where-Object { $_ }); $m.ExitModulesRead = $true } else { $m.ExitModulesRead = $false }
+        }
+        $dbv = @{}
+        foreach ($n in @('DBDirectory', 'DBLogDirectory', 'DBSystemDirectory', 'DBTempDirectory')) { $x = & $get 'GetStringValue' $root $n; if ([int64]$x.ReturnValue -eq 0) { $dbv[$n] = [string]$x.sValue } }
+        $sizeOf = {
+            param([string]$Folder, [string[]]$Extensions)
+            if ($Folder -notmatch '^([A-Za-z]:)(\\.*)$') { return $null }
+            $drive = $Matches[1]; $path = $Matches[2].TrimEnd('\') + '\'
+            $flt = "Drive='{0}' AND Path='{1}'" -f $drive, ($path -replace '\\', '\\' -replace "'", "\'")
+            $files = @(Get-CimInstance -CimSession $s -ClassName 'CIM_DataFile' -Filter $flt -Property 'Name', 'FileSize', 'Extension' -OperationTimeoutSec $OperationSeconds -ErrorAction Stop)
+            $sum = [int64]0; $cnt = 0
+            foreach ($f in $files) { if ($Extensions -contains ([string]$f.Extension).ToLowerInvariant()) { $sum += [int64]$f.FileSize; $cnt++ } }
+            return @{ Bytes = $sum; Files = $cnt }
+        }
+        $m.DatabaseRead = $false
+        if ($dbv.ContainsKey('DBDirectory')) {
+            try {
+                $d1 = & $sizeOf $dbv.DBDirectory @('edb')
+                $d2 = & $sizeOf $(if ($dbv.ContainsKey('DBLogDirectory')) { $dbv.DBLogDirectory } else { $dbv.DBDirectory }) @('log', 'chk', 'jrs')
+                if ($null -ne $d1 -and $null -ne $d2) {
+                    $m.Database = @{ DatabaseDirectory = $dbv.DBDirectory; LogDirectory = [string]$dbv.DBLogDirectory; DatabaseBytes = $d1.Bytes; DatabaseFiles = $d1.Files; LogBytes = $d2.Bytes; LogFiles = $d2.Files }
+                    $m.DatabaseRead = $true
+                }
+            }
+            catch { $m.DatabaseError = ([string]$_.Exception.Message).Trim() }
+        }
+        if (-not $m.DatabaseRead -and $dbv.ContainsKey('DBDirectory')) { $m.Database = @{ DatabaseDirectory = $dbv.DBDirectory; LogDirectory = [string]$dbv.DBLogDirectory } }
+        $cp = @{ Read = $false; Present = $false; Path = ''; ContentRead = $false }
+        $sr = & $get 'GetStringValue' $nt 'SystemRoot'
+        if ([int64]$sr.ReturnValue -eq 0 -and [string]$sr.sValue) {
+            $cp.Path = ('{0}\CAPolicy.inf' -f ([string]$sr.sValue).TrimEnd('\'))
+            try {
+                $flt = "Name='{0}'" -f ($cp.Path -replace '\\', '\\' -replace "'", "\'")
+                $f = @(Get-CimInstance -CimSession $s -ClassName 'CIM_DataFile' -Filter $flt -Property 'Name', 'FileSize', 'LastModified' -OperationTimeoutSec $OperationSeconds -ErrorAction Stop)
+                $cp.Read = $true
+                if ($f.Count -gt 0) { $cp.Present = $true; $cp.Size = [int64]$f[0].FileSize; if ($null -ne $f[0].LastModified) { $cp.LastModified = ([datetime]$f[0].LastModified).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } }
+            }
+            catch { $cp.Error = ([string]$_.Exception.Message).Trim() }
+        }
+        $m.CaPolicy = $cp
+        $v.Migration = $m
         $r.Values = $v
         $r.Outcome = 'Read'
     }
@@ -124,7 +187,8 @@ function Get-MspkiCaConfiguration {
         AuditFilterMissing = $false; InterfaceFlags = $null; InterfaceFlagsRead = $false; PolicyModule = ''; EditFlags = $null; EditFlagsRead = $false
         DisableExtensionList = @(); DisableExtensionListRead = $false; Security = $null; SecurityRead = $false; ElapsedMs = [int64]0
         OsRead = $false; OsBuild = ''; OsUbr = $null; OsProductName = ''; OsDisplayVersion = ''; OsEditionID = ''; OsInstallationType = ''
-        CspRead = $false; CspProvider = ''; CspProviderType = $null; CNGHashAlgorithm = ''; CNGPublicKeyAlgorithm = ''; HashAlgorithm = $null }
+        CspRead = $false; CspProvider = ''; CspProviderType = $null; CNGHashAlgorithm = ''; CNGPublicKeyAlgorithm = ''; HashAlgorithm = $null
+        Migration = $null }
     if ($SkipNetwork) { $o.Detail = '-SkipNetwork'; return [pscustomobject]$o }
     if (-not $hostName -or -not $name) { $o.Detail = 'the CA object in AD names no host'; return [pscustomobject]$o }
     $key = 'caconfig|{0}|{1}' -f $hostName.ToLowerInvariant(), $name
@@ -149,6 +213,8 @@ function Get-MspkiCaConfiguration {
                     'OsInstallationType', 'CspRead', 'CspProvider', 'CspProviderType', 'CNGHashAlgorithm', 'CNGPublicKeyAlgorithm', 'HashAlgorithm')) { if ($v.ContainsKey($k)) { $o[$k] = $v[$k] } }
             if ($v.ContainsKey('DisableExtensionList')) { $o.DisableExtensionList = @($v.DisableExtensionList) }
             if ($v.ContainsKey('Security') -and $null -ne $v.Security) { $o.Security = [byte[]]@($v.Security) }
+            # NIGHT-2 (D66): the values a CA move needs; the Migration Planner reads them. Never a finding of their own.
+            if ($v.ContainsKey('Migration') -and $null -ne $v.Migration) { $o.Migration = ConvertTo-MspkiCaMigrationRead -Values $v.Migration -HostName $hostName }
         }
     }
     $res = [pscustomobject]$o
@@ -158,4 +224,63 @@ function Get-MspkiCaConfiguration {
         -Detail $(if ($res.Outcome -eq 'Read') { '{0}: CA-side settings of {1} read' -f $hostName, $name } else { '{0}: {1}' -f $hostName, $res.Detail })
     Set-MspkiProbeCacheEntry -Key $key -Value $res
     return $res
+}
+
+function ConvertTo-MspkiCaPeriodText {
+    # "2 Years" from the CA's period and units values; "off" for 0 units (a delta CRL that is not published); '' when not read.
+    param($Units, [string]$Period)
+    if (-not $Period -or $null -eq $Units) { return '' }
+    if ([int64]$Units -eq 0) { return 'off' }
+    return ('{0} {1}' -f $Units, $Period)
+}
+
+function Read-MspkiLocalCaPolicyFile {
+    <#
+    .SYNOPSIS
+    The text of CAPolicy.inf on THIS computer (NIGHT-2, D66), at most 64 KB; $null when it is not there or larger. A local file read only:
+    used when the CA host is the computer the product runs on. A remote CA host's file content is never read (no file share, no admin$ or
+    C$): it stays a checklist item.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $fi = New-Object System.IO.FileInfo($Path)
+    if (-not $fi.Exists -or $fi.Length -gt 65536) { return $null }
+    return [System.IO.File]::ReadAllText($fi.FullName)
+}
+
+function ConvertTo-MspkiCaMigrationRead {
+    <#
+    .SYNOPSIS
+    The migration values of the CA-side reader (NIGHT-2, D66) as the run keeps them: the periods in words, the publication addresses with
+    their tokens, the exit modules, the database and log location and size, and CAPolicy.inf (presence, size, date; its content only when
+    the CA host is this computer).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][hashtable]$Values, [string]$HostName = '')
+    $p = $Values['Periods']; if ($null -eq $p) { $p = @{} }
+    $per = [pscustomobject][ordered]@{
+        Validity = (ConvertTo-MspkiCaPeriodText $p['ValidityPeriodUnits'] ([string]$p['ValidityPeriod']))
+        Crl = (ConvertTo-MspkiCaPeriodText $p['CRLPeriodUnits'] ([string]$p['CRLPeriod']))
+        DeltaCrl = (ConvertTo-MspkiCaPeriodText $p['CRLDeltaPeriodUnits'] ([string]$p['CRLDeltaPeriod']))
+        CrlOverlap = (ConvertTo-MspkiCaPeriodText $p['CRLOverlapUnits'] ([string]$p['CRLOverlapPeriod']))
+        DeltaCrlOverlap = (ConvertTo-MspkiCaPeriodText $p['CRLDeltaOverlapUnits'] ([string]$p['CRLDeltaOverlapPeriod']))
+        Raw = [pscustomobject]$p
+    }
+    $db = $null
+    if ($null -ne $Values['Database']) { $d = $Values['Database']; $db = [pscustomobject][ordered]@{ DatabaseDirectory = [string]$d['DatabaseDirectory']; LogDirectory = [string]$d['LogDirectory']; DatabaseBytes = $d['DatabaseBytes']; DatabaseFiles = $d['DatabaseFiles']; LogBytes = $d['LogBytes']; LogFiles = $d['LogFiles'] } }
+    $c = $Values['CaPolicy']; if ($null -eq $c) { $c = @{} }
+    $cp = [ordered]@{ Read = [bool]$c['Read']; Present = [bool]$c['Present']; Path = [string]$c['Path']; Size = $c['Size']; LastModified = [string]$c['LastModified']; ContentRead = $false; Content = $null; Error = [string]$c['Error'] }
+    if ($cp.Present -and $cp.Path) {
+        $me = Get-MspkiLocalComputerIdentity
+        if (Test-MspkiIsLocalHost -HostName $HostName -ComputerName $me.ComputerName -DnsDomain $me.DnsDomain) {
+            try { $txt = Read-MspkiLocalCaPolicyFile -Path $cp.Path; if ($null -ne $txt) { $cp.Content = [string]$txt; $cp.ContentRead = $true } } catch { $cp.Error = ([string]$_.Exception.Message).Trim() }
+        }
+    }
+    return [pscustomobject][ordered]@{
+        PeriodsRead = [bool]$Values['PeriodsRead']; Periods = $per
+        PublicationRead = [bool]$Values['PublicationRead']; CrlPublicationUrls = @($Values['CRLPublicationURLs']); CaCertPublicationUrls = @($Values['CACertPublicationURLs'])
+        ExitModulesRead = [bool]$Values['ExitModulesRead']; ExitModules = @($Values['ExitModules'])
+        DatabaseRead = [bool]$Values['DatabaseRead']; Database = $db; DatabaseError = [string]$Values['DatabaseError']
+        CaPolicy = [pscustomobject]$cp
+    }
 }
