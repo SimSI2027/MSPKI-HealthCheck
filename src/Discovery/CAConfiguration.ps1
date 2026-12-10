@@ -27,6 +27,9 @@ $script:MspkiCaConfigReader = {
     try {
         $opt = New-CimSessionOption -Protocol Wsman
         $s = New-CimSession -ComputerName $HostName -Authentication Kerberos -SessionOption $opt -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+        # DAY-3 N2-2: a WMI return value as an unsigned 32-bit number (HRESULT-safe: 0x80041005 as UInt32 or as a negative Int32 is the
+        # same code; never an [int] overflow). -1 when there is no return value.
+        $rc = { param($o) if ($null -eq $o -or $null -eq $o.PSObject.Properties['ReturnValue'] -or $null -eq $o.ReturnValue) { return [int64]-1 }; return ([int64]$o.ReturnValue -band 0xFFFFFFFFL) }
         $hklm = [uint32]2147483650
         $root = 'SYSTEM\CurrentControlSet\Services\CertSvc\Configuration'
         $get = {
@@ -36,49 +39,49 @@ $script:MspkiCaConfigReader = {
             return $o
         }
         $act = & $get 'GetStringValue' $root 'Active'
-        if ([int]$act.ReturnValue -eq 0) { $r.ActiveCa = [string]$act.sValue }
+        if ((& $rc $act) -eq 0) { $r.ActiveCa = [string]$act.sValue }
         $base = '{0}\{1}' -f $root, $CaName
         # The value that every CA configuration key has; return value 2 means the key does not exist.
         $probe = & $get 'GetStringValue' $base 'CommonName'
-        if ([int]$probe.ReturnValue -eq 2) { $r.Outcome = 'NoCaKey'; $r.Detail = ('no CA configuration named {0} on the host' -f $CaName); return $r }
+        if ((& $rc $probe) -eq 2) { $r.Outcome = 'NoCaKey'; $r.Detail = ('no CA configuration named {0} on the host' -f $CaName); return $r }
         $r.KeyFound = $true
         $v = @{}
         $af = & $get 'GetDWORDValue' $base 'AuditFilter'
-        $v.AuditFilterRead = ([int]$af.ReturnValue -eq 0); if ($v.AuditFilterRead) { $v.AuditFilter = [int64]$af.uValue }
-        $v.AuditFilterMissing = ([int]$af.ReturnValue -eq 1)
+        $v.AuditFilterRead = ((& $rc $af) -eq 0); if ($v.AuditFilterRead) { $v.AuditFilter = [int64]$af.uValue }
+        $v.AuditFilterMissing = ((& $rc $af) -eq 1)
         $if = & $get 'GetDWORDValue' $base 'InterfaceFlags'
-        $v.InterfaceFlagsRead = ([int]$if.ReturnValue -eq 0); if ($v.InterfaceFlagsRead) { $v.InterfaceFlags = [int64]$if.uValue }
+        $v.InterfaceFlagsRead = ((& $rc $if) -eq 0); if ($v.InterfaceFlagsRead) { $v.InterfaceFlags = [int64]$if.uValue }
         $pm = & $get 'GetStringValue' ('{0}\PolicyModules' -f $base) 'Active'
-        if ([int]$pm.ReturnValue -eq 0 -and [string]$pm.sValue) {
+        if ((& $rc $pm) -eq 0 -and [string]$pm.sValue) {
             $v.PolicyModule = [string]$pm.sValue
             $pk = '{0}\PolicyModules\{1}' -f $base, $v.PolicyModule
             $ef = & $get 'GetDWORDValue' $pk 'EditFlags'
-            $v.EditFlagsRead = ([int]$ef.ReturnValue -eq 0); if ($v.EditFlagsRead) { $v.EditFlags = [int64]$ef.uValue }
+            $v.EditFlagsRead = ((& $rc $ef) -eq 0); if ($v.EditFlagsRead) { $v.EditFlags = [int64]$ef.uValue }
             $dx = & $get 'GetMultiStringValue' $pk 'DisableExtensionList'
-            $v.DisableExtensionListRead = ([int]$dx.ReturnValue -eq 0 -or [int]$dx.ReturnValue -eq 1)
-            $v.DisableExtensionList = @($(if ([int]$dx.ReturnValue -eq 0) { @($dx.sValue | ForEach-Object { [string]$_ }) } else { @() }))
+            $v.DisableExtensionListRead = ((& $rc $dx) -eq 0 -or (& $rc $dx) -eq 1)
+            $v.DisableExtensionList = @($(if ((& $rc $dx) -eq 0) { @($dx.sValue | ForEach-Object { [string]$_ }) } else { @() }))
         }
         # PQC-1 (Quantum Readiness, design section 3; D11, D52): the CA host's Windows build and update level, and the CA's own key
         # provider and hash algorithm. Read methods only, as above.
         $nt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
         $b = & $get 'GetStringValue' $nt 'CurrentBuildNumber'
-        $v.OsRead = ([int]$b.ReturnValue -eq 0)
+        $v.OsRead = ((& $rc $b) -eq 0)
         if ($v.OsRead) {
             $v.OsBuild = [string]$b.sValue
-            $u = & $get 'GetDWORDValue' $nt 'UBR'; if ([int]$u.ReturnValue -eq 0) { $v.OsUbr = [int64]$u.uValue }
-            foreach ($n in @('ProductName', 'DisplayVersion', 'EditionID', 'InstallationType')) { $x = & $get 'GetStringValue' $nt $n; if ([int]$x.ReturnValue -eq 0) { $v[('Os' + $n)] = [string]$x.sValue } }
+            $u = & $get 'GetDWORDValue' $nt 'UBR'; if ((& $rc $u) -eq 0) { $v.OsUbr = [int64]$u.uValue }
+            foreach ($n in @('ProductName', 'DisplayVersion', 'EditionID', 'InstallationType')) { $x = & $get 'GetStringValue' $nt $n; if ((& $rc $x) -eq 0) { $v[('Os' + $n)] = [string]$x.sValue } }
         }
         $ck = '{0}\CSP' -f $base
         $p = & $get 'GetStringValue' $ck 'Provider'
-        $v.CspRead = ([int]$p.ReturnValue -eq 0)
+        $v.CspRead = ((& $rc $p) -eq 0)
         if ($v.CspRead) {
             $v.CspProvider = [string]$p.sValue
-            $pt = & $get 'GetDWORDValue' $ck 'ProviderType'; if ([int]$pt.ReturnValue -eq 0) { $v.CspProviderType = [int64]$pt.uValue }
-            foreach ($n in @('CNGHashAlgorithm', 'CNGPublicKeyAlgorithm')) { $x = & $get 'GetStringValue' $ck $n; if ([int]$x.ReturnValue -eq 0) { $v[$n] = [string]$x.sValue } }
-            $ha = & $get 'GetDWORDValue' $ck 'HashAlgorithm'; if ([int]$ha.ReturnValue -eq 0) { $v.HashAlgorithm = [int64]$ha.uValue }
+            $pt = & $get 'GetDWORDValue' $ck 'ProviderType'; if ((& $rc $pt) -eq 0) { $v.CspProviderType = [int64]$pt.uValue }
+            foreach ($n in @('CNGHashAlgorithm', 'CNGPublicKeyAlgorithm')) { $x = & $get 'GetStringValue' $ck $n; if ((& $rc $x) -eq 0) { $v[$n] = [string]$x.sValue } }
+            $ha = & $get 'GetDWORDValue' $ck 'HashAlgorithm'; if ((& $rc $ha) -eq 0) { $v.HashAlgorithm = [int64]$ha.uValue }
         }
         $sd = & $get 'GetBinaryValue' $base 'Security'
-        $v.SecurityRead = ([int]$sd.ReturnValue -eq 0)
+        $v.SecurityRead = ((& $rc $sd) -eq 0)
         if ($v.SecurityRead) { $v.Security = [byte[]]@($sd.uValue) }
         $r.Values = $v
         $r.Outcome = 'Read'

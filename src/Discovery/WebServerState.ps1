@@ -21,6 +21,8 @@ $script:MspkiWebHostStateReader = {
         catch { $r.ServiceError = ([string]$_.Exception.Message).Trim() }
     }
     $names = @{ 0 = 'Starting'; 1 = 'Started'; 2 = 'Stopping'; 3 = 'Stopped'; 4 = 'Unknown' }
+    # DAY-3 N2-2: GetState's return value as an unsigned 32-bit number; anything but 0 to 4 is 'Unknown' (never an [int] overflow).
+    $stateName = { param($o) $c = $(if ($null -eq $o -or $null -eq $o.ReturnValue) { [int64]-1 } else { [int64]$o.ReturnValue -band 0xFFFFFFFFL }); if ($c -ge 0 -and $c -le 4) { [string]$names[[int]$c] } else { 'Unknown' } }
     $cimError = ''
     $s = $null
     try {
@@ -38,14 +40,14 @@ $script:MspkiWebHostStateReader = {
         $pools = @{}
         foreach ($p in @(Get-CimInstance @q -ClassName 'ApplicationPool')) {
             $st = Invoke-CimMethod -InputObject $p -MethodName 'GetState' -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
-            $pools[[string]$p.Name] = [string]$names[[int]$st.ReturnValue]
+            $pools[[string]$p.Name] = (& $stateName $st)
         }
         $sites = New-Object System.Collections.ArrayList
         foreach ($x in @(Get-CimInstance @q -ClassName 'Site')) {
             $st = Invoke-CimMethod -InputObject $x -MethodName 'GetState' -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
             $myApps = @($apps | Where-Object { [string]$_.SiteName -eq [string]$x.Name } | ForEach-Object { @{ Path = [string]$_.Path; Pool = [string]$_.ApplicationPool } })
             $root = @($myApps | Where-Object { $_.Path -eq '/' } | ForEach-Object { $_.Pool }) | Select-Object -First 1
-            [void]$sites.Add(@{ Name = [string]$x.Name; State = [string]$names[[int]$st.ReturnValue]; RootPool = [string]$root; Apps = $myApps
+            [void]$sites.Add(@{ Name = [string]$x.Name; State = (& $stateName $st); RootPool = [string]$root; Apps = $myApps
                     Bindings = @(@($x.Bindings) | Where-Object { $null -ne $_ } | ForEach-Object { @{ Protocol = [string]$_.Protocol; Info = [string]$_.BindingInformation } }) })
         }
         $r.Sites = $sites.ToArray(); $r.Pools = $pools; $r.Method = 'CIM'; $r.Read = $true
