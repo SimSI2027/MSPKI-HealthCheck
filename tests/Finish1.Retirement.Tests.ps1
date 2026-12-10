@@ -127,9 +127,8 @@ Describe 'Positive proof: the host of the CA no longer exists (ruling B4-16)' {
         # Offerable after one ghost-CA cycle each; RP-37 (the Enterprise CA object) and RP-41 (NTAuth) stay under revision and are never offered.
         $out = @(& $script:Run (& $script:Inv) $script:Proven)
         $ids = @(& $script:Offers $out | Sort-Object -Unique)
-        # NIGHT-2 (F15-3): RP-39 under revision while it learns to remove every CDP object of the CA.
-        $ids | Should -Be @('RP-38', 'RP-40')
-        foreach ($k in @(@{ Kind = 'AIA'; Id = 'RP-38' }, @{ Kind = 'KRA'; Id = 'RP-40' })) {
+        $ids | Should -Be @('RP-38', 'RP-39', 'RP-40')
+        foreach ($k in @(@{ Kind = 'AIA'; Id = 'RP-38' }, @{ Kind = 'CDP'; Id = 'RP-39' }, @{ Kind = 'KRA'; Id = 'RP-40' })) {
             foreach ($f in @($out | Where-Object { @($_.Evidence) -contains ('Leftover kind: ' + $k.Kind) })) { @(& $script:Offers @($f)) | Should -Be @($k.Id) }
         }
         # The Enterprise CA object's own finding carries the same cause, but none of these scripts removes it (RP-37 does, under revision).

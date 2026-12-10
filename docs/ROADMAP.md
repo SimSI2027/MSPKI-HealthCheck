@@ -696,8 +696,8 @@ is done by VERIFY-2.
 |---|---|---|
 | F15-1 | Low, window. A lookalike leftover (D59) is named in the findings and the report, but the window's CA lifecycle text has no label for it and shows "role in the hierarchy not confirmed" (`GuiLifecycle.ps1`). FIX-15 could not change the window. | A GUI session. |
 | F15-2 | Low, catalog. RP-37's printed undo line sets the access list through `$n.ObjectSecurity`; on an ADSI object PowerShell resolves that to an attribute, so the undo likely fails as RP-38 to RP-40's did before FIX-15 (fixed there with `.psbase`). RP-37 is Under revision. | With RP-37's rebuild (D33). |
-| F15-3 | Information, catalog. RP-39 removes the CDP object named after the CA (key index 0) only; CDP objects of earlier CA keys ("CA (1)") stay and are reported again. | Later; owner. |
-| F15-4 | Information, engine. The AIA association still uses the CA's display name where the directory object uses the sanitised name; leftovers are now matched by both names (FIX-15), the association itself is unchanged. | An engine session. |
+| F15-3 | Information, catalog. RP-39 removes the CDP object named after the CA (key index 0) only; CDP objects of earlier CA keys ("CA (1)") stay and are reported again. | Done (NIGHT-2): it removes every CDP object of the CA in the host container and its undo restores every one; Offerable again after a ghost-CA cycle with several CDP objects. |
+| F15-4 | Information, engine. The AIA association still uses the CA's display name where the directory object uses the sanitised name; leftovers are now matched by both names (FIX-15), the association itself is unchanged. | Done (NIGHT-2): an AD object's name no longer ties a certificate to a CA; only the CA's own keys do (same public key, previous-CA-certificate hash). A certificate that only sits in an object named after a CA is a lookalike of it. |
 
 ## Migration Planner (design: `docs/MIGRATION-DESIGN.md`; evidence audit MIG-0: `docs/MIGRATION-EVIDENCE.md`)
 | Slice | Content | State |

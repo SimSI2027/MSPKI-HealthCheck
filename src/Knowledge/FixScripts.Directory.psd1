@@ -1108,28 +1108,28 @@ Write-Output $undo
             Id             = 'RP-39'
             Title          = 'Remove a leftover CDP object of a retired CA'
             ScriptName     = 'Remove-RetiredCaCdpObject.ps1'
-            State          = 'UnderRevision'
-            StateWhy       = 'NIGHT-2 (ROADMAP F15-3): it removes only the CDP object named after the CA (key index 0); the CDP objects of earlier CA keys ("CA(1)") stay and are reported again. Under revision until it removes, and its undo restores, every CDP object of the CA in that host container, proven by a ghost-CA cycle with several CDP objects.'
+            State          = 'Offerable'
+            StateWhy       = ''
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_CDP' })
             WhyItHappens   = 'Uninstalling a CA leaves its CDP objects (on purpose: clients still check revocation of the certificates it issued) until someone removes them.'
-            WhyTheFixWorks = 'Once no certificate of the CA can be valid, nobody reads its CRL; removing the object (and its host container when it is empty) ends the leftover.'
-            Safety         = 'It acts only when the host that the CA''s Enrollment Services object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it) and the CDP container is that host''s, and refuses while a CA certificate of the CA has not expired unless you confirm with -NoValidCertificateLeft. It writes every value (base and delta CRL) to files first and removes the host container only when it is empty. It finds the CA by the name in the finding (its display name or its directory name) and escapes the name in every directory path (RFC 4514). Before it changes anything it names what no undo can give back.'
+            WhyTheFixWorks = 'Once no certificate of the CA can be valid, nobody reads its CRLs; removing every CDP object of the CA in that host container (and the container when it is empty) ends the leftover.'
+            Safety         = 'It acts only when the host that the CA''s Enrollment Services object names is proven gone (the DNS servers of its own domain have no such name and the directory has no computer account for it) and the CDP container is that host''s, and refuses while a CA certificate of the CA has not expired unless you confirm with -NoValidCertificateLeft. It takes every CDP object of the CA in that container: the one named after the CA and those of earlier CA keys ("CA(1)", "CA(2)" ...), and nothing whose name only starts with the CA''s name; objects of the CA under another host container are named and left alone. It writes every value of each (base and delta CRL) to files first and removes the host container only when it is empty. It finds the CA by the name in the finding (its display name or its directory name) and escapes the name in every directory path (RFC 4514). Before it changes anything it names what no undo can give back.'
             RightsNeeded   = 'Enterprise Admin (the object is in the Configuration partition).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Remove the Enrollment Services object of the CA last: its host name is what the proof of retirement is made for.'
             Parameters     = @(
-                @{ Default = ''; Name = 'CAName'; Description = 'The CA''s name (the CDP object''s name), from the finding.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^(.+)$' }; Required = $true },
-                @{ Default = ''; Name = 'HostName'; Description = 'The CDP host container the object is in (the CA host''s short name), from the finding.'; FillFrom = @{ Field = 'Target'; Pattern = '^CN=(?:\\.|[^,\\])+,CN=((?:\\.|[^,\\])+),CN=CDP,' }; Required = $true },
+                @{ Default = ''; Name = 'CAName'; Description = 'The CA''s name (the name of its CDP objects, without the key index), from the finding.'; FillFrom = @{ Field = 'RelatedCA'; Pattern = '^(.+)$' }; Required = $true },
+                @{ Default = ''; Name = 'HostName'; Description = 'The CDP host container the objects are in (the CA host''s short name), from the finding.'; FillFrom = @{ Field = 'Target'; Pattern = '^CN=(?:\\.|[^,\\])+,CN=((?:\\.|[^,\\])+),CN=CDP,' }; Required = $true },
                 @{ Default = ''; Name = 'NoValidCertificateLeft'; Description = 'Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).'; Required = $false },
                 @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-39-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the object (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
-            HowToVerify    = 'The script ends with "Result: fixed" only when the object is gone; a second run says "Result: nothing to do". Then run the health check: the leftover CDP finding and the CRL findings of that object are gone.'
-            HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the host container (when the script removed it) and the object from the backup, each with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.'
+            HowToVerify    = 'The script ends with "Result: fixed" only when every CDP object of the CA in that container is gone; a second run says "Result: nothing to do". Then run the health check: the leftover CDP findings and the CRL findings of those objects are gone.'
+            HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the host container (when the script removed it) and every CDP object it removed from the backup, each with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.'
             RiskLevel      = 'Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, revocation checks through LDAP could fail).'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-09 (FIX-15)'
-            Proof          = @{ Session = 'FIX-15'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'the printed undo line re-created the host container and the object from the backup: every value, the owner, the explicit access entry and the audit list of each equal to before (object state hashes equal; only the GUIDs and the directory''s own stamps differ, which the script named before the change), the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; the test objects removed afterwards, the Public Key Services subtree equal to before' }
+            ProvenOn       = '2026-12-09 (NIGHT-2)'
+            Proof          = @{ Session = 'NIGHT-2'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'the printed undo line re-created every removed CDP object (and in the second phase the host container) from the backup: every value, the owner, the explicit access entry and the audit list of each equal to before (object state hashes equal; only the GUIDs and the directory''s own stamps differ, which the script named before the change); with the decoy present the decoy and the container stayed; the object under the other host container was named and left alone, and its own offer refused (not the host''s container; nothing changed); the fault back and detected again (Confirmed, ca-host-retired), then the script again and a verify run (the three leftovers gone); a second run said nothing to do; the test objects removed afterwards, the Public Key Services subtree equal to before' }
             Script         = @'
 <#
 Fix: the CDP object of a retired CA (its host no longer exists) is still in Active Directory; nobody publishes a new CRL there
@@ -1139,23 +1139,25 @@ Example: .\Remove-RetiredCaCdpObject.ps1 -CAName Example-Old-CA -HostName OLD-CA
 
 Why the fault happens: uninstalling a CA leaves its CDP objects (on purpose: clients still check revocation of the certificates it issued)
 until someone removes them.
-Why the fix works: once no certificate of the CA can be valid, nobody reads its CRL; removing the object (and its host container when it
-is empty) ends the leftover.
+Why the fix works: once no certificate of the CA can be valid, nobody reads its CRLs; removing every CDP object of the CA in that host
+container (and the container when it is empty) ends the leftover.
 Safety: it acts only when the host that the CA's Enrollment Services object names is proven gone (the DNS servers of its own domain
 have no such name and the directory has no computer account for it; "this computer cannot resolve or reach it" is never enough) and
 the CDP container is that host's; it refuses while a CA certificate of the CA has not expired unless you confirm with
--NoValidCertificateLeft that no certificate it issued is still valid. It writes every value of the object (base and delta CRL) to files
-first and removes the host container only when it is empty. Remove the Enrollment Services object last (its host name is the proof).
-Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the container when it was removed and the object
+-NoValidCertificateLeft that no certificate it issued is still valid. It takes every CDP object of the CA in that container: the one
+named after the CA and those of earlier CA keys ("CA(1)", "CA(2)" ...); objects of the CA under another host container are named and
+left alone. It writes every value of each object (base and delta CRL) to files first and removes the host container only when it is
+empty. Remove the Enrollment Services object last (its host name is the proof).
+Undo: the script prints the exact command at the end ("Undo: ..."): it re-creates the container when it was removed and every object
 from the backup, each with every value and its owner, group and access list (and its audit list when this account could read it).
 Before it changes anything, the script names what no undo can give back (the GUID and the creation and change stamps that the directory
 sets itself).
 #>
 [CmdletBinding()]
 param(
-    # The CA's name (the object's name), from the finding.
+    # The CA's name (the name of its CDP objects, without the key index), from the finding.
     [Parameter(Mandatory = $true)][string]$CAName,
-    # The CDP host container the object is in (the CA host's short name), from the finding.
+    # The CDP host container the objects are in (the CA host's short name), from the finding.
     [Parameter(Mandatory = $true)][string]$HostName,
     # Switch: you confirm that no certificate this CA issued is still valid (needed while its CA certificate has not expired).
     [switch]$NoValidCertificateLeft,
@@ -1257,6 +1259,12 @@ function Get-UndoRecord($Entry, [string]$ParentDn, [string]$Rdn) {
         Values = @($values); Sddl = $sddl; Masks = $masks; Sections = $sections; Lost = $lost; Odd = @($odd) }
 }
 $Kind = 'CDP'
+# AD CS keeps one CDP object per CA key: the one named after the CA (key index 0) and, after each renewal with a new key, one named
+# "CA(1)", "CA(2)" ... (the CRL name suffix). Every one of them belongs to the CA; a name that only starts with the CA's name does not.
+function Test-CaCdpName([string]$Name, [string]$CaName) {
+    if (-not $Name -or -not $CaName) { return $false }
+    return ($Name -ieq $CaName -or $Name -imatch ('^' + [regex]::Escape($CaName) + '\(\d+\)$'))
+}
 $hostRdn = 'CN=' + (ConvertTo-RdnValue $HostName)
 $parent = '{0},CN=CDP,{1}' -f $hostRdn, $pks
 # The CA's Enterprise CA object, found by the name in the finding: its display name or its directory name (AD CS stores a CA name that
@@ -1267,10 +1275,19 @@ $hits = @($sr.FindAll())
 if ($hits.Count -gt 1) { throw ('Result: not fixed - {0} Enterprise CA objects answer to the name {1}: give the CA''s directory name (the name of its object). Nothing was changed.' -f $hits.Count, $CAName) }
 $cn = $(if ($hits.Count -eq 1) { [string]$hits[0].Properties['cn'][0] } else { $CAName })
 $rdn = 'CN=' + (ConvertTo-RdnValue $cn)
-$dn = '{0},{1}' -f $rdn, $parent
 # 1. Precheck (read-only).
-if (-not [ADSI]::Exists((Get-AdsPath $dn))) { Write-Output ('Result: nothing to do - no CDP object {0}.' -f $dn); return }
-$o = [ADSI](Get-AdsPath $dn)
+# Every CDP object of the CA in the host container, in name order.
+if (-not [ADSI]::Exists((Get-AdsPath $parent))) { Write-Output ('Result: nothing to do - no CDP host container {0}.' -f $parent); return }
+$hc = [ADSI](Get-AdsPath $parent)
+$targets = @(@($hc.Children) | Where-Object { $_.psbase.SchemaClassName -eq 'cRLDistributionPoint' -and (Test-CaCdpName ([string]$_.Properties['cn'].Value) $cn) } | Sort-Object { [string]$_.Properties['cn'].Value })
+if ($targets.Count -eq 0) { Write-Output ('Result: nothing to do - no CDP object of {0} under {1}.' -f $cn, $parent); return }
+# CDP objects of the same CA under another host container (an earlier host of the CA) are named and left alone: their host is not the one proven gone.
+$sx = New-Object DirectoryServices.DirectorySearcher(([ADSI](Get-AdsPath ('CN=CDP,' + $pks))), ('(&(objectClass=cRLDistributionPoint)(|(cn={0})(cn={0}\28*)))' -f (ConvertTo-FilterValue $cn)))
+$hcDn = [string]$hc.Properties['distinguishedName'].Value
+foreach ($x in @($sx.FindAll())) {
+    $xdn = [string]$x.Properties['distinguishedName'][0]
+    if ((Test-CaCdpName ([string]$x.Properties['cn'][0]) $cn) -and -not $xdn.EndsWith(',' + $hcDn, [StringComparison]::OrdinalIgnoreCase)) { Write-Output ('Not touched (another host container): {0}' -f $xdn) }
+}
 if ($hits.Count -eq 0) { throw ('Result: not fixed - {0} has no Enrollment Services object, so this script cannot prove that its host is gone (it reads the host name there). Remove the Enrollment Services object last. Nothing was changed.' -f $CAName) }
 $eo = $hits[0].GetDirectoryEntry(); $caHost = [string]$eo.Properties['dNSHostName'].Value; $esCerts = @($eo.Properties['cACertificate'])
 $proof = Get-RetirementProof $caHost
@@ -1280,12 +1297,13 @@ Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven 
 if ($HostName -ine ($caHost -split '\.')[0]) { throw ('Result: not fixed - the CDP container {0} is not the container of the host {1} that {2} is registered on: check the names. Nothing was changed.' -f $HostName, $caHost, $CAName) }
 $aiaPath = Get-AdsPath ('{0},CN=AIA,{1}' -f $rdn, $pks); if ([ADSI]::Exists($aiaPath)) { $aia = @(([ADSI]$aiaPath).Properties['cACertificate']) } else { $aia = @() }
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
-if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need this entry. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
-# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need these entries. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
+Write-Output ('Before: {0} CDP object(s) of {1} under {2}: {3}' -f $targets.Count, $cn, $HostName, (@($targets | ForEach-Object { [string]$_.Properties['cn'].Value }) -join ', '))
+# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed. The host container is kept
+# for the undo (and removed) only when every child of it is one of the CA's CDP objects.
 $records = New-Object System.Collections.ArrayList
-$hc = [ADSI](Get-AdsPath $parent)
-if (@($hc.Children).Count -eq 1) { [void]$records.Add((Get-UndoRecord $hc ('CN=CDP,' + $pks) $hostRdn)) }
-[void]$records.Add((Get-UndoRecord $o $parent $rdn))
+if (@($hc.Children).Count -eq $targets.Count) { [void]$records.Add((Get-UndoRecord $hc ('CN=CDP,' + $pks) $hostRdn)) }
+foreach ($t in $targets) { [void]$records.Add((Get-UndoRecord $t $parent ('CN=' + (ConvertTo-RdnValue ([string]$t.Properties['cn'].Value))))) }
 $odd = @($records | ForEach-Object { $_.Odd })
 if ($odd.Count -gt 0) { throw ('Result: not fixed - the undo could not give back {0}: they are of a kind the undo cannot write back. Nothing was changed.' -f ($odd -join ', ')) }
 foreach ($r in $records) {
@@ -1306,21 +1324,25 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
 if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $safe = $cn -replace '[\\/:*?"<>|]', '_'
-$lines = foreach ($n in @($o.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($o.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
-@('distinguishedName: ' + $dn) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, $safe))
+foreach ($t in $targets) {
+    $tn = [string]$t.Properties['cn'].Value
+    $lines = foreach ($n in @($t.Properties.PropertyNames | Sort-Object)) { foreach ($v in @($t.Properties[$n])) { if ($v -is [byte[]]) { '{0}: <{1} bytes>' -f $n, $v.Length } else { '{0}: {1}' -f $n, [string]$v } } }
+    @('distinguishedName: ' + [string]$t.Properties['distinguishedName'].Value) + $lines | Out-File (Join-Path $BackupPath ('{0}-{1}.txt' -f $Kind, ($tn -replace '[\\/:*?"<>|]', '_')))
+}
 $data = Join-Path $BackupPath ('{0}-{1}-undo.xml' -f $Kind, $safe)
 $records | Select-Object Dn, Path, ParentPath, Rdn, Class, Values, Sddl, Masks, Sections | Export-Clixml -LiteralPath $data -Depth 5
 $check = @(Import-Clixml -LiteralPath $data)
 if ($check.Count -ne $records.Count -or @($check | Where-Object { -not $_.Sddl }).Count -gt 0) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
-Write-Output ('Backup: {0} (every value and the security descriptor, in {1})' -f $BackupPath, (Split-Path -Leaf $data))
+Write-Output ('Backup: {0} (every value and the security descriptor of {1} object(s), in {2})' -f $BackupPath, $records.Count, (Split-Path -Leaf $data))
 $undo = "Undo: foreach (`$r in @(Import-Clixml -LiteralPath '{0}')) {{ if ([adsi]::Exists(`$r.Path)) {{ continue }}; `$n = ([adsi]`$r.ParentPath).Create(`$r.Class, `$r.Rdn); foreach (`$a in @(`$r.Values)) {{ foreach (`$v in @(`$a.Values)) {{ [void]`$n.Properties[`$a.Name].Add(`$v) }} }}; `$n.CommitChanges(); `$n.psbase.Options.SecurityMasks = `$r.Masks; `$n.psbase.ObjectSecurity.SetSecurityDescriptorSddlForm(`$r.Sddl, `$r.Sections); `$n.CommitChanges() }}" -f ($data -replace "'", "''")
-# 3. Change.
-$o.DeleteTree()
+# 3. Change: every CDP object of the CA, then the host container when it is empty.
+$gonePaths = @($targets | ForEach-Object { [string]$_.psbase.Path })
+foreach ($t in $targets) { $t.DeleteTree() }
 $p = [ADSI](Get-AdsPath $parent); if (@($p.Children).Count -eq 0) { $p.DeleteTree(); Write-Output ('Removed the empty container {0}' -f $HostName) }
-# 4. Verify.
-if ([ADSI]::Exists((Get-AdsPath $dn))) { Write-Output $undo; throw 'Result: not fixed - the object is still there.' }
-Write-Output 'After: the object is gone'
-Write-Output 'Result: fixed - the CDP object of the retired CA is removed.'
+# 4. Verify: every one is gone.
+if (@($gonePaths | Where-Object { [ADSI]::Exists($_) }).Count -gt 0) { Write-Output $undo; throw 'Result: not fixed - a CDP object of the CA is still there.' }
+Write-Output ('After: {0} CDP object(s) gone' -f $gonePaths.Count)
+Write-Output 'Result: fixed - every CDP object of the retired CA in that host container is removed.'
 Write-Output $undo
 '@
         },
