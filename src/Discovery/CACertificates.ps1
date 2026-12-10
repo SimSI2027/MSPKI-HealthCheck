@@ -56,24 +56,24 @@ function Merge-MspkiCACertificate {
         }
         foreach ($c in $ca.Certificates) { & $add $c 'AD:EnrollmentServices' $ca.Name 'cACertificate on the Enrollment Services object' $null }
     }
-    # 3. AD containers. An object named after the CA's common name belongs to that CA.
+    # 3. AD containers. NIGHT-2 (ROADMAP F15-4; the principle of owner decision D59): an AD object's name never ties a certificate to a
+    #    CA. The object's name is kept as evidence, and an object named after a CA (its display name or its directory name) is noted, so
+    #    that a certificate in it that none of the CA's keys ties (step 4) is named a lookalike of that CA.
+    $namedFor = @{}
     foreach ($a in $AdEntries) {
-        $owner = ''
-        foreach ($ca in $EnterpriseCAs) {
-            if ($a.ObjectName -and ($a.ObjectName -eq $ca.CommonName -or $a.ObjectName -eq $ca.Name)) { $owner = $ca.Name; break }
-        }
-        $basis = ''
-        if ($owner) { $basis = ('AD object {0} has the CA''s name' -f $a.ObjectName) }
-        & $add $a.Certificate $a.Source $owner $basis $null
-        if ($a.ObjectName -and -not $index[$a.Certificate.Thumbprint].ObjectNames.Contains($a.ObjectName)) {
-            [void]$index[$a.Certificate.Thumbprint].ObjectNames.Add($a.ObjectName)
+        & $add $a.Certificate $a.Source '' '' $null
+        $tp = $a.Certificate.Thumbprint
+        if ($a.ObjectName -and -not $index[$tp].ObjectNames.Contains($a.ObjectName)) { [void]$index[$tp].ObjectNames.Add($a.ObjectName) }
+        if ($a.ObjectName -and -not $namedFor.ContainsKey($tp)) {
+            foreach ($ca in $EnterpriseCAs) { if ($a.ObjectName -eq $ca.CommonName -or $a.ObjectName -eq $ca.Name) { $namedFor[$tp] = [string]$ca.Name; break } }
         }
     }
-    # 4. FIX-15 (D59, CHECK-3A C3-02): a certificate with the subject of a CA is tied to that CA only by the CA's own keys, never by its
-    #    name alone: it carries the public key of a certificate the CA itself publishes (a renewal with the same key, a cross
-    #    certificate), or a certificate of the CA names it as its previous CA certificate (the CA's "previous CA certificate hash"
-    #    extension). Tying repeats, so a chain of renewals is followed back. A certificate that only copies the subject is a lookalike:
-    #    it is recorded as such and never becomes a generation of the CA.
+    # 4. FIX-15 (D59, CHECK-3A C3-02) and NIGHT-2 (F15-4): a certificate that the CA itself does not publish is tied to a CA only by the
+    #    CA's own keys, never by a name (its subject or the name of the AD object it is in): it carries the public key of a certificate
+    #    the CA publishes (a renewal with the same key, a cross certificate), or a certificate of the CA names it as its previous CA
+    #    certificate (the CA's "previous CA certificate hash" extension). Tying repeats, so a chain of renewals is followed back. A
+    #    certificate that only has a CA's subject, or only sits in an AD object named after a CA, is a lookalike: it is recorded as such
+    #    and never becomes a generation of the CA.
     $keyHex = { param($c) try { (ConvertTo-MspkiHex $c.PublicKey.EncodedKeyValue.RawData) } catch { '' } }
     $prevHex = { param($c) $x = Get-MspkiCertificateExtension -Certificate $c -Oid $script:MspkiOid.PreviousCAHash; if ($null -eq $x) { '' } else { ([string](ConvertFrom-MspkiPreviousCAHashExtension -RawData $x.RawData)).ToUpperInvariant() } }
     $subjects = @{}; $keys = @{}; $prev = @{}
@@ -81,33 +81,34 @@ function Merge-MspkiCACertificate {
         $e = $index[$tp]
         if (-not $e.CAName) { continue }
         $subjects[$e.Certificate.Subject] = $e.CAName
-        $kn = [string]$e.CAName
-        if (-not $keys.ContainsKey($kn)) { $keys[$kn] = @{}; $prev[$kn] = @{} }
-        $k = & $keyHex $e.Certificate; if ($k) { $keys[$kn][$k] = $e.Certificate.Thumbprint }
-        $h = & $prevHex $e.Certificate; if ($h) { $prev[$kn][$h] = $e.Certificate.Thumbprint }
+        $k = & $keyHex $e.Certificate; if ($k -and -not $keys.ContainsKey($k)) { $keys[$k] = @{ CA = [string]$e.CAName; Tp = $e.Certificate.Thumbprint } }
+        $h = & $prevHex $e.Certificate; if ($h -and -not $prev.ContainsKey($h)) { $prev[$h] = @{ CA = [string]$e.CAName; Tp = $e.Certificate.Thumbprint } }
     }
     do {
         $tied = $false
         foreach ($tp in $index.Keys) {
             $e = $index[$tp]
-            if ($e.CAName -or -not $subjects.ContainsKey($e.Certificate.Subject)) { continue }
-            $kn = [string]$subjects[$e.Certificate.Subject]
+            if ($e.CAName) { continue }
             $k = & $keyHex $e.Certificate
-            if ($k -and $keys[$kn].ContainsKey($k)) {
-                $e.CAName = $kn; $e.AssociationBasis = ('same public key as the certificate {0} that this CA publishes (a renewal with the same key, or a cross certificate)' -f $keys[$kn][$k])
+            $up = ([string]$tp).ToUpperInvariant()
+            if ($k -and $keys.ContainsKey($k)) {
+                $e.CAName = $keys[$k].CA; $e.AssociationBasis = ('same public key as the certificate {0} that this CA publishes (a renewal with the same key, or a cross certificate)' -f $keys[$k].Tp)
             }
-            elseif ($prev[$kn].ContainsKey(([string]$tp).ToUpperInvariant())) {
-                $e.CAName = $kn; $e.AssociationBasis = ('named as the previous CA certificate by the certificate {0} of this CA (previous CA certificate hash)' -f $prev[$kn][([string]$tp).ToUpperInvariant()])
+            elseif ($prev.ContainsKey($up)) {
+                $e.CAName = $prev[$up].CA; $e.AssociationBasis = ('named as the previous CA certificate by the certificate {0} of this CA (previous CA certificate hash)' -f $prev[$up].Tp)
             }
             else { continue }
             $tied = $true
-            if ($k) { $keys[$kn][$k] = $tp }
-            $h = & $prevHex $e.Certificate; if ($h) { $prev[$kn][$h] = $tp }
+            if (-not $subjects.ContainsKey($e.Certificate.Subject)) { $subjects[$e.Certificate.Subject] = $e.CAName }
+            if ($k -and -not $keys.ContainsKey($k)) { $keys[$k] = @{ CA = [string]$e.CAName; Tp = $tp } }
+            $h = & $prevHex $e.Certificate; if ($h -and -not $prev.ContainsKey($h)) { $prev[$h] = @{ CA = [string]$e.CAName; Tp = $tp } }
         }
     } while ($tied)
     foreach ($tp in $index.Keys) {
         $e = $index[$tp]
-        if (-not $e.CAName -and $subjects.ContainsKey($e.Certificate.Subject)) { $e['LookalikeOf'] = [string]$subjects[$e.Certificate.Subject] }
+        if ($e.CAName) { continue }
+        if ($subjects.ContainsKey($e.Certificate.Subject)) { $e['LookalikeOf'] = [string]$subjects[$e.Certificate.Subject]; $e['LookalikeBy'] = 'Subject' }
+        elseif ($namedFor.ContainsKey($tp)) { $e['LookalikeOf'] = [string]$namedFor[$tp]; $e['LookalikeBy'] = 'Object' }
     }
 
     $caByName = @{}
@@ -157,12 +158,15 @@ function Merge-MspkiCACertificate {
             else { $role = 'Intermediate'; $roleBasis = 'Not self-issued and not an Enterprise CA' }
         }
         $lookOf = $(if ($e.Contains('LookalikeOf')) { [string]$e['LookalikeOf'] } else { '' })
+        $lookBy = $(if ($e.Contains('LookalikeBy')) { [string]$e['LookalikeBy'] } else { '' })
         if ($lookOf) {
             # FIX-15 (D59): the subject of a CA without any of its keys. Never a generation of that CA, so never "Current". When the CA was
             # read, its own list confirms that the CA does not sign with it (the FIX-1 PD-10 wording, which the diagnosis reads, is kept).
+            # NIGHT-2 (F15-4): the same for a certificate that only sits in an AD object named after the CA.
             $lp = $null
             if ($CAProperties.ContainsKey($lookOf)) { $lp = $CAProperties[$lookOf] }
-            $roleBasis = ('Lookalike: it has the subject of {0}, but not the key of any certificate that {0} publishes; not a certificate of that CA' -f $lookOf)
+            $roleBasis = $(if ($lookBy -eq 'Object') { ('Lookalike: it is in an AD object named after {0}, but has neither its subject nor the key of any certificate that {0} publishes; not a certificate of that CA' -f $lookOf) }
+                else { ('Lookalike: it has the subject of {0}, but not the key of any certificate that {0} publishes; not a certificate of that CA' -f $lookOf) })
             $lifecycle = 'Historical'
             if ($null -ne $lp) {
                 $leftover = $true; $lifecycleConfidence = 'Confirmed'
@@ -185,6 +189,7 @@ function Merge-MspkiCACertificate {
             Leftover            = $leftover   # published in AD under the CA's name, but the CA (read in this run) does not list it
             Lookalike           = [bool]$lookOf   # FIX-15 (D59): has a CA's subject but none of its keys; never a generation
             LookalikeOf         = $lookOf
+            LookalikeBy         = $lookBy         # NIGHT-2 (F15-4): Subject (the CA's subject) or Object (an AD object named after the CA)
             Generation          = $(if ($e.ComCAVersion) { $e.ComCAVersion } else { $info.CAVersion })
             ComIndex            = $e.ComIndex
             ComState            = $e.ComState
@@ -234,7 +239,11 @@ function New-MspkiCACertificateFinding {
     $msg = 'CA certificate{0} of {1} ({2}, {3}): valid until {4} ({5} days).' -f $gen, $target, $Entry.Role, $Entry.Lifecycle, $i.NotAfter, $i.DaysLeft
     # FIX-15 (D59): a lookalike is never described as a certificate (or a generation) of the CA whose subject it copies.
     $look = ($null -ne $Entry.PSObject.Properties['Lookalike'] -and [bool]$Entry.Lookalike)
-    if ($look) { $msg = 'Lookalike certificate with the subject of {0} (not a certificate of that CA: none of its keys): valid until {1} ({2} days).' -f [string]$Entry.LookalikeOf, $i.NotAfter, $i.DaysLeft }
+    if ($look) {
+        $by = $(if ($null -ne $Entry.PSObject.Properties['LookalikeBy']) { [string]$Entry.LookalikeBy } else { '' })
+        if ($by -eq 'Object') { $msg = 'Certificate in the AD object of {0} (not a certificate of that CA: neither its subject nor any of its keys): {3}, valid until {1} ({2} days).' -f [string]$Entry.LookalikeOf, $i.NotAfter, $i.DaysLeft, $i.Subject }
+        else { $msg = 'Lookalike certificate with the subject of {0} (not a certificate of that CA: none of its keys): valid until {1} ({2} days).' -f [string]$Entry.LookalikeOf, $i.NotAfter, $i.DaysLeft }
+    }
     $bc = 'absent'
     if ($null -ne $i.IsCA) {
         $bc = 'CA={0}' -f $i.IsCA

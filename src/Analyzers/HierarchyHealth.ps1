@@ -335,8 +335,11 @@ function Test-MspkiCaLookalike {
         if ([bool](& $prop $g 'InCertificationAuthorities')) { $where += 'Certification Authorities' }
         $whereText = $(if ($where.Count -gt 0) { $where -join ', ' } else { 'AD' })
         $own = @($Generations | Where-Object { -not [bool](& $prop $_ 'Lookalike') -and [string]$_.CAName -eq $of })
+        # NIGHT-2 (F15-4): a certificate that only sits in an AD object named after the CA (another subject) is named so.
+        $byObject = ([string](& $prop $g 'LookalikeBy') -eq 'Object')
         $ev = New-Object System.Collections.ArrayList
-        [void]$ev.Add(('Subject: {0} (the subject of the Enterprise CA {1})' -f $g.Subject, $of))
+        if ($byObject) { [void]$ev.Add(('Subject: {0} (another subject; it is in an AD object named after the Enterprise CA {1})' -f $g.Subject, $of)) }
+        else { [void]$ev.Add(('Subject: {0} (the subject of the Enterprise CA {1})' -f $g.Subject, $of)) }
         [void]$ev.Add(('Issuer: {0}' -f $g.Issuer))
         [void]$ev.Add(('Thumbprint (SHA-1): {0}; valid {1:yyyy-MM-dd} to {2:yyyy-MM-dd}' -f $g.Thumbprint, $g.NotBefore, $g.NotAfter))
         [void]$ev.Add(('Published in: {0}' -f $whereText))
@@ -350,7 +353,8 @@ function Test-MspkiCaLookalike {
         $p = @{ Category = 'Hierarchy'; Role = $(if ($g.SelfIssued) { 'StandaloneRoot' } else { 'IssuingCA' }); Target = ('{0} ({1})' -f $g.Subject, $g.Thumbprint)
             RelatedCA = $of; Sources = @('Analysis:Generations'); Confidence = $(if ($leftover) { 'Confirmed' } else { 'Referenced' }); Evidence = @($ev)
             Status = 'Warning'; StatusCode = 'CONFIG_MISMATCH'; Severity = 'Low'
-            Message = ('A certificate in {0} has the subject of {1} (valid to {2:yyyy-MM-dd}) but none of its keys: a lookalike leftover, not a generation of that CA.' -f $whereText, $of, $g.NotAfter)
+            Message = $(if ($byObject) { ('A certificate in {0} is in the AD object of {1} (valid to {2:yyyy-MM-dd}) but has neither its subject nor any of its keys: a lookalike leftover, not a generation of that CA.' -f $whereText, $of, $g.NotAfter) }
+                else { ('A certificate in {0} has the subject of {1} (valid to {2:yyyy-MM-dd}) but none of its keys: a lookalike leftover, not a generation of that CA.' -f $whereText, $of, $g.NotAfter) })
             Notes = $(if ($leftover) { ('{0} was read in this run and does not list this certificate among its own signing certificates.' -f $of) } else { ('{0} was not read in this run; its keys were taken from its Enrollment Services object and the certificates it publishes in AD.' -f $of) })
             Remediation = 'Find out where it came from (an earlier installation of a CA with the same name, a test, or a copy from another forest). If nothing depends on it, the PKI owner keeps a copy and removes it from the containers that hold it (Enterprise Admins; the Enterprise PKI console, Manage AD Containers).' }
         [void]$out.Add((New-MspkiHierarchyFinding -P $p -EntityIds @((Get-MspkiEntityId -Type 'CACertificate' -Key $g.Thumbprint))))
@@ -712,6 +716,7 @@ function Invoke-MspkiHierarchyAnalysis {
             InAIA = [bool]$e.InAIA; InNTAuth = [bool]$e.InNTAuth; Parents = @(); Role = $(if ($null -ne $e.PSObject.Properties['Role']) { [string]$e.Role } else { '' })
             Leftover = ($null -ne $e.PSObject.Properties['Leftover'] -and [bool]$e.Leftover)
             Lookalike = ($null -ne $e.PSObject.Properties['Lookalike'] -and [bool]$e.Lookalike); LookalikeOf = $(if ($null -ne $e.PSObject.Properties['LookalikeOf']) { [string]$e.LookalikeOf } else { '' })
+            LookalikeBy = $(if ($null -ne $e.PSObject.Properties['LookalikeBy']) { [string]$e.LookalikeBy } else { '' })
             InCertificationAuthorities = ($null -ne $e.PSObject.Properties['InCertificationAuthorities'] -and [bool]$e.InCertificationAuthorities) }
     }
     $gens = @($gens)
