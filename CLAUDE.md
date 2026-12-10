@@ -206,6 +206,18 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D70. Commit guard.** A commit message whose subject holds a byte-order mark, a zero-width or another invisible character is rejected.
   History that is already pushed is not rewritten.
 
+### Owner decisions of 2026-12-10, night (standing on branch feature/catalog-hardening; given for session NIGHT-3; record in `docs/NIGHT-3.md`)
+(Numbered from D74: feature/migration-planner already holds D71 to D73.)
+- **D74. Exit codes everywhere (F11-2).** Every catalog entry follows the exit-code convention: 0 = fixed or nothing to do; 1 = not fixed,
+  nothing changed; 2 = stopped partway, use the printed backup. No entry ends by throwing an error block; every failure prints one plain
+  sentence and ends with the right code.
+- **D75. Wait for the CA (D45).** Every entry that restarts Certificate Services waits for the CA to answer (a read every 2 s, up to 60 s,
+  as RP-01 does), and so does its printed undo line.
+- **D76. RP-37's undo (F15-2).** RP-37's undo restores every value it removed (D60). RP-37's state is decided by the next independent
+  check, whatever this session's result.
+- **D77. Entry states on this branch.** An Offerable entry whose script text changes goes Under revision and returns to Offerable only
+  after a passed live cycle of this branch's build in the same session. Main's states never change.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

@@ -1626,3 +1626,14 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - CHANGELOG "Unreleased" covers everything since DOCS-1; README and user guide gained Quantum Readiness and the rights principle (worded
   for the health check: some repair scripts the user runs need Enterprise Admins). Catalog statements match main (27 / 16 / 1).
 - Next: release preparation (packaging). Open: the release zip does not ship `docs/HOWTO/quantum-readiness.md`, which the README links.
+
+## 2026-12-10: NIGHT-3, catalog hardening (branch `feature/catalog-hardening`; record `docs/NIGHT-3.md`)
+- Owner decisions D74 to D77 (CLAUDE.md on this branch): exit-code convention for every entry (F11-2), CA restarts wait for the CA to
+  answer (D45), RP-37's undo restores every value (F15-2), entry states on this branch only. 40 of 44 entries now follow the convention.
+- 23 Offerable entries revised and live-proven again (old and new build, both accounts, refusals, fix, undo, fix again, second run,
+  restore check, final runs equal); RP-21 got a folder check after its first cycle found that a mistyped folder was accepted. RP-16, 20,
+  34 left unconverted (their proof would change IIS authentication or publish a CRL). 14 Under revision entries converted, states unchanged.
+- RP-37 rebuilt on RP-38 to RP-40's D60 pattern (red on main's text, also live: crash and exit 0); one ghost-CA cycle passed (undo
+  hash-equal); stays Under revision for the next independent check. States: 27 Offerable, 16 Under revision, 1 Withdrawn (as main).
+- Full suite 4596 / 4592 passed / 0 failed / 4 skipped, 29.5 min, clean. Final runs equal to DAY-3's main runs except the legacy root
+  CRL passing 75% of its lifetime (time). Next: independent check of this branch and of RP-37; convert RP-16, 20, 34 when they can be proven.
