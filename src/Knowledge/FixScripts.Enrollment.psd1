@@ -1020,7 +1020,7 @@ Write-Output $undoLine
             AppliesTo      = @(@{ Topic = 'LOCAL_CERT_TEMPLATE_UNPUBLISHED' })
             WhyItHappens   = 'The template was removed from the CA''s "Certificate Templates" list during a clean-up or a migration, or by mistake, while certificates from it were still in use.'
             WhyTheFixWorks = 'A CA issues and renews only templates on its list, which it reads from the certificateTemplates attribute of its Enrollment Services object; putting the name back lets clients renew and enrol again once the CA has reloaded its list.'
-            Safety         = 'It refuses a template name that has no template object, a CA that has no Enrollment Services object, a template whose settings match a risk pattern the health check reports (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15) unless every request needs approval or a signature, and a template that a broad group may change (ESC4). It adds only that one name and records the list before the change.'
+            Safety         = 'It refuses a template name that has no template object, a CA that has no Enrollment Services object, a template whose settings match a risk pattern the health check reports (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15) unless every request needs approval or a signature, and a template that a broad group may change (ESC4). It adds only that one name and records the list before the change. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Enterprise Admin (or an account allowed to write the CA''s Enrollment Services object in the Configuration partition).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account.'
             Parameters     = @(
@@ -1032,8 +1032,8 @@ Write-Output $undoLine
             HowToUndo      = 'Run the line the script printed after "Undo:": it takes the name off the CA''s list again.'
             RiskLevel      = 'Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13, ESC15); whether a template was unpublished on purpose (superseded) is for its owner to judge.'
             RestartImpact  = 'None: the CA picks the change up within minutes; a restart of Certificate Services (about 2 seconds) applies it at once.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the printed undo line run (the name taken off the CA list again), then the script again; a second run said nothing to do; an ESC1-like template refused; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the printed undo line run (exit 0, the name taken off the CA list again), the fault back; refused with exit code 1 and nothing changed for an ESC1-like template and for a name with no template object; fixed (exit 0, 4 to 5 names); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the saved one (5 names); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: a certificate template that certificates in use come from is published by no Enterprise CA (it was taken off the CA's list), so those
@@ -1051,6 +1051,8 @@ Safety: the script refuses a template name that has no template object in Active
 a template that matches a risk pattern the health check reports (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15) unless every request needs approval or
 a signature, and a template that a broad group may change (ESC4); it changes only that one attribute by adding one name, and records the list
 before the change.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
+holds the list before the change, and the printed undo line takes the name off again).
 Undo: the script prints the exact command at the end ("Undo: ..."): it takes the name off the CA's list again.
 #>
 [CmdletBinding()]
@@ -1063,13 +1065,22 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-35-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
 $esDn = 'CN={0},CN=Enrollment Services,{1}' -f $CAName, $pks
 $tDn = 'CN={0},CN=Certificate Templates,{1}' -f $TemplateName, $pks
 # 1. Precheck (read-only).
-if (-not [ADSI]::Exists('LDAP://' + $esDn)) { throw ('Result: not fixed - no Enrollment Services object {0}.' -f $CAName) }
-if (-not [ADSI]::Exists('LDAP://' + $tDn)) { throw ('Result: not fixed - no certificate template object {0} in Active Directory: check the name (the template''s cn, not its display name).' -f $TemplateName) }
+if (-not [ADSI]::Exists('LDAP://' + $esDn)) { Exit-Result 1 ('Result: not fixed - no Enrollment Services object {0}. Nothing was changed.' -f $CAName) }
+if (-not [ADSI]::Exists('LDAP://' + $tDn)) { Exit-Result 1 ('Result: not fixed - no certificate template object {0} in Active Directory: check the name (the template''s cn, not its display name). Nothing was changed.' -f $TemplateName) }
 # The template must not match a known risk pattern (the patterns the health check reports; VERIFY-1 V1-09). Stricter than the health
 # check: a pattern counts here whoever may enrol, because publishing offers the template to everyone its own permissions allow.
 #   ESC1 the requester supplies the subject of a certificate that can sign in; ESC2 any purpose, or no purpose given; ESC3 a certificate
@@ -1091,7 +1102,7 @@ foreach ($pol in @($t.Properties['msPKI-Certificate-Policy'] | ForEach-Object { 
     $s = New-Object System.DirectoryServices.DirectorySearcher([ADSI]('LDAP://CN=OID,' + $pks), ('(&(msPKI-Cert-Template-OID={0})(msDS-OIDToGroupLink=*))' -f $pol))
     if ($null -ne $s.FindOne()) { $patterns += ('ESC13 (the issuance policy {0} is linked to a group)' -f $pol) }
 }
-if ($patterns.Count -gt 0 -and ($enrollFlag -band 2) -eq 0 -and $ra -eq 0) { throw ('Result: not fixed - {0} matches a risk pattern: {1}. Publishing it would offer that to everyone who may enrol: review the template first. Nothing was changed.' -f $TemplateName, ($patterns -join '; ')) }
+if ($patterns.Count -gt 0 -and ($enrollFlag -band 2) -eq 0 -and $ra -eq 0) { Exit-Result 1 ('Result: not fixed - {0} matches a risk pattern: {1}. Publishing it would offer that to everyone who may enrol: review the template first. Nothing was changed.' -f $TemplateName, ($patterns -join '; ')) }
 $broad = { param([string]$sid) $sid -in @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545') -or $sid -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$' }
 # A write right is full control (every bit of 0xF01FF), write-DACL (0x40000), write-owner (0x80000), or a write to properties (0x20) that
 # covers all of them or one that decides what a certificate may be used for (the same attributes the health check counts). The rights
@@ -1107,11 +1118,11 @@ $esc4 = @($t.ObjectSecurity.GetAccessRules($true, $true, [System.Security.Princi
             ($aceMask -band 0xF01FF) -eq 0xF01FF -or ($aceMask -band 0xC0000) -ne 0 -or
             (($aceMask -band 0x20) -ne 0 -and ($_.ObjectType -eq [guid]::Empty -or $sensitiveIds -contains $aceObject))) } |
     ForEach-Object { [string]$_.IdentityReference } | Select-Object -Unique)
-if ($esc4.Count -gt 0) { throw ('Result: not fixed - {0} matches a risk pattern: ESC4 (a broad group may change the template itself: {1}). Fix the template''s permissions first. Nothing was changed.' -f $TemplateName, ($esc4 -join ', ')) }
+if ($esc4.Count -gt 0) { Exit-Result 1 ('Result: not fixed - {0} matches a risk pattern: ESC4 (a broad group may change the template itself: {1}). Fix the template''s permissions first. Nothing was changed.' -f $TemplateName, ($esc4 -join ', ')) }
 $e = [ADSI]('LDAP://' + $esDn)
 $list = @($e.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: {0} publishes {1} template(s): {2}' -f $CAName, $list.Count, ($list -join ', '))
-if (@($list | Where-Object { $_ -ieq $TemplateName }).Count -gt 0) { Write-Output ('Result: nothing to do - {0} already publishes {1}.' -f $CAName, $TemplateName); return }
+if (@($list | Where-Object { $_ -ieq $TemplateName }).Count -gt 0) { Exit-Result 0 ('Result: nothing to do - {0} already publishes {1}.' -f $CAName, $TemplateName) }
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -1123,21 +1134,21 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $list | Out-File (Join-Path $BackupPath ('certificateTemplates-{0}.txt' -f $CAName))
-if (-not (Test-Path (Join-Path $BackupPath ('certificateTemplates-{0}.txt' -f $CAName)))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath ('certificateTemplates-{0}.txt' -f $CAName)))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup: {0}' -f (Join-Path $BackupPath ('certificateTemplates-{0}.txt' -f $CAName)))
 $undo = "Undo: `$a = [adsi]'LDAP://{0}'; [void]`$a.Properties['certificateTemplates'].Remove('{1}'); `$a.CommitChanges()" -f ($esDn -replace "'", "''"), $TemplateName
 # 3. Change.
+$changed = $true
 [void]$e.Properties['certificateTemplates'].Add($TemplateName); $e.CommitChanges()
 # 4. Verify.
 $e.RefreshCache(@('certificateTemplates'))
 $now = @($e.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
 Write-Output ('After: {0} publishes {1} template(s)' -f $CAName, $now.Count)
-if (@($now | Where-Object { $_ -ieq $TemplateName }).Count -ne 1) { Write-Output $undo; throw 'Result: not fixed - the name is not on the list.' }
-Write-Output ('Result: fixed - {0} publishes {1} again. The CA picks the change up within minutes (a restart of Certificate Services applies it at once); then renew or enrol.' -f $CAName, $TemplateName)
-Write-Output $undo
+if (@($now | Where-Object { $_ -ieq $TemplateName }).Count -ne 1) { Exit-Result 2 ('Result: stopped partway - the name is not on the list after the change. The list before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 ('Result: fixed - {0} publishes {1} again. The CA picks the change up within minutes (a restart of Certificate Services applies it at once); then renew or enrol.' -f $CAName, $TemplateName)
 '@
         },
         @{

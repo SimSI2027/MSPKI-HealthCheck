@@ -8,7 +8,7 @@ BeforeAll {
     $script:Catalog = @(& (Get-Module MspkiHealthCheck) { Get-MspkiFixScriptCatalog -Reload })
     # FIX-7 (D29) and FIX-8 (D33): an offerable entry has no StateWhy; any other is under revision and says which session repaired it.
     # The states themselves are pinned in tests/Finish1.FixStates.Tests.ps1.
-    $script:StateOk = { param($x) if ([string]$x.State -eq 'Offerable') { [string]$x.StateWhy | Should -Be '' } else { [string]$x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'FIX-6|FIX-8' } }
+    $script:StateOk = { param($x) if ([string]$x.State -eq 'Offerable') { [string]$x.StateWhy | Should -Be '' } else { [string]$x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'FIX-6|FIX-8|NIGHT-3' } }
     # The session that repaired an entry: in StateWhy while it is under revision, in its proof once a live cycle made it offerable again.
     $script:Repaired = { param($x) ([string]$x.StateWhy) + ' ' + [string]$x.Proof.Session }
     $script:Entry = { param([string]$Id) @($script:Catalog | Where-Object { [string]$_.Id -eq $Id })[0] }
@@ -315,7 +315,7 @@ Describe 'RP-43 (a firewall block on the CA host): AUDIT-6B A6B-09' {
         $c = $script:Causes['ca-host-firewall-block']
         $c.Confirmable | Should -BeFalse
         [string]$c.Needs | Should -Match 'D11'
-        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
+        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8|NIGHT-3'
         $e.State | Should -Be 'UnderRevision'
     }
 }
@@ -369,7 +369,7 @@ Describe 'RP-18 (start the Online Responder service): AUDIT-6B A6B-10' {
     It 'the entry repairs ocsp-service-stopped, says FIX-6 and prints an undo' {
         $e = & $script:Entry 'RP-18'
         [string]$e.Repairs | Should -Be 'ocsp-service-stopped'
-        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
+        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8|NIGHT-3'
         [string]$e.Script | Should -Match "'Undo: "
         $t = & $script:Shape $e
         $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
@@ -558,7 +558,7 @@ Describe 'RP-30, RP-31, RP-35 (the CES account and a template publication): AUDI
             [string]$e.Script | Should -Match '"Undo: '
             [string]$e.Script | Should -Match 'MSPKI-HealthCheck\\Backups\\'
             [string]$e.HowToUndo | Should -Match 'Undo:'
-            (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
+            (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8|NIGHT-3'
             (& $script:Shape $e).Offerable | Should -BeTrue
         }
     }
