@@ -156,9 +156,19 @@ Describe 'Roles on a CA server' {
         (& $script:Rule $p 'MR-10').Evidence -join ' ' | Should -Match 'local Administrators on ca01\.corp\.example\.test'
         @($p.Plans[0].RoleFacts.Roles | Where-Object { $_.Role -eq 'CEP' })[0].State | Should -Be 'Confirmed'
     }
+    It 'Web Enrollment and NDES application paths are classified by the one file that names them (NdesProbe.ps1)' {
+        InModuleScope MspkiHealthCheck {
+            Get-MspkiEnrollmentApplicationRole -Path '/CertSrv/mscep' | Should -Be 'NDES'
+            Get-MspkiEnrollmentApplicationRole -Path '/CertSrv/mscep_admin' | Should -Be 'NDES'
+            Get-MspkiEnrollmentApplicationRole -Path '/CertSrv' | Should -Be 'WebEnrollment'
+            Get-MspkiEnrollmentApplicationRole -Path '/certsrv/other' | Should -Be ''
+            Get-MspkiEnrollmentApplicationRole -Path '/ocsp' | Should -Be ''
+        }
+    }
 }
 
-Describe 'CA-side rules MR-03, MR-04, MR-05, MR-12' {    It 'MR-04 is information only, for a legacy CryptoAPI provider and for CNG (false positive: never a prerequisite or blocker)' {
+Describe 'CA-side rules MR-03, MR-04, MR-05, MR-12' {
+    It 'MR-04 is information only, for a legacy CryptoAPI provider and for CNG (false positive: never a prerequisite or blocker)' {
         foreach ($prov in 'Microsoft Strong Cryptographic Provider', 'Microsoft Software Key Storage Provider') {
             $run = & $script:NewRun ([scriptblock]::Create(('param($r) $r.Inventory.CaSettings[0].Platform.CspProvider = ''{0}''' -f $prov)))
             $r = & $script:Rule (& $script:Plan $run) 'MR-04'
@@ -230,7 +240,8 @@ Describe 'Migration view role nodes' {
     }
 }
 
-Describe 'The reads: only with -MigrationPlan, read-only, never admin$ or C$ (static)' {    BeforeAll {
+Describe 'The reads: only with -MigrationPlan, read-only, never admin$ or C$ (static)' {
+    BeforeAll {
         $script:ReadsText = Get-Content -Raw (Join-Path $script:SrcRoot 'Discovery\MigrationRoleReads.ps1')
         $script:StartText = Get-Content -Raw (Join-Path $script:SrcRoot 'Start-MspkiHealthCheck.ps1')
     }

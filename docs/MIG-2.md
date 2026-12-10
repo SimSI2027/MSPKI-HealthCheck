@@ -17,7 +17,8 @@ under `private\DAY-3\` and `out\day-3\`.
 | Rights TemplateAcl, EnrollServicesInstall, NdesInstall, SpnWrite, LocalAdminShareHost, with Learn sources | `src/Knowledge/Migration.psd1` |
 | Role nodes in the Migration view (`role:<role>:<host>`), touched by the role steps | `Get-MspkiMigrationView` |
 | Exports name the roles of a role-only plan | `src/Reporters/MigrationExport.ps1` |
-| Tests (24; the last two added after the lab proof), red 22 of 23 on the pre-MIG-2 engine, then green | `tests/Day3.Mig2.Tests.ps1` |
+| Web Enrollment and NDES application paths classified where every path below the Web Enrollment root is named (rule 4); the first full suite caught MIG-2 naming them elsewhere | `Get-MspkiEnrollmentApplicationRole` in `src/Probes/NdesProbe.ps1` |
+| Tests (26; the last three added after the lab proof and the first full suite), red 22 of 23 on the pre-MIG-2 engine, then green | `tests/Day3.Mig2.Tests.ps1` |
 
 False-positive cases covered by tests: an OCSP address behind an alias of another server is not a role of the CA server; a CA whose only
 other role is publishing its own files is one role (MR-08 Info); an offline root has every role rule Not applicable; MR-04 is information
