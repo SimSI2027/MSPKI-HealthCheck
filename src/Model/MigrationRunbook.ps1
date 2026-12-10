@@ -48,6 +48,25 @@ function Get-MspkiMigrationPlaceholder {
     $ph.Consumers = ((@($kb.Consumers)) -join '; ')
     $ph.NetworkNote = [string]$kb.NetworkNote
     $ph.RootCdpContainer = $(if ($Facts.CdpContainer) { [string]$Facts.CdpContainer } else { & $un 'CDP container name of the root (no directory CDP address was found)' })
+    # DAY-3 D71: the coexistence items of MR-01, per case, with their end dates.
+    $ph.SourceLabel = $(if ($src) { ($src.Split('.')[0]).ToLowerInvariant() } else { & $un 'host name of the source' })
+    $coex = @(@($Rules | Where-Object { $_.Rule -eq 'MR-01' }) | ForEach-Object { @($_.Coexistence) } | Where-Object { $null -ne $_ })
+    $untilOf = { param($items) $d = @($items | Where-Object { $_.UntilState -ne 'Unresolved' } | Sort-Object Until -Descending)[0]; if ($null -eq $d) { & $un 'latest expiry of the certificates that carry it' } else { $d.Until + $(if ($d.UntilState -eq 'Inferred') { ' (upper bound: the CA certificate''s expiry)' } else { '' }) } }
+    $ph.CoexistenceList = $(if ($coex.Count) { (@($coex | ForEach-Object { $_.Url + ': ' + $_.Remedy })) -join ' | ' } else { 'none' })
+    $dir = @($coex | Where-Object { $_.Case -eq 'Directory' })
+    $containers = @($dir | ForEach-Object { $_.Where } | Where-Object { $_ } | Sort-Object -Unique)
+    $ph.CoexDirectoryContainer = $(if ($containers.Count) { (@($containers | ForEach-Object { 'CN=' + $_ + ',CN=CDP,CN=Public Key Services,CN=Services,<CONFIGURATION PARTITION>' })) -join ' ; ' } else { & $un 'old directory location' })
+    $ph.CoexDirectoryUntil = & $untilOf $dir
+    # The publication-only entry (D71): the old host container written literally instead of %2; the command words are in the runbook data.
+    $ph.CoexDirectoryAdd = $(if ($containers.Count) { (@($containers | ForEach-Object { 'Add-CACrlDistributionPoint -Uri "ldap:///CN=%7%8,CN=' + $_ + ',CN=CDP,CN=Public Key Services,CN=Services,%6%10" -PublishToServer -PublishDeltaToServer -Force' })) -join ' ; ' } else { & $un 'old directory location' })
+    $ph.CoexDirectoryRemove = $(if ($containers.Count) { (@($containers | ForEach-Object { 'Remove-CACrlDistributionPoint -Uri "ldap:///CN=%7%8,CN=' + $_ + ',CN=CDP,CN=Public Key Services,CN=Services,%6%10" -Force' })) -join ' ; ' } else { & $un 'old directory location' })
+    $ph.CoexDirectoryKeep = $(if ($containers.Count) { '. Keep its CDP host container ' + ((@($containers | ForEach-Object { 'CN=' + $_ + ',CN=CDP' })) -join ', ') + ' until ' + $ph.CoexDirectoryUntil + ': the new CA publishes there for the old certificates, and step D-04 removes it after that date' } else { ', and its CDP host container CN=' + [string]$ph.SourceShort + ',CN=CDP when it is empty' })
+    $nm = @($coex | Where-Object { $_.Case -eq 'Name' })
+    $ph.CoexNames = $(if ($nm.Count) { (@($nm | ForEach-Object { $_.Where } | Sort-Object -Unique)) -join ', ' } else { & $un 'old host name' })
+    $ph.CoexNameUntil = & $untilOf $nm
+    $ad = @($coex | Where-Object { $_.Case -eq 'Address' })
+    $ph.CoexAddresses = $(if ($ad.Count) { (@($ad | ForEach-Object { $_.Where } | Sort-Object -Unique)) -join ', ' } else { & $un 'old IP address' })
+    $ph.CoexAddressUntil = & $untilOf $ad
     return $ph
 }
 
@@ -68,7 +87,8 @@ function New-MspkiMigrationRunbook {
     $kb = Get-MspkiMigrationKnowledge
     $ph = Get-MspkiMigrationPlaceholder -Subject $Subject -Facts $Facts -Rules $Rules -TargetHost $TargetHost -TargetOS $TargetOS
     $off = [bool]$Facts.Offline
-    $ruleOn = @{}; foreach ($r in $Rules) { if ($r.Result -in @('Blocker', 'Prerequisite', 'Risk')) { $ruleOn[[string]$r.Rule] = $true } }
+    $ruleOn = @{}; $ruleCase = @{}
+    foreach ($r in $Rules) { if ($r.Result -in @('Blocker', 'Prerequisite', 'Risk')) { $ruleOn[[string]$r.Rule] = $true; foreach ($c in @($r.Cases)) { if ($c) { $ruleCase[([string]$r.Rule + '/' + [string]$c)] = $true } } } }
     $phaseOrder = @{}; $i = 0; foreach ($p in @($kb.Phases)) { $phaseOrder[[string]$p.Id] = $i; $i++ }
     $machineText = @{
         Source = $(if ($off) { 'The offline root (' + $ph.CAName + '), off the network' } else { [string]$Subject.Host + ' (the source)' })
@@ -85,7 +105,8 @@ function New-MspkiMigrationRunbook {
     $ordered = @($tmp | Sort-Object P, I | ForEach-Object { $_.S })
     foreach ($s in $ordered) {
         $w = [string]$s.When
-        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } default { $false } }
+        # 'Rule:MR-nn/<Case>' (DAY-3 D71): only when the rule applies with that case (MR-01: Directory, Name, Address).
+        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } '^Rule:(MR-\d+/\w+)$' { $ruleCase.ContainsKey($Matches[1]) } default { $false } }
         if (-not $on) { continue }
         $n++
         # An offline root is a standalone CA with no network: its CA administrators are its local Administrators, on the old and the new
@@ -159,17 +180,31 @@ function Get-MspkiMigrationView {
     & $addEdge ('mig:key:' + ([string]$Facts.CA).ToLowerInvariant()) $caId 'signsFor' $cert.State 'moves'
     & $addEdge ('mig:db:' + ([string]$Facts.CA).ToLowerInvariant()) $caId 'databaseOf' $db.State 'moves'
     & $addEdge $caId 'mig:target' 'hostedOn' 'Unresolved' 'after cutover'
+    # DAY-3 D71: each MR-01 address is a coexistence item (its remedy, its end date, its steps), never a blocker.
+    $coexOf = @{}; foreach ($c in @(@($Rules | Where-Object { $_.Rule -eq 'MR-01' }) | ForEach-Object { @($_.Coexistence) } | Where-Object { $null -ne $_ })) { $coexOf[[string]$c.Node] = $c }
+    $caseSteps = @{}
+    foreach ($s in @($Runbook.Steps)) { if ($s.When -match '^Rule:MR-01(/(\w+))?$') { foreach ($cs in @('Directory', 'Name', 'Address')) { if (-not $Matches[2] -or $Matches[2] -eq $cs) { if (-not $caseSteps.ContainsKey($cs)) { $caseSteps[$cs] = New-Object System.Collections.ArrayList }; [void]$caseSteps[$cs].Add($s.Number) } } } }
+    $coexList = New-Object System.Collections.ArrayList
     foreach ($a in @($Facts.Addresses)) {
-        $moves = $(switch ($a.Class) { 'Alias' { 'Moves with the alias' } 'HostName' { 'Must keep answering at the old name' } 'HostAddress' { 'Must keep answering at the old address' } 'DirectoryHostPath' { 'Must keep being published at the old path' } default { 'Unchanged' } })
-        & $addNode $a.Id 'Address' $a.Url $a.ClassState ('Answers (' + $a.Class + ')') $moves $(if ($a.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath')) { 'Kept alive until ' + $(if ($a.LatestExpiry) { $a.LatestExpiry.Substring(0, 10) } else { 'the latest expiry' }) } else { 'Answers' }) @($a.ClassDetail, $(if ($a.LatestExpiry) { 'Live in certificates until ' + $a.LatestExpiry.Substring(0, 10) + ' (' + $a.LatestExpiryState + ')' } else { $a.LatestExpiryWhy }))
+        $cx = $(if ($coexOf.ContainsKey([string]$a.Id)) { $coexOf[[string]$a.Id] } else { $null })
+        $moves = $(switch ($a.Class) { 'Alias' { 'Moves with the alias' } 'HostName' { 'Keeps answering: the old name becomes an alias of the target' } 'HostAddress' { 'Keeps answering: the target takes the old address over' } 'DirectoryHostPath' { 'Keeps being published: the new CA also publishes there' } default { 'Unchanged' } })
+        $after = $(if ($null -ne $cx) { 'Coexistence until ' + $cx.Until + ', then removed' } elseif ($a.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath')) { 'Kept alive until ' + $(if ($a.LatestExpiry) { $a.LatestExpiry.Substring(0, 10) } else { 'the latest expiry' }) } else { 'Answers' })
+        & $addNode $a.Id 'Address' $a.Url $a.ClassState ('Answers (' + $a.Class + ')') $moves $after @($a.ClassDetail, $(if ($a.LatestExpiry) { 'Live in certificates until ' + $a.LatestExpiry.Substring(0, 10) + ' (' + $a.LatestExpiryState + ')' } else { $a.LatestExpiryWhy }), $(if ($null -ne $cx) { 'Remedy: ' + $cx.Remedy } else { '' }))
         & $addEdge $a.Id $caId 'publishedFor' $(if ($a.Configured -or @($a.CarriedBy).Count) { 'Confirmed' } else { 'Inferred' }) 'stays'
+        if ($null -ne $cx) {
+            $st = @($(if ($caseSteps.ContainsKey($cx.Case)) { @($caseSteps[$cx.Case]) } else { @() }) | Sort-Object)
+            $item = [pscustomobject][ordered]@{ Node = [string]$a.Id; Url = [string]$a.Url; Case = [string]$cx.Case; Until = [string]$cx.Until; UntilState = [string]$cx.UntilState; Remedy = [string]$cx.Remedy; Steps = $st }
+            [void]$coexList.Add($item)
+            $nodes[$a.Id] | Add-Member -NotePropertyName Coexistence -NotePropertyValue ([pscustomobject][ordered]@{ Case = $item.Case; Until = $item.Until; UntilState = $item.UntilState; Remedy = $item.Remedy; Steps = $st }) -Force
+            & $addEdge $a.Id 'mig:target' $(if ($cx.Case -eq 'Directory') { 'coexistencePublishedBy' } else { 'coexistenceServedBy' }) 'Inferred' ('until ' + $cx.Until)
+        }
         if ($a.Class -eq 'Alias' -and $a.Host) {
             $hid = 'host:' + ([string]$a.Host).ToLowerInvariant()
             & $addNode $hid 'Alias' ([string]$a.Host) $a.ClassState ('Points at ' + [string]$ph.SourceHost) ('Re-pointed at ' + [string]$ph.TargetHost) ('Points at ' + [string]$ph.TargetHost) @($a.ClassDetail)
             & $addEdge $a.Id $hid 'servedVia' 'Confirmed' 'stays'
             & $addEdge $hid $srcId 'resolvesTo' $a.ClassState 'moves to the target'
         }
-        elseif ($a.Class -in @('HostName', 'HostAddress')) { & $addEdge $a.Id $srcId 'servedBy' $a.ClassState 'must keep answering' }
+        elseif ($a.Class -in @('HostName', 'HostAddress')) { & $addEdge $a.Id $srcId 'servedBy' $a.ClassState 'until the cutover; then the target (coexistence)' }
     }
     $tp = Get-MspkiMigrationFactValue $Facts 'ca.templates'
     if ($tp.State -eq 'Confirmed') { foreach ($t in @($tp.Value)) { $tid = 'template:' + ([string]$t).ToLowerInvariant(); & $addNode $tid 'Template' ([string]$t) 'Confirmed' 'Enrols here only' 'No enrolment' 'Enrols on the target' @('Published by no other CA of this run'); & $addEdge $tid $caId 'enrollsThrough' 'Confirmed' 'paused' } }
@@ -203,7 +238,7 @@ function Get-MspkiMigrationView {
     $nodeList = @($nodes.Keys | ForEach-Object { $x = $nodes[$_]; $x.Steps = @($x.Steps | Sort-Object); $x.Rules = @($x.Rules | Sort-Object -Unique); $x.EvidenceLines = @($x.EvidenceLines); $x })
     return [pscustomobject][ordered]@{
         View = 'Migration'; States = @('Now', 'During', 'After'); Layout = 'Columns by kind (server, CA/key/database, addresses, aliases, templates and consumers); rows by sorted id. Deterministic, 2D.'
-        Nodes = $nodeList; Edges = @($edges | Sort-Object Id)
+        Nodes = $nodeList; Edges = @($edges | Sort-Object Id); Coexistence = @($coexList | Sort-Object Node)
         Sequence = @($Runbook.Steps | ForEach-Object { $num = $_.Number; [pscustomobject][ordered]@{ Number = $num; Id = $_.Id; Phase = $_.Phase; What = $_.What; Machine = $_.MachineText; Nodes = @($nodeList | Where-Object { $_.Steps -contains $num } | ForEach-Object { $_.Id }) } })
     }
 }
@@ -223,7 +258,7 @@ function New-MspkiMigrationPlan {
     $plans = New-Object System.Collections.ArrayList
     foreach ($caName in @($subject.CAs)) {
         $facts = Get-MspkiMigrationCaFacts -Results $Results -Subject $subject -CAName $caName -Now $Now
-        $rules = @(Test-MspkiMigrationRule -Facts $facts -Now $Now)
+        $rules = @(Test-MspkiMigrationRule -Facts $facts -Now $Now -TargetHost $TargetHost -TargetOS $TargetOS)
         $verdict = Get-MspkiMigrationVerdict -Rules $rules -Facts $facts
         $rb = New-MspkiMigrationRunbook -Subject $subject -Facts $facts -Rules $rules -TargetHost $TargetHost -TargetOS $TargetOS
         $view = Get-MspkiMigrationView -Subject $subject -Facts $facts -Rules $rules -Runbook $rb -Graph (Get-MspkiMigrationProp $Results 'Graph')

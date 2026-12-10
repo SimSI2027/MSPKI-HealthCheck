@@ -85,7 +85,7 @@ Each rule has: what it checks, evidence used, result (blocker, prerequisite, ris
 
 | ID | Rule |
 |---|---|
-| MR-01 | An address that names the host appears in issued certificates: the old name must keep answering until the latest expiry shown. Blocker until a plan exists (alias, redirect or keep-alive). |
+| MR-01 | An address that names the host appears in issued certificates: it must keep answering until the latest expiry shown. Prerequisite with a standard remedy and a coexistence item (D71, section 17); an address that is only published to is not MR-01. |
 | MR-02 | An address uses an alias that points at this host: move the alias at cutover (prerequisite, low risk). |
 | MR-03 | CA key in an HSM: vendor key-migration steps required (prerequisite; the runbook marks them as vendor steps). |
 | MR-04 | CA key on a legacy CSP: moves as is; note that this CA can never use CNG-only algorithms (links to Quantum Readiness). |
@@ -98,9 +98,9 @@ Each rule has: what it checks, evidence used, result (blocker, prerequisite, ris
 | MR-11 | OCSP: revocation configurations that point at this CA's config string or CRL addresses; signing certificates re-enrol on the new host. |
 | MR-12 | Enrolment object host name: updates when the CA is installed on the new host; stale object of the old host must be cleaned (reuses stale-object detection). |
 | MR-13 | Database and log size: time and disk prerequisites on the target. |
-| MR-14 | Offline root: the move must finish inside the current CRL's validity; shows the date. |
+| MR-14 | Offline root: the move must finish inside the current CRL's validity; shows the date. An expired CRL is a prerequisite (publish a new one first; D72). |
 | MR-15 | Publishing path to the web folder: shares and rights for the new host's computer account. |
-| MR-16 | Target OS supports the CA's algorithms (ML-DSA needs Windows Server 2025 at the KB5087539 level or a 2028 build). |
+| MR-16 | Target OS supports the CA's algorithms (ML-DSA needs Windows Server 2025 at the KB5087539 level or a 2028 build). Blocker only when the planned target is known not to support it (D72); unknown target: prerequisite. |
 | MR-17 | CA certificate near renewal: renew before or after the move, not during. |
 | MR-18 | Templates published only on this CA: enrolment for them stops during cutover (risk, with the window length). |
 | MR-19 | Client network paths to the new address: an always-shown checklist item; the product tests paths only from the computer it runs on (D68). |
@@ -175,3 +175,38 @@ Built in a Fable GUI session. Pick a server, pick "Replace this server", optiona
 - **Network paths (D68, design correction).** The "PKI path check" is a developer-only tool (`tools\dev\`), never part of the product. The
   product tests addresses only from the computer it runs on. Section 6's "Network paths" row and MR-19 change accordingly: MR-19 is an
   always-shown checklist item ("run this health check on a client of each network after the move; the before/after comparison covers it").
+
+## 17. Owner decisions of DAY-3 (2026-12-10; D71 to D73 in CLAUDE.md)
+
+- **Old addresses in issued certificates are a prerequisite (D71, MR-01).** An address that names the source host and appears inside issued
+  certificates (the CA prints it in the certificates it issues, or a certificate this run read carries it) is a **prerequisite**, not a
+  blocker, because a standard remedy exists. The remedy goes into the runbook with its end date (the latest expiry of the certificates that
+  carry the address: Confirmed from the certificates read, or the CA certificate's expiry as an Inferred upper bound) and the address is a
+  **coexistence item** in the Migration view (node `Coexistence` with remedy, date and steps; a `coexistence...` edge to the target; the
+  view's `Coexistence` list). The three cases:
+  - **Directory** (a directory CDP path that names the host's container, `CN=<host>,CN=CDP`): the new CA also publishes its CRLs there,
+    publication only, never included in new certificates (`Add-CACrlDistributionPoint -PublishToServer -PublishDeltaToServer`, the old
+    container written literally instead of `%2`), and its computer account gets write on those objects; after the date the entry and
+    the container are removed (steps X-11, X-15, D-04; D-03 keeps the container until then).
+  - **Name** (an address with the host name): the old name keeps resolving to the new server, as an alias (CNAME) once the source's own
+    record is removed, and the new server answers the same path; removed after the date (S-09, X-16, R-04, D-05).
+  - **Address** (the host's IP address): the new server takes the address over, after the source is off; released after the date
+    (X-17, R-05, D-06).
+  An address that is only published to and never included in certificates is not MR-01: it is neither in the CA's certificate address
+  properties nor in a certificate, so it never enters the address list. An address on an alias is MR-02 (move the alias), never a
+  coexistence item. **Lab case checked:** the modern sub CA's directory CDP entry has flags 79 (1 publish + 2 include in the CDP extension
+  + 4 freshest CRL + 8 IDP + 64 deltas), so it is included in its certificates: MR-01, Directory case, like the legacy root's.
+- **Blocked (D72).** A plan is "Blocked" only when the move cannot start and no known in-place remedy exists. The full list of blocking
+  conditions (also `BlockingConditions` in `src/Knowledge/Migration.psd1`; a test keeps the two in step):
+  1. **MR-06**: a policy or exit module that is not the Microsoft default and whose installer, version and configuration are not known
+     (this tool cannot see where it came from).
+  2. **MR-16**: the CA key is post-quantum and the planned target Windows cannot use it (older than Windows Server 2025 at build
+     26100.32860 / KB5087539, and not a Windows Server 2028 build). No planned target, or a Windows Server 2025 without its update level:
+     a prerequisite.
+  Nothing else blocks. An expired offline-root CRL (MR-14) is a prerequisite with its remedy (publish a new CRL on the root first);
+  addresses in issued certificates (MR-01) are prerequisites; an HSM key (MR-03, MIG-2) is a prerequisite with the vendor's key-migration
+  steps. Evidence that was not read is "Not enough evidence", never "Blocked".
+- **Runbook knowledge is documentation data (D73, N2-3).** `src/Knowledge/MigrationRunbook.psd1` is treated like the fix catalog: never
+  executed, never assembled into a script file by the product (a step is copied one at a time), and it passes the catalog's content-safety
+  scans. Its commands never contain a password: they prompt (`Read-Host -AsSecureString`, `certutil -p *`). CLAUDE.md rule 6 has the
+  clarification; the release builder has an exception for that one path, and a test proves the exception covers nothing else.

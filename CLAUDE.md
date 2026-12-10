@@ -206,6 +206,18 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D70. Commit guard.** A commit message whose subject holds a byte-order mark, a zero-width or another invisible character is rejected.
   History that is already pushed is not rewritten.
 
+### Owner decisions of 2026-12-10, Migration Planner (standing; given for session DAY-3; design in `docs/MIGRATION-DESIGN.md` section 17)
+- **D71. Old addresses in issued certificates (MR-01).** An old address inside issued certificates is a prerequisite, not a blocker, when a
+  standard remedy exists: LDAP = the new CA also publishes to the old directory location (publication only, never in new certificates);
+  host name = the old name keeps resolving to the new server (alias or CNAME); each until the latest expiry of the certificates that carry
+  it. The remedy is in the runbook with dates and the address is a coexistence item in the Migration view. An address that is only
+  published to is not MR-01.
+- **D72. "Blocked".** Only when the move cannot start and no known in-place remedy exists: MR-06 (custom module of unknown source) and MR-16
+  (planned target Windows cannot use the CA's key algorithm). The list is in the design and in `src/Knowledge/Migration.psd1`.
+- **D73. Runbook data (N2-3).** `src/Knowledge/MigrationRunbook.psd1` is documentation data like the fix catalog: never executed, never
+  assembled into a script file by the product (copied one step at a time), same content-safety scans; its commands never contain a
+  password (they prompt, for example `certutil -p *`). Rule 6 has the clarification; the release builder has an exception for that one path.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

@@ -29,7 +29,7 @@
         @{ Id = 'Decommission'; Title = 'Decommission'; What = 'Remove old roles and objects.' }
     )
     Rules = @{
-        'MR-01' = @{ Title = 'Addresses that name the host are printed in issued certificates'; Card = 'addresses-live' }
+        'MR-01' = @{ Title = 'Addresses that name the host are inside issued certificates (coexistence until they expire)'; Card = 'addresses-live' }
         'MR-02' = @{ Title = 'Addresses use an alias that points at this host'; Card = 'aliases' }
         'MR-06' = @{ Title = 'Policy or exit module that is not the Microsoft default'; Card = 'ca-name' }
         'MR-07' = @{ Title = 'CAPolicy.inf on the source'; Card = 'ca-name' }
@@ -43,12 +43,19 @@
     }
     Cards = @{
         'ca-name' = @{ Title = 'The CA''s name is not the server''s name'; Text = 'A CA can move to a server with another host name and keep its name, its key and its database. Clients mostly care about the CA''s name and its addresses, not the server.' }
-        'addresses-live' = @{ Title = 'Addresses printed in certificates live until those certificates expire'; Text = 'Every certificate carries AIA and CDP addresses that cannot be edited. An address that names the old server must keep answering (alias or redirect) until the last certificate carrying it expires.' }
+        'addresses-live' = @{ Title = 'Addresses printed in certificates live until those certificates expire'; Text = 'Every certificate carries AIA and CDP addresses that cannot be edited. An address that names the old server must keep answering until the last certificate carrying it expires. Standard remedies: for a directory path, the new CA also publishes there (publication only, never in new certificates); for a host name, the old name becomes an alias of the new server; for an IP address, the new server takes it over. Each ends on a date, then it is removed.' }
         'aliases' = @{ Title = 'Aliases are your friend'; Text = 'An address built on a DNS alias moves by pointing the alias at the new server. An address built on a host name does not.' }
         'one-key' = @{ Title = 'One key, one place, one active CA'; Text = 'The CA''s private key and database move together. The old CA is stopped before the new one starts issuing, or the two databases split.' }
         'offline-root' = @{ Title = 'An offline root is moved differently'; Text = 'No enrolment, no directory enrolment object; its risk is the CRL window: the move must finish before its CRL expires.' }
         'more-than-one-job' = @{ Title = 'A server often does more than one job'; Text = 'Web enrolment, OCSP, CEP, CES and NDES each move in their own way, and a move is a good moment to separate them.' }
     }
+    # Owner decision D72 (DAY-3): "Blocked" means only that the move cannot start and no known in-place remedy exists. These are the only
+    # conditions a rule may report as a blocker (tests/Day3.MigrationRules.Tests.ps1); everything else with a remedy is a prerequisite, and
+    # missing evidence is "Not enough evidence". docs/MIGRATION-DESIGN.md section 17 lists the same.
+    BlockingConditions = @(
+        @{ Rule = 'MR-06'; Condition = 'A policy or exit module that is not the Microsoft default, whose installer, version and configuration are not known.'; Why = 'The CA cannot start on the target without the module, and this tool cannot tell where to get it or how it was configured.' }
+        @{ Rule = 'MR-16'; Condition = 'The CA key is post-quantum and the planned target Windows cannot use it (older than Windows Server 2025 with KB5087539, build 26100.32860).'; Why = 'The target cannot load the key: the move cannot start on that Windows. Choose a target that supports it.' }
+    )
     # MR-20 (always shown, never claimed complete): consumers this read-only tool cannot see.
     Consumers = @(
         'VPN and Wi-Fi (NPS) servers that trust this CA or check its CRL'

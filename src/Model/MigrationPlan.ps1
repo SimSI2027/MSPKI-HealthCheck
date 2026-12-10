@@ -340,6 +340,74 @@ function Get-MspkiMigrationFactValue {
     return @($Facts.Facts | Where-Object { $_.Id -eq $Id })[0]
 }
 
+function Get-MspkiMigrationTargetOsVerdict {
+    <#
+    .SYNOPSIS
+    DAY-3 D72 (MR-16): whether the PLANNED target Windows (the user's -MigrationTargetOS text, never verified) can use a post-quantum CA
+    key: Capable (Windows Server 2028, or Windows Server 2025 at build 26100.32860 / KB5087539 or later), NotCapable (Windows Server 2022 or
+    older), Unknown (nothing given, Windows Server 2025 without its update level, or text this function cannot read). Pure.
+    #>
+    [CmdletBinding()]
+    param([string]$TargetOS = '')
+    $t = [string]$TargetOS
+    if (-not $t.Trim()) { return 'Unknown' }
+    if ($t -match '(?i)\b2028\b') { return 'Capable' }
+    if ($t -match '(?i)\b2025\b|\b26100\b') {
+        if ($t -match '(?i)KB5087539') { return 'Capable' }
+        $m = [regex]::Match($t, '26100\.(\d+)')
+        if ($m.Success) { if ([int64]$m.Groups[1].Value -ge 32860) { return 'Capable' } else { return 'NotCapable' } }
+        return 'Unknown'
+    }
+    if ($t -match '(?i)\b(2022|2019|2016|2012|2008|2003)\b') { return 'NotCapable' }
+    return 'Unknown'
+}
+
+function Get-MspkiMigrationCoexistence {
+    <#
+    .SYNOPSIS
+    DAY-3 D71 (MR-01): the coexistence items of the addresses that name the source host and appear inside issued certificates (the CA
+    prints them in the certificates it issues, or a certificate this run read carries them), each with its standard remedy and its end
+    date (the latest expiry of the certificates that carry it). An address that is only published to is never in the address list (it is
+    neither printed by the CA nor carried by a certificate), so it is never a coexistence item. Pure.
+    Cases: Directory (a directory CDP path that names the host's short name: the new CA also publishes there, publication only),
+    Name (an address with the host name: the old name keeps resolving to the new server), Address (the host's IP address: the new server
+    takes it over).
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Addresses = @(), [string]$TargetHost = '')
+    $out = New-Object System.Collections.ArrayList
+    $target = $(if ($TargetHost) { $TargetHost } else { '<NEW SERVER>' })
+    foreach ($a in @($Addresses | Where-Object { $null -ne $_ -and $_.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath') } | Sort-Object Kind, Url)) {
+        if ($null -ne $a.PSObject.Properties['InCertificates'] -and -not [bool]$a.InCertificates) { continue }
+        $until = $(if ($a.LatestExpiry) { ([string]$a.LatestExpiry).Substring(0, 10) } else { '<UNRESOLVED: latest expiry of the certificates that carry it>' })
+        $untilState = $(if ($a.LatestExpiry) { [string]$a.LatestExpiryState } else { 'Unresolved' })
+        $untilText = $until + $(if ($untilState -eq 'Inferred') { ' (upper bound: the CA certificate''s expiry)' } else { '' })
+        $u = $null; try { $u = [Uri][string]$a.Url } catch { $u = $null }
+        $case = ''; $remedy = ''; $where = ''
+        switch ([string]$a.Class) {
+            'DirectoryHostPath' {
+                $case = 'Directory'
+                $dn = [Uri]::UnescapeDataString(([string]$u.AbsolutePath).TrimStart('/'))
+                $where = $(if ($dn -match '^CN=[^,]+,CN=([^,]+),CN=CDP,') { $Matches[1] } else { '' })
+                $remedy = 'The new CA also publishes its CRLs to the old directory location CN={0},CN=CDP (publication only: never included in new certificates) until {1}.' -f $where, $untilText
+            }
+            'HostName' {
+                $case = 'Name'
+                $where = ([string]$u.Host).ToLowerInvariant()
+                $to = $(if ($u.Scheme -ieq 'ldap') { 'a domain controller' } else { 'the new server ' + $target })
+                $remedy = 'The old name {0} keeps resolving to {1} (an alias, CNAME, once the source and its own DNS record are gone) until {2}, and {3} answers the same path ({4}).' -f $where, $to, $untilText, $(if ($u.Scheme -ieq 'ldap') { 'the directory' } else { 'the new server' }), [string]$u.AbsolutePath
+            }
+            'HostAddress' {
+                $case = 'Address'
+                $where = ([string]$u.Host).Trim('[', ']')
+                $remedy = 'The new server {0} takes over the old address {1} (after the source is off) until {2}, and answers the same path ({3}).' -f $target, $where, $untilText, [string]$u.AbsolutePath
+            }
+        }
+        [void]$out.Add([pscustomobject][ordered]@{ Node = [string]$a.Id; Url = [string]$a.Url; Kind = [string]$a.Kind; Case = $case; Where = $where; Until = $until; UntilState = $untilState; Remedy = $remedy })
+    }
+    return @($out)
+}
+
 function Test-MspkiMigrationRule {
     <#
     .SYNOPSIS
@@ -347,11 +415,12 @@ function Test-MspkiMigrationRule {
     Result: Blocker, Prerequisite, Risk, Info, NotApplicable (with the reason) or NotKnown (the evidence it needs was not read: names it).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Facts, [datetime]$Now = (Get-MspkiUtcNow), [int]$RenewalWarningDays = 0)
+    param([Parameter(Mandatory = $true)]$Facts, [datetime]$Now = (Get-MspkiUtcNow), [int]$RenewalWarningDays = 0, [string]$TargetHost = '', [string]$TargetOS = '')
     $kb = Get-MspkiMigrationKnowledge
     $out = New-Object System.Collections.ArrayList
-    $mk = { param($id, $component, $result, $msg, $evidence, $state)
-        [void]$out.Add([pscustomobject][ordered]@{ Rule = $id; Title = [string]$kb.Rules[$id].Title; Component = $component; Result = $result; Message = $msg; Evidence = @($evidence); EvidenceState = $state; Card = [string]$kb.Rules[$id].Card; AssignedTo = '' })
+    $mk = { param($id, $component, $result, $msg, $evidence, $state, $coex = @())
+        [void]$out.Add([pscustomobject][ordered]@{ Rule = $id; Title = [string]$kb.Rules[$id].Title; Component = $component; Result = $result; Message = $msg; Evidence = @($evidence); EvidenceState = $state; Card = [string]$kb.Rules[$id].Card; AssignedTo = ''
+                Coexistence = @($coex | Where-Object { $null -ne $_ }); Cases = @(@($coex | Where-Object { $null -ne $_ } | ForEach-Object { $_.Case }) | Sort-Object -Unique) })
     }
     $f = { param($id) Get-MspkiMigrationFactValue $Facts $id }
     $off = [bool]$Facts.Offline
@@ -360,9 +429,14 @@ function Test-MspkiMigrationRule {
     $named = @($addr | Where-Object { $_.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath') })
     if ($off) { & $mk 'MR-01' 'Addresses' 'NotApplicable' 'An offline root has no host name in its addresses: its CRL and certificate are served by other servers.' @() 'NotApplicable' }
     elseif ($named.Count) {
-        $ev = @($named | ForEach-Object { '{0} {1}: {2} Live until {3} ({4}).' -f $_.Kind, $_.Url, $_.ClassDetail, $(if ($_.LatestExpiry) { $_.LatestExpiry.Substring(0, 10) } else { '<UNRESOLVED: latest expiry>' }), $_.LatestExpiryState })
+        # DAY-3 D71: a prerequisite with a standard remedy per case, never a blocker; each address is a coexistence item until its date.
+        $coex = @(Get-MspkiMigrationCoexistence -Addresses $named -TargetHost $TargetHost)
+        $ev = @($coex | ForEach-Object { '{0} {1}: {2}' -f $_.Kind, $_.Url, $_.Remedy })
         $st = $(if (@($named | Where-Object { $_.ClassState -ne 'Confirmed' -or $_.LatestExpiryState -ne 'Confirmed' }).Count) { 'Inferred' } else { 'Confirmed' })
-        & $mk 'MR-01' 'Addresses' 'Blocker' ('{0} address(es) of this CA name the host itself. Certificates already issued carry them, so the old name (or directory path) must keep answering until the latest expiry shown. Blocker until a plan exists: an alias for the old name, a redirect, or an extra publication location.' -f $named.Count) $ev $st
+        $caseText = @{ Directory = 'the new CA also publishes to the old directory location, publication only'; Name = 'the old name keeps resolving to the new server (alias)'; Address = 'the new server takes over the old address' }
+        $how = (@($coex | ForEach-Object { $_.Case } | Sort-Object -Unique | ForEach-Object { $caseText[$_] }) -join '; ')
+        $last = @($coex | Where-Object { $_.UntilState -ne 'Unresolved' } | Sort-Object Until -Descending)[0]
+        & $mk 'MR-01' 'Addresses' 'Prerequisite' ('{0} address(es) of this CA name the host itself and are inside issued certificates, so they must keep answering until the last certificate carrying them expires ({1}). Standard remedy: {2}. The runbook has the steps with their dates; the Migration view shows each address as a coexistence item.' -f $named.Count, $(if ($null -ne $last) { $last.Until + $(if ($last.UntilState -eq 'Inferred') { ', upper bound' } else { '' }) } else { '<UNRESOLVED: latest expiry>' }), $how) $ev $st $coex
     }
     elseif (@($addr | Where-Object { $_.Class -eq 'Unresolved' }).Count) {
         & $mk 'MR-01' 'Addresses' 'NotKnown' 'Some addresses could not be resolved in this run, so whether they lead to this host is not known.' @($addr | Where-Object { $_.Class -eq 'Unresolved' } | ForEach-Object { '{0}: {1}' -f $_.Url, $_.ClassDetail }) 'Unresolved'
@@ -405,15 +479,27 @@ function Test-MspkiMigrationRule {
     elseif ($crl.State -ne 'Confirmed') { & $mk 'MR-14' 'CRL' 'NotKnown' ('The offline root''s current CRL was not read: {0}. Find its "next update" date before planning the move.' -f ([string]$crl.Reason).TrimEnd('.')) @() 'Unresolved' }
     else {
         $days = [int]$crl.Value.DaysLeft
-        $res = $(if ($days -lt 0) { 'Blocker' } elseif ($days -lt 30) { 'Risk' } else { 'Prerequisite' })
-        & $mk 'MR-14' 'CRL' $res ('The move must finish, and a new CRL be published from the new root, before {0} ({1} days from now).{2}' -f $crl.Value.NextUpdate.Substring(0, 10), $days, $(if ($days -lt 0) { ' The current CRL has already expired: publish a new one first.' } else { '' })) @('CRL number ' + $crl.Value.Number + ', next update ' + $crl.Value.NextUpdate) 'Confirmed'
+        # DAY-3 D72: an expired CRL has a known in-place remedy (publish a new one on the root before the move): a prerequisite, not a blocker.
+        $res = $(if ($days -lt 0) { 'Prerequisite' } elseif ($days -lt 30) { 'Risk' } else { 'Prerequisite' })
+        & $mk 'MR-14' 'CRL' $res ('The move must finish, and a new CRL be published from the new root, before {0} ({1} days from now).{2}' -f $crl.Value.NextUpdate.Substring(0, 10), $days, $(if ($days -lt 0) { ' The current CRL has already expired: publish a new CRL on the current root first (step P-07), then plan the move inside its new validity.' } else { '' })) @('CRL number ' + $crl.Value.Number + ', next update ' + $crl.Value.NextUpdate) 'Confirmed'
     }
     # MR-16: the target's Windows supports the CA's algorithms.
     $cert = & $f 'ca.cert'
     if ($cert.State -ne 'Confirmed') { & $mk 'MR-16' 'Identity' 'NotKnown' 'The CA certificate was not read, so its algorithm is not known.' @() 'Unresolved' }
     else {
         $pq = ([string]$cert.Value.KeyClass -eq 'PostQuantum') -or ([string]$cert.Value.Key -match '(?i)ML-DSA|SLH-DSA')
-        if ($pq) { & $mk 'MR-16' 'Identity' 'Prerequisite' ('The CA key is post-quantum ({0}). The target needs Windows Server 2025 at build 26100.32860 or later (KB5087539) or a Windows Server 2028 build; an older target cannot load the key.' -f $cert.Value.Key) @('Key: ' + $cert.Value.Key, 'Signature: ' + $cert.Value.Signature) 'Confirmed' }
+        if ($pq) {
+            # DAY-3 D72: the planned target (never verified) decides between Blocker (it cannot use the key: no in-place remedy, pick another
+            # Windows), Info (it can) and Prerequisite (not given, or its update level is not known).
+            $tv = Get-MspkiMigrationTargetOsVerdict -TargetOS $TargetOS
+            $need = 'The target needs Windows Server 2025 at build 26100.32860 or later (KB5087539) or a Windows Server 2028 build; an older target cannot load the key.'
+            $ev16 = @('Key: ' + $cert.Value.Key, 'Signature: ' + $cert.Value.Signature, $(if ($TargetOS) { 'Planned target Windows (not verified): ' + $TargetOS } else { 'Planned target Windows: not given' }))
+            switch ($tv) {
+                'NotCapable' { & $mk 'MR-16' 'Identity' 'Blocker' ('The CA key is post-quantum ({0}) and the planned target ({1}) cannot use it: the move cannot start on that Windows. {2} Choose such a target.' -f $cert.Value.Key, $TargetOS, $need) $ev16 'Confirmed' }
+                'Capable' { & $mk 'MR-16' 'Identity' 'Info' ('The CA key is post-quantum ({0}); the planned target ({1}) supports it. Check its build on the target itself before the cutover (step S-01).' -f $cert.Value.Key, $TargetOS) $ev16 'Inferred' }
+                default { & $mk 'MR-16' 'Identity' 'Prerequisite' ('The CA key is post-quantum ({0}). {1}' -f $cert.Value.Key, $need) $ev16 'Confirmed' }
+            }
+        }
         else { & $mk 'MR-16' 'Identity' 'Info' ('The CA key ({0}) is supported by every Windows Server version in support.' -f $cert.Value.Key) @('Key: ' + $cert.Value.Key) 'Confirmed' }
     }
     # MR-17: CA certificate near renewal.
@@ -464,7 +550,7 @@ function Get-MspkiMigrationVerdict {
     $drivers = New-Object System.Collections.ArrayList
     $unknown = New-Object System.Collections.ArrayList
     $rule = { param($id) @($Rules | Where-Object { $_.Rule -eq $id })[0] }
-    $r01 = & $rule 'MR-01'; if ($r01.Result -eq 'Blocker') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Host-name addresses in live certificates'; Weight = 2; Rule = 'MR-01' }) } elseif ($r01.Result -eq 'NotKnown') { [void]$unknown.Add('Host-name addresses (some addresses unresolved)') }
+    $r01 = & $rule 'MR-01'; if ($r01.Result -in @('Blocker', 'Prerequisite')) { [void]$drivers.Add([pscustomobject]@{ Driver = 'Host-name addresses in live certificates (coexistence until the last one expires)'; Weight = 2; Rule = 'MR-01' }) } elseif ($r01.Result -eq 'NotKnown') { [void]$unknown.Add('Host-name addresses (some addresses unresolved)') }
     $r06 = & $rule 'MR-06'; if ($r06.Result -eq 'Blocker') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Custom policy or exit module'; Weight = 2; Rule = 'MR-06' }) } elseif ($r06.Result -eq 'NotKnown') { [void]$unknown.Add('Custom modules (not read)') }
     $kra = Get-MspkiMigrationFactValue $Facts 'ca.kra'
     if ($kra.State -eq 'Confirmed' -and [int]$kra.Value -gt 0) { [void]$drivers.Add([pscustomobject]@{ Driver = ('Key archival ({0} key recovery agent certificate(s))' -f $kra.Value); Weight = 1; Rule = '' }) } elseif ($kra.State -in @('Unresolved', 'Inaccessible')) { [void]$unknown.Add('Key archival (not read)') }
@@ -472,7 +558,7 @@ function Get-MspkiMigrationVerdict {
     if ($plat.State -eq 'Confirmed' -and [string](Get-MspkiMigrationProp $plat.Value 'CspProvider') -and [string]$plat.Value.CspProvider -notmatch '^Microsoft ') { [void]$drivers.Add([pscustomobject]@{ Driver = ('Key provider that is not a Microsoft software provider ({0}): a hardware security module needs the vendor''s key migration' -f $plat.Value.CspProvider); Weight = 2; Rule = '' }) }
     elseif ($plat.State -ne 'Confirmed' -and -not $Facts.Offline) { [void]$unknown.Add('Key provider, hardware security module or not (not read)') }
     $r13 = & $rule 'MR-13'; if ($r13.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Large database (10 GB or more)'; Weight = 1; Rule = 'MR-13' }) } elseif ($r13.Result -eq 'NotKnown') { [void]$unknown.Add('Database size (not read)') }
-    $r14 = & $rule 'MR-14'; if ($r14.Result -in @('Risk', 'Blocker')) { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root CRL window under 30 days'; Weight = 2; Rule = 'MR-14' }) } elseif ($r14.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root: the move has a CRL deadline'; Weight = 1; Rule = 'MR-14' }) }
+    $r14 = & $rule 'MR-14'; if ($r14.Result -in @('Risk', 'Blocker') -or ($r14.Result -eq 'Prerequisite' -and [string]$r14.Message -match 'already expired')) { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root CRL window under 30 days'; Weight = 2; Rule = 'MR-14' }) } elseif ($r14.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root: the move has a CRL deadline'; Weight = 1; Rule = 'MR-14' }) }
     $r16 = & $rule 'MR-16'; if ($r16.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Post-quantum key: the target''s Windows build matters'; Weight = 1; Rule = 'MR-16' }) }
     $r18 = & $rule 'MR-18'; if ($r18.Result -eq 'Risk') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Templates only this CA publishes (enrolment pauses at cutover)'; Weight = 1; Rule = 'MR-18' }) }
     $w = 0; foreach ($d in $drivers) { $w += [int]$d.Weight }

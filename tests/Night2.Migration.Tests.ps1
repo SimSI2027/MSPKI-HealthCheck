@@ -7,64 +7,7 @@
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-Module $script:ModulePath -Force
-    $script:SrcRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'src'
-    $script:Now = [datetime]::new(2027, 1, 15, 12, 0, 0, [DateTimeKind]::Utc)
-    $script:TpRoot = ('A' * 40); $script:TpIss = ('B' * 40); $script:TpOld = ('C' * 40)
-    # One synthetic run: an offline root (Example Root CA) and an Enterprise issuing CA (Example Issuing CA) on ca01, a second CA on ca02.
-    # $Mutate changes it per test.
-    $script:NewRun = {
-        param([scriptblock]$Mutate = $null)
-        $iss = 'Example Issuing CA'; $h = 'ca01.corp.example.test'
-        $ldapBase = 'CN=Public%20Key%20Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test'
-        $run = [pscustomobject]@{
-            RunInfo   = [pscustomobject]@{ StartedUtc = $script:Now.ToString('yyyy-MM-ddTHH:mm:ssZ'); UserContext = 'CORP\pkiadmin'; IsAdmin = $true }
-            Findings  = @()
-            Inventory = [pscustomobject]@{
-                EnterpriseCAs  = @(
-                    [pscustomobject]@{ Name = $iss; DnsHostName = $h; Config = ($h + '\' + $iss); Templates = @('WebServer', 'ExampleOnlyHere'); Properties = [pscustomobject]@{ CATypeName = 'EnterpriseSubordinate'; KraCertCount = 0 } }
-                    [pscustomobject]@{ Name = 'Example Other CA'; DnsHostName = 'ca02.corp.example.test'; Config = 'ca02.corp.example.test\Example Other CA'; Templates = @('WebServer'); Properties = [pscustomobject]@{ CATypeName = 'EnterpriseSubordinate'; KraCertCount = 0 } }
-                )
-                Hierarchy      = [pscustomobject]@{ Hierarchies = @([pscustomobject]@{ Nodes = @(
-                                [pscustomobject]@{ Key = 'dn:cn=example root ca'; Name = 'Example Root CA'; CAName = ''; Kind = 'OfflineRoot'; Host = ''; Thumbprint = $script:TpRoot; SubjectKeyId = 'A1A1' }
-                                [pscustomobject]@{ Key = 'ca:' + $iss; Name = $iss; CAName = $iss; Kind = 'EnterpriseSubordinate'; Host = $h; Thumbprint = $script:TpIss; SubjectKeyId = 'B2B2' }) }) }
-                CACertificates = @()
-                CdpObjects     = @([pscustomobject]@{ CAName = $iss; HostName = 'CA01'; KeyIndex = 0 })
-                Leads          = @(
-                    [pscustomobject]@{ Kind = 'CDP'; UrlType = 'Http'; Url = 'http://ca01.corp.example.test/CertEnroll/Example%20Issuing%20CA.crl'; Host = 'ca01.corp.example.test'; Sources = @('CA:' + $iss + ':CertCdpUrls') }
-                    [pscustomobject]@{ Kind = 'AIA'; UrlType = 'Http'; Url = 'http://pki.corp.example.test/pki/issuing.crt'; Host = 'pki.corp.example.test'; Sources = @('CA:' + $iss + ':CertAiaUrls') }
-                    [pscustomobject]@{ Kind = 'CDP'; UrlType = 'Ldap'; Url = ('ldap:///CN=Example%20Issuing%20CA,CN=CA01,CN=CDP,' + $ldapBase + '?certificateRevocationList?base?objectClass=cRLDistributionPoint'); Host = ''; Sources = @('CA:' + $iss + ':CertCdpUrls') }
-                    [pscustomobject]@{ Kind = 'CDP'; UrlType = 'Http'; Url = 'http://web01.corp.example.test/pki/root.crl'; Host = 'web01.corp.example.test'; Sources = @('Cert:' + $script:TpIss + ':CDP') }
-                    [pscustomobject]@{ Kind = 'AIA'; UrlType = 'Ldap'; Url = ('ldap:///CN=Example%20Root%20CA,CN=AIA,' + $ldapBase + '?cACertificate?base?objectClass=certificationAuthority'); Host = ''; Sources = @('Cert:' + $script:TpIss + ':AIA') }
-                )
-                CaSettings     = @([pscustomobject]@{ CA = $iss; Host = $h; Outcome = 'Read'; PolicyModule = 'CertificateAuthority_MicrosoftDefault.Policy'
-                        Platform = [pscustomobject]@{ OsRead = $true; OsBuild = '26100'; CspRead = $true; CspProvider = 'Microsoft Software Key Storage Provider' }
-                        Migration = [pscustomobject]@{ ExitModulesRead = $true; ExitModules = @('CertificateAuthority_MicrosoftDefault.Exit')
-                            PeriodsRead = $true; Periods = [pscustomobject]@{ Validity = '2 Years'; Crl = '1 Weeks'; DeltaCrl = '1 Days' }
-                            PublicationRead = $true; CrlPublicationUrls = @('65:C:\Windows\system32\CertSrv\CertEnroll\%3%8%9.crl'); CaCertPublicationUrls = @('1:C:\Windows\system32\CertSrv\CertEnroll\%1_%3%4.crt')
-                            DatabaseRead = $true; Database = [pscustomobject]@{ DatabaseDirectory = 'C:\Windows\system32\CertLog'; LogDirectory = 'C:\Windows\system32\CertLog'; DatabaseBytes = [int64]1GB; LogBytes = [int64]10MB }
-                            CaPolicy = [pscustomobject]@{ Read = $true; Present = $true; Path = 'C:\Windows\CAPolicy.inf'; Size = 300; LastModified = '2026-01-01T00:00:00Z' } } })
-                EndpointTable  = [pscustomobject]@{ Rows = @() }
-            }
-            Graph     = [pscustomobject]@{ Entities = @(
-                    [pscustomobject]@{ Id = 'cacert:' + $script:TpRoot.ToLowerInvariant(); Type = 'CACertificate'; Name = 'CN=Example Root CA'; Properties = [pscustomobject]@{ CAName = 'Example Root CA'; SubjectKeyId = 'A1A1'; AuthorityKeyId = 'A1A1'; SelfIssued = $true; Lifecycle = 'Current'; NotAfter = '2045-01-01T00:00:00Z'; KeyText = 'RSA 4096'; KeyClass = 'Classic'; SignatureText = 'sha256RSA'; Subject = 'CN=Example Root CA' } }
-                    [pscustomobject]@{ Id = 'cacert:' + $script:TpIss.ToLowerInvariant(); Type = 'CACertificate'; Name = 'CN=Example Issuing CA'; Properties = [pscustomobject]@{ CAName = $iss; SubjectKeyId = 'B2B2'; AuthorityKeyId = 'A1A1'; SelfIssued = $false; Lifecycle = 'Current'; NotAfter = '2032-01-01T00:00:00Z'; KeyText = 'RSA 2048'; KeyClass = 'Classic'; SignatureText = 'sha256RSA'; Subject = 'CN=Example Issuing CA' } }
-                    [pscustomobject]@{ Id = 'crl:a1a1:base'; Type = 'CRL'; Name = 'Base CRL of CN=Example Root CA'; Properties = [pscustomobject]@{ AuthorityKeyId = 'A1A1'; IsDelta = $false; NextUpdate = '2027-04-25T12:00:00Z'; ThisUpdate = '2026-10-25T12:00:00Z'; CrlNumber = '0A' } }
-                    [pscustomobject]@{ Id = 'crl:b2b2:base'; Type = 'CRL'; Name = 'Base CRL of CN=Example Issuing CA'; Properties = [pscustomobject]@{ AuthorityKeyId = 'B2B2'; IsDelta = $false; NextUpdate = '2027-01-20T12:00:00Z'; ThisUpdate = '2027-01-13T12:00:00Z'; CrlNumber = '2F' } }
-                    [pscustomobject]@{ Id = 'host:ca01.corp.example.test'; Type = 'Host'; Name = 'ca01.corp.example.test'; Properties = [pscustomobject]@{ Addresses = @('192.0.2.11'); DnsLookup = 'Found' } }
-                    [pscustomobject]@{ Id = 'host:pki.corp.example.test'; Type = 'Host'; Name = 'pki.corp.example.test'; Properties = [pscustomobject]@{ Addresses = @('192.0.2.11'); CanonicalName = 'ca01.corp.example.test'; AliasChain = @('pki.corp.example.test', 'ca01.corp.example.test'); DnsLookup = 'Found' } }
-                    [pscustomobject]@{ Id = 'host:web01.corp.example.test'; Type = 'Host'; Name = 'web01.corp.example.test'; Properties = [pscustomobject]@{ Addresses = @('192.0.2.20'); DnsLookup = 'Found' } }
-                    [pscustomobject]@{ Id = 'host:cdn.corp.example.test'; Type = 'Host'; Name = 'cdn.corp.example.test'; Properties = [pscustomobject]@{ Addresses = @('192.0.2.20'); CanonicalName = 'web01.corp.example.test'; AliasChain = @('cdn.corp.example.test', 'web01.corp.example.test'); DnsLookup = 'Found' } }
-                ) }
-        }
-        if ($null -ne $Mutate) { & $Mutate $run }
-        return $run
-    }
-    $script:Plan = {
-        param($Run, [string]$Server = 'ca01.corp.example.test', [string]$TargetHost = '')
-        InModuleScope MspkiHealthCheck -Parameters @{ R = $Run; S = $Server; T = $TargetHost; N = $script:Now } { param($R, $S, $T, $N) New-MspkiMigrationPlan -Results $R -Server $S -TargetHost $T -Now $N }
-    }
-    $script:Rule = { param($Plan, [string]$Id) @($Plan.Plans[0].Rules | Where-Object { $_.Rule -eq $Id })[0] }
-    $script:Steps = { param($Plan) @($Plan.Plans[0].Runbook.Steps | ForEach-Object { $_.Id }) }
+    . (Join-Path $PSScriptRoot 'MigrationFixture.ps1')
 }
 
 Describe 'Picking a server' {
@@ -123,9 +66,9 @@ Describe 'Address classification (MR-01, MR-02)' {
         (& $script:Cls ('ldap:///CN=CA01,CN=AIA,' + $b + '?cACertificate')).Class | Should -Be 'DirectoryPath'
         (& $script:Cls ('ldap:///CN=Example%20Issuing%20CA,CN=OTHERHOST,CN=CDP,' + $b + '?certificateRevocationList')).Class | Should -Be 'DirectoryPath'
     }
-    It 'makes MR-01 a blocker for host-named addresses and MR-02 a prerequisite for the alias' {
+    It 'makes MR-01 a prerequisite for host-named addresses (DAY-3 D71) and MR-02 a prerequisite for the alias' {
         $p = & $script:Plan (& $script:NewRun)
-        (& $script:Rule $p 'MR-01').Result | Should -Be 'Blocker'
+        (& $script:Rule $p 'MR-01').Result | Should -Be 'Prerequisite'
         @((& $script:Rule $p 'MR-01').Evidence).Count | Should -Be 2
         (& $script:Rule $p 'MR-02').Result | Should -Be 'Prerequisite'
         & $script:Steps $p | Should -Contain 'S-08'
@@ -179,9 +122,10 @@ Describe 'Offline root (false-positive case: no enrolment object is not a fault)
         $p = & $script:Plan (& $script:NewRun { param($r) $r.Inventory.Leads += [pscustomobject]@{ Kind = 'CDP'; UrlType = 'Ldap'; Url = 'ldap:///CN=Example%20Root%20CA,CN=ROOTPC,CN=CDP,CN=Public%20Key%20Services,CN=Services,CN=Configuration,DC=corp,DC=example,DC=test?certificateRevocationList'; Host = ''; Sources = @('Cert:' + $script:TpIss + ':CDP') } }) 'Example Root CA'
         $p.Plans[0].Runbook.Placeholders.RootCdpContainer | Should -Be 'ROOTPC'
     }
-    It 'makes an expired root CRL a blocker' {
+    It 'makes an expired root CRL a prerequisite with its remedy (DAY-3 D72: publish a new CRL first)' {
         $p = & $script:Plan (& $script:NewRun { param($r) $r.Graph.Entities[2].Properties.NextUpdate = '2027-01-01T00:00:00Z' }) 'Example Root CA'
-        (& $script:Rule $p 'MR-14').Result | Should -Be 'Blocker'
+        (& $script:Rule $p 'MR-14').Result | Should -Be 'Prerequisite'
+        (& $script:Rule $p 'MR-14').Message | Should -Match 'already expired'
     }
 }
 
@@ -237,8 +181,11 @@ Describe 'Identity and template rules (MR-16, MR-17, MR-18)' {
 Describe 'Verdict and complexity' {
     It 'takes the worst component, counts, and names the drivers' {
         $v = (& $script:Plan (& $script:NewRun)).Plans[0].Verdict
-        $v.Overall | Should -Be 'Blocked'
-        $v.OverallText | Should -Match '^Blocked: 1 blocker, 2 prerequisites, 1 risk$'
+        $v.Overall | Should -Be 'ReadyWithPrerequisites'
+        $v.OverallText | Should -Match '^Ready with prerequisites: 3 prerequisites, 1 risk$'
+        $b = (& $script:Plan (& $script:NewRun { param($r) $r.Inventory.CaSettings[0].Migration.ExitModules = @('Example.CustomExit') })).Plans[0].Verdict
+        $b.Overall | Should -Be 'Blocked'
+        $b.OverallText | Should -Match '^Blocked: 1 blocker, 3 prerequisites, 1 risk$'
         @($v.Drivers | ForEach-Object { $_.Rule }) | Should -Contain 'MR-01'
         $v.Complexity | Should -Be 'High'
         $v.Partial | Should -BeFalse
@@ -296,11 +243,13 @@ Describe 'Runbook' {
 
 Describe 'Migration view model' {
     BeforeAll { $script:V = (& $script:Plan (& $script:NewRun)).Plans[0].View }
-    It 'reuses the entity graph ids and marks the blockers' {
+    It 'reuses the entity graph ids and marks the blockers (DAY-3: only the D72 conditions; old addresses are coexistence items)' {
         @($script:V.Nodes | ForEach-Object { $_.Id }) | Should -Contain 'host:ca01.corp.example.test'
         @($script:V.Nodes | ForEach-Object { $_.Id }) | Should -Contain 'ca:ca01.corp.example.test\example issuing ca'
         @($script:V.Nodes | ForEach-Object { $_.Id }) | Should -Contain 'host:pki.corp.example.test'
-        @($script:V.Nodes | Where-Object Blocker | ForEach-Object { $_.Kind } | Select-Object -Unique) | Should -Be @('Address')
+        @($script:V.Nodes | Where-Object Blocker).Count | Should -Be 0
+        $vb = (& $script:Plan (& $script:NewRun { param($r) $r.Inventory.CaSettings[0].Migration.ExitModules = @('Example.CustomExit') })).Plans[0].View
+        @($vb.Nodes | Where-Object Blocker | ForEach-Object { $_.Kind } | Select-Object -Unique) | Should -Be @('CA')
     }
     It 'has the three states, an evidence state per node and edge, and steps per node' {
         foreach ($n in $script:V.Nodes) { $n.States.Now | Should -Not -BeNullOrEmpty; $n.States.During | Should -Not -BeNullOrEmpty; $n.States.After | Should -Not -BeNullOrEmpty; $n.Evidence | Should -BeIn @('Confirmed', 'Inferred', 'Unresolved', 'Inaccessible', 'NotApplicable') }
