@@ -124,6 +124,9 @@ function Test-MspkiReleaseZip {
                     if ($k -eq 'certificate loading' -and $leaf -eq 'Certificate.ps1') { continue }
                     # FIX-3: the fix-script catalog is data (shown and copied, never run); only its change patterns are allowed.
                     if ($leaf -like 'FixScripts.*.psd1' -and $k -in @('certutil', 'registry writes', 'service changes', 'AD writes', 'certificate loading')) { continue }
+                    # DAY-3 D73: the Migration Planner's runbook is data like the catalog (shown and copied one step at a time, never run). By
+                    # full path, never by name; certutil and service changes only (tests\Day3.RunbookData.Tests.ps1, tests\Release.Tests.ps1).
+                    if ($p -eq ($top + '/src/Knowledge/MigrationRunbook.psd1') -and $k -in @('certutil', 'service changes')) { continue }
                     $t = $code
                     if ($k -eq 'download' -and $leaf -like 'FixScripts.*.psd1') { $t = $t -replace '(?i)Invoke-WebRequest', '' }
                     if ($k -eq 'certificate loading' -and $leaf -eq 'WebProbes.ps1') { $t = $t -replace '(?i)X509Certificate2\s*\(\s*\$cert\s*\)', '' }

@@ -277,6 +277,12 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
    holds). Only there (by full path, `src\Knowledge\FixScripts.<Area>.psd1`; FIX-4 A2) may text name changes (services, registry, AD,
    certutil, backups) and load a certificate with the `X509Certificate2` constructor; every AV/EDR pattern of this rule stays banned.
    `tests/Fix3.FixScripts.Tests.ps1` proves that no product code runs a script text; `tests/Hygiene.Tests.ps1` holds the narrow exemption.
+   *Clarification (DAY-3, D73):* `src/Knowledge/MigrationRunbook.psd1` is DATA like the fix catalog: the Migration Planner's runbook steps,
+   read only with `Import-PowerShellDataFile`, shown and copied one step at a time, never run, loaded, dot-sourced or assembled into a script
+   file by the product (rule 1 holds). Only there (by full path) may the step text name `certutil`, service changes and file copies; every
+   other pattern of this rule stays banned, it passes the catalog's content-safety scans, and its commands never hold a password (they prompt:
+   `Read-Host -AsSecureString`, `certutil -p *`). The release builder has the same exception for that one path only.
+   `tests/Day3.RunbookData.Tests.ps1` and `tests/Release.Tests.ps1` enforce it.
 7. **No secrets.** Never read, log or export private keys, passwords, tokens, challenge passwords or
    protected configuration values.
 8. **Honest results.** Every finding carries its sources, evidence and confidence. Never present an Inferred

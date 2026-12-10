@@ -38,7 +38,7 @@ Describe 'Release zip for test round 1 (tools\dev\New-MspkiRelease.ps1)' {
     # FIX-6 (AUDIT-6A A6A-19): with the user guide and the changelog, which the testers' page links.
     It 'holds only what testers need: entry scripts, src, README, TESTING, TEST-ROUND-1, USER-GUIDE, CHANGELOG and the example results' {
         $e = @(& $script:Entries $script:ZipA)
-        foreach ($need in @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'docs/HOWTO/watch-list.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/Gui/MainWindow.xaml', 'src/BuildInfo.psd1', 'LICENSE')) {
+        foreach ($need in @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'docs/HOWTO/watch-list.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/Gui/MainWindow.xaml', 'src/BuildInfo.psd1', 'src/Knowledge/MigrationRunbook.psd1', 'LICENSE')) {
             $e | Should -Contain ('MSPKI-HealthCheck/' + $need)
         }
         @($e | Where-Object { $_ -match '/(tests/(?!fixtures/demo-results\.json$)|tools/|site/|out/|private/|ref/|demo/|\.github/)' }) | Should -BeNullOrEmpty
@@ -63,6 +63,10 @@ Describe 'Release zip for test round 1 (tools\dev\New-MspkiRelease.ps1)' {
         @{ What = 'a host that is not reserved'; Entry = 'MSPKI-HealthCheck/src/Notes.md'; Text = ('see pki01.sample' + '.local'); Expect = 'host name' }
         @{ What = 'a private key'; Entry = 'MSPKI-HealthCheck/src/k.pfx'; Text = 'x'; Expect = 'private-key file' }
         @{ What = 'forbidden code'; Entry = 'MSPKI-HealthCheck/src/Model/Extra.ps1'; Text = ('Invoke-' + 'Expression $x'); Expect = 'forbidden pattern' }
+        # DAY-3 D73: the runbook data exception is for src/Knowledge/MigrationRunbook.psd1 only, and for certutil and service changes only.
+        @{ What = 'certutil in a file of the runbook''s name elsewhere'; Entry = 'MSPKI-HealthCheck/src/Model/MigrationRunbook.psd1'; Text = "@{ X = 'certutil -crl' }"; Expect = 'forbidden pattern "certutil"' }
+        @{ What = 'a service change in another knowledge file'; Entry = 'MSPKI-HealthCheck/src/Knowledge/Migration.Extra.psd1'; Text = "@{ X = 'Restart-Service CertSvc' }"; Expect = 'forbidden pattern "service changes"' }
+        @{ What = 'a non-exempt pattern in the runbook data'; Entry = 'MSPKI-HealthCheck/src/Knowledge/MigrationRunbook.psd1'; Text = "@{ X = 'Set-ItemProperty x' }"; Expect = 'forbidden pattern "registry writes"' }
     ) {
         (& $script:Check $script:ZipA).Code | Should -Be 0
         $p = Join-Path $TestDrive ('planted-{0}.zip' -f [guid]::NewGuid().ToString('N'))
