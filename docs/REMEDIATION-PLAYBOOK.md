@@ -2324,19 +2324,21 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
 
 ### RP-21: Serve CRLs and CA certificates with the RFC content types (`Fix-WebCrlMimeType.ps1`)
 - Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`http-content-type-wrong`; docs/FIX-MODE.md section 12).
+- Repairs (cause):  `http-content-type-wrong`; class Repair
 - Applies to:        `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL`.
 - Where to run:      On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.
 - Rights needed:     Local administrator on the web server.
 - Why it happens:    Someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl, and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.
 - Why the fix works: A mimeMap at the publication folder's own location overrides any inherited mapping; IIS then sends the RFC types.
-- Safety:            The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after it has copied the IIS configuration and the folder's content types into its backup folder (owner decision D32).
-- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-TestUrl` (required): One .crl address in that folder, from the finding. · `-BackupPath` (optional; default `%ProgramData%\MSPKI-HealthCheck\Backups\RP-21-<time>`): Folder for the copy of the IIS configuration and of the folder's content types taken before the change (created when needed, with access for Administrators and SYSTEM only). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
+- Safety:            The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after it has copied the IIS configuration and the folder's content types into its backup folder (owner decision D32). Before any change it checks that the site exists and that the test address lies inside the folder (a mistyped folder would otherwise get a map no address uses). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
+- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-TestUrl` (required): One .crl address in that folder, from the finding. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-21-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the copy of the IIS configuration and of the folder's content types taken before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the CRL address is now served as application/pkix-crl. Then run the health check: the Warnings "served with Content-Type text/plain" are gone.
 - How to undo:       Run the lines the script printed after "Undo:": they put back the content types the folder served before. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.
 - Risk:              Low: it changes the .crl and .crt content types of that one folder, after a copy of the IIS configuration.
 - Restart impact:    None: IIS applies the folder setting by itself (about 2 seconds in the lab).
-- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Warning `CONTENT_WRONG_TYPE`, cause `http-content-type-wrong` confirmed (administrator and normal user)) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo lines run (text/plain again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS's own store)
+- Proven in lab (NIGHT-3): inject 2026-12-10 · detect 2026-12-10 (Warning CONTENT_WRONG_TYPE, Confirmed, both accounts, old and new build) · fix 2026-12-10 · verify 2026-12-10 · undo 2026-12-10 (on the web server (this computer): refused with exit code 1, no backup and nothing changed for a folder that does not hold the test address and for an unknown site (the first refusal check of this session found the old check let a mistyped folder through: it ended with exit code 2 and a stray location block, now removed; the script was given the folder check and the cycle repeated); fixed (exit 0); the printed undo lines run, the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); the IIS configuration file hash-equal to the copy taken before the cycle; no IIS-store backups; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Warning `CONTENT_WRONG_TYPE`, cause `http-content-type-wrong` confirmed (administrator and normal user)) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo lines run (text/plain again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS's own store)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Warning `CONTENT_WRONG_TYPE`, topic `HTTP_CONTENT_LABEL` (administrator and normal user)) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: text/plain again; the script again)
   - Proven in lab (BUILD-2): inject 2026-11-30 (`.crl` mapped to `text/plain` at `/pki`) · **not detected** by the product (B2-08: the Content-Type is read into evidence and never judged) · fix (`text/plain` -> `application/pkix-crl`) · verify · rollback proven (the script's IIS backup restored: `text/plain` again), fixed again · `web01`
 
@@ -2354,6 +2356,8 @@ Why the fix works: a mimeMap at the publication folder's own location overrides 
 Safety: the script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of
 that one folder, after it has copied the IIS configuration and the folder's content types into its backup folder.
 Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-21-<time> (or -BackupPath), with access for Administrators and SYSTEM only.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (run the printed undo lines; the IIS
+configuration as it was is in the printed backup folder).
 Undo: the script prints the exact commands at the end ("Undo: ..."): they put back the content types the folder served before.
 #>
 [CmdletBinding()]
@@ -2368,8 +2372,17 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $appcmd)) { throw 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder.' }
+if (-not (Test-Path $appcmd)) { Exit-Result 1 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder. Nothing was changed.' }
 function Get-ContentType([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000
     $resp = $r.GetResponse(); try { return [string]$resp.ContentType } finally { $resp.Close() }
@@ -2378,9 +2391,16 @@ $wanted = [ordered]@{ '.crl' = 'application/pkix-crl'; '.crt' = 'application/pki
 # 1. Precheck (read-only).
 $before = Get-ContentType $TestUrl
 Write-Output ('Before: {0} -> Content-Type {1}' -f $TestUrl, $before)
-if ($before -eq $wanted['.crl']) { Write-Output ('Result: nothing to do - {0} is already served as {1}.' -f $TestUrl, $before); return }
+if ($before -eq $wanted['.crl']) { Exit-Result 0 ('Result: nothing to do - {0} is already served as {1}.' -f $TestUrl, $before) }
+# The folder must be one this server serves, and the test address must lie inside it: appcmd accepts any path under a site, so a
+# mistyped folder would otherwise get a map that no address uses (NIGHT-3).
+$site = ($SitePath -split '/', 2)[0]
+$sub = ''; if ($SitePath -match '/') { $sub = '/' + (($SitePath -split '/', 2)[1]).Trim('/') }
+$siteOut = & $appcmd list site $site
+if ($LASTEXITCODE -ne 0 -or -not $siteOut) { Exit-Result 1 ('Result: not fixed - there is no IIS site "{0}" on this server. Nothing was changed.' -f $site) }
+if ($sub -and $sub -ne '/' -and -not ([Uri]$TestUrl).AbsolutePath.StartsWith($sub + '/', [StringComparison]::OrdinalIgnoreCase)) { Exit-Result 1 ('Result: not fixed - the test address {0} is not in the folder {1}, so the change could not be checked. Nothing was changed.' -f $TestUrl, $SitePath) }
 $current = & $appcmd list config $SitePath -section:system.webServer/staticContent
-if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - {0} is not an IIS path on this server. Nothing was changed.' -f $SitePath) }
+if ($LASTEXITCODE -ne 0) { Exit-Result 1 ('Result: not fixed - {0} is not an IIS path on this server. Nothing was changed.' -f $SitePath) }
 # 2. Backup: a copy of the IIS configuration and of the folder's content types, in the backup folder.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -2392,11 +2412,11 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 ($current -join "`r`n") | Out-File (Join-Path $BackupPath 'staticContent-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'staticContent-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'staticContent-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # The undo, worked out before the change: per extension, the folder's entry goes, and the content type it served before comes back.
 $undo = New-Object System.Collections.ArrayList
@@ -2406,20 +2426,20 @@ foreach ($ext in $wanted.Keys) {
     if ($old.Success) { [void]$undo.Add(('Undo: & "{0}" set config "{1}" -section:system.webServer/staticContent "/+[fileExtension=''{2}'',mimeType=''{3}'']" /commit:apphost' -f $appcmd, $SitePath, $ext, $old.Groups[1].Value)) }
 }
 # 3. Change: at the folder's location, replace the map of each extension with the RFC type.
+$changed = $true
 foreach ($ext in $wanted.Keys) {
     if (($current -join "`n") -match [regex]::Escape("fileExtension=""$ext""")) {
         & $appcmd set config $SitePath -section:system.webServer/staticContent "/-[fileExtension='$ext']" /commit:apphost | Out-Null
     }
     & $appcmd set config $SitePath -section:system.webServer/staticContent "/+[fileExtension='$ext',mimeType='$($wanted[$ext])']" /commit:apphost | Out-Null
-    if ($LASTEXITCODE -ne 0) { $undo | ForEach-Object { Write-Output $_ }; throw ("Result: not fixed - setting the map for $ext failed; the undo lines above put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
+    if ($LASTEXITCODE -ne 0) { Exit-Result 2 ("Result: stopped partway - setting the map for $ext failed; the undo lines below put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
 }
 Start-Sleep -Seconds 2
 # 4. Verify.
 $after = Get-ContentType $TestUrl
 Write-Output ('After: {0} -> Content-Type {1}' -f $TestUrl, $after)
-if ($after -ne $wanted['.crl']) { $undo | ForEach-Object { Write-Output $_ }; throw ("Result: not fixed - still $after (a web.config in the folder may override it); the undo lines above put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
-Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served with the RFC content types.'
-$undo | ForEach-Object { Write-Output $_ }
+if ($after -ne $wanted['.crl']) { Exit-Result 2 ("Result: stopped partway - the map is set but the address is still served as $after (a web.config in the folder may override it); the undo lines below put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
+Exit-Result 0 'Result: fixed - CRLs and CA certificates in that folder are served with the RFC content types.'
 ```
 
 ### RP-22: Allow the delta CRL's plus sign on the publication folder (IIS double escaping) (`Fix-WebDoubleEscaping.ps1`)

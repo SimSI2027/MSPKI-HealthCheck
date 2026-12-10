@@ -24,6 +24,7 @@ BeforeDiscovery {
         @{ Id = 'RP-07'; Restart = $true }
         @{ Id = 'RP-18'; Restart = $false }
         @{ Id = 'RP-10'; Restart = $false }
+        @{ Id = 'RP-21'; Restart = $false }
     )
 }
 
@@ -96,5 +97,22 @@ Describe 'NIGHT-3: the revised scripts follow the exit-code convention' {
         # As a command (the printed undo line is text for the user and may name it).
         $cmds = @((& $script:Ast $Id).FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and @('Restart-Service', 'Start-Service', 'Stop-Service') -contains $n.GetCommandName() -and $n.Extent.Text -match 'CertSvc' }, $true))
         $cmds.Count | Should -Be 0
+    }
+}
+
+Describe 'NIGHT-3: RP-21 checks the folder before it changes anything' {
+    # Found in NIGHT-3's live cycle: appcmd accepts any path under a site, so a mistyped folder got a map no address uses (exit 2).
+    It 'refuses (exit 1) an unknown site and a test address outside the folder, both before the backup' {
+        $s = [string]$script:Entries['RP-21'].Script
+        $backup = $s.IndexOf('# 2. Backup')
+        $backup | Should -BeGreaterThan 0
+        $site = $s.IndexOf('list site $site')
+        $site | Should -BeGreaterThan 0
+        $site | Should -BeLessThan $backup
+        $folder = $s.IndexOf('is not in the folder')
+        $folder | Should -BeGreaterThan 0
+        $folder | Should -BeLessThan $backup
+        $s | Should -Match "Exit-Result 1 \('Result: not fixed - the test address \{0\} is not in the folder \{1\}, so the change could not be checked\. Nothing was changed\.'"
+        $s | Should -Match "Exit-Result 1 \('Result: not fixed - there is no IIS site"
     }
 }
