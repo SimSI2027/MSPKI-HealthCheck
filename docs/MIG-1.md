@@ -74,6 +74,23 @@ Before/after on lab data with no move between the runs (modern sub CA): 11 as ex
 Finding during the proof: the first offline-root plans named an online CA's rights (CA Administrator, source and target local
 Administrators); now an offline root's steps name its own local Administrators (test added, red then green).
 
+## 4b. DAY-3 re-run (2026-12-10; owner decisions D71 to D73, rights of design section 18)
+
+One administrator run of the branch build with `-MigrationPlan` on the legacy root host (exit 3, 120 s, read-only; nothing in the lab
+changed), and the other four plans built from the same results, as in section 4. Every change against NIGHT-2:
+
+| Subject | NIGHT-2 | DAY-3 | Why |
+|---|---|---|---|
+| Legacy root (`root-ca01`) | Blocked: 1 blocker, 1 prerequisite, 1 risk | Ready with prerequisites: 2 prerequisites, 1 risk | D71: its directory CDP path (configured with flags 79, so inside its certificates) is MR-01 Directory case, a prerequisite. Runbook: S-08 lists the item, X-11 adds the publication-only entry for `CN=<old host>,CN=CDP` until 2031-06-02 (upper bound: the CA certificate's expiry), X-15 gives the target write on those objects, D-03 keeps the container until then, D-04 removes it after. The Migration view shows one coexistence item and no blocker. |
+| Modern sub CA (`sub-ca02`) | Blocked: 1 blocker, 1 prerequisite, 1 risk | Ready with prerequisites: 2 prerequisites, 1 risk | The same, with 2036-11-30. Checked which case it is (owner's question): its directory CDP entry has flags 79, so it is included in its certificates (MR-01), not publication-only. Its HTTP addresses stay on the web server's alias (not MR-01, not MR-02). |
+| Pilot sub CA (`pqc-sub01`) | Ready with prerequisites: 2 prerequisites, 1 risk | Ready with prerequisites: 1 prerequisite, 1 risk | D72: MR-16 now reads the planned target. The plan was given "Windows Server 2025 (build 26100.32860 or later)", which supports the ML-DSA key, so MR-16 is information ("check its build on the target itself", step S-01). With no target given it stays a prerequisite; with an older Windows it would block. |
+| Pilot root and modern offline root | Not enough evidence | unchanged | Offline roots: MR-01 does not apply; MR-14's CRL dates (2027-05-28, 2027-05-31) are still in the future. |
+
+All plans: X-01 now publishes the last CRL with a longer validity first and sets the period back before the export (Microsoft's procedure);
+X-05 names Microsoft's order and why the plan keeps the documented alternative; Backup Operators appears nowhere; Cert Publishers is
+"yes" (verified). The before/after comparison on lab data with no move between the runs is unchanged: 11 as expected, 0 not as expected,
+2 not known.
+
 ## 5. Not tested in the lab (fixtures only)
 
 A hardware security module key provider; a custom policy or exit module (and an exit module list stored as a single string); CAPolicy.inf
