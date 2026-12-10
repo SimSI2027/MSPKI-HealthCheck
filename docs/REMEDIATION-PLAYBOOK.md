@@ -2274,14 +2274,15 @@ $undo | ForEach-Object { Write-Output $_ }
 - Rights needed:     Local administrator on the web server.
 - Why it happens:    AD CS names delta CRLs <CA name>+.crl. IIS request filtering treats "+" as a risky character (it may be decoded as a space) and, unless double escaping is allowed, rejects the request with 404.11. Clients that use HTTP then never get the delta CRL, and revocations published since the last base CRL stay unknown to them (with a weekly base: up to a week).
 - Why the fix works: AllowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.
-- Safety:            The script acts only on a URL with a plus sign that answers 404 (404.11 when IIS names the substatus), whose file is in the folder on disk, while double escaping is off for that folder. It refuses an address outside the folder, a missing file (RP-20), any other answer and a second run. It changes that one setting of that one folder, after it has copied the IIS configuration and the folder's request filtering into its backup folder (owner decision D32).
-- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-DeltaUrl` (required): The delta CRL address (with "+") that answers 404, from the finding. · `-BackupPath` (optional; default `%ProgramData%\MSPKI-HealthCheck\Backups\RP-22-<time>`): Folder for the copy of the IIS configuration and of the folder's request filtering taken before the change (created when needed, with access for Administrators and SYSTEM only). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
+- Safety:            The script acts only on a URL with a plus sign that answers 404 (404.11 when IIS names the substatus), whose file is in the folder on disk, while double escaping is off for that folder. It refuses an address outside the folder, a missing file (RP-20), any other answer and a second run. It changes that one setting of that one folder, after it has copied the IIS configuration and the folder's request filtering into its backup folder (owner decision D32). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
+- Parameters:        `-SitePath` (required): IIS path of the publication folder, for example "Default Web Site/pki". · `-DeltaUrl` (required): The delta CRL address (with "+") that answers 404, from the finding. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-22-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the copy of the IIS configuration and of the folder's request filtering taken before the change (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups). · `-TimeoutSeconds` (optional; default `15`): Time limit in seconds for each test request.
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It checks that the delta CRL address answers HTTP 200. Then run the health check: the Fail "The delta CRL could not be downloaded: HTTP 404" is gone.
 - How to undo:       Run the line the script printed after "Undo:": it turns double escaping off again for that folder only. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.
 - Risk:              Low: it allows double escaping on the publication folder only, which holds only static signed files; a URL without a plus sign is refused.
 - Restart impact:    None: IIS applies the folder setting by itself (about 2 seconds in the lab).
-- Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Fail `HTTP_404` "The delta CRL could not be downloaded", cause `web-double-escaping-off` confirmed from the IIS substatus 404.11 (administrator and normal user)) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line run (double escaping off again, the delta answered 404), then the script again; a second run said nothing to do; refused: a URL without a plus sign; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS's own store)
+- Proven in lab (NIGHT-3): inject 2026-12-10 · detect 2026-12-10 (Fail with the confirmed cause, both accounts, old and new build) · fix 2026-12-10 · verify 2026-12-10 · undo 2026-12-10 (the printed undo line run (exit 0, double escaping off again, the delta answered 404), the fault back; refused with exit code 1 and nothing changed for an address without a plus sign and for an address outside the folder; fixed (exit 0); fixed again (exit 0); a second run said nothing to do (exit 0); the folder settings equal to before, no backup in the IIS store; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-12): inject 2026-12-08 · detect 2026-12-08 (Fail `HTTP_404` "The delta CRL could not be downloaded", cause `web-double-escaping-off` confirmed from the IIS substatus 404.11 (administrator and normal user)) · fix 2026-12-08 · verify 2026-12-08 · undo 2026-12-08 (the printed undo line run (double escaping off again, the delta answered 404), then the script again; a second run said nothing to do; refused: a URL without a plus sign; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS's own store)
   - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 (Fail `HTTP_404` "The delta CRL could not be downloaded", cause `web-double-escaping-off` confirmed when the web server names the IIS substatus 404.11 (its detailed error page; IIS shows it to remote clients only when detailed errors are on); otherwise the cause stays unconfirmed and nothing is offered) · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (the printed undo line run (double escaping off again, the delta answered 404 and was detected), then the script again; refused: an address outside the folder, a missing file, a URL without a plus sign, an unknown IIS path, a second run)
   - Proven in lab (FIX-4): inject 2026-12-01 · detect 2026-12-01 (Fail `HTTP_404` "The delta CRL could not be downloaded", cause `web-double-escaping-off` confirmed when the web server names the IIS substatus 404.11 (its detailed error page; IIS shows it to remote clients only when detailed errors are on); otherwise the cause stays unconfirmed and nothing is offered) · fix 2026-12-01 · verify 2026-12-01 · undo 2026-12-01 (appcmd restore backup of the backup the script made: the delta answers 404 again; the script again)
   - Proven in lab (BUILD-2): inject 2026-11-30 (`allowDoubleEscaping=false` at `/pki`: the delta answers 404, the base 200) · detect (both accounts: Fail `HTTP_404` "the delta CRL could not be downloaded"; **first cause wrong**, B2-09: the double-escaping cause sits only under HTTP 400) · fix (404 -> 200) · verify · rollback proven (IIS backup restored: 404 again), fixed again · `web01`
@@ -2303,6 +2304,8 @@ folder on disk, while double escaping is off for that folder; it changes that on
 the IIS configuration and the folder's request filtering into its backup folder. It refuses an address outside the folder, a missing
 file (RP-20), any other answer and a second run.
 Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-22-<time> (or -BackupPath), with access for Administrators and SYSTEM only.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
+holds the IIS configuration before the change, and the printed undo line turns double escaping off again).
 Undo: the script prints the exact command at the end ("Undo: ..."): it turns double escaping off again for that folder.
 #>
 [CmdletBinding()]
@@ -2317,8 +2320,17 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $appcmd)) { throw 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder. Nothing was changed.' }
+if (-not (Test-Path $appcmd)) { Exit-Result 1 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder. Nothing was changed.' }
 # The status of one anonymous GET, and the IIS substatus its error page names (IIS names it to a request from the server itself).
 function Get-UrlAnswer([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.AllowAutoRedirect = $false; $r.Timeout = $TimeoutSeconds * 1000
@@ -2337,7 +2349,7 @@ function Get-UrlAnswer([string]$Url) {
     finally { $resp.Close() }
 }
 # 1. Precheck (read-only).
-if ($DeltaUrl -notmatch '\+|%2B') { throw 'Result: not fixed - the URL has no plus sign: this fix does not apply (a missing file is RP-20). Nothing was changed.' }
+if ($DeltaUrl -notmatch '\+|%2B') { Exit-Result 1 'Result: not fixed - the URL has no plus sign: this fix does not apply (a missing file is RP-20). Nothing was changed.' }
 $u = [Uri]$DeltaUrl
 # The folder: the IIS virtual directory that SitePath names (or the one it lies in), and its folder on disk.
 $site, $vpath = $SitePath.Trim('/') -split '/', 2
@@ -2349,21 +2361,21 @@ foreach ($v in @($xml.appcmd.VDIR)) {
     $want = ('{0}{1}' -f $site, $vpath).TrimEnd('/')
     if (($want -eq $name -or $want.StartsWith($name + '/', [StringComparison]::OrdinalIgnoreCase)) -and ($null -eq $best -or $name.Length -gt $best.Name.Length)) { $best = [pscustomobject]@{ Name = $name; Path = [string]$v.physicalPath } }
 }
-if ($null -eq $best) { throw ('Result: not fixed - {0} is not an IIS folder on this server. Nothing was changed.' -f $SitePath) }
+if ($null -eq $best) { Exit-Result 1 ('Result: not fixed - {0} is not an IIS folder on this server. Nothing was changed.' -f $SitePath) }
 $rest = ('{0}{1}' -f $site, $vpath).TrimEnd('/').Substring($best.Name.Length).TrimStart('/')
 $folder = [Environment]::ExpandEnvironmentVariables($best.Path)
 if ($rest) { $folder = Join-Path $folder ($rest -replace '/', '\') }
 $urlFolder = $u.AbsolutePath.Substring(0, $u.AbsolutePath.LastIndexOf('/'))
-if ([Uri]::UnescapeDataString($urlFolder).TrimEnd('/') -ne $vpath.TrimEnd('/') -and -not ($vpath -eq '/' -and $urlFolder -eq '')) { throw ('Result: not fixed - the address {0} is not in the folder {1}: give the IIS path of the folder that serves it. Nothing was changed.' -f $DeltaUrl, $SitePath) }
+if ([Uri]::UnescapeDataString($urlFolder).TrimEnd('/') -ne $vpath.TrimEnd('/') -and -not ($vpath -eq '/' -and $urlFolder -eq '')) { Exit-Result 1 ('Result: not fixed - the address {0} is not in the folder {1}: give the IIS path of the folder that serves it. Nothing was changed.' -f $DeltaUrl, $SitePath) }
 $file = Join-Path $folder ([Uri]::UnescapeDataString($u.AbsolutePath.Substring($u.AbsolutePath.LastIndexOf('/') + 1)))
-if (-not (Test-Path -LiteralPath $file)) { throw ('Result: not fixed - {0} is not in the folder on disk: the file is missing (RP-20 copies it), IIS did not refuse it. Nothing was changed.' -f $file) }
+if (-not (Test-Path -LiteralPath $file)) { Exit-Result 1 ('Result: not fixed - {0} is not in the folder on disk: the file is missing (RP-20 copies it), IIS did not refuse it. Nothing was changed.' -f $file) }
 $before = Get-UrlAnswer $DeltaUrl
-if ($before.Code -eq 200) { Write-Output ('Result: nothing to do - {0} answers 200.' -f $DeltaUrl); return }
-if ($before.Code -ne 404) { throw ('Result: not fixed - {0} answers {1}, not 404: this fix does not apply. Nothing was changed.' -f $DeltaUrl, $before.Code) }
-if ($before.Sub -and $before.Sub -ne '404.11') { throw ('Result: not fixed - IIS answers {0}, not 404.11 (a refused double escape sequence): this fix does not apply. Nothing was changed.' -f $before.Sub) }
+if ($before.Code -eq 200) { Exit-Result 0 ('Result: nothing to do - {0} answers 200.' -f $DeltaUrl) }
+if ($before.Code -ne 404) { Exit-Result 1 ('Result: not fixed - {0} answers {1}, not 404: this fix does not apply. Nothing was changed.' -f $DeltaUrl, $before.Code) }
+if ($before.Sub -and $before.Sub -ne '404.11') { Exit-Result 1 ('Result: not fixed - IIS answers {0}, not 404.11 (a refused double escape sequence): this fix does not apply. Nothing was changed.' -f $before.Sub) }
 $cfg = (& $appcmd list config $SitePath -section:system.webServer/security/requestFiltering) -join "`n"
-if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - the request filtering of {0} could not be read. Nothing was changed.' -f $SitePath) }
-if ($cfg -match 'allowDoubleEscaping="true"') { throw 'Result: not fixed - double escaping is already allowed for this folder: the 404 has another cause. Nothing was changed.' }
+if ($LASTEXITCODE -ne 0) { Exit-Result 1 ('Result: not fixed - the request filtering of {0} could not be read. Nothing was changed.' -f $SitePath) }
+if ($cfg -match 'allowDoubleEscaping="true"') { Exit-Result 1 'Result: not fixed - double escaping is already allowed for this folder: the 404 has another cause. Nothing was changed.' }
 Write-Output ('Before: {0} -> 404{1}; the file is in {2}; allowDoubleEscaping is off' -f $DeltaUrl, $(if ($before.Sub) { ' (IIS ' + $before.Sub + ')' } else { '' }), $folder)
 # 2. Backup: a copy of the IIS configuration and of the folder's request filtering, in the backup folder.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
@@ -2376,23 +2388,23 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 $cfg | Out-File (Join-Path $BackupPath 'requestFiltering-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'requestFiltering-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'requestFiltering-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 $undo = 'Undo: & "{0}" set config "{1}" -section:system.webServer/security/requestFiltering /allowDoubleEscaping:false /commit:apphost' -f $appcmd, $SitePath
 # 3. Change: allow double escaping for the publication folder only.
+$changed = $true
 & $appcmd set config $SitePath -section:system.webServer/security/requestFiltering /allowDoubleEscaping:true /commit:apphost | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Output $undo; throw ('Result: not fixed - the change failed; the IIS configuration as it was is in {0}.' -f $BackupPath) }
+if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - appcmd could not make the change; the IIS configuration as it was is in {0}.' -f $BackupPath) }
 Start-Sleep -Seconds 2
 # 4. Verify.
 $after = Get-UrlAnswer $DeltaUrl
 Write-Output ('After: {0} -> {1}' -f $DeltaUrl, $after.Code)
-if ($after.Code -ne 200) { Write-Output $undo; throw ('Result: not fixed - still {0}: run the undo line above if this change is unwanted.' -f $after.Code) }
-Write-Output 'Result: fixed - the delta CRL downloads again.'
-Write-Output $undo
+if ($after.Code -ne 200) { Exit-Result 2 ('Result: stopped partway - double escaping is now allowed, but the address still answers {0}: run the undo line below if this change is unwanted. The IIS configuration as it was is in {1}.' -f $after.Code, $BackupPath) }
+Exit-Result 0 'Result: fixed - the delta CRL downloads again.'
 ```
 
 ### RP-23: Give the CA back its write right on the publication share (web copy stale) (`Fix-CrlShareWrite.ps1`)
