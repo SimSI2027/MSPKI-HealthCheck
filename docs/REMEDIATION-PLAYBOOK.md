@@ -1136,14 +1136,15 @@ Exit-Result 0 ('Result: fixed - {0} no longer manages the CA; its other rights a
 - Rights needed:     Enterprise Admins (write on CN=NTAuthCertificates in the Configuration partition).
 - Why it happens:    The value was removed by a cleanup, or the CA certificate was renewed and the new one never published (an Enterprise CA publishes it at install and renewal only when the account has the rights).
 - Why the fix works: Certutil -dspublish adds exactly that certificate to the object; domain controllers and clients pick it up at their next policy refresh (about 8 hours, or gpupdate /force; certutil -pulse on a client).
-- Safety:            The script adds only a certificate that an Enterprise CA object of this forest carries (its current CA certificate) and that has not expired. Putting any other CA into NTAuth would let it issue sign-in certificates for the forest, so that is refused.
+- Safety:            The script adds only a certificate that an Enterprise CA object of this forest carries (its current CA certificate) and that has not expired. Putting any other CA into NTAuth would let it issue sign-in certificates for the forest, so that is refused. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
 - Parameters:        `-CertificateFile` (required): Path of the CA certificate file (.cer, DER or Base64) of the CA named in the finding. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-10-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of every NTAuth value as a .cer file (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads NTAuthCertificates: the certificate is there and every earlier value too. Then run the health check: the Warning "The current CA certificate of ... was not found in NTAuthCertificates" is gone (certutil -pulse refreshes this computer's copy; in the lab the run then equalled the baseline).
 - How to undo:       Remove that one value from cACertificate of CN=NTAuthCertificates again (certutil -viewdelstore on that object and pick the certificate; only for a test).
 - Risk:              Medium: domain controllers then accept sign-in certificates from that CA forest-wide; the script adds only the current certificate of an Enterprise CA of this forest that has not expired.
 - Restart impact:    None: no service restarts; domain controllers pick the value up at their next policy refresh (about 8 hours, or gpupdate /force).
-- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the value removed again (the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (NIGHT-3): inject 2026-12-10 · detect 2026-12-10 (Warning with the confirmed cause, both accounts, old and new build) · fix 2026-12-10 · verify 2026-12-10 · undo 2026-12-10 (the value removed again (the HowToUndo, the same action as the inject), the fault back; refused with exit code 1 and nothing changed for a certificate that no Enterprise CA carries (the offline root); fixed (exit 0, 4 to 5 values); fixed again (exit 0); a second run said nothing to do (exit 0); the same five values as before (sorted hash equal; the directory returns them in another order, which carries no meaning); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the value removed again (the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the value removed again (the same action as the inject), then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (current `Example-Sub-CA` certificate removed from NTAuth) · detect (both accounts, Warning, Confirmed; generic topic, N1-11) · fix · verify · rollback = the inject
 
@@ -1161,6 +1162,8 @@ Why the fix works: certutil -dspublish adds exactly that certificate to the obje
 policy refresh (about 8 hours, or gpupdate /force; certutil -pulse on a client).
 Safety: the script adds only a certificate that an Enterprise CA object of this forest carries (its current CA certificate) and that has
 not expired. Putting any other CA into NTAuth would let it issue sign-in certificates for the forest, so that is refused.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
+holds every NTAuth value before the change).
 Undo: certutil -viewdelstore "ldap:///CN=NTAuthCertificates,CN=Public Key Services,CN=Services,<configuration DN>?cACertificate?base?objectClass=certificationAuthority"
 and select that certificate (only for a test).
 #>
@@ -1172,6 +1175,15 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-10-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 function Get-Cert([byte[]]$b) { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2(,$b) }
 $file = (Resolve-Path -LiteralPath $CertificateFile).Path
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($file)
@@ -1182,13 +1194,13 @@ $o = [ADSI]('LDAP://' + $dn)
 # 1. Precheck (read-only): not there yet; an Enterprise CA object of this forest carries this exact certificate; not expired.
 $tps = @($o.Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
 Write-Output ('Before: NTAuthCertificates holds {0} value(s); certificate {1} ({2})' -f $tps.Count, $cert.Thumbprint, $cert.Subject)
-if ($tps -contains $cert.Thumbprint) { Write-Output 'Result: nothing to do - the certificate is already in NTAuthCertificates.'; return }
+if ($tps -contains $cert.Thumbprint) { Exit-Result 0 'Result: nothing to do - the certificate is already in NTAuthCertificates.' }
 $owner = $null
 foreach ($ca in ([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children) {
     foreach ($c in @($ca.Properties['cACertificate'])) { if ((Get-Cert ([byte[]]$c)).Thumbprint -eq $cert.Thumbprint) { $owner = [string]$ca.Properties['cn'][0] } }
 }
-if (-not $owner) { throw 'Result: not fixed - no Enterprise CA of this forest carries this certificate: adding another CA to NTAuth would let it issue sign-in certificates. Nothing was changed.' }
-if ($cert.NotAfter -lt (Get-Date)) { throw ('Result: not fixed - the certificate expired on {0:yyyy-MM-dd}. Nothing was changed.' -f $cert.NotAfter) }
+if (-not $owner) { Exit-Result 1 'Result: not fixed - no Enterprise CA of this forest carries this certificate: adding another CA to NTAuth would let it issue sign-in certificates. Nothing was changed.' }
+if ($cert.NotAfter -lt (Get-Date)) { Exit-Result 1 ('Result: not fixed - the certificate expired on {0:yyyy-MM-dd}. Nothing was changed.' -f $cert.NotAfter) }
 # 2. Backup: the current values.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -1200,20 +1212,22 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 foreach ($v in @($o.Properties['cACertificate'])) { $x = Get-Cert ([byte[]]$v); [IO.File]::WriteAllBytes((Join-Path $BackupPath ('ntauth-{0}.cer' -f $x.Thumbprint)), [byte[]]$v) }
 ('NTAuth before: {0}' -f ($tps -join ', ')) | Out-File (Join-Path $BackupPath 'ntauth-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'ntauth-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'ntauth-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of {0} value(s) written to {1}' -f $tps.Count, $BackupPath)
 # 3. Change.
+$changed = $true
 certutil -dspublish -f $file NTAuthCA | Out-Null
+$code = $LASTEXITCODE
 # 4. Verify.
 $now = @(([ADSI]('LDAP://' + $dn)).Properties['cACertificate'] | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
 Write-Output ('After: NTAuthCertificates holds {0} value(s); added certificate present: {1}' -f $now.Count, ($now -contains $cert.Thumbprint))
-if ($now -notcontains $cert.Thumbprint) { throw 'Result: not fixed - the certificate was not added.' }
-if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { throw 'Result: not fixed - a value that was there before is missing now: restore from the backup folder.' }
-Write-Output ('Result: fixed - the certificate of {0} is in NTAuthCertificates; domain controllers trust it for sign-in after their next policy refresh (gpupdate /force to hurry).' -f $owner)
+if ($now -notcontains $cert.Thumbprint) { Exit-Result 2 ('Result: stopped partway - the certificate was not added (certutil ended with {0}). The NTAuth values before the change are in {1}.' -f $code, $BackupPath) }
+if (@($tps | Where-Object { $now -notcontains $_ }).Count -gt 0) { Exit-Result 2 ('Result: stopped partway - a value that was there before is missing now: restore it from {0}.' -f $BackupPath) }
+Exit-Result 0 ('Result: fixed - the certificate of {0} is in NTAuthCertificates; domain controllers trust it for sign-in after their next policy refresh (gpupdate /force to hurry).' -f $owner)
 ```
 
 ### RP-11: Add the current certificate of a subordinate CA to its AIA object in Active Directory (`Fix-AiaMissing.ps1`)
