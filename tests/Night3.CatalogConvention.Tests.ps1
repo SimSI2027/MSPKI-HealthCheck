@@ -8,6 +8,7 @@ BeforeDiscovery {
     # The entries revised in NIGHT-3 (grows entry by entry). Restart: the entry restarts Certificate Services.
     $script:Revised = @(
         @{ Id = 'RP-42'; Restart = $false }
+        @{ Id = 'RP-04'; Restart = $false }
     )
 }
 
