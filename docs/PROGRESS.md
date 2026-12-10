@@ -1632,3 +1632,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - D70: `tools\dev\Test-MspkiCommitMessage.ps1` (local commit-msg hook) refuses invisible characters in a subject; the three pushed subjects
   with a byte-order mark stay (no rewrite). Tests: Day3.Rights, Day3.ReturnCodes, Day3.CommitGuard (red then green).
 - Full suite on main: 4,373 run, 4,369 passed, 0 failed, 4 skipped, 27 min 36 s; leftover check clean. Next: Parts 1 and 2 on the branch.
+
+## 2026-12-10: DAY-3 Part 1 on the branch, MR-01 and "Blocked", runbook data rule, rights (record: `docs/MIG-1.md` 4b, design 17 and 18)
+- D71: an old address inside issued certificates is a prerequisite with a dated standard remedy (directory: publication-only entry for the
+  old container; name: alias; IP: address takeover), shown as a coexistence item; publication-only and alias addresses are not MR-01.
+- D72: "Blocked" only for MR-06 (unknown custom module) and MR-16 (planned target cannot use the key); an expired root CRL is a prerequisite.
+- D73: runbook data rule in CLAUDE.md rule 6, release-builder exception by full path; X-05 and the "verify" rights checked on Microsoft Learn.
+- Lab (read-only): legacy root and modern sub CA "Ready with prerequisites". Next: Part 2 (MIG-2, the other roles on a server).
