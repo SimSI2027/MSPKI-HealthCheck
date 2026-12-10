@@ -1603,3 +1603,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Cannot be filled within the rules (checklist): network paths from other subnets (MR-19) and consumers outside the PKI (MR-20). The
   "PKI path check" the design names is a developer tool, not part of the product.
 - Next: owner decision on extra CA-side reads (widens D11), then MIG-1 (ROADMAP).
+
+## 2026-12-09: NIGHT-2 Part 0, RP-39 and CA identity by key (records: ROADMAP F15-3, F15-4; ledger private)
+- F15-3: RP-39 went Under revision, then removes every CDP object of the retired CA in its host container (the earlier keys' "CA(n)" too),
+  never one of another host container, and its undo restores every object (and the container when it removed it). One ghost-CA cycle
+  with three CDP objects and a decoy, both accounts, undo hash-equal, lab restored and checked by hash: Offerable again (26 offerable).
+- F15-4: a CA certificate in an AD object (AIA, Certification Authorities, NTAuth) is tied to a CA by key or previous-CA hash only, never
+  by the object's name; an untied certificate in an object named after a CA is a lookalike of it ("in the AD object of", D59).
+- Owner decisions D64 to D68 recorded (rights principle, rights per runbook step, D11 widened, Migration view, network paths from this
+  computer only). Full suite 4,344 run, 4,340 passed, 0 failed, 4 skipped, 29 min; leftover check clean.
+- Next: MIG-1 on branch `feature/migration-planner` (not merged into main).

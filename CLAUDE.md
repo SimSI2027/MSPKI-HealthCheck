@@ -181,6 +181,25 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   otherwise "Partly checked", naming what was not read.
 - **D63. DSA (C3-07).** DSA is classed "Weak today: not approved for new signatures (FIPS 186-5)".
 
+### Owner decisions of 2026-12-09, night (standing; given for session NIGHT-2; design in `docs/MIGRATION-DESIGN.md`, record in `docs/MIG-1.md`)
+- **D64. Rights principle.** The product never needs Domain Admins or Enterprise Admins. Every read needs at most local Administrators on
+  the named PKI host, a CA role (CA Administrator, CA Manager) or the CA's default Read permission. Every "Could not check" names the exact
+  right that unlocks it. A read that breaks this is listed as a finding of the session that finds it.
+- **D65. Rights per runbook step.** Every Migration Planner runbook step names the minimum right it needs and the least-privilege
+  alternative, checked against Microsoft Learn with the source; what no source states is marked "verify". The plan opens with
+  "Before you start, you'll need:" listing every right and machine.
+- **D66. D11 widened for the Migration Planner (MIG-2 reads approved).** Also read: CA validity and CRL periods, publication URLs with
+  their tokens, policy and exit modules, database and log location and size, CAPolicy.inf presence and content, OCSP revocation
+  configurations, IIS on CA hosts, the NDES service account named in the NDES configuration (its SPNs and local group membership only),
+  and the shares named in publication URLs (their permissions). Limits: only named PKI hosts the run discovered; administrator-only; never
+  changes the exit code; read-only; only through the channels the product already uses for administrator reads; never admin$ or C$.
+  A value that cannot be read becomes a checklist item.
+- **D67. Migration view.** The Discovery Map gets a Migration view: the same nodes and stable ids; states Now, During cutover and After;
+  numbered cutover-order badges; blockers marked; coexistence during cutover; the evidence state of every node and edge; clicking a node
+  lists its evidence and the runbook steps that touch it; the step sequence beside the map; deterministic layout; 2D only.
+- **D68. Network paths from this computer only.** The PKI path check is a developer-only tool. The product tests addresses only from the
+  computer it runs on; reachability from other client networks is a checklist item (run the product on a client of each network).
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
