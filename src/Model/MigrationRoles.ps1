@@ -16,14 +16,16 @@ function Get-MspkiMigrationHostOf {
 }
 
 function Get-MspkiMigrationIisRole {
-    # The PKI roles that the IIS applications of a server show (the IIS read): Web Enrolment (/certsrv), OCSP (/ocsp), CEP
-    # (/ADPolicyProvider_CEP_*), CES (*_CES_*), NDES (/certsrv/mscep, /certsrv/mscep_admin). Returns { Role; Line } per application. Pure.
+    # The PKI roles that the IIS applications of a server show (the IIS read): Web Enrolment and NDES (their paths are in
+    # src/Probes/NdesProbe.ps1), OCSP (/ocsp), CEP (/ADPolicyProvider_CEP_*), CES (*_CES_*). Returns { Role; Line } per application. Pure.
     param($Iis)
     if ($null -eq $Iis -or -not [bool](Get-MspkiMigrationProp $Iis 'Read')) { return @() }
     foreach ($site in @($Iis.Sites)) {
         foreach ($app in @(Get-MspkiMigrationProp $site 'Apps')) {
             $path = [string](Get-MspkiMigrationProp $app 'Path')
-            $role = switch -regex ($path) { '(?i)^/certsrv/mscep(_admin)?$' { 'NDES' } '(?i)^/certsrv$' { 'WebEnrollment' } '(?i)^/ocsp$' { 'OCSP' } '(?i)^/ADPolicyProvider_CEP_' { 'CEP' } '(?i)_CES_[^/]+$' { 'CES' } default { '' } }
+            # The paths below the Web Enrollment root (Web Enrollment itself, NDES) are named in src/Probes/NdesProbe.ps1 only.
+            $role = Get-MspkiEnrollmentApplicationRole -Path $path
+            if (-not $role) { $role = switch -regex ($path) { '(?i)^/ocsp$' { 'OCSP' } '(?i)^/ADPolicyProvider_CEP_' { 'CEP' } '(?i)_CES_[^/]+$' { 'CES' } default { '' } } }
             if ($role) { [pscustomobject]@{ Role = $role; Line = ('IIS application {0} in site {1} (pool {2}, state {3})' -f $path, [string]$site.Name, [string](Get-MspkiMigrationProp $app 'Pool'), [string]$site.State) } }
         }
     }

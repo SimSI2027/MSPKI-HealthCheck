@@ -43,6 +43,23 @@ function New-MspkiWebEnrollmentUrl {
     return ('{0}://{1}{2}' -f $Scheme, $h, (Get-MspkiWebEnrollmentPath))
 }
 
+function Get-MspkiEnrollmentApplicationRole {
+    <#
+    .SYNOPSIS
+    MIG-2 (DAY-3): the PKI role of an IIS application path below /certsrv, as an IIS read lists it: 'NDES' for the SCEP service and its
+    admin page, 'WebEnrollment' for the Web Enrollment root, '' for anything else. Pure: compares a string, builds and sends nothing.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyString()][string]$Path)
+    $p = ([string]$Path).TrimEnd('/')
+    $scep = [string]$script:MspkiNdesRequestTable['GetCACaps'].Path; $scep = $scep.Substring(0, $scep.LastIndexOf('/'))
+    $admin = ([string]$script:MspkiNdesRequestTable['AdminAnonymous'].Path).TrimEnd('/')
+    # -contains compares without case, as IIS does for these paths.
+    if (@($scep, $admin) -contains $p) { return 'NDES' }
+    if (@((Get-MspkiWebEnrollmentPath).TrimEnd('/')) -contains $p) { return 'WebEnrollment' }
+    return ''
+}
+
 function Get-MspkiNdesAllowedRequest {
     <#
     .SYNOPSIS
