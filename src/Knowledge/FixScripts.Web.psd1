@@ -269,7 +269,7 @@ Write-Output $undo
             HostFrom       = @{ Field = 'Target'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$' }
             WhyItHappens   = 'The Online Responder runs as the Windows service OCSPSvc behind the IIS application /ocsp. When the service is stopped (maintenance, a failed update, a manual stop), IIS still accepts the connection but the /ocsp application cannot get an answer from the service, so every OCSP request fails (HTTP 500 or an empty answer).'
             WhyTheFixWorks = 'Starting the service lets the ISAPI extension hand requests to the responder again; the service reloads its revocation configurations at start.'
-            Safety         = 'The script changes nothing when the service runs, waits up to 30 seconds for a service that is starting or stopping, and refuses a service that is DISABLED or PAUSED (a responder switched off on purpose). It changes no setting. Every path ends with a Result line. Security tools: it starts a service on a PKI server; that is expected.'
+            Safety         = 'The script changes nothing when the service runs, waits up to 30 seconds for a service that is starting or stopping, and refuses a service that is DISABLED or PAUSED (a responder switched off on purpose). It changes no setting. Every path ends with a Result line. Security tools: it starts a service on a PKI server; that is expected. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the OCSP host.'
             WhereToRun     = 'On the OCSP host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -279,8 +279,8 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:" (Stop-Service OCSPSvc), only if the responder must be off on purpose.'
             RiskLevel      = 'Low: it starts a stopped service and changes no setting; a disabled service is refused.'
             RestartImpact  = 'None: the service was not running; starting it took about 6 seconds in the lab.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the printed undo line run (Stop-Service OCSPSvc), the fault back, then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the legacy root CA host: refused with exit code 1 and nothing changed on a computer without the Online Responder; fixed (exit 0, every revocation configuration 0x0); the printed undo line run (exit 0, the service stopped, the configurations 0x80070648), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); the service Running and Automatic, every configuration 0x0; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: the Online Responder service (OCSPSvc) is stopped on an OCSP host, so every OCSP request fails and clients fall back to CRLs
@@ -296,6 +296,8 @@ revocation configurations at start.
 Safety: the script changes nothing when the service runs; it waits up to 30 seconds for a service that is starting or stopping; it refuses
 a service that is DISABLED or PAUSED (a responder switched off on purpose); every path ends with a Result line.
 Security tools: the script starts a service on a PKI server; that is expected.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the printed undo line stops the service
+again).
 Undo: the script prints the exact command at the end ("Undo: ..."); run it only if the responder must be off on purpose.
 #>
 [CmdletBinding()]
@@ -304,9 +306,18 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-18-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 # 1. Precheck (read-only).
 $s = Get-Service OCSPSvc -ErrorAction SilentlyContinue
-if ($null -eq $s) { throw 'Result: not fixed - this computer has no Online Responder (OCSPSvc): run the script on the OCSP host named in the finding. Nothing was changed.' }
+if ($null -eq $s) { Exit-Result 1 'Result: not fixed - this computer has no Online Responder (OCSPSvc): run the script on the OCSP host named in the finding. Nothing was changed.' }
 $start = (Get-CimInstance Win32_Service -Filter "Name='OCSPSvc'").StartMode
 Write-Output ('Before: OCSPSvc {0}, start mode {1}' -f $s.Status, $start)
 # A service that is starting or stopping is given 30 seconds to settle first (VERIFY-1 V1-09: every path ends with a Result line).
@@ -314,11 +325,11 @@ if ([string]$s.Status -match 'Pending') {
     $deadline = (Get-Date).AddSeconds(30)
     do { Start-Sleep -Seconds 2; $s = Get-Service OCSPSvc } while ([string]$s.Status -match 'Pending' -and (Get-Date) -lt $deadline)
     Write-Output ('Settled: OCSPSvc {0}' -f $s.Status)
-    if ([string]$s.Status -match 'Pending') { throw ('Result: not fixed - OCSPSvc stays {0} after 30 seconds: see the Application log (source Microsoft-Windows-OnlineRevocationServices). Nothing was changed.' -f $s.Status) }
+    if ([string]$s.Status -match 'Pending') { Exit-Result 1 ('Result: not fixed - OCSPSvc stays {0} after 30 seconds: see the Application log (source Microsoft-Windows-OnlineRevocationServices). Nothing was changed.' -f $s.Status) }
 }
-if ($s.Status -eq 'Running') { Write-Output 'Result: nothing to do - the service already runs.'; return }
-if ($s.Status -eq 'Paused') { throw 'Result: not fixed - OCSPSvc is PAUSED, which someone did on purpose: resume it with Resume-Service OCSPSvc if the responder must answer. Nothing was changed.' }
-if ($start -eq 'Disabled') { throw 'Result: not fixed - OCSPSvc is DISABLED, which is usually on purpose. Nothing was changed; enable it yourself only if the responder must run.' }
+if ($s.Status -eq 'Running') { Exit-Result 0 'Result: nothing to do - the service already runs.' }
+if ($s.Status -eq 'Paused') { Exit-Result 1 'Result: not fixed - OCSPSvc is PAUSED, which someone did on purpose: resume it with Resume-Service OCSPSvc if the responder must answer. Nothing was changed.' }
+if ($start -eq 'Disabled') { Exit-Result 1 'Result: not fixed - OCSPSvc is DISABLED, which is usually on purpose. Nothing was changed; enable it yourself only if the responder must run.' }
 # 2. Backup (a record of the state).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -330,14 +341,15 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 ('Status={0}; StartMode={1}' -f $s.Status, $start) | Out-File (Join-Path $BackupPath 'ocspsvc-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'ocspsvc-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'ocspsvc-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 $undo = 'Undo: Stop-Service -Name OCSPSvc'
 # 3. Change.
-try { Start-Service OCSPSvc } catch { Write-Output $undo; throw ('Result: not fixed - OCSPSvc could not be started ({0}): see the Application log (source Microsoft-Windows-OnlineRevocationServices).' -f $_.Exception.Message) }
+$changed = $true
+try { Start-Service OCSPSvc } catch { Exit-Result 2 ('Result: stopped partway - OCSPSvc could not be started ({0}): see the Application log (source Microsoft-Windows-OnlineRevocationServices).' -f $_.Exception.Message) }
 $deadline = (Get-Date).AddSeconds(60)
 do { Start-Sleep -Seconds 2 } while ((Get-Service OCSPSvc).Status -ne 'Running' -and (Get-Date) -lt $deadline)
 Start-Sleep -Seconds 3
@@ -351,12 +363,11 @@ try {
     $a.GetConfiguration($env:COMPUTERNAME, $true)
     $states = @(foreach ($c in $a.OCSPCAConfigurationCollection) { if ([int64]$c.ErrorCode -ne 0) { $bad++ }; '{0}: error code 0x{1:x}' -f $c.Identifier, [int64]$c.ErrorCode })
 }
-catch { Write-Output $undo; throw ('Result: not fixed - OCSPSvc is {0}, but its revocation configurations could not be read ({1}): open Online Responder Management to check them.' -f (Get-Service OCSPSvc).Status, $_.Exception.Message) }
+catch { Exit-Result 2 ('Result: stopped partway - OCSPSvc is {0}, but its revocation configurations could not be read ({1}): open Online Responder Management to check them.' -f (Get-Service OCSPSvc).Status, $_.Exception.Message) }
 Write-Output ('After: OCSPSvc {0}; revocation configurations: {1}' -f (Get-Service OCSPSvc).Status, ($states -join '; '))
-if ((Get-Service OCSPSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - OCSPSvc did not start: see the Application log (source Microsoft-Windows-OnlineRevocationServices).' }
-if ($bad -gt 0) { Write-Output $undo; throw ('Result: not fixed - the service runs but {0} revocation configuration(s) report an error: open Online Responder Management for the reason.' -f $bad) }
-Write-Output 'Result: fixed - the Online Responder runs and every revocation configuration is healthy.'
-Write-Output $undo
+if ((Get-Service OCSPSvc).Status -ne 'Running') { Exit-Result 2 ('Result: stopped partway - OCSPSvc did not start: see the Application log (source Microsoft-Windows-OnlineRevocationServices). The state before the change is in {0}.' -f $BackupPath) }
+if ($bad -gt 0) { Exit-Result 2 ('Result: stopped partway - the service runs but {0} revocation configuration(s) report an error: open Online Responder Management for the reason.' -f $bad) }
+Exit-Result 0 'Result: fixed - the Online Responder runs and every revocation configuration is healthy.'
 '@
         },
         @{
@@ -500,7 +511,7 @@ Exit-Result 0 'Result: fixed - IIS hands OCSP requests to the responder again.'
             )
             WhyItHappens   = 'The file was deleted or never copied, or the CA writes its CRLs to a different folder than the one the web server serves. A CA only rewrites a publication file when it publishes a CRL (weekly for a base CRL), so a deleted file stays missing. Clients that cannot use LDAP (not domain-joined, devices, other forests) then fail revocation checking.'
             WhyTheFixWorks = 'When the CA''s publication list contains a file or share location that the web server serves (flag 1, and 64 for delta CRLs), publishing a CRL now makes the CA write fresh base and delta files there. Nothing else changes: a new CRL with the next number is what the CA would publish anyway at its next period.'
-            Safety         = 'The script acts only when the address answers 404, its file name belongs to this CA, the CA runs, and the CA publishes to a share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why.'
+            Safety         = 'The script acts only when the address answers 404, its file name belongs to this CA, the CA runs and answers (it waits up to 60 seconds for a CA that is starting), and the CA publishes to a share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why. An address that answers 200 needs nothing; any other answer (none, 403, 500) is not a missing file and is refused. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'CA administrator ("Manage CA") and local administrator on the CA host.'
             WhereToRun     = 'On the CA host whose CRL the address names, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -512,8 +523,8 @@ Exit-Result 0 'Result: fixed - IIS hands OCSP requests to the responder again.'
             HowToUndo      = 'A published CRL is not taken back and needs no undo (the CA''s previous CRL files are in the backup folder). To put the missing-file state back for a test, move the file out of the web folder again.'
             RiskLevel      = 'Low: the CA publishes a new CRL with the next number, which it would do anyway at its next period; nothing else changes.'
             RestartImpact  = 'None: no service restarts; the publication took about 4 seconds in the lab.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the HowToUndo (the CRL file moved out of the web folder again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-10 (NIGHT-4)'
+            Proof          = @{ Session = 'NIGHT-4'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the base CRL file of the modern sub CA moved out of the web folder: Fail HTTP_404 with the confirmed cause for both accounts, old and new build; refused with exit code 1 and nothing changed on a computer without Certificate Services, for another CA''s file name and for an address that does not answer; an address that answers 200 said nothing to do (exit 0); fixed (exit 0, the one CRL publication the owner authorised for this cycle); a second run said nothing to do (exit 0); the HowToUndo (the file moved out of the web folder again, the address 404), then the same file moved back (hash-equal, 200); fixing again would publish a second CRL and was not run; final runs of both accounts equal to the baseline; backup folder for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404 (playbook RP-20).
@@ -526,8 +537,13 @@ Clients that cannot use LDAP (not domain-joined, devices, other forests) then fa
 Why the fix works: when the CA's publication list contains a file or share location that the web server serves (flag 1, and 64 for
 delta CRLs), publishing a CRL now makes the CA write fresh base and delta files there. Nothing else changes: a new CRL with the next
 number is what the CA would publish anyway at its next period.
-Safety: the script acts only when the address answers 404, its file name belongs to this CA, the CA runs, and the CA publishes to a
-share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why.
+Safety: the script acts only when the address answers 404, its file name belongs to this CA, the CA runs and answers, and the CA
+publishes to a share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why. An address that
+answers 200 needs nothing; any other answer (none, 403, 500) is not a missing file and is refused.
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-20-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
+the CA's current CRL files.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the CA was asked to publish but the
+address does not serve the file yet; the CA's previous CRL files are in the backup folder the script printed).
 Undo: a published CRL cannot be taken back, and nothing needs to be: the CA's previous CRL files are kept in the backup folder. To put
 back the missing-file state for a test, move the file out of the web folder again.
 #>
@@ -541,25 +557,54 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
+# Certificate Services: its state is read every 2 seconds for up to 60 seconds, and before the publication the CA itself is asked every
+# 2 seconds for up to 60 seconds (a CA that is still starting cannot publish).
+function Get-SvcState { try { return [string](Get-Service -Name CertSvc).Status } catch { return 'Unknown' } }
+function Wait-SvcState([string[]]$Wanted) {
+    $now = Get-SvcState
+    for ($i = 0; $i -lt 30 -and $Wanted -notcontains $now; $i++) { Start-Sleep -Seconds 2; $now = Get-SvcState }
+    return $now
+}
+function Wait-CaAnswer {
+    $caName = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+    for ($i = 0; $i -lt 30; $i++) {
+        if ($i -gt 0) { Start-Sleep -Seconds 2 }
+        certutil -config ('{0}\{1}' -f $env:COMPUTERNAME, $caName) -ping 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) { return $true }
+    }
+    return $false
+}
 function Get-UrlStatus([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
     try { $resp = $r.GetResponse(); $code = [int]$resp.StatusCode; $resp.Close(); return $code }
     catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
 }
 # 1. Precheck (read-only).
-if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host whose CRL is missing.' }
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { Exit-Result 1 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host whose CRL is missing. Nothing was changed.' }
 $before = Get-UrlStatus $CrlUrl
-if ($before -ne 404) { Write-Output ('Result: nothing to do - {0} answers {1}, not 404.' -f $CrlUrl, $before); return }
+if ($before -eq 200) { Exit-Result 0 ('Result: nothing to do - {0} answers 200.' -f $CrlUrl) }
+if ($before -ne 404) { Exit-Result 1 ('Result: not fixed - {0} answers {1}, not 404: this script repairs only a file missing from the web folder (no answer, 403 or 500 have other causes; see the finding). Nothing was changed.' -f $CrlUrl, $(if ($before -lt 0) { 'nothing' } else { $before })) }
 $active = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $cfgKey = "HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\$active"
 $fileName = [Uri]::UnescapeDataString(([Uri]$CrlUrl).Segments[-1])
 $sanitized = (Get-ItemProperty $cfgKey).CommonName
 if (-not $sanitized) { $sanitized = $active }
-if (-not $fileName.StartsWith($sanitized, [StringComparison]::OrdinalIgnoreCase)) { throw ('Result: not fixed - {0} is not a CRL file of this CA ({1}): run the script on the CA that the file name belongs to. Nothing was changed.' -f $fileName, $sanitized) }
+if (-not $fileName.StartsWith($sanitized, [StringComparison]::OrdinalIgnoreCase)) { Exit-Result 1 ('Result: not fixed - {0} is not a CRL file of this CA ({1}): run the script on the CA that the file name belongs to. Nothing was changed.' -f $fileName, $sanitized) }
 $list = @((Get-ItemProperty $cfgKey).CRLPublicationURLs)
 $targets = @($list | Where-Object { $_ -match '^(\d+):(\\\\|file:|[A-Za-z]:\\)' -and ([int]$Matches[1] -band 1) -and $_ -notmatch 'CertSrv\\CertEnroll' })
-if ($targets.Count -eq 0) { throw 'Result: not fixed - the CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand and add the location (see the playbook). Nothing was changed.' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Certificate Services is not running: start it first (RP-01). Nothing was changed.' }
+if ($targets.Count -eq 0) { Exit-Result 1 'Result: not fixed - the CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand and add the location (see the playbook). Nothing was changed.' }
+$svcState = Wait-SvcState @('Running', 'Stopped')
+if ($svcState -ne 'Running') { Exit-Result 1 ('Result: not fixed - Certificate Services is not running ({0}): start the CA first (RP-01), then run the script again. Nothing was changed.' -f $svcState) }
+if (-not (Wait-CaAnswer)) { Exit-Result 1 'Result: not fixed - Certificate Services runs but the CA did not answer within 60 seconds, so it cannot publish: see the Application log (source CertificationAuthority). Nothing was changed.' }
 Write-Output ('Before: {0} -> {1}; the CA publishes to: {2}' -f $CrlUrl, $before, ($targets -join ' ; '))
 # 2. Backup: the CA's current CRL files (the new publication replaces them in every location).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
@@ -572,20 +617,21 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Copy-Item -Path (Join-Path $env:windir 'System32\CertSrv\CertEnroll\*.crl') -Destination $BackupPath
-if (@(Get-ChildItem $BackupPath -Filter *.crl).Count -eq 0) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (@(Get-ChildItem $BackupPath -Filter *.crl).Count -eq 0) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of the current CRL files written to {0}' -f $BackupPath)
 # 3. Change: publish a new base and delta CRL; the CA writes them to every location in its list.
+$changed = $true
 & certutil.exe -crl | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Result: not fixed - certutil -crl failed with exit code $LASTEXITCODE (see the Application log, events 65/66)." }
+if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - certutil -crl failed with exit code {0} (see the Application log, events 65/66); the CA may or may not have published. The CA''s previous CRL files are in {1}.' -f $LASTEXITCODE, $BackupPath) }
 Start-Sleep -Seconds 3
 # 4. Verify: the address answers 200 again.
 $after = Get-UrlStatus $CrlUrl
 Write-Output ('After: {0} -> {1}' -f $CrlUrl, $after)
-if ($after -ne 200) { throw 'Result: not fixed - still not 200: the CA writes to a folder the web server does not serve, or it cannot write there (Application log events 65/66).' }
-Write-Output 'Result: fixed - the CA published a new CRL and the address serves it again.'
+if ($after -ne 200) { Exit-Result 2 ('Result: stopped partway - the CA published a new CRL, but {0} still answers {1}: the CA writes to a folder the web server does not serve, or it cannot write there (Application log events 65/66). The CA''s previous CRL files are in {2}.' -f $CrlUrl, $after, $BackupPath) }
+Exit-Result 0 'Result: fixed - the CA published a new CRL and the address serves it again.'
 '@
         },
         @{
@@ -601,7 +647,7 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
             )
             WhyItHappens   = 'Someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl, and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.'
             WhyTheFixWorks = 'A mimeMap at the publication folder''s own location overrides any inherited mapping; IIS then sends the RFC types.'
-            Safety         = 'The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after it has copied the IIS configuration and the folder''s content types into its backup folder (owner decision D32).'
+            Safety         = 'The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after it has copied the IIS configuration and the folder''s content types into its backup folder (owner decision D32). Before any change it checks that the site exists and that the test address lies inside the folder (a mistyped folder would otherwise get a map no address uses). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the web server.'
             WhereToRun     = 'On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -614,8 +660,8 @@ Write-Output 'Result: fixed - the CA published a new CRL and the address serves 
             HowToUndo      = 'Run the lines the script printed after "Undo:": they put back the content types the folder served before. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.'
             RiskLevel      = 'Low: it changes the .crl and .crt content types of that one folder, after a copy of the IIS configuration.'
             RestartImpact  = 'None: IIS applies the folder setting by itself (about 2 seconds in the lab).'
-            ProvenOn       = '2026-12-08 (FIX-12)'
-            Proof          = @{ Session = 'FIX-12'; Injected = '2026-12-08'; Detected = '2026-12-08'; Fixed = '2026-12-08'; Verified = '2026-12-08'; Undone = '2026-12-08'; UndoHow = 'the printed undo lines run (text/plain again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS''s own store' }
+            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the web server (this computer): refused with exit code 1, no backup and nothing changed for a folder that does not hold the test address and for an unknown site (the first refusal check of this session found the old check let a mistyped folder through: it ended with exit code 2 and a stray location block, now removed; the script was given the folder check and the cycle repeated); fixed (exit 0); the printed undo lines run, the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); the IIS configuration file hash-equal to the copy taken before the cycle; no IIS-store backups; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type (playbook RP-21).
@@ -630,6 +676,8 @@ Why the fix works: a mimeMap at the publication folder's own location overrides 
 Safety: the script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of
 that one folder, after it has copied the IIS configuration and the folder's content types into its backup folder.
 Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-21-<time> (or -BackupPath), with access for Administrators and SYSTEM only.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (run the printed undo lines; the IIS
+configuration as it was is in the printed backup folder).
 Undo: the script prints the exact commands at the end ("Undo: ..."): they put back the content types the folder served before.
 #>
 [CmdletBinding()]
@@ -644,8 +692,17 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $appcmd)) { throw 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder.' }
+if (-not (Test-Path $appcmd)) { Exit-Result 1 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder. Nothing was changed.' }
 function Get-ContentType([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000
     $resp = $r.GetResponse(); try { return [string]$resp.ContentType } finally { $resp.Close() }
@@ -654,9 +711,16 @@ $wanted = [ordered]@{ '.crl' = 'application/pkix-crl'; '.crt' = 'application/pki
 # 1. Precheck (read-only).
 $before = Get-ContentType $TestUrl
 Write-Output ('Before: {0} -> Content-Type {1}' -f $TestUrl, $before)
-if ($before -eq $wanted['.crl']) { Write-Output ('Result: nothing to do - {0} is already served as {1}.' -f $TestUrl, $before); return }
+if ($before -eq $wanted['.crl']) { Exit-Result 0 ('Result: nothing to do - {0} is already served as {1}.' -f $TestUrl, $before) }
+# The folder must be one this server serves, and the test address must lie inside it: appcmd accepts any path under a site, so a
+# mistyped folder would otherwise get a map that no address uses (NIGHT-3).
+$site = ($SitePath -split '/', 2)[0]
+$sub = ''; if ($SitePath -match '/') { $sub = '/' + (($SitePath -split '/', 2)[1]).Trim('/') }
+$siteOut = & $appcmd list site $site
+if ($LASTEXITCODE -ne 0 -or -not $siteOut) { Exit-Result 1 ('Result: not fixed - there is no IIS site "{0}" on this server. Nothing was changed.' -f $site) }
+if ($sub -and $sub -ne '/' -and -not ([Uri]$TestUrl).AbsolutePath.StartsWith($sub + '/', [StringComparison]::OrdinalIgnoreCase)) { Exit-Result 1 ('Result: not fixed - the test address {0} is not in the folder {1}, so the change could not be checked. Nothing was changed.' -f $TestUrl, $SitePath) }
 $current = & $appcmd list config $SitePath -section:system.webServer/staticContent
-if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - {0} is not an IIS path on this server. Nothing was changed.' -f $SitePath) }
+if ($LASTEXITCODE -ne 0) { Exit-Result 1 ('Result: not fixed - {0} is not an IIS path on this server. Nothing was changed.' -f $SitePath) }
 # 2. Backup: a copy of the IIS configuration and of the folder's content types, in the backup folder.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -668,11 +732,11 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 ($current -join "`r`n") | Out-File (Join-Path $BackupPath 'staticContent-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'staticContent-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'staticContent-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # The undo, worked out before the change: per extension, the folder's entry goes, and the content type it served before comes back.
 $undo = New-Object System.Collections.ArrayList
@@ -682,20 +746,20 @@ foreach ($ext in $wanted.Keys) {
     if ($old.Success) { [void]$undo.Add(('Undo: & "{0}" set config "{1}" -section:system.webServer/staticContent "/+[fileExtension=''{2}'',mimeType=''{3}'']" /commit:apphost' -f $appcmd, $SitePath, $ext, $old.Groups[1].Value)) }
 }
 # 3. Change: at the folder's location, replace the map of each extension with the RFC type.
+$changed = $true
 foreach ($ext in $wanted.Keys) {
     if (($current -join "`n") -match [regex]::Escape("fileExtension=""$ext""")) {
         & $appcmd set config $SitePath -section:system.webServer/staticContent "/-[fileExtension='$ext']" /commit:apphost | Out-Null
     }
     & $appcmd set config $SitePath -section:system.webServer/staticContent "/+[fileExtension='$ext',mimeType='$($wanted[$ext])']" /commit:apphost | Out-Null
-    if ($LASTEXITCODE -ne 0) { $undo | ForEach-Object { Write-Output $_ }; throw ("Result: not fixed - setting the map for $ext failed; the undo lines above put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
+    if ($LASTEXITCODE -ne 0) { Exit-Result 2 ("Result: stopped partway - setting the map for $ext failed; the undo lines below put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
 }
 Start-Sleep -Seconds 2
 # 4. Verify.
 $after = Get-ContentType $TestUrl
 Write-Output ('After: {0} -> Content-Type {1}' -f $TestUrl, $after)
-if ($after -ne $wanted['.crl']) { $undo | ForEach-Object { Write-Output $_ }; throw ("Result: not fixed - still $after (a web.config in the folder may override it); the undo lines above put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
-Write-Output 'Result: fixed - CRLs and CA certificates in that folder are served with the RFC content types.'
-$undo | ForEach-Object { Write-Output $_ }
+if ($after -ne $wanted['.crl']) { Exit-Result 2 ("Result: stopped partway - the map is set but the address is still served as $after (a web.config in the folder may override it); the undo lines below put the old types back, and the IIS configuration as it was is in {0}." -f $BackupPath) }
+Exit-Result 0 'Result: fixed - CRLs and CA certificates in that folder are served with the RFC content types.'
 '@
         },
         @{
@@ -711,7 +775,7 @@ $undo | ForEach-Object { Write-Output $_ }
             )
             WhyItHappens   = 'AD CS names delta CRLs <CA name>+.crl. IIS request filtering treats "+" as a risky character (it may be decoded as a space) and, unless double escaping is allowed, rejects the request with 404.11. Clients that use HTTP then never get the delta CRL, and revocations published since the last base CRL stay unknown to them (with a weekly base: up to a week).'
             WhyTheFixWorks = 'AllowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.'
-            Safety         = 'The script acts only on a URL with a plus sign that answers 404 (404.11 when IIS names the substatus), whose file is in the folder on disk, while double escaping is off for that folder. It refuses an address outside the folder, a missing file (RP-20), any other answer and a second run. It changes that one setting of that one folder, after it has copied the IIS configuration and the folder''s request filtering into its backup folder (owner decision D32).'
+            Safety         = 'The script acts only on a URL with a plus sign that answers 404 (404.11 when IIS names the substatus), whose file is in the folder on disk, while double escaping is off for that folder. It refuses an address outside the folder, a missing file (RP-20), any other answer and a second run. It changes that one setting of that one folder, after it has copied the IIS configuration and the folder''s request filtering into its backup folder (owner decision D32). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the web server.'
             WhereToRun     = 'On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -724,8 +788,8 @@ $undo | ForEach-Object { Write-Output $_ }
             HowToUndo      = 'Run the line the script printed after "Undo:": it turns double escaping off again for that folder only. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.'
             RiskLevel      = 'Low: it allows double escaping on the publication folder only, which holds only static signed files; a URL without a plus sign is refused.'
             RestartImpact  = 'None: IIS applies the folder setting by itself (about 2 seconds in the lab).'
-            ProvenOn       = '2026-12-08 (FIX-12)'
-            Proof          = @{ Session = 'FIX-12'; Injected = '2026-12-08'; Detected = '2026-12-08'; Fixed = '2026-12-08'; Verified = '2026-12-08'; Undone = '2026-12-08'; UndoHow = 'the printed undo line run (double escaping off again, the delta answered 404), then the script again; a second run said nothing to do; refused: a URL without a plus sign; backup folder under %ProgramData% for Administrators and SYSTEM only, with a copy of applicationHost.config and no backup in IIS''s own store' }
+            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the printed undo line run (exit 0, double escaping off again, the delta answered 404), the fault back; refused with exit code 1 and nothing changed for an address without a plus sign and for an address outside the folder; fixed (exit 0); fixed again (exit 0); a second run said nothing to do (exit 0); the folder settings equal to before, no backup in the IIS store; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: the delta CRL (a file name with a plus sign, such as Example-Sub-CA2+.crl) cannot be downloaded from IIS: HTTP 404
@@ -743,6 +807,8 @@ folder on disk, while double escaping is off for that folder; it changes that on
 the IIS configuration and the folder's request filtering into its backup folder. It refuses an address outside the folder, a missing
 file (RP-20), any other answer and a second run.
 Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-22-<time> (or -BackupPath), with access for Administrators and SYSTEM only.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
+holds the IIS configuration before the change, and the printed undo line turns double escaping off again).
 Undo: the script prints the exact command at the end ("Undo: ..."): it turns double escaping off again for that folder.
 #>
 [CmdletBinding()]
@@ -757,8 +823,17 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $appcmd = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
-if (-not (Test-Path $appcmd)) { throw 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder. Nothing was changed.' }
+if (-not (Test-Path $appcmd)) { Exit-Result 1 'Result: not fixed - appcmd.exe not found: run this on the IIS server that serves the publication folder. Nothing was changed.' }
 # The status of one anonymous GET, and the IIS substatus its error page names (IIS names it to a request from the server itself).
 function Get-UrlAnswer([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.AllowAutoRedirect = $false; $r.Timeout = $TimeoutSeconds * 1000
@@ -777,7 +852,7 @@ function Get-UrlAnswer([string]$Url) {
     finally { $resp.Close() }
 }
 # 1. Precheck (read-only).
-if ($DeltaUrl -notmatch '\+|%2B') { throw 'Result: not fixed - the URL has no plus sign: this fix does not apply (a missing file is RP-20). Nothing was changed.' }
+if ($DeltaUrl -notmatch '\+|%2B') { Exit-Result 1 'Result: not fixed - the URL has no plus sign: this fix does not apply (a missing file is RP-20). Nothing was changed.' }
 $u = [Uri]$DeltaUrl
 # The folder: the IIS virtual directory that SitePath names (or the one it lies in), and its folder on disk.
 $site, $vpath = $SitePath.Trim('/') -split '/', 2
@@ -789,21 +864,21 @@ foreach ($v in @($xml.appcmd.VDIR)) {
     $want = ('{0}{1}' -f $site, $vpath).TrimEnd('/')
     if (($want -eq $name -or $want.StartsWith($name + '/', [StringComparison]::OrdinalIgnoreCase)) -and ($null -eq $best -or $name.Length -gt $best.Name.Length)) { $best = [pscustomobject]@{ Name = $name; Path = [string]$v.physicalPath } }
 }
-if ($null -eq $best) { throw ('Result: not fixed - {0} is not an IIS folder on this server. Nothing was changed.' -f $SitePath) }
+if ($null -eq $best) { Exit-Result 1 ('Result: not fixed - {0} is not an IIS folder on this server. Nothing was changed.' -f $SitePath) }
 $rest = ('{0}{1}' -f $site, $vpath).TrimEnd('/').Substring($best.Name.Length).TrimStart('/')
 $folder = [Environment]::ExpandEnvironmentVariables($best.Path)
 if ($rest) { $folder = Join-Path $folder ($rest -replace '/', '\') }
 $urlFolder = $u.AbsolutePath.Substring(0, $u.AbsolutePath.LastIndexOf('/'))
-if ([Uri]::UnescapeDataString($urlFolder).TrimEnd('/') -ne $vpath.TrimEnd('/') -and -not ($vpath -eq '/' -and $urlFolder -eq '')) { throw ('Result: not fixed - the address {0} is not in the folder {1}: give the IIS path of the folder that serves it. Nothing was changed.' -f $DeltaUrl, $SitePath) }
+if ([Uri]::UnescapeDataString($urlFolder).TrimEnd('/') -ne $vpath.TrimEnd('/') -and -not ($vpath -eq '/' -and $urlFolder -eq '')) { Exit-Result 1 ('Result: not fixed - the address {0} is not in the folder {1}: give the IIS path of the folder that serves it. Nothing was changed.' -f $DeltaUrl, $SitePath) }
 $file = Join-Path $folder ([Uri]::UnescapeDataString($u.AbsolutePath.Substring($u.AbsolutePath.LastIndexOf('/') + 1)))
-if (-not (Test-Path -LiteralPath $file)) { throw ('Result: not fixed - {0} is not in the folder on disk: the file is missing (RP-20 copies it), IIS did not refuse it. Nothing was changed.' -f $file) }
+if (-not (Test-Path -LiteralPath $file)) { Exit-Result 1 ('Result: not fixed - {0} is not in the folder on disk: the file is missing (RP-20 copies it), IIS did not refuse it. Nothing was changed.' -f $file) }
 $before = Get-UrlAnswer $DeltaUrl
-if ($before.Code -eq 200) { Write-Output ('Result: nothing to do - {0} answers 200.' -f $DeltaUrl); return }
-if ($before.Code -ne 404) { throw ('Result: not fixed - {0} answers {1}, not 404: this fix does not apply. Nothing was changed.' -f $DeltaUrl, $before.Code) }
-if ($before.Sub -and $before.Sub -ne '404.11') { throw ('Result: not fixed - IIS answers {0}, not 404.11 (a refused double escape sequence): this fix does not apply. Nothing was changed.' -f $before.Sub) }
+if ($before.Code -eq 200) { Exit-Result 0 ('Result: nothing to do - {0} answers 200.' -f $DeltaUrl) }
+if ($before.Code -ne 404) { Exit-Result 1 ('Result: not fixed - {0} answers {1}, not 404: this fix does not apply. Nothing was changed.' -f $DeltaUrl, $before.Code) }
+if ($before.Sub -and $before.Sub -ne '404.11') { Exit-Result 1 ('Result: not fixed - IIS answers {0}, not 404.11 (a refused double escape sequence): this fix does not apply. Nothing was changed.' -f $before.Sub) }
 $cfg = (& $appcmd list config $SitePath -section:system.webServer/security/requestFiltering) -join "`n"
-if ($LASTEXITCODE -ne 0) { throw ('Result: not fixed - the request filtering of {0} could not be read. Nothing was changed.' -f $SitePath) }
-if ($cfg -match 'allowDoubleEscaping="true"') { throw 'Result: not fixed - double escaping is already allowed for this folder: the 404 has another cause. Nothing was changed.' }
+if ($LASTEXITCODE -ne 0) { Exit-Result 1 ('Result: not fixed - the request filtering of {0} could not be read. Nothing was changed.' -f $SitePath) }
+if ($cfg -match 'allowDoubleEscaping="true"') { Exit-Result 1 'Result: not fixed - double escaping is already allowed for this folder: the 404 has another cause. Nothing was changed.' }
 Write-Output ('Before: {0} -> 404{1}; the file is in {2}; allowDoubleEscaping is off' -f $DeltaUrl, $(if ($before.Sub) { ' (IIS ' + $before.Sub + ')' } else { '' }), $folder)
 # 2. Backup: a copy of the IIS configuration and of the folder's request filtering, in the backup folder.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
@@ -816,23 +891,23 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Copy-Item -LiteralPath (Join-Path $env:windir 'System32\inetsrv\config\applicationHost.config') -Destination $BackupPath
 $cfg | Out-File (Join-Path $BackupPath 'requestFiltering-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'requestFiltering-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'applicationHost.config')) -or -not (Test-Path (Join-Path $BackupPath 'requestFiltering-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 $undo = 'Undo: & "{0}" set config "{1}" -section:system.webServer/security/requestFiltering /allowDoubleEscaping:false /commit:apphost' -f $appcmd, $SitePath
 # 3. Change: allow double escaping for the publication folder only.
+$changed = $true
 & $appcmd set config $SitePath -section:system.webServer/security/requestFiltering /allowDoubleEscaping:true /commit:apphost | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Output $undo; throw ('Result: not fixed - the change failed; the IIS configuration as it was is in {0}.' -f $BackupPath) }
+if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - appcmd could not make the change; the IIS configuration as it was is in {0}.' -f $BackupPath) }
 Start-Sleep -Seconds 2
 # 4. Verify.
 $after = Get-UrlAnswer $DeltaUrl
 Write-Output ('After: {0} -> {1}' -f $DeltaUrl, $after.Code)
-if ($after.Code -ne 200) { Write-Output $undo; throw ('Result: not fixed - still {0}: run the undo line above if this change is unwanted.' -f $after.Code) }
-Write-Output 'Result: fixed - the delta CRL downloads again.'
-Write-Output $undo
+if ($after.Code -ne 200) { Exit-Result 2 ('Result: stopped partway - double escaping is now allowed, but the address still answers {0}: run the undo line below if this change is unwanted. The IIS configuration as it was is in {1}.' -f $after.Code, $BackupPath) }
+Exit-Result 0 'Result: fixed - the delta CRL downloads again.'
 '@
         },
         @{
@@ -840,7 +915,7 @@ Write-Output $undo
             Title          = 'Give the CA back its write right on the publication share (web copy stale)'
             ScriptName     = 'Fix-CrlShareWrite.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-14 (the CA''s computer account is read from AD, other hosts and deny entries are refused, the printed undo puts back exactly what the run changed) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the share rights or the CA''s publication events needs an owner decision). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-14 (the CA''s computer account is read from AD, other hosts and deny entries are refused, the printed undo puts back exactly what the run changed) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the share rights or the CA''s publication events needs an owner decision). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'crl-share-write-denied'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -848,7 +923,7 @@ Write-Output $undo
             )
             WhyItHappens   = 'The CA service runs as Local System and writes to a remote share as its computer account. When that account loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish") while AD and the CA''s local folder still get the new CRL. HTTP clients keep downloading the old CRL until it expires, so recent revocations are invisible to them, and when it expires their revocation checks fail.'
             WhyTheFixWorks = 'The share right "Change" and NTFS "Modify" for the CA''s computer account (and nobody else) let the CA write again; publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.'
-            Safety         = 'The script grants only the missing right(s), only to the CA''s computer account, which it reads from AD (the CA''s Enrollment Services object names its host), after saving the share rights and the folder ACL. It refuses a CA that AD does not list, a -CaHost that is not the CA''s host and a Deny entry for the account (set on purpose), and it changes nothing when both rights are there.'
+            Safety         = 'The script grants only the missing right(s), only to the CA''s computer account, which it reads from AD (the CA''s Enrollment Services object names its host), after saving the share rights and the folder ACL. It refuses a CA that AD does not list, a -CaHost that is not the CA''s host and a Deny entry for the account (set on purpose), and it changes nothing when both rights are there. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on that server and read access to AD (any domain user); with -CaHost also CA administrator on the CA and PowerShell remoting to it.'
             WhereToRun     = 'On the server that holds the publication share (the web server), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -879,6 +954,8 @@ publishing a CRL then refreshes the web copy at once instead of at the next sche
 Safety: the script grants only the missing right(s), only to the CA's computer account read from AD (the CA's Enrollment Services
 object names its host), after saving the share rights and the folder ACL. It refuses a CA that AD does not list, a -CaHost that is not
 the CA's host and a Deny entry for the account, and it changes nothing when both rights are there.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ..."): the share entry as it was and the folder ACL from the backup.
 #>
 [CmdletBinding()]
@@ -894,27 +971,36 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-23-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 # 1. Precheck (read-only).
 $share = Get-SmbShare -Name $ShareName -ErrorAction SilentlyContinue
-if ($null -eq $share) { throw ('Result: not fixed - no share {0} on this server: run the script on the server that holds it. Nothing was changed.' -f $ShareName) }
+if ($null -eq $share) { Exit-Result 1 ('Result: not fixed - no share {0} on this server: run the script on the server that holds it. Nothing was changed.' -f $ShareName) }
 # The CA's computer account comes from AD: its Enrollment Services object names its host, the host names its computer account.
 $cfg = [string]([adsi]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $es = New-Object DirectoryServices.DirectorySearcher([adsi]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,{0}' -f $cfg), ('(cn={0})' -f ($CaName -replace '([\\*()])', '\$1')), @('dNSHostName'))
 $caObj = $es.FindOne()
-if ($null -eq $caObj -or -not $caObj.Properties['dnshostname']) { throw ('Result: not fixed - {0} is not an Enterprise CA of this forest (no Enrollment Services object with a host): give the share rights to another CA by hand. Nothing was changed.' -f $CaName) }
+if ($null -eq $caObj -or -not $caObj.Properties['dnshostname']) { Exit-Result 1 ('Result: not fixed - {0} is not an Enterprise CA of this forest (no Enrollment Services object with a host): give the share rights to another CA by hand. Nothing was changed.' -f $CaName) }
 $caDns = [string]$caObj.Properties['dnshostname'][0]
-if ($CaHost -and $CaHost.TrimEnd('.') -ne $caDns) { throw ('Result: not fixed - {0} is not the host of {1}: AD names {2}. Nothing was changed.' -f $CaHost, $CaName, $caDns) }
+if ($CaHost -and $CaHost.TrimEnd('.') -ne $caDns) { Exit-Result 1 ('Result: not fixed - {0} is not the host of {1}: AD names {2}. Nothing was changed.' -f $CaHost, $CaName, $caDns) }
 $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Name
 $cs = New-Object DirectoryServices.DirectorySearcher([adsi]('GC://{0}' -f $forest), ('(&(objectCategory=computer)(dNSHostName={0}))' -f $caDns), @('objectSid'))
 $comp = @($cs.FindAll())
-if ($comp.Count -ne 1) { throw ('Result: not fixed - {0} computer accounts carry the host name {1}: check by hand. Nothing was changed.' -f $comp.Count, $caDns) }
+if ($comp.Count -ne 1) { Exit-Result 1 ('Result: not fixed - {0} computer accounts carry the host name {1}: check by hand. Nothing was changed.' -f $comp.Count, $caDns) }
 $sid = (New-Object Security.Principal.SecurityIdentifier([byte[]]$comp[0].Properties['objectsid'][0], 0)).Value
 $account = (New-Object Security.Principal.SecurityIdentifier($sid)).Translate([Security.Principal.NTAccount]).Value
 $isCa = { param($name) try { (New-Object Security.Principal.NTAccount($name)).Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid } catch { $false } }
 # A deny entry for the CA's account was set on purpose: the script does not override it.
 if (@(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccessControlType -eq 'Deny' -and (& $isCa $_.AccountName) }).Count -gt 0 -or
     @((Get-Acl $share.Path).Access | Where-Object { $_.AccessControlType -eq 'Deny' -and (& $isCa ([string]$_.IdentityReference)) }).Count -gt 0) {
-    throw ('Result: not fixed - a Deny entry for {0} is on the share or its folder: it was set on purpose; remove it by hand if the CA should publish here. Nothing was changed.' -f $account)
+    Exit-Result 1 ('Result: not fixed - a Deny entry for {0} is on the share or its folder: it was set on purpose; remove it by hand if the CA should publish here. Nothing was changed.' -f $account)
 }
 function Test-Rights {
     $sa = @(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccessControlType -eq 'Allow' -and (& $isCa $_.AccountName) })
@@ -924,7 +1010,7 @@ function Test-Rights {
 }
 $r = Test-Rights
 Write-Output ('Before: share {0} ({1}): {2} (the computer account of {3}, from AD): share Change = {4}; NTFS Modify = {5}' -f $ShareName, $share.Path, $account, $CaName, $r.Share, $r.Ntfs)
-if ($r.Share -and $r.Ntfs) { Write-Output 'Result: nothing to do - the CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).'; return }
+if ($r.Share -and $r.Ntfs) { Exit-Result 0 'Result: nothing to do - the CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).' }
 # 2. Backup: the share rights and the folder ACL.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -936,12 +1022,12 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Get-SmbShareAccess -Name $ShareName | Export-Clixml (Join-Path $BackupPath 'share-access.xml')
 $aclFile = Join-Path $BackupPath 'folder-acl.txt'
 & icacls.exe $share.Path /save $aclFile | Out-Null
-if (-not (Test-Path $aclFile)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+if (-not (Test-Path $aclFile)) { Exit-Result 1 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # The undo puts back exactly what this run changes: the share entry as it was, and the folder ACL (icacls restores it on the parent).
 $parts = @()
@@ -952,12 +1038,13 @@ if (-not $r.Share) {
 if (-not $r.Ntfs) { $parts += ('icacls.exe "{0}" /restore "{1}"' -f (Split-Path -Parent $share.Path), $aclFile) }
 $undo = 'Undo: ' + ($parts -join '; ')
 # 3. Change: only the missing right(s), only for the CA's computer account.
+$changed = $true
 if (-not $r.Share) { Grant-SmbShareAccess -Name $ShareName -AccountName $account -AccessRight Change -Force | Out-Null }
 if (-not $r.Ntfs) { & icacls.exe $share.Path /grant ('*{0}:(OI)(CI)M' -f $sid) | Out-Null }
 # 4. Verify: rights present; optionally publish and see the files refreshed.
 $r2 = Test-Rights
 Write-Output ('After: share Change = {0}; NTFS Modify = {1}' -f $r2.Share, $r2.Ntfs)
-if (-not ($r2.Share -and $r2.Ntfs)) { Write-Output $undo; throw 'Result: not fixed - a right is still missing: check the share and folder by hand.' }
+if (-not ($r2.Share -and $r2.Ntfs)) { Exit-Result 2 ('Result: stopped partway - a right is still missing: check the share and folder by hand. The state before the change is in {0}.' -f $BackupPath) }
 if ($CaHost) {
     $t0 = Get-Date
     $exit = Invoke-Command -ComputerName $caDns -ScriptBlock { & certutil.exe -crl | Out-Null; $LASTEXITCODE }
@@ -965,10 +1052,10 @@ if ($CaHost) {
     Start-Sleep -Seconds 3
     $fresh = @(Get-ChildItem $share.Path -Filter *.crl | Where-Object { $_.LastWriteTime -ge $t0.AddSeconds(-5) })
     Write-Output ('CRL files rewritten by the CA: {0}' -f (($fresh | ForEach-Object Name) -join ', '))
-    if ($fresh.Count -eq 0) { Write-Output $undo; throw 'Result: not fixed - the rights are back but the CA did not write to the share: check its Application log (events 65/66) and the firewall (TCP 445).' }
-    Write-Output 'Result: fixed - the CA writes to the share again and the web copy is current.'
-} else { Write-Output 'Result: fixed - the CA may write to the share again. Next: on the CA, run "certutil -crl" (or wait for its next publication) to refresh the web copy.' }
-Write-Output $undo
+    if ($fresh.Count -eq 0) { Exit-Result 2 ('Result: stopped partway - the rights are back but the CA did not write to the share: check its Application log (events 65/66) and the firewall (TCP 445). The state before the change is in {0}.' -f $BackupPath) }
+    Exit-Result 0 'Result: fixed - the CA writes to the share again and the web copy is current.'
+}
+Exit-Result 0 'Result: fixed - the CA may write to the share again. Next: on the CA, run "certutil -crl" (or wait for its next publication) to refresh the web copy.'
 '@
         },
         @{
@@ -1121,7 +1208,7 @@ Exit-Result 0 'Result: fixed - the publication folder answers over HTTP again.'
             Title          = 'Empty the Online Responder''s response cache when it still answers "good" for a revoked certificate'
             ScriptName     = 'Fix-OcspStaleAnswer.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the CRL and the certificate''s addresses are read as DER, the same in every display language; the pool must be started; the record is kept under ProgramData); its cause is confirmed by the run (F4-05). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the CRL and the certificate''s addresses are read as DER, the same in every display language; the pool must be started; the record is kept under ProgramData); its cause is confirmed by the run (F4-05). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'ocsp-response-cache-stale'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -1129,7 +1216,7 @@ Exit-Result 0 'Result: fixed - the publication folder answers over HTTP again.'
             )
             WhyItHappens   = 'The Windows Online Responder signs an answer once and keeps it in a response cache inside the IIS worker process of its /ocsp application (pool OCSPISAPIAppPool), per identical request, until the answer''s next update (the next update of the CRL it was built from: days or weeks). It does not drop cached answers when it loads a newer CRL, and the cache is not in the Online Responder service, so restarting the service does not clear it. Clients that ask the same question keep getting "good" for a revoked certificate.'
             WhyTheFixWorks = 'Recycling the responder''s application pool empties that cache; the next request is answered from the revocation data the responder already holds (the newest CRL), so the revoked certificate is answered "revoked".'
-            Safety         = 'The script recycles the pool only when the responder answers "good" for the certificate AND the CA''s current CRL (downloaded from the certificate''s own HTTP CRL addresses) lists it as revoked; otherwise it stops without a change. A recycle changes no setting.'
+            Safety         = 'The script recycles the pool only when the responder answers "good" for the certificate AND the CA''s current CRL (downloaded from the certificate''s own HTTP CRL addresses) lists it as revoked; otherwise it stops without a change. A recycle changes no setting. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the OCSP host.'
             WhereToRun     = 'On the OCSP host that answers, in an elevated Windows PowerShell 5.1 window, with the revoked certificate (public part) saved to a file: the finding names its serial number; the CA console (Revoked Certificates) can save it.'
             Parameters     = @(
@@ -1161,6 +1248,8 @@ Why the fix works: recycling the responder's application pool empties that cache
 the responder already holds (the newest CRL), so the revoked certificate is answered "revoked".
 Safety: the script recycles the pool only when the responder answers "good" for the certificate AND the CA's current CRL (downloaded from
 the certificate's own HTTP CRL addresses) lists it as revoked; otherwise it stops without a change. A recycle changes no setting.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: none is needed and none is possible: the recycle only emptied a cache, which fills again with each new answer. (Clients that cached
 the old answer themselves keep it until it expires; certutil -urlcache * delete empties a Windows client's cache.)
 #>
@@ -1180,6 +1269,15 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 Import-Module WebAdministration
 # --- small helpers: DER encoding and reading, and plain HTTP (no proxy, no credentials) ---
 function New-Der([byte]$Tag, [byte[]]$Content) {
@@ -1254,24 +1352,24 @@ function Get-OcspAnswer($Cert, $Issuer, [string]$Url) {
     return @{ Status = $word; ProducedAt = [Text.Encoding]::ASCII.GetString($b, $produced.Start, $produced.End - $produced.Start) }
 }
 # 1. Precheck (read-only).
-if ($null -eq (Get-Service -Name OCSPSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Online Responder: run the script on the OCSP host that answers.' }
-if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0} on this server. Nothing was changed.' -f $PoolName) }
+if ($null -eq (Get-Service -Name OCSPSvc -ErrorAction SilentlyContinue)) { Exit-Result 1 'Result: not fixed - this computer has no Online Responder: run the script on the OCSP host that answers. Nothing was changed.' }
+if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { Exit-Result 1 ('Result: not fixed - no application pool {0} on this server. Nothing was changed.' -f $PoolName) }
 $pool = Get-Item ('IIS:\AppPools\{0}' -f $PoolName)
-if ($pool.State -ne 'Started') { throw ('Result: not fixed - the pool {0} is {1}, not started: a recycle would start it; start the responder''s pool on purpose first. Nothing was changed.' -f $PoolName, $pool.State) }
+if ($pool.State -ne 'Started') { Exit-Result 1 ('Result: not fixed - the pool {0} is {1}, not started: a recycle would start it; start the responder''s pool on purpose first. Nothing was changed.' -f $PoolName, $pool.State) }
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $CertificateFile).Path)
 $issuer = $null
 if ($IssuerFile) { $issuer = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $IssuerFile).Path) }
 else { $issuer = @(Get-ChildItem Cert:\LocalMachine\CA, Cert:\LocalMachine\Root | Where-Object { $_.Subject -eq $cert.Issuer })[0] }
-if ($null -eq $issuer) { throw 'Result: not fixed - the issuing CA certificate was not found on this computer: give -IssuerFile. Nothing was changed.' }
+if ($null -eq $issuer) { Exit-Result 1 'Result: not fixed - the issuing CA certificate was not found on this computer: give -IssuerFile. Nothing was changed.' }
 $aia = ($cert.Extensions | Where-Object { $_.Oid.Value -eq '1.3.6.1.5.5.7.1.1' })
 if (-not $ResponderUrl -and $aia) { $ResponderUrl = @(Get-AiaOcspUris $aia.RawData | Where-Object { $_ -match '^http://' })[0] }
-if (-not $ResponderUrl) { throw 'Result: not fixed - the certificate names no OCSP address: give -ResponderUrl. Nothing was changed.' }
+if (-not $ResponderUrl) { Exit-Result 1 'Result: not fixed - the certificate names no OCSP address: give -ResponderUrl. Nothing was changed.' }
 $before = Get-OcspAnswer $cert $issuer $ResponderUrl
 Write-Output ('Before: {0} answers "{1}" for serial {2} (answer produced {3})' -f $ResponderUrl, $before.Status, $cert.SerialNumber, $before.ProducedAt)
-if ($before.Status -ne 'good') { Write-Output ('Result: nothing to do - the responder does not answer "good" for this certificate (it answers "{0}").' -f $before.Status); return }
+if ($before.Status -ne 'good') { Exit-Result 0 ('Result: nothing to do - the responder does not answer "good" for this certificate (it answers "{0}").' -f $before.Status) }
 $cdp = ($cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.31' })
 $crlUrls = @(); if ($cdp) { $crlUrls = @(Get-ExtensionUris $cdp.RawData | Where-Object { $_ -match '^http://' }) }
-if ($crlUrls.Count -eq 0) { throw 'Result: not fixed - the certificate names no HTTP CRL address, so the script cannot confirm the revocation. Nothing was changed.' }
+if ($crlUrls.Count -eq 0) { Exit-Result 1 'Result: not fixed - the certificate names no HTTP CRL address, so the script cannot confirm the revocation. Nothing was changed.' }
 $revokedIn = @()
 $serialHex = $cert.SerialNumber.TrimStart('0')
 foreach ($u in $crlUrls) {
@@ -1280,7 +1378,7 @@ foreach ($u in $crlUrls) {
     foreach ($d in @($crl.Fresh | Where-Object { $_ -match '^http://' })) { if ((Get-CrlSerials (Invoke-Get $d)).Serials -contains $serialHex) { $revokedIn += $d } }
 }
 Write-Output ('The CA''s current CRL lists the certificate as revoked: {0}' -f $(if ($revokedIn) { $revokedIn -join ', ' } else { 'no' }))
-if ($revokedIn.Count -eq 0) { Write-Output 'Result: nothing to do - the CA''s current CRLs do not list this certificate as revoked, so "good" is the right answer (publish the CRL first if the revocation is new).'; return }
+if ($revokedIn.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the CA''s current CRLs do not list this certificate as revoked, so "good" is the right answer (publish the CRL first if the revocation is new).' }
 # 2. Backup (a record of the state; a recycle changes no setting).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -1292,19 +1390,20 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 ('{0}: responder {1} answered "{2}" (produced {3}); revoked in: {4}' -f (Get-Date).ToUniversalTime().ToString('o'), $ResponderUrl, $before.Status, $before.ProducedAt, ($revokedIn -join ', ')) | Out-File (Join-Path $BackupPath 'answer-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'answer-before.txt'))) { throw 'Result: not fixed - the record could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'answer-before.txt'))) { Exit-Result 1 'Result: not fixed - the record could not be written; nothing was changed.' }
 Write-Output ('Record written to {0}' -f $BackupPath)
 # 3. Change: recycle the responder's application pool (empties its response cache).
+$changed = $true
 Restart-WebAppPool -Name $PoolName
 Start-Sleep -Seconds 5
 # 4. Verify: the same question now gets "revoked".
 $after = Get-OcspAnswer $cert $issuer $ResponderUrl
 Write-Output ('After: {0} answers "{1}" (answer produced {2})' -f $ResponderUrl, $after.Status, $after.ProducedAt)
-if ($after.Status -ne 'revoked') { throw 'Result: not fixed - the responder still does not answer "revoked": it may not have loaded the newest CRL yet (wait for its CRL refresh interval, then run the script again), or another responder of the array answered.' }
-Write-Output 'Result: fixed - the responder answers "revoked" for the certificate.'
+if ($after.Status -ne 'revoked') { Exit-Result 2 ('Result: stopped partway - the pool was restarted (that changes no setting), but the responder still does not answer "revoked": it may not have loaded the newest CRL yet (wait for its CRL refresh interval, then run the script again), or another responder of the array answered. The state before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 'Result: fixed - the responder answers "revoked" for the certificate.'
 '@
         }
     )

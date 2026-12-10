@@ -14,7 +14,7 @@
             Title          = 'Create the reverse lookup zone of the PKI hosts'' subnet and their PTR records'
             ScriptName     = 'Fix-ReverseZone.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'reverse-zone-missing'
             Class          = 'Repair'
             Optional       = $true
@@ -23,7 +23,7 @@
             )
             WhyItHappens   = 'The reverse zone of that subnet was never created (or was deleted); dynamic DNS can then register no PTR record.'
             WhyTheFixWorks = 'An AD-integrated reverse zone with secure updates lets each server register its own PTR at its next DNS registration; the PTR records of the PKI hosts are added now so the fix is visible at once.'
-            Safety         = 'The script stops without a change when a reverse zone that covers the subnet already exists on this server (/24, /16 or /8), when another DNS server already answers for the subnet''s addresses, or when a host name does not resolve to the address it is given.'
+            Safety         = 'The script stops without a change when a reverse zone that covers the subnet already exists on this server (/24, /16 or /8), when another DNS server already answers for the subnet''s addresses, or when a host name does not resolve to the address it is given. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'DNS administrator (DnsAdmins or Domain Admins) on that DNS server.'
             WhereToRun     = 'On the DNS server that holds the forest''s zones (a domain controller), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -49,6 +49,8 @@ Why the fix works: an AD-integrated reverse zone with secure updates lets each s
 registration; the PTR records of the PKI hosts are added now so the fix is visible at once.
 Safety: the script stops without a change when a reverse zone that covers the subnet already exists on this server (/24, /16 or /8),
 when another DNS server already answers for the subnet's addresses, or when a host name does not resolve to the address it is given.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: Remove-DnsServerZone -Name <zone> -Force (only for a test; the zone name is printed).
 #>
 [CmdletBinding()]
@@ -63,19 +65,28 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-02-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 Import-Module DnsServer
 $o = $Subnet24.Split('.')
 $zone = '{0}.{1}.{2}.in-addr.arpa' -f $o[2], $o[1], $o[0]
 $covering = @($zone, ('{0}.{1}.in-addr.arpa' -f $o[1], $o[0]), ('{0}.in-addr.arpa' -f $o[0]))
 # 1. Precheck (read-only).
 $have = @(Get-DnsServerZone | Where-Object { $covering -contains $_.ZoneName })
-if ($have.Count -gt 0) { Write-Output ('Result: nothing to do - this DNS server already has the reverse zone {0}. A missing PTR record in an existing zone is a different finding.' -f (($have | ForEach-Object ZoneName) -join ', ')); return }
+if ($have.Count -gt 0) { Exit-Result 0 ('Result: nothing to do - this DNS server already has the reverse zone {0}. A missing PTR record in an existing zone is a different finding.' -f (($have | ForEach-Object ZoneName) -join ', ')) }
 foreach ($k in $Hosts.Keys) {
     $ip = '{0}.{1}' -f $Subnet24, $k
     $a = @(Resolve-DnsName -Name ([string]$Hosts[$k]) -Type A -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq 'A' } | ForEach-Object IPAddress)
-    if ($a -notcontains $ip) { throw ('Result: not fixed - {0} does not resolve to {1} (it resolves to: {2}). Check the -Hosts list; nothing was changed.' -f $Hosts[$k], $ip, $(if ($a) { $a -join ', ' } else { 'nothing' })) }
+    if ($a -notcontains $ip) { Exit-Result 1 ('Result: not fixed - {0} does not resolve to {1} (it resolves to: {2}). Check the -Hosts list; nothing was changed.' -f $Hosts[$k], $ip, $(if ($a) { $a -join ', ' } else { 'nothing' })) }
     $p = Resolve-DnsName -Name $ip -Type PTR -DnsOnly -ErrorAction SilentlyContinue | Where-Object { $_.Type -eq 'PTR' }
-    if ($p) { throw ('Result: not fixed - {0} already has a PTR record ({1}) from another DNS server: the reverse zone lives elsewhere. Nothing was changed.' -f $ip, (@($p.NameHost) -join ', ')) }
+    if ($p) { Exit-Result 1 ('Result: not fixed - {0} already has a PTR record ({1}) from another DNS server: the reverse zone lives elsewhere. Nothing was changed.' -f $ip, (@($p.NameHost) -join ', ')) }
 }
 Write-Output ('Before: no reverse zone for {0}.0/24 on this server; {1} host(s) to add' -f $Subnet24, $Hosts.Count)
 # 2. Backup (the list of reverse zones as they are now; the change only adds).
@@ -89,12 +100,13 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Get-DnsServerZone | Where-Object IsReverseLookupZone | Select-Object ZoneName, ZoneType, IsDsIntegrated, ReplicationScope | Export-Clixml (Join-Path $BackupPath 'reverse-zones-before.xml')
-if (-not (Test-Path (Join-Path $BackupPath 'reverse-zones-before.xml'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'reverse-zones-before.xml'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: create the zone, then one PTR per host.
+$changed = $true
 Add-DnsServerPrimaryZone -NetworkId ('{0}.0/24' -f $Subnet24) -ReplicationScope $ReplicationScope -DynamicUpdate Secure
 Write-Output ('Created {0}' -f $zone)
 foreach ($k in $Hosts.Keys) { Add-DnsServerResourceRecordPtr -ZoneName $zone -Name ([string]$k) -PtrDomainName ([string]$Hosts[$k]); Write-Output ('Added PTR {0}.{1} -> {2}' -f $Subnet24, $k, $Hosts[$k]) }
@@ -106,8 +118,8 @@ foreach ($k in $Hosts.Keys) {
     Write-Output ('After: {0} -> {1}' -f $ip, $(if ($r) { $r -join ', ' } else { 'no answer' }))
     if (@($r | Where-Object { $_.TrimEnd('.') -eq ([string]$Hosts[$k]).TrimEnd('.') }).Count -eq 0) { $bad++ }
 }
-if ($bad -gt 0) { throw ('Result: not fixed - {0} address(es) do not answer with their name yet (wait for the zone to load, then check again).' -f $bad) }
-Write-Output ('Result: fixed - the reverse zone {0} exists and every host has its PTR record.' -f $zone)
+if ($bad -gt 0) { Exit-Result 2 ('Result: stopped partway - the zone is created, but {0} address(es) do not answer with their name yet: wait for the zone to load, then run the script again. The state before the change is in {1}.' -f $bad, $BackupPath) }
+Exit-Result 0 ('Result: fixed - the reverse zone {0} exists and every host has its PTR record.' -f $zone)
 '@
         },
         @{
@@ -242,13 +254,13 @@ Exit-Result 0 ('Result: fixed - {0} is an alias of {1} and resolves on this DNS 
             Title          = 'Make this computer resolve a PKI name as the domain''s DNS server does (a local rule sends the name elsewhere)'
             ScriptName     = 'Fix-DnsClientView.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-13: the precheck changes nothing (no cache clear); only a local rule whose own name servers answer differently from the domain''s DNS server is removed; rules with DNSSEC or DirectAccess settings are refused; every property is backed up and an undo command is printed. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run reads no NRPT rule). Proven in the lab in FIX-6 (both accounts saw the name fail on this computer; the cause is not confirmable yet). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-13: the precheck changes nothing (no cache clear); only a local rule whose own name servers answer differently from the domain''s DNS server is removed; rules with DNSSEC or DirectAccess settings are refused; every property is backed up and an undo command is printed. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run reads no NRPT rule). Proven in the lab in FIX-6 (both accounts saw the name fail on this computer; the cause is not confirmable yet). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'local-nrpt-rule-wrong'
             Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CDP'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' }, @{ Category = 'AIA'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' })
             WhyItHappens   = 'A local Name Resolution Policy Table rule (often left from a VPN or DirectAccess test), a DNS server on a network adapter that forwards elsewhere, or a hosts file entry overrides the domain''s DNS on this one computer; other computers are fine, so it looks like a missing record.'
             WhyTheFixWorks = 'With no local rule that sends the name elsewhere, Windows asks the adapter''s DNS servers, which answer as the domain''s DNS server does.'
-            Safety         = 'It first proves with a direct query that the domain''s DNS server answers the name (otherwise the record is really missing and it changes nothing); the precheck changes nothing. It removes only a local NRPT rule that covers the name and whose own servers answer it differently, never one with DNSSEC or DirectAccess settings, after saving every property; Group Policy rules, adapter DNS servers and hosts entries are named, never changed.'
+            Safety         = 'It first proves with a direct query that the domain''s DNS server answers the name (otherwise the record is really missing and it changes nothing); the precheck changes nothing. It removes only a local NRPT rule that covers the name and whose own servers answer it differently, never one with DNSSEC or DirectAccess settings, after saving every property; Group Policy rules, adapter DNS servers and hosts entries are named, never changed. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the computer where the name fails.'
             WhereToRun     = 'On the computer where the name fails (the one the health check ran on), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -278,6 +290,8 @@ Safety: it first proves that the domain's DNS server answers the name (otherwise
 nothing). It removes only a LOCAL NRPT rule that covers the name and whose own servers answer it differently (never one with DNSSEC or
 DirectAccess settings), after writing every property to a file; rules from Group Policy, adapter
 DNS servers and hosts entries are named, never changed. It ends by clearing the DNS client cache.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ..."): it adds the removed rule(s) again.
 #>
 [CmdletBinding()]
@@ -290,6 +304,15 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-44-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $Name = $Name.Trim().TrimEnd('.').ToLowerInvariant()
 function Skip-DnsName([byte[]]$R, [int]$I) {
     # The index after a (possibly compressed) DNS name that starts at $I.
@@ -340,7 +363,7 @@ if (-not $DnsServer) { $DnsServer = [string]([DirectoryServices.ActiveDirectory.
 $want = @(Get-Answer $DnsServer)
 $have = @(Get-Answer '')
 Write-Output ('Before: {0} answers {1}; this computer answers {2} (its cache included)' -f $DnsServer, $(if ($want.Count) { $want -join ',' } else { 'nothing' }), $(if ($have.Count) { $have -join ',' } else { 'nothing' }))
-if ($want.Count -eq 0) { throw ('Result: not fixed - the domain''s DNS server {0} does not answer {1} either: the record is missing (add it, see RP-03), this script changes nothing.' -f $DnsServer, $Name) }
+if ($want.Count -eq 0) { Exit-Result 1 ('Result: not fixed - the domain''s DNS server {0} does not answer {1} either: the record is missing (add it, see RP-03). Nothing was changed.' -f $DnsServer, $Name) }
 $local = @(Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { @($_.Namespace | Where-Object { Test-Covers $_ }).Count -gt 0 })
 $effective = @(Get-DnsClientNrptPolicy -ErrorAction SilentlyContinue | Where-Object { Test-Covers $_.Namespace })
 $localNs = @($local | ForEach-Object { $_.Namespace })
@@ -363,10 +386,10 @@ foreach ($h in $hostsHits) { Write-Output ('  hosts file entry (remove it by han
 foreach ($a in @(Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object { $_.ServerAddresses })) {
     foreach ($s in $a.ServerAddresses) { $ans = @(Get-Answer $s); if (($ans -join ',') -ne ($want -join ',')) { Write-Output ('  adapter {0}: DNS server {1} answers {2} (set the adapter to the domain''s DNS servers)' -f $a.InterfaceAlias, $s, $(if ($ans.Count) { $ans -join ',' } else { 'nothing' })) } }
 }
-if ($special.Count -gt 0) { throw ('Result: not fixed - the local NRPT rule(s) {0} send the name elsewhere but carry DNSSEC or DirectAccess settings: change them by hand. Nothing was changed.' -f (($special | ForEach-Object { $_.Name }) -join ', ')) }
+if ($special.Count -gt 0) { Exit-Result 1 ('Result: not fixed - the local NRPT rule(s) {0} send the name elsewhere but carry DNSSEC or DirectAccess settings: change them by hand. Nothing was changed.' -f (($special | ForEach-Object { $_.Name }) -join ', ')) }
 if ($wrong.Count -eq 0) {
-    if (($have -join ',') -eq ($want -join ',')) { Write-Output 'Result: nothing to do - this computer resolves the name as the domain''s DNS server does, and no local NRPT rule sends it elsewhere.'; return }
-    throw 'Result: not fixed - no local NRPT rule sends the name to a server that answers differently; fix the item(s) listed above (a stale cache entry clears itself, or with Clear-DnsClientCache).'
+    if (($have -join ',') -eq ($want -join ',')) { Exit-Result 0 'Result: nothing to do - this computer resolves the name as the domain''s DNS server does, and no local NRPT rule sends it elsewhere.' }
+    Exit-Result 1 'Result: not fixed - no local NRPT rule sends the name to a server that answers differently; fix the item(s) listed above (a stale cache entry clears itself, or with Clear-DnsClientCache). Nothing was changed.'
 }
 # 2. Backup: every property of each rule to remove, and the command that puts it back.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
@@ -379,23 +402,23 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $file = Join-Path $BackupPath 'nrpt-rules-removed.xml'
 $wrong | Export-Clixml -LiteralPath $file
-if (-not (Test-Path -LiteralPath $file)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+if (-not (Test-Path -LiteralPath $file)) { Exit-Result 1 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup: {0}' -f $file)
 $q = { param($s) "'" + ([string]$s -replace "'", "''") + "'" }
 $undo = 'Undo: ' + (($wrong | ForEach-Object { 'Add-DnsClientNrptRule -Namespace {0} -NameServers {1}{2}{3} -NameEncoding {4}' -f ((@($_.Namespace) | ForEach-Object { & $q $_ }) -join ','), ((@($_.NameServers) | ForEach-Object { & $q $_ }) -join ','), $(if ($_.Comment) { ' -Comment ' + (& $q $_.Comment) } else { '' }), $(if ($_.DisplayName) { ' -DisplayName ' + (& $q $_.DisplayName) } else { '' }), $_.NameEncoding }) -join '; ') + '; Clear-DnsClientCache'
 # 3. Change: only the wrong rule(s); then the cache, so the next lookup uses the domain's servers.
+$changed = $true
 foreach ($r in $wrong) { Remove-DnsClientNrptRule -Name $r.Name -Force; Write-Output ('Removed local NRPT rule {0}' -f $r.Name) }
 Clear-DnsClientCache
 # 4. Verify.
 $after = @(Get-Answer '')
 Write-Output ('After: this computer answers {0}' -f $(if ($after.Count) { $after -join ',' } else { 'nothing' }))
-if (($after -join ',') -ne ($want -join ',')) { Write-Output $undo; throw 'Result: not fixed - the name still resolves differently; fix the other item(s) listed above.' }
-Write-Output ('Result: fixed - {0} resolves on this computer as the domain''s DNS server answers it.' -f $Name)
-Write-Output $undo
+if (($after -join ',') -ne ($want -join ',')) { Exit-Result 2 ('Result: stopped partway - the name still resolves differently; fix the other item(s) listed above. The state before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 ('Result: fixed - {0} resolves on this computer as the domain''s DNS server answers it.' -f $Name)
 '@
         }
     )

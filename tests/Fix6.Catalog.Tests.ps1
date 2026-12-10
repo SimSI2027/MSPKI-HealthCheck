@@ -8,7 +8,7 @@ BeforeAll {
     $script:Catalog = @(& (Get-Module MspkiHealthCheck) { Get-MspkiFixScriptCatalog -Reload })
     # FIX-7 (D29) and FIX-8 (D33): an offerable entry has no StateWhy; any other is under revision and says which session repaired it.
     # The states themselves are pinned in tests/Finish1.FixStates.Tests.ps1.
-    $script:StateOk = { param($x) if ([string]$x.State -eq 'Offerable') { [string]$x.StateWhy | Should -Be '' } else { [string]$x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'FIX-6|FIX-8' } }
+    $script:StateOk = { param($x) if ([string]$x.State -eq 'Offerable') { [string]$x.StateWhy | Should -Be '' } else { [string]$x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'FIX-6|FIX-8|NIGHT-3' } }
     # The session that repaired an entry: in StateWhy while it is under revision, in its proof once a live cycle made it offerable again.
     $script:Repaired = { param($x) ([string]$x.StateWhy) + ' ' + [string]$x.Proof.Session }
     $script:Entry = { param([string]$Id) @($script:Catalog | Where-Object { [string]$_.Id -eq $Id })[0] }
@@ -62,7 +62,7 @@ Describe 'RP-11 (add a CA certificate to its AIA object): AUDIT-6B A6B-04' {
     }
     It 'prints an undo that is a command, and its "How to undo" says to run it' {
         $e = & $script:Entry 'RP-11'
-        [string]$e.Script | Should -Match "Write-Output \('Undo:"
+        [string]$e.Script | Should -Match "Write-Output \('Undo:|\$undo = .*'Undo: "  # NIGHT-3 (F11-2): the undo line is printed by Exit-Result
         [string]$e.HowToUndo | Should -Match 'Undo:'
         [string]$e.HowToUndo | Should -Not -Match 'certutil -viewdelstore'
     }
@@ -176,7 +176,7 @@ Describe 'RP-09 (take the manager rights from a broad group, ESC7): AUDIT-6B A6B
     }
     It 'refuses when Certificate Services is not running (A6B-11), and says so in the entry' {
         $e = & $script:Entry 'RP-09'
-        [string]$e.Script | Should -Match "Status -ne 'Running'"
+        [string]$e.Script | Should -Match "(Status|\`$svcState) -ne 'Running'"  # NIGHT-3 (D45): the shared running check
         [string]$e.Script | Should -Match 'is not running'
         [string]$e.Safety | Should -Match 'not running'
     }
@@ -292,7 +292,7 @@ Describe 'RP-43 (a firewall block on the CA host): AUDIT-6B A6B-09' {
         $s = [string](& $script:Entry 'RP-43').Script
         $s | Should -Match '\[string\[\]\]\$RuleName'
         $s | Should -Match 'if \(@\(\$RuleName\)\.Count -eq 0\)'
-        $s | Should -Match 'Result: nothing changed - '
+        $s | Should -Match 'Result: (nothing changed - |not fixed - nothing was changed: )'  # NIGHT-3 (F11-2): the list-only ending is exit 1
     }
     It 'acts only on the rules named, and refuses a rule that is not in the list or covers more than the CA ports' {
         $s = [string](& $script:Entry 'RP-43').Script
@@ -315,7 +315,7 @@ Describe 'RP-43 (a firewall block on the CA host): AUDIT-6B A6B-09' {
         $c = $script:Causes['ca-host-firewall-block']
         $c.Confirmable | Should -BeFalse
         [string]$c.Needs | Should -Match 'D11'
-        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
+        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8|NIGHT-3'
         $e.State | Should -Be 'UnderRevision'
     }
 }
@@ -369,7 +369,7 @@ Describe 'RP-18 (start the Online Responder service): AUDIT-6B A6B-10' {
     It 'the entry repairs ocsp-service-stopped, says FIX-6 and prints an undo' {
         $e = & $script:Entry 'RP-18'
         [string]$e.Repairs | Should -Be 'ocsp-service-stopped'
-        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
+        (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8|NIGHT-3'
         [string]$e.Script | Should -Match "'Undo: "
         $t = & $script:Shape $e
         $t.Offerable | Should -BeTrue -Because (@($t.Missing) -join ', ')
@@ -381,7 +381,7 @@ Describe 'The CA-side scripts that restart Certificate Services (RP-05, 06, 07, 
         @{ Id = 'RP-05'; Cause = 'ca-dcom-limits-missing-entry' }, @{ Id = 'RP-06'; Cause = 'ca-audit-filter-incomplete' }, @{ Id = 'RP-07'; Cause = 'ca-esc6-flag-set' },
         @{ Id = 'RP-08'; Cause = 'ca-esc11-not-enforced' }, @{ Id = 'RP-26'; Cause = 'ca-esc16-sid-extension-disabled' }, @{ Id = 'RP-36'; Cause = 'ca-kbr-flag-missing' }) {
         $e = & $script:Entry $Id
-        [string]$e.Script | Should -Match "\`$svc\.Status -ne 'Running'"
+        [string]$e.Script | Should -Match "(\`$svc\.Status|\`$svcState) -ne 'Running'"  # NIGHT-3 (D45): the shared running check
         [string]$e.Script | Should -Match 'Certificate Services is not running'
         [string]$e.Safety | Should -Match 'not running'
         [string](& $script:Param $e 'BackupPath').Default | Should -Match '\$env:ProgramData'
@@ -558,7 +558,7 @@ Describe 'RP-30, RP-31, RP-35 (the CES account and a template publication): AUDI
             [string]$e.Script | Should -Match '"Undo: '
             [string]$e.Script | Should -Match 'MSPKI-HealthCheck\\Backups\\'
             [string]$e.HowToUndo | Should -Match 'Undo:'
-            (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8'
+            (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8|NIGHT-3'
             (& $script:Shape $e).Offerable | Should -BeTrue
         }
     }
@@ -633,7 +633,7 @@ Describe 'RP-38, RP-39, RP-40 (leftover objects of a retired CA): AUDIT-6B A6B-0
             $s | Should -Match "GC://" -Because $id
             $s | Should -Match 'the search sees computer accounts' -Because $id
             $s | Should -Not -Match 'GetHostEntry|BeginConnect|Test-CaHostAnswers|TimeoutSeconds' -Because $id
-            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ throw' -Because $id
+            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ (throw|Exit-Result 1)' -Because $id  # NIGHT-3 (F11-2): a refusal ends with exit code 1
             $s | Should -Match 'Remove the Enrollment Services object last' -Because $id
         }
     }
@@ -669,7 +669,7 @@ Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of ret
         foreach ($id in 'RP-33', 'RP-37', 'RP-41') {
             $s = [string](& $script:Entry $id).Script
             $s | Should -Match 'function Get-RetirementProof' -Because $id
-            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ throw' -Because $id
+            $s | Should -Match 'if \(-not \$proof\.Proven\) \{ (throw|Exit-Result 1)' -Because $id  # NIGHT-3 (F11-2): a refusal ends with exit code 1
             $s | Should -Not -Match 'GetHostEntry|BeginConnect|Test-CaHostAnswers|TimeoutSeconds' -Because $id
             $s | Should -Match '"Undo: ' -Because $id
             $s | Should -Match 'MSPKI-HealthCheck\\Backups\\' -Because $id
@@ -679,7 +679,7 @@ Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of ret
         $s = [string](& $script:Entry 'RP-41').Script
         $s | Should -Match 'no Enterprise CA object of this forest holds the certificate'
         $s | Should -Match '-not \$NoValidCertificateLeft'
-        [string](& $script:Entry 'RP-37').Script | Should -Match "SetSecurityDescriptorSddlForm\(\[IO\.File\]::ReadAllText\('\{3\}'\), 'Access'\)"
+        [string](& $script:Entry 'RP-37').Script | Should -Match ('SetSecurityDescriptorSddlForm\(\[IO\.File\]::ReadAllText\(''\{3\}''\), ''Access''\)' + '|psbase\.ObjectSecurity\.SetSecurityDescriptorSddlForm\(`?\$r\.Sddl, `?\$r\.Sections\)')  # NIGHT-3 (F15-2, D60): the whole security descriptor from the backup record
     }
 }
 
