@@ -1637,3 +1637,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   hash-equal); stays Under revision for the next independent check. States: 27 Offerable, 16 Under revision, 1 Withdrawn (as main).
 - Full suite 4596 / 4592 passed / 0 failed / 4 skipped, 29.5 min, clean. Final runs equal to DAY-3's main runs except the legacy root
   CRL passing 75% of its lifetime (time). Next: independent check of this branch and of RP-37; convert RP-16, 20, 34 when they can be proven.
+
+## 2026-12-10: NIGHT-4 Part A, last catalog cycles, merge into main, release zip (record `docs/NIGHT-4.md`; ledger private)
+- Owner decisions D78 to D82 recorded in CLAUDE.md (live-cycle authorisation, merge, release zip, weak-today health check, offline-root evidence).
+- RP-20 follows the exit-code convention and asks the CA to answer before it publishes; live cycle passed on the branch (one authorised
+  CRL), Offerable. RP-16 and RP-34 not converted: their targets (Web Enrollment, CES/CEP applications) are not on the dev VM's PKI web
+  site, the only place D78 allows; they keep main's proven text. 41 of 44 entries follow the convention.
+- Item 2: main merged into the branch (nothing new); full suite 4604 / 4600 passed / 0 failed / 4 skipped, 30.5 min, clean.
