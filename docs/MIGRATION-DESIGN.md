@@ -232,9 +232,11 @@ NIGHT-2 marked some rights and one order "verify". Checked on 2026-12-10 (pages 
 - **CDP change on the new CA (MR-01 directory remedy, X-11, D-04): CA Administrator**, verified
   (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/operate-certificate-revocation-crl-cdp); the restart of Certificate
   Services needs local Administrators of the target.
-- **Still "verify":** control of a single DNS record instead of the zone (the DNS pages describe zone-level delegation only); the write on
-  the old CDP objects for the target's computer account (X-15) follows the migration guide's directory-object step, with the object-level
-  permission not stated on any page.
+- **Closed in NIGHT-3 (checked on 2026-12-10):** a single DNS record: the record pages name the Administrators group or equivalent and
+  describe delegation per zone only, so the plan says "Microsoft documents no delegated alternative" for one record
+  (https://learn.microsoft.com/en-us/windows-server/networking/dns/manage-resource-records). The write on the old AIA and CDP objects for
+  the target's computer account (X-15): the migration guide gives that computer account Full Control on those objects, set by a member of
+  Enterprise Admins (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority).
 ## 19. Slice MIG-2: the other roles on a server (DAY-3)
 
 Built in DAY-3 item 9 (record: `docs/MIG-2.md`). Pure model `src/Model/MigrationRoles.ps1`; reads `src/Discovery/MigrationRoleReads.ps1`.
@@ -281,14 +283,14 @@ P-23, X-20 to X-28, V-20, V-21, R-20, D-20, D-21. Passwords are always prompted 
 **Migration view:** one node per role (`role:<role>:<host>`, kind Role, column with the CA), with its evidence, the steps that touch it
 and its Now / During / After states.
 
-**Rights of the role steps** (checked on Microsoft Learn on 2026-12-10). The ones marked `verify` are explained here: Microsoft's pages state
-the classic requirement (Enterprise Admins, or Request Certificates on the CA for CES), but no page states the delegated least-privilege
-alternative, so the product names it and marks it to verify instead of presenting it as documented.
+**Rights of the role steps** (checked on Microsoft Learn on 2026-12-10). DAY-3 marked four of them `verify`. NIGHT-3 replaced each with
+the requirement Microsoft documents, with its source. Where Microsoft documents no delegated alternative, the text says exactly that
+("Microsoft documents no delegated alternative") instead of proposing one. No right is marked `verify` any more.
 
 | Key | Right | Least privilege | Source | Verified |
 |---|---|---|---|---|
-| `TemplateAcl` | Change the permissions of a certificate template (Enterprise Admins, or delegated Write on that template) | Delegated Write on the one template object (its security in the Certificate Templates console) instead of Enterprise Admins. | https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/certificate-template-concepts | verify |
-| `EnrollServicesInstall` | Request Certificates on the CA, and write on its Enrollment Services object for the CES address (delegated, or Enterprise Admins) | Request Certificates on the CA (stated by Microsoft) and delegated write of msPKI-Enrollment-Servers on that CA's object instead of Enterprise Admins (not stated: verify). | https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/hh831822(v=ws.11)<br>https://learn.microsoft.com/en-us/windows/win32/adschema/a-mspki-enrollment-servers | verify |
-| `NdesInstall` | Enterprise Admins for the NDES configuration (or delegated Enroll on the two RA templates) | Microsoft's NDES setup pages name Enterprise Admins as the minimum; a delegated alternative (Enroll on the RA templates plus local Administrators on the NDES server) is not stated on any page: verify. | https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/network-device-enrollment-service-overview<br>https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc770911(v=ws.10) | verify |
-| `SpnWrite` | Write the servicePrincipalName of the NDES service account (delegated) | Delegated write of servicePrincipalName on that one account instead of a domain-wide group (not stated for NDES: verify). | https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/cc731241(v=ws.11) | verify |
+| `TemplateAcl` | Change the permissions of a certificate template (Domain Admins, or equivalent delegated permissions) | Microsoft documents "equivalent delegated permissions" as the alternative to Domain Admins for administering templates: Write on the one template object (its Security tab in the Certificate Templates console). | https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/manage-certificate-templates<br>https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/certificate-template-concepts | yes |
+| `EnrollServicesInstall` | Enterprise Admins, and Request Certificates on the CA (CES installation) | Request Certificates on the CA is needed in any case. Microsoft documents no delegated alternative to Enterprise Admins (the Install-AdcsEnrollmentWebService reference names Domain Admins for an enterprise CA). | https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/configure-certificate-enrollment-web-service<br>https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsenrollmentwebservice | yes |
+| `NdesInstall` | Domain Admins for the NDES configuration with an enterprise CA (local Administrators on the CA with a standalone CA) | Microsoft documents no delegated alternative. The NDES service account itself needs only Request on the CA, Read and Enroll on the NDES template and membership of IIS_IUSRS on the NDES server. | https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsnetworkdeviceenrollmentservice<br>https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/create-domain-user-account-ndes-service-account | yes |
+| `SpnWrite` | Write the servicePrincipalName of the NDES service account (Domain Admins or Enterprise Admins, or delegated read and write of that attribute) | Read and write of servicePrincipalName on that one account ("Validated write to service principal name"), delegated instead of Domain Admins or Enterprise Admins. | https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/how-to-configure-spn<br>https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/setspn | yes |
 | `LocalAdminShareHost` | Local Administrators | None: share and folder permissions are changed by that server's administrators. | https://learn.microsoft.com/en-us/powershell/module/smbshare/grant-smbshareaccess | yes |
