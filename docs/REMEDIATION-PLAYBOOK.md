@@ -1218,14 +1218,15 @@ else { Write-Output ('Undo: ([ADSI]{0}).Delete(''certificationAuthority'', {1})'
 - Rights needed:     Enterprise Admins (or write rights on the CA's Enrollment Services object).
 - Why it happens:    The template object was deleted (or renamed) in AD while the CA kept its name in the list, or a name was typed by hand.
 - Why the fix works: Removing exactly that name from the list makes AD and the CA agree again; the CA reloads its list within minutes. The same change is "Certificate Templates > Delete" in the CA console.
-- Safety:            The script removes the name only when no template object of that name exists; it changes nothing when the name is not listed.
+- Safety:            The script removes the name only when no template object of that name exists; it changes nothing when the name is not listed. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.
 - Parameters:        `-CaName` (required): The CA's name (the Enrollment Services object's name), from the finding, for example Example-Sub-CA. · `-TemplateName` (required): The template name on that CA's list that has no template object, from the finding. · `-BackupPath` (optional; default `(Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-12-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))`): Folder for the backup of the CA's template list (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).
 - How to verify:     The script ends with "Result: fixed" only after its own check passes; a second run says "Result: nothing to do". It re-reads the CA's list: the name is gone and nothing else changed. Then run the health check: the Warning "publishes 1 template name(s) for which no template object exists" is gone.
 - How to undo:       Add the name back to certificateTemplates of the Enrollment Services object (only for a test).
 - Risk:              Low: the name points at nothing that can be issued; a name whose template object exists is refused.
 - Restart impact:    None: no service restarts; the CA reloads its list within minutes.
-- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the name added back (the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (NIGHT-3): inject 2026-12-10 · detect 2026-12-10 (Warning with the confirmed cause, both accounts, old and new build) · fix 2026-12-10 · verify 2026-12-10 · undo 2026-12-10 (the name added back (the HowToUndo, the same action as the inject), the fault back; refused with exit code 1 and nothing changed for a name that has a template object and for a CA that does not exist; fixed (exit 0, 24 to 23 names); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the saved one (23 names); final runs of both accounts equal to the baseline except the legacy root CRL crossing 75 percent of its lifetime (time); backup folder for Administrators and SYSTEM only)
 - Earlier sessions:
+  - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (the name added back (the same action as the inject), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-4): inject 2026-11-30 · detect 2026-11-30 · fix 2026-11-30 · verify 2026-11-30 · undo 2026-11-30 (the name added back (the same action as the inject), then the script again)
   - Proven in lab (NIGHT-1, 2026-11-30): inject (a test name added to `Example-Sub-CA`'s list) · detect (both accounts, but at the wrong scale: parser defect N1-13) · fix · verify · rollback = the inject
 
@@ -1240,6 +1241,8 @@ Why the fault happens: the template object was deleted (or renamed) in AD while 
 Why the fix works: removing exactly that name from the list makes AD and the CA agree again; the CA reloads its list within minutes. The same
 change is "Certificate Templates > Delete" in the CA console.
 Safety: the script removes the name only when no template object of that name exists; it changes nothing when the name is not listed.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the backup folder the script printed
+holds the list before the change).
 Undo: add the name back to certificateTemplates (only for a test).
 #>
 [CmdletBinding()]
@@ -1252,15 +1255,24 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-12-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $esDn = 'CN={0},CN=Enrollment Services,CN=Public Key Services,CN=Services,{1}' -f $CaName, $cfg
 # 1. Precheck (read-only): the CA object exists, the name is in its list, and no template object of that name exists.
-if (-not [ADSI]::Exists('LDAP://' + $esDn)) { throw ('Result: not fixed - no Enterprise CA named {0}. Nothing was changed.' -f $CaName) }
+if (-not [ADSI]::Exists('LDAP://' + $esDn)) { Exit-Result 1 ('Result: not fixed - no Enterprise CA named {0}. Nothing was changed.' -f $CaName) }
 $es = [ADSI]('LDAP://' + $esDn)
 $list = @($es.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: {0} lists {1} template name(s)' -f $CaName, $list.Count)
-if ($list -notcontains $TemplateName) { Write-Output ('Result: nothing to do - {0} does not list {1}.' -f $CaName, $TemplateName); return }
-if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { throw ('Result: not fixed - a template object {0} exists: this is not a name without an object. Nothing was changed.' -f $TemplateName) }
+if ($list -notcontains $TemplateName) { Exit-Result 0 ('Result: nothing to do - {0} does not list {1}.' -f $CaName, $TemplateName) }
+if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { Exit-Result 1 ('Result: not fixed - a template object {0} exists: this is not a name without an object. Nothing was changed.' -f $TemplateName) }
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -1272,20 +1284,21 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $list | Out-File (Join-Path $BackupPath 'certificateTemplates-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'certificateTemplates-before.txt'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'certificateTemplates-before.txt'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of {0} name(s) written to {1}' -f $list.Count, $BackupPath)
 # 3. Change.
+$changed = $true
 [void]$es.Properties['certificateTemplates'].Remove($TemplateName)
 $es.CommitChanges()
 # 4. Verify.
 $now = @(([ADSI]('LDAP://' + $esDn)).Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
 Write-Output ('After: {0} lists {1} template name(s); {2} present: {3}' -f $CaName, $now.Count, $TemplateName, ($now -contains $TemplateName))
-if ($now -contains $TemplateName) { throw 'Result: not fixed - the name is still listed.' }
-if ($now.Count -ne $list.Count - 1) { throw 'Result: not fixed - the list changed more than expected: restore it from the backup folder.' }
-Write-Output ('Result: fixed - {0} no longer lists {1}; the CA reloads its list within minutes.' -f $CaName, $TemplateName)
+if ($now -contains $TemplateName) { Exit-Result 2 ('Result: stopped partway - the name is still listed after the change. The list before the change is in {0}.' -f $BackupPath) }
+if ($now.Count -ne $list.Count - 1) { Exit-Result 2 ('Result: stopped partway - the list changed more than expected: restore it from {0}.' -f $BackupPath) }
+Exit-Result 0 ('Result: fixed - {0} no longer lists {1}; the CA reloads its list within minutes.' -f $CaName, $TemplateName)
 ```
 
 ### RP-13: Write the CA's current CRL back into Active Directory when AD serves an older one (`Fix-StaleCrlInAd.ps1`)
