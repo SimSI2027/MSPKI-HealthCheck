@@ -1646,3 +1646,8 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Reads only with `-MigrationPlan` (D66): IIS first, then OCSP configurations, IIS_IUSRS (group references: remote sessions cannot follow
   them), share permissions; read methods only, never admin$ or C$. Lab proof read-only on the CEP/CES, NDES, legacy root and web servers.
 - Untested in the lab: HSM, key archival, cross-forest CEP/CES, Intune connector, NTFS permissions, remote shares, refused reads. Next: FINISH.
+## 2026-12-10: DAY-3 FINISH
+- Branch full suite (harness, desktop 3840 x 1080, release-zip tests included): 4,511 run, 4,507 passed, 0 failed, 4 skipped, 30 min 30 s;
+  leftover check clean. The first full run (overlapped by a second launch for about 70 s) found MigrationRoles.ps1 naming paths below the
+  Web Enrollment root (rule 4): fixed in `35b8c77` (classifier in NdesProbe.ps1); its other failure was 3 test keys left by the stopped launch.
+- Final runs, both accounts, main and branch: exit 3; the only difference from NIGHT-2 is the information-only OCSP response-cache note (D42).
