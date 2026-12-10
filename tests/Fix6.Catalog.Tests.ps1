@@ -176,7 +176,7 @@ Describe 'RP-09 (take the manager rights from a broad group, ESC7): AUDIT-6B A6B
     }
     It 'refuses when Certificate Services is not running (A6B-11), and says so in the entry' {
         $e = & $script:Entry 'RP-09'
-        [string]$e.Script | Should -Match "Status -ne 'Running'"
+        [string]$e.Script | Should -Match "(Status|\`$svcState) -ne 'Running'"  # NIGHT-3 (D45): the shared running check
         [string]$e.Script | Should -Match 'is not running'
         [string]$e.Safety | Should -Match 'not running'
     }
@@ -381,7 +381,7 @@ Describe 'The CA-side scripts that restart Certificate Services (RP-05, 06, 07, 
         @{ Id = 'RP-05'; Cause = 'ca-dcom-limits-missing-entry' }, @{ Id = 'RP-06'; Cause = 'ca-audit-filter-incomplete' }, @{ Id = 'RP-07'; Cause = 'ca-esc6-flag-set' },
         @{ Id = 'RP-08'; Cause = 'ca-esc11-not-enforced' }, @{ Id = 'RP-26'; Cause = 'ca-esc16-sid-extension-disabled' }, @{ Id = 'RP-36'; Cause = 'ca-kbr-flag-missing' }) {
         $e = & $script:Entry $Id
-        [string]$e.Script | Should -Match "\`$svc\.Status -ne 'Running'"
+        [string]$e.Script | Should -Match "(\`$svc\.Status|\`$svcState) -ne 'Running'"  # NIGHT-3 (D45): the shared running check
         [string]$e.Script | Should -Match 'Certificate Services is not running'
         [string]$e.Safety | Should -Match 'not running'
         [string](& $script:Param $e 'BackupPath').Default | Should -Match '\$env:ProgramData'
