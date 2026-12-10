@@ -26,6 +26,20 @@ BeforeDiscovery {
         @{ Id = 'RP-10'; Restart = $false }
         @{ Id = 'RP-21'; Restart = $false }
         @{ Id = 'RP-17'; Restart = $false }
+        @{ Id = 'RP-02'; Restart = $False }
+        @{ Id = 'RP-05'; Restart = $True }
+        @{ Id = 'RP-06'; Restart = $True }
+        @{ Id = 'RP-14'; Restart = $False }
+        @{ Id = 'RP-23'; Restart = $False }
+        @{ Id = 'RP-25'; Restart = $False }
+        @{ Id = 'RP-29'; Restart = $False }
+        @{ Id = 'RP-30'; Restart = $False }
+        @{ Id = 'RP-31'; Restart = $False }
+        @{ Id = 'RP-32'; Restart = $False }
+        @{ Id = 'RP-41'; Restart = $False }
+        @{ Id = 'RP-43'; Restart = $False }
+        @{ Id = 'RP-44'; Restart = $False }
+        @{ Id = 'RP-45'; Restart = $False }
     )
 }
 

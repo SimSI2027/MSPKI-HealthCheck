@@ -584,7 +584,7 @@ Exit-Result 0 'Result: fixed - AD serves the same CRLs as the CA.'
             Title          = 'Remove a broad group''s enroll or write rights from a risky template'
             ScriptName     = 'Fix-TemplateBroadRights.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (D32, D33): the script text changed and was proven live from the catalog, but no live run can offer it: template risk findings are Referenced (effective access is not computed, Audit 2 M11) and only a Confirmed finding gets a cause (AUDIT-6A A6A-17). Waits for an owner decision.'
+            StateWhy       = 'FIX-8 (D32, D33): the script text changed and was proven live from the catalog, but no live run can offer it: template risk findings are Referenced (effective access is not computed, Audit 2 M11) and only a Confirmed finding gets a cause (AUDIT-6A A6A-17). Waits for an owner decision. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'template-broad-rights'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -598,7 +598,7 @@ Exit-Result 0 'Result: fixed - AD serves the same CRLs as the CA.'
             )
             WhyItHappens   = 'A template is duplicated from one meant for everybody, or a broad group is added "for testing" and never removed; the dangerous part is the combination with a setting such as "supply in the request", Any Purpose, the Certificate Request Agent EKU, no security extension or an issuance policy linked to a group.'
             WhyTheFixWorks = 'Without the broad group, only the accounts that really need the certificate may enroll (or change the template), so the pattern no longer applies to every user. Add the right narrow group first if real users depend on the template.'
-            Safety         = 'A broad WRITE right is always removed (nobody needs it). A broad ENROLL right is removed only when the template also has one of the dangerous settings above and neither manager approval nor an authorised signature is required: templates meant for everybody (such as the built-in User or Computer templates) are left alone.'
+            Safety         = 'A broad WRITE right is always removed (nobody needs it). A broad ENROLL right is removed only when the template also has one of the dangerous settings above and neither manager approval nor an authorised signature is required: templates meant for everybody (such as the built-in User or Computer templates) are left alone. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Enterprise Admins (or write rights on the template''s security).'
             WhereToRun     = 'On any domain-joined computer, in Windows PowerShell 5.1.'
             Parameters     = @(
@@ -627,6 +627,8 @@ pattern no longer applies to every user. Add the right narrow group first if rea
 Safety: a broad WRITE right is always removed (nobody needs it). A broad ENROLL right is removed only when the template also has one of the
 dangerous settings above and neither manager approval nor an authorised signature is required: templates meant for everybody (such as
 the built-in User or Computer templates) are left alone.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: write back the saved security: $o = [ADSI]'LDAP://<template DN>'; $o.ObjectSecurity.SetSecurityDescriptorSddlForm((Get-Content
 '<backup folder>\<template>-dacl-before.sddl.txt'), 'Access'); $o.CommitChanges() (only for a test).
 #>
@@ -638,10 +640,19 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-14-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
 $dn = 'CN={0},CN=Certificate Templates,{1}' -f $TemplateName, $pks
-if (-not [ADSI]::Exists('LDAP://' + $dn)) { throw ('Result: not fixed - template {0} not found (use the template name, not the display name). Nothing was changed.' -f $TemplateName) }
+if (-not [ADSI]::Exists('LDAP://' + $dn)) { Exit-Result 1 ('Result: not fixed - template {0} not found (use the template name, not the display name). Nothing was changed.' -f $TemplateName) }
 $o = [ADSI]('LDAP://' + $dn)
 $broad = { param([string]$s) ($s -eq 'S-1-1-0' -or $s -eq 'S-1-5-11' -or $s -eq 'S-1-5-32-545' -or $s -match '^S-1-5-21-\d+-\d+-\d+-(513|515)$') }
 $enroll = [guid]'0e10c968-78fb-11d2-90d4-00c04f79dc55'; $auto = [guid]'a05b8cc2-17bc-4802-a710-e7c15ab866a2'
@@ -684,7 +695,7 @@ Write-Output ('Before: broad write grant(s): {0}; broad enroll grant(s): {1}; da
 $remove = @($write)
 if ($danger.Count -gt 0) { $remove += @($enrollRules | Where-Object { $write -notcontains $_ }) }
 elseif ($enrollRules.Count -gt 0) { Write-Output 'The broad enroll grant(s) stay: the template has none of the dangerous settings (manager approval or a signature is required, or it is meant for everybody).' }
-if ($remove.Count -eq 0) { Write-Output 'Result: nothing to do - no broad group may write to this template, and broad enrollment is not dangerous here.'; return }
+if ($remove.Count -eq 0) { Exit-Result 0 'Result: nothing to do - no broad group may write to this template, and broad enrollment is not dangerous here.' }
 Write-Output ('To remove: {0}' -f (@($remove | ForEach-Object { & $name $_ }) -join '; '))
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
@@ -697,13 +708,14 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $bf = Join-Path $BackupPath ('{0}-dacl-before.sddl.txt' -f $TemplateName)
 $sec.GetSecurityDescriptorSddlForm('Access') | Out-File $bf
-if (-not (Test-Path $bf)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path $bf)) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # 3. Change: remove exactly those grants.
+$changed = $true
 foreach ($r in $remove) { [void]$sec.RemoveAccessRuleSpecific($r) }
 $o.ObjectSecurity = $sec
 $o.CommitChanges()
@@ -711,8 +723,8 @@ $o.CommitChanges()
 $sec2 = ([ADSI]('LDAP://' + $dn)).ObjectSecurity
 $leftW = @(Get-BroadRule $sec2 'Write'); $leftE = @(Get-BroadRule $sec2 'Enroll')
 Write-Output ('After: broad write grant(s) left: {0}; broad enroll grant(s) left: {1}' -f $leftW.Count, $leftE.Count)
-if ($leftW.Count -gt 0 -or ($danger.Count -gt 0 -and $leftE.Count -gt 0)) { throw 'Result: not fixed - some broad grants are still there.' }
-Write-Output ('Result: fixed - {0} broad grant(s) removed from {1}. Give the accounts that need this template their own group if they lost access.' -f $remove.Count, $TemplateName)
+if ($leftW.Count -gt 0 -or ($danger.Count -gt 0 -and $leftE.Count -gt 0)) { Exit-Result 2 ('Result: stopped partway - some broad grants are still there. The state before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 ('Result: fixed - {0} broad grant(s) removed from {1}. Give the accounts that need this template their own group if they lost access.' -f $remove.Count, $TemplateName)
 '@
         },
         @{
@@ -1659,13 +1671,13 @@ Exit-Result 0 'Result: fixed - the KRA object of the retired CA is removed.'
             Title          = 'Remove a retired CA''s certificate from NTAuth'
             ScriptName     = 'Remove-RetiredCaNtAuthCertificate.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26).'
+            StateWhy       = 'FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_NTAUTH' })
             WhyItHappens   = 'Uninstalling a CA does not remove its certificate from NTAuth.'
             WhyTheFixWorks = 'Domain controllers and clients read NTAuth from this object (clients copy it at their next autoenrolment refresh); without the value the retired CA is no longer trusted for smart card and certificate logon.'
-            Safety         = 'It removes only the one value with this thumbprint, and only when an Enterprise CA object of this forest holds the certificate and the host it names is proven gone (the DNS servers of its own domain and the directory); a certificate no Enterprise CA object holds is refused. It refuses while the certificate is valid unless you confirm with -NoValidCertificateLeft, and writes every NTAuth certificate to a file first.'
+            Safety         = 'It removes only the one value with this thumbprint, and only when an Enterprise CA object of this forest holds the certificate and the host it names is proven gone (the DNS servers of its own domain and the directory); a certificate no Enterprise CA object holds is refused. It refuses while the certificate is valid unless you confirm with -NoValidCertificateLeft, and writes every NTAuth certificate to a file first. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Enterprise Admin (the object is in the Configuration partition).'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first, and run it before the CA''s Enterprise CA object is removed (its host name is the proof).'
             Parameters     = @(
@@ -1693,6 +1705,8 @@ servers of its own domain have no such name and the directory has no computer ac
 it" is never enough); a certificate that no Enterprise CA object holds is refused. It refuses while the certificate is valid unless you
 confirm with -NoValidCertificateLeft, and writes every NTAuth certificate to a file first. Run it before the Enterprise CA object is
 removed (its host name is the proof).
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ..."): it adds the certificate to NTAuth again.
 #>
 [CmdletBinding()]
@@ -1705,6 +1719,15 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-41-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
 # Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
@@ -1752,19 +1775,19 @@ $nt = [ADSI]('LDAP://CN=NTAuthCertificates,{0}' -f $pks)
 $vals = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 })
 $match = @($vals | Where-Object { (Get-Thumb $_) -eq $want })
 Write-Output ('Before: NTAuth holds {0} certificate(s); matching {1}' -f $vals.Count, $match.Count)
-if ($match.Count -eq 0) { Write-Output 'Result: nothing to do - the certificate is not in NTAuth (any more).'; return }
+if ($match.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the certificate is not in NTAuth (any more).' }
 # The CA whose certificate this is must be an Enterprise CA of this forest whose host is proven gone. A certificate that no Enterprise
 # CA object holds (a third-party or standalone CA put into NTAuth on purpose) has no such proof: refused.
 $holders = @(([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children | Where-Object { @($_.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 -and (Get-Thumb $_) -eq $want }).Count -gt 0 })
-if ($holders.Count -eq 0) { throw ('Result: not fixed - no Enterprise CA object of this forest holds the certificate {0}, so nothing proves that its CA is retired (it may be a CA put into NTAuth on purpose). Nothing was changed.' -f $want) }
+if ($holders.Count -eq 0) { Exit-Result 1 ('Result: not fixed - no Enterprise CA object of this forest holds the certificate {0}, so nothing proves that its CA is retired (it may be a CA put into NTAuth on purpose). Nothing was changed.' -f $want) }
 foreach ($hd in $holders) {
     $caName = [string]$hd.Properties['cn'].Value; $caHost = [string]$hd.Properties['dNSHostName'].Value
     $proof = Get-RetirementProof $caHost
     foreach ($l in $proof.Lines) { Write-Output ('Proof ({0}): {1}' -f $caName, $l) }
-    if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $caName) }
+    if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $caName) }
 }
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$match[0])
-if ($cert.NotAfter -gt (Get-Date) -and -not $NoValidCertificateLeft) { throw ('Result: not fixed - the CA certificate {0} is valid until {1:yyyy-MM-dd}, so logon certificates the CA issued may still be valid and stop working. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $want, $cert.NotAfter) }
+if ($cert.NotAfter -gt (Get-Date) -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - the CA certificate {0} is valid until {1:yyyy-MM-dd}, so logon certificates the CA issued may still be valid and stop working. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $want, $cert.NotAfter) }
 # 2. Backup: every NTAuth certificate as a file.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -1776,23 +1799,23 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $i = 0; foreach ($v in $vals) { $i++; [IO.File]::WriteAllBytes((Join-Path $BackupPath ('NTAuth-{0}-{1}.cer' -f $i, (Get-Thumb $v))), [byte[]]$v) }
 $mine = Join-Path $BackupPath ('removed-{0}.cer' -f $want); [IO.File]::WriteAllBytes($mine, [byte[]]$match[0])
-if (-not (Test-Path -LiteralPath $mine)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+if (-not (Test-Path -LiteralPath $mine)) { Exit-Result 1 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup: {0} ({1} file(s))' -f $BackupPath, $i)
 $undo = "Undo: `$nt = [adsi]'LDAP://CN=NTAuthCertificates,{0}'; `$nt.PutEx(3, 'cACertificate', @(,[byte[]][IO.File]::ReadAllBytes('{1}'))); `$nt.SetInfo()" -f ($pks -replace "'", "''"), ($mine -replace "'", "''")
 # 3. Change.
+$changed = $true
 foreach ($m in $match) { [void]$nt.PutEx(4, 'cACertificate', @(, [byte[]]$m)) }
 [void]$nt.SetInfo()
 # 4. Verify.
 $nt.RefreshCache(@('cACertificate'))
 $left = @($nt.Properties['cACertificate'] | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 -and (Get-Thumb $_) -eq $want })
 Write-Output ('After: NTAuth holds {0} certificate(s)' -f @($nt.Properties['cACertificate']).Count)
-if ($left.Count -gt 0) { Write-Output $undo; throw 'Result: not fixed - the certificate is still in NTAuth.' }
-Write-Output 'Result: fixed - NTAuth no longer trusts the retired CA for logon. Clients drop it at their next autoenrolment refresh (certutil -pulse on a client starts one).'
-Write-Output $undo
+if ($left.Count -gt 0) { Exit-Result 2 ('Result: stopped partway - the certificate is still in NTAuth. The state before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 'Result: fixed - NTAuth no longer trusts the retired CA for logon. Clients drop it at their next autoenrolment refresh (certutil -pulse on a client starts one).'
 '@
         }
         # BUILD-3 F4 end
@@ -1933,13 +1956,13 @@ Exit-Result 0 ('Result: fixed - {0} may publish certificates to the objects of {
             Title          = 'Make a domain member take its time from the domain hierarchy again'
             ScriptName     = 'Fix-MemberTimeSource.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'No check of the product finds this fault yet (docs/SCENARIOS.md section 2.3, B4-17): the script returns once a check finds a member that follows a manual time source and the cycle is proven again.'
+            StateWhy       = 'No check of the product finds this fault yet (docs/SCENARIOS.md section 2.3, B4-17): the script returns once a check finds a member that follows a manual time source and the cycle is proven again. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'member-time-source-manual'
             Class          = 'Repair'
             AppliesTo      = @()
             WhyItHappens   = 'Someone ran "w32tm /config /manualpeerlist:... /syncfromflags:manual" on the member (copied from the steps for the forest root PDC emulator, or to work around a time problem), or an image carried that setting.'
             WhyTheFixWorks = 'With /syncfromflags:DOMHIER the Windows Time service (type NT5DS) takes its time from a domain controller of its domain, which follows the forest''s time hierarchy, as Microsoft documents for every domain member.'
-            Safety         = 'It changes only the local Windows Time configuration of this member, after exporting the W32Time registry key; it refuses on a domain controller and when Group Policy sets the time source; it never sets the clock by hand.'
+            Safety         = 'It changes only the local Windows Time configuration of this member, after exporting the W32Time registry key; it refuses on a domain controller and when Group Policy sets the time source; it never sets the clock by hand. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the member.'
             WhereToRun     = 'On the member named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -1966,6 +1989,8 @@ Why the fix works: with /syncfromflags:DOMHIER the Windows Time service (type NT
 domain, which follows the forest's time hierarchy, as Microsoft documents for every domain member.
 Safety: it changes only the local Windows Time configuration of this member, after exporting the W32Time registry key; it refuses on a
 domain controller and when Group Policy sets the time source (then fix the GPO). It never sets the clock by hand.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: reg import ..."): it puts the saved time settings back.
 #>
 [CmdletBinding()]
@@ -1976,23 +2001,32 @@ param(
     [int]$TimeoutSeconds = 60
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 # 1. Precheck (read-only).
 $cs = Get-CimInstance Win32_ComputerSystem
 $role = $cs.DomainRole
-if ($role -ge 4) { throw 'Result: not fixed - this computer is a domain controller; this script is for members only (the DC time hierarchy has its own steps).' }
-if ($role -notin 1, 3) { throw 'Result: not fixed - this computer is not a domain member.' }
+if ($role -ge 4) { Exit-Result 1 'Result: not fixed - this computer is a domain controller; this script is for members only (the DC time hierarchy has its own steps). Nothing was changed.' }
+if ($role -notin 1, 3) { Exit-Result 1 'Result: not fixed - this computer is not a domain member. Nothing was changed.' }
 $pol = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\W32Time\Parameters' -ErrorAction SilentlyContinue
-if ($pol -and $pol.Type) { throw ('Result: not fixed - Group Policy sets the time source of this computer (Type={0}, NtpServer={1}); change the GPO (gpresult /h shows which one).' -f $pol.Type, $pol.NtpServer) }
+if ($pol -and $pol.Type) { Exit-Result 1 ('Result: not fixed - Group Policy sets the time source of this computer (Type={0}, NtpServer={1}); change the GPO (gpresult /h shows which one). Nothing was changed.' -f $pol.Type, $pol.NtpServer) }
 $par = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'
 # The domain controllers of this computer's domain, from their DNS locator records (no directory sign-in needed).
 $dcs = @(Resolve-DnsName -Name ('_ldap._tcp.dc._msdcs.{0}' -f $cs.Domain) -Type SRV -DnsOnly -ErrorAction Stop | Where-Object { $_.Type -eq 'SRV' } | ForEach-Object { ([string]$_.NameTarget).TrimEnd('.').ToLowerInvariant() } | Sort-Object -Unique)
-if ($dcs.Count -eq 0) { throw ('Result: not fixed - no domain controller of {0} found in DNS.' -f $cs.Domain) }
+if ($dcs.Count -eq 0) { Exit-Result 1 ('Result: not fixed - no domain controller of {0} found in DNS. Nothing was changed.' -f $cs.Domain) }
 function Get-Source { ([string](& w32tm.exe /query /source)).Trim() }
 $src = Get-Source
 $srcHost = ($src -split ',')[0].Trim().ToLowerInvariant()
 $fromDc = ($dcs -contains $srcHost) -or (@($dcs | Where-Object { $_.Split('.')[0] -eq $srcHost }).Count -gt 0)
 Write-Output ('Before: Type={0}; NtpServer={1}; source now: {2} (a domain controller of this domain: {3})' -f $par.Type, $par.NtpServer, $src, $fromDc)
-if ($par.Type -eq 'NT5DS' -and $fromDc) { Write-Output 'Result: nothing to do - this member follows the domain hierarchy.'; return }
+if ($par.Type -eq 'NT5DS' -and $fromDc) { Exit-Result 0 'Result: nothing to do - this member follows the domain hierarchy.' }
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -2004,14 +2038,15 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $file = Join-Path $BackupPath 'W32Time-before.reg'
 & reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\W32Time' $file /y | Out-Null
-if (-not (Test-Path -LiteralPath $file)) { throw 'Result: not fixed - the registry export failed.' }
+if (-not (Test-Path -LiteralPath $file)) { Exit-Result 1 'Result: not fixed - the registry export failed. Nothing was changed.' }
 Write-Output ('Backup: {0}' -f $file)
 $undo = 'Undo: reg import "{0}"; w32tm /config /update; w32tm /resync' -f $file
 # 3. Change.
+$changed = $true
 & w32tm.exe /config /syncfromflags:DOMHIER /update | Out-Null
 & w32tm.exe /resync /rediscover | Out-Null
 # 4. Verify.
@@ -2023,11 +2058,10 @@ do {
 } until ($fromDc -or (Get-Date) -gt $deadline)
 $type = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters').Type
 Write-Output ('After: Type={0}; source now: {1}' -f $type, $src)
-if ($type -ne 'NT5DS' -or -not $fromDc) { Write-Output $undo; throw 'Result: not fixed - the member does not take its time from a domain controller yet (check that UDP 123 to the domain controllers is open: w32tm /stripchart /computer:<DC> /samples:3).' }
+if ($type -ne 'NT5DS' -or -not $fromDc) { Exit-Result 2 ('Result: stopped partway - the member does not take its time from a domain controller yet (check that UDP 123 to the domain controllers is open: w32tm /stripchart /computer:<DC> /samples:3). The state before the change is in {0}.' -f $BackupPath) }
 $off = @(& w32tm.exe /stripchart /computer:$srcHost /samples:1 /dataonly 2>$null | Where-Object { $_ -match ',\s*[+-]' } | Select-Object -Last 1)
 if ($off.Count) { Write-Output ('Offset to {0}: {1}' -f $srcHost, ($off[0] -split ',')[1].Trim()) }
-Write-Output ('Result: fixed - this member takes its time from the domain controller {0}.' -f $srcHost)
-Write-Output $undo
+Exit-Result 0 ('Result: fixed - this member takes its time from the domain controller {0}.' -f $srcHost)
 '@
         }
     )

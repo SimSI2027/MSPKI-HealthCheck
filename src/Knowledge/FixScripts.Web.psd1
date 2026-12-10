@@ -880,7 +880,7 @@ Exit-Result 0 'Result: fixed - the delta CRL downloads again.'
             Title          = 'Give the CA back its write right on the publication share (web copy stale)'
             ScriptName     = 'Fix-CrlShareWrite.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-14 (the CA''s computer account is read from AD, other hosts and deny entries are refused, the printed undo puts back exactly what the run changed) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the share rights or the CA''s publication events needs an owner decision). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-14 (the CA''s computer account is read from AD, other hosts and deny entries are refused, the printed undo puts back exactly what the run changed) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the share rights or the CA''s publication events needs an owner decision). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'crl-share-write-denied'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -888,7 +888,7 @@ Exit-Result 0 'Result: fixed - the delta CRL downloads again.'
             )
             WhyItHappens   = 'The CA service runs as Local System and writes to a remote share as its computer account. When that account loses its share right (or its NTFS right on the folder), every publication to the share fails (CA events 65/66, "could not publish") while AD and the CA''s local folder still get the new CRL. HTTP clients keep downloading the old CRL until it expires, so recent revocations are invisible to them, and when it expires their revocation checks fail.'
             WhyTheFixWorks = 'The share right "Change" and NTFS "Modify" for the CA''s computer account (and nobody else) let the CA write again; publishing a CRL then refreshes the web copy at once instead of at the next scheduled publication.'
-            Safety         = 'The script grants only the missing right(s), only to the CA''s computer account, which it reads from AD (the CA''s Enrollment Services object names its host), after saving the share rights and the folder ACL. It refuses a CA that AD does not list, a -CaHost that is not the CA''s host and a Deny entry for the account (set on purpose), and it changes nothing when both rights are there.'
+            Safety         = 'The script grants only the missing right(s), only to the CA''s computer account, which it reads from AD (the CA''s Enrollment Services object names its host), after saving the share rights and the folder ACL. It refuses a CA that AD does not list, a -CaHost that is not the CA''s host and a Deny entry for the account (set on purpose), and it changes nothing when both rights are there. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on that server and read access to AD (any domain user); with -CaHost also CA administrator on the CA and PowerShell remoting to it.'
             WhereToRun     = 'On the server that holds the publication share (the web server), in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -919,6 +919,8 @@ publishing a CRL then refreshes the web copy at once instead of at the next sche
 Safety: the script grants only the missing right(s), only to the CA's computer account read from AD (the CA's Enrollment Services
 object names its host), after saving the share rights and the folder ACL. It refuses a CA that AD does not list, a -CaHost that is not
 the CA's host and a Deny entry for the account, and it changes nothing when both rights are there.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ..."): the share entry as it was and the folder ACL from the backup.
 #>
 [CmdletBinding()]
@@ -934,27 +936,36 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-23-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 # 1. Precheck (read-only).
 $share = Get-SmbShare -Name $ShareName -ErrorAction SilentlyContinue
-if ($null -eq $share) { throw ('Result: not fixed - no share {0} on this server: run the script on the server that holds it. Nothing was changed.' -f $ShareName) }
+if ($null -eq $share) { Exit-Result 1 ('Result: not fixed - no share {0} on this server: run the script on the server that holds it. Nothing was changed.' -f $ShareName) }
 # The CA's computer account comes from AD: its Enrollment Services object names its host, the host names its computer account.
 $cfg = [string]([adsi]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $es = New-Object DirectoryServices.DirectorySearcher([adsi]('LDAP://CN=Enrollment Services,CN=Public Key Services,CN=Services,{0}' -f $cfg), ('(cn={0})' -f ($CaName -replace '([\\*()])', '\$1')), @('dNSHostName'))
 $caObj = $es.FindOne()
-if ($null -eq $caObj -or -not $caObj.Properties['dnshostname']) { throw ('Result: not fixed - {0} is not an Enterprise CA of this forest (no Enrollment Services object with a host): give the share rights to another CA by hand. Nothing was changed.' -f $CaName) }
+if ($null -eq $caObj -or -not $caObj.Properties['dnshostname']) { Exit-Result 1 ('Result: not fixed - {0} is not an Enterprise CA of this forest (no Enrollment Services object with a host): give the share rights to another CA by hand. Nothing was changed.' -f $CaName) }
 $caDns = [string]$caObj.Properties['dnshostname'][0]
-if ($CaHost -and $CaHost.TrimEnd('.') -ne $caDns) { throw ('Result: not fixed - {0} is not the host of {1}: AD names {2}. Nothing was changed.' -f $CaHost, $CaName, $caDns) }
+if ($CaHost -and $CaHost.TrimEnd('.') -ne $caDns) { Exit-Result 1 ('Result: not fixed - {0} is not the host of {1}: AD names {2}. Nothing was changed.' -f $CaHost, $CaName, $caDns) }
 $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest().Name
 $cs = New-Object DirectoryServices.DirectorySearcher([adsi]('GC://{0}' -f $forest), ('(&(objectCategory=computer)(dNSHostName={0}))' -f $caDns), @('objectSid'))
 $comp = @($cs.FindAll())
-if ($comp.Count -ne 1) { throw ('Result: not fixed - {0} computer accounts carry the host name {1}: check by hand. Nothing was changed.' -f $comp.Count, $caDns) }
+if ($comp.Count -ne 1) { Exit-Result 1 ('Result: not fixed - {0} computer accounts carry the host name {1}: check by hand. Nothing was changed.' -f $comp.Count, $caDns) }
 $sid = (New-Object Security.Principal.SecurityIdentifier([byte[]]$comp[0].Properties['objectsid'][0], 0)).Value
 $account = (New-Object Security.Principal.SecurityIdentifier($sid)).Translate([Security.Principal.NTAccount]).Value
 $isCa = { param($name) try { (New-Object Security.Principal.NTAccount($name)).Translate([Security.Principal.SecurityIdentifier]).Value -eq $sid } catch { $false } }
 # A deny entry for the CA's account was set on purpose: the script does not override it.
 if (@(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccessControlType -eq 'Deny' -and (& $isCa $_.AccountName) }).Count -gt 0 -or
     @((Get-Acl $share.Path).Access | Where-Object { $_.AccessControlType -eq 'Deny' -and (& $isCa ([string]$_.IdentityReference)) }).Count -gt 0) {
-    throw ('Result: not fixed - a Deny entry for {0} is on the share or its folder: it was set on purpose; remove it by hand if the CA should publish here. Nothing was changed.' -f $account)
+    Exit-Result 1 ('Result: not fixed - a Deny entry for {0} is on the share or its folder: it was set on purpose; remove it by hand if the CA should publish here. Nothing was changed.' -f $account)
 }
 function Test-Rights {
     $sa = @(Get-SmbShareAccess -Name $ShareName | Where-Object { $_.AccessControlType -eq 'Allow' -and (& $isCa $_.AccountName) })
@@ -964,7 +975,7 @@ function Test-Rights {
 }
 $r = Test-Rights
 Write-Output ('Before: share {0} ({1}): {2} (the computer account of {3}, from AD): share Change = {4}; NTFS Modify = {5}' -f $ShareName, $share.Path, $account, $CaName, $r.Share, $r.Ntfs)
-if ($r.Share -and $r.Ntfs) { Write-Output 'Result: nothing to do - the CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).'; return }
+if ($r.Share -and $r.Ntfs) { Exit-Result 0 'Result: nothing to do - the CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).' }
 # 2. Backup: the share rights and the folder ACL.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -976,12 +987,12 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Get-SmbShareAccess -Name $ShareName | Export-Clixml (Join-Path $BackupPath 'share-access.xml')
 $aclFile = Join-Path $BackupPath 'folder-acl.txt'
 & icacls.exe $share.Path /save $aclFile | Out-Null
-if (-not (Test-Path $aclFile)) { throw 'Result: not fixed - the backup could not be written. Nothing was changed.' }
+if (-not (Test-Path $aclFile)) { Exit-Result 1 'Result: not fixed - the backup could not be written. Nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 # The undo puts back exactly what this run changes: the share entry as it was, and the folder ACL (icacls restores it on the parent).
 $parts = @()
@@ -992,12 +1003,13 @@ if (-not $r.Share) {
 if (-not $r.Ntfs) { $parts += ('icacls.exe "{0}" /restore "{1}"' -f (Split-Path -Parent $share.Path), $aclFile) }
 $undo = 'Undo: ' + ($parts -join '; ')
 # 3. Change: only the missing right(s), only for the CA's computer account.
+$changed = $true
 if (-not $r.Share) { Grant-SmbShareAccess -Name $ShareName -AccountName $account -AccessRight Change -Force | Out-Null }
 if (-not $r.Ntfs) { & icacls.exe $share.Path /grant ('*{0}:(OI)(CI)M' -f $sid) | Out-Null }
 # 4. Verify: rights present; optionally publish and see the files refreshed.
 $r2 = Test-Rights
 Write-Output ('After: share Change = {0}; NTFS Modify = {1}' -f $r2.Share, $r2.Ntfs)
-if (-not ($r2.Share -and $r2.Ntfs)) { Write-Output $undo; throw 'Result: not fixed - a right is still missing: check the share and folder by hand.' }
+if (-not ($r2.Share -and $r2.Ntfs)) { Exit-Result 2 ('Result: stopped partway - a right is still missing: check the share and folder by hand. The state before the change is in {0}.' -f $BackupPath) }
 if ($CaHost) {
     $t0 = Get-Date
     $exit = Invoke-Command -ComputerName $caDns -ScriptBlock { & certutil.exe -crl | Out-Null; $LASTEXITCODE }
@@ -1005,10 +1017,10 @@ if ($CaHost) {
     Start-Sleep -Seconds 3
     $fresh = @(Get-ChildItem $share.Path -Filter *.crl | Where-Object { $_.LastWriteTime -ge $t0.AddSeconds(-5) })
     Write-Output ('CRL files rewritten by the CA: {0}' -f (($fresh | ForEach-Object Name) -join ', '))
-    if ($fresh.Count -eq 0) { Write-Output $undo; throw 'Result: not fixed - the rights are back but the CA did not write to the share: check its Application log (events 65/66) and the firewall (TCP 445).' }
-    Write-Output 'Result: fixed - the CA writes to the share again and the web copy is current.'
-} else { Write-Output 'Result: fixed - the CA may write to the share again. Next: on the CA, run "certutil -crl" (or wait for its next publication) to refresh the web copy.' }
-Write-Output $undo
+    if ($fresh.Count -eq 0) { Exit-Result 2 ('Result: stopped partway - the rights are back but the CA did not write to the share: check its Application log (events 65/66) and the firewall (TCP 445). The state before the change is in {0}.' -f $BackupPath) }
+    Exit-Result 0 'Result: fixed - the CA writes to the share again and the web copy is current.'
+}
+Exit-Result 0 'Result: fixed - the CA may write to the share again. Next: on the CA, run "certutil -crl" (or wait for its next publication) to refresh the web copy.'
 '@
         },
         @{
@@ -1161,7 +1173,7 @@ Exit-Result 0 'Result: fixed - the publication folder answers over HTTP again.'
             Title          = 'Empty the Online Responder''s response cache when it still answers "good" for a revoked certificate'
             ScriptName     = 'Fix-OcspStaleAnswer.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the CRL and the certificate''s addresses are read as DER, the same in every display language; the pool must be started; the record is kept under ProgramData); its cause is confirmed by the run (F4-05). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the CRL and the certificate''s addresses are read as DER, the same in every display language; the pool must be started; the record is kept under ProgramData); its cause is confirmed by the run (F4-05). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'ocsp-response-cache-stale'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -1169,7 +1181,7 @@ Exit-Result 0 'Result: fixed - the publication folder answers over HTTP again.'
             )
             WhyItHappens   = 'The Windows Online Responder signs an answer once and keeps it in a response cache inside the IIS worker process of its /ocsp application (pool OCSPISAPIAppPool), per identical request, until the answer''s next update (the next update of the CRL it was built from: days or weeks). It does not drop cached answers when it loads a newer CRL, and the cache is not in the Online Responder service, so restarting the service does not clear it. Clients that ask the same question keep getting "good" for a revoked certificate.'
             WhyTheFixWorks = 'Recycling the responder''s application pool empties that cache; the next request is answered from the revocation data the responder already holds (the newest CRL), so the revoked certificate is answered "revoked".'
-            Safety         = 'The script recycles the pool only when the responder answers "good" for the certificate AND the CA''s current CRL (downloaded from the certificate''s own HTTP CRL addresses) lists it as revoked; otherwise it stops without a change. A recycle changes no setting.'
+            Safety         = 'The script recycles the pool only when the responder answers "good" for the certificate AND the CA''s current CRL (downloaded from the certificate''s own HTTP CRL addresses) lists it as revoked; otherwise it stops without a change. A recycle changes no setting. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the OCSP host.'
             WhereToRun     = 'On the OCSP host that answers, in an elevated Windows PowerShell 5.1 window, with the revoked certificate (public part) saved to a file: the finding names its serial number; the CA console (Revoked Certificates) can save it.'
             Parameters     = @(
@@ -1201,6 +1213,8 @@ Why the fix works: recycling the responder's application pool empties that cache
 the responder already holds (the newest CRL), so the revoked certificate is answered "revoked".
 Safety: the script recycles the pool only when the responder answers "good" for the certificate AND the CA's current CRL (downloaded from
 the certificate's own HTTP CRL addresses) lists it as revoked; otherwise it stops without a change. A recycle changes no setting.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: none is needed and none is possible: the recycle only emptied a cache, which fills again with each new answer. (Clients that cached
 the old answer themselves keep it until it expires; certutil -urlcache * delete empties a Windows client's cache.)
 #>
@@ -1220,6 +1234,15 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 Import-Module WebAdministration
 # --- small helpers: DER encoding and reading, and plain HTTP (no proxy, no credentials) ---
 function New-Der([byte]$Tag, [byte[]]$Content) {
@@ -1294,24 +1317,24 @@ function Get-OcspAnswer($Cert, $Issuer, [string]$Url) {
     return @{ Status = $word; ProducedAt = [Text.Encoding]::ASCII.GetString($b, $produced.Start, $produced.End - $produced.Start) }
 }
 # 1. Precheck (read-only).
-if ($null -eq (Get-Service -Name OCSPSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Online Responder: run the script on the OCSP host that answers.' }
-if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { throw ('Result: not fixed - no application pool {0} on this server. Nothing was changed.' -f $PoolName) }
+if ($null -eq (Get-Service -Name OCSPSvc -ErrorAction SilentlyContinue)) { Exit-Result 1 'Result: not fixed - this computer has no Online Responder: run the script on the OCSP host that answers. Nothing was changed.' }
+if (-not (Test-Path ('IIS:\AppPools\{0}' -f $PoolName))) { Exit-Result 1 ('Result: not fixed - no application pool {0} on this server. Nothing was changed.' -f $PoolName) }
 $pool = Get-Item ('IIS:\AppPools\{0}' -f $PoolName)
-if ($pool.State -ne 'Started') { throw ('Result: not fixed - the pool {0} is {1}, not started: a recycle would start it; start the responder''s pool on purpose first. Nothing was changed.' -f $PoolName, $pool.State) }
+if ($pool.State -ne 'Started') { Exit-Result 1 ('Result: not fixed - the pool {0} is {1}, not started: a recycle would start it; start the responder''s pool on purpose first. Nothing was changed.' -f $PoolName, $pool.State) }
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $CertificateFile).Path)
 $issuer = $null
 if ($IssuerFile) { $issuer = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2((Resolve-Path -LiteralPath $IssuerFile).Path) }
 else { $issuer = @(Get-ChildItem Cert:\LocalMachine\CA, Cert:\LocalMachine\Root | Where-Object { $_.Subject -eq $cert.Issuer })[0] }
-if ($null -eq $issuer) { throw 'Result: not fixed - the issuing CA certificate was not found on this computer: give -IssuerFile. Nothing was changed.' }
+if ($null -eq $issuer) { Exit-Result 1 'Result: not fixed - the issuing CA certificate was not found on this computer: give -IssuerFile. Nothing was changed.' }
 $aia = ($cert.Extensions | Where-Object { $_.Oid.Value -eq '1.3.6.1.5.5.7.1.1' })
 if (-not $ResponderUrl -and $aia) { $ResponderUrl = @(Get-AiaOcspUris $aia.RawData | Where-Object { $_ -match '^http://' })[0] }
-if (-not $ResponderUrl) { throw 'Result: not fixed - the certificate names no OCSP address: give -ResponderUrl. Nothing was changed.' }
+if (-not $ResponderUrl) { Exit-Result 1 'Result: not fixed - the certificate names no OCSP address: give -ResponderUrl. Nothing was changed.' }
 $before = Get-OcspAnswer $cert $issuer $ResponderUrl
 Write-Output ('Before: {0} answers "{1}" for serial {2} (answer produced {3})' -f $ResponderUrl, $before.Status, $cert.SerialNumber, $before.ProducedAt)
-if ($before.Status -ne 'good') { Write-Output ('Result: nothing to do - the responder does not answer "good" for this certificate (it answers "{0}").' -f $before.Status); return }
+if ($before.Status -ne 'good') { Exit-Result 0 ('Result: nothing to do - the responder does not answer "good" for this certificate (it answers "{0}").' -f $before.Status) }
 $cdp = ($cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.31' })
 $crlUrls = @(); if ($cdp) { $crlUrls = @(Get-ExtensionUris $cdp.RawData | Where-Object { $_ -match '^http://' }) }
-if ($crlUrls.Count -eq 0) { throw 'Result: not fixed - the certificate names no HTTP CRL address, so the script cannot confirm the revocation. Nothing was changed.' }
+if ($crlUrls.Count -eq 0) { Exit-Result 1 'Result: not fixed - the certificate names no HTTP CRL address, so the script cannot confirm the revocation. Nothing was changed.' }
 $revokedIn = @()
 $serialHex = $cert.SerialNumber.TrimStart('0')
 foreach ($u in $crlUrls) {
@@ -1320,7 +1343,7 @@ foreach ($u in $crlUrls) {
     foreach ($d in @($crl.Fresh | Where-Object { $_ -match '^http://' })) { if ((Get-CrlSerials (Invoke-Get $d)).Serials -contains $serialHex) { $revokedIn += $d } }
 }
 Write-Output ('The CA''s current CRL lists the certificate as revoked: {0}' -f $(if ($revokedIn) { $revokedIn -join ', ' } else { 'no' }))
-if ($revokedIn.Count -eq 0) { Write-Output 'Result: nothing to do - the CA''s current CRLs do not list this certificate as revoked, so "good" is the right answer (publish the CRL first if the revocation is new).'; return }
+if ($revokedIn.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the CA''s current CRLs do not list this certificate as revoked, so "good" is the right answer (publish the CRL first if the revocation is new).' }
 # 2. Backup (a record of the state; a recycle changes no setting).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -1332,19 +1355,20 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 ('{0}: responder {1} answered "{2}" (produced {3}); revoked in: {4}' -f (Get-Date).ToUniversalTime().ToString('o'), $ResponderUrl, $before.Status, $before.ProducedAt, ($revokedIn -join ', ')) | Out-File (Join-Path $BackupPath 'answer-before.txt')
-if (-not (Test-Path (Join-Path $BackupPath 'answer-before.txt'))) { throw 'Result: not fixed - the record could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'answer-before.txt'))) { Exit-Result 1 'Result: not fixed - the record could not be written; nothing was changed.' }
 Write-Output ('Record written to {0}' -f $BackupPath)
 # 3. Change: recycle the responder's application pool (empties its response cache).
+$changed = $true
 Restart-WebAppPool -Name $PoolName
 Start-Sleep -Seconds 5
 # 4. Verify: the same question now gets "revoked".
 $after = Get-OcspAnswer $cert $issuer $ResponderUrl
 Write-Output ('After: {0} answers "{1}" (answer produced {2})' -f $ResponderUrl, $after.Status, $after.ProducedAt)
-if ($after.Status -ne 'revoked') { throw 'Result: not fixed - the responder still does not answer "revoked": it may not have loaded the newest CRL yet (wait for its CRL refresh interval, then run the script again), or another responder of the array answered.' }
-Write-Output 'Result: fixed - the responder answers "revoked" for the certificate.'
+if ($after.Status -ne 'revoked') { Exit-Result 2 ('Result: stopped partway - the pool was restarted (that changes no setting), but the responder still does not answer "revoked": it may not have loaded the newest CRL yet (wait for its CRL refresh interval, then run the script again), or another responder of the array answered. The state before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 'Result: fixed - the responder answers "revoked" for the certificate.'
 '@
         }
     )

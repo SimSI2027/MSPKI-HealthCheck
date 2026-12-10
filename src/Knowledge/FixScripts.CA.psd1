@@ -123,7 +123,7 @@ Exit-Result 0 'Result: fixed - Certificate Services runs and the CA answers.'
             Title          = 'Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host'
             ScriptName     = 'Fix-CaDcomLimits.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11; not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the DCOM limits needs an owner decision) (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11; not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the DCOM limits needs an owner decision) (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2, D45): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'ca-dcom-limits-missing-entry'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -131,7 +131,7 @@ Exit-Result 0 'Result: fixed - Certificate Services runs and the CA answers.'
             )
             WhyItHappens   = 'AD CS setup writes that group (S-1-5-32-574) into the machine-wide limits (HKLM\SOFTWARE\Microsoft\Ole, MachineAccessRestriction and MachineLaunchRestriction) once, and records that in the CA''s SetupStatus flag SETUP_DCOM_SECURITY_UPDATED_FLAG. If the limits are later replaced (an in-place upgrade, a policy, a hand edit), the flag stays set and the CA never writes them again.'
             WhyTheFixWorks = 'Clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.'
-            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script stops without a change when both limits already carry the group''s entry, when this is not a CA host, or when the group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default).'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script stops without a change when both limits already carry the group''s entry, when this is not a CA host, or when the group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default). Before the change it gives Certificate Services up to 60 seconds to settle; after the restart it waits until the CA answers (up to 60 seconds) and so does the printed undo line. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
@@ -158,6 +158,8 @@ the CA never writes them again.
 Why the fix works: clearing the flag makes the CA service write its DCOM security again at the next start; the restart applies it.
 Safety: the script stops without a change when both limits already carry the group's entry, when this is not a CA host, or when the
 group itself does not hold Authenticated Users (then the group is the cause: add the member instead, the Microsoft default).
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ..."): it imports the saved keys and restarts Certificate Services.
 #>
 [CmdletBinding()]
@@ -166,6 +168,42 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-05-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
+# Certificate Services: its state is read every 2 seconds for up to 60 seconds; after a restart the CA itself is asked every 2 seconds for
+# up to 60 seconds (it answers a second or two after the service reports Running).
+function Get-SvcState { try { return [string](Get-Service -Name CertSvc).Status } catch { return 'Unknown' } }
+function Wait-SvcState([string[]]$Wanted) {
+    $now = Get-SvcState
+    for ($i = 0; $i -lt 30 -and $Wanted -notcontains $now; $i++) { Start-Sleep -Seconds 2; $now = Get-SvcState }
+    return $now
+}
+function Wait-CaAnswer {
+    $caName = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+    for ($i = 0; $i -lt 30; $i++) {
+        if ($i -gt 0) { Start-Sleep -Seconds 2 }
+        certutil -config ('{0}\{1}' -f $env:COMPUTERNAME, $caName) -ping 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) { return $true }
+    }
+    return $false
+}
+function Restart-CaService {
+    try { (Get-Service -Name CertSvc).Stop() } catch { }
+    $now = Wait-SvcState @('Stopped')
+    if ($now -ne 'Stopped') { return ('Certificate Services did not stop within 60 seconds (state: {0}).' -f $now) }
+    try { (Get-Service -Name CertSvc).Start() } catch { }
+    $now = Wait-SvcState @('Running')
+    if ($now -ne 'Running') { return ('Certificate Services is {0}, not Running, 60 seconds after the start; see the Application log (source CertificationAuthority).' -f $now) }
+    if (-not (Wait-CaAnswer)) { return 'Certificate Services runs but the CA did not answer within 60 seconds; see the Application log (source CertificationAuthority).' }
+    return ''
+}
 $sid = 'S-1-5-32-574'
 function Test-LimitEntry {
     $o = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Ole'
@@ -178,14 +216,15 @@ function Test-LimitEntry {
 }
 # 1. Precheck (read-only): a CA host; the limits lack the entry; the group holds Authenticated Users.
 $svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
-if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
-if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svc.Status) }
+if ($null -eq $svc) { Exit-Result 1 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
+$svcState = Wait-SvcState @('Running', 'Stopped')
+if ($svcState -ne 'Running') { Exit-Result 1 ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svcState) }
 $before = Test-LimitEntry
 Write-Output ('Before: MachineAccessRestriction has the entry: {0}; MachineLaunchRestriction has the entry: {1}' -f $before.MachineAccessRestriction, $before.MachineLaunchRestriction)
-if ($before.MachineAccessRestriction -and $before.MachineLaunchRestriction) { Write-Output 'Result: nothing to do - both machine-wide limits already carry the Certificate Service DCOM Access entry.'; return }
+if ($before.MachineAccessRestriction -and $before.MachineLaunchRestriction) { Exit-Result 0 'Result: nothing to do - both machine-wide limits already carry the Certificate Service DCOM Access entry.' }
 $members = @()
-try { $members = @(Get-LocalGroupMember -SID $sid | ForEach-Object { $_.SID.Value }) } catch { throw ('Result: not fixed - the group {0} could not be read ({1}); nothing was changed.' -f $sid, $_.Exception.Message) }
-if ($members -notcontains 'S-1-5-11') { throw 'Result: not fixed - the group "Certificate Service DCOM Access" does not hold Authenticated Users: that is the cause to repair first (add it back; it is the Microsoft default). Nothing was changed.' }
+try { $members = @(Get-LocalGroupMember -SID $sid | ForEach-Object { $_.SID.Value }) } catch { Exit-Result 1 ('Result: not fixed - the group {0} could not be read ({1}); nothing was changed.' -f $sid, $_.Exception.Message) }
+if ($members -notcontains 'S-1-5-11') { Exit-Result 1 'Result: not fixed - the group "Certificate Service DCOM Access" does not hold Authenticated Users: that is the cause to repair first (add it back; it is the Microsoft default). Nothing was changed.' }
 $status = [int64](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus
 Write-Output ('SetupStatus 0x{0:x}; SETUP_DCOM_SECURITY_UPDATED_FLAG set: {1}' -f $status, (($status -band 0x2000) -ne 0))
 # 2. Backup: the Ole key and the CA configuration key.
@@ -199,24 +238,23 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 reg.exe export 'HKLM\SOFTWARE\Microsoft\Ole' (Join-Path $BackupPath 'ole-before.reg') /y | Out-Null
 reg.exe export 'HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration' (Join-Path $BackupPath 'certsvc-config-before.reg') /y | Out-Null
-if (-not (Test-Path (Join-Path $BackupPath 'ole-before.reg'))) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path (Join-Path $BackupPath 'ole-before.reg'))) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
-$undo = 'Undo: reg.exe import "{0}"; reg.exe import "{1}"; Restart-Service -Name CertSvc' -f (Join-Path $BackupPath 'ole-before.reg'), (Join-Path $BackupPath 'certsvc-config-before.reg')
+$undo = 'Undo: reg.exe import "{0}"; reg.exe import "{1}"; Restart-Service -Name CertSvc; $ok = $false; for ($i = 0; $i -lt 30 -and -not $ok; $i++) {{ Start-Sleep -Seconds 2; certutil -config (''{{0}}\{{1}}'' -f $env:COMPUTERNAME, (Get-ItemProperty ''HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration'').Active) -ping 2>&1 | Out-Null; $ok = ($LASTEXITCODE -eq 0) }}; if ($ok) {{ ''The CA answers again.'' }} else {{ ''The CA did not answer within 60 seconds; see the Application log (source CertificationAuthority).'' }}' -f (Join-Path $BackupPath 'ole-before.reg'), (Join-Path $BackupPath 'certsvc-config-before.reg')
 # 3. Change: clear the setup flag, then restart the CA service so that it writes its DCOM security again.
+$changed = $true
 certutil -setreg SetupStatus -SETUP_DCOM_SECURITY_UPDATED_FLAG | Out-Null
-Restart-Service -Name CertSvc
-Start-Sleep -Seconds 10
+$restartProblem = Restart-CaService
+if ($restartProblem) { Exit-Result 2 ('Result: stopped partway - the change is made, but {0} The state before the change is in {1}.' -f $restartProblem, $BackupPath) }
 # 4. Verify: both limits now carry the entry; the service runs.
 $after = Test-LimitEntry
 Write-Output ('After: MachineAccessRestriction has the entry: {0}; MachineLaunchRestriction has the entry: {1}; SetupStatus 0x{2:x}; CertSvc {3}' -f $after.MachineAccessRestriction, $after.MachineLaunchRestriction, (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus, (Get-Service CertSvc).Status)
-if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction)) { Write-Output $undo; throw 'Result: not fixed - the entries were not written: restore the backup (reg import) and use Component Services > My Computer > COM Security > Edit Limits instead.' }
-if ((Get-Service CertSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - CertSvc did not start again: see the Application log (source CertificationAuthority).' }
-Write-Output 'Result: fixed - both machine-wide DCOM limits carry the Certificate Service DCOM Access entry and the CA runs; normal users can read the CA again.'
-Write-Output $undo
+if (-not ($after.MachineAccessRestriction -and $after.MachineLaunchRestriction)) { Exit-Result 2 ('Result: stopped partway - the entries were not written: restore the backup (reg import) and use Component Services > My Computer > COM Security > Edit Limits instead. The state before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 'Result: fixed - both machine-wide DCOM limits carry the Certificate Service DCOM Access entry and the CA runs; normal users can read the CA again.'
 '@
         },
         @{
@@ -224,7 +262,7 @@ Write-Output $undo
             Title          = 'Turn on CA auditing (audit filter and the "Certification Services" audit subcategory)'
             ScriptName     = 'Fix-CaAuditing.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 and A6B-12 (refused while Certificate Services is not running; the audit policy is read as a number from an auditpol backup, the same in every display language; the entry says that a chosen subset of categories is replaced by all of them; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 and A6B-12 (refused while Certificate Services is not running; the audit policy is read as a number from an auditpol backup, the same in every display language; the entry says that a chosen subset of categories is replaced by all of them; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2, D45): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'ca-audit-filter-incomplete'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -232,7 +270,7 @@ Write-Output $undo
             )
             WhyItHappens   = 'AD CS setup leaves auditing off. Two switches are needed: the CA decides what to audit (AuditFilter, 127 = all seven event groups: start/stop, backup/restore, certificate requests, revocation and CRLs, CA security, key archival, CA configuration), and Windows decides whether the Security log records it (the Object Access subcategory "Certification Services"). Either one off = no events.'
             WhyTheFixWorks = 'Both switches on, then a service restart so the CA reads its filter. The filter becomes 127 (all seven event groups): a filter chosen on purpose to audit only some groups is replaced by all of them; the script says so before the change and its undo puts the old value back.'
-            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). It sets the audit filter to 127 (every CA event category): a filter chosen to audit only some categories is replaced by all of them. The script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy Configuration), set the subcategory there instead: the script reports when its setting did not stick.'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). It sets the audit filter to 127 (every CA event category): a filter chosen to audit only some categories is replaced by all of them. The script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy Configuration), set the subcategory there instead: the script reports when its setting did not stick. Before the change it gives Certificate Services up to 60 seconds to settle; after the restart it waits until the CA answers (up to 60 seconds) and so does the printed undo line. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
@@ -261,6 +299,8 @@ the old value back).
 Safety: the script changes nothing when both switches are already on. If a Group Policy sets the audit policy (Advanced Audit Policy
 Configuration), set the subcategory there instead: the script reports when its setting did not stick right after the change; a Group Policy
 that overrides it later is not seen by the script (run the health check again after the next policy refresh).
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ..."): it puts the old audit filter and the saved audit policy back and restarts Certificate Services.
 #>
 [CmdletBinding()]
@@ -269,10 +309,47 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-06-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
+# Certificate Services: its state is read every 2 seconds for up to 60 seconds; after a restart the CA itself is asked every 2 seconds for
+# up to 60 seconds (it answers a second or two after the service reports Running).
+function Get-SvcState { try { return [string](Get-Service -Name CertSvc).Status } catch { return 'Unknown' } }
+function Wait-SvcState([string[]]$Wanted) {
+    $now = Get-SvcState
+    for ($i = 0; $i -lt 30 -and $Wanted -notcontains $now; $i++) { Start-Sleep -Seconds 2; $now = Get-SvcState }
+    return $now
+}
+function Wait-CaAnswer {
+    $caName = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+    for ($i = 0; $i -lt 30; $i++) {
+        if ($i -gt 0) { Start-Sleep -Seconds 2 }
+        certutil -config ('{0}\{1}' -f $env:COMPUTERNAME, $caName) -ping 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) { return $true }
+    }
+    return $false
+}
+function Restart-CaService {
+    try { (Get-Service -Name CertSvc).Stop() } catch { }
+    $now = Wait-SvcState @('Stopped')
+    if ($now -ne 'Stopped') { return ('Certificate Services did not stop within 60 seconds (state: {0}).' -f $now) }
+    try { (Get-Service -Name CertSvc).Start() } catch { }
+    $now = Wait-SvcState @('Running')
+    if ($now -ne 'Running') { return ('Certificate Services is {0}, not Running, 60 seconds after the start; see the Application log (source CertificationAuthority).' -f $now) }
+    if (-not (Wait-CaAnswer)) { return 'Certificate Services runs but the CA did not answer within 60 seconds; see the Application log (source CertificationAuthority).' }
+    return ''
+}
 $subGuid = '{0CCE9221-69AE-11D9-BED3-505054503030}'   # the "Certification Services" subcategory (same in every Windows language)
 $svc = Get-Service -Name CertSvc -ErrorAction SilentlyContinue
-if ($null -eq $svc) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
-if ($svc.Status -ne 'Running') { throw ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svc.Status) }
+if ($null -eq $svc) { Exit-Result 1 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host named in the finding. Nothing was changed.' }
+$svcState = Wait-SvcState @('Running', 'Stopped')
+if ($svcState -ne 'Running') { Exit-Result 1 ('Result: not fixed - Certificate Services is not running ({0}): this script restarts it, which would start a CA that may be stopped on purpose. Start the CA first if it should run, then run the script again. Nothing was changed.' -f $svcState) }
 $ca = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $key = 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $ca
 # The audit policy is read from an auditpol backup file: its "Setting Value" column is a number (0 none, 1 success, 2 failure, 3 both) in every
@@ -282,7 +359,7 @@ function Get-SubSetting {
     try {
         auditpol /backup "/file:$t" | Out-Null
         $rows = @(Import-Csv -LiteralPath $t)
-        if ($rows.Count -eq 0 -or $null -eq $rows[0].PSObject.Properties['Setting Value'] -or $null -eq $rows[0].PSObject.Properties['Subcategory GUID']) { throw 'Result: not fixed - the audit policy could not be read in a form this script understands. Nothing was changed.' }
+        if ($rows.Count -eq 0 -or $null -eq $rows[0].PSObject.Properties['Setting Value'] -or $null -eq $rows[0].PSObject.Properties['Subcategory GUID']) { Exit-Result 1 'Result: not fixed - the audit policy could not be read in a form this script understands. Nothing was changed.' }
         $row = @($rows | Where-Object { ([string]$_.'Subcategory GUID').Trim('{}') -eq $subGuid.Trim('{}') }) | Select-Object -First 1
         if ($null -eq $row) { return 0 }
         return [int]$row.'Setting Value'
@@ -294,7 +371,7 @@ $names = @('No Auditing', 'Success', 'Failure', 'Success and Failure')
 $filter = (Get-ItemProperty $key).AuditFilter
 $sub = Get-SubSetting
 Write-Output ('Before: AuditFilter = {0}; audit subcategory Certification Services = {1}' -f $(if ($null -eq $filter) { '(not set)' } else { $filter }), $names[$sub])
-if ($filter -eq 127 -and $sub -eq 3) { Write-Output 'Result: nothing to do - CA auditing is already complete.'; return }
+if ($filter -eq 127 -and $sub -eq 3) { Exit-Result 0 'Result: nothing to do - CA auditing is already complete.' }
 # 2. Backup.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -306,31 +383,30 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 ('AuditFilter={0}' -f $(if ($null -eq $filter) { 'absent' } else { $filter })) | Out-File (Join-Path $BackupPath 'auditfilter-before.txt')
 $bp = Join-Path $BackupPath 'auditpol-before.csv'
 auditpol /backup "/file:$bp" | Out-Null
-if (-not (Test-Path $bp)) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (-not (Test-Path $bp)) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup written to {0}' -f $BackupPath)
 if ($null -ne $filter -and [int]$filter -ne 0 -and [int]$filter -ne 127) { Write-Output ('Note: the audit filter {0} audits only some event groups (a choice someone may have made on purpose); it is REPLACED by 127 (all seven groups). The undo below puts {0} back.' -f $filter) }
 $undoAf = $(if ($null -eq $filter) { 'Remove-ItemProperty -Path ''{0}'' -Name AuditFilter' -f $key } else { 'Set-ItemProperty -Path ''{0}'' -Name AuditFilter -Type DWord -Value {1}' -f $key, $filter })
-$undo = 'Undo: {0}; auditpol /restore "/file:{1}"; Restart-Service -Name CertSvc' -f $undoAf, $bp
+$undo = 'Undo: {0}; auditpol /restore "/file:{1}"; Restart-Service -Name CertSvc; $ok = $false; for ($i = 0; $i -lt 30 -and -not $ok; $i++) {{ Start-Sleep -Seconds 2; certutil -config (''{{0}}\{{1}}'' -f $env:COMPUTERNAME, (Get-ItemProperty ''HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration'').Active) -ping 2>&1 | Out-Null; $ok = ($LASTEXITCODE -eq 0) }}; if ($ok) {{ ''The CA answers again.'' }} else {{ ''The CA did not answer within 60 seconds; see the Application log (source CertificationAuthority).'' }}' -f $undoAf, $bp
 # 3. Change.
+$changed = $true
 certutil -setreg CA\AuditFilter 127 | Out-Null
 auditpol /set /subcategory:"$subGuid" /success:enable /failure:enable | Out-Null
-Restart-Service -Name CertSvc
-Start-Sleep -Seconds 5
+$restartProblem = Restart-CaService
+if ($restartProblem) { Exit-Result 2 ('Result: stopped partway - the change is made, but {0} The state before the change is in {1}.' -f $restartProblem, $BackupPath) }
 # 4. Verify.
 $f2 = (Get-ItemProperty $key).AuditFilter
 $s2 = Get-SubSetting
 $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4880; StartTime = (Get-Date).AddMinutes(-2) } -MaxEvents 1 -ErrorAction SilentlyContinue
 Write-Output ('After: AuditFilter = {0}; audit subcategory Certification Services = {1}; CertSvc {2}; event 4880 (service started) logged: {3}' -f $f2, $names[$s2], (Get-Service CertSvc).Status, [bool]$ev)
-if ($f2 -ne 127) { Write-Output $undo; throw 'Result: not fixed - AuditFilter was not set.' }
-if ($s2 -ne 3) { Write-Output $undo; throw 'Result: not fixed - the audit subcategory did not stick (a Group Policy probably sets the audit policy: set "Audit Certification Services" there).' }
-if ((Get-Service CertSvc).Status -ne 'Running') { Write-Output $undo; throw 'Result: not fixed - CertSvc did not start again: see the Application log.' }
-Write-Output 'Result: fixed - the CA audits all seven event groups and the Security log records them.'
-Write-Output $undo
+if ($f2 -ne 127) { Exit-Result 2 ('Result: stopped partway - AuditFilter was not set. The state before the change is in {0}.' -f $BackupPath) }
+if ($s2 -ne 3) { Exit-Result 2 ('Result: stopped partway - the audit subcategory did not stick (a Group Policy probably sets the audit policy: set "Audit Certification Services" there). The state before the change is in {0}.' -f $BackupPath) }
+Exit-Result 0 'Result: fixed - the CA audits all seven event groups and the Security log records them.'
 '@
         },
         @{
@@ -878,13 +954,13 @@ Exit-Result 0 'Result: fixed - the CA writes the SID extension into the certific
             Title          = 'Turn off a Windows Firewall block rule you name on the CA host''s RPC ports'
             ScriptName     = 'Fix-CaFirewallBlock.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-09 (the script lists the rules and stops; it changes only a rule named with -RuleName, refuses a rule that blocks more than the CA ports, says High risk and prints an undo) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed: a timeout on TCP 135 is a symptom, and reading the CA host''s firewall rules needs an owner decision (docs/ROADMAP.md, engine gaps). Waits for that, for verification by another session and an owner decision (docs/FIX-MODE.md 12.5).'
+            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-09 (the script lists the rules and stops; it changes only a rule named with -RuleName, refuses a rule that blocks more than the CA ports, says High risk and prints an undo) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed: a timeout on TCP 135 is a symptom, and reading the CA host''s firewall rules needs an owner decision (docs/ROADMAP.md, engine gaps). Waits for that, for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
             Repairs        = 'ca-host-firewall-block'
             Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CA'; StatusCode = 'TIMEOUT'; Topic = 'NETWORK_TIMEOUT'; MessageLike = '*does not accept RPC connections*' })
             WhyItHappens   = 'A block rule added by hand or by a hardening script (often for a whole subnet) also covers the ports that AD CS setup opened with its own allow rules (group "Certification Authority"); in Windows Firewall a block rule wins over an allow rule. Or the CA''s own allow rules were turned off.'
             WhyTheFixWorks = 'With no block rule covering TCP 135 and the CA''s RPC ports for that address, and the CA''s allow rules on, the endpoint mapper and certsrv.exe accept the connection again.'
-            Safety         = 'The script first only lists the local block rules that cover the address on the CA''s RPC ports (and the CA''s own allow rules that are off) and stops. It changes only rules named with -RuleName that are on that list, refuses a block rule that blocks more than the CA ports (any port, or other ports beside them) and every Group Policy rule, disables rules (never deletes them) and exports the whole firewall policy first. Security tools: it turns off a firewall rule on a tier-0 server; monitoring may report it, which is expected.'
+            Safety         = 'The script first only lists the local block rules that cover the address on the CA''s RPC ports (and the CA''s own allow rules that are off) and stops. It changes only rules named with -RuleName that are on that list, refuses a block rule that blocks more than the CA ports (any port, or other ports beside them) and every Group Policy rule, disables rules (never deletes them) and exports the whole firewall policy first. Security tools: it turns off a firewall rule on a tier-0 server; monitoring may report it, which is expected. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window. When nothing on the CA host blocks the address, the block is in a network firewall between the two computers.'
             Parameters     = @(
@@ -917,6 +993,8 @@ that are on that list; it refuses a block rule that blocks more than the CA port
 rule yourself) and every Group Policy rule (change it in the GPO). It disables rules (never deletes them) and exports the whole
 firewall policy first.
 Security tools: the script turns off a firewall rule on a tier-0 server; monitoring may report it, which is expected.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the state before the change is in the
+printed backup folder).
 Undo: the script prints the exact command at the end ("Undo: ...").
 #>
 [CmdletBinding()]
@@ -929,8 +1007,17 @@ param(
     [string]$BackupPath = (Join-Path $env:ProgramData ('MSPKI-HealthCheck\Backups\RP-43-{0:yyyyMMdd-HHmmss}' -f (Get-Date)))
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
 $from = [Net.IPAddress]::Parse($FromAddress)
-if ($from.AddressFamily -ne 'InterNetwork') { throw 'Result: not fixed - give an IPv4 address. Nothing was changed.' }
+if ($from.AddressFamily -ne 'InterNetwork') { Exit-Result 1 'Result: not fixed - give an IPv4 address. Nothing was changed.' }
 function ConvertTo-UInt32([Net.IPAddress]$A) { $b = $A.GetAddressBytes(); [Array]::Reverse($b); [BitConverter]::ToUInt32($b, 0) }
 $f = ConvertTo-UInt32 $from
 # $true: the rule's remote address covers -FromAddress; $false: it does not; $null: a keyword this script does not judge.
@@ -968,7 +1055,7 @@ function Test-RpcPorts($Pf) {
     return $false
 }
 # 1. Precheck (read-only): list what blocks the address on the CA ports; without -RuleName stop there.
-if (-not (Get-Service CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - Certificate Services is not installed on this computer: run the script on the CA host. Nothing was changed.' }
+if (-not (Get-Service CertSvc -ErrorAction SilentlyContinue)) { Exit-Result 1 'Result: not fixed - Certificate Services is not installed on this computer: run the script on the CA host. Nothing was changed.' }
 function Get-Blocks {
     $list = New-Object System.Collections.ArrayList
     foreach ($r in @(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Inbound -Action Block -Enabled True -ErrorAction SilentlyContinue)) {
@@ -994,30 +1081,27 @@ foreach ($b in $blocks) {
     Write-Output ('  block rule: {0} - {1}' -f $b.Line, $note)
 }
 foreach ($a in $allowOff) { Write-Output ('  CA allow rule that is off: {0} ("{1}") - can be named with -RuleName' -f $a.Name, $a.DisplayName) }
-if ($allowAll.Count -eq 0) { throw 'Result: not fixed - the CA''s built-in allow rules (group "Certification Authority") are missing; they come back when AD CS is reinstalled, or add allow rules for certsrv.exe and the endpoint mapper. Nothing was changed.' }
-if ($blocks.Count -eq 0 -and $allowOff.Count -eq 0) { Write-Output 'Result: nothing to do - no firewall rule on this CA host blocks that address on the CA ports, and the CA''s allow rules are on (look at network firewalls between the two computers).'; return }
-if (@($RuleName).Count -eq 0) {
-    Write-Output ('Result: nothing changed - {0} rule(s) listed above. A block rule on a CA host is often deliberate: check each with its owner, then run again with -RuleName ''<name>'' for the rule(s) to change.' -f ($blocks.Count + $allowOff.Count))
-    return
-}
+if ($allowAll.Count -eq 0) { Exit-Result 1 'Result: not fixed - the CA''s built-in allow rules (group "Certification Authority") are missing; they come back when AD CS is reinstalled, or add allow rules for certsrv.exe and the endpoint mapper. Nothing was changed.' }
+if ($blocks.Count -eq 0 -and $allowOff.Count -eq 0) { Exit-Result 0 'Result: nothing to do - no firewall rule on this CA host blocks that address on the CA ports, and the CA''s allow rules are on (look at network firewalls between the two computers).' }
+if (@($RuleName).Count -eq 0) { Exit-Result 1 ('Result: not fixed - nothing was changed: {0} rule(s) listed above. A block rule on a CA host is often deliberate: check each with its owner, then run again with -RuleName ''<name>'' for the rule(s) to change.' -f ($blocks.Count + $allowOff.Count)) }
 $toDisable = @(); $toEnable = @()
 foreach ($n in @($RuleName)) {
     $b = @($blocks | Where-Object { $_.Name -eq $n })[0]
     $a = @($allowOff | Where-Object { $_.Name -eq $n })[0]
     if ($null -ne $b) {
-        if (-not $b.Local) { throw ('Result: not fixed - {0} comes from Group Policy: change it in that GPO. Nothing was changed.' -f $n) }
-        if (-not $b.Judged) { throw ('Result: not fixed - {0} uses an address keyword this script does not judge: check and change it yourself. Nothing was changed.' -f $n) }
-        if ($b.Wide) { throw ('Result: not fixed - {0} covers more than the CA ports: turning it off would open every port it blocks. Narrow it to the ports it should block instead. Nothing was changed.' -f $n) }
+        if (-not $b.Local) { Exit-Result 1 ('Result: not fixed - {0} comes from Group Policy: change it in that GPO. Nothing was changed.' -f $n) }
+        if (-not $b.Judged) { Exit-Result 1 ('Result: not fixed - {0} uses an address keyword this script does not judge: check and change it yourself. Nothing was changed.' -f $n) }
+        if ($b.Wide) { Exit-Result 1 ('Result: not fixed - {0} covers more than the CA ports: turning it off would open every port it blocks. Narrow it to the ports it should block instead. Nothing was changed.' -f $n) }
         $toDisable += $b
     }
     elseif ($null -ne $a) { $toEnable += $a }
     else {
         $r = Get-NetFirewallRule -Name $n -ErrorAction SilentlyContinue
         if ($null -ne $r -and (($r.Action -eq 'Block' -and $r.Enabled -ne 'True') -or ($r.Name -like 'Microsoft-Windows-CertificateServices-CertSvc-*' -and $r.Enabled -eq 'True'))) { Write-Output ('{0} is in that state already.' -f $n); continue }
-        throw ('Result: not fixed - {0} is not one of the rules listed above (a block rule covering {1} on the CA ports, or a CA allow rule that is off). Nothing was changed.' -f $n, $FromAddress)
+        Exit-Result 1 ('Result: not fixed - {0} is not one of the rules listed above (a block rule covering {1} on the CA ports, or a CA allow rule that is off). Nothing was changed.' -f $n, $FromAddress)
     }
 }
-if ($toDisable.Count -eq 0 -and $toEnable.Count -eq 0) { Write-Output 'Result: nothing to do - the rules named are in that state already.'; return }
+if ($toDisable.Count -eq 0 -and $toEnable.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the rules named are in that state already.' }
 # 2. Backup: the whole firewall policy.
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
@@ -1029,15 +1113,17 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 $file = Join-Path $BackupPath 'firewall-before.wfw'
 $out = & netsh.exe advfirewall export $file
-if (-not (Test-Path -LiteralPath $file)) { throw ('Result: not fixed - the firewall export failed: {0}. Nothing was changed.' -f ($out -join ' ')) }
+if (-not (Test-Path -LiteralPath $file)) { Exit-Result 1 ('Result: not fixed - the firewall export failed: {0}. Nothing was changed.' -f ($out -join ' ')) }
 Write-Output ('Backup: {0}' -f $file)
-$undo = @(); foreach ($b in $toDisable) { $undo += ("Enable-NetFirewallRule -Name '{0}'" -f $b.Name.Replace("'", "''")) }; foreach ($a in $toEnable) { $undo += ("Disable-NetFirewallRule -Name '{0}'" -f $a.Name.Replace("'", "''")) }
-$undoLine = 'Undo: ' + ($undo -join '; ')
+$undoCmds = @(); foreach ($b in $toDisable) { $undoCmds += ("Enable-NetFirewallRule -Name '{0}'" -f $b.Name.Replace("'", "''")) }; foreach ($a in $toEnable) { $undoCmds += ("Disable-NetFirewallRule -Name '{0}'" -f $a.Name.Replace("'", "''")) }
+$undoLine = 'Undo: ' + ($undoCmds -join '; ')
 # 3. Change: only the rules named.
+$changed = $true
+$undo = $undoLine
 foreach ($b in $toDisable) { Disable-NetFirewallRule -Name $b.Name; Write-Output ('Disabled block rule {0}' -f $b.Name) }
 foreach ($a in $toEnable) { Enable-NetFirewallRule -Name $a.Name; Write-Output ('Enabled CA allow rule {0}' -f $a.Name) }
 # 4. Verify: the named rules changed; what still blocks; the endpoint mapper listens.
@@ -1045,10 +1131,9 @@ $bad = @($toDisable | Where-Object { (Get-NetFirewallRule -Name $_.Name).Enabled
 $left = @(Get-Blocks); $offLeft = @(Get-NetFirewallRule -Name 'Microsoft-Windows-CertificateServices-CertSvc-*' | Where-Object { $_.Enabled -ne 'True' })
 $listen = @(Get-NetTCPConnection -LocalPort 135 -State Listen -ErrorAction SilentlyContinue).Count -gt 0
 Write-Output ('After: {0} named rule(s) not changed; {1} block rule(s) still cover {2} on the CA ports; {3} CA allow rule(s) off; endpoint mapper listening: {4}' -f $bad.Count, $left.Count, $FromAddress, $offLeft.Count, $listen)
-if ($bad.Count -gt 0 -or -not $listen) { Write-Output $undoLine; throw 'Result: not fixed - see the After line; put the old state back with the Undo line above.' }
-if ($left.Count -gt 0 -or $offLeft.Count -gt 0) { Write-Output ('Result: partly fixed - the rules named are changed; others listed by a new run still block {0} or are off.' -f $FromAddress); Write-Output $undoLine; return }
-Write-Output ('Result: fixed - this CA host no longer blocks {0} on the CA ports. Check from that computer: certutil -config "<host>\<CA name>" -ping' -f $FromAddress)
-Write-Output $undoLine
+if ($bad.Count -gt 0 -or -not $listen) { Exit-Result 2 'Result: stopped partway - see the After line; the undo line below puts the old state back.' }
+if ($left.Count -gt 0 -or $offLeft.Count -gt 0) { Exit-Result 2 ('Result: stopped partway - the rules named are changed, but others listed by a new run still block {0} or are off: run the check again and fix those too.' -f $FromAddress) }
+Exit-Result 0 ('Result: fixed - this CA host no longer blocks {0} on the CA ports. Check from that computer: certutil -config "<host>\<CA name>" -ping' -f $FromAddress)
 '@
         }
     )

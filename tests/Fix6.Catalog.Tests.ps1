@@ -292,7 +292,7 @@ Describe 'RP-43 (a firewall block on the CA host): AUDIT-6B A6B-09' {
         $s = [string](& $script:Entry 'RP-43').Script
         $s | Should -Match '\[string\[\]\]\$RuleName'
         $s | Should -Match 'if \(@\(\$RuleName\)\.Count -eq 0\)'
-        $s | Should -Match 'Result: nothing changed - '
+        $s | Should -Match 'Result: (nothing changed - |not fixed - nothing was changed: )'  # NIGHT-3 (F11-2): the list-only ending is exit 1
     }
     It 'acts only on the rules named, and refuses a rule that is not in the list or covers more than the CA ports' {
         $s = [string](& $script:Entry 'RP-43').Script
