@@ -41,6 +41,7 @@ BeforeDiscovery {
         @{ Id = 'RP-44'; Restart = $false }
         @{ Id = 'RP-45'; Restart = $false }
         @{ Id = 'RP-37'; Restart = $false }
+        @{ Id = 'RP-20'; Restart = $false }   # NIGHT-4 item 1
     )
 }
 
@@ -132,6 +133,27 @@ Describe 'NIGHT-3: RP-21 checks the folder before it changes anything' {
         $s | Should -Match "Exit-Result 1 \('Result: not fixed - there is no IIS site"
     }
 }
+Describe 'NIGHT-4 item 1: RP-20 waits for the CA to answer before it publishes, and refuses an answer it does not repair' {
+    BeforeAll { $script:R20 = [string]$script:Entries['RP-20'].Script }
+    It 'carries the shared service and CA-answer readers word for word and asks the CA before certutil -crl' {
+        $blk = & $script:Norm $script:CatalogCaRestartBlock
+        $s = & $script:Norm $script:R20
+        foreach ($fn in 'Get-SvcState', 'Wait-SvcState', 'Wait-CaAnswer') {
+            $m = [regex]::Match($blk, '(?ms)^function ' + $fn + '\b[^\n]*\}$|^function ' + $fn + '\b.*?^\}')
+            $m.Success | Should -BeTrue -Because $fn
+            $s.Contains($m.Value) | Should -BeTrue -Because $fn
+        }
+        $ask = $script:R20.IndexOf('Wait-CaAnswer)')
+        $ask | Should -BeGreaterThan 0
+        $ask | Should -BeLessThan $script:R20.IndexOf('& certutil.exe -crl')
+        $script:R20 | Should -Match "Wait-SvcState @\('Running', 'Stopped'\)"
+    }
+    It 'says nothing to do (0) only for an address that answers 200, and refuses (1) any other answer' {
+        $script:R20 | Should -Match "if \(\`$before -eq 200\) \{ Exit-Result 0 \('Result: nothing to do"
+        $script:R20 | Should -Match "if \(\`$before -ne 404\) \{ Exit-Result 1 \('Result: not fixed - "
+    }
+}
+
 Describe 'NIGHT-3 Part 2 (F15-2, owner decision D60): RP-37''s undo gives back every value it removed' {
     BeforeAll { $script:R37 = [string]$script:Entries['RP-37'].Script }
     It 'backs up every value of the object to one record and its whole security descriptor, before the change' {

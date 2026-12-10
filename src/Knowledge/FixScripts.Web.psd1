@@ -511,7 +511,7 @@ Exit-Result 0 'Result: fixed - IIS hands OCSP requests to the responder again.'
             )
             WhyItHappens   = 'The file was deleted or never copied, or the CA writes its CRLs to a different folder than the one the web server serves. A CA only rewrites a publication file when it publishes a CRL (weekly for a base CRL), so a deleted file stays missing. Clients that cannot use LDAP (not domain-joined, devices, other forests) then fail revocation checking.'
             WhyTheFixWorks = 'When the CA''s publication list contains a file or share location that the web server serves (flag 1, and 64 for delta CRLs), publishing a CRL now makes the CA write fresh base and delta files there. Nothing else changes: a new CRL with the next number is what the CA would publish anyway at its next period.'
-            Safety         = 'The script acts only when the address answers 404, its file name belongs to this CA, the CA runs, and the CA publishes to a share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why.'
+            Safety         = 'The script acts only when the address answers 404, its file name belongs to this CA, the CA runs and answers (it waits up to 60 seconds for a CA that is starting), and the CA publishes to a share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why. An address that answers 200 needs nothing; any other answer (none, 403, 500) is not a missing file and is refused. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'CA administrator ("Manage CA") and local administrator on the CA host.'
             WhereToRun     = 'On the CA host whose CRL the address names, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -523,8 +523,8 @@ Exit-Result 0 'Result: fixed - IIS hands OCSP requests to the responder again.'
             HowToUndo      = 'A published CRL is not taken back and needs no undo (the CA''s previous CRL files are in the backup folder). To put the missing-file state back for a test, move the file out of the web folder again.'
             RiskLevel      = 'Low: the CA publishes a new CRL with the next number, which it would do anyway at its next period; nothing else changes.'
             RestartImpact  = 'None: no service restarts; the publication took about 4 seconds in the lab.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the HowToUndo (the CRL file moved out of the web folder again), then the script again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-10 (NIGHT-4)'
+            Proof          = @{ Session = 'NIGHT-4'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the base CRL file of the modern sub CA moved out of the web folder: Fail HTTP_404 with the confirmed cause for both accounts, old and new build; refused with exit code 1 and nothing changed on a computer without Certificate Services, for another CA''s file name and for an address that does not answer; an address that answers 200 said nothing to do (exit 0); fixed (exit 0, the one CRL publication the owner authorised for this cycle); a second run said nothing to do (exit 0); the HowToUndo (the file moved out of the web folder again, the address 404), then the same file moved back (hash-equal, 200); fixing again would publish a second CRL and was not run; final runs of both accounts equal to the baseline; backup folder for Administrators and SYSTEM only' }
             Script         = @'
 <#
 Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404 (playbook RP-20).
@@ -537,8 +537,13 @@ Clients that cannot use LDAP (not domain-joined, devices, other forests) then fa
 Why the fix works: when the CA's publication list contains a file or share location that the web server serves (flag 1, and 64 for
 delta CRLs), publishing a CRL now makes the CA write fresh base and delta files there. Nothing else changes: a new CRL with the next
 number is what the CA would publish anyway at its next period.
-Safety: the script acts only when the address answers 404, its file name belongs to this CA, the CA runs, and the CA publishes to a
-share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why.
+Safety: the script acts only when the address answers 404, its file name belongs to this CA, the CA runs and answers, and the CA
+publishes to a share or folder besides its own CertEnroll folder; otherwise it stops without a change and says why. An address that
+answers 200 needs nothing; any other answer (none, 403, 500) is not a missing file and is refused.
+Backup: %ProgramData%\MSPKI-HealthCheck\Backups\RP-20-<time> (or -BackupPath), with access for Administrators and SYSTEM only: a copy of
+the CA's current CRL files.
+Exit code: 0 = fixed, or nothing to do; 1 = not fixed, nothing was changed; 2 = stopped partway (the CA was asked to publish but the
+address does not serve the file yet; the CA's previous CRL files are in the backup folder the script printed).
 Undo: a published CRL cannot be taken back, and nothing needs to be: the CA's previous CRL files are kept in the backup folder. To put
 back the missing-file state for a test, move the file out of the web folder again.
 #>
@@ -552,25 +557,54 @@ param(
     [int]$TimeoutSeconds = 15
 )
 $ErrorActionPreference = 'Stop'
+# Every outcome prints one "Result:" line (then the undo line, once there is one) and ends the script with its exit code: 0 = fixed or
+# nothing to do, 1 = not fixed and nothing was changed, 2 = stopped partway. An unexpected error is reported the same way.
+$changed = $false
+$undo = ''
+function Exit-Result([int]$Code, [string]$Text) { Write-Output $Text; if ($undo) { Write-Output $undo }; exit $Code }
+trap {
+    if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
+    Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
+}
+# Certificate Services: its state is read every 2 seconds for up to 60 seconds, and before the publication the CA itself is asked every
+# 2 seconds for up to 60 seconds (a CA that is still starting cannot publish).
+function Get-SvcState { try { return [string](Get-Service -Name CertSvc).Status } catch { return 'Unknown' } }
+function Wait-SvcState([string[]]$Wanted) {
+    $now = Get-SvcState
+    for ($i = 0; $i -lt 30 -and $Wanted -notcontains $now; $i++) { Start-Sleep -Seconds 2; $now = Get-SvcState }
+    return $now
+}
+function Wait-CaAnswer {
+    $caName = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
+    for ($i = 0; $i -lt 30; $i++) {
+        if ($i -gt 0) { Start-Sleep -Seconds 2 }
+        certutil -config ('{0}\{1}' -f $env:COMPUTERNAME, $caName) -ping 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) { return $true }
+    }
+    return $false
+}
 function Get-UrlStatus([string]$Url) {
     $r = [Net.HttpWebRequest]::Create($Url); $r.Proxy = $null; $r.UseDefaultCredentials = $false; $r.Timeout = $TimeoutSeconds * 1000; $r.AllowAutoRedirect = $false
     try { $resp = $r.GetResponse(); $code = [int]$resp.StatusCode; $resp.Close(); return $code }
     catch [Net.WebException] { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return -1 }
 }
 # 1. Precheck (read-only).
-if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { throw 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host whose CRL is missing.' }
+if ($null -eq (Get-Service -Name CertSvc -ErrorAction SilentlyContinue)) { Exit-Result 1 'Result: not fixed - this computer has no Certificate Services: run the script on the CA host whose CRL is missing. Nothing was changed.' }
 $before = Get-UrlStatus $CrlUrl
-if ($before -ne 404) { Write-Output ('Result: nothing to do - {0} answers {1}, not 404.' -f $CrlUrl, $before); return }
+if ($before -eq 200) { Exit-Result 0 ('Result: nothing to do - {0} answers 200.' -f $CrlUrl) }
+if ($before -ne 404) { Exit-Result 1 ('Result: not fixed - {0} answers {1}, not 404: this script repairs only a file missing from the web folder (no answer, 403 or 500 have other causes; see the finding). Nothing was changed.' -f $CrlUrl, $(if ($before -lt 0) { 'nothing' } else { $before })) }
 $active = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').Active
 $cfgKey = "HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\$active"
 $fileName = [Uri]::UnescapeDataString(([Uri]$CrlUrl).Segments[-1])
 $sanitized = (Get-ItemProperty $cfgKey).CommonName
 if (-not $sanitized) { $sanitized = $active }
-if (-not $fileName.StartsWith($sanitized, [StringComparison]::OrdinalIgnoreCase)) { throw ('Result: not fixed - {0} is not a CRL file of this CA ({1}): run the script on the CA that the file name belongs to. Nothing was changed.' -f $fileName, $sanitized) }
+if (-not $fileName.StartsWith($sanitized, [StringComparison]::OrdinalIgnoreCase)) { Exit-Result 1 ('Result: not fixed - {0} is not a CRL file of this CA ({1}): run the script on the CA that the file name belongs to. Nothing was changed.' -f $fileName, $sanitized) }
 $list = @((Get-ItemProperty $cfgKey).CRLPublicationURLs)
 $targets = @($list | Where-Object { $_ -match '^(\d+):(\\\\|file:|[A-Za-z]:\\)' -and ([int]$Matches[1] -band 1) -and $_ -notmatch 'CertSrv\\CertEnroll' })
-if ($targets.Count -eq 0) { throw 'Result: not fixed - the CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand and add the location (see the playbook). Nothing was changed.' }
-if ((Get-Service CertSvc).Status -ne 'Running') { throw 'Result: not fixed - Certificate Services is not running: start it first (RP-01). Nothing was changed.' }
+if ($targets.Count -eq 0) { Exit-Result 1 'Result: not fixed - the CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand and add the location (see the playbook). Nothing was changed.' }
+$svcState = Wait-SvcState @('Running', 'Stopped')
+if ($svcState -ne 'Running') { Exit-Result 1 ('Result: not fixed - Certificate Services is not running ({0}): start the CA first (RP-01), then run the script again. Nothing was changed.' -f $svcState) }
+if (-not (Wait-CaAnswer)) { Exit-Result 1 'Result: not fixed - Certificate Services runs but the CA did not answer within 60 seconds, so it cannot publish: see the Application log (source CertificationAuthority). Nothing was changed.' }
 Write-Output ('Before: {0} -> {1}; the CA publishes to: {2}' -f $CrlUrl, $before, ($targets -join ' ; '))
 # 2. Backup: the CA's current CRL files (the new publication replaces them in every location).
 # The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
@@ -583,20 +617,21 @@ if (-not (Test-Path -LiteralPath $BackupPath)) {
     }
     [void][System.IO.Directory]::CreateDirectory($BackupPath, $acl)
 }
-if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { throw ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
+if (-not (Test-Path -LiteralPath $BackupPath -PathType Container)) { Exit-Result 1 ('Result: not fixed - the backup folder {0} could not be created; nothing was changed.' -f $BackupPath) }
 Write-Output ('Backup folder: {0}' -f $BackupPath)
 Copy-Item -Path (Join-Path $env:windir 'System32\CertSrv\CertEnroll\*.crl') -Destination $BackupPath
-if (@(Get-ChildItem $BackupPath -Filter *.crl).Count -eq 0) { throw 'Result: not fixed - the backup could not be written; nothing was changed.' }
+if (@(Get-ChildItem $BackupPath -Filter *.crl).Count -eq 0) { Exit-Result 1 'Result: not fixed - the backup could not be written; nothing was changed.' }
 Write-Output ('Backup of the current CRL files written to {0}' -f $BackupPath)
 # 3. Change: publish a new base and delta CRL; the CA writes them to every location in its list.
+$changed = $true
 & certutil.exe -crl | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Result: not fixed - certutil -crl failed with exit code $LASTEXITCODE (see the Application log, events 65/66)." }
+if ($LASTEXITCODE -ne 0) { Exit-Result 2 ('Result: stopped partway - certutil -crl failed with exit code {0} (see the Application log, events 65/66); the CA may or may not have published. The CA''s previous CRL files are in {1}.' -f $LASTEXITCODE, $BackupPath) }
 Start-Sleep -Seconds 3
 # 4. Verify: the address answers 200 again.
 $after = Get-UrlStatus $CrlUrl
 Write-Output ('After: {0} -> {1}' -f $CrlUrl, $after)
-if ($after -ne 200) { throw 'Result: not fixed - still not 200: the CA writes to a folder the web server does not serve, or it cannot write there (Application log events 65/66).' }
-Write-Output 'Result: fixed - the CA published a new CRL and the address serves it again.'
+if ($after -ne 200) { Exit-Result 2 ('Result: stopped partway - the CA published a new CRL, but {0} still answers {1}: the CA writes to a folder the web server does not serve, or it cannot write there (Application log events 65/66). The CA''s previous CRL files are in {2}.' -f $CrlUrl, $after, $BackupPath) }
+Exit-Result 0 'Result: fixed - the CA published a new CRL and the address serves it again.'
 '@
         },
         @{

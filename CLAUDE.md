@@ -218,6 +218,21 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D77. Entry states on this branch.** An Offerable entry whose script text changes goes Under revision and returns to Offerable only
   after a passed live cycle of this branch's build in the same session. Main's states never change.
 
+### Owner decisions of 2026-12-10, late night (standing; given for session NIGHT-4; record in `docs/NIGHT-4.md`)
+(Numbered from D78: D71 to D73 are on feature/migration-planner, D74 to D77 on feature/catalog-hardening.)
+- **D78. Live-cycle authorisation (NIGHT-4).** RP-16 and RP-34 may change and restore IIS authentication settings on the dev VM's PKI web
+  site only, with the IIS configuration copied first and hash-equal after restore. RP-20 may publish one CRL on the online CA its earlier
+  proof used; never on an offline root.
+- **D79. Merge.** feature/catalog-hardening is merged into main in NIGHT-4, after its checks pass; main then carries the hardened catalog
+  and RP-21's fix.
+- **D80. Release zip.** Every document that README.md or the user guide links to is inside the release zip, enforced by a test.
+- **D81. Weak-today cryptography.** SHA-1 or MD5 signatures, RSA under 2048 bits and curves under 256 bits in a CA certificate or a
+  published template become a health check (Warning when confirmed), built on feature/quantum-readiness-2. Quantum Readiness links to it
+  and still never changes the score itself (D53).
+- **D82. Offline-root evidence.** The Migration Planner may import a results file produced by running the product on the offline root
+  itself, as additional evidence for that root only: labelled with its source computer and date, read-only, never offering scripts;
+  older than 30 days shown as stale.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
