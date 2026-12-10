@@ -14,6 +14,7 @@ BeforeDiscovery {
         @{ Id = 'RP-40'; Restart = $false }
         @{ Id = 'RP-12'; Restart = $false }
         @{ Id = 'RP-35'; Restart = $false }
+        @{ Id = 'RP-11'; Restart = $false }
     )
 }
 

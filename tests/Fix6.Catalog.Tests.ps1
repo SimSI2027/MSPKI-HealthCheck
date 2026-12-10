@@ -62,7 +62,7 @@ Describe 'RP-11 (add a CA certificate to its AIA object): AUDIT-6B A6B-04' {
     }
     It 'prints an undo that is a command, and its "How to undo" says to run it' {
         $e = & $script:Entry 'RP-11'
-        [string]$e.Script | Should -Match "Write-Output \('Undo:"
+        [string]$e.Script | Should -Match "Write-Output \('Undo:|\$undo = .*'Undo: "  # NIGHT-3 (F11-2): the undo line is printed by Exit-Result
         [string]$e.HowToUndo | Should -Match 'Undo:'
         [string]$e.HowToUndo | Should -Not -Match 'certutil -viewdelstore'
     }
