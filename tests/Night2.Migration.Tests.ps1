@@ -13,7 +13,8 @@ BeforeAll {
 Describe 'Picking a server' {
     It 'lists each host of an Enterprise CA and each offline root (no host name)' {
         $c = InModuleScope MspkiHealthCheck -Parameters @{ R = (& $script:NewRun) } { param($R) @(Get-MspkiMigrationCandidate -Results $R) }
-        @($c | ForEach-Object { $_.Id }) | Should -Be @('server:ca01.corp.example.test', 'server:ca02.corp.example.test', 'offlineroot:example root ca')
+        # MIG-2 (DAY-3): web01 serves a CDP address of the issuing CA's certificate, so it is a role server (web publishing) and a candidate too.
+        @($c | ForEach-Object { $_.Id }) | Should -Be @('server:ca01.corp.example.test', 'server:ca02.corp.example.test', 'server:web01.corp.example.test', 'offlineroot:example root ca')
         @($c | Where-Object Kind -eq 'OfflineRoot')[0].Host | Should -Be ''
     }
     It 'picks by short host name or CA name, and names the candidates when nothing matches' {

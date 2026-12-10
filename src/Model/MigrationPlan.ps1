@@ -101,8 +101,17 @@ function Get-MspkiMigrationCandidate {
         if (-not $byHost.Contains($h)) { $byHost[$h] = New-Object System.Collections.ArrayList }
         [void]$byHost[$h].Add([string]$ca.Name)
     }
+    # MIG-2 (DAY-3): every server that runs another PKI role is a candidate too (Web Enrolment, OCSP, CEP, CES, NDES, web publishing).
+    $ri = Get-MspkiMigrationRoleIndex -Results $Results
+    $roleOf = { param($h) @($(if ($ri.Contains($h)) { @($ri[$h].Roles | ForEach-Object { [string]$_.Role }) } else { @() })) }
+    $akaOf = { param($h) @($(if ($ri.Contains($h)) { @($ri[$h].AlsoKnownAs) } else { @() })) }
     foreach ($h in $byHost.Keys) {
-        [void]$out.Add([pscustomobject][ordered]@{ Id = 'server:' + $h; Kind = 'Server'; Name = $h; Host = $h; CAs = @($byHost[$h]); Label = ('{0} (CA: {1})' -f $h, (@($byHost[$h]) -join ', ')) })
+        [void]$out.Add([pscustomobject][ordered]@{ Id = 'server:' + $h; Kind = 'Server'; Name = $h; Host = $h; CAs = @($byHost[$h]); Roles = @(& $roleOf $h); AlsoKnownAs = @(& $akaOf $h); Label = ('{0} (CA: {1})' -f $h, (@($byHost[$h]) -join ', ')) })
+    }
+    foreach ($h in @($ri.Keys | Sort-Object)) {
+        if ($byHost.Contains($h)) { continue }
+        $r = @(& $roleOf $h)
+        [void]$out.Add([pscustomobject][ordered]@{ Id = 'server:' + $h; Kind = 'Server'; Name = $h; Host = $h; CAs = @(); Roles = $r; AlsoKnownAs = @(& $akaOf $h); Label = ('{0} (roles: {1})' -f $h, ($r -join ', ')) })
     }
     $hier = Get-MspkiMigrationProp $inv 'Hierarchy'
     foreach ($hh in @(Get-MspkiMigrationProp $hier 'Hierarchies')) {
@@ -110,7 +119,7 @@ function Get-MspkiMigrationCandidate {
             if ([string](Get-MspkiMigrationProp $n 'Kind') -ne 'OfflineRoot') { continue }
             $nm = [string](Get-MspkiMigrationProp $n 'Name')
             if (-not $nm -or @($out | Where-Object { $_.Id -eq ('offlineroot:' + $nm.ToLowerInvariant()) }).Count) { continue }
-            [void]$out.Add([pscustomobject][ordered]@{ Id = 'offlineroot:' + $nm.ToLowerInvariant(); Kind = 'OfflineRoot'; Name = $nm; Host = ''; CAs = @($nm); Label = ('{0} (offline root: no host name)' -f $nm) })
+            [void]$out.Add([pscustomobject][ordered]@{ Id = 'offlineroot:' + $nm.ToLowerInvariant(); Kind = 'OfflineRoot'; Name = $nm; Host = ''; CAs = @($nm); Roles = @('CA'); AlsoKnownAs = @(); Label = ('{0} (offline root: no host name)' -f $nm) })
         }
     }
     return @($out)
@@ -127,6 +136,8 @@ function Resolve-MspkiMigrationSubject {
     $c = @(Get-MspkiMigrationCandidate -Results $Results)
     $n = $Name.Trim()
     $hit = @($c | Where-Object { $_.Id -ieq $n -or ($_.Host -and ($_.Host -ieq $n -or (Get-MspkiMigrationShortName $_.Host) -ieq $n)) -or (@($_.CAs | Where-Object { $_ -ieq $n }).Count -gt 0) })
+    # MIG-2: another name with exactly the same addresses (listed by the role index) picks the server when nothing else matches.
+    if ($hit.Count -eq 0) { $hit = @($c | Where-Object { @($_.AlsoKnownAs | Where-Object { $_ -ieq $n -or (Get-MspkiMigrationShortName $_) -ieq $n }).Count -gt 0 }) }
     if ($hit.Count -eq 1) { return $hit[0] }
     $list = (@($c | ForEach-Object { $_.Label }) -join '; ')
     if ($hit.Count -eq 0) { throw ('No PKI server of this run matches "{0}". Servers a plan can be made for: {1}.' -f $Name, $(if ($list) { $list } else { 'none' })) }
@@ -415,7 +426,7 @@ function Test-MspkiMigrationRule {
     Result: Blocker, Prerequisite, Risk, Info, NotApplicable (with the reason) or NotKnown (the evidence it needs was not read: names it).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Facts, [datetime]$Now = (Get-MspkiUtcNow), [int]$RenewalWarningDays = 0, [string]$TargetHost = '', [string]$TargetOS = '')
+    param([Parameter(Mandatory = $true)]$Facts, [datetime]$Now = (Get-MspkiUtcNow), [int]$RenewalWarningDays = 0, [string]$TargetHost = '', [string]$TargetOS = '', [switch]$RoleOnly)
     $kb = Get-MspkiMigrationKnowledge
     $out = New-Object System.Collections.ArrayList
     $mk = { param($id, $component, $result, $msg, $evidence, $state, $coex = @())
@@ -436,17 +447,19 @@ function Test-MspkiMigrationRule {
         $caseText = @{ Directory = 'the new CA also publishes to the old directory location, publication only'; Name = 'the old name keeps resolving to the new server (alias)'; Address = 'the new server takes over the old address' }
         $how = (@($coex | ForEach-Object { $_.Case } | Sort-Object -Unique | ForEach-Object { $caseText[$_] }) -join '; ')
         $last = @($coex | Where-Object { $_.UntilState -ne 'Unresolved' } | Sort-Object Until -Descending)[0]
-        & $mk 'MR-01' 'Addresses' 'Prerequisite' ('{0} address(es) of this CA name the host itself and are inside issued certificates, so they must keep answering until the last certificate carrying them expires ({1}). Standard remedy: {2}. The runbook has the steps with their dates; the Migration view shows each address as a coexistence item.' -f $named.Count, $(if ($null -ne $last) { $last.Until + $(if ($last.UntilState -eq 'Inferred') { ', upper bound' } else { '' }) } else { '<UNRESOLVED: latest expiry>' }), $how) $ev $st $coex
+        & $mk 'MR-01' 'Addresses' 'Prerequisite' ('{0} address(es) on this server name the host itself and are inside issued certificates, so they must keep answering until the last certificate carrying them expires ({1}). Standard remedy: {2}. The runbook has the steps with their dates; the Migration view shows each address as a coexistence item.' -f $named.Count, $(if ($null -ne $last) { $last.Until + $(if ($last.UntilState -eq 'Inferred') { ', upper bound' } else { '' }) } else { '<UNRESOLVED: latest expiry>' }), $how) $ev $st $coex
     }
     elseif (@($addr | Where-Object { $_.Class -eq 'Unresolved' }).Count) {
         & $mk 'MR-01' 'Addresses' 'NotKnown' 'Some addresses could not be resolved in this run, so whether they lead to this host is not known.' @($addr | Where-Object { $_.Class -eq 'Unresolved' } | ForEach-Object { '{0}: {1}' -f $_.Url, $_.ClassDetail }) 'Unresolved'
     }
-    else { & $mk 'MR-01' 'Addresses' 'Info' 'No address of this CA names the host: none of them must be kept alive for the old name.' @($addr | ForEach-Object { '{0}: {1}' -f $_.Url, $_.Class }) 'Confirmed' }
+    else { & $mk 'MR-01' 'Addresses' 'Info' 'No address on this server names the host: none of them must be kept alive for the old name.' @($addr | ForEach-Object { '{0}: {1}' -f $_.Url, $_.Class }) 'Confirmed' }
     # MR-02: aliases that point at this host.
     $al = @($addr | Where-Object { $_.Class -eq 'Alias' })
     if ($off) { & $mk 'MR-02' 'Addresses' 'NotApplicable' 'An offline root has no host for an alias to point at.' @() 'NotApplicable' }
     elseif ($al.Count) { & $mk 'MR-02' 'Addresses' 'Prerequisite' ('{0} address(es) use an alias that points at this host: move the alias at cutover (low risk).' -f $al.Count) @($al | ForEach-Object { '{0}: {1}' -f $_.Url, $_.ClassDetail }) $(if (@($al | Where-Object { $_.ClassState -ne 'Confirmed' }).Count) { 'Inferred' } else { 'Confirmed' }) }
-    else { & $mk 'MR-02' 'Addresses' 'Info' 'No address of this CA uses an alias of this host.' @() 'Confirmed' }
+    else { & $mk 'MR-02' 'Addresses' 'Info' 'No address on this server uses an alias of this host.' @() 'Confirmed' }
+    # MIG-2: a server with no CA gets the address rules and the role rules only (Test-MspkiMigrationRoleRule).
+    if (-not $RoleOnly) {
     # MR-06: modules that are not the Microsoft default.
     $pm = & $f 'ca.policymodule'; $em = & $f 'ca.exitmodules'
     if ($off) { & $mk 'MR-06' 'Configuration' 'NotKnown' 'The offline root''s modules cannot be read from the network: check the active policy and exit modules in the CA''s registry on the root itself.' @() 'Unresolved' }
@@ -516,6 +529,7 @@ function Test-MspkiMigrationRule {
     if ($tp.State -eq 'NotApplicable') { & $mk 'MR-18' 'Templates' 'NotApplicable' $tp.Reason @() 'NotApplicable' }
     elseif (@($tp.Value).Count) { & $mk 'MR-18' 'Templates' 'Risk' ('{0} template(s) are published by no other CA: enrolment for them stops from the moment the old CA stops until the new one starts. The window length cannot be measured from here: <UNRESOLVED: cutover window length>.' -f @($tp.Value).Count) @($tp.Value) 'Confirmed' }
     else { & $mk 'MR-18' 'Templates' 'Info' 'Every template this CA publishes is also published by another CA: enrolment can go there during the cutover.' @() 'Confirmed' }
+    }
     # MR-19 and MR-20: always shown, never claimed complete.
     & $mk 'MR-19' 'Network' 'Info' ([string]$kb.NetworkNote) @() 'NotApplicable'
     & $mk 'MR-20' 'Consumers' 'Info' 'Consumers outside the PKI cannot be discovered by a read-only tool: go through the checklist. It is never complete.' @($kb.Consumers) 'NotApplicable'
@@ -552,11 +566,14 @@ function Get-MspkiMigrationVerdict {
     $rule = { param($id) @($Rules | Where-Object { $_.Rule -eq $id })[0] }
     $r01 = & $rule 'MR-01'; if ($r01.Result -in @('Blocker', 'Prerequisite')) { [void]$drivers.Add([pscustomobject]@{ Driver = 'Host-name addresses in live certificates (coexistence until the last one expires)'; Weight = 2; Rule = 'MR-01' }) } elseif ($r01.Result -eq 'NotKnown') { [void]$unknown.Add('Host-name addresses (some addresses unresolved)') }
     $r06 = & $rule 'MR-06'; if ($r06.Result -eq 'Blocker') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Custom policy or exit module'; Weight = 2; Rule = 'MR-06' }) } elseif ($r06.Result -eq 'NotKnown') { [void]$unknown.Add('Custom modules (not read)') }
-    $kra = Get-MspkiMigrationFactValue $Facts 'ca.kra'
-    if ($kra.State -eq 'Confirmed' -and [int]$kra.Value -gt 0) { [void]$drivers.Add([pscustomobject]@{ Driver = ('Key archival ({0} key recovery agent certificate(s))' -f $kra.Value); Weight = 1; Rule = '' }) } elseif ($kra.State -in @('Unresolved', 'Inaccessible')) { [void]$unknown.Add('Key archival (not read)') }
-    $plat = Get-MspkiMigrationFactValue $Facts 'ca.platform'
-    if ($plat.State -eq 'Confirmed' -and [string](Get-MspkiMigrationProp $plat.Value 'CspProvider') -and [string]$plat.Value.CspProvider -notmatch '^Microsoft ') { [void]$drivers.Add([pscustomobject]@{ Driver = ('Key provider that is not a Microsoft software provider ({0}): a hardware security module needs the vendor''s key migration' -f $plat.Value.CspProvider); Weight = 2; Rule = '' }) }
-    elseif ($plat.State -ne 'Confirmed' -and -not $Facts.Offline) { [void]$unknown.Add('Key provider, hardware security module or not (not read)') }
+    # MIG-2 (DAY-3): the key archival and key provider drivers come from MR-05 and MR-03; the roles from MR-08 to MR-11 and MR-15.
+    $r05 = & $rule 'MR-05'; if ($r05.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Key archival (archived keys travel in the database; test a recovery)'; Weight = 1; Rule = 'MR-05' }) } elseif ($r05.Result -eq 'NotKnown') { [void]$unknown.Add('Key archival (not read)') }
+    $r03 = & $rule 'MR-03'; if ($r03.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Key in a hardware security module (the vendor''s key migration)'; Weight = 2; Rule = 'MR-03' }) } elseif ($r03.Result -eq 'NotKnown' -and -not $Facts.Offline) { [void]$unknown.Add('Key provider, hardware security module or not (not read)') }
+    $r08 = & $rule 'MR-08'; if ($r08.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Several roles on the server'; Weight = 1; Rule = 'MR-08' }) }
+    $r09 = & $rule 'MR-09'; if ($r09.Result -eq 'Risk') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Enrolment web services that other forests may use'; Weight = 1; Rule = 'MR-09' }) }
+    $r10 = & $rule 'MR-10'; if ($r10.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'NDES (service account, SPN, RA certificates, Intune connectors)'; Weight = 2; Rule = 'MR-10' }) }
+    $r11 = & $rule 'MR-11'; if ($r11.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = $(if (@($r11.Evidence).Count -gt 1) { 'Online Responder serving several CAs' } else { 'Online Responder' }); Weight = $(if (@($r11.Evidence).Count -gt 1) { 2 } else { 1 }); Rule = 'MR-11' }) }
+    $r15 = & $rule 'MR-15'; if ($r15.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Publishing paths (shares and folder permissions)'; Weight = 1; Rule = 'MR-15' }) }
     $r13 = & $rule 'MR-13'; if ($r13.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Large database (10 GB or more)'; Weight = 1; Rule = 'MR-13' }) } elseif ($r13.Result -eq 'NotKnown') { [void]$unknown.Add('Database size (not read)') }
     $r14 = & $rule 'MR-14'; if ($r14.Result -in @('Risk', 'Blocker') -or ($r14.Result -eq 'Prerequisite' -and [string]$r14.Message -match 'already expired')) { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root CRL window under 30 days'; Weight = 2; Rule = 'MR-14' }) } elseif ($r14.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Offline root: the move has a CRL deadline'; Weight = 1; Rule = 'MR-14' }) }
     $r16 = & $rule 'MR-16'; if ($r16.Result -eq 'Prerequisite') { [void]$drivers.Add([pscustomobject]@{ Driver = 'Post-quantum key: the target''s Windows build matters'; Weight = 1; Rule = 'MR-16' }) }

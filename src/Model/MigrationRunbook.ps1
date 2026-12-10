@@ -5,7 +5,7 @@
 
 function Get-MspkiMigrationPlaceholder {
     # The values a runbook text may name, from confirmed or inferred evidence only; anything else is <UNRESOLVED: ...> (design section 5).
-    param($Subject, $Facts, [object[]]$Rules, [string]$TargetHost = '', [string]$TargetOS = '')
+    param($Subject, $Facts, [object[]]$Rules, [string]$TargetHost = '', [string]$TargetOS = '', $RoleFacts = $null)
     $kb = Get-MspkiMigrationKnowledge
     $f = { param($id) Get-MspkiMigrationFactValue $Facts $id }
     $un = { param($what) '<UNRESOLVED: ' + $what + '>' }
@@ -67,6 +67,25 @@ function Get-MspkiMigrationPlaceholder {
     $ad = @($coex | Where-Object { $_.Case -eq 'Address' })
     $ph.CoexAddresses = $(if ($ad.Count) { (@($ad | ForEach-Object { $_.Where } | Sort-Object -Unique)) -join ', ' } else { & $un 'old IP address' })
     $ph.CoexAddressUntil = & $untilOf $ad
+    # MIG-2 (DAY-3): the values of the role steps, from the role facts only.
+    $ph.PlanSubject = $(if ([string]$Facts.CA) { [string]$Facts.CA } elseif ($src) { $src } else { & $un 'server' })
+    $rn = @{ CA = 'certification authority'; WebEnrollment = 'Web Enrolment'; OCSP = 'Online Responder'; CES = 'CES'; CEP = 'CEP'; NDES = 'NDES'; WebPublishing = 'web publishing' }
+    $roleList = @($(if ($null -ne $RoleFacts) { @($RoleFacts.RoleNames) } else { @() }))
+    $ph.RoleList = $(if ($roleList.Count) { (@($roleList | ForEach-Object { $rn[$_] })) -join ', ' } else { 'none found' })
+    $ph.CesCepUrls = $(if ($null -ne $RoleFacts) { $u = @($RoleFacts.Roles | Where-Object { $_.Role -in @('CES', 'CEP') } | ForEach-Object { @($_.Urls) } | Where-Object { $_ }); if ($u.Count) { $u -join ' ; ' } else { & $un 'the CEP and CES addresses (read IIS on the server)' } } else { & $un 'the CEP and CES addresses' })
+    $oc = $(if ($null -ne $RoleFacts) { $RoleFacts.Ocsp } else { $null })
+    $ph.OcspConfigs = $(if ($null -ne $oc -and $oc.State -eq 'Confirmed' -and @($oc.Configs).Count) { (@($oc.Configs | ForEach-Object { '{0} (CA {1}, template {2})' -f $_.Name, $_.CAConfig, $_.SigningTemplate })) -join ' ; ' } elseif ($null -ne $oc) { & $un ('the revocation configurations: ' + ([string]$oc.Why).TrimEnd('.')) } else { & $un 'the revocation configurations' })
+    $ph.OcspTemplates = $(if ($null -ne $oc -and $oc.State -eq 'Confirmed' -and @($oc.Configs | Where-Object { $_.SigningTemplate }).Count) { (@($oc.Configs | ForEach-Object { $_.SigningTemplate } | Where-Object { $_ } | Sort-Object -Unique)) -join ', ' } else { & $un 'the OCSP signing template' })
+    $nd = $(if ($null -ne $RoleFacts) { $RoleFacts.Ndes } else { $null })
+    $acc = @($(if ($null -ne $nd) { @($nd.Accounts) } else { @() }))
+    $ph.NdesAccounts = $(if ($acc.Count) { (@($acc | ForEach-Object { $_.Name })) -join ', ' } else { & $un 'the NDES service account (no account in the directory names this host in an SPN)' })
+    $ph.NdesAccountsFirst = $(if ($acc.Count) { [string]$acc[0].Name } else { & $un 'NDES service account' })
+    $ph.NdesSpns = $(if ($acc.Count) { (@($acc | ForEach-Object { @($_.Spns) })) -join ', ' } else { & $un 'its SPNs' })
+    $ph.NdesRa = $(if ($null -ne $nd -and @($nd.RaCertificates).Count) { (@($nd.RaCertificates | ForEach-Object { '{0} ({1})' -f $_.Thumbprint, $_.Template })) -join ', ' } else { & $un 'the RA certificates' })
+    $shl = @($(if ($null -ne $RoleFacts) { @($RoleFacts.Shares) } else { @() }))
+    $ph.ShareList = $(if ($shl.Count) { (@($shl | ForEach-Object { '\\{0}\{1}' -f $_.Host, $_.Share })) -join ', ' } else { 'none named by the CA' })
+    $wp = @($(if ($null -ne $RoleFacts) { @($RoleFacts.Roles | Where-Object { $_.Role -eq 'WebPublishing' } | ForEach-Object { @($_.Urls) }) } else { @() }) | ForEach-Object { try { ([Uri][string]$_).AbsolutePath -replace '/[^/]*$', '/' } catch { '' } } | Where-Object { $_ } | Sort-Object -Unique)
+    $ph.WebPaths = $(if ($wp.Count) { $wp -join ', ' } else { & $un 'the web paths of the CRLs and CA certificates' })
     return $ph
 }
 
@@ -83,9 +102,11 @@ function New-MspkiMigrationRunbook {
     result, how to check it and its rollback point. Steps whose rule does not apply are left out. Opens with "Before you start, you'll need:".
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Subject, [Parameter(Mandatory = $true)]$Facts, [Parameter(Mandatory = $true)][object[]]$Rules, [string]$TargetHost = '', [string]$TargetOS = '')
+    param([Parameter(Mandatory = $true)]$Subject, [Parameter(Mandatory = $true)]$Facts, [Parameter(Mandatory = $true)][object[]]$Rules, [string]$TargetHost = '', [string]$TargetOS = '', $RoleFacts = $null, [switch]$RoleOnly)
     $kb = Get-MspkiMigrationKnowledge
-    $ph = Get-MspkiMigrationPlaceholder -Subject $Subject -Facts $Facts -Rules $Rules -TargetHost $TargetHost -TargetOS $TargetOS
+    $ph = Get-MspkiMigrationPlaceholder -Subject $Subject -Facts $Facts -Rules $Rules -TargetHost $TargetHost -TargetOS $TargetOS -RoleFacts $RoleFacts
+    # MIG-2: the roles on the server other than the CA; a step's Scope is CA (the default), Role or Any. A server with no CA gets Role and Any.
+    $roles = @($(if ($null -ne $RoleFacts) { @($RoleFacts.RoleNames | Where-Object { $_ -ne 'CA' }) } else { @() }))
     $off = [bool]$Facts.Offline
     $ruleOn = @{}; $ruleCase = @{}
     foreach ($r in $Rules) { if ($r.Result -in @('Blocker', 'Prerequisite', 'Risk')) { $ruleOn[[string]$r.Rule] = $true; foreach ($c in @($r.Cases)) { if ($c) { $ruleCase[([string]$r.Rule + '/' + [string]$c)] = $true } } } }
@@ -105,8 +126,10 @@ function New-MspkiMigrationRunbook {
     $ordered = @($tmp | Sort-Object P, I | ForEach-Object { $_.S })
     foreach ($s in $ordered) {
         $w = [string]$s.When
+        $scope = $(if ($s.ContainsKey('Scope')) { [string]$s.Scope } else { 'CA' })
+        if ($RoleOnly -and $scope -eq 'CA') { continue }
         # 'Rule:MR-nn/<Case>' (DAY-3 D71): only when the rule applies with that case (MR-01: Directory, Name, Address).
-        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } '^Rule:(MR-\d+/\w+)$' { $ruleCase.ContainsKey($Matches[1]) } default { $false } }
+        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } '^Rule:(MR-\d+/\w+)$' { $ruleCase.ContainsKey($Matches[1]) } '^Role:Any$' { $roles.Count -gt 0; break } '^Role:(\w+)$' { $roles -contains $Matches[1] } default { $false } }
         if (-not $on) { continue }
         $n++
         # An offline root is a standalone CA with no network: its CA administrators are its local Administrators, on the old and the new
@@ -154,7 +177,7 @@ function Get-MspkiMigrationView {
     rows by sorted id). Data only: the window draws it in a later GUI session.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Subject, [Parameter(Mandatory = $true)]$Facts, [Parameter(Mandatory = $true)][object[]]$Rules, [Parameter(Mandatory = $true)]$Runbook, $Graph = $null)
+    param([Parameter(Mandatory = $true)]$Subject, [Parameter(Mandatory = $true)]$Facts, [Parameter(Mandatory = $true)][object[]]$Rules, [Parameter(Mandatory = $true)]$Runbook, $Graph = $null, $RoleFacts = $null, [switch]$RoleOnly)
     $nodes = [ordered]@{}; $edges = New-Object System.Collections.ArrayList
     $off = [bool]$Facts.Offline
     $caFact = Get-MspkiMigrationFactValue $Facts 'ca.config'
@@ -170,16 +193,27 @@ function Get-MspkiMigrationView {
     }
     $ph = $Runbook.Placeholders
     & $addNode $srcId 'Server' $(if ($Subject.Host) { [string]$Subject.Host } else { [string]$Facts.CA + ' (offline root computer)' }) $(if ($Subject.Host) { 'Confirmed' } else { 'NotApplicable' }) 'Runs the CA' 'CA stopped; kept intact and off' 'Off until validation passes, then decommissioned' @($(if ($Subject.Host) { 'Host of the CA (AD: Enrollment Services)' } else { 'An offline root has no host name in the directory.' }))
-    & $addNode 'mig:target' 'Server' ([string]$ph.TargetHost) 'Unresolved' 'Not built' 'CA configured with the existing key' 'Runs the CA' @('Planned target: not verified by this tool.')
+    & $addNode 'mig:target' 'Server' ([string]$ph.TargetHost) 'Unresolved' 'Not built' $(if ($RoleOnly) { 'Roles installed and configured' } else { 'CA configured with the existing key' }) $(if ($RoleOnly) { 'Runs the roles' } else { 'Runs the CA' }) @('Planned target: not verified by this tool.')
+    $cert = Get-MspkiMigrationFactValue $Facts 'ca.cert'; $db = Get-MspkiMigrationFactValue $Facts 'ca.database'
+    if (-not $RoleOnly) {
     & $addNode $caId 'CA' ([string]$Facts.CA) 'Confirmed' ('On ' + [string]$ph.SourceHost) 'Stopped while the key and database move' ('On ' + [string]$ph.TargetHost) @('Same CA name and key on the target (one key, one place).')
-    $cert = Get-MspkiMigrationFactValue $Facts 'ca.cert'
     & $addNode ('mig:key:' + ([string]$Facts.CA).ToLowerInvariant()) 'Key' ('Key of ' + [string]$Facts.CA) $cert.State ('On ' + [string]$ph.SourceHost) 'In the backup (password protected)' ('On ' + [string]$ph.TargetHost + '; the source copy destroyed') @($(if ($cert.State -eq 'Confirmed') { 'Certificate ' + [string]$cert.Value.Thumbprint + ', ' + [string]$cert.Value.Key } else { $cert.Reason }))
-    $db = Get-MspkiMigrationFactValue $Facts 'ca.database'
     & $addNode ('mig:db:' + ([string]$Facts.CA).ToLowerInvariant()) 'Database' ('Database of ' + [string]$Facts.CA) $db.State ('On ' + [string]$ph.SourceHost) 'In the backup' ('On ' + [string]$ph.TargetHost) @($(if ($db.State -eq 'Confirmed') { [string]$ph.DbSummary } elseif ($db.Right) { 'Needs ' + $db.Right } else { $db.Reason }))
     & $addEdge $caId $srcId 'hostedOn' $(if ($Subject.Host) { 'Confirmed' } else { 'NotApplicable' }) 'moves'
     & $addEdge ('mig:key:' + ([string]$Facts.CA).ToLowerInvariant()) $caId 'signsFor' $cert.State 'moves'
     & $addEdge ('mig:db:' + ([string]$Facts.CA).ToLowerInvariant()) $caId 'databaseOf' $db.State 'moves'
     & $addEdge $caId 'mig:target' 'hostedOn' 'Unresolved' 'after cutover'
+    }
+    # MIG-2 (DAY-3): the other roles on the server, each a node of its own (stable id role:<role>:<host>).
+    $rn = @{ WebEnrollment = 'Web Enrolment'; OCSP = 'Online Responder (OCSP)'; CES = 'Enrolment web service (CES)'; CEP = 'Enrolment policy web service (CEP)'; NDES = 'NDES (SCEP)'; WebPublishing = 'Web publishing (CRLs, CA certificates)' }
+    $roleNode = @{}
+    foreach ($ro in @($(if ($null -ne $RoleFacts) { @($RoleFacts.Roles | Where-Object { $_.Role -ne 'CA' }) } else { @() }))) {
+        $rid = 'role:' + ([string]$ro.Role).ToLowerInvariant() + ':' + ([string]$Subject.Host).ToLowerInvariant()
+        $roleNode[[string]$ro.Role] = $rid
+        & $addNode $rid 'Role' $rn[[string]$ro.Role] ([string]$ro.State) ('On ' + [string]$ph.SourceHost) 'Installed on the target, then switched over' ('On ' + [string]$ph.TargetHost + ', or on its own server if separated (MR-08)') @($ro.Evidence)
+        & $addEdge $rid $srcId 'hostedOn' ([string]$ro.State) 'moves'
+        & $addEdge $rid 'mig:target' 'hostedOn' 'Unresolved' 'after cutover'
+    }
     # DAY-3 D71: each MR-01 address is a coexistence item (its remedy, its end date, its steps), never a blocker.
     $coexOf = @{}; foreach ($c in @(@($Rules | Where-Object { $_.Rule -eq 'MR-01' }) | ForEach-Object { @($_.Coexistence) } | Where-Object { $null -ne $_ })) { $coexOf[[string]$c.Node] = $c }
     $caseSteps = @{}
@@ -209,9 +243,11 @@ function Get-MspkiMigrationView {
     $tp = Get-MspkiMigrationFactValue $Facts 'ca.templates'
     if ($tp.State -eq 'Confirmed') { foreach ($t in @($tp.Value)) { $tid = 'template:' + ([string]$t).ToLowerInvariant(); & $addNode $tid 'Template' ([string]$t) 'Confirmed' 'Enrols here only' 'No enrolment' 'Enrols on the target' @('Published by no other CA of this run'); & $addEdge $tid $caId 'enrollsThrough' 'Confirmed' 'paused' } }
     & $addNode 'mig:consumers' 'Consumers' 'Consumers outside the PKI (checklist)' 'NotApplicable' 'Not discovered' 'Check each one' 'Check each one' @('A read-only tool cannot discover them; the checklist is never complete.')
-    & $addEdge 'mig:consumers' $caId 'dependsOn' 'NotApplicable' 'check'
+    & $addEdge 'mig:consumers' $(if ($RoleOnly) { $srcId } else { $caId }) 'dependsOn' 'NotApplicable' 'check'
     # Rules: blockers and rule ids on the nodes they concern.
-    $ruleNodes = @{ 'MR-01' = @($Facts.Addresses | Where-Object { $_.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath') } | ForEach-Object { $_.Id }); 'MR-02' = @($Facts.Addresses | Where-Object { $_.Class -eq 'Alias' } | ForEach-Object { 'host:' + ([string]$_.Host).ToLowerInvariant() }); 'MR-06' = @($caId); 'MR-07' = @('mig:target'); 'MR-13' = @('mig:db:' + ([string]$Facts.CA).ToLowerInvariant()); 'MR-14' = @($caId); 'MR-16' = @('mig:key:' + ([string]$Facts.CA).ToLowerInvariant(), 'mig:target'); 'MR-17' = @($caId); 'MR-18' = @($nodes.Keys | Where-Object { $_ -like 'template:*' }); 'MR-20' = @('mig:consumers') }
+    $ruleNodes = @{ 'MR-01' = @($Facts.Addresses | Where-Object { $_.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath') } | ForEach-Object { $_.Id }); 'MR-02' = @($Facts.Addresses | Where-Object { $_.Class -eq 'Alias' } | ForEach-Object { 'host:' + ([string]$_.Host).ToLowerInvariant() }); 'MR-06' = @($caId); 'MR-07' = @('mig:target'); 'MR-13' = @('mig:db:' + ([string]$Facts.CA).ToLowerInvariant()); 'MR-14' = @($caId); 'MR-16' = @('mig:key:' + ([string]$Facts.CA).ToLowerInvariant(), 'mig:target'); 'MR-17' = @($caId); 'MR-18' = @($nodes.Keys | Where-Object { $_ -like 'template:*' }); 'MR-20' = @('mig:consumers')
+        'MR-03' = @('mig:key:' + ([string]$Facts.CA).ToLowerInvariant()); 'MR-04' = @('mig:key:' + ([string]$Facts.CA).ToLowerInvariant()); 'MR-05' = @('mig:db:' + ([string]$Facts.CA).ToLowerInvariant()); 'MR-12' = @($caId)
+        'MR-08' = @(@($srcId) + @($roleNode.Values)); 'MR-09' = @($roleNode['CES'], $roleNode['CEP']); 'MR-10' = @($roleNode['NDES']); 'MR-11' = @($roleNode['OCSP']); 'MR-15' = @($(if ($roleNode.ContainsKey('WebPublishing')) { $roleNode['WebPublishing'] } else { $srcId })) }
     foreach ($r in $Rules) {
         if ($r.Result -notin @('Blocker', 'Prerequisite', 'Risk', 'NotKnown')) { continue }
         foreach ($id in @($ruleNodes[[string]$r.Rule])) { if ($id -and $nodes.Contains($id)) { [void]$nodes[$id].Rules.Add([string]$r.Rule); if ($r.Result -eq 'Blocker') { $nodes[$id].Blocker = $true } } }
@@ -222,6 +258,8 @@ function Get-MspkiMigrationView {
         CRL = @($caId) + @($Facts.Addresses | Where-Object { $_.Kind -eq 'CDP' } | ForEach-Object { $_.Id }); Templates = @($nodes.Keys | Where-Object { $_ -like 'template:*' }); Alias = @($nodes.Keys | Where-Object { $nodes[$_].Kind -eq 'Alias' })
         HostAddress = @($Facts.Addresses | Where-Object { $_.Class -in @('HostName', 'HostAddress', 'DirectoryHostPath') } | ForEach-Object { $_.Id }); ADObjects = @($caId); Consumers = @('mig:consumers'); Network = @('mig:consumers'); Subject = @($srcId, $caId)
     }
+    foreach ($k in @($roleNode.Keys)) { $touch[('Role:' + $k)] = @($roleNode[$k]) }
+    $touch['Role:Any'] = @($roleNode.Values)
     foreach ($s in @($Runbook.Steps)) {
         foreach ($t in @($s.Touches)) { foreach ($id in @($touch[[string]$t])) { if ($id -and $nodes.Contains($id) -and -not $nodes[$id].Steps.Contains($s.Number)) { [void]$nodes[$id].Steps.Add($s.Number) } } }
     }
@@ -229,7 +267,7 @@ function Get-MspkiMigrationView {
     $order = 0; $badgeOf = @{}
     foreach ($s in $cut) { foreach ($t in @($s.Touches)) { foreach ($id in @($touch[[string]$t])) { if ($id -and $nodes.Contains($id) -and -not $badgeOf.ContainsKey($id)) { $order++; $badgeOf[$id] = $order; $nodes[$id].Badge = $order } } } }
     # Deterministic layout: a column per kind, rows by sorted id.
-    $cols = @{ Server = 0; CA = 1; Key = 1; Database = 1; Address = 2; Alias = 3; Template = 4; Consumers = 4 }
+    $cols = @{ Server = 0; CA = 1; Key = 1; Database = 1; Role = 1; Address = 2; Alias = 3; Template = 4; Consumers = 4 }
     $row = @{}
     foreach ($id in @($nodes.Keys | Sort-Object @{ Expression = { $cols[$nodes[$_].Kind] } }, @{ Expression = { $nodes[$_].Kind } }, @{ Expression = { $_ } })) {
         $c = [int]$cols[$nodes[$id].Kind]; if (-not $row.ContainsKey($c)) { $row[$c] = 0 }
@@ -237,7 +275,7 @@ function Get-MspkiMigrationView {
     }
     $nodeList = @($nodes.Keys | ForEach-Object { $x = $nodes[$_]; $x.Steps = @($x.Steps | Sort-Object); $x.Rules = @($x.Rules | Sort-Object -Unique); $x.EvidenceLines = @($x.EvidenceLines); $x })
     return [pscustomobject][ordered]@{
-        View = 'Migration'; States = @('Now', 'During', 'After'); Layout = 'Columns by kind (server, CA/key/database, addresses, aliases, templates and consumers); rows by sorted id. Deterministic, 2D.'
+        View = 'Migration'; States = @('Now', 'During', 'After'); Layout = 'Columns by kind (server, CA/key/database/roles, addresses, aliases, templates and consumers); rows by sorted id. Deterministic, 2D.'
         Nodes = $nodeList; Edges = @($edges | Sort-Object Id); Coexistence = @($coexList | Sort-Object Node)
         Sequence = @($Runbook.Steps | ForEach-Object { $num = $_.Number; [pscustomobject][ordered]@{ Number = $num; Id = $_.Id; Phase = $_.Phase; What = $_.What; Machine = $_.MachineText; Nodes = @($nodeList | Where-Object { $_.Steps -contains $num } | ForEach-Object { $_.Id }) } })
     }
@@ -256,21 +294,31 @@ function New-MspkiMigrationPlan {
     $subject = Resolve-MspkiMigrationSubject -Results $Results -Name $Server
     $ri = Get-MspkiMigrationProp $Results 'RunInfo'
     $plans = New-Object System.Collections.ArrayList
-    foreach ($caName in @($subject.CAs)) {
-        $facts = Get-MspkiMigrationCaFacts -Results $Results -Subject $subject -CAName $caName -Now $Now
-        $rules = @(Test-MspkiMigrationRule -Facts $facts -Now $Now -TargetHost $TargetHost -TargetOS $TargetOS)
+    # MIG-2 (DAY-3): the roles on the server, the same for each CA on it; a server with no CA gets one role plan.
+    $roleFacts = Get-MspkiMigrationRoleFacts -Results $Results -Subject $subject -Now $Now
+    $roleOnly = (@($subject.CAs).Count -eq 0)
+    $units = @($(if ($roleOnly) { @('') } else { @($subject.CAs) }))
+    foreach ($caName in $units) {
+        if ($roleOnly) { $facts = [pscustomobject][ordered]@{ CA = ''; Offline = $false; Facts = @(); Addresses = @(); CdpContainer = '' } }
+        else { $facts = Get-MspkiMigrationCaFacts -Results $Results -Subject $subject -CAName $caName -Now $Now }
+        # Addresses of other CAs that lead to this server (an OCSP or CES address, for example) are this server's too (MR-01, MR-02).
+        $known = @{}; foreach ($a in @($facts.Addresses)) { $known[[string]$a.Id] = $true }
+        $extra = @($roleFacts.Addresses | Where-Object { -not $known.ContainsKey([string]$_.Id) })
+        if ($extra.Count) { $facts.Addresses = @(@($facts.Addresses) + $extra | Sort-Object Kind, Url) }
+        $rules = @(Test-MspkiMigrationRule -Facts $facts -Now $Now -TargetHost $TargetHost -TargetOS $TargetOS -RoleOnly:$roleOnly)
+        $rules = @($rules) + @(Test-MspkiMigrationRoleRule -RoleFacts $roleFacts -CaFacts $(if ($roleOnly) { $null } else { $facts }))
         $verdict = Get-MspkiMigrationVerdict -Rules $rules -Facts $facts
-        $rb = New-MspkiMigrationRunbook -Subject $subject -Facts $facts -Rules $rules -TargetHost $TargetHost -TargetOS $TargetOS
-        $view = Get-MspkiMigrationView -Subject $subject -Facts $facts -Rules $rules -Runbook $rb -Graph (Get-MspkiMigrationProp $Results 'Graph')
-        [void]$plans.Add([pscustomobject][ordered]@{ CA = $caName; Facts = $facts.Facts; Addresses = $facts.Addresses; Rules = $rules; Verdict = $verdict; Runbook = $rb; View = $view })
+        $rb = New-MspkiMigrationRunbook -Subject $subject -Facts $facts -Rules $rules -TargetHost $TargetHost -TargetOS $TargetOS -RoleFacts $roleFacts -RoleOnly:$roleOnly
+        $view = Get-MspkiMigrationView -Subject $subject -Facts $facts -Rules $rules -Runbook $rb -Graph (Get-MspkiMigrationProp $Results 'Graph') -RoleFacts $roleFacts -RoleOnly:$roleOnly
+        [void]$plans.Add([pscustomobject][ordered]@{ CA = $caName; Roles = @($roleFacts.RoleNames); RoleFacts = $roleFacts; Facts = $facts.Facts; Addresses = $facts.Addresses; Rules = $rules; Verdict = $verdict; Runbook = $rb; View = $view })
     }
     $kb = Get-MspkiMigrationKnowledge
     return [pscustomobject][ordered]@{
-        Kind = 'MspkiMigrationPlan'; Version = 1; Scenario = 'Replace a server'; Slice = 'MIG-1 (CA role)'
+        Kind = 'MspkiMigrationPlan'; Version = 2; Scenario = 'Replace a server'; Slice = 'MIG-1 (CA role) and MIG-2 (Web Enrolment, OCSP, CEP, CES, NDES, web publishing)'
         Subject = $subject; Target = [pscustomobject][ordered]@{ Host = $(if ($TargetHost) { $TargetHost } else { '<NEW SERVER>' }); OS = $(if ($TargetOS) { $TargetOS } else { '<NEW SERVER WINDOWS VERSION>' }); State = 'Planned: not verified by this tool' }
         BuiltAt = $Now.ToString('yyyy-MM-ddTHH:mm:ssZ'); FromRun = [pscustomobject][ordered]@{ StartedAt = [string](Get-MspkiMigrationRunStart $Results); UserContext = [string](Get-MspkiMigrationProp $ri 'UserContext'); IsAdmin = [bool](Get-MspkiMigrationProp $ri 'IsAdmin') }
         Plans = @($plans); Cards = @($kb.Cards.Keys | Sort-Object | ForEach-Object { [pscustomobject][ordered]@{ Id = $_; Title = [string]$kb.Cards[$_].Title; Text = [string]$kb.Cards[$_].Text } })
-        NotCovered = @('Web Enrolment, Online Responder, CEP, CES, NDES and publishing paths on this server are not in this plan (slice MIG-2).')
+        NotCovered = @('Consumers outside the PKI (checklist, MR-20); other client networks (checklist, MR-19); folder (NTFS) permissions of the publishing paths (checklist, MR-15); whether other forests use the enrolment web services (checklist, MR-09).')
         Limits = @('Read-only: nothing was changed and no command was run.', 'Migration results never change the PKI score or the exit code.', [string]$kb.NetworkNote)
     }
 }

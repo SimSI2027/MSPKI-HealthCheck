@@ -88,7 +88,7 @@ Each rule has: what it checks, evidence used, result (blocker, prerequisite, ris
 | MR-01 | An address that names the host appears in issued certificates: it must keep answering until the latest expiry shown. Prerequisite with a standard remedy and a coexistence item (D71, section 17); an address that is only published to is not MR-01. |
 | MR-02 | An address uses an alias that points at this host: move the alias at cutover (prerequisite, low risk). |
 | MR-03 | CA key in an HSM: vendor key-migration steps required (prerequisite; the runbook marks them as vendor steps). |
-| MR-04 | CA key on a legacy CSP: moves as is; note that this CA can never use CNG-only algorithms (links to Quantum Readiness). |
+| MR-04 | CA key on a legacy CSP: moves as is; note that this CA can never use CNG-only algorithms (links to Quantum Readiness). Information only (MIG-2, section 19). |
 | MR-05 | Key archival on: KRA certificates and archived keys travel with the database; test recovery after the move. |
 | MR-06 | Non-default policy or exit module: must be installed and registered on the target first (blocker if the module's source is unknown). |
 | MR-07 | CAPolicy.inf present: copy it to the target before role installation. |
@@ -235,3 +235,60 @@ NIGHT-2 marked some rights and one order "verify". Checked on 2026-12-10 (pages 
 - **Still "verify":** control of a single DNS record instead of the zone (the DNS pages describe zone-level delegation only); the write on
   the old CDP objects for the target's computer account (X-15) follows the migration guide's directory-object step, with the object-level
   permission not stated on any page.
+## 19. Slice MIG-2: the other roles on a server (DAY-3)
+
+Built in DAY-3 item 9 (record: `docs/MIG-2.md`). Pure model `src/Model/MigrationRoles.ps1`; reads `src/Discovery/MigrationRoleReads.ps1`.
+
+**Roles found** (by the server that runs them; an alias leads to its canonical server):
+
+| Role | Evidence |
+|---|---|
+| CA | AD Enrollment Services (Confirmed). |
+| Web Enrolment, OCSP, CEP, CES, NDES | The run's own service entities (directory, CA properties, probes), and IIS applications read on the server (`/certsrv`, `/ocsp`, `/ADPolicyProvider_CEP_*`, `*_CES_*`, `/certsrv/mscep`). |
+| Web publishing | A server behind an HTTP CDP or AIA address that a CA prints or a certificate carries (Inferred: a server that answers those addresses publishes those files). |
+
+A name with exactly the same addresses but its own A record (not an alias) is listed as `AlsoKnownAs` and can be used to pick the server;
+it is never merged silently. A server that runs no CA is a candidate of its own and gets a **role-only plan**: the address rules and the
+role rules, no CA rule and no CA step.
+
+**Reads (D66; administrator-only; only with `-MigrationPlan`; never `-SkipNetwork`; never admin$ or C$; read-only):**
+the Online Responder's revocation configurations (registry, read methods of StdRegProv: CA, signing template, flags), the members of
+IIS_IUSRS (`Win32_GroupUser` references filtered on that group: following them to the accounts needs delegation a remote session does
+not have), the permissions of the shares named in UNC publication addresses (`Win32_LogicalShareSecuritySetting.GetSecurityDescriptor`),
+and IIS through the existing reader. The server is read by the one of its names that holds a computer account (a service name with its own
+A record has none, so Kerberos to it would fail). Each part that is not read becomes a checklist item naming the exact right and host (D69).
+
+**Rules:**
+
+| Rule | Result |
+|---|---|
+| MR-03 | Provider not a Microsoft software provider = Prerequisite (vendor key migration); Microsoft = Info; not read = Not known. |
+| MR-04 | Always Info: a legacy CryptoAPI provider moves as it is (note on CNG-only algorithms); CNG = Info. Never a prerequisite. |
+| MR-05 | Key recovery agent certificates > 0 = Prerequisite with a recovery test (V-21); none = Info. |
+| MR-08 | Two or more roles = Prerequisite (separation decision P-20). On a CA server, publishing the CA's own files is part of the CA move (MR-01, MR-02) and is not counted. |
+| MR-09 | CEP or CES = Risk, evidence Unresolved: another forest's use cannot be seen from here (checklist P-21). |
+| MR-10 | NDES = Prerequisite: account and SPNs (directory), RA certificates, IIS_IUSRS (read), group managed service account note, Intune checklist. |
+| MR-11 | OCSP = Prerequisite: configurations listed when read, otherwise a checklist naming the right. |
+| MR-12 | Enterprise CA = Info (the object takes the new host name; leftovers in D-03); offline root = Not applicable. |
+| MR-15 | Shares named = Prerequisite (share permissions when read; folder permissions always a checklist); a web-publishing-only server = Prerequisite (checklist); none = Info. |
+
+The verdict counts MR-03, MR-05, MR-08, MR-09, MR-10, MR-11 and MR-15 once each (the NIGHT-2 drivers on key archival and the key
+provider were replaced by MR-05 and MR-03, so nothing is counted twice). None of them is a blocker (D72).
+
+**Runbook:** each step has a `Scope` (CA, Role, Any); a role step's `When` is `Role:<role>` or `Role:Any`. New steps: P-20 to
+P-23, X-20 to X-28, V-20, V-21, R-20, D-20, D-21. Passwords are always prompted (`Read-Host -AsSecureString`; D73).
+
+**Migration view:** one node per role (`role:<role>:<host>`, kind Role, column with the CA), with its evidence, the steps that touch it
+and its Now / During / After states.
+
+**Rights of the role steps** (checked on Microsoft Learn on 2026-12-10). The ones marked `verify` are explained here: Microsoft's pages state
+the classic requirement (Enterprise Admins, or Request Certificates on the CA for CES), but no page states the delegated least-privilege
+alternative, so the product names it and marks it to verify instead of presenting it as documented.
+
+| Key | Right | Least privilege | Source | Verified |
+|---|---|---|---|---|
+| `TemplateAcl` | Change the permissions of a certificate template (Enterprise Admins, or delegated Write on that template) | Delegated Write on the one template object (its security in the Certificate Templates console) instead of Enterprise Admins. | https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/certificate-template-concepts | verify |
+| `EnrollServicesInstall` | Request Certificates on the CA, and write on its Enrollment Services object for the CES address (delegated, or Enterprise Admins) | Request Certificates on the CA (stated by Microsoft) and delegated write of msPKI-Enrollment-Servers on that CA's object instead of Enterprise Admins (not stated: verify). | https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/hh831822(v=ws.11)<br>https://learn.microsoft.com/en-us/windows/win32/adschema/a-mspki-enrollment-servers | verify |
+| `NdesInstall` | Enterprise Admins for the NDES configuration (or delegated Enroll on the two RA templates) | Microsoft's NDES setup pages name Enterprise Admins as the minimum; a delegated alternative (Enroll on the RA templates plus local Administrators on the NDES server) is not stated on any page: verify. | https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/network-device-enrollment-service-overview<br>https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2008-R2-and-2008/cc770911(v=ws.10) | verify |
+| `SpnWrite` | Write the servicePrincipalName of the NDES service account (delegated) | Delegated write of servicePrincipalName on that one account instead of a domain-wide group (not stated for NDES: verify). | https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/cc731241(v=ws.11) | verify |
+| `LocalAdminShareHost` | Local Administrators | None: share and folder permissions are changed by that server's administrators. | https://learn.microsoft.com/en-us/powershell/module/smbshare/grant-smbshareaccess | yes |

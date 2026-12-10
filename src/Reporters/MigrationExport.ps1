@@ -27,7 +27,7 @@ function ConvertTo-MspkiMigrationMarkdown {
     foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $ln ('> ' + (& $m $l)) }
     foreach ($p in @($Plan.Plans)) {
         & $ln ''
-        & $ln ('## CA {0}' -f $p.CA)
+        & $ln $(if ([string]$p.CA) { '## CA {0}' -f $p.CA } else { '## Roles on this server: {0}' -f ((@($p.Roles)) -join ', ') })
         & $ln ''
         & $ln ('**Verdict: {0}.** Complexity: **{1}**{2}.' -f $p.Verdict.OverallText, $p.Verdict.ComplexityText, $(if (@($p.Verdict.Drivers).Count) { ' (' + ((@($p.Verdict.Drivers | ForEach-Object { $_.Driver })) -join '; ') + ')' } else { ' (no driver applies)' }))
         if (@($p.Verdict.DriversNotKnown).Count) { & $ln ''; & $ln ('Partial evidence: not known: ' + ((@($p.Verdict.DriversNotKnown)) -join '; ') + '.') }
@@ -112,7 +112,7 @@ function ConvertTo-MspkiMigrationHtml {
     & $a ('<p class="muted">Scenario: {0} ({1}). Target: {2}, {3} ({4}). Built {5} from the run of {6}.</p>' -f (& $e $Plan.Scenario), (& $e $Plan.Slice), (& $e $Plan.Target.Host), (& $e $Plan.Target.OS), (& $e $Plan.Target.State), (& $e $Plan.BuiltAt), (& $e $Plan.FromRun.StartedAt))
     & $a '<ul>'; foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $a ('<li>{0}</li>' -f (& $e $l)) }; & $a '</ul>'
     foreach ($p in @($Plan.Plans)) {
-        & $a ('<h2>CA {0}</h2>' -f (& $e $p.CA))
+        & $a $(if ([string]$p.CA) { '<h2>CA {0}</h2>' -f (& $e $p.CA) } else { '<h2>Roles on this server: {0}</h2>' -f (& $e ((@($p.Roles)) -join ', ')) })
         & $a ('<p class="v">Verdict: {0}. Complexity: {1}.</p>' -f (& $e $p.Verdict.OverallText), (& $e $p.Verdict.ComplexityText))
         if (@($p.Verdict.Drivers).Count) { & $a '<ul>'; foreach ($d in @($p.Verdict.Drivers)) { & $a ('<li>{0}</li>' -f (& $e $d.Driver)) }; & $a '</ul>' }
         if (@($p.Verdict.DriversNotKnown).Count) { & $a ('<p class="muted">Partial evidence: not known: {0}.</p>' -f (& $e ((@($p.Verdict.DriversNotKnown)) -join '; '))) }
