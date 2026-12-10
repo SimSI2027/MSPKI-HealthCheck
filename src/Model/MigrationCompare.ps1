@@ -23,11 +23,11 @@ function Compare-MspkiMigrationRun {
     $sb = & $subj $Before; $sa = & $subj $After
     $tB = ConvertTo-MspkiMigrationDate (Get-MspkiMigrationRunStart $Before)
     $tA = ConvertTo-MspkiMigrationDate (Get-MspkiMigrationRunStart $After)
-    if ($null -eq $tA) { $tA = [datetime]::UtcNow }
+    if ($null -eq $tA) { $tA = (Get-MspkiUtcNow) }
     if ($null -eq $sb) { & $add 'Identity' 'CA in the before run' '' '' 'NotKnown' $null ('The before run has no CA named {0}.' -f $CAName) }
     if ($null -eq $sa) { & $add 'Identity' 'CA in the after run' '' '' 'Disappeared' $false ('The after run has no CA named {0}: it is not in the directory, or not on a host of this forest.' -f $CAName) }
     $fb = $null; $fa = $null
-    if ($null -ne $sb) { $fb = Get-MspkiMigrationCaFacts -Results $Before -Subject $sb -CAName $CAName -Now $(if ($null -ne $tB) { $tB } else { [datetime]::UtcNow }) }
+    if ($null -ne $sb) { $fb = Get-MspkiMigrationCaFacts -Results $Before -Subject $sb -CAName $CAName -Now $(if ($null -ne $tB) { $tB } else { (Get-MspkiUtcNow) }) }
     if ($null -ne $sa) { $fa = Get-MspkiMigrationCaFacts -Results $After -Subject $sa -CAName $CAName -Now $tA }
     if ($null -ne $fb -and $null -ne $fa) {
         # Identity: same key, same certificate, every earlier generation still there.

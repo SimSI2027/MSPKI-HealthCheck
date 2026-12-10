@@ -712,4 +712,4 @@ is done by VERIFY-2.
 |---|---|---|
 | N2-1 | D64 wording: every "could not check" names the exact right ("local Administrators on <host>", "the CA's Read permission"). Engine texts listed in MIG-1 section 3; GUI texts in a GUI session. | Not built |
 | N2-2 | CA-side reader: compare StdRegProv return values as 64-bit everywhere (a type-mismatch code overflows `[int]`). | Not built |
-| N2-3 | CLAUDE.md rule 6: a clarification for `src/Knowledge/MigrationRunbook.psd1` like the fix catalog's (owner; only the decisions list could change in NIGHT-2). | Owner |
+| N2-3 | CLAUDE.md rule 6: a clarification for `src/Knowledge/MigrationRunbook.psd1` like the fix catalog's (owner; only the decisions list could change in NIGHT-2), and the same exception in `tools\dev\New-MspkiRelease.ps1` (until then its 9 release-zip tests fail on the branch). | Owner |

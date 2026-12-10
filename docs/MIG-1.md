@@ -85,7 +85,9 @@ a plan from a normal user's run (checked from the standard account's final run a
 
 - CLAUDE.md hard rule 6 has clarifications for the fix catalog but not for `src/Knowledge/MigrationRunbook.psd1`; this session could change
   only the decisions list, so the hygiene test exempts the file (by full path, certutil and service changes and file copies only) and the
-  rule text still needs its clarification.
+  rule text still needs its clarification. The release builder (`tools\dev\New-MspkiRelease.ps1`, outside this session's change list)
+  mirrors the hygiene exceptions by hand and so refuses the file: the 9 release-zip tests fail on this branch until the owner adds the
+  clarification and the builder gets the same exception. Left that way on purpose: the release gate stays strict until then.
 - The CA-side reader compares StdRegProv return values as `[int]`; a type-mismatch code (0x80041005) would overflow and turn the whole read
   into an error. The new reads use 64-bit compares; the older lines are unchanged (ROADMAP N2-2).
 - MIG-2 (Web Enrolment, OCSP, CEP, CES, NDES, publishing paths) was not built in NIGHT-2: the session stopped after MIG-1 to keep the

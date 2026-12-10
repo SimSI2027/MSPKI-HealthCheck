@@ -206,7 +206,7 @@ function Get-MspkiMigrationCaFacts {
     templates, the CA-side settings (administrator-only, owner decision D11 as widened in NIGHT-2) and the CRL. Every fact carries its state.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Results, [Parameter(Mandatory = $true)]$Subject, [Parameter(Mandatory = $true)][string]$CAName, [datetime]$Now = [datetime]::UtcNow)
+    param([Parameter(Mandatory = $true)]$Results, [Parameter(Mandatory = $true)]$Subject, [Parameter(Mandatory = $true)][string]$CAName, [datetime]$Now = (Get-MspkiUtcNow))
     $inv = Get-MspkiMigrationProp $Results 'Inventory'; $graph = Get-MspkiMigrationProp $Results 'Graph'
     $offline = ($Subject.Kind -eq 'OfflineRoot')
     $hostName = [string]$Subject.Host
@@ -347,7 +347,7 @@ function Test-MspkiMigrationRule {
     Result: Blocker, Prerequisite, Risk, Info, NotApplicable (with the reason) or NotKnown (the evidence it needs was not read: names it).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Facts, [datetime]$Now = [datetime]::UtcNow, [int]$RenewalWarningDays = 0)
+    param([Parameter(Mandatory = $true)]$Facts, [datetime]$Now = (Get-MspkiUtcNow), [int]$RenewalWarningDays = 0)
     $kb = Get-MspkiMigrationKnowledge
     $out = New-Object System.Collections.ArrayList
     $mk = { param($id, $component, $result, $msg, $evidence, $state)

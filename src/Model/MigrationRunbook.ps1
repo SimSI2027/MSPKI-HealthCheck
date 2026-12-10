@@ -217,7 +217,7 @@ function New-MspkiMigrationPlan {
     New-MspkiMigrationPlan -Results $run -Server 'ca01.corp.example.test' -TargetHost 'ca02.corp.example.test'
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Results, [Parameter(Mandatory = $true)][string]$Server, [string]$TargetHost = '', [string]$TargetOS = '', [datetime]$Now = [datetime]::UtcNow)
+    param([Parameter(Mandatory = $true)]$Results, [Parameter(Mandatory = $true)][string]$Server, [string]$TargetHost = '', [string]$TargetOS = '', [datetime]$Now = (Get-MspkiUtcNow))
     $subject = Resolve-MspkiMigrationSubject -Results $Results -Name $Server
     $ri = Get-MspkiMigrationProp $Results 'RunInfo'
     $plans = New-Object System.Collections.ArrayList
