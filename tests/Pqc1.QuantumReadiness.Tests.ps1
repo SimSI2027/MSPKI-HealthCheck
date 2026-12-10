@@ -56,7 +56,7 @@ BeforeAll {
 Describe 'PQC-1 2c: every algorithm family is classified, and nothing is guessed' {
     It '<File> is <Class>' -TestCases @(
         @{ File = 'rsa3072-root.cer'; Class = 'QuantumVulnerable' }
-        @{ File = 'dsa2048-root.cer'; Class = 'QuantumVulnerable' }
+        @{ File = 'dsa2048-root.cer'; Class = 'WeakToday' }   # FIX-15 (owner decision D63): DSA is weak today at every size
         @{ File = 'ed25519-root.cer'; Class = 'QuantumVulnerable' }
         @{ File = 'ed448-root.cer'; Class = 'QuantumVulnerable' }
         @{ File = 'mldsa44-leaf.cer'; Class = 'PostQuantum' }

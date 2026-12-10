@@ -169,8 +169,11 @@ function Test-MspkiCaConfiguration {
     }
     else {
         # FIX-6 (AUDIT-6B A6B-25): the CA's own filter is complete; the Windows audit policy that must also be on was not read.
-        [void]$clean.Add('CA auditing: every CA event category is selected in the CA''s audit filter (the Windows audit policy that must also be on was not read)')
-        [void]$cleanEv.Add(('AuditFilter: {0}' -f $afText)); [void]$cleanEv.Add($auditNote)
+        # FIX-15 (owner decision D62, CHECK-3A C3-06): so "CA auditing" is not a Pass: it is its own finding, "Partly checked", naming the
+        # half that was not read. Information, an administrator-only check: it never changes the exit code (D19, D27).
+        [void]$findings.Add((New-MspkiFinding @common -Status 'Information' -StatusCode 'NOT_TESTED' -Confidence 'Confirmed' -Rule 'ca-audit-partly-checked' -Layers @{ DiscoveryStatus = 'Pass' } `
+            -Message ('Partly checked: CA auditing on {0}: its audit filter selects every CA event category ({1}); not read: the Windows audit policy "Audit Certification Services" on the CA host, which must also be on for the CA to write its audit events.' -f $name, $afText) `
+            -Evidence @($readEv, ('AuditFilter: {0}' -f $afText), 'Not read: the Windows audit policy of the CA host (Object Access: Audit Certification Services, Success and Failure); this tool does not read the local security policy of a host. To check it on the CA host (read only): auditpol /get /subcategory:"Certification Services".') -Notes $auditNote))
     }
     # ESC6.
     if ($c.EditFlagsRead) {

@@ -152,7 +152,10 @@ function Merge-MspkiLdapObjectFinding {
         $u = $null; try { $u = ConvertFrom-MspkiLdapUrl -Url $ep } catch { continue }
         $attr = [string]$u.Attribute
         if (-not $attr) { $attr = $(if ([string]$f.Category -eq 'AIA') { 'cACertificate' } else { 'certificateRevocationList' }) }
-        $k = '{0}|{1}|{2}|{3}|{4}' -f [string]$f.Category, ([string]$u.DN).ToLowerInvariant(), $attr.ToLowerInvariant(), [string]$f.Status, [string]$f.StatusCode
+        # FIX-15 (F13-1): only the same check is folded. Two different checks of one address (for example "base CRL ... current" and
+        # "serves the same CRL number as the CA") are two facts even when both pass; the check is its message with the address taken out.
+        $check = ([string]$f.Message).Replace($ep, '<address>').ToLowerInvariant()
+        $k = '{0}|{1}|{2}|{3}|{4}|{5}' -f [string]$f.Category, ([string]$u.DN).ToLowerInvariant(), $attr.ToLowerInvariant(), [string]$f.Status, [string]$f.StatusCode, $check
         if (-not $first.ContainsKey($k)) { $first[$k] = $f; continue }
         $keep = $first[$k]
         $line = 'The same object was also read through: {0}' -f $ep

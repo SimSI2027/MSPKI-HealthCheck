@@ -60,6 +60,8 @@ function Test-MspkiAdminOnlyGapFinding {
     [CmdletBinding()]
     param($Finding)
     if ($null -eq $Finding) { return $false }
+    # FIX-15 (D62): a check that was partly made and says so ("Partly checked") is not a check that could not be completed.
+    if (Test-MspkiAdminPartlyCheckedFinding -Finding $Finding) { return $false }
     if ([string]$Finding.Status -notin @('Skipped', 'Error') -and [string]$Finding.StatusCode -notin @('PERMISSION_DENIED', 'NOT_TESTED', 'CA_NO_ANSWER', 'UNSUPPORTED')) { return $false }
     foreach ($s in @($Finding.Sources)) { if ($script:MspkiAdminOnlySources -contains [string]$s) { return $true } }
     return $false
@@ -122,13 +124,26 @@ function Test-MspkiQuantumReadinessFinding {
     return (@($Finding.Sources | Where-Object { [string]$_ -eq 'Analysis:QuantumReadiness' }).Count -gt 0)
 }
 
+function Test-MspkiAdminPartlyCheckedFinding {
+    # FIX-15 (owner decision D62): an administrator-only check that was made in part and says so ("Partly checked: ...", Information,
+    # NOT_TESTED, from an administrator-only source): CA auditing with a complete audit filter whose Windows audit policy was not read.
+    # Like every administrator-only result that is not a fault, it never changes the exit code (D19, D27).
+    [CmdletBinding()]
+    param($Finding)
+    if ($null -eq $Finding -or [string]$Finding.Status -ne 'Information' -or [string]$Finding.StatusCode -ne 'NOT_TESTED') { return $false }
+    if (-not ([string]$Finding.Message).StartsWith('Partly checked: ')) { return $false }
+    foreach ($s in @($Finding.Sources)) { if ($script:MspkiAdminOnlySources -contains [string]$s) { return $true } }
+    return $false
+}
+
 function Test-MspkiExitNeutralFinding {
     # D41, D42: a finding that never changes the exit code (a watch-list result, the OCSP response-cache note). PQC-1: also a platform
-    # limit (D49) and every Quantum Readiness finding (design section 2).
+    # limit (D49) and every Quantum Readiness finding (design section 2). FIX-15: an administrator-only "Partly checked" result (D62).
     [CmdletBinding()]
     param($Finding)
     return ((Test-MspkiWatchListFinding -Finding $Finding) -or (Test-MspkiOcspCacheNoteFinding -Finding $Finding) -or
-        (Test-MspkiPlatformLimitFinding -Finding $Finding) -or (Test-MspkiQuantumReadinessFinding -Finding $Finding))
+        (Test-MspkiPlatformLimitFinding -Finding $Finding) -or (Test-MspkiQuantumReadinessFinding -Finding $Finding) -or
+        (Test-MspkiAdminPartlyCheckedFinding -Finding $Finding))
 }
 
 function Test-MspkiUserRefusedFinding {

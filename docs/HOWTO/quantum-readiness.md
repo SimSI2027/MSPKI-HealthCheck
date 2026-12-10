@@ -37,8 +37,8 @@ the watch-list (`docs/HOWTO/watch-list.md`) and the next run counts them.
 |---|---|
 | Post-quantum | ML-DSA, SLH-DSA or ML-KEM |
 | Composite | a classical and a post-quantum algorithm together (RFC 10073) |
-| Quantum-vulnerable | RSA, ECDSA, EdDSA or DSA at an acceptable size today |
-| Weak today | SHA-1 or MD5 signatures, RSA under 2048 bits, curves under 256 bits: a problem now, not in 2030 |
+| Quantum-vulnerable | RSA, ECDSA or EdDSA at an acceptable size today |
+| Weak today | SHA-1 or MD5 signatures, RSA under 2048 bits, curves under 256 bits, DSA (not approved for new signatures, FIPS 186-5): a problem now, not in 2030 |
 | Unknown | an identifier the product cannot name: shown raw, never guessed |
 
 An item takes the worse of its key and signature class: an ML-DSA key signed with RSA is quantum-vulnerable.

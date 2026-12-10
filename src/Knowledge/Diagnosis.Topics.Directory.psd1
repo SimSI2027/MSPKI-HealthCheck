@@ -311,6 +311,15 @@
                    Fix = @('Nothing to repair for the check itself; run the tool on the CA host, or read the value there with certutil.') }
             ) }
 
+        'CA_AUDIT_PARTLY_CHECKED' = @{
+            Title = 'CA auditing was checked in part: the Windows audit policy was not read'
+            What = 'A CA writes audit events only when two settings are on: its own audit filter (every CA event category selected) and the Windows audit policy "Audit Certification Services" (Object Access, Success and Failure) on the CA host. The tool read the audit filter, and it is complete. The Windows audit policy lives in the local security policy of the CA host, which this tool does not read, so whether the CA actually writes its events is not known. This is not a fault; it says which half was checked.'
+            Sources = @('S48', 'S49')
+            Causes = @(
+                @{ Id = 'policy-not-read'; Cause = 'The tool does not read the local security policy of a host (owner decision D62): the second half of CA auditing is left to the PKI owner.'
+                   Confirm = @('On the CA host (owner): auditpol /get /subcategory:"Certification Services" (read only): Success and Failure should both be on.', 'Security event log on the CA host (owner): recent events 4886 to 4890 show that the CA writes its events.')
+                   Fix = @('If the policy is off: turn on "Audit Certification Services" for Success and Failure in the Group Policy that applies to the CA host (Advanced Audit Policy Configuration, Object Access).') }
+            ) }
         'CERT_PUBLISHERS_NOT_CHECKED' = @{
             Title = 'Cert Publishers membership of a CA was not checked'
             What = 'The tool checks that the computer account of each Enterprise CA is a member of the Cert Publishers group of each domain (it publishes certificates and CRLs to AD through that group). The CA''s computer account was not found, so the membership was not checked.'

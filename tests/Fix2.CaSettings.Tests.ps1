@@ -26,18 +26,19 @@ BeforeAll {
 }
 
 Describe 'FIX-2 B1: CA-side settings are judged when read' {
-    It 'a healthy CA gives one Pass that names every clean check' {
+    It 'a healthy CA gives one Pass that names every clean check (FIX-15, D62: auditing is its own "Partly checked" finding)' {
         $f = @(& $script:judge (& $script:cfg))
+        $f.Count | Should -Be 2
+        $f = @($f | Where-Object { $_.Status -eq 'Pass' })
         $f.Count | Should -Be 1
-        $f[0].Status | Should -Be 'Pass'
         $f[0].Confidence | Should -Be 'Confirmed'
-        $f[0].Message | Should -Match 'CA auditing'
+        $f[0].Message | Should -Not -Match 'CA auditing'
         $f[0].Message | Should -Match 'ESC6'; $f[0].Message | Should -Match 'ESC7'; $f[0].Message | Should -Match 'ESC11'; $f[0].Message | Should -Match 'ESC16'
         @($f[0].Sources) | Should -Contain 'CAHost:WMI:StdRegProv'
     }
-    It 'FIX-6 (AUDIT-6B A6B-25): the auditing part of the Pass says the Windows audit policy was not read, and the evidence says how to check it' {
-        $f = @(& $script:judge (& $script:cfg))
-        $f[0].Message | Should -Match 'audit policy that must also be on was not read'
+    It 'FIX-6 (AUDIT-6B A6B-25), FIX-15 (D62): the auditing result says the Windows audit policy was not read, and the evidence says how to check it' {
+        $f = @(& $script:judge (& $script:cfg) | Where-Object { $_.Message -match 'CA auditing' })
+        $f[0].Message | Should -Match '^Partly checked: CA auditing'; $f[0].Message | Should -Match 'not read: the Windows audit policy'
         ($f[0].Evidence -join "`n") | Should -Match 'auditpol'
     }
     It 'FIX-6 (AUDIT-6B A6B-39): an audit filter that could not be read is "not judged", never "auditing is off"' {

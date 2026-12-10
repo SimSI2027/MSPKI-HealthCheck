@@ -9,6 +9,8 @@ $script:MspkiQrKnowledge = $null
 $script:MspkiQrDeprecated = [DateTime]::new(2031, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)    # "after 2030" (NIST IR 8547)
 $script:MspkiQrDisallowed = [DateTime]::new(2036, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)    # "after 2035"
 $script:MspkiQrClassRank = @{ PostQuantum = 1; Composite = 2; QuantumVulnerable = 3; Unknown = 4; WeakToday = 5 }
+# What "weak today" covers, in the words of finding PQ-03. FIX-15 (owner decision D63): DSA at every size.
+$script:MspkiQrWeakTodayText = 'a SHA-1 or MD5 signature, RSA under 2048 bits, a curve under 256 bits, or DSA, not approved for new signatures (FIPS 186-5)'
 $script:MspkiQrWs2025Build = 26100
 $script:MspkiQrWs2025Ubr = 32860                     # KB5087539, May 12, 2026 (verified on Microsoft Support, PQC-1)
 
@@ -431,7 +433,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     if ($weakRows.Count -gt 0) {
         $hc = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'Hierarchy' -and [string]$_.Message -match '(?i)SHA-1|MD5' } | ForEach-Object { [string]$_.Id })
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-03' -Target 'Weak today' -Code 'CONFIG_RISK' -Severity 'ReviewRequired' `
-            -Message ('{0} item(s) are weak today (a SHA-1 or MD5 signature, RSA under 2048 bits or a curve under 256 bits): a problem now, not in 2030.' -f $weakRows.Count) `
+            -Message ('{0} item(s) are weak today ({1}): a problem now, not in 2030.' -f $weakRows.Count, $script:MspkiQrWeakTodayText) `
             -Evidence @($(if ($hc.Count -gt 0) { 'The CA chain health check also reports this: finding(s) {0}.' -f ($hc -join ', ') } else { 'No health check covers every one of these items yet (candidate health check on the ROADMAP); this section never changes the score.' })) `
             -Items @($weakRows | Select-Object -First 50 | ForEach-Object { '{0} at {1}: {2} / {3}' -f $_.Subject, $_.Touchpoint, $_.KeyParameter, $_.SignatureAlgorithm })))
     }

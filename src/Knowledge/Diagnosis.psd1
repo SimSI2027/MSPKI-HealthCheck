@@ -101,6 +101,7 @@
     RuleTopics = @{
         'cert-publishers-not-checked' = 'CERT_PUBLISHERS_NOT_CHECKED'
         'ca-audit-not-read'           = 'CA_AUDIT_NOT_READ'
+        'ca-audit-partly-checked'     = 'CA_AUDIT_PARTLY_CHECKED'
         'ndes-templates-not-read'     = 'NDES_TEMPLATES_NOT_READ'
         'ndes-template-unpublished'   = 'NDES_TEMPLATE_UNPUBLISHED'
         # LAB-5: the watch-list (src/Analyzers/WatchList.ps1).
@@ -119,6 +120,7 @@
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA-side settings of .* could not be read'; Topic = 'CA_SETTINGS_NOT_READ' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA auditing on .* was not judged'; Topic = 'CA_AUDIT_NOT_READ' }
+        @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = '^Partly checked: CA auditing on '; Topic = 'CA_AUDIT_PARTLY_CHECKED' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'member of the Cert Publishers group .* was not checked'; Topic = 'CERT_PUBLISHERS_NOT_CHECKED' }
         @{ Category = 'NDES'; StatusCode = 'NOT_TESTED'; Match = 'NDES on .* is configured to use were not read'; Topic = 'NDES_TEMPLATES_NOT_READ' }
         @{ Category = 'CA'; StatusCode = 'NOT_CONFIGURED'; Match = '^CA auditing'; Topic = 'CA_AUDIT_OFF' }

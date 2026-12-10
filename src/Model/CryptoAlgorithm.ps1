@@ -118,7 +118,8 @@ function Get-MspkiPublicKeyCrypto {
             $r.Parameter = $(if ($r.KeySize) { '{0} bits' -f $r.KeySize } else { 'key size not readable' })
             $r.ClassicalBits = Get-MspkiRsaStrength -Bits ([int]$r.KeySize)
             $r.Text = $(if ($r.KeySize) { 'DSA {0}' -f $r.KeySize } else { 'DSA (key size not readable)' })
-            $r.Class = $(if ($r.KeySize -and [int]$r.KeySize -lt 2048) { 'WeakToday' } else { 'QuantumVulnerable' })
+            # FIX-15 (owner decision D63, CHECK-3A C3-07): weak today at every size: FIPS 186-5 no longer approves DSA for new signatures.
+            $r.Class = 'WeakToday'
         }
         'ECDSA' {
             $curveOid = ''
