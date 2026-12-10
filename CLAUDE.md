@@ -200,6 +200,12 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D68. Network paths from this computer only.** The PKI path check is a developer-only tool. The product tests addresses only from the
   computer it runs on; reachability from other client networks is a checklist item (run the product on a client of each network).
 
+### Owner decisions of 2026-12-10 (standing; given for session DAY-3)
+- **D69. Exact rights (N2-1).** Every "needs rights" message names the exact right and the host or CA it applies to ("local
+  Administrators on <host>", "the Read permission on the CA <CA>", "CA Administrator on <CA>"); built with `Get-MspkiRightPhrase`.
+- **D70. Commit guard.** A commit message whose subject holds a byte-order mark, a zero-width or another invisible character is rejected.
+  History that is already pushed is not rewritten.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

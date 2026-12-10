@@ -425,8 +425,8 @@ function Test-MspkiNdesTemplatePublication {
             'Read' { }
             'Denied' {
                 [void]$out.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'PermissionDenied' } `
-                    -Message ('Needs rights: the templates NDES on {0} is configured to use were not read: the host refused this account remote management (WinRM) access.' -f $hostName) `
-                    -Evidence @($readEv) -Notes 'Reading them needs remote management rights on the NDES host: by default only its local administrators. Run as an administrator to check that the CA publishes every template NDES asks for.'))
+                    -Message ('Needs rights: the templates NDES on {0} is configured to use were not read: the host refused this account remote management (WinRM) access. Reading them needs {1}.' -f $hostName, (Get-MspkiRightPhrase -Kind LocalAdmin -Name $hostName -Role 'the NDES host')) `
+                    -Evidence @($readEv) -Notes ('Reading them needs {0} (remote management with WinRM and a read of the NDES registry there). Run as a member of that group to check that the CA publishes every template NDES asks for.' -f (Get-MspkiRightPhrase -Kind LocalAdmin -Name $hostName -Role 'the NDES host'))))
                 continue
             }
             default {

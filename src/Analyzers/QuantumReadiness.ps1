@@ -38,6 +38,15 @@ function ConvertTo-MspkiQuantumDn {
     return (([string]$Name) -replace ',\s+', ',').Trim().ToLowerInvariant()
 }
 
+function Format-MspkiQuantumAdminRight {
+    # DAY-3 N2-1: "local Administrators on <host>" for each CA host that was not read (one phrase per host, joined). Pure.
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][string[]]$Hosts = @())
+    $h = @($Hosts | Where-Object { $_ } | Sort-Object -Unique)
+    if ($h.Count -eq 0) { return (Get-MspkiRightPhrase -Kind LocalAdmin -Role 'each CA host') }
+    return ((@($h | ForEach-Object { Get-MspkiRightPhrase -Kind LocalAdmin -Name $_ }) -join '; '))
+}
+
 function Get-MspkiQuantumPlatformVerdict {
     <#
     .SYNOPSIS
@@ -49,7 +58,8 @@ function Get-MspkiQuantumPlatformVerdict {
     ML-DSA (or other post-quantum) key proves the platform by existence. Anything else, or a platform that was not read, says so plainly.
     #>
     [CmdletBinding()]
-    param($Platform, [string]$Outcome = '', [bool]$HasPostQuantumCaCertificate = $false)
+    param($Platform, [string]$Outcome = '', [bool]$HasPostQuantumCaCertificate = $false, [string]$HostName = '')
+    $adminRight = Get-MspkiRightPhrase -Kind LocalAdmin -Name $HostName -Role 'the CA host'
     $r = [pscustomobject][ordered]@{ State = 'CouldNotCheck'; Text = ''; Basis = '' }
     $os = ''
     if ($null -ne $Platform -and [bool]$Platform.OsRead -and [string]$Platform.OsBuild) {
@@ -77,7 +87,7 @@ function Get-MspkiQuantumPlatformVerdict {
     }
     else {
         $why = switch ($Outcome) {
-            'Denied' { 'Could not check: needs rights (an administrator of the CA host can read its build and update level).' }
+            'Denied' { 'Could not check: reading the CA host''s build and update level needs {0}.' -f $adminRight }
             'NoAnswer' { 'Could not check: the CA host did not answer the read of its build and update level.' }
             'Skipped' { 'Could not check: the CA host was not read in this run.' }
             default { 'Could not check: the CA host''s build and update level were not read.' }
@@ -89,7 +99,7 @@ function Get-MspkiQuantumPlatformVerdict {
         if ($r.State -eq 'NotCapable') { $r.Text += ' Yet its CA certificate already has a post-quantum key: check which host really runs this CA.' }
         $r.State = 'Capable'
         if (-not $os) {
-            $note = $(switch ($Outcome) { 'Denied' { ' (the host''s build was not read: needs rights)' } 'NoAnswer' { ' (the host''s build was not read: no answer)' } default { '' } })
+            $note = $(switch ($Outcome) { 'Denied' { ' (the host''s build was not read: it needs {0})' -f $adminRight } 'NoAnswer' { ' (the host''s build was not read: no answer)' } default { '' } })
             $r.Text = 'Its CA certificate already has a post-quantum key, so this CA issues post-quantum certificates' + $note + '.'
         }
         if (-not $r.Basis) { $r.Basis = 'its CA certificate (read from AD by any account)' }
@@ -337,7 +347,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
         $pl = $(if ($null -ne $cs -and $null -ne $cs.PSObject.Properties['Platform']) { $cs.Platform } else { $null })
         $pqCa = $false
         foreach ($tp in @($ca.CertificateThumbprints)) { if ($caInfo.ContainsKey([string]$tp) -and [string]$caInfo[[string]$tp].Info.KeyClass -in @('PostQuantum', 'Composite')) { $pqCa = $true } }
-        $v = Get-MspkiQuantumPlatformVerdict -Platform $pl -Outcome $(if ($null -ne $cs) { [string]$cs.Outcome } else { 'Skipped' }) -HasPostQuantumCaCertificate $pqCa
+        $v = Get-MspkiQuantumPlatformVerdict -Platform $pl -Outcome $(if ($null -ne $cs) { [string]$cs.Outcome } else { 'Skipped' }) -HasPostQuantumCaCertificate $pqCa -HostName ([string]$ca.DnsHostName)
         $prov = 'Unknown'; $provText = 'not read'
         if ($null -ne $pl -and [bool]$pl.CspRead) {
             $pn = [string]$pl.CspProvider
@@ -457,7 +467,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     }
     elseif ($platforms.Count -gt 0 -and $unread.Count -eq $platforms.Count) {
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-06' -Target 'CA platforms' -Status 'Skipped' -Code 'PERMISSION_DENIED' -Severity 'Information' -Sources @('CAHost:WMI:StdRegProv') `
-            -Message ('Could not check whether any of the {0} CA platform(s) can issue ML-DSA: reading a CA host''s build and update level needs administrator rights on that host.' -f $platforms.Count) -Items $p6items -CauseIds @('not-read')))
+            -Message ('Could not check whether any of the {0} CA platform(s) can issue ML-DSA: reading a CA host''s build and update level needs {1}.' -f $platforms.Count, (Format-MspkiQuantumAdminRight -Hosts @($unread | ForEach-Object { $_.Host }))) -Items $p6items -CauseIds @('not-read')))
     }
     elseif ($platforms.Count -gt 0) {
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-06' -Target 'CA platforms' -Code 'NOT_CONFIGURED' -Severity 'ReviewRequired' -Sources @('CAHost:WMI:StdRegProv') `
@@ -471,12 +481,12 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     }
     elseif ($provRead.Count -gt 0) {
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-07' -Target 'CA key providers' -Code 'OK' -Severity 'Information' -Sources @('CAHost:WMI:StdRegProv') `
-            -Message ('None of the {0} CA key provider(s) read is a legacy CSP{1}.' -f $provRead.Count, $(if ($provRead.Count -lt $platforms.Count) { '; {0} could not be checked (needs administrator rights on the CA host)' -f ($platforms.Count - $provRead.Count) } else { '' })) `
+            -Message ('None of the {0} CA key provider(s) read is a legacy CSP{1}.' -f $provRead.Count, $(if ($provRead.Count -lt $platforms.Count) { '; {0} could not be checked (it needs {1})' -f ($platforms.Count - $provRead.Count), (Format-MspkiQuantumAdminRight -Hosts @($platforms | Where-Object { $_.Provider -eq 'Unknown' } | ForEach-Object { $_.Host })) } else { '' })) `
             -Items @($platforms | ForEach-Object { '{0}: {1}' -f $_.CA, $_.ProviderText })))
     }
     elseif ($platforms.Count -gt 0) {
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-07' -Target 'CA key providers' -Status 'Skipped' -Code 'PERMISSION_DENIED' -Severity 'Information' -Sources @('CAHost:WMI:StdRegProv') `
-            -Message ('Could not check the key providers of the {0} CA(s): reading them needs administrator rights on the CA host.' -f $platforms.Count)))
+            -Message ('Could not check the key providers of the {0} CA(s): reading them needs {1}.' -f $platforms.Count, (Format-MspkiQuantumAdminRight -Hosts @($platforms | ForEach-Object { $_.Host })))))
     }
     if ($inv.TemplatesRead) {
         $cap = @($templates | Where-Object { $_.Capable }); $pqT = @($templates | Where-Object { $_.PostQuantum }); $t2003 = @($templates | Where-Object { $_.SchemaVersion -le 2 })
@@ -530,7 +540,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     if (-not $inv.TemplatesRead) { [void]$partial.Add('the certificate templates were not read') }
     if ($platforms.Count -gt 0 -and $platRead -lt $platforms.Count) {
         $den = @($platforms | Where-Object { -not $_.Read -and $_.Outcome -eq 'Denied' }).Count
-        [void]$partial.Add(('the build and key provider of {0} of {1} CA host(s) were not read{2}' -f ($platforms.Count - $platRead), $platforms.Count, $(if ($den -gt 0) { ' (needs rights)' } else { '' })))
+        [void]$partial.Add(('the build and key provider of {0} of {1} CA host(s) were not read{2}' -f ($platforms.Count - $platRead), $platforms.Count, $(if ($den -gt 0) { ' (it needs {0})' -f (Format-MspkiQuantumAdminRight -Hosts @($platforms | Where-Object { -not $_.Read -and $_.Outcome -eq 'Denied' } | ForEach-Object { $_.Host })) } else { '' })))
     }
     $httpCa = @{}
     foreach ($ca in @($inv.EnterpriseCAs | Where-Object { $null -ne $_ -and $null -ne $_.Properties })) {

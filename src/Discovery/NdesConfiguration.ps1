@@ -22,14 +22,17 @@ $script:MspkiNdesConfigReader = {
     try {
         $opt = New-CimSessionOption -Protocol Wsman
         $s = New-CimSession -ComputerName $HostName -Authentication Kerberos -SessionOption $opt -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+        # DAY-3 N2-2: a WMI return value as an unsigned 32-bit number (HRESULT-safe: 0x80041005 as UInt32 or as a negative Int32 is the
+        # same code; never an [int] overflow). -1 when there is no return value.
+        $rc = { param($o) if ($null -eq $o -or $null -eq $o.PSObject.Properties['ReturnValue'] -or $null -eq $o.ReturnValue) { return [int64]-1 }; return ([int64]$o.ReturnValue -band 0xFFFFFFFFL) }
         $hklm = [uint32]2147483650
         $key = 'SOFTWARE\Microsoft\Cryptography\MSCEP'
         $found = $false
         foreach ($name in @('EncryptionTemplate', 'GeneralPurposeTemplate', 'SignatureTemplate')) {
             $a = @{ hDefKey = $hklm; sSubKeyName = $key; sValueName = $name }
             $o = Invoke-CimMethod -CimSession $s -Namespace 'root/default' -ClassName 'StdRegProv' -MethodName 'GetStringValue' -Arguments $a -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
-            if ([int]$o.ReturnValue -eq 0 -and [string]$o.sValue) { $r.Templates[$name] = [string]$o.sValue; $found = $true }
-            elseif ([int]$o.ReturnValue -eq 5) { $r.Outcome = 'Denied'; $r.Detail = 'the registry provider refused the read (5, access denied)'; return $r }
+            if ((& $rc $o) -eq 0 -and [string]$o.sValue) { $r.Templates[$name] = [string]$o.sValue; $found = $true }
+            elseif ((& $rc $o) -eq 5) { $r.Outcome = 'Denied'; $r.Detail = 'the registry provider refused the read (5, access denied)'; return $r }
         }
         if ($found) { $r.Outcome = 'Read' } else { $r.Outcome = 'NoKey'; $r.Detail = 'the host holds no NDES template names (HKLM\SOFTWARE\Microsoft\Cryptography\MSCEP)' }
     }

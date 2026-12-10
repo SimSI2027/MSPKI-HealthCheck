@@ -104,9 +104,9 @@ function Test-MspkiCaConfiguration {
         }
         'Denied' {
             [void]$findings.Add((New-MspkiFinding @common -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'PermissionDenied' } `
-                -Message ('Needs rights: the CA-side settings of {0} ({1}) were not read: the CA host {2} refused this account remote management (WinRM) access.' -f $name, $what, $hostName) `
+                -Message ('Needs rights: the CA-side settings of {0} ({1}) were not read: the CA host {2} refused this account remote management (WinRM) access. Reading them needs {3}.' -f $name, $what, $hostName, (Get-MspkiRightPhrase -Kind LocalAdmin -Name $hostName -Role 'the CA host')) `
                 -Evidence @(('Read tried: WMI registry provider (StdRegProv) over WinRM on {0}, read-only; answer: {1}' -f $hostName, ([string]$c.Detail).TrimEnd('.'))) `
-                -Notes 'Reading these settings needs remote management rights on the CA host: by default only its local administrators (Domain Admins are). Nothing else in the run depends on it. These settings were not judged: this is neither a pass nor a fault.'))
+                -Notes ('Reading these settings needs {0} (remote management with WinRM and a read of the CA''s registry there). Nothing else in the run depends on it. These settings were not judged: this is neither a pass nor a fault.' -f (Get-MspkiRightPhrase -Kind LocalAdmin -Name $hostName -Role 'the CA host'))))
             return @($findings)
         }
         'NoAnswer' {

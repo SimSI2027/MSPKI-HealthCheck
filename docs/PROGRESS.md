@@ -1624,3 +1624,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - MIG-2 not built (usage). Next: MIG-2, MIG-GUI, N2-1 to N2-3.
 - Finish: final runs of both accounts on main and the branch exit 3 with the same findings (only the OCSP cache note differs from FIX-15,
   D42). Branch suite 4416/4403/9 failed (release-zip: builder refuses the runbook data file until N2-3)/4 skipped; clean.
+
+## 2026-12-10: DAY-3 Part 0 on main, rights wording, return codes, commit guard (ledger private)
+- N2-1 (D69): every "needs rights" text of the engine, reports and diagnosis data names the exact right and the host or CA
+  (`Get-MspkiRightPhrase`: "local Administrators on <host>", "the Read permission on the CA <CA>"); window texts left for a GUI session.
+- N2-2: the CA-side, NDES and IIS readers compare WMI return values as unsigned 32-bit numbers; a wrong-type answer no longer breaks the read.
+- D70: `tools\dev\Test-MspkiCommitMessage.ps1` (local commit-msg hook) refuses invisible characters in a subject; the three pushed subjects
+  with a byte-order mark stay (no rewrite). Tests: Day3.Rights, Day3.ReturnCodes, Day3.CommitGuard (red then green).
+- Full suite on main: 4,373 run, 4,369 passed, 0 failed, 4 skipped, 27 min 36 s; leftover check clean. Next: Parts 1 and 2 on the branch.

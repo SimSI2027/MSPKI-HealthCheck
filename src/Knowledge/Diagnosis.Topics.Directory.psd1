@@ -228,7 +228,7 @@
 
         'ISSUED_READ_DENIED' = @{
             Title = 'The CA refused to list its issued certificates to this account'
-            What = 'Listing the CA database needs Read permission on the CA. By default only CA administrators and certificate managers have it; normal users may request certificates but not list them. The rest of the run is not affected.'
+            What = 'Listing the CA database needs the Read permission on that CA (the finding names the CA). By default only CA administrators and certificate managers have it; normal users may request certificates but not list them. The rest of the run is not affected.'
             Sources = @('S17')
             Causes = @(
                 @{ Id = 'no-read-permission'; Cause = 'The account that ran the tool has no Read permission on this CA (the default for normal users).'
@@ -288,7 +288,7 @@
             ) }
 
         'CA_SETTINGS_NEEDS_RIGHTS' = @{
-            Title = 'The CA-side settings need rights on the CA host'
+            Title = 'The CA-side settings need local Administrators on the CA host'
             What = 'CA auditing, the request flags (ESC6, ESC16), RPC encryption (ESC11) and the CA''s own permissions (ESC7) live in the registry of the CA host. The tool reads them read-only through remote management (WinRM and the in-box WMI registry provider) only when the account may use it there, which by default only the host''s administrators may. The CA host turned this account down, so these settings were not judged: this is neither a pass nor a fault of the PKI.'
             Sources = @('S49', 'S18')
             Causes = @(
@@ -404,7 +404,7 @@
                 @{ Id = 'environment'; Cause = 'The computer lacks the component (an older Windows build, a non-domain computer, or a CA property this CA version does not have).'
                    Confirm = @('Read the message: it names the component or property.')
                    Fix = @('Run from a supported computer (domain-joined Windows with Windows PowerShell 5.1 and .NET Framework 4.x).') }
-                @{ Id = 'remote-not-possible'; Cause = 'A remote check is not reliable without administrator rights on the other host (for example whether the Intune Certificate Connector runs on a remote NDES server).'
+                @{ Id = 'remote-not-possible'; Cause = 'A remote check is not reliable without local Administrators on the other host (for example whether the Intune Certificate Connector runs on a remote NDES server).'
                    Confirm = @('The check is only done on the computer running the tool.')
                    Fix = @('Run the tool on the server itself, or let its owner check.')
                    Signals = @(@{ When = 'remote'; Weight = 15; Because = 'the check would need to run on the other host' }) }

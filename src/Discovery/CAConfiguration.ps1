@@ -27,6 +27,9 @@ $script:MspkiCaConfigReader = {
     try {
         $opt = New-CimSessionOption -Protocol Wsman
         $s = New-CimSession -ComputerName $HostName -Authentication Kerberos -SessionOption $opt -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+        # DAY-3 N2-2: a WMI return value as an unsigned 32-bit number (HRESULT-safe: 0x80041005 as UInt32 or as a negative Int32 is the
+        # same code; never an [int] overflow). -1 when there is no return value.
+        $rc = { param($o) if ($null -eq $o -or $null -eq $o.PSObject.Properties['ReturnValue'] -or $null -eq $o.ReturnValue) { return [int64]-1 }; return ([int64]$o.ReturnValue -band 0xFFFFFFFFL) }
         $hklm = [uint32]2147483650
         $root = 'SYSTEM\CurrentControlSet\Services\CertSvc\Configuration'
         $get = {
@@ -36,76 +39,76 @@ $script:MspkiCaConfigReader = {
             return $o
         }
         $act = & $get 'GetStringValue' $root 'Active'
-        if ([int]$act.ReturnValue -eq 0) { $r.ActiveCa = [string]$act.sValue }
+        if ((& $rc $act) -eq 0) { $r.ActiveCa = [string]$act.sValue }
         $base = '{0}\{1}' -f $root, $CaName
         # The value that every CA configuration key has; return value 2 means the key does not exist.
         $probe = & $get 'GetStringValue' $base 'CommonName'
-        if ([int]$probe.ReturnValue -eq 2) { $r.Outcome = 'NoCaKey'; $r.Detail = ('no CA configuration named {0} on the host' -f $CaName); return $r }
+        if ((& $rc $probe) -eq 2) { $r.Outcome = 'NoCaKey'; $r.Detail = ('no CA configuration named {0} on the host' -f $CaName); return $r }
         $r.KeyFound = $true
         $v = @{}
         $af = & $get 'GetDWORDValue' $base 'AuditFilter'
-        $v.AuditFilterRead = ([int]$af.ReturnValue -eq 0); if ($v.AuditFilterRead) { $v.AuditFilter = [int64]$af.uValue }
-        $v.AuditFilterMissing = ([int]$af.ReturnValue -eq 1)
+        $v.AuditFilterRead = ((& $rc $af) -eq 0); if ($v.AuditFilterRead) { $v.AuditFilter = [int64]$af.uValue }
+        $v.AuditFilterMissing = ((& $rc $af) -eq 1)
         $if = & $get 'GetDWORDValue' $base 'InterfaceFlags'
-        $v.InterfaceFlagsRead = ([int]$if.ReturnValue -eq 0); if ($v.InterfaceFlagsRead) { $v.InterfaceFlags = [int64]$if.uValue }
+        $v.InterfaceFlagsRead = ((& $rc $if) -eq 0); if ($v.InterfaceFlagsRead) { $v.InterfaceFlags = [int64]$if.uValue }
         $pm = & $get 'GetStringValue' ('{0}\PolicyModules' -f $base) 'Active'
-        if ([int]$pm.ReturnValue -eq 0 -and [string]$pm.sValue) {
+        if ((& $rc $pm) -eq 0 -and [string]$pm.sValue) {
             $v.PolicyModule = [string]$pm.sValue
             $pk = '{0}\PolicyModules\{1}' -f $base, $v.PolicyModule
             $ef = & $get 'GetDWORDValue' $pk 'EditFlags'
-            $v.EditFlagsRead = ([int]$ef.ReturnValue -eq 0); if ($v.EditFlagsRead) { $v.EditFlags = [int64]$ef.uValue }
+            $v.EditFlagsRead = ((& $rc $ef) -eq 0); if ($v.EditFlagsRead) { $v.EditFlags = [int64]$ef.uValue }
             $dx = & $get 'GetMultiStringValue' $pk 'DisableExtensionList'
-            $v.DisableExtensionListRead = ([int]$dx.ReturnValue -eq 0 -or [int]$dx.ReturnValue -eq 1)
-            $v.DisableExtensionList = @($(if ([int]$dx.ReturnValue -eq 0) { @($dx.sValue | ForEach-Object { [string]$_ }) } else { @() }))
+            $v.DisableExtensionListRead = ((& $rc $dx) -eq 0 -or (& $rc $dx) -eq 1)
+            $v.DisableExtensionList = @($(if ((& $rc $dx) -eq 0) { @($dx.sValue | ForEach-Object { [string]$_ }) } else { @() }))
         }
         # PQC-1 (Quantum Readiness, design section 3; D11, D52): the CA host's Windows build and update level, and the CA's own key
         # provider and hash algorithm. Read methods only, as above.
         $nt = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
         $b = & $get 'GetStringValue' $nt 'CurrentBuildNumber'
-        $v.OsRead = ([int]$b.ReturnValue -eq 0)
+        $v.OsRead = ((& $rc $b) -eq 0)
         if ($v.OsRead) {
             $v.OsBuild = [string]$b.sValue
-            $u = & $get 'GetDWORDValue' $nt 'UBR'; if ([int]$u.ReturnValue -eq 0) { $v.OsUbr = [int64]$u.uValue }
-            foreach ($n in @('ProductName', 'DisplayVersion', 'EditionID', 'InstallationType')) { $x = & $get 'GetStringValue' $nt $n; if ([int]$x.ReturnValue -eq 0) { $v[('Os' + $n)] = [string]$x.sValue } }
+            $u = & $get 'GetDWORDValue' $nt 'UBR'; if ((& $rc $u) -eq 0) { $v.OsUbr = [int64]$u.uValue }
+            foreach ($n in @('ProductName', 'DisplayVersion', 'EditionID', 'InstallationType')) { $x = & $get 'GetStringValue' $nt $n; if ((& $rc $x) -eq 0) { $v[('Os' + $n)] = [string]$x.sValue } }
         }
         $ck = '{0}\CSP' -f $base
         $p = & $get 'GetStringValue' $ck 'Provider'
-        $v.CspRead = ([int]$p.ReturnValue -eq 0)
+        $v.CspRead = ((& $rc $p) -eq 0)
         if ($v.CspRead) {
             $v.CspProvider = [string]$p.sValue
-            $pt = & $get 'GetDWORDValue' $ck 'ProviderType'; if ([int]$pt.ReturnValue -eq 0) { $v.CspProviderType = [int64]$pt.uValue }
-            foreach ($n in @('CNGHashAlgorithm', 'CNGPublicKeyAlgorithm')) { $x = & $get 'GetStringValue' $ck $n; if ([int]$x.ReturnValue -eq 0) { $v[$n] = [string]$x.sValue } }
-            $ha = & $get 'GetDWORDValue' $ck 'HashAlgorithm'; if ([int]$ha.ReturnValue -eq 0) { $v.HashAlgorithm = [int64]$ha.uValue }
+            $pt = & $get 'GetDWORDValue' $ck 'ProviderType'; if ((& $rc $pt) -eq 0) { $v.CspProviderType = [int64]$pt.uValue }
+            foreach ($n in @('CNGHashAlgorithm', 'CNGPublicKeyAlgorithm')) { $x = & $get 'GetStringValue' $ck $n; if ((& $rc $x) -eq 0) { $v[$n] = [string]$x.sValue } }
+            $ha = & $get 'GetDWORDValue' $ck 'HashAlgorithm'; if ((& $rc $ha) -eq 0) { $v.HashAlgorithm = [int64]$ha.uValue }
         }
         $sd = & $get 'GetBinaryValue' $base 'Security'
-        $v.SecurityRead = ([int]$sd.ReturnValue -eq 0)
+        $v.SecurityRead = ((& $rc $sd) -eq 0)
         if ($v.SecurityRead) { $v.Security = [byte[]]@($sd.uValue) }
         # NIGHT-2 (MIG-1; owner decision D11 as widened for the Migration Planner, D66): what a CA move needs. Read methods only, as above;
         # the file metadata (CAPolicy.inf, database and log sizes) comes from the WMI file class CIM_DataFile over the same CIM session:
         # names, sizes and dates only, never content, and no file share (no admin$ or C$).
         $m = @{}
         $per = @{}
-        foreach ($n in @('ValidityPeriod', 'CRLPeriod', 'CRLDeltaPeriod', 'CRLOverlapPeriod', 'CRLDeltaOverlapPeriod')) { $x = & $get 'GetStringValue' $base $n; if ([int64]$x.ReturnValue -eq 0) { $per[$n] = [string]$x.sValue } }
-        foreach ($n in @('ValidityPeriodUnits', 'CRLPeriodUnits', 'CRLDeltaPeriodUnits', 'CRLOverlapUnits', 'CRLDeltaOverlapUnits')) { $x = & $get 'GetDWORDValue' $base $n; if ([int64]$x.ReturnValue -eq 0) { $per[$n] = [int64]$x.uValue } }
+        foreach ($n in @('ValidityPeriod', 'CRLPeriod', 'CRLDeltaPeriod', 'CRLOverlapPeriod', 'CRLDeltaOverlapPeriod')) { $x = & $get 'GetStringValue' $base $n; if ((& $rc $x) -eq 0) { $per[$n] = [string]$x.sValue } }
+        foreach ($n in @('ValidityPeriodUnits', 'CRLPeriodUnits', 'CRLDeltaPeriodUnits', 'CRLOverlapUnits', 'CRLDeltaOverlapUnits')) { $x = & $get 'GetDWORDValue' $base $n; if ((& $rc $x) -eq 0) { $per[$n] = [int64]$x.uValue } }
         $m.PeriodsRead = ($per.ContainsKey('ValidityPeriod') -and $per.ContainsKey('ValidityPeriodUnits') -and $per.ContainsKey('CRLPeriod') -and $per.ContainsKey('CRLPeriodUnits'))
         $m.Periods = $per
         $pubOk = 0
         foreach ($n in @('CRLPublicationURLs', 'CACertPublicationURLs')) {
             $x = & $get 'GetMultiStringValue' $base $n
-            if ([int64]$x.ReturnValue -eq 0) { $m[$n] = @($x.sValue | ForEach-Object { [string]$_ }); $pubOk++ }
-            elseif ([int64]$x.ReturnValue -eq 1) { $m[$n] = @(); $pubOk++ }
+            if ((& $rc $x) -eq 0) { $m[$n] = @($x.sValue | ForEach-Object { [string]$_ }); $pubOk++ }
+            elseif ((& $rc $x) -eq 1) { $m[$n] = @(); $pubOk++ }
         }
         $m.PublicationRead = ($pubOk -eq 2)
         $ek = '{0}\ExitModules' -f $base
         $x = & $get 'GetMultiStringValue' $ek 'Active'
-        if ([int64]$x.ReturnValue -eq 0) { $m.ExitModules = @($x.sValue | ForEach-Object { [string]$_ } | Where-Object { $_ }); $m.ExitModulesRead = $true }
-        elseif ([int64]$x.ReturnValue -eq 1) { $m.ExitModules = @(); $m.ExitModulesRead = $true }
+        if ((& $rc $x) -eq 0) { $m.ExitModules = @($x.sValue | ForEach-Object { [string]$_ } | Where-Object { $_ }); $m.ExitModulesRead = $true }
+        elseif ((& $rc $x) -eq 1) { $m.ExitModules = @(); $m.ExitModulesRead = $true }
         else {
             $y = & $get 'GetStringValue' $ek 'Active'
-            if ([int64]$y.ReturnValue -eq 0) { $m.ExitModules = @(@([string]$y.sValue) | Where-Object { $_ }); $m.ExitModulesRead = $true } else { $m.ExitModulesRead = $false }
+            if ((& $rc $y) -eq 0) { $m.ExitModules = @(@([string]$y.sValue) | Where-Object { $_ }); $m.ExitModulesRead = $true } else { $m.ExitModulesRead = $false }
         }
         $dbv = @{}
-        foreach ($n in @('DBDirectory', 'DBLogDirectory', 'DBSystemDirectory', 'DBTempDirectory')) { $x = & $get 'GetStringValue' $root $n; if ([int64]$x.ReturnValue -eq 0) { $dbv[$n] = [string]$x.sValue } }
+        foreach ($n in @('DBDirectory', 'DBLogDirectory', 'DBSystemDirectory', 'DBTempDirectory')) { $x = & $get 'GetStringValue' $root $n; if ((& $rc $x) -eq 0) { $dbv[$n] = [string]$x.sValue } }
         $sizeOf = {
             param([string]$Folder, [string[]]$Extensions)
             if ($Folder -notmatch '^([A-Za-z]:)(\\.*)$') { return $null }
@@ -131,7 +134,7 @@ $script:MspkiCaConfigReader = {
         if (-not $m.DatabaseRead -and $dbv.ContainsKey('DBDirectory')) { $m.Database = @{ DatabaseDirectory = $dbv.DBDirectory; LogDirectory = [string]$dbv.DBLogDirectory } }
         $cp = @{ Read = $false; Present = $false; Path = ''; ContentRead = $false }
         $sr = & $get 'GetStringValue' $nt 'SystemRoot'
-        if ([int64]$sr.ReturnValue -eq 0 -and [string]$sr.sValue) {
+        if ((& $rc $sr) -eq 0 -and [string]$sr.sValue) {
             $cp.Path = ('{0}\CAPolicy.inf' -f ([string]$sr.sValue).TrimEnd('\'))
             try {
                 $flt = "Name='{0}'" -f ($cp.Path -replace '\\', '\\' -replace "'", "\'")

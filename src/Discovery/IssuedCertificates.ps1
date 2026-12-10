@@ -227,7 +227,7 @@ function Get-MspkiIssuedCertificateInventory {
             $f = New-MspkiFinding @common -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Confidence 'Confirmed' -Layers @{ DiscoveryStatus = 'Skipped' } `
                 -Message ('The certificates issued by {0} were not read: the CA refused to let this account read its database.' -f $CA.Name) `
                 -Evidence @(('Error: {0}' -f $out.ErrorText)) `
-                -Notes 'Needed: Read permission on the CA (CA console > Properties > Security), which CA administrators and certificate managers have. A normal user may request certificates but not list them.'
+                -Notes ('Needed: {0} (CA console > Properties > Security), which CA administrators and certificate managers have. A normal user may request certificates but not list them.' -f (Get-MspkiRightPhrase -Kind CaRead -Name ([string]$CA.Name)))
         }
         'Timeout' {
             $f = New-MspkiErrorFinding -ErrorInfo (New-MspkiErrorInfo -Class 'Timeout' -Message ('No answer within the time limit ({0} s per page, {1} s in all) after {2} row(s).' -f $pageLimit, $TotalTimeLimitSeconds, $rows.Count)) `

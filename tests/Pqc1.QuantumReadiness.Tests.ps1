@@ -151,7 +151,7 @@ Describe 'PQC-1 2c: the CA platform verdict (D52)' {
         InModuleScope MspkiHealthCheck -Parameters @{ P = (& $script:Platform '20348' 2400 'Windows Server 2022 Datacenter' '21H2') } { param($P)
             (Get-MspkiQuantumPlatformVerdict -Platform $P).State | Should -Be 'NotCapable'
             $d = Get-MspkiQuantumPlatformVerdict -Platform $null -Outcome 'Denied'
-            $d.State | Should -Be 'CouldNotCheck'; $d.Text | Should -Match 'needs rights'
+            $d.State | Should -Be 'CouldNotCheck'; $d.Text | Should -Match 'needs local Administrators on'  # DAY-3 N2-1: the exact right
         }
     }
     It 'a CA whose certificate already has a post-quantum key is capable by existence, which a normal user can see' {
@@ -212,7 +212,7 @@ Describe 'PQC-1 2g: a normal user (no rights on the CA hosts)' {
     It 'still reaches Stage 3, marked partial with the reason' {
         $s = $script:U.Model.Stage
         $s.Number | Should -Be 3; $s.Partial | Should -BeTrue
-        $s.Text | Should -Match 'needs rights'
+        $s.Text | Should -Match 'needs local Administrators on ca01\.corp\.example\.test'  # DAY-3 N2-1: the exact right and host
     }
     It 'proves a CA platform by its post-quantum CA key, read from AD, without rights on the host' {
         # Both CAs of the estate have an ML-DSA key (the mixed one under a classical root), so both prove the platform by existence.
