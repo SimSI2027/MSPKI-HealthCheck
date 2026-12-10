@@ -1639,3 +1639,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - D72: "Blocked" only for MR-06 (unknown custom module) and MR-16 (planned target cannot use the key); an expired root CRL is a prerequisite.
 - D73: runbook data rule in CLAUDE.md rule 6, release-builder exception by full path; X-05 and the "verify" rights checked on Microsoft Learn.
 - Lab (read-only): legacy root and modern sub CA "Ready with prerequisites". Next: Part 2 (MIG-2, the other roles on a server).
+## 2026-12-10: DAY-3 Part 2 on the branch, MIG-2: the other roles on a server (record: `docs/MIG-2.md`, design section 19)
+- Role index (Web Enrolment, OCSP, CEP, CES, NDES, web publishing; alias to canonical; same-address names kept apart), role servers as
+  candidates with role-only plans, rules MR-03 to 05, 08 to 12 and 15, verdict drivers without double counting, role runbook steps
+  (Scope, `Role:` conditions, rights with Learn sources), role nodes in the Migration view. 24 tests, red then green.
+- Reads only with `-MigrationPlan` (D66): IIS first, then OCSP configurations, IIS_IUSRS (group references: remote sessions cannot follow
+  them), share permissions; read methods only, never admin$ or C$. Lab proof read-only on the CEP/CES, NDES, legacy root and web servers.
+- Untested in the lab: HSM, key archival, cross-forest CEP/CES, Intune connector, NTFS permissions, remote shares, refused reads. Next: FINISH.

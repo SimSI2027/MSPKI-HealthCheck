@@ -703,7 +703,7 @@ is done by VERIFY-2.
 | Slice | Content | State |
 |---|---|---|
 | MIG-1 | Engine: "Replace a server" for the CA role; addresses and aliases (MR-01, 02, 14, 16, 17, 18); dependency model; verdict and complexity; CA runbook; JSON and Markdown export; before/after comparison. | Built in NIGHT-2 on branch `feature/migration-planner` (not merged): also MR-06, 07, 13; Markdown, HTML and JSON; Migration view data model (D67). Record: `docs/MIG-1.md`. |
-| MIG-2 | The other roles on a server: Web Enrolment, OCSP, CEP, CES, NDES, publishing paths (remaining MR rules). | Not built. Its reads are approved (D66); NIGHT-2 stopped after MIG-1 to keep the finishing checks within the session. |
+| MIG-2 | The other roles on a server: Web Enrolment, OCSP, CEP, CES, NDES, publishing paths (remaining MR rules). | Built in DAY-3 on `feature/migration-planner` (`docs/MIG-2.md`). Not tested in the lab: HSM, key archival, cross-forest CEP/CES, Intune connector, remote shares, refused reads (owner's normal-user run). |
 | MIG-GUI | The "Plan a migration" page. | Not built; a Fable GUI session. |
 | MIG-LAB | The real pilot sub CA move, from the product's own runbook. | Not built; needs an approved scenario batch (D2). |
 
