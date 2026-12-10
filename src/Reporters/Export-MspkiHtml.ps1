@@ -99,7 +99,9 @@ function New-MspkiHtmlDiagnosis {
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append('<div class="dg"><h4>Probable causes and next steps</h4>')
     [void]$sb.AppendFormat('<p class="dgt">{0}</p><p>{1}</p><p class="dgb">{2}</p><ol class="dgc">', (& $e $d.Title), (& $e $d.Summary), (& $e $d.BasisNote))
-    foreach ($c in @($d.Causes)) {
+    # FIX-15 (D61, C3-03): a diagnosis from an edited or foreign results file may have no causes, or causes that are not objects.
+    foreach ($c in @($d.Causes | Where-Object { $null -ne $_ })) {
+        if ($c -is [string] -or $c -is [System.ValueType]) { [void]$sb.AppendFormat('<li><div class="dgh"><b>{0}</b></div></li>', (& $e ([string]$c))); continue }
         [void]$sb.AppendFormat('<li><div class="dgh"><b>{0}</b> <span class="dgl dgl-{1}">{2}</span></div>', (& $e $c.Cause), ((& $e $c.Likelihood) -replace '\s', ''), (& $e $c.Likelihood))
         $because = @($c.Because | Where-Object { $_ })
         # D-01: one rule with the GUI. "What this run observed" only when the cause is supported (>= 10 points); weaker facts are hints.
@@ -129,7 +131,7 @@ function New-MspkiHtmlDiagnosis {
         [void]$sb.Append('</li>')
     }
     [void]$sb.Append('</ol>')
-    $srcs = @($d.Sources)
+    $srcs = @($d.Sources | Where-Object { $null -ne $_ -and $_ -isnot [string] -and $_ -isnot [System.ValueType] })
     if ($srcs.Count -gt 0) {
         [void]$sb.Append('<div class="dgs"><span class="dgk">Sources</span><ul>')
         foreach ($s in $srcs) { [void]$sb.AppendFormat('<li>{0} ({1}): <code>{2}</code></li>', (& $e $s.Title), (& $e $s.Publisher), (& $e $s.Url)) }
@@ -350,20 +352,90 @@ function New-MspkiHtmlOptions {
     return $sb.ToString()
 }
 
+function ConvertTo-MspkiReportInput {
+    <#
+    .SYNOPSIS
+    FIX-15 (owner decision D61, CHECK-3A C3-03): makes the data of a results file that was edited or is partly unreadable safe to report.
+    Keeps everything readable; drops what is not (an entry of the findings list that is not a finding, a diagnosis that is not one, run
+    details that are missing) and names it in plain words. Values that should be one text but are not (a status that is a list) are
+    shown as text and named. Copies; never changes the caller's objects. Pure.
+    .OUTPUTS
+    { RunInfo; Inventory; Findings; Unread (plain phrases, empty when everything was readable) }
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$RunInfo, [AllowNull()]$Inventory, [AllowNull()][AllowEmptyCollection()][object[]]$Findings = @())
+    $unread = New-Object System.Collections.ArrayList
+    $isObject = { param($o) $null -ne $o -and $o -isnot [string] -and $o -isnot [System.ValueType] -and $o -isnot [System.Array] }
+    if (-not (& $isObject $RunInfo)) {
+        [void]$unread.Add('the run details')
+        $RunInfo = [pscustomobject]@{ Tool = $script:MspkiToolName; ToolVersion = ''; StartedUtc = 'not known'; Completed = $null; Methods = @(); StageTimings = @(); Limits = @() }
+    }
+    if ($null -ne $Inventory -and -not (& $isObject $Inventory)) { [void]$unread.Add('the inventory (CAs, certificates and addresses)'); $Inventory = $null }
+    $known = @('Critical', 'Fail', 'Error', 'Warning', 'Information', 'Pass', 'Skipped', 'NotApplicable')
+    $texts = @('Id', 'Status', 'StatusCode', 'Category', 'Confidence', 'Scope', 'Role', 'Target', 'Endpoint', 'RelatedCA', 'Message', 'Stage', 'Severity', 'Timestamp', 'Remediation', 'Notes')
+    $notFinding = 0
+    $out = New-Object System.Collections.ArrayList
+    foreach ($f in @($Findings)) {
+        if ($null -eq $f) { continue }
+        if ($f -is [System.Collections.IDictionary]) { $f = [pscustomobject]$f }
+        if (-not (& $isObject $f) -or ($null -eq $f.PSObject.Properties['Message'] -and $null -eq $f.PSObject.Properties['Status'])) { $notFinding++; continue }
+        $o = [ordered]@{}
+        foreach ($p in $f.PSObject.Properties) { $o[$p.Name] = $p.Value }
+        $bad = New-Object System.Collections.ArrayList
+        foreach ($n in $texts) {
+            if (-not $o.Contains($n) -or $null -eq $o[$n] -or $o[$n] -is [string]) { continue }
+            if ($o[$n] -is [System.ValueType]) { $o[$n] = [string]$o[$n]; continue }
+            $o[$n] = (@($o[$n]) | ForEach-Object { [string]$_ }) -join ', '
+            [void]$bad.Add($(if ($n -eq 'Status') { 'its status' } else { 'its ' + $n.ToLowerInvariant() }))
+        }
+        if ([string]$o['Status'] -and $known -notcontains [string]$o['Status'] -and $bad -notcontains 'its status') { [void]$bad.Add('its status') }
+        foreach ($n in @('Evidence', 'Sources')) { if ($o.Contains($n) -and $null -ne $o[$n]) { $o[$n] = [string[]]@(@($o[$n]) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ }) } }
+        if ($o.Contains('Diagnosis') -and $null -ne $o['Diagnosis'] -and -not (& $isObject $o['Diagnosis'])) { $o['Diagnosis'] = $null; [void]$bad.Add('its probable causes') }
+        $g = [pscustomobject]$o
+        if ($bad.Count -gt 0) { [void]$unread.Add(('{0} ({1})' -f $(if ([string]$g.Id) { 'finding ' + [string]$g.Id } else { 'a finding without an id' }), ($bad -join ', '))) }
+        [void]$out.Add($g)
+    }
+    if ($notFinding -gt 0) { [void]$unread.Insert(0, ('{0} {1} in the findings list that {2} not findings' -f $notFinding, $(if ($notFinding -eq 1) { 'entry' } else { 'entries' }), $(if ($notFinding -eq 1) { 'is' } else { 'are' }))) }
+    return [pscustomobject]@{ RunInfo = $RunInfo; Inventory = $Inventory; Findings = @($out); Unread = @($unread) }
+}
+
+function New-MspkiHtmlFindingFallback {
+    # FIX-15 (D61): a finding whose full details could not be shown: its id, status, code, category, message and evidence as text.
+    param($Finding)
+    $f = $Finding
+    $e = { param($v) ConvertTo-MspkiHtmlText $v }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendFormat('<details class="f" id="{0}" data-status="{1}" data-category="{2}" data-code="{3}" data-fix="0" data-search="{4}"><summary><span class="id">{0}</span><span class="badge">{1}</span><span class="code">{3}</span><span class="muted">{2}</span><span class="msg">{5}</span></summary>',
+        (& $e $f.Id), (& $e $f.Status), (& $e $f.Category), (& $e $f.StatusCode), (& $e ([string]$f.Message).ToLowerInvariant()), (& $e $f.Message))
+    [void]$sb.Append('<div class="fd"><p class="dgb">Part of this finding could not be read from the results file; what could be read is shown.</p>')
+    $ev = @($f.Evidence | Where-Object { $null -ne $_ })
+    if ($ev.Count -gt 0) { [void]$sb.Append('<h4>Evidence</h4><ul>'); foreach ($x in $ev) { [void]$sb.AppendFormat('<li>{0}</li>', (& $e ([string]$x))) }; [void]$sb.Append('</ul>') }
+    [void]$sb.Append('</div></details>')
+    return $sb.ToString()
+}
+
 function Get-MspkiReportHtml {
     <#
     .SYNOPSIS
     Builds the complete report.html text from run info, inventory, findings and the exit code. -SavedReport: the findings come from a
-    results file, not from the run that is writing the report: no fix script is printed (owner decision D28, FIX-7 V1-01).
+    results file, not from the run that is writing the report: no fix script is printed (owner decision D28, FIX-7 V1-01). FIX-15 (D61):
+    a results file that was edited or is partly unreadable still gets a report of everything readable, with one plain line that names
+    what could not be read.
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $true)]$RunInfo,
+        [Parameter(Mandatory = $true)][AllowNull()]$RunInfo,
         [AllowNull()]$Inventory = $null,
-        [AllowEmptyCollection()][object[]]$Findings = @(),
+        [AllowNull()][AllowEmptyCollection()][object[]]$Findings = @(),
         [int]$ExitCode = 0,
         [switch]$SavedReport
     )
+    $unread = New-Object System.Collections.ArrayList
+    if ($SavedReport -or $null -eq $RunInfo) {
+        $safe = ConvertTo-MspkiReportInput -RunInfo $RunInfo -Inventory $Inventory -Findings $Findings
+        $RunInfo = $safe.RunInfo; $Inventory = $safe.Inventory; $Findings = @($safe.Findings)
+        foreach ($u in @($safe.Unread)) { [void]$unread.Add($u) }
+    }
     $all = @($Findings | Where-Object { $null -ne $_ })
     $e = { param($v) ConvertTo-MspkiHtmlText $v }
     $sum = Get-MspkiFindingSummary -Findings $all
@@ -393,6 +465,9 @@ function Get-MspkiReportHtml {
 
     # --- summary
     [void]$sb.Append('<section id="summary"><h2>Summary</h2>')
+    # FIX-15 (D61): the one plain line that names what could not be read is filled in at the end (findings are read further down).
+    $unreadMark = '<!--mspki-unread-' + [guid]::NewGuid().ToString('N') + '-->'
+    [void]$sb.Append($unreadMark)
     if (-not $completed) {
         [void]$sb.Append('<div class="warnbox"><b>This run did not finish.</b> The results below are partial.</div>')
     }
@@ -522,7 +597,15 @@ function Get-MspkiReportHtml {
     [void]$sb.Append('<button type="button" class="btn" id="fexpand">Expand evidence</button><button type="button" class="btn" id="fcollapse">Collapse</button><span class="count" id="fcount"></span></div>')
     [void]$sb.Append('<noscript><p class="warnbox">Filtering needs JavaScript. All findings are listed below.</p></noscript><div id="flist">')
     $ordered = @($all | Sort-Object @{ Expression = { Get-MspkiStatusRank $_.Status }; Descending = $true }, Id)
-    foreach ($f in $ordered) { [void]$sb.Append((ConvertTo-MspkiHtmlFinding -Finding $f -SavedReport:$SavedReport)) }
+    foreach ($f in $ordered) {
+        # FIX-15 (D61): one finding that cannot be shown in full never stops the report; what can be read of it is shown.
+        try { [void]$sb.Append((ConvertTo-MspkiHtmlFinding -Finding $f -SavedReport:$SavedReport)) }
+        catch {
+            if (-not $SavedReport) { throw }
+            [void]$unread.Add(('{0} (part of its details)' -f $(if ([string]$f.Id) { 'finding ' + [string]$f.Id } else { 'a finding without an id' })))
+            [void]$sb.Append((New-MspkiHtmlFindingFallback -Finding $f))
+        }
+    }
     [void]$sb.Append('</div></section>')
 
     # --- run details
@@ -568,7 +651,9 @@ function Get-MspkiReportHtml {
     [void]$sb.Append('</ul></section></main>')
     [void]$sb.AppendFormat('<footer>Generated by {0} {1}. Read-only health check; this file is self-contained and makes no network requests.</footer>', (& $e $RunInfo.Tool), (& $e $RunInfo.ToolVersion))
     [void]$sb.Append("<script>`n").Append((Get-MspkiReportScript)).Append("`n</script></body></html>`n")
-    return $sb.ToString()
+    $line = ''
+    if ($unread.Count -gt 0) { $line = '<div class="warnbox"><b>Not everything in this results file could be read.</b> Left out or shown in part: {0}. Everything else is shown as it was saved.</div>' -f (& $e (@($unread | Select-Object -Unique) -join '; ')) }
+    return $sb.ToString().Replace($unreadMark, $line)
 }
 
 function Export-MspkiHtml {
@@ -579,9 +664,9 @@ function Export-MspkiHtml {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)][string]$Path,
-        [Parameter(Mandatory = $true)]$RunInfo,
+        [Parameter(Mandatory = $true)][AllowNull()]$RunInfo,
         [AllowNull()]$Inventory = $null,
-        [AllowEmptyCollection()][object[]]$Findings = @(),
+        [AllowNull()][AllowEmptyCollection()][object[]]$Findings = @(),
         [int]$ExitCode = 0,
         # D28 (FIX-7 V1-01): findings read from a results file: no fix script in the report.
         [switch]$SavedReport
