@@ -206,7 +206,7 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D70. Commit guard.** A commit message whose subject holds a byte-order mark, a zero-width or another invisible character is rejected.
   History that is already pushed is not rewritten.
 
-### Owner decisions of 2026-12-10, night (standing on branch feature/catalog-hardening; given for session NIGHT-3; record in `docs/NIGHT-3.md`)
+### Owner decisions of 2026-12-10, night (standing; given for session NIGHT-3 on feature/catalog-hardening, on main since the NIGHT-4 merge, D79; record in `docs/NIGHT-3.md`)
 (Numbered from D74: feature/migration-planner already holds D71 to D73.)
 - **D74. Exit codes everywhere (F11-2).** Every catalog entry follows the exit-code convention: 0 = fixed or nothing to do; 1 = not fixed,
   nothing changed; 2 = stopped partway, use the printed backup. No entry ends by throwing an error block; every failure prints one plain
