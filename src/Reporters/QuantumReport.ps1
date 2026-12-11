@@ -45,6 +45,8 @@ function ConvertTo-MspkiQuantumInventoryJson {
         Stage = $Model.Stage; Counts = $Model.Counts; Hierarchies = @($Model.Hierarchies | ForEach-Object { [ordered]@{ Root = $_.Root; Fact = $_.Fact; WeakestLink = $_.WeakestLink; Note = $_.Note
                     Chain = @($_.Chain | ForEach-Object { [ordered]@{ Name = $_.Name; Key = $_.KeyText; Signature = $_.SignatureText; Class = $_.Class; NotAfter = $_.NotAfter } }) } })
         Coverage = @($Model.Coverage); Items = @($Model.Inventory.Rows)
+        # PQC-2 (PQ1-2): what each CA issued, counted per key algorithm family and level (only when the issued-certificate reader ran).
+        IssuedAlgorithms = @($(if ($null -ne $Model.PSObject.Properties['IssuedAlgorithms']) { @($Model.IssuedAlgorithms) } else { @() }))
     }
     return (ConvertTo-Json -InputObject $doc -Depth 8)
 }

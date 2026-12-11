@@ -309,6 +309,18 @@ function Start-MspkiHealthCheck {
                     -Target 'Hierarchy' -Sources 'Run' -Action 'reviewing the CA hierarchy (generations, AIA/CDP design, OCSP, TLS, certificate names)' -Stage 'Run'))
             }
             Add-MspkiStageTiming -Stage 'Analysis:Hierarchy' -Stopwatch $sw
+            # PQC-2 (owner decision D81): weak-today cryptography in CA certificates and published templates, a health check (it counts).
+            $sw = Start-MspkiStageTimer -Stage 'Analysis:WeakCryptography'
+            try {
+                foreach ($f in @(Test-MspkiWeakCryptography -Inventory $d.Inventory -Findings @($findings))) { [void]$findings.Add($f) }
+            }
+            catch [System.OperationCanceledException] { throw }
+            catch {
+                Write-MspkiLog -Level Error -Message ('Weak-today cryptography review stopped: {0}' -f $_.Exception.Message)
+                [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' `
+                    -Target 'WeakCryptography' -Sources 'Run' -Action 'reviewing weak-today cryptography' -Stage 'Run'))
+            }
+            Add-MspkiStageTiming -Stage 'Analysis:WeakCryptography' -Stopwatch $sw
             $sw = Start-MspkiStageTimer -Stage 'Analysis:LocalEvidence'
             try {
                 foreach ($f in (Invoke-MspkiLocalEvidenceAnalysis -Inventory $inventory)) { [void]$findings.Add($f) }

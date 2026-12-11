@@ -45,11 +45,13 @@ BeforeAll {
 }
 
 Describe 'The CA database reader (IC-01, IC-05)' {
-    It 'asks only for the eight text and date columns, never for a certificate or key blob' {
+    It 'asks only for the text, number and date columns, never for a certificate or key blob' {
         $fake = & $script:newFakeView @((& $script:row 1))
         $r = InModuleScope MspkiHealthCheck -Parameters @{ V = $fake } { param($V) & $script:MspkiIssuedDbReader 'x\y' 0 10 $V }
-        @($fake.Cols) | Should -Be @('Request.RequestID', 'CertificateTemplate', 'Request.RequesterName', 'CommonName', 'NotBefore', 'NotAfter', 'SerialNumber', 'Request.Disposition')
-        (@($fake.Cols) -join ' ') | Should -Not -Match 'Raw|Binary|Key|Blob'
+        # PQC-2 (PQ1-2) added the public-key algorithm identifier and the key length (an OID and a number, not key material).
+        @($fake.Cols) | Should -Be @('Request.RequestID', 'CertificateTemplate', 'Request.RequesterName', 'CommonName', 'NotBefore', 'NotAfter', 'SerialNumber', 'Request.Disposition', 'PublicKeyAlgorithm', 'PublicKeyLength')
+        (@($fake.Cols) -join ' ') | Should -Not -Match 'Raw|Binary|Blob'
+        (@($fake.Cols | Where-Object { $_ -match 'Key' }) -join ' ') | Should -Be 'PublicKeyAlgorithm PublicKeyLength'
         $r.Rows.Count | Should -Be 1
     }
     It 'restricts to issued and revoked certificates after the last request id, sorted by request id' {

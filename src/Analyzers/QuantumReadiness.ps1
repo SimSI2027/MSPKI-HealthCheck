@@ -336,8 +336,21 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     $wl = [string]$params['WatchAddress']
     & $addCov 'Watch-list addresses' $(if (-not $wl) { 'NotUsed' } elseif ((& $cntT 'WatchList') -gt 0) { 'Read' } else { 'NotRead' }) $(if (-not $wl) { 'no watch-list in this run' } else { '{0} certificate(s)' -f (& $cntT 'WatchList') }) 'Normal user'
     & $addCov 'This computer''s certificates' $(if ((& $cntT 'ThisComputer') -gt 0) { 'Read' } else { 'NotRead' }) ('{0} certificate(s) in CurrentUser\My and LocalMachine\My' -f (& $cntT 'ThisComputer')) 'Normal user'
-    $issuedOn = ([string]$params['IncludeIssuedCertificates'] -eq 'True')
-    & $addCov 'Issued certificates' $(if ($issuedOn) { 'NotBuilt' } else { 'NotUsed' }) 'Counts per algorithm are not built yet: the issued-certificate reader reads no algorithm column (ROADMAP, PQC-1 coverage gap).' 'Rights to the CA database'
+    # PQC-2 (PQ1-2): the issued-certificate reader (opt-in) counts each CA's certificates per key algorithm family and level.
+    $ic = $(if ($null -ne $inv.PSObject.Properties['IssuedCertificates']) { $inv.IssuedCertificates } else { $null })
+    $icCas = @($(if ($null -ne $ic) { @($ic.CAs | Where-Object { $null -ne $_ }) } else { @() }))
+    $icRead = @($icCas | Where-Object { $null -ne $_.Summary })
+    $icCounted = 0; foreach ($x in $icRead) { $icCounted += [int]$x.Summary.Total }
+    $icState = $(if ($null -eq $ic) { 'NotUsed' } elseif ($icCas.Count -gt 0 -and $icRead.Count -eq $icCas.Count) { 'Read' } elseif ($icRead.Count -gt 0) { 'Partial' }
+        elseif (@($icCas | Where-Object { [string]$_.Status -eq 'PermissionDenied' }).Count -gt 0) { 'NeedsRights' } else { 'NotRead' })
+    $icDetail = $(if ($null -eq $ic) { 'Not asked for in this run (the issued-certificate reader is opt-in: -IncludeIssuedCertificates).' }
+        else { '{0} certificate(s) of {1} of {2} CA(s) counted per algorithm family and level{3}' -f $icCounted, $icRead.Count, $icCas.Count, $(if ($icRead.Count -lt $icCas.Count) { '; not read: ' + ((@($icCas | Where-Object { $null -eq $_.Summary } | ForEach-Object { '{0} ({1})' -f $_.CA, $_.Status })) -join ', ') } else { '' }) })
+    & $addCov 'Issued certificates' $icState $icDetail 'Rights to the CA database'
+    $issuedAlgorithms = @(foreach ($x in $icRead) { foreach ($a in @($x.Summary.ByAlgorithm | Where-Object { $null -ne $_ })) {
+                [pscustomobject][ordered]@{ CA = [string]$x.CA; Family = [string]$a.Family; Algorithm = [string]$a.Algorithm; NistCategory = [int]$a.NistCategory; Class = [string]$a.Class
+                    ClassLabel = (Get-MspkiCryptoClassLabel -Class ([string]$a.Class)); Count = [int]$a.Count; Valid = [int]$a.Valid } } })
+    $pqIssuedOthers = 0; $pqIssuedSelf = 0
+    foreach ($x in $icRead) { $pv = $x.Summary.PostQuantumValid; if ($null -ne $pv) { $pqIssuedOthers += [int]$pv.FromOthers; $pqIssuedSelf += [int]$pv.FromThisComputerOrAccount } }
 
     # --- 2. Platforms (PQ-06, PQ-07) ---
     $settings = @{}; foreach ($cs in @($inv.CaSettings | Where-Object { $null -ne $_ })) { $settings[[string]$cs.CA] = $cs }
@@ -441,10 +454,13 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     }
     $weakRows = @($rows | Where-Object { $_.KeyClass -eq 'WeakToday' -or $_.SignatureClass -eq 'WeakToday' } | Where-Object { -not $_.ValidTo -or [DateTime]$_.ValidTo -gt $nowUtc })
     if ($weakRows.Count -gt 0) {
-        $hc = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'Hierarchy' -and [string]$_.Message -match '(?i)SHA-1|MD5' } | ForEach-Object { [string]$_.Id })
+        # PQC-2 (owner decision D81): the weak-today health check (CA certificates and published templates, Test-MspkiWeakCryptography) and
+        # the CA generation check report these as health findings, which count in the score; this section links to them and never does.
+        $hc = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -in @('Hierarchy', 'Template') -and [string]$_.Status -in @('Warning', 'Fail') -and
+                [string]$_.Message -match '(?i)^Weak today:|RSA key of \d+ bits|SHA-1|MD5' } | ForEach-Object { [string]$_.Id })
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-03' -Target 'Weak today' -Code 'CONFIG_RISK' -Severity 'ReviewRequired' `
             -Message ('{0} item(s) are weak today ({1}): a problem now, not in 2030.' -f $weakRows.Count, $script:MspkiQrWeakTodayText) `
-            -Evidence @($(if ($hc.Count -gt 0) { 'The CA chain health check also reports this: finding(s) {0}.' -f ($hc -join ', ') } else { 'No health check covers every one of these items yet (candidate health check on the ROADMAP); this section never changes the score.' })) `
+            -Evidence @($(if ($hc.Count -gt 0) { 'The health checks report this (they count in the score; this section never does): finding(s) {0}. They cover CA certificates and published templates; TLS, CRL and OCSP items are shown here only.' -f ($hc -join ', ') } else { 'The weak-today health check covers CA certificates and published templates and reports none of these items (TLS, CRL and OCSP items are shown here only); this section never changes the score.' })) `
             -Items @($weakRows | Select-Object -First 50 | ForEach-Object { '{0} at {1}: {2} / {3}' -f $_.Subject, $_.Touchpoint, $_.KeyParameter, $_.SignatureAlgorithm })))
     }
     $unk = @($rows | Where-Object { $_.KeyClass -eq 'Unknown' -or $_.SignatureClass -eq 'Unknown' })
@@ -569,12 +585,14 @@ function Invoke-MspkiQuantumReadinessAnalysis {
         [pscustomobject]@{ Text = 'Its CRLs are published and were fetched over HTTP in this run'; Met = (@($pilots | Where-Object { $_.Chain -and $_.Crl }).Count -gt 0); Evidence = '' }
         [pscustomobject]@{ Text = 'At least one post-quantum template is published on its issuing CA'; Met = ($okPilot.Count -gt 0); Evidence = '' }
     )
-    # Stage 4 counts certificates in use: presented by a watched address or a PKI service, or (later) issued-certificate counts. A
-    # post-quantum certificate in this computer's own store shows that enrollment works, which is pilot work, not use outside the pilot.
+    # Stage 4 counts certificates in use: presented by a watched address or a PKI service, or (PQC-2, PQ1-2) still valid and issued by a CA
+    # to a requester other than this computer and the running account. A post-quantum certificate in this computer's own store, or issued
+    # to this computer or the running account, shows that enrollment works, which is pilot work, not use outside the pilot.
     $inUse = @($rows | Where-Object { $_.Touchpoint -in @('WatchList', 'TLS') -and $_.Class -in @('PostQuantum', 'Composite') })
     $local = @($rows | Where-Object { $_.Touchpoint -eq 'ThisComputer' -and $_.Class -in @('PostQuantum', 'Composite') })
-    $c4 = @([pscustomobject]@{ Text = 'Post-quantum or composite certificates in use outside the pilot (presented by a watched address or a PKI service)'; Met = ($inUse.Count -gt 0)
-            Evidence = ('{0} in use; {1} on this computer (counted as pilot evidence)' -f $inUse.Count, $local.Count) })
+    $c4 = @([pscustomobject]@{ Text = 'Post-quantum or composite certificates in use outside the pilot (presented by a watched address or a PKI service, or still valid and issued by a CA to a requester other than this computer and the running account)'
+            Met = ($inUse.Count -gt 0 -or $pqIssuedOthers -gt 0)
+            Evidence = ('{0} presented in use; {1}; {2} on this computer (counted as pilot evidence)' -f $inUse.Count, $(if ($icRead.Count -gt 0) { '{0} valid post-quantum certificate(s) issued to other requesters, {1} to this computer or the running account (pilot evidence)' -f $pqIssuedOthers, $pqIssuedSelf } else { 'issued certificates were not read' }), $local.Count) })
     $met = { param($list) @($list | Where-Object { $_.Met -ne $true }).Count -eq 0 }
     $stageNum = 0
     if (& $met $c1) { $stageNum = 1 }
@@ -612,6 +630,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
         Hierarchies = @($hierFacts)
         Inventory = [pscustomobject][ordered]@{ Columns = @('Touchpoint', 'Hierarchy', 'Subject', 'Issuer', 'Role', 'KeyFamily', 'KeyParameter', 'SignatureFamily', 'SignatureHash', 'SignatureAlgorithm', 'Class', 'ValidFrom', 'ValidTo', 'After2030', 'After2035', 'SourceAddress'); Rows = @($rows) }
         Templates = @($templates); Platforms = @($platforms); RelyingParties = @($osRows); RelyingPartiesScope = $rpScope
+        IssuedAlgorithms = @($issuedAlgorithms)
         Cards = @($cards); LearningCards = @($learning)
         Classes = @($k.Classes | ForEach-Object { [pscustomobject][ordered]@{ Id = [string]$_.Id; Label = [string]$_.Label; Icon = [string]$_.Icon; Meaning = [string]$_.Meaning } })
         Coverage = @($coverage); Counts = $counts; ExecutiveLine = $exec

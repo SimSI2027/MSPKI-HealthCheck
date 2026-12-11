@@ -383,4 +383,24 @@
                    Confirm = @('Compare the URL with the one in the AIA extension; the usual path ends in /ocsp.')
                    Fix = @('Correct the extension for new certificates.') }
             ) }
+
+        # PQC-2 (owner decision D81): the weak-today cryptography health check (src/Analyzers/WeakCryptography.ps1).
+        'WEAK_TODAY_CRYPTO' = @{
+            Title = 'Weak-today cryptography in a CA certificate or a published template'
+            What = 'A CA certificate, or a template that a CA publishes, uses cryptography that is weak now, not only against a future quantum computer: a SHA-1 or MD5 signature, an RSA key under 2048 bits, or an elliptic curve under 256 bits. Public PKI rules allow none of these (RSA 2048 bits or more; P-256, P-384 or P-521; no SHA-1 in certificates or CRLs), and Windows and browsers reject SHA-1 chains for TLS and code signing. Quantum Readiness lists the same items under PQ-03 and links here; this check is the one that counts in the score.'
+            Sources = @('S59', 'S60', 'S27')
+            Causes = @(
+                @{ Id = 'legacy-ca'; Cause = 'The CA certificate was made years ago with the defaults of the time (SHA-1, RSA 1024) and was renewed with the same key or settings.'
+                   Confirm = @('certutil -dump on the CA certificate named in the finding (read-only): look at "Signature Algorithm" and "Public Key Length".', 'On the CA host (owner): certutil -getreg ca\CSP\CNGHashAlgorithm shows the hash the CA signs with now (read-only).')
+                   Fix = @('Renew the CA certificate with a new key (RSA 2048 bits or more, or ECDSA P-256 or larger) and SHA-256 or stronger: set the hash with certutil -setreg ca\CSP\CNGHashAlgorithm SHA256 and renew with a new key; publish the new certificate to AD and the AIA locations; re-issue what depends on the old one.') }
+                @{ Id = 'old-template'; Cause = 'A template allows small keys: a Windows Server 2003 template (schema version 1 or 2) copied from an old default, or a minimum key size set low for a device that could not do better.'
+                   Confirm = @('Certificate Templates console (view only): the template''s Cryptography tab shows "Minimum key size", the provider list and, from Windows Server 2008 compatibility on, "Request hash".', 'The CAs and templates matrix of this report lists the minimum key size of every template.')
+                   Fix = @('Raise the minimum key size to 2048 bits (RSA) or choose P-256 or larger (ECDSA) in a new version of the template, or duplicate it at a later compatibility level; re-enroll the certificate holders (Reenroll All Certificate Holders, or let autoenrollment renew).') }
+                @{ Id = 'sha1-request-hash'; Cause = 'A template at Windows Server 2008 compatibility or later names SHA-1 (or MD5) as its request hash, often copied from an old OCSP Response Signing or device template.'
+                   Confirm = @('Certificate Templates console (view only): Cryptography tab, "Request hash".')
+                   Fix = @('Set the request hash to SHA256 or stronger in the template and let the holders renew.') }
+                @{ Id = 'device-limit'; Cause = 'A device or application that enrolls cannot make larger keys or stronger hashes, so the template was weakened for it.'
+                   Confirm = @('Ask the owner which devices use the template; check the requesters in the issued-certificate inventory (-IncludeIssuedCertificates).')
+                   Fix = @('Give those devices their own template (published only to them) and plan their replacement; keep the general template strong.') }
+            ) }
 }
