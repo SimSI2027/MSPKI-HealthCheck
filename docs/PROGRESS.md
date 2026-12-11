@@ -1644,3 +1644,7 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   CRL), Offerable. RP-16 and RP-34 not converted: their targets (Web Enrollment, CES/CEP applications) are not on the dev VM's PKI web
   site, the only place D78 allows; they keep main's proven text. 41 of 44 entries follow the convention.
 - Item 2: main merged into the branch (nothing new); full suite 4604 / 4600 passed / 0 failed / 4 skipped, 30.5 min, clean.
+- Item 3: merged into main ("Merge catalog hardening (NIGHT-3, NIGHT-4)"). Release zip (D80): the eight documents README.md links now ship,
+  and the link check covers every shipped page, README included (red 2, then green). Main suite 4607 / 4603 passed / 0 failed /
+  4 skipped, 30 min, clean. Final runs of both accounts equal to NIGHT-3's by signature (exit 3); message differences are time and
+  RP-20's CRL. Main: 27 Offerable, 16 Under revision, 1 Withdrawn. Next: Part B branches; RP-16 and RP-34 need an authorisation (N4-1).

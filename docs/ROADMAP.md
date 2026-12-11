@@ -718,6 +718,12 @@ The Migration Planner is in development on a separate branch; it is not part of 
 ## NIGHT-3 follow-ups (2026-12-10; record: `docs/NIGHT-3.md`; branch `feature/catalog-hardening`)
 | # | Item | State |
 |---|---|---|
-| N3-1 | Medium, catalog (also on `main`). RP-21 accepted a folder that does not exist (`appcmd` takes any path under a site): it wrote a configuration block no address uses and ended with exit 2. Fixed on the branch (the site must exist and the test address must lie in the folder, else exit 1 before the backup). | Fixed on the branch; `main` keeps the flaw until the branch is merged. |
-| N3-2 | Low, catalog. RP-16, RP-20, RP-34 still end with `throw` (their live proof would change IIS Windows authentication or publish a CRL on a CA). | A session allowed to prove them, or an owner decision to convert the text and leave them Under revision. |
+| N3-1 | Medium, catalog (also on `main`). RP-21 accepted a folder that does not exist (`appcmd` takes any path under a site): it wrote a configuration block no address uses and ended with exit 2. Fixed on the branch (the site must exist and the test address must lie in the folder, else exit 1 before the backup). | Fixed; on `main` since the NIGHT-4 merge (D79). |
+| N3-2 | Low, catalog. RP-16, RP-20, RP-34 still end with `throw` (their live proof would change IIS Windows authentication or publish a CRL on a CA). | NIGHT-4: RP-20 converted and live-proven (one CRL, D78). RP-16 and RP-34 open: see N4-1. |
 | N3-3 | Information, catalog (also on `main`). Main's RP-37 stops with "invalid dn syntax" on a CA name holding a comma and still ends with exit 0. | Fixed on the branch (D76); RP-37 Under revision on both. |
+
+## NIGHT-4 follow-ups (2026-12-10; record: `docs/NIGHT-4.md`)
+| # | Item | State |
+|---|---|---|
+| N4-1 | Low, catalog (on `main`). RP-16 and RP-34 still end with `throw`. D78 allowed their live cycles on the dev VM's PKI web site only, which hosts neither Web Enrollment (`/CertSrv`) nor CES/CEP applications, so no fix could be proven there. When converted, RP-16 also needs a real existence check: on a server without Web Enrollment, `appcmd list config "<site>/CertSrv"` answers "None" with exit 0 and `appcmd list app "<site>/CertSrv"` returns the site's root application, so the "does not exist" refusal never fires (the same flaw class as RP-21's, N3-1; seen read-only in NIGHT-4). | Needs an authorisation for the Web Enrollment host (`root-ca01`) and the CES/CEP server (`cepces01`), or an owner decision to convert the text and leave both Under revision. |
+| N4-2 | Information, release. README.md shows an animation from `site/assets/media/`; the release zip never carries `site/` (pinned by a release test), so inside the zip that image shows as its alternative text. D80 covers documents; images were left out. | Owner decides: ship the one image, or keep the zip without it. |
