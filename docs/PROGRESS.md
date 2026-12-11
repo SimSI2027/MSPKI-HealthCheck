@@ -1648,3 +1648,6 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   and the link check covers every shipped page, README included (red 2, then green). Main suite 4607 / 4603 passed / 0 failed /
   4 skipped, 30 min, clean. Final runs of both accounts equal to NIGHT-3's by signature (exit 3); message differences are time and
   RP-20's CRL. Main: 27 Offerable, 16 Under revision, 1 Withdrawn. Next: Part B branches; RP-16 and RP-34 need an authorisation (N4-1).
+- Part B (branches, not merged): PQC-2 on feature/quantum-readiness-2 (PQ1-2, Stage 4 from issued counts, D81 weak-today health check);
+  MIG-3 on feature/migration-planner (main merged in; D82 offline-root evidence import). The history hygiene scan reads every branch:
+  `cabforum.org` (a PQC-2 source) added to its allow-list here too. Records: `docs/NIGHT-4.md`, and PQC-2.md / MIG-3.md on the branches.

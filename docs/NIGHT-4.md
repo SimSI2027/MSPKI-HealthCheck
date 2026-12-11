@@ -12,8 +12,8 @@ Numbered from D78: D71 to D73 are on `feature/migration-planner`, D74 to D77 cam
 | D78 | Live-cycle authorisation: RP-16 and RP-34 on the dev VM's PKI web site only (IIS configuration copied first, hash-equal after); RP-20 one CRL on the online CA of its earlier proof | RP-20 passed; RP-16 and RP-34 not provable there (below) |
 | D79 | Merge `feature/catalog-hardening` into `main` after its checks pass | Done (merge commit "Merge catalog hardening (NIGHT-3, NIGHT-4)") |
 | D80 | Every document README.md or the user guide links to is in the release zip, enforced by a test | Done (below) |
-| D81 | Weak-today cryptography in a CA certificate or a published template becomes a health check | Part B, `feature/quantum-readiness-2` |
-| D82 | Offline-root evidence import for the Migration Planner | Part B, `feature/migration-planner` |
+| D81 | Weak-today cryptography in a CA certificate or a published template becomes a health check | Built on `feature/quantum-readiness-2` (not merged; `docs/PQC-2.md` there) |
+| D82 | Offline-root evidence import for the Migration Planner | Built on `feature/migration-planner` (not merged; `docs/MIG-3.md` there) |
 
 ## Part A, item 1: RP-16, RP-20, RP-34
 
@@ -96,3 +96,25 @@ other three are RP-16 and RP-34 (above) and RP-33 (Withdrawn).
 
 One change, restored and restore-checked: the base CRL file of `Example-Sub-CA2` moved out of the publication folder on `web01` and back.
 One CRL publication on `sub-ca02` (authorised). No backup folder or script copy left on any host.
+
+## Part B (branches only, never merged)
+
+**Item 4, `feature/quantum-readiness-2` (from the new main; record `docs/PQC-2.md` on that branch).** PQ1-2: the opt-in issued-certificate
+reader also reads each key's algorithm identifier and length; each CA's summary counts certificates per algorithm family and level; Quantum
+Readiness shows the coverage and exports the counts; Stage 4 also counts valid post-quantum certificates issued to requesters other than this
+computer and the running account (those two are pilot evidence). D81: a new weak-today health check for CA certificates and published
+templates (Warning when confirmed, no double report with the CA generation check, diagnosis topic and two read sources); PQ-03 links to it.
+Red 30, then green 31. Read-only lab proof: one new real finding on both accounts (the OCSP signing template asks for SHA-1 request
+signatures), exit code unchanged; the counts proven by running the product's own reader read-only on the pilot sub CA (two ML-DSA-65
+certificates, both issued to this computer: pilot evidence, Stage 3 stays) and on `sub-ca02` (23 RSA 2048).
+
+**Item 5, `feature/migration-planner` (record `docs/MIG-3.md` on that branch).** The new main merged into the branch (four add/add
+conflicts, both sides kept; release tests 15 of 15). D82: `-MigrationOfflineRootEvidence` imports a results file made on the offline root,
+accepted only when that computer's machine store holds the root's certificate; labelled with computer and date; stale past 30 days (its
+facts then Inferred); for that root only; read-only. Foreign and edited files are refused with one plain line. Red 18, then green 18. Not
+proven in the lab (the offline roots may not be touched tonight).
+
+**Found on the way: the history scan reads every branch.** The public-history hygiene test scans `git rev-list --all`, so the PQC-2 branch's
+new source address (`cabforum.org`, the CA/Browser Forum) made the test fail on `main` and on the Migration Planner branch, whose allow-lists
+did not know it. It is a public standards body, like the Microsoft Learn and NIST addresses already allowed; pushed history is never rewritten
+(D70), so the domain was added to the allow-list on all three branches (on `main`: red 1, then green 625 of 625).
