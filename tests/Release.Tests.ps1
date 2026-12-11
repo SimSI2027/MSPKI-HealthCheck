@@ -67,6 +67,8 @@ Describe 'Release zip for test round 1 (tools\dev\New-MspkiRelease.ps1)' {
         @{ What = 'certutil in a file of the runbook''s name elsewhere'; Entry = 'MSPKI-HealthCheck/src/Model/MigrationRunbook.psd1'; Text = "@{ X = 'certutil -crl' }"; Expect = 'forbidden pattern "certutil"' }
         @{ What = 'a service change in another knowledge file'; Entry = 'MSPKI-HealthCheck/src/Knowledge/Migration.Extra.psd1'; Text = "@{ X = 'Restart-Service CertSvc' }"; Expect = 'forbidden pattern "service changes"' }
         @{ What = 'a non-exempt pattern in the runbook data'; Entry = 'MSPKI-HealthCheck/src/Knowledge/MigrationRunbook.psd1'; Text = "@{ X = 'Set-ItemProperty x' }"; Expect = 'forbidden pattern "registry writes"' }
+        # NIGHT-4 (D80): only the linked records may name the developer folder; any other page or code may not.
+        @{ What = 'a developer-folder reference outside the linked records'; Entry = 'MSPKI-HealthCheck/src/Notes.md'; Text = ('run tools' + '\dev\x.ps1 first'); Expect = 'a reference to tools\\dev' }
     ) {
         (& $script:Check $script:ZipA).Code | Should -Be 0
         $p = Join-Path $TestDrive ('planted-{0}.zip' -f [guid]::NewGuid().ToString('N'))
@@ -75,5 +77,46 @@ Describe 'Release zip for test round 1 (tools\dev\New-MspkiRelease.ps1)' {
         $r.Code | Should -Be 1
         $r.Out | Should -Match $Expect
         $r.Out | Should -Not -Match 'plantedrealname7' -Because 'the guard never prints a name, only its shape'
+    }
+
+    # NIGHT-4 (owner decision D80): every document that README.md or the user guide links to is inside the zip. Images are not documents
+    # (the README's animation is shown on the project page; the zip never carries site\).
+    It 'holds every document that README.md or the user guide links to' {
+        $z = [System.IO.Compression.ZipFile]::OpenRead($script:ZipA)
+        try {
+            $names = @($z.Entries | ForEach-Object { $_.FullName })
+            $links = New-Object System.Collections.Generic.List[string]
+            foreach ($page in @('MSPKI-HealthCheck/README.md', 'MSPKI-HealthCheck/docs/USER-GUIDE.md')) {
+                $names | Should -Contain $page
+                $sr = New-Object System.IO.StreamReader($z.GetEntry($page).Open())
+                try { $text = $sr.ReadToEnd() } finally { $sr.Dispose() }
+                $dir = $page.Substring(0, $page.LastIndexOf('/') + 1)
+                foreach ($m in [regex]::Matches($text, '\]\(([^)#\s]+)')) {
+                    $t = $m.Groups[1].Value
+                    if ($t -match '^(?i)(https?|mailto):' -or $t -match '(?i)\.(gif|png|jpe?g|svg|webp)$') { continue }
+                    $links.Add((($dir + $t) -replace '/[^/]+/\.\./', '/'))
+                }
+            }
+        }
+        finally { $z.Dispose() }
+        $links.Count | Should -BeGreaterThan 5
+        foreach ($l in @($links | Sort-Object -Unique)) { $names | Should -Contain $l -Because 'README.md or the user guide links it' }
+    }
+
+    It 'the content check catches a README link to a document that is not in the zip' {
+        $p = Join-Path $TestDrive ('readme-{0}.zip' -f [guid]::NewGuid().ToString('N'))
+        Copy-Item -LiteralPath $script:ZipA -Destination $p
+        $z = [System.IO.Compression.ZipFile]::Open($p, [System.IO.Compression.ZipArchiveMode]::Update)
+        try {
+            $old = $z.GetEntry('MSPKI-HealthCheck/README.md')
+            $sr = New-Object System.IO.StreamReader($old.Open()); try { $text = $sr.ReadToEnd() } finally { $sr.Dispose() }
+            $old.Delete()
+            $w = New-Object System.IO.StreamWriter($z.CreateEntry('MSPKI-HealthCheck/README.md').Open())
+            try { $w.Write($text + "`r`nSee [the notes](docs/NOT-SHIPPED.md).`r`n") } finally { $w.Dispose() }
+        }
+        finally { $z.Dispose() }
+        $r = & $script:Check $p
+        $r.Code | Should -Be 1
+        $r.Out | Should -Match 'README\.md links docs/NOT-SHIPPED\.md'
     }
 }

@@ -218,6 +218,33 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   assembled into a script file by the product (copied one step at a time), same content-safety scans; its commands never contain a
   password (they prompt, for example `certutil -p *`). Rule 6 has the clarification; the release builder has an exception for that one path.
 
+### Owner decisions of 2026-12-10, night (standing; given for session NIGHT-3 on feature/catalog-hardening, on main since the NIGHT-4 merge, D79; record in `docs/NIGHT-3.md`)
+(Numbered from D74: feature/migration-planner already holds D71 to D73.)
+- **D74. Exit codes everywhere (F11-2).** Every catalog entry follows the exit-code convention: 0 = fixed or nothing to do; 1 = not fixed,
+  nothing changed; 2 = stopped partway, use the printed backup. No entry ends by throwing an error block; every failure prints one plain
+  sentence and ends with the right code.
+- **D75. Wait for the CA (D45).** Every entry that restarts Certificate Services waits for the CA to answer (a read every 2 s, up to 60 s,
+  as RP-01 does), and so does its printed undo line.
+- **D76. RP-37's undo (F15-2).** RP-37's undo restores every value it removed (D60). RP-37's state is decided by the next independent
+  check, whatever this session's result.
+- **D77. Entry states on this branch.** An Offerable entry whose script text changes goes Under revision and returns to Offerable only
+  after a passed live cycle of this branch's build in the same session. Main's states never change.
+
+### Owner decisions of 2026-12-10, late night (standing; given for session NIGHT-4; record in `docs/NIGHT-4.md`)
+(Numbered from D78: D71 to D73 are on feature/migration-planner, D74 to D77 on feature/catalog-hardening.)
+- **D78. Live-cycle authorisation (NIGHT-4).** RP-16 and RP-34 may change and restore IIS authentication settings on the dev VM's PKI web
+  site only, with the IIS configuration copied first and hash-equal after restore. RP-20 may publish one CRL on the online CA its earlier
+  proof used; never on an offline root.
+- **D79. Merge.** feature/catalog-hardening is merged into main in NIGHT-4, after its checks pass; main then carries the hardened catalog
+  and RP-21's fix.
+- **D80. Release zip.** Every document that README.md or the user guide links to is inside the release zip, enforced by a test.
+- **D81. Weak-today cryptography.** SHA-1 or MD5 signatures, RSA under 2048 bits and curves under 256 bits in a CA certificate or a
+  published template become a health check (Warning when confirmed), built on feature/quantum-readiness-2. Quantum Readiness links to it
+  and still never changes the score itself (D53).
+- **D82. Offline-root evidence.** The Migration Planner may import a results file produced by running the product on the offline root
+  itself, as additional evidence for that root only: labelled with its source computer and date, read-only, never offering scripts;
+  older than 30 days shown as stale.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or

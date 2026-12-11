@@ -49,12 +49,16 @@ Describe 'RP-37 rebuilt for VERIFY-1 V1-02: the Enrollment Services object goes 
     BeforeAll { $script:e = & $script:Entry 'RP-37'; $script:s = [string]$script:e.Script }
     It 'looks for the CA''s AIA and KRA objects, its CDP objects (every host container) and its certificate in NTAuthCertificates' {
         $script:s | Should -Match "'AIA', 'KRA'"
-        $script:s | Should -Match "LDAP://CN=CDP,"
+        $script:s | Should -Match 'LDAP://CN=CDP,|Get-AdsPath \(''CN=CDP,'' \+ \$pks\)'  # NIGHT-3 (D60): the path is built with the escaping helper
         $script:s | Should -Match 'objectClass=cRLDistributionPoint'
         $script:s | Should -Match 'CN=NTAuthCertificates,'
     }
     It 'escapes the CA name in the CDP search (RFC 4515)' {
-        $script:s | Should -Match ([regex]::Escape(".Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29')"))
+        # NIGHT-3 (D60): either the old inline chain or the shared helper that escapes the same characters (\ * ( ) and NUL).
+        $old = [regex]::Escape(".Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29')")
+        $new = [regex]::Escape('cRLDistributionPoint)(|(cn={0})(cn={0}\28*\29)))'' -f (ConvertTo-FilterValue $cn)')
+        $script:s | Should -Match ($old + '|' + $new)
+        if ($script:s -match 'ConvertTo-FilterValue') { $script:s | Should -Match ([regex]::Escape('if (''\*()''.IndexOf($ch) -ge 0 -or $ch -eq [char]0) { [void]$sb.AppendFormat(''\{0:x2}'', [int]$ch) }')) }
     }
     It 'refuses while any of them remains, after the proof and before the backup and the change, and no longer only notes it' {
         $refuse = & $script:At $script:s 'remove those first'

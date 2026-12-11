@@ -27,6 +27,14 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
 - This computer's certificates from the company PKI; leftovers of retired CAs; Cert Publishers membership; decommission readiness; two
   or more hierarchies shown each under its root.
 - **Watch-list** (`-WatchAddress`, and in the window): one TLS read of each address you list.
+- A **lookalike leftover** warning: a certificate that copies a CA's name, or sits in its directory object, without any of its keys.
+
+**Quantum Readiness** (planning information for the move to post-quantum cryptography)
+- A new section in `report.html` and one line in its summary: a stage (1 Know, 2 Prepare, 3 Pilot, 4 Transition) with the next step, CA
+  certificates against the 2030 and 2035 dates, one verdict per hierarchy, findings PQ-01 to PQ-12, CA platforms, templates and an
+  inventory of algorithms. New files: `QuantumInventory.csv` and `QuantumInventory.json`.
+- It never changes the score or the exit code, and has no fix scripts. A guide: `docs/HOWTO/quantum-readiness.md`.
+- **The window does not have a Quantum Readiness page yet. It is coming in the next GUI session.**
 
 **The window**
 - "CAs and templates" page (Ctrl+3): hierarchy, template matrix, issued certificates (run option), addresses, this computer's
@@ -51,6 +59,15 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
 - Scripts that take a backup write it under `%ProgramData%\MSPKI-HealthCheck\Backups` (Administrators and SYSTEM only).
 - Fix-script exit codes 0, 1, 2 in RP-01, 03, 15, 19, 24 and 28 (see `docs/USER-GUIDE.md`); the other entries still end differently.
 - RP-01, 15, 19, 24 and 28 wait for a service, pool or site that is starting or stopping before they change anything.
+- A CA's certificates are identified by their **keys**, not by their name or the name of the directory object that holds them.
+- In the report, the findings' explanations and the engine's messages, "needs rights" names the exact right and the server or CA, for
+  example "local Administrators on <server>" or "the Read permission on the CA <CA>". A few lines in the window are not yet reworded.
+- "CA auditing" is no longer a Pass when only the CA's audit filter was read: it says **Partly checked** and names the Windows audit
+  policy that was not read.
+- DSA is classed as weak today (not approved for new signatures, FIPS 186-5).
+- A SCEP host is confirmed if any one of the addresses you listed for it passes the checks.
+- The scripts that back up web server (IIS) settings now keep the copy only in their own backup folder, not also in IIS's backup store
+  (RP-16, 19, 21, 22, 28, 32 and 34).
 
 ### Fixed
 
@@ -60,6 +77,16 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
   TLS handshake is a failure.
 - Runs from a computer of a second domain: accounts of the other domain are read; times from the directory are UTC.
 - The forest-trust line names every namespace of the partner forest and its encryption setting.
+- Post-quantum (ML-DSA) certificates and CRLs are verified with Windows' own verifier instead of making the run "incomplete"; if
+  Windows cannot verify an algorithm either, the result says "Not checked". A CA certificate is no longer reported as fine when its
+  signature was not checked, and post-quantum keys show their level instead of a size of 0.
+- A newer certificate that only copied a CA's name could make the OCSP check report a false failure. The check now uses only the CA's
+  current, trusted certificate.
+- A results file that is edited or partly unreadable still gets a read-only report, with one line saying what could not be read.
+- A Pass about an LDAP CRL location could disappear when it was merged with another check of the same address.
+- The Discovery Map's address labels, and the Cert Publishers finding for a CA whose templates publish in another domain (now Confirmed).
+- An administrator's read of a CA, NDES or web server setting of an unexpected type no longer turns the whole read into an error.
+- RP-03 fills the DNS alias from the finding and says "fixed" only after the name really resolves.
 - Window: map labels, high contrast, layout at the minimum size and at 125 % and 150 % scaling, keyboard order and screen-reader names,
   responsiveness on large estates. Some GUI items are still open (`docs/ROADMAP.md`).
 
@@ -68,6 +95,14 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
 - Fix scripts are offered only for a check run live in the window on this computer. A results file opened from disk offers none.
 - Removal scripts appear only behind a typed confirmation of the CA's name, and are never written into any report.
 - Several scripts were repaired or withdrawn from offer after the audits found that they could act on a healthy or running system.
+- No report, from a live run or an opened file, contains a removal script. "Open report" for an opened file never opens a report found
+  beside it.
+- A removal script is offered only on a finding about the very object it removes.
+- The scripts that remove a retired CA's AIA, CDP or KRA objects (RP-38 to RP-40) save every value first, name what an undo cannot
+  restore, and handle CA names with special characters. RP-39 removes all of that CA's CDP objects.
+- The health check never needs Domain Admin or Enterprise Admin. (Some repair scripts, which you run yourself, do, and say so.)
+- Quantum Readiness never lists the computers of your domain: it looks only at the PKI servers the run found and at this computer.
+- For developers: a commit hook refuses commit messages whose subject holds invisible characters.
 - Unchanged: the scan engine is read-only; Windows PowerShell 5.1 and in-box components only; no installation and no configuration;
   only hosts and addresses from authoritative sources (and addresses you list yourself) are contacted; web requests are anonymous; a
   normal domain user is enough.

@@ -1651,3 +1651,30 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   leftover check clean. The first full run (overlapped by a second launch for about 70 s) found MigrationRoles.ps1 naming paths below the
   Web Enrollment root (rule 4): fixed in `35b8c77` (classifier in NdesProbe.ps1); its other failure was 3 test keys left by the stopped launch.
 - Final runs, both accounts, main and branch: exit 3; the only difference from NIGHT-2 is the information-only OCSP response-cache note (D42).
+
+## 2026-12-10: DOCS-2, public documents made true for test release 2 (documents only; record: `docs/DOCS-2.md`)
+- CHANGELOG "Unreleased" covers everything since DOCS-1; README and user guide gained Quantum Readiness and the rights principle (worded
+  for the health check: some repair scripts the user runs need Enterprise Admins). Catalog statements match main (27 / 16 / 1).
+- Next: release preparation (packaging). Open: the release zip does not ship `docs/HOWTO/quantum-readiness.md`, which the README links.
+
+## 2026-12-10: NIGHT-3, catalog hardening (branch `feature/catalog-hardening`; record `docs/NIGHT-3.md`)
+- Owner decisions D74 to D77 (CLAUDE.md on this branch): exit-code convention for every entry (F11-2), CA restarts wait for the CA to
+  answer (D45), RP-37's undo restores every value (F15-2), entry states on this branch only. 40 of 44 entries now follow the convention.
+- 23 Offerable entries revised and live-proven again (old and new build, both accounts, refusals, fix, undo, fix again, second run,
+  restore check, final runs equal); RP-21 got a folder check after its first cycle found that a mistyped folder was accepted. RP-16, 20,
+  34 left unconverted (their proof would change IIS authentication or publish a CRL). 14 Under revision entries converted, states unchanged.
+- RP-37 rebuilt on RP-38 to RP-40's D60 pattern (red on main's text, also live: crash and exit 0); one ghost-CA cycle passed (undo
+  hash-equal); stays Under revision for the next independent check. States: 27 Offerable, 16 Under revision, 1 Withdrawn (as main).
+- Full suite 4596 / 4592 passed / 0 failed / 4 skipped, 29.5 min, clean. Final runs equal to DAY-3's main runs except the legacy root
+  CRL passing 75% of its lifetime (time). Next: independent check of this branch and of RP-37; convert RP-16, 20, 34 when they can be proven.
+
+## 2026-12-10: NIGHT-4 Part A, last catalog cycles, merge into main, release zip (record `docs/NIGHT-4.md`; ledger private)
+- Owner decisions D78 to D82 recorded in CLAUDE.md (live-cycle authorisation, merge, release zip, weak-today health check, offline-root evidence).
+- RP-20 follows the exit-code convention and asks the CA to answer before it publishes; live cycle passed on the branch (one authorised
+  CRL), Offerable. RP-16 and RP-34 not converted: their targets (Web Enrollment, CES/CEP applications) are not on the dev VM's PKI web
+  site, the only place D78 allows; they keep main's proven text. 41 of 44 entries follow the convention.
+- Item 2: main merged into the branch (nothing new); full suite 4604 / 4600 passed / 0 failed / 4 skipped, 30.5 min, clean.
+- Item 3: merged into main ("Merge catalog hardening (NIGHT-3, NIGHT-4)"). Release zip (D80): the eight documents README.md links now ship,
+  and the link check covers every shipped page, README included (red 2, then green). Main suite 4607 / 4603 passed / 0 failed /
+  4 skipped, 30 min, clean. Final runs of both accounts equal to NIGHT-3's by signature (exit 3); message differences are time and
+  RP-20's CRL. Main: 27 Offerable, 16 Under revision, 1 Withdrawn. Next: Part B branches; RP-16 and RP-34 need an authorisation (N4-1).

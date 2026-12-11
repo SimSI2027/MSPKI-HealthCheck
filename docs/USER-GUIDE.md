@@ -24,23 +24,44 @@ their security, and may do the same on an NDES server or read IIS state on a web
 
 ## 2. Running as a normal user, and running with rights
 
-The tool is built for a **normal domain user** first. Most checks need nothing more: reading AD, asking each CA for its properties, and
-downloading certificates and CRLs anonymously.
+**The health check never needs Domain Admin or Enterprise Admin.** It is built for a **normal domain user** first. Most checks need
+nothing more: reading AD, asking each CA for its properties, and downloading certificates and CRLs anonymously. Some checks need local
+Administrators on one PKI server, or a permission or role on one CA, and the report names exactly which. (Running a repair script is a
+different thing: you do that yourself, and some scripts need Enterprise Admins or another administrator role; section 6.)
 
 A few checks need more, and say so instead of guessing:
 
 | Check | What it needs | What a normal user sees |
 |---|---|---|
-| CA-side settings (auditing; the flags and permissions behind ESC6, ESC7, ESC11, ESC16) | Remote management rights on the CA host (its local administrators; Domain Admins are by default) | **Needs rights**: the settings were not read and not judged |
+| CA-side settings (auditing; the flags and permissions behind ESC6, ESC7, ESC11, ESC16) | Local Administrators on that CA host (the tool reads over remote management) | **Needs rights**: the settings were not read and not judged |
 | Whether Certificate Services is running on a CA that does not answer | Permission to query that service on the CA host (in the lab a normal user had it) | If refused: "Cause not known", with the likely causes ranked |
-| The certificates a CA issued (the issued-certificate inventory, an option) | The CA administration view component on this computer, and Read on the CA | "Component not present" or "needs rights" for that CA |
-| Whether a web site or application pool on a web server is stopped | Administrator on that web server | The finding says "Could not check" |
-| Whether the account of a key-based-renewal CES may read its CA | The same rights as the CA-side settings (the CA security is read with them) | A note in the CES finding: "not checked" |
+| The certificates a CA issued (the issued-certificate inventory, an option) | The CA administration view component on this computer, and the Read permission on that CA | "Component not present" or "needs rights" for that CA |
+| Whether a web site or application pool on a web server is stopped | Local Administrators on that web server | The finding says "Could not check" |
+| Which templates an NDES server is configured to use | Local Administrators on that NDES server | **Needs rights** |
+| Whether the account of a key-based-renewal CES may read its CA | The same right as the CA-side settings (the CA security is read with them) | A note in the CES finding: "not checked" |
+| A CA host's Windows version and the CA's key provider (Quantum Readiness) | Local Administrators on that CA host | "Could not check: needs rights" |
 
 **What "needs rights" means.** The check could not be done with the account that ran the tool. It is **not** a pass and **not** a fault:
 nothing was judged. The report section **Which right unlocks which check** lists, for each such check, the right it needs and what
 happened in this run. A check that only an administrator can complete does not make a normal user's run "incomplete" (exit code 5 or 6);
 those codes are kept for checks a normal user is expected to complete and could not.
+
+### Reading a "Could not check" message
+
+"Could not check" (like "needs rights" and "Partly checked") means the tool did not see enough to judge. Read it in three steps:
+
+1. **What was not read.** The message names it, for example the CA-side settings of one CA.
+2. **Why.** A missing right, a host that did not answer, a component that is not on this computer, or a run option such as *Skip network*.
+3. **What unlocks it.** When it is a right, the message names the exact right and where, in one of these forms:
+   - **local Administrators on `<server>`**: membership of that one server's local Administrators group;
+   - **the Read permission on the CA `<CA>`**: set on the CA itself (Certification Authority console, the CA's Security tab);
+   - **CA Administrator on `<CA>`**: the CA role.
+
+A few lines in the window are still worded more loosely than this; the report has the exact wording.
+
+**Partly checked** means one part was read and passed, and another part was not read. Example: "Partly checked: CA auditing" means the
+CA's audit filter is complete, but the Windows audit policy "Audit Certification Services" on the CA host was not read. Check that
+policy there yourself.
 
 To see everything, run the tool once as an account with those rights (for example a PKI administrator on a management computer). Compare
 the two runs on the **History** page.
@@ -98,6 +119,10 @@ Findings about **leftovers** (for example an AIA or NTAuth entry of a retired CA
 your computer cannot resolve, is not called retired. Where the run cannot prove it, it says what it saw. Confirm with the PKI owner before any
 clean-up.
 
+A **lookalike leftover** is a certificate in Active Directory that carries a CA's name (or sits in the CA's directory object) but has
+none of the CA's keys. The tool identifies a CA's certificates by their keys, not by their name, so a lookalike is never counted as one
+of that CA's certificate generations. It is reported as its own warning.
+
 ## 6. "Copy fix script", and how to use a script responsibly
 
 A fix script is offered only when **this run confirmed the exact cause** that the script repairs. A finding that merely looks similar
@@ -113,7 +138,9 @@ about says so; use the guided steps.
 top says so and offers **Run the check now**. "Open report" then builds a new report without scripts.
 
 **Removal scripts** (they delete a directory entry or a certificate from NTAuth) appear only in the window, and only after you **type the
-CA's name** to confirm what is retired. They are never written into `report.html`.
+CA's name** to confirm what is retired. They are never written into `report.html`. The scripts that remove a retired CA's AIA, CDP or
+KRA objects (RP-38, RP-39, RP-40) first save every value of what they remove, including its permissions, and print what the undo can
+restore and what it cannot (values Active Directory sets itself, such as the object's internal ID and time stamps).
 
 **Values.** Only values the tool is certain of are filled in, each from the field of the finding the catalog names. Anything else stays
 `<REPLACE-ME:Name>`, and the screen counts them: replace each one in your own editor before running.
@@ -185,16 +212,18 @@ adds a server the run did not already suspect.
 | This computer's certificates | The certificates this computer holds from the company PKI, with their chain and expiry |
 | Decommission readiness | For each CA, what still depends on it before it can be retired, and a verdict (section 9) |
 | Which right unlocks which check | Each check that needs a right, the right, and what happened in this run |
+| Quantum Readiness | Post-quantum planning (section 10) |
 | Findings and evidence | Every finding with filters, evidence, the walkthrough and any fix script (never a removal script) |
 | Run details | Parameters, thresholds, timings, the tool version, the run limits |
 
 The run folder also holds `results.json` (everything, for the window and for tools), `findings.csv`, `template-matrix.csv`,
-`endpoints.csv`, `local-certificates.csv`, `decommission-readiness.csv`, `issued-certificates.csv` (with the option), the CA certificates
+`endpoints.csv`, `local-certificates.csv`, `decommission-readiness.csv`, `QuantumInventory.csv` and `QuantumInventory.json`,
+`issued-certificates.csv` (with the option), the CA certificates
 the run read as public `.cer` files, `executive-summary.html` (when made in the window) and `run.log`.
 
 **Exit codes** (command line): 0 passed, 2 informational, 3 warnings, 4 failures, 5 incomplete, 6 incomplete because of permissions;
-when several apply the order is 4, 6, 5, 3, 2, 0. Watch-list results and the note that an OCSP responder answered from its cache never
-change the exit code or the score.
+when several apply the order is 4, 6, 5, 3, 2, 0. Watch-list results, Quantum Readiness and the note that an OCSP responder answered
+from its cache never change the exit code or the score.
 
 ## 9. Decommission readiness
 
@@ -213,7 +242,66 @@ The verdict is **Not ready** (something blocks), **Ready except for the listed i
 or **Nothing found**. Without the issued-certificate inventory it is never "Nothing found". The tool changes nothing; certificates on
 other computers and Group Policy settings that name a template are outside what it reads, and it says so.
 
-## 10. When something looks wrong
+## 10. Quantum Readiness
+
+### Why it is there
+
+Certificates today are signed with RSA, ECDSA, EdDSA or DSA. A large enough quantum computer could break these. NIST plans to
+**deprecate them after 2030** and **disallow them after 2035** (NIST IR 8547). The replacements are called **post-quantum** algorithms;
+in AD CS the signature algorithm is **ML-DSA**. A CA certificate issued today may still be valid in 2035, so planning starts early.
+
+Quantum Readiness is **planning information**. It never changes the health score or the exit code, and it has no fix scripts. It
+changes nothing.
+
+### Where to find it
+
+In `report.html`: one line in the summary (for example "Quantum readiness: Stage 3, Pilot ...") and the **Quantum Readiness** section.
+The run folder also has `QuantumInventory.csv` and `QuantumInventory.json`, one row for each certificate, CRL or OCSP answer. The window
+**does not have a Quantum Readiness page yet**; it is coming in the next GUI session.
+
+### The four stages
+
+| Stage | Name | Reached when |
+|---|---|---|
+| 1 | Know | The tool can name the key and signature algorithm of every CA certificate it found |
+| 2 | Prepare | At least one CA server can issue ML-DSA, at least one template can issue post-quantum certificates, and a capable CA publishes its certificate and CRL over HTTP |
+| 3 | Pilot | A post-quantum hierarchy has a complete, verified chain from a post-quantum root, its CRLs were fetched over HTTP in this run, and a post-quantum template is published on its issuing CA |
+| 4 | Transition | Post-quantum (or combined) certificates are in use outside the pilot: a PKI service, or an address on your watch-list, presents one |
+
+Each condition is shown as **met**, **not met** or **could not check**, with the evidence, and the section says what to do next. If
+something could not be read, the stage is marked **partial** and names it. A stage is never raised by something that was not read.
+
+### What else the section shows
+
+- **Timeline:** every CA certificate against 2030 and 2035.
+- **Hierarchies:** each one is *Post-quantum*, *Mixed* (with its weakest link), *Classical* or *Not classified*.
+- **What to plan:** findings PQ-01 to PQ-12, each with what was found, why it matters, what to plan, and sources.
+- **CA platforms:** which CA servers can issue ML-DSA. Production needs Windows Server 2025 with the May 2026 update (KB5087539,
+  build 26100.32860) or later; a Windows Server 2028 preview build also can, and is labelled preview.
+- **Templates** able to issue post-quantum certificates, the **inventory**, and **what was read**.
+
+### The classes
+
+| Class | Meaning |
+|---|---|
+| Post-quantum | ML-DSA, SLH-DSA or ML-KEM |
+| Composite | A classical and a post-quantum algorithm together |
+| Quantum-vulnerable | RSA, ECDSA or EdDSA at a size that is acceptable today |
+| Weak today | A problem now: SHA-1 or MD5 signatures, RSA under 2048 bits, curves under 256 bits, and DSA at any size |
+| Unknown | An algorithm the tool cannot name; shown as it is, never guessed |
+
+If neither the tool nor this Windows can verify a signature, it says "Not checked: this Windows can't verify ..." and that does not
+make the run incomplete.
+
+### Rights and limits
+
+A normal domain user gets the section. A CA host's Windows version and the CA's key provider need local Administrators on that host.
+The tool looks only at the PKI servers it found and at this computer; it never lists the other computers of your domain, so check
+whether they can use post-quantum certificates with your own management tools. It does not yet count issued certificates by algorithm.
+
+The full guide, with every finding and the export columns, is `docs/HOWTO/quantum-readiness.md` in the project repository.
+
+## 11. When something looks wrong
 
 - A finding you believe is wrong: open its evidence. It says exactly what was asked, where, and what came back. If the tool is wrong,
   report it (TESTING.md "What to report") without real names.
