@@ -18,7 +18,7 @@ report), with the counts of that run. Gaps are on the ROADMAP (PQC-1 follow-ups)
 | AD computer objects | operating system and version of the PKI hosts this run proved, and of this computer | `Get-MspkiHostOperatingSystem` (`src/Discovery/HostAccount.ps1`): one global catalog search by DNS host name, then one base read in the host's own domain | normal user | the forest's other computers are never counted: hard rule 4 forbids enumerating domain computers, and owner decision D54 (PQ1-1) keeps it so; the learning card "Relying parties beyond the PKI servers" sends administrators to their own management tools for the wider estate |
 | Watch-list addresses | the certificate each presents | `src/Analyzers/WatchList.ps1` records sightings | normal user | none |
 | This computer's certificates | key and signature algorithm of each certificate in CurrentUser\My and LocalMachine\My | `src/Analyzers/LocalEvidence.ps1` records sightings | normal user | none |
-| Issued certificates (`-IncludeIssuedCertificates`) | counts per algorithm family and level | not built | rights to the CA database | the issued-certificate reader reads no algorithm column (ROADMAP PQ1-2) |
+| Issued certificates (`-IncludeIssuedCertificates`) | counts per algorithm family and level | read (PQC-2, branch `feature/quantum-readiness-2`) | rights to the CA database, and the CA database reader (AD CS management tools) on the computer that runs the product | the public-key algorithm identifier and key length of each issued certificate; certificates issued to this computer or the running account count as pilot evidence, others as in use (Stage 4) |
 
 ## What the classification knows
 

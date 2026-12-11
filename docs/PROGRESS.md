@@ -1648,3 +1648,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   and the link check covers every shipped page, README included (red 2, then green). Main suite 4607 / 4603 passed / 0 failed /
   4 skipped, 30 min, clean. Final runs of both accounts equal to NIGHT-3's by signature (exit 3); message differences are time and
   RP-20's CRL. Main: 27 Offerable, 16 Under revision, 1 Withdrawn. Next: Part B branches; RP-16 and RP-34 need an authorisation (N4-1).
+
+## 2026-12-10: PQC-2 on feature/quantum-readiness-2 (NIGHT-4 Part B item 4; record `docs/PQC-2.md`; not merged)
+- PQ1-2: the opt-in issued-certificate reader also reads each key's algorithm identifier and length; each CA's summary counts per
+  algorithm family and level; Quantum Readiness coverage, model and QuantumInventory.json carry them. Stage 4 now also counts valid
+  post-quantum certificates issued to requesters other than this computer and the running account (those two are pilot evidence).
+- D81: new weak-today health check (CA certificates and published templates; Warning when confirmed; no double report with the generation
+  check; topic WEAK_TODAY_CRYPTO). PQ-03 links to it. Red 30, then green 31. Lab: one new real finding (SHA-1 request hash on the OCSP
+  signing template); exit 3 unchanged. Next: GUI table for the counts (P2-1); owner on DSA and the CA hash setting (P2-2).
