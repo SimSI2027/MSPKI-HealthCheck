@@ -41,6 +41,10 @@ function Start-MspkiHealthCheck {
     .PARAMETER MigrationBefore
     A results.json saved before the move: the plan's CA is compared with it (migration-compare.json and .md).
 
+    .PARAMETER MigrationOfflineRootEvidence
+    MIG-3 (D82): a results.json made by running this tool on the offline root itself; extra evidence for that root only, labelled with its
+    source computer and date, read-only, stale past 30 days (Import-MspkiOfflineRootEvidence).
+
     .PARAMETER Control
     Optional object from New-MspkiRunControl, for a caller that runs this function in another runspace (the GUI). Setting
     $Control.Cancel to $true stops the run at the next stage or probe (partial results are still written); progress messages
@@ -77,6 +81,8 @@ function Start-MspkiHealthCheck {
         [string]$MigrationTargetOS = '',
         # A results.json saved before the move: the plan's CA is compared with it (before and after).
         [string]$MigrationBefore = '',
+        # MIG-3 (D82): a results file made on the offline root itself, evidence for that root only.
+        [string]$MigrationOfflineRootEvidence = '',
         [hashtable]$Control = $null
     )
     # The tool needs Full Language mode (audit 2 M13); stop before anything is written.
@@ -103,6 +109,7 @@ function Start-MspkiHealthCheck {
         DecommissionCA = (@($DecommissionCA) -join ', ')
         WatchAddress = (@($WatchAddress | Where-Object { $_ } | ForEach-Object { (ConvertTo-MspkiWatchTarget -Address $_).Address }) -join ', ')
         MigrationPlan = $MigrationPlan; MigrationTarget = $MigrationTarget; MigrationTargetOS = $MigrationTargetOS; MigrationBefore = $(if ($MigrationBefore) { Split-Path -Leaf $MigrationBefore } else { '' })
+        MigrationOfflineRootEvidence = $(if ($MigrationOfflineRootEvidence) { Split-Path -Leaf $MigrationOfflineRootEvidence } else { '' })
     }
     $folder = New-MspkiOutputFolder -Root $OutputPath
     Start-MspkiLogFile -Path (Join-Path $folder 'run.log')
@@ -480,7 +487,13 @@ function Start-MspkiHealthCheck {
                         $inventory | Add-Member -NotePropertyName 'MigrationIis' -NotePropertyValue @($mr.Iis) -Force
                     }
                     catch { Write-MspkiLog -Level Warning -Message ('Migration role reads not made: {0}' -f $_.Exception.Message) }
-                    $mp = New-MspkiMigrationPlan -Results $mres -Server $MigrationPlan -TargetHost $MigrationTarget -TargetOS $MigrationTargetOS
+                    # MIG-3 (D82): a results file made on the offline root itself, read-only evidence for that root only (never a finding or a script).
+            $ore = $null
+            if ($MigrationOfflineRootEvidence) {
+                $ore = Import-MspkiOfflineRootEvidence -Path $MigrationOfflineRootEvidence -Results $mres
+                Write-MspkiLog -Message ('Offline-root evidence {0}: {1}. {2}' -f $ore.File, $ore.State, $ore.Reason)
+            }
+            $mp = New-MspkiMigrationPlan -Results $mres -Server $MigrationPlan -TargetHost $MigrationTarget -TargetOS $MigrationTargetOS -OfflineRootEvidence $ore
                     $inventory | Add-Member -NotePropertyName 'MigrationPlan' -NotePropertyValue $mp -Force
                     $cmp = $null
                     if ($MigrationBefore) {

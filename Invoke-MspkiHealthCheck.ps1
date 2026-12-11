@@ -73,6 +73,10 @@ the plan never changes the exit code. -MigrationTarget and -MigrationTargetOS na
 .PARAMETER MigrationBefore
 A results.json saved before the move: the plan's CA is compared with it (migration-compare.json and .md).
 
+.PARAMETER MigrationOfflineRootEvidence
+A results.json made by running this tool on the offline root itself (owner decision D82): extra evidence for that root only, labelled
+with its source computer and date, read-only (never a finding, never a fix script), shown as stale when older than 30 days.
+
 .EXAMPLE
 .\Invoke-MspkiHealthCheck.ps1
 
@@ -109,7 +113,8 @@ param(
     [string]$MigrationPlan = '',
     [string]$MigrationTarget = '',
     [string]$MigrationTargetOS = '',
-    [string]$MigrationBefore = ''
+    [string]$MigrationBefore = '',
+    [string]$MigrationOfflineRootEvidence = ''
 )
 
 # Constrained Language Mode (AppLocker or WDAC) blocks COM objects, System.DirectoryServices, sockets and WPF. Say so now and stop,
@@ -140,6 +145,7 @@ $run = @{
     DecommissionCA = $DecommissionCA
     WatchAddress = $WatchAddress
     MigrationPlan = $MigrationPlan; MigrationTarget = $MigrationTarget; MigrationTargetOS = $MigrationTargetOS; MigrationBefore = $MigrationBefore
+    MigrationOfflineRootEvidence = $MigrationOfflineRootEvidence
 }
 try { $result = Start-MspkiHealthCheck @run }
 catch {

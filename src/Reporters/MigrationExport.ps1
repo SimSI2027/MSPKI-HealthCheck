@@ -24,6 +24,9 @@ function ConvertTo-MspkiMigrationMarkdown {
     & $ln ''
     & $ln ('Scenario: **{0}** ({1}). Target: {2}, {3} ({4}). Built {5} from the run of {6} as {7}{8}.' -f $Plan.Scenario, $Plan.Slice, $Plan.Target.Host, $Plan.Target.OS, $Plan.Target.State, $Plan.BuiltAt, $Plan.FromRun.StartedAt, $Plan.FromRun.UserContext, $(if ($Plan.FromRun.IsAdmin) { ' (administrator)' } else { ' (not an administrator)' }))
     & $ln ''
+    # MIG-3 (D82): the offline-root evidence, labelled with its source computer and date (or why it was not used).
+    $ore = $(if ($null -ne $Plan.PSObject.Properties['OfflineRootEvidence']) { $Plan.OfflineRootEvidence } else { $null })
+    if ($null -ne $ore) { & $ln ('**Offline-root evidence: {0}** {1}' -f $(if ([string]$ore.State -eq 'Accepted') { & $m $ore.Label } else { 'not used' }), (& $m $ore.Note)); & $ln '' }
     foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $ln ('> ' + (& $m $l)) }
     foreach ($p in @($Plan.Plans)) {
         & $ln ''
@@ -110,6 +113,8 @@ function ConvertTo-MspkiMigrationHtml {
     & $a '<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;max-width:1200px;color:#1b1b1b}table{border-collapse:collapse;margin:8px 0;width:100%}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top;font-size:13px}th{background:#f2f2f2}pre{background:#f6f8fa;padding:8px;white-space:pre-wrap}.v{font-weight:600}.muted{color:#555}.step{border-left:3px solid #4a6fa5;padding:4px 12px;margin:12px 0}</style></head><body>'
     & $a ('<h1>Migration plan: replace {0}</h1>' -f (& $e $Plan.Subject.Label))
     & $a ('<p class="muted">Scenario: {0} ({1}). Target: {2}, {3} ({4}). Built {5} from the run of {6}.</p>' -f (& $e $Plan.Scenario), (& $e $Plan.Slice), (& $e $Plan.Target.Host), (& $e $Plan.Target.OS), (& $e $Plan.Target.State), (& $e $Plan.BuiltAt), (& $e $Plan.FromRun.StartedAt))
+    $ore = $(if ($null -ne $Plan.PSObject.Properties['OfflineRootEvidence']) { $Plan.OfflineRootEvidence } else { $null })
+    if ($null -ne $ore) { & $a ('<p><strong>Offline-root evidence: {0}</strong> {1}</p>' -f $(if ([string]$ore.State -eq 'Accepted') { & $e $ore.Label } else { 'not used' }), (& $e $ore.Note)) }
     & $a '<ul>'; foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $a ('<li>{0}</li>' -f (& $e $l)) }; & $a '</ul>'
     foreach ($p in @($Plan.Plans)) {
         & $a $(if ([string]$p.CA) { '<h2>CA {0}</h2>' -f (& $e $p.CA) } else { '<h2>Roles on this server: {0}</h2>' -f (& $e ((@($p.Roles)) -join ', ')) })

@@ -290,17 +290,23 @@ function New-MspkiMigrationPlan {
     New-MspkiMigrationPlan -Results $run -Server 'ca01.corp.example.test' -TargetHost 'ca02.corp.example.test'
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Results, [Parameter(Mandatory = $true)][string]$Server, [string]$TargetHost = '', [string]$TargetOS = '', [datetime]$Now = (Get-MspkiUtcNow))
+    param([Parameter(Mandatory = $true)]$Results, [Parameter(Mandatory = $true)][string]$Server, [string]$TargetHost = '', [string]$TargetOS = '', [datetime]$Now = (Get-MspkiUtcNow),
+        # MIG-3 (D82): the result of Import-MspkiOfflineRootEvidence, applied only to a plan for that offline root.
+        [AllowNull()]$OfflineRootEvidence = $null)
     $subject = Resolve-MspkiMigrationSubject -Results $Results -Name $Server
     $ri = Get-MspkiMigrationProp $Results 'RunInfo'
     $plans = New-Object System.Collections.ArrayList
+    $evSummary = $null
     # MIG-2 (DAY-3): the roles on the server, the same for each CA on it; a server with no CA gets one role plan.
     $roleFacts = Get-MspkiMigrationRoleFacts -Results $Results -Subject $subject -Now $Now
     $roleOnly = (@($subject.CAs).Count -eq 0)
     $units = @($(if ($roleOnly) { @('') } else { @($subject.CAs) }))
     foreach ($caName in $units) {
         if ($roleOnly) { $facts = [pscustomobject][ordered]@{ CA = ''; Offline = $false; Facts = @(); Addresses = @(); CdpContainer = '' } }
-        else { $facts = Get-MspkiMigrationCaFacts -Results $Results -Subject $subject -CAName $caName -Now $Now }
+        else {
+            $facts = Get-MspkiMigrationCaFacts -Results $Results -Subject $subject -CAName $caName -Now $Now
+            if ($null -ne $OfflineRootEvidence) { $ap = Add-MspkiOfflineRootEvidenceFact -Evidence $OfflineRootEvidence -Subject $subject -Facts @($facts.Facts); $facts.Facts = @($ap.Facts); $evSummary = $ap.Summary }
+        }
         # Addresses of other CAs that lead to this server (an OCSP or CES address, for example) are this server's too (MR-01, MR-02).
         $known = @{}; foreach ($a in @($facts.Addresses)) { $known[[string]$a.Id] = $true }
         $extra = @($roleFacts.Addresses | Where-Object { -not $known.ContainsKey([string]$_.Id) })
@@ -312,11 +318,13 @@ function New-MspkiMigrationPlan {
         $view = Get-MspkiMigrationView -Subject $subject -Facts $facts -Rules $rules -Runbook $rb -Graph (Get-MspkiMigrationProp $Results 'Graph') -RoleFacts $roleFacts -RoleOnly:$roleOnly
         [void]$plans.Add([pscustomobject][ordered]@{ CA = $caName; Roles = @($roleFacts.RoleNames); RoleFacts = $roleFacts; Facts = $facts.Facts; Addresses = $facts.Addresses; Rules = $rules; Verdict = $verdict; Runbook = $rb; View = $view })
     }
+    if ($null -ne $OfflineRootEvidence -and $null -eq $evSummary) { $evSummary = (Add-MspkiOfflineRootEvidenceFact -Evidence $OfflineRootEvidence -Subject $subject -Facts @()).Summary }
     $kb = Get-MspkiMigrationKnowledge
     return [pscustomobject][ordered]@{
         Kind = 'MspkiMigrationPlan'; Version = 2; Scenario = 'Replace a server'; Slice = 'MIG-1 (CA role) and MIG-2 (Web Enrolment, OCSP, CEP, CES, NDES, web publishing)'
         Subject = $subject; Target = [pscustomobject][ordered]@{ Host = $(if ($TargetHost) { $TargetHost } else { '<NEW SERVER>' }); OS = $(if ($TargetOS) { $TargetOS } else { '<NEW SERVER WINDOWS VERSION>' }); State = 'Planned: not verified by this tool' }
         BuiltAt = $Now.ToString('yyyy-MM-ddTHH:mm:ssZ'); FromRun = [pscustomobject][ordered]@{ StartedAt = [string](Get-MspkiMigrationRunStart $Results); UserContext = [string](Get-MspkiMigrationProp $ri 'UserContext'); IsAdmin = [bool](Get-MspkiMigrationProp $ri 'IsAdmin') }
+        OfflineRootEvidence = $evSummary
         Plans = @($plans); Cards = @($kb.Cards.Keys | Sort-Object | ForEach-Object { [pscustomobject][ordered]@{ Id = $_; Title = [string]$kb.Cards[$_].Title; Text = [string]$kb.Cards[$_].Text } })
         NotCovered = @('Consumers outside the PKI (checklist, MR-20); other client networks (checklist, MR-19); folder (NTFS) permissions of the publishing paths (checklist, MR-15); whether other forests use the enrolment web services (checklist, MR-09).')
         Limits = @('Read-only: nothing was changed and no command was run.', 'Migration results never change the PKI score or the exit code.', [string]$kb.NetworkNote)

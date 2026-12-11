@@ -1678,3 +1678,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   and the link check covers every shipped page, README included (red 2, then green). Main suite 4607 / 4603 passed / 0 failed /
   4 skipped, 30 min, clean. Final runs of both accounts equal to NIGHT-3's by signature (exit 3); message differences are time and
   RP-20's CRL. Main: 27 Offerable, 16 Under revision, 1 Withdrawn. Next: Part B branches; RP-16 and RP-34 need an authorisation (N4-1).
+
+## 2026-12-10: MIG-3 on feature/migration-planner (NIGHT-4 Part B item 5; record `docs/MIG-3.md`; not merged)
+- The new main (NIGHT-4) merged into the branch; four add/add conflicts kept both sides; release 15/15 on the merged branch.
+- D82: `-MigrationOfflineRootEvidence` imports a results file made on the offline root: accepted only when its machine store holds the
+  root's certificate; labelled with computer and date; stale past 30 days (facts Inferred); for that root only; read-only, nothing from the
+  file becomes a finding, fix or command. Foreign and edited files refused with one plain line. Red 18, then green 18.
+- The history hygiene scan reads every branch: `cabforum.org` (PQC-2 source) added to its allow-list. Next: M3-1 (window), M3-2 (owner).
