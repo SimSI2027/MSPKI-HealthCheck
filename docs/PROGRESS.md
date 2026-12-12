@@ -1698,3 +1698,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Record: `docs/GUI-8.md`. Open items: ROADMAP "GUI-8 follow-ups" (G8-1 to G8-7): README and TESTING page rows, a shortcut for the
   new page, things that need a person. The rubric lines were not scored.
 - Next: CHECK-3B (independent check of the frames and the rubric).
+
+## 2026-12-12: FIX-3B, the CHECK-3B findings outside the window's layout (main)
+- Closed: C3B-01, 07, 11, 13, 17, 18 and the non-window parts of C3B-10 and C3B-20, each red first. Owner decisions D88 to D92. No lab change.
+- Text-only rule for proven fix scripts (D89) enforced by a test: 28 entries hold (27 Offerable and RP-37). RP-37 is recommended Offerable;
+  its state is unchanged.
+- The one timed full suite: 4886 run, 4882 passed, 0 failed, 4 skipped, 30 min 24 s. Final runs of both accounts equal CHECK-3B's apart from wording.
+- Record: `docs/FIX-3B.md`. Open items: ROADMAP F3B-1 to F3B-11. Next: GUI-9 (the window list in that record).

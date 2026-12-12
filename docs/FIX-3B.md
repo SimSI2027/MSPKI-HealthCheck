@@ -105,4 +105,17 @@ minimum size and at 150 %:
 
 ## Checks at the end
 
-SUITE-AND-RUNS
+- **Full suite** (one timed run through the harness, desktop 3840 x 1080): 4886 run, 4882 passed, 0 failed, 4 skipped, 30 min 24 s;
+  leftover check clean.
+- **Final runs**, compared with CHECK-3B's final runs:
+
+  | Account | CHECK-3B | FIX-3B |
+  |---|---|---|
+  | Normal user | exit 3, 274 findings | exit 3, 274 findings |
+  | Administrator | exit 3, 281 findings | exit 3, 281 findings |
+
+  No finding was added, removed or changed its status, code, severity or confidence, and the whole score is equal, for both accounts. The
+  differences are wording only: one note about sign-in endpoints says "By design" instead of a decision number; four lines of evidence about CA
+  platforms lost a decision number (administrator); and the conditions of stages 3 and 4 show their own evidence (none changed between
+  met and not met, because this lab's pilot can be read and this Windows verifies ML-DSA). No internal label is left in any output file.
+- **What the live runs do not show:** the "could not check" cases of C3B-11 do not occur in this lab. They are proven by the test only.
