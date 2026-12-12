@@ -273,3 +273,26 @@ with time and the note that the OCSP responder answered from its cache.
 - **C3B-18 (mechanical, Fix before release if RP-37 becomes Offerable, otherwise After release). RP-37's proof record is out of date.** The
   catalog still says "proven on 2026-12-06 (FIX-8)", but the text was rebuilt and proven on 2026-12-10 (NIGHT-3). The header of a copied
   script shows that line to the user. That header also shows the session name ("NIGHT-3") for every entry, which belongs to C3B-13.
+
+## 6. C3-01 recheck: a lookalike in NTAuth
+
+**C3-01 is fixed.** The lab has no lookalike now: FIX-15 removed its test certificate, all 5 certificates in NTAuth belong to an Enterprise CA
+by thumbprint, and adding one was not authorised. So the recheck put it into the run instead of into the directory: an export of `1618893`
+with one added line, which hands two extra certificates to the product's own NTAuth reader. The certificates were made in memory, newer than
+the real ones, with no key kept. All the rest was the real engine against the real lab. One run for each account:
+
+| | Normal user | Administrator |
+|---|---|---|
+| Exit code | 3 | 3 |
+| Certificate with the exact subject of `Example-Sub-CA2` | Warning "a lookalike leftover, not a generation of that CA" | the same |
+| `Example-Sub-CA2`'s own certificate | still its current certificate | the same |
+| OCSP for the 3 CAs that use it | 3 Pass, Confirmed | 3 Pass, Confirmed |
+| Script offered for the leftover | RP-04 only | RP-04 only |
+
+In the plain live runs of item 4 (no extra certificate) OCSP is healthy for both accounts too, and no certificate is called a lookalike.
+
+- **C3B-16 (engine, After release). A certificate with only a CA's common name is still taken for that CA in one place.** The second extra
+  certificate was called `CN=Example-Sub-CA3`, without the rest of the real CA's subject (an earlier installation with another suffix looks
+  like this). The product said, Confirmed: "The current certificate of Example-Sub-CA3 ... is in NTAuth but not in the AIA container". That
+  is wrong, because the real CA's certificate is in both, and the advice could lead to publishing the leftover in AIA. No script is offered,
+  and OCSP is not affected. Source: `src/Analyzers/HierarchyHealth.ps1:378` takes the name from the subject instead of the CA identity (D59).
