@@ -193,3 +193,83 @@ One live run for each account on `1618893` (2026-12-11, exit code 3 for both):
 - **C3B-15 (window, After release).** All ten digits are taken, so the eleventh page has none. A keyboard-only user still reaches it: the
   navigation list takes the arrow keys, Ctrl+K and "quantum" opens it in one step, and the Overview has a link in the tab order. That is
   reasonable; only the documents must stop saying that every page is one key away (C3B-01).
+
+## 5. Fix catalog
+
+### a. All 44 entries, read only
+
+| Check | Result |
+|---|---|
+| States | 27 Offerable, 16 Under revision, 1 Withdrawn (RP-33), as expected |
+| Off the exit-code convention | RP-16, RP-33, RP-34 (they end with `throw`). **RP-16 and RP-34 are Offerable**, RP-33 is Withdrawn. The other 41 follow it |
+| Offerable without a live proof record | None. Each of the 27 has a complete record (injected, detected, fixed, undone, verified) and an entry in the public session documents |
+| Script text changed after its proof | None of the 27: for each one the git history puts the last change of the script text in the session that proved it |
+| RP-34 on the wrong server | Refuses safely: it looks for real CES or CEP applications and stops when there are none |
+
+### b. RP-16 on a server without Web Enrollment
+
+Only the script's own first test was run on `web01`, which has no `/CertSrv`; the script itself was not run.
+
+- The test (`appcmd list config "Default Web Site/CertSrv" /section:access /text:sslFlags`) ends with exit code 0 and an empty value, which
+  the script reads as "None". Its refusal "does not exist on this server" therefore never appears.
+- The next two tests pass as well on a server like this one: the site has an HTTPS binding, and any HTTPS answer counts, a 404 included
+  (this server answers 404).
+- The script would then back up the configuration and **change something**: it writes "Require SSL" and Extended Protection for a folder that
+  is not there.
+- Its own check at the end would pass: IIS answers 403 under "Require SSL" before it looks for the content (measured read-only on the Web
+  Enrollment host: a page that does not exist answers 403 there, and 404 elsewhere on the same site).
+
+**In plain words: on the wrong server RP-16 changes IIS and then reports "fixed", exit code 0, while the real Web Enrollment server is still
+open to the relay attack.** The harm is small (the setting touches nothing that exists, the undo line works, the next health check still
+shows the warning), and the offer names the right host. A server without HTTPS is refused safely.
+
+**Recommendation: RP-16 stays Offerable for test release 2, with one sentence added outside the script text** (C3B-17). Its proven text stays,
+as D87 says. RP-34 needs nothing for this release.
+
+### c. RP-37 (Enrollment Services object of a retired CA)
+
+| Evidence | Result |
+|---|---|
+| The old faults (wrong proof of retirement, removed too early, undo incomplete, names not escaped) | Each is answered in the text: proof from the host's own DNS servers and the directory, refused while AIA, CDP, KRA or NTAuth entries remain, every value and the access list kept for the undo, names escaped |
+| Same building blocks as RP-38, RP-39, RP-40 (Offerable, live-proven) | The six shared blocks (endings, proof of retirement, two name escapes, undo record, undo line) are identical, character for character |
+| Can the deletion lose more than the undo gives back? | No. The directory schema allows no child objects under this class, and there are none |
+| Live cycle of exactly this text | Passed in NIGHT-3 (refusals, offer, fix, undo hash-equal, fix again); the text has not changed since |
+| Not proven live | The refusal while the CA's certificate is still in NTAuth (read in the code only) |
+
+**Recommendation: Offerable**, once its proof record in the catalog names the cycle that proved this text (C3B-18). Know before deciding: a
+real retired Enterprise CA almost always still has its certificate in NTAuth. RP-37 then refuses and asks for that entry to be removed
+first, and the script that does it for a retired CA (RP-41) is Under revision. So RP-37 is safe, but of limited use until RP-41 is decided.
+
+### d. Live sample
+
+Eligible: RP-07, 08, 09, 20, 21, 22, 26, 36. The order by SHA-256 of "`16188934953347c35acc24f4e5b41f2966a50771:<entry>`" was written to the
+private ledger before any change: **RP-22, RP-36, RP-20, RP-07, RP-08, RP-21, RP-09, RP-26.** RP-36 and RP-07 were skipped because they
+change a CA-wide policy flag (not allowed in this session), and RP-08 because it changes a CA-wide interface flag (read the stricter way).
+
+| | RP-22, delta CRL refused | RP-20, CRL file missing | RP-21, wrong content type |
+|---|---|---|---|
+| Host | `web01` | `sub-ca02` (file on `web01`) | `web01` |
+| Fault | double escaping off for `/pki` | base CRL file moved out of `/pki` | `.crl` served as `text/plain` |
+| Normal user | Fail `HTTP_404`, Confirmed, right cause | Fail `HTTP_404`, Confirmed, right cause | Warning `CONTENT_WRONG_TYPE`, Confirmed, right cause |
+| Administrator, live run in the window | the same | the same | the same |
+| Script offered, copied with the window's button | yes; holds the catalog text unchanged | yes | yes |
+| Run as | local administrator | CA administrator on the CA host | local administrator |
+| Result | "fixed", exit 0 | "fixed", exit 0 | "fixed", exit 0 |
+| Second run | "nothing to do", exit 0 | "nothing to do", exit 0 | "nothing to do", exit 0 |
+| Restore-check | IIS configuration file hash-equal | the address serves the CA's own new CRL (hash-equal), same permissions, publication list equal | IIS configuration file hash-equal |
+| Run afterwards against the baseline | equal | equal, except the CRL number (20, now 22) | equal |
+| Commit | `1618893` | `1618893` | `1618893` |
+
+All three passed. In the whole session: one CRL publication (`sub-ca02`), no restart of any CA, no change on any other host. The backup
+folders were for Administrators and SYSTEM only; they were copied privately by hash and removed. "Equal" leaves out values that move
+with time and the note that the OCSP responder answered from its cache.
+
+### Findings
+
+- **C3B-17 (catalog text, Fix before release; the script itself After release). RP-16 does not notice a server without `/CertSrv`** and then
+  reports "fixed" (part b). Now: one sentence in "Where to run it", for example "First check that this server has the CertSrv application:
+  the script does not notice when it is missing." It is outside the script text, so no new live cycle is needed. Later: a real check, with
+  the conversion (ROADMAP N4-1).
+- **C3B-18 (mechanical, Fix before release if RP-37 becomes Offerable, otherwise After release). RP-37's proof record is out of date.** The
+  catalog still says "proven on 2026-12-06 (FIX-8)", but the text was rebuilt and proven on 2026-12-10 (NIGHT-3). The header of a copied
+  script shows that line to the user. That header also shows the session name ("NIGHT-3") for every entry, which belongs to C3B-13.
