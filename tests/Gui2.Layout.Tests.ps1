@@ -190,8 +190,10 @@ Describe 'D13, D20, C1: the issued-certificates table shows what fits, whole' {
         $x.By['CA'].Visible | Should -BeTrue -Because 'FIX-5 B7: with two CAs the CA column is shown by default'
         # The name columns (now with the CA, FIX-5 B7) share the room in proportion; none goes below its minimum (the tooltip has it whole).
         # How to give the names more room at this size is left for the GUI polish session.
-        $x.By['Template'].Width | Should -BeGreaterThan 110
-        $x.By['CommonName'].Width | Should -BeGreaterOrEqual 100
+        # GUI-9: "Common name" is never narrower than its header (108 px, it had 100); the 3 px come from the template column, which
+        # still has more than its own minimum (100).
+        $x.By['Template'].Width | Should -BeGreaterOrEqual 106
+        $x.By['CommonName'].Width | Should -BeGreaterOrEqual 108
         (@($x.Plan.Columns | Where-Object { $_.Visible } | ForEach-Object { $_.Width } | Measure-Object -Sum).Sum) | Should -BeLessOrEqual 606
     }
     It 'leaves the CA column out when one CA issued everything (it would say the same in every row)' {

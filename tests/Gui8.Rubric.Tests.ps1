@@ -165,20 +165,32 @@ BeforeAll {
         & $everywhere 'Light'
         Set-MspkiGuiTheme -Mode Dark -Force; & $settle
         & $everywhere 'Dark'
-        Set-MspkiGuiPalette -Window $win -Theme HighContrast; $g.ThemeEffective = 'HighContrast'
-        if ($null -ne $g.Score) { Update-MspkiGuiScoreView -Score $g.Score; Update-MspkiGuiActionView -Actions $g.Actions; Invoke-MspkiGuiMapDraw -Force }
-        if ($null -ne $g.MapPageDrawn) { Update-MspkiGuiMapPage }
-        & $settle
-        & $everywhere 'High'
+        # The high-contrast palette is made of Windows' system colours. GUI-9: when Windows is in a contrast theme, the audit uses its
+        # colours as they are. When it is not, the system colours of the desktop are no contrast theme at all (and they differ from
+        # one desktop and session to the next: the default highlight blue on white is 4.499:1 or 4.53:1), so the audit shows the window
+        # as each of the four contrast themes Windows ships would.
+        $sets = [ordered]@{}
+        if ([System.Windows.SystemParameters]::HighContrast) { $sets['High'] = $null }
+        else { foreach ($ct in $script:MspkiGuiContrastThemes.Keys) { $sets['High-' + [string]$ct] = $script:MspkiGuiContrastThemes[$ct] } }
+        foreach ($name in $sets.Keys) {
+            if ($null -eq $sets[$name]) { Set-MspkiGuiPalette -Window $win -Theme HighContrast } else { Set-MspkiGuiPalette -Window $win -Theme HighContrast -Colors $sets[$name] }
+            $g.ThemeEffective = 'HighContrast'
+            if ($null -ne $g.Score) { Update-MspkiGuiScoreView -Score $g.Score; Update-MspkiGuiActionView -Actions $g.Actions; Invoke-MspkiGuiMapDraw -Force }
+            if ($null -ne $g.MapPageDrawn) { Update-MspkiGuiMapPage }
+            & $settle
+            & $everywhere $name
+        }
         $win.Close(); Stop-MspkiGuiWatchCheck
-        [pscustomobject]@{ Low = $low.ToArray(); Raw = $raw.ToArray(); Text = [int]$count.Text; Skipped = [int]$count.Skipped; Places = [int]$count.Places; Names = ($places.ToArray() -join ', ') }
+        [pscustomobject]@{ Low = $low.ToArray(); Raw = $raw.ToArray(); Text = [int]$count.Text; Skipped = [int]$count.Skipped; Places = [int]$count.Places; Names = ($places.ToArray() -join ', '); HighSets = [int]$sets.Count }
     } | Select-Object -Last 1
 }
 
 Describe 'GUI-8 Priority 3: the whole window, every page, three palettes' {
     It 'looked at every page and every view in each palette, and measured the text there' {
-        # Eleven pages, five more views of "CAs and templates", the command palette and three sheets: 20 places in each of 3 palettes.
-        $script:R.Places | Should -Be 60 -Because $script:R.Names
+        # Eleven pages, five more views of "CAs and templates", the command palette and three sheets: 20 places in the light palette,
+        # in the dark one and in each high-contrast colour set (Windows' own when it is in a contrast theme, else the four it ships).
+        $script:R.HighSets | Should -BeIn @(1, 4)
+        $script:R.Places | Should -Be (20 * (2 + $script:R.HighSets)) -Because $script:R.Names
         $script:R.Text | Should -BeGreaterThan 3000
         # Text whose background the audit cannot name (a gradient) stays a small part.
         $script:R.Skipped | Should -BeLessThan ($script:R.Text * 0.05)
