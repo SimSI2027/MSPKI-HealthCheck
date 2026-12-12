@@ -406,11 +406,27 @@ function Get-MspkiGuiMapOptions {
     return @{ Status = $st; Type = $ty; FocusId = $fo; OnlyProblems = [bool]$ui.ChkMapProblems.IsChecked; Expanded = $g.MapExpanded.Clone(); Search = [string]$ui.FltMap.Text; Threshold = $script:MspkiGuiMapClusterThreshold; ViewWidth = $vw }
 }
 
+function Test-MspkiGuiMapRelayoutDue {
+    # Whether the page's map should be laid out again for the width its view has now (Test-MspkiGuiMapRelayout with the window's numbers).
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -eq $g.Ui.MapViewport) { return $false }
+    $cw = 0.0; if ($null -ne $g.MapPageCanvas) { $cw = [double]$g.MapPageCanvas.Width }
+    return [bool](Test-MspkiGuiMapRelayout -LaidOutFor ([double]$g.MapLayoutWidth) -ViewWidth ([double]$g.Ui.MapViewport.ActualWidth - 32) -ContentWidth $cw -Scale ([double]$script:MspkiGuiMapFloorScale))
+}
+
+function Test-MspkiGuiMapAtAutoFit {
+    # GUI-9 (C3B-03): whether the page's map still stands exactly where the last automatic fit put it (the user did not zoom or move it).
+    $g = $script:MspkiGui
+    if ($null -eq $g -or -not [string]$g.MapAutoFit) { return $false }
+    return ([string]$g.MapAutoFit -eq ('{0}|{1}|{2}' -f $g.MapZoom, $g.MapOffX, $g.MapOffY))
+}
+
 function Request-MspkiGuiMapRelayout {
-    # Starts (or restarts) the short wait after which the page's map is laid out again for the width the view has now.
+    # Starts (or restarts) the short wait after which the page's map is laid out again for the width the view has now. GUI-9 (C3B-03):
+    # also when only a new fit is due: the map stands where it was fitted and the view has another size (the old place could cut a label).
     $g = $script:MspkiGui
     if ($null -eq $g.MapRelayoutTimer -or $null -eq $g.MapPageModel) { return }
-    if (-not (Test-MspkiGuiMapRelayout -LaidOutFor ([double]$g.MapLayoutWidth) -ViewWidth ([double]$g.Ui.MapViewport.ActualWidth - 32))) { return }
+    if (-not (Test-MspkiGuiMapRelayoutDue) -and -not (Test-MspkiGuiMapAtAutoFit)) { return }
     $g.MapRelayoutTimer.Stop(); $g.MapRelayoutTimer.Start()
 }
 
@@ -548,30 +564,42 @@ function Set-MspkiGuiMapFit {
     # to a view of no size (100 %, top left) and the request was dropped; now it is fitted when the page gets its size.
     if ($Readable -and $vw -le 0) { $g.MapFitPending = $true; return }
     $f = Get-MspkiGuiMapFit -ContentWidth $cv.Width -ContentHeight $cv.Height -ViewWidth $vw -ViewHeight $vh
-    if ($Readable -and $f.Scale -lt 0.84) {
-        $s = 0.84
+    if ($Readable -and $f.Scale -lt $script:MspkiGuiMapFloorScale) {
+        $s = [double]$script:MspkiGuiMapFloorScale
         # GUI-2 (A5-31): a map taller than the view is not centred with both its top and its bottom cut. FINISH-1 B2 (AUDIT-6A A6A-15):
         # it opens on its CAs (Get-MspkiGuiMapOpenY): at its top while they are on show from there, else centred on them.
         $y = ($vh - $cv.Height * $s) / 2.0
         if ($y -lt 8) {
             $y = Get-MspkiGuiMapOpenY -Model $g.MapPageModel -Scale $s -ViewHeight $vh -ContentHeight ([double]$cv.Height) -Top 36
             # GUI-8 (V2-09): the top edge of the view never cuts a node in half (at 150 % scaling and at the minimum size the first
-            # address of the right column sat half under the filter bar).
+            # address of the right column sat half under the filter bar). GUI-9 (C3B-03): with what each node really covers (its
+            # badge above, its two-line label below), so that the gap between two rows of a dense column is found.
             try {
                 $top = 36.0; if ($null -ne $g.MapPageDrawn -and $null -ne $g.MapPageDrawn.Top) { $top = [double]$g.MapPageDrawn.Top }
-                $centers = [double[]]@(foreach ($n in @($g.MapPageModel.Nodes)) { if ($null -ne $n) { [double]$n.Y + $top } })
-                $cas = @(foreach ($n in @($g.MapPageModel.Nodes)) { if ($null -ne $n -and [string]$n.Kind -in @('CA', 'Unknown')) { [double]$n.Y + $top } })
+                $labelHeight = 34.0
+                if ($null -ne $g.MapPageDrawn) { foreach ($d in @($g.MapPageDrawn.Nodes)) { if ($null -ne $d -and $null -ne $d.Label -and $d.Label.ActualHeight -gt $labelHeight) { $labelHeight = [double]$d.Label.ActualHeight } } }
+                $nodes = @(foreach ($n in @($g.MapPageModel.Nodes)) { if ($null -ne $n) { $n } })
+                $centers = New-Object 'double[]' $nodes.Count; $above = New-Object 'double[]' $nodes.Count; $below = New-Object 'double[]' $nodes.Count
+                for ($i = 0; $i -lt $nodes.Count; $i++) {
+                    $reach = Get-MspkiGuiMapNodeReach -Node $nodes[$i] -LabelHeight $labelHeight
+                    $centers[$i] = [double]$nodes[$i].Y + $top; $above[$i] = $reach.Above; $below[$i] = $reach.Below
+                }
+                $cas = @(foreach ($n in $nodes) { if ([string]$n.Kind -in @('CA', 'Unknown')) { [double]$n.Y + $top } })
                 $keep = -1.0; if ($cas.Count -gt 0) { $keep = [math]::Max(0.0, ($cas | Measure-Object -Minimum).Minimum - 26) }
                 # The first CA stays in view only if it was in view before the snap.
                 if ($keep -ge 0 -and ($y + $keep * $s) -lt 0) { $keep = -1.0 }
-                $y = Get-MspkiGuiMapSnapY -Y $y -Scale $s -Centers $centers -KeepTop $keep
+                $y = Get-MspkiGuiMapSnapY -Y $y -Scale $s -Centers $centers -Above $above -Below $below -KeepTop $keep
             }
             catch { $null = $_ }
         }
-        Set-MspkiGuiMapTransform -Scale $s -X ([math]::Max(16.0, ($vw - $cv.Width * $s) / 2.0)) -Y $y
+        # GUI-9 (C3B-03): a map a little wider than the view opens centred on its objects, so the last label is not cut on the right.
+        Set-MspkiGuiMapTransform -Scale $s -X (Get-MspkiGuiMapOpenX -ContentWidth ([double]$cv.Width) -Scale $s -ViewWidth $vw) -Y $y
+        $g.MapAutoFit = '{0}|{1}|{2}' -f $g.MapZoom, $g.MapOffX, $g.MapOffY
         return
     }
     Set-MspkiGuiMapTransform -Scale $f.Scale -X $f.X -Y $f.Y
+    # Where an automatic fit put the map (it follows the view's size until the user zooms or moves it); '' after the user's own "Fit".
+    $g.MapAutoFit = $(if ($Readable) { '{0}|{1}|{2}' -f $g.MapZoom, $g.MapOffX, $g.MapOffY } else { '' })
 }
 
 function Update-MspkiGuiMapLegendMode {
@@ -1002,7 +1030,13 @@ function Initialize-MspkiGuiMapPage {
     $g.MapRelayoutTimer.Add_Tick({
             $s = $script:MspkiGui
             $s.MapRelayoutTimer.Stop()
-            try { if ($null -ne $s.MapPageModel -and $s.Ui.MapViewport.IsVisible -and (Test-MspkiGuiMapRelayout -LaidOutFor ([double]$s.MapLayoutWidth) -ViewWidth ([double]$s.Ui.MapViewport.ActualWidth - 32))) { Update-MspkiGuiMapPage -Fit } } catch { $null = $_ }
+            try {
+                if ($null -ne $s.MapPageModel -and $s.Ui.MapViewport.IsVisible) {
+                    if (Test-MspkiGuiMapRelayoutDue) { Update-MspkiGuiMapPage -Fit }
+                    elseif ((Test-MspkiGuiMapAtAutoFit) -and $null -ne $s.MapPageCanvas) { Set-MspkiGuiMapFit -Readable }
+                }
+            }
+            catch { $null = $_ }
         })
     $vp.Add_PreviewMouseWheel({
         param($s, $e)

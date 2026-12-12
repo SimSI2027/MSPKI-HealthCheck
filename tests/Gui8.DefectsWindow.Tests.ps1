@@ -153,7 +153,11 @@ BeforeAll {
                     $o.Nodes++
                     $cy = [double]$d.Node.Y + $top
                     $t = $g.MapOffY + ($cy - 24) * $s; $b = $g.MapOffY + ($cy + 24) * $s
-                    if ($t -lt -0.5 -and $b -gt 0.5) { $o.CutTop++ }
+                    # Cut by the top edge: what the node really draws (GUI-9: its circle, its badge when it has one, its label box),
+                    # not a band of 24 px each way, which called a node "cut" whose drawing starts under the edge or ends above it.
+                    $reach = Get-MspkiGuiMapNodeReach -Node $d.Node
+                    $ct = $g.MapOffY + ($cy - [double]$reach.Above) * $s; $cb = $g.MapOffY + ($cy + [double]$reach.Below) * $s
+                    if ($ct -lt -0.5 -and $cb -gt 0.5) { $o.CutTop++ }
                     if ($null -ne $mm) {
                         $l = $g.MapOffX + ([double]$d.Node.X - 24) * $s; $rt = $g.MapOffX + [double]$d.LabelEnd * $s
                         if ($l -lt $mm.Right -and $rt -gt $mm.Left -and $t -lt $mm.Bottom -and $b -gt $mm.Top) { $o.Under++ }
