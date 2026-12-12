@@ -1688,3 +1688,13 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   dark map, 1.5:1 to 2.4:1) until a filter changed. `Set-MspkiGuiTheme` now draws that map again (same filters, zoom, selection).
 - Nothing else was found: about 14,700 texts measured, none below its floor, none raw. The lines are not scored here (CHECK-3B does).
 - Next: the full frame set, the one timed full suite, docs/GUI-8.md.
+
+## 2026-12-11: GUI-8 finished (main)
+- Last window change: on a narrow window the Quantum inventory writes the kind of item under the name, so real CA names stay whole
+  (seen in the review frames of a lab run; tested red, then green).
+- Frames for CHECK-3B: 52 sets, 2,769 frames, none failed (both accounts, light, dark, high contrast, the minimum size, 1920 x 1080,
+  125 %, 150 % and a maximised window at 150 %), 266 of them of the Quantum Readiness page; under `out\review-set\`, never committed.
+- The one timed full suite through the harness: 4775 run, 4771 passed, 0 failed, 4 skipped, 29 min 51 s; leftover check clean.
+- Record: `docs/GUI-8.md`. Open items: ROADMAP "GUI-8 follow-ups" (G8-1 to G8-7): README and TESTING page rows, a shortcut for the
+  new page, things that need a person. The rubric lines were not scored.
+- Next: CHECK-3B (independent check of the frames and the rubric).
