@@ -102,13 +102,37 @@ BeforeAll {
         Wait-MspkiGuiIdle -Rounds 2
         'G9JSON ' + ([pscustomobject]$r | ConvertTo-Json -Depth 4 -Compress)
     }.ToString()
+    $bodyFile = Join-Path $TestDrive 'first-result-window.ps1'
+    [System.IO.File]::WriteAllText($bodyFile, $body, (New-Object System.Text.UTF8Encoding($true)))
+    # The process of one window. Inside it the window script runs as every window test runs (RECOVER-1): in an STA runspace, through
+    # Invoke-TestStaWindow with a time limit that closes its windows, and Close-TestStaRunspace in a finally block. The limit of the
+    # process itself (120 s, below) stays as the second bound.
+    $child = {
+        param([string]$tests, [string]$bodyFile, [string]$folder, [string]$module, [string]$results, [string]$outRoot, [int]$alsoSuperseded = 0)
+        $ErrorActionPreference = 'Stop'
+        . (Join-Path $tests 'TestHelpers.ps1')
+        $rs = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+        $rs.ApartmentState = [System.Threading.ApartmentState]::STA
+        $rs.ThreadOptions = [System.Management.Automation.Runspaces.PSThreadOptions]::ReuseThread
+        $rs.Open()
+        $ps = [System.Management.Automation.PowerShell]::Create()
+        $ps.Runspace = $rs
+        [void]$ps.AddScript([System.IO.File]::ReadAllText($bodyFile, [System.Text.Encoding]::UTF8))
+        foreach ($a in @($folder, $module, $results, $outRoot, $alsoSuperseded)) { [void]$ps.AddArgument($a) }
+        try {
+            Invoke-TestStaWindow -PowerShell $ps -TimeoutSeconds 100
+            if ($ps.Streams.Error.Count -gt 0) { throw (($ps.Streams.Error | ForEach-Object { $_.ToString() }) -join '; ') }
+        }
+        finally { [void](Close-TestStaRunspace -PowerShell $ps); $ps.Dispose(); $rs.Dispose() }
+    }.ToString()
     $childFile = Join-Path $TestDrive 'first-result-child.ps1'
-    [System.IO.File]::WriteAllText($childFile, $body, (New-Object System.Text.UTF8Encoding($true)))
+    [System.IO.File]::WriteAllText($childFile, $child, (New-Object System.Text.UTF8Encoding($true)))
+    $script:TestsFolder = $PSScriptRoot
     $script:NewWindow = {
         param([int]$Number)
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $psi.Arguments = ('-NoProfile -STA -NonInteractive -File "{0}" -folder "{1}" -module "{2}" -results "{3}" -outRoot "{4}" -alsoSuperseded {5}' -f $childFile, $script:GuiFolder, $script:ModulePath, $script:Run, (Join-Path $TestDrive ('out-first-{0}' -f $Number)), [int]($Number -eq 0))
+        $psi.Arguments = ('-NoProfile -STA -NonInteractive -File "{0}" -tests "{6}" -bodyFile "{7}" -folder "{1}" -module "{2}" -results "{3}" -outRoot "{4}" -alsoSuperseded {5}' -f $childFile, $script:GuiFolder, $script:ModulePath, $script:Run, (Join-Path $TestDrive ('out-first-{0}' -f $Number)), [int]($Number -eq 0), $script:TestsFolder, $bodyFile)
         $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
         $proc = [System.Diagnostics.Process]::Start($psi)
         $so = $proc.StandardOutput.ReadToEndAsync(); $se = $proc.StandardError.ReadToEndAsync()
