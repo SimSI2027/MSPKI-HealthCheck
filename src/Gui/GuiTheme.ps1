@@ -165,6 +165,9 @@ function Set-MspkiGuiTheme {
         if ($null -ne $g.Score) {
             try { Update-MspkiGuiScoreView -Score $g.Score; Update-MspkiGuiActionView -Actions $g.Actions; Invoke-MspkiGuiMapDraw -Force } catch { $null = $_ }
         }
+        # GUI-8 (rubric A4): the full-page map is drawn by code with the palette's colours of that moment, so it is drawn again too
+        # (same filters, zoom and selection); before, its node icons kept the other theme's colours until a filter changed.
+        if ($null -ne $g.MapPageDrawn) { try { Update-MspkiGuiMapPage } catch { $null = $_ } }
     }
     $ui = $g.Ui
     if ($ui.ContainsKey('BtnTheme')) {

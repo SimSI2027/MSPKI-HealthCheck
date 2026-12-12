@@ -1679,3 +1679,12 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Open for the owner: README.md and docs/TESTING.md do not name the new page in their page tables (GUI-8 may not change them);
   `Docs.Tests` lists that one page by name and fails when the row is added, so the list is emptied then.
 - Next: group 3 (rubric lines A4, A9, A10, C4), then the frame set and the one timed full suite.
+
+## 2026-12-11: GUI-8, group 3 of 3: rubric lines A4, A9, A10 and C4 (main)
+- New test `Gui8.Rubric`: the real window, off-screen, on 20 places (eleven pages, five more views of "CAs and templates", the command
+  palette, three sheets) in the light, dark and high-contrast palettes. A4: every text of an enabled element is measured against what
+  is behind it (4.5:1; 3:1 for large text and icons). A9 / A10: no text is a type name or a format placeholder (the V2-02 kind).
+- Found and fixed with it: after a theme switch the full-page Discovery map kept the node icons of the other theme (dark icons on the
+  dark map, 1.5:1 to 2.4:1) until a filter changed. `Set-MspkiGuiTheme` now draws that map again (same filters, zoom, selection).
+- Nothing else was found: about 14,700 texts measured, none below its floor, none raw. The lines are not scored here (CHECK-3B does).
+- Next: the full frame set, the one timed full suite, docs/GUI-8.md.
