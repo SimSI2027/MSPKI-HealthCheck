@@ -18,6 +18,7 @@ $script:MspkiGuiContrastPairs = @(
     @('B.Accent', 'B.Card', 4.5), @('B.AccentDark', 'B.Card', 4.5), @('B.AccentDark', 'B.AccentSoft', 4.5),
     @('B.OnAccent', 'B.Accent', 4.5), @('B.OnAccent', 'B.AccentDark', 4.5),
     @('B.OnHeader', 'B.Header', 4.5), @('B.HeaderSub', 'B.Header', 4.5), @('B.OnHeader', 'B.HeaderHover', 4.5),
+    @('B.OnHeader', 'B.HeaderAdminBack', 4.5), @('B.HeaderAdminFore', 'B.HeaderAdminBack', 4.5), @('B.HeaderAdminLine', 'B.Header', 3.0),
     @('B.GoodData', 'B.Card', 3.0), @('B.WarnData', 'B.Card', 3.0), @('B.BadData', 'B.Card', 3.0), @('B.AdminData', 'B.Card', 3.0), @('B.InfoData', 'B.Card', 3.0),
     @('B.NeutralData', 'B.Card', 3.0), @('B.BorderStrong', 'B.Card', 3.0), @('B.Accent', 'B.Window', 3.0),
     @('B.OnData', 'B.GoodData', 3.0), @('B.OnData', 'B.BadData', 3.0), @('B.OnData', 'B.InfoData', 3.0), @('B.OnData', 'B.AdminData', 3.0)
@@ -113,8 +114,9 @@ function New-MspkiGuiHighContrastPalette {
             '^B\.(Accent|AccentDark|AccentPressed|Select|Pressed|(Good|Warn|Bad|Info|Admin)Data|CloseHover|CloseHoverPressed|HeaderHover|HeaderPressed)$' { $b = $sc::HighlightBrush; break }
             '^B\.(OnAccent|OnData)$' { $b = $sc::HighlightTextBrush; break }
             '^B\.(Disabled|NeutralData)$' { $b = $sc::GrayTextBrush; break }
-            '^B\.Header$' { $b = $sc::ActiveCaptionBrush; break }
-            '^B\.(OnHeader|HeaderSub|HeaderLine)$' { $b = $sc::ActiveCaptionTextBrush; break }
+            # GUI-8 (V2-03): the Administrator badge sits on the header, so its back is the caption and its line and glyph the caption text.
+            '^B\.(Header|HeaderAdminBack)$' { $b = $sc::ActiveCaptionBrush; break }
+            '^B\.(OnHeader|HeaderSub|HeaderLine|HeaderAdminLine|HeaderAdminFore)$' { $b = $sc::ActiveCaptionTextBrush; break }
         }
         $d[$k] = $b
     }

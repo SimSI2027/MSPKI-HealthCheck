@@ -71,7 +71,7 @@ Describe 'Get-MspkiGuiHealthScore' {
         $uns = & $script:F 'S2' 'IntuneConnector' 'Skipped'; $uns | Add-Member -NotePropertyName StatusCode -NotePropertyValue 'UNSUPPORTED' -Force
         $s = Get-MspkiGuiHealthScore -Findings @((& $script:F 'P1' 'CRL' 'Pass'), $gap, $uns)
         $s.Partial | Should -BeTrue; $s.OnlyExpectedGaps | Should -BeTrue; $s.Quiet | Should -BeTrue
-        $s.PartialText | Should -Be 'Partial: 2 checks need more rights or are not supported on this computer; everything else was checked.'
+        $s.PartialText | Should -Be 'Partial: 2 checks not checked (its finding says what it needs; 1 not supported on this computer); everything else was checked.'
         $caRead = & $script:F 'S3' 'CA' 'Skipped'; $caRead | Add-Member -NotePropertyName StatusCode -NotePropertyValue 'PERMISSION_DENIED' -Force; $caRead | Add-Member -NotePropertyName Sources -NotePropertyValue @('CA:GetCAProperty') -Force
         (Test-MspkiGuiExpectedGap -Finding $caRead) | Should -BeFalse
         $s2 = Get-MspkiGuiHealthScore -Findings @((& $script:F 'P1' 'CRL' 'Pass'), $caRead)
@@ -263,7 +263,7 @@ Describe 'Get-MspkiGuiHeadline (journey J2: the sentence that answers "is my PKI
         # F-03: one status voice; the banner's title ("Needs review") is never the headline.
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber' 'Needs review') -Actions (& $script:Act 0) -Score (& $script:Sc 100) | Should -Be 'Everything checked is healthy.'
         $part = [pscustomobject]@{ HasScore = $true; Overall = 100; NotChecked = 2; OnlyExpectedGaps = $true }
-        Get-MspkiGuiHeadline -Health (& $script:Hl 'Green') -Actions (& $script:Act 0) -Score $part | Should -Be 'Everything checked is healthy; 2 checks need more rights or are not supported here (see Discovery coverage).'
+        Get-MspkiGuiHeadline -Health (& $script:Hl 'Green') -Actions (& $script:Act 0) -Score $part | Should -Be 'Everything checked is healthy; 2 checks not checked (each finding says what it needs; see Discovery coverage).'
         $part.OnlyExpectedGaps = $false
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Amber') -Actions (& $script:Act 0) -Score $part | Should -Be 'Everything checked is healthy; 2 checks could not run (see Discovery coverage).'
         Get-MspkiGuiHeadline -Health (& $script:Hl 'Green') -Actions (& $script:Act 0) -Score (& $script:Sc 85) | Should -Not -Be 'Everything checked is healthy.'

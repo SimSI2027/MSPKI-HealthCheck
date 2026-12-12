@@ -1038,6 +1038,72 @@ function Get-MspkiGuiMapOpenY {
     return [double][math]::Floor([math]::Min($topY, $y))
 }
 
+function Get-MspkiGuiMapSnapY {
+    <#
+    .SYNOPSIS
+    GUI-8 (V2-09): a map taller than its view opened with a node half under the filter bar (the top edge of the view cut it). Given the
+    vertical offset the map would open at, returns an offset at which no node is cut by the top edge: the map moves down until the cut
+    node is whole, or up until it is out of view, whichever moves less and cuts nothing else. The columns of the map have different
+    rows, so every candidate is tried against every node. -Centers: the centre of each node on the canvas (its Y plus the map's top).
+    -KeepTop: the canvas Y that must stay in view (the top of the first CA; -1 for none). The offset never exceeds -MaxY (the map never
+    opens below its own top). When no candidate is clean, the offset with the fewest cut nodes wins. Pure.
+    #>
+    [CmdletBinding()]
+    param([double]$Y, [double]$Scale = 1.0, [AllowEmptyCollection()][double[]]$Centers = @(), [double]$Half = 26, [double]$Margin = 10, [double]$MaxY = 8, [double]$KeepTop = -1)
+    if ($Scale -le 0 -or $null -eq $Centers -or $Centers.Count -eq 0) { return $Y }
+    $cut = {
+        param([double]$at)
+        $n = 0
+        foreach ($c in $Centers) { $t = $at + ($c - $Half) * $Scale; $b = $at + ($c + $Half) * $Scale; if ($t -lt 0 -and $b -gt 0) { $n++ } }
+        $n
+    }
+    if ((& $cut $Y) -eq 0) { return $Y }
+    $cands = New-Object 'System.Collections.Generic.List[double]'
+    foreach ($c in $Centers) {
+        $t = $Y + ($c - $Half) * $Scale; $b = $Y + ($c + $Half) * $Scale
+        # Only nodes near the top edge give useful candidates (within two rows of it).
+        if ($b -lt -4 * $Half * $Scale -or $t -gt 4 * $Half * $Scale) { continue }
+        $cands.Add([math]::Floor($Margin - ($c - $Half) * $Scale))      # down: this node whole, just under the edge
+        $cands.Add([math]::Floor(-($c + $Half) * $Scale - 1))           # up: this node out of view
+    }
+    $base = (& $cut $Y)
+    $best = $Y; $bestCut = $base; $bestMove = [double]::MaxValue
+    foreach ($cand in $cands) {
+        if ($cand -gt $MaxY) { continue }
+        if ($KeepTop -ge 0 -and ($cand + $KeepTop * $Scale) -lt 0) { continue }
+        $n = (& $cut $cand); $move = [math]::Abs($cand - $Y)
+        # Fewer cut nodes wins; among equals that improve on the start, the smaller move.
+        if ($n -lt $bestCut -or ($n -eq $bestCut -and $n -lt $base -and $move -lt $bestMove)) { $best = $cand; $bestCut = $n; $bestMove = $move }
+    }
+    return [double]$best
+}
+
+function Get-MspkiGuiMiniMapCorner {
+    <#
+    .SYNOPSIS
+    GUI-8 (V2-09): the corner of the map's view where the minimap covers no object: its icon or its label. -Rects: one row of four
+    numbers per object, in the view's own coordinates (left, top, right, bottom), as a flat array. Corners are tried in the order
+    bottom right (where it always was), bottom left, top left, top right. Returns the corner's name, or '' when every corner would
+    cover an object. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([double]$ViewWidth, [double]$ViewHeight, [AllowEmptyCollection()][double[]]$Rects = @(), [double]$Width = 186, [double]$Height = 126, [double]$Margin = 12, [double]$Gap = 6)
+    if ($ViewWidth -le 0 -or $ViewHeight -le 0) { return '' }
+    $n = 0; if ($null -ne $Rects) { $n = [int][math]::Floor($Rects.Count / 4) }
+    foreach ($corner in 'BottomRight', 'BottomLeft', 'TopLeft', 'TopRight') {
+        $l = $(if ($corner -like '*Left') { $Margin } else { $ViewWidth - $Margin - $Width }); $t = $(if ($corner -like 'Top*') { $Margin } else { $ViewHeight - $Margin - $Height })
+        $l -= $Gap; $t -= $Gap; $r = $l + $Width + 2 * $Gap; $b = $t + $Height + 2 * $Gap
+        $free = $true
+        for ($i = 0; $i -lt $n; $i++) {
+            $k = $i * 4
+            if ($Rects[$k] -lt $r -and $Rects[$k + 2] -gt $l -and $Rects[$k + 1] -lt $b -and $Rects[$k + 3] -gt $t) { $free = $false; break }
+        }
+        if ($free) { return $corner }
+    }
+    return ''
+}
+
 function Step-MspkiGuiMapZoom {
     # The next zoom stop in (or out) from the current zoom.
     param([double]$Scale, [ValidateSet('In', 'Out')][string]$Direction)

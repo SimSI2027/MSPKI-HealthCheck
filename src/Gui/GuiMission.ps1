@@ -149,7 +149,8 @@ function Get-MspkiGuiHealthScore {
             $parts = @()
             if ($fail -gt 0) { $parts += (Format-MspkiGuiCount -Count $fail -Singular 'failure') }
             if ($warn -gt 0) { $parts += (Format-MspkiGuiCount -Count $warn -Singular 'warning') }
-            if ($skip -gt 0 -and $expected -eq $skip) { $parts += ('{0} not checked (more rights needed or not supported here)' -f $skip) }
+            # GUI-8 (D69): the exact right each unread check needs, in its finding's own words.
+            if ($skip -gt 0 -and $expected -eq $skip) { $parts += ('{0} not checked ({1})' -f $skip, (Get-MspkiGuiGapNeedText -Findings @($mine | Where-Object { Test-MspkiGuiExpectedGap -Finding $_ }))) }
             elseif ($skip -gt 0) { $parts += ('{0} not checked' -f $skip) }
             # F-06: "All checks passed" only when every check of the area ran; a stopped run never claims it.
             $detail = $(if ($parts.Count -gt 0) { $parts -join ', ' } elseif ($Completed) { 'All checks passed' } else { 'No problem in what was checked' })
@@ -197,7 +198,7 @@ function Get-MspkiGuiHealthScore {
     $result = [ordered]@{
         HasScore = $false; Overall = $null; OverallText = [string][char]0x2014; Band = ''; Tone = 'Neutral'; Glyph = ''
         Partial = $partial; PartialText = ''; Reason = ''; Areas = @($areas); HowText = $how; HeldText = ''; HeldTip = ''; BandReason = ''
-        NotChecked = 0; ExpectedGaps = 0; OnlyExpectedGaps = $false; Quiet = $false
+        NotChecked = 0; ExpectedGaps = 0; OnlyExpectedGaps = $false; Quiet = $false; GapNeed = ''
         # FINISH-1 B1 (D27): the administrator-only checks this run did not read, and how the number is read then ("82 or lower").
         AdminGap = $null; OrLower = $false; OverallLabel = [string][char]0x2014; OfText = 'no score'
         CoverageState = $(if ($null -ne $Coverage) { [string]$Coverage.State } else { '' }); CoverageText = $(if ($null -ne $Coverage) { [string]$Coverage.Text } else { '' })
@@ -237,11 +238,13 @@ function Get-MspkiGuiHealthScore {
     $nc = [int](@($areas | ForEach-Object { $_.NotChecked }) | Measure-Object -Sum).Sum
     $ex = [int](@($areas | ForEach-Object { $_.ExpectedGaps }) | Measure-Object -Sum).Sum
     $result.NotChecked = $nc; $result.ExpectedGaps = $ex
+    # GUI-8 (D69): what the unread checks need, named exactly (the right and the host or CA), for every line that mentions them.
+    $result.GapNeed = Get-MspkiGuiGapNeedText -Findings @($all | Where-Object { Test-MspkiGuiExpectedGap -Finding $_ })
     $result.OnlyExpectedGaps = ($Completed -and $nc -gt 0 -and $ex -eq $nc)
     # F-22: a run with no score has nothing for a "partial" note to qualify; the Reason says it all.
     if ($partial -and $result.HasScore) {
         $result.PartialText = $(if (-not $Completed) { 'Partial: the run did not finish, so the score covers only what was checked.' }
-                                elseif ($result.OnlyExpectedGaps) { 'Partial: {0} more rights or {1} not supported on this computer; everything else was checked.' -f $(if ($nc -eq 1) { '1 check needs' } else { '{0} checks need' -f $nc }), $(if ($nc -eq 1) { 'is' } else { 'are' }) }
+                                elseif ($result.OnlyExpectedGaps) { 'Partial: {0} not checked ({1}); everything else was checked.' -f (Format-MspkiGuiCount -Count $nc -Singular 'check'), $result.GapNeed }
                                 else { 'Partial: {0} could not run, so the score covers only what was checked.' -f (Format-MspkiGuiCount -Count $nc -Singular 'check') })
     }
     # F-03: healthy with nothing to do, every area checked except gaps a standard user is expected to have.
@@ -306,6 +309,32 @@ function Get-MspkiGuiAdminGapShort {
         return ('Not read: {0}.' -f $text)
     }
     return ('Not read: {0}.' -f (@($items | ForEach-Object { [string]$_.Name }) -join '; '))
+}
+
+function Get-MspkiGuiGapNeedText {
+    <#
+    .SYNOPSIS
+    GUI-8 (owner decision D69): what a set of checks that could not run needs, in a few words: the exact right of each refused read
+    with its host or CA, from the findings' own words ("needed: local Administrators on <host>; the Read permission on the CA <CA>"),
+    and how many are not supported on this computer. Never the vague "more rights". Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyCollection()][object[]]$Findings = @())
+    $rights = New-Object 'System.Collections.Generic.List[string]'
+    $unnamed = 0; $unsupported = 0
+    foreach ($f in @($Findings)) {
+        if ($null -eq $f) { continue }
+        if ([string]$f.StatusCode -eq 'UNSUPPORTED') { $unsupported++; continue }
+        $r = Get-MspkiGuiRightFromFinding -Finding $f
+        if ($r) { if (-not $rights.Contains($r)) { $rights.Add($r) } } else { $unnamed++ }
+    }
+    $parts = @()
+    if ($rights.Count -gt 0) { $parts += ('needed: ' + ($rights -join '; ')) }
+    if ($unnamed -gt 0) { $parts += $(if ($rights.Count -gt 0) { '{0} more: the finding says what it needs' -f $unnamed } elseif ($unnamed -eq 1) { 'its finding says what it needs' } else { 'each finding says what it needs' }) }
+    if ($unsupported -gt 0) { $parts += ('{0} not supported on this computer' -f $unsupported) }
+    if ($parts.Count -eq 0) { return 'each finding says what it needs' }
+    return ($parts -join '; ')
 }
 
 function Get-MspkiGuiAdminGapHeadline {
@@ -413,7 +442,11 @@ function Get-MspkiGuiActionVerdict {
     if (-not $v) {
         $st = [string]$Finding.Status
         if ($st -in @('Critical', 'Fail')) { $v = 'Act now'; $why = 'It is failing now, so the people or devices that depend on it are affected.' }
-        elseif ($st -eq 'Error') { $v = 'Ask the PKI owner'; $why = 'This run could not finish the check; the PKI owner can run it with the rights it needs.' }
+        elseif ($st -eq 'Error') {
+            # GUI-8 (D69): when the finding names the right the check needs, the reason names it too.
+            $need = Get-MspkiGuiRightFromFinding -Finding $Finding
+            $v = 'Ask the PKI owner'; $why = $(if ($need) { 'This run could not finish the check. It needs {0}; the PKI owner can run it with that right.' -f $need } else { 'This run could not finish the check; its details say why. The PKI owner can run it again.' })
+        }
         elseif ([string]$Finding.Category -eq 'Template' -and [string]$Finding.StatusCode -eq 'CONFIG_RISK') { $v = 'Ask the PKI owner'; $why = 'Only the PKI owner can say whether this template is meant to allow it.' }
         # FINISH-1 B2 (AUDIT-6A A6A-08): a warning whose status code records a failure (an address that did not answer, an enrolment
         # that failed, something expired or invalid) is not "nothing is failing yet".
@@ -614,9 +647,11 @@ function Get-MspkiGuiHeadline {
         $nc = 0; if ($null -ne $Score.PSObject.Properties['NotChecked']) { $nc = [int]$Score.NotChecked }
         if ($unreadText) { return ('Nothing this run could check needs attention.' + $unreadText) }
         if ($nc -le 0) { return 'Everything checked is healthy.' }
-        $why = $(if ([bool]$Score.OnlyExpectedGaps) { 'need more rights or are not supported here' } else { 'could not run' })
-        if ($nc -eq 1) { $why = $(if ([bool]$Score.OnlyExpectedGaps) { 'needs more rights or is not supported here' } else { 'could not run' }) }
-        return ('Everything checked is healthy; {0} {1} (see Discovery coverage).' -f (Format-MspkiGuiCount -Count $nc -Singular 'check'), $why)
+        # GUI-8 (D69): the unread checks say what they need, exactly (the right and the host or CA).
+        $need = ''; if ($null -ne $Score.PSObject.Properties['GapNeed']) { $need = [string]$Score.GapNeed }
+        if (-not $need) { $need = $(if ($nc -eq 1) { 'its finding says what it needs' } else { 'each finding says what it needs' }) }
+        if ([bool]$Score.OnlyExpectedGaps) { return ('Everything checked is healthy; {0} not checked ({1}; see Discovery coverage).' -f (Format-MspkiGuiCount -Count $nc -Singular 'check'), $need) }
+        return ('Everything checked is healthy; {0} could not run (see Discovery coverage).' -f (Format-MspkiGuiCount -Count $nc -Singular 'check'))
     }
     return 'Nothing this run could check needs attention.'
 }

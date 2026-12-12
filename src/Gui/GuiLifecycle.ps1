@@ -133,7 +133,11 @@ function Get-MspkiGuiLifecycleModel {
     foreach ($c in $certs) {
         $id = [string]$c.Id
         $ca = @(foreach ($r in (& $outOf $id 'certificateOf')) { if ($ent.ContainsKey([string]$r.To)) { $r } })
-        if ($ca.Count -gt 0) { $key = [string]$ca[0].To; $gp = & $newGroup $key ([string]$ent[$key].Name) $key }
+        # GUI-8 (F15-1, owner decision D59): a lookalike (a CA's subject, none of its keys) is never a row of that CA: it has a group
+        # of its own, named for what it is.
+        $lookOf = Get-MspkiGuiLookalikeOf -Entity $c
+        if ($lookOf) { $key = 'lookalike:' + $lookOf.ToLowerInvariant(); $gp = & $newGroup $key ('Lookalike of {0}' -f $lookOf) '' }
+        elseif ($ca.Count -gt 0) { $key = [string]$ca[0].To; $gp = & $newGroup $key ([string]$ent[$key].Name) $key }
         else { $subj = [string](& $prop $c 'Subject'); if (-not $subj) { $subj = [string]$c.Name }; $key = 'cagroup:' + $subj.ToLowerInvariant(); $gp = & $newGroup $key (Get-MspkiGuiCnOf $subj) '' }
         $certGroup[$id] = $key
     }
@@ -189,8 +193,17 @@ function Get-MspkiGuiLifecycleModel {
         $sub = $(if ($genText) { $genText + ' ' + [char]0x00B7 + ' ' + $lifeText } else { $lifeText })
         $tip = '{0} of {1}: valid from {2} to {3}. {4}.' -f $label, $gp.Name, $(if ($nb) { Format-MspkiGuiTimelineDate -Date $nb } else { 'an unknown date' }), $(if ($na) { Format-MspkiGuiTimelineDate -Date $na } else { 'an unknown date' }), $count
         if ($historical) { $tip += ' A newer generation of this CA exists; this one stays valid for what it signed until it expires.' }
+        $isCurrent = (-not $historical)
+        # GUI-8 (F15-1, D59): a lookalike is labelled as a lookalike leftover, never as a generation and never "role not confirmed". Its
+        # dates are not a deadline of the PKI, so they are not coloured; its own finding (a warning) still colours the row.
+        $look = Get-MspkiGuiLookalikeLabel -Entity $c
+        if ($null -ne $look) {
+            $label = $look.Label; $sub = $look.Sub; $state = $look.State; $isCurrent = $false
+            $tone = Get-MspkiGuiWorseTone 'Neutral' (& $findTone $id); $countTone = 'Neutral'
+            $tip = '{0} Valid from {1} to {2}. {3}.' -f $look.Tip, $(if ($nb) { Format-MspkiGuiTimelineDate -Date $nb } else { 'an unknown date' }), $(if ($na) { Format-MspkiGuiTimelineDate -Date $na } else { 'an unknown date' }), $count
+        }
         [void]$gp.Certs.Add([pscustomobject]@{ Id = $id; Kind = 'Certificate'; Group = $gp.Key; Label = $label; Sub = $sub; Start = $nb; End = $na; Mark = $null; Tone = $tone; State = $state
-                Countdown = $count; CountdownTone = $countTone; Current = (-not $historical); Tip = $tip; Findings = @(& $findIds $id); Copies = @(); SortKey = $(if ($nb) { $nb.Ticks } else { 0 }) })
+                Countdown = $count; CountdownTone = $countTone; Current = $isCurrent; Tip = $tip; Findings = @(& $findIds $id); Copies = @(); SortKey = $(if ($nb) { $nb.Ticks } else { 0 }) })
     }
 
     # F-07: certificates on this computer that this PKI issued (local evidence) are rows of their own group, so the Timeline and "Runs out
@@ -302,7 +315,7 @@ function Get-MspkiGuiLifecycleModel {
     foreach ($gp in $ordered) {
         # Never an empty group: a CA whose certificate this run could not read says so in a row of its own.
         if ($gp.Certs.Count -eq 0) {
-            $why = $(if ($gp.Unread) { 'This run could not read the CA''s properties (permission denied or the CA did not answer), so its certificate and dates are unknown. Run as a user who may read the CA to see them.' } else { 'No certificate of this CA is in the results.' })
+            $why = $(if ($gp.Unread) { 'This run could not read the CA''s properties (permission denied or the CA did not answer), so its certificate and dates are unknown. If the CA refused this account, reading them needs {0}.' -f (Get-MspkiGuiRightPhrase -Kind CaRead -Name ([string]$gp.Name)) } else { 'No certificate of this CA is in the results.' })
             [void]$gp.Certs.Add([pscustomobject]@{ Id = $gp.CaId; Kind = 'Missing'; Group = $gp.Key; Label = 'CA certificate'; Sub = 'not read'; Start = $null; End = $null; Mark = $null; Tone = $(if ($gp.Unread) { 'Admin' } else { 'Neutral' }); State = 'Could not check'
                     Countdown = 'Dates unknown'; CountdownTone = 'Neutral'; Current = $false; Tip = $why; Findings = @(& $findIds $gp.CaId); Copies = @(); SortKey = 0 })
         }
@@ -493,10 +506,13 @@ function Get-MspkiGuiChainChoice {
         foreach ($c in $certs) {
             $id = [string]$c.Id
             if (-not (& $hasIssuer $id)) { continue }
-            $hist = ([string](& $prop $c 'Lifecycle') -eq 'Historical')
+            # GUI-8 (F15-1, D59): a lookalike is listed after the current certificates, with what it is; it is never "current".
+            $look = Get-MspkiGuiLookalikeLabel -Entity $c
+            $hist = ([string](& $prop $c 'Lifecycle') -eq 'Historical') -or ($null -ne $look)
             if (($pass -eq 1 -and $hist) -or ($pass -eq 3 -and -not $hist)) { continue }
             $gen = [string](& $prop $c 'Generation')
             $t = '{0} {1} {2}{3}' -f (& $caName $id), [char]0x00B7, $(if ($gen) { $gen + ', ' } else { '' }), $(if ($hist) { 'replaced' } else { 'current' })
+            if ($null -ne $look) { $t = '{0} {1} {2}' -f (Get-MspkiGuiCnOf ([string]$c.Name)), [char]0x00B7, $look.Short }
             [void]$items.Add([pscustomobject]@{ Id = $id; Text = $t; Kind = 'CA' })
         }
     }
@@ -639,6 +655,9 @@ function Get-MspkiGuiChainModel {
         $kindText = $(if ([string]$e.Type -eq 'LocalCertificate') { 'Certificate on this computer' } elseif ($isRoot) { 'Root CA certificate' } else { 'CA certificate' })
         $gen = [string](& $prop $e 'Generation'); $life = [string](& $prop $e 'Lifecycle')
         $sub = (@($kindText, $(if ($gen) { 'generation ' + $gen } else { '' }), $(if ($life -eq 'Historical') { 'replaced' } elseif ($life -eq 'Current') { 'current' } else { '' })) | Where-Object { $_ }) -join (' ' + [char]0x00B7 + ' ')
+        # GUI-8 (F15-1, D59): a lookalike says what it is on its card of the chain.
+        $look = Get-MspkiGuiLookalikeLabel -Entity $e
+        if ($null -ne $look) { $sub = $look.Label + ' ' + [char]0x00B7 + ' ' + $look.Sub }
         $note = ''
         if ([string]$e.Type -eq 'LocalCertificate') { $note = $(if ($fromCa -and ($addr.AIA.Count + $addr.CDP.Count + $addr.OCSP.Count) -gt 0) { 'This run did not read the addresses inside this certificate. Shown are the addresses its CA writes into the certificates it issues (from the CA''s settings): Inferred, not read from the certificate.' } else { 'This run did not read the addresses inside this certificate; its issuer is shown below.' }) }
         elseif ($addr.AIA.Count -eq 0 -and $addr.CDP.Count -eq 0 -and -not $isRoot) { $note = 'This certificate names no AIA or CDP address that this run read.' }

@@ -7,7 +7,7 @@
     Description          = 'Read-only, self-discovering health check for Microsoft AD CS (Windows PowerShell 5.1).'
     PowerShellVersion    = '5.1'
     CompatiblePSEditions = @('Desktop')
-    FunctionsToExport    = @('Start-MspkiHealthCheck', 'New-MspkiFinding', 'Get-MspkiSchema', 'Export-MspkiReportFromResults', 'New-MspkiRunControl', 'Get-MspkiDiscoveryTree', 'Get-MspkiFindingSummary', 'Get-MspkiExitCodeInfo', 'ConvertFrom-MspkiResultsDocument', 'ConvertFrom-MspkiJson', 'Read-MspkiResultsJson', 'Get-MspkiFindingDiagnosis', 'Get-MspkiRunCoverage', 'Get-MspkiAdminOnlyGap', 'Get-MspkiCaHierarchy', 'Get-MspkiFixScriptState', 'Get-MspkiFixScriptView', 'ConvertTo-MspkiWatchTarget', 'Invoke-MspkiWatchListAnalysis', 'Get-MspkiThreshold', 'Get-MspkiRightsTable')
+    FunctionsToExport    = @('Start-MspkiHealthCheck', 'New-MspkiFinding', 'Get-MspkiSchema', 'Export-MspkiReportFromResults', 'New-MspkiRunControl', 'Get-MspkiDiscoveryTree', 'Get-MspkiFindingSummary', 'Get-MspkiExitCodeInfo', 'ConvertFrom-MspkiResultsDocument', 'ConvertFrom-MspkiJson', 'Read-MspkiResultsJson', 'Get-MspkiFindingDiagnosis', 'Get-MspkiRunCoverage', 'Get-MspkiAdminOnlyGap', 'Get-MspkiCaHierarchy', 'Get-MspkiFixScriptState', 'Get-MspkiFixScriptView', 'ConvertTo-MspkiWatchTarget', 'Invoke-MspkiWatchListAnalysis', 'Get-MspkiThreshold', 'Get-MspkiRightsTable', 'Get-MspkiRightPhrase')
     CmdletsToExport      = @()
     VariablesToExport    = @()
     AliasesToExport      = @()

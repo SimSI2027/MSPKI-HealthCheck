@@ -109,14 +109,16 @@ function Get-MspkiGuiIssuedCaState {
     recorded points to the CA's finding and claims no cause. Pure.
     #>
     [CmdletBinding()]
-    param([AllowEmptyString()][string]$Status = '', [AllowEmptyString()][string]$Reason = '')
+    param([AllowEmptyString()][string]$Status = '', [AllowEmptyString()][string]$Reason = '',
+        # GUI-8 (D69): the CA, so that "needs rights" names the exact right on it.
+        [AllowEmptyString()][string]$CaName = '')
     $o = [ordered]@{ Word = 'Check failed'; Tone = 'Admin'; Code = 0xE783; Text = 'The read of the CA database did not finish'; Short = 'failed' }
     switch ($Status) {
         'Read' { $o.Word = 'Read'; $o.Tone = 'Good'; $o.Code = 0xE73E; $o.Text = ''; $o.Short = '' }
         'Truncated' { $o.Word = 'Capped'; $o.Tone = 'Warn'; $o.Code = 0xE7BA; $o.Text = ''; $o.Short = '' }
         'Cancelled' { $o.Word = 'Stopped'; $o.Tone = 'Neutral'; $o.Code = 0xE893; $o.Text = ''; $o.Short = '' }
         'Unsupported' { $o.Word = 'Component missing'; $o.Tone = 'Neutral'; $o.Code = 0xE950; $o.Text = 'Not read: the component is not on this computer'; $o.Short = 'no component' }
-        'PermissionDenied' { $o.Word = 'Needs rights'; $o.Tone = 'Admin'; $o.Code = 0xE72E; $o.Text = 'The CA refused this account the read of its database'; $o.Short = 'refused' }
+        'PermissionDenied' { $o.Word = 'Needs rights'; $o.Tone = 'Admin'; $o.Code = 0xE72E; $o.Text = ('The CA refused this account the read of its database: it needs {0}' -f (Get-MspkiGuiRightPhrase -Kind CaRead -Name $CaName)); $o.Short = 'refused' }
         'Timeout' { $o.Word = 'Timed out'; $o.Tone = 'Warn'; $o.Code = 0xE916; $o.Text = 'The CA did not answer within the time limit'; $o.Short = 'timed out' }
         'NotRead' {
             $o.Word = 'Not read'; $o.Tone = 'Neutral'; $o.Code = 0xE738
@@ -153,10 +155,10 @@ function Get-MspkiGuiIssuedCaFact {
     }
     # FINISH-1 B2 (AUDIT-6A A6A-06): "Not read" with its reason under it (two words), from the one state table.
     $reason = ''; if ($null -ne $row.PSObject.Properties['Reason']) { $reason = [string]$row.Reason }
-    $s = Get-MspkiGuiIssuedCaState -Status ([string]$row.Status) -Reason $reason
+    $s = Get-MspkiGuiIssuedCaState -Status ([string]$row.Status) -Reason $reason -CaName $CaName
     $tip = switch ([string]$row.Status) {
         'Unsupported' { 'Not read: this computer does not have the CA administration component.' }
-        'PermissionDenied' { 'Not read: the CA refused this account the read of its database.' }
+        'PermissionDenied' { 'Not read: the CA refused this account the read of its database. Reading it needs {0}.' -f (Get-MspkiGuiRightPhrase -Kind CaRead -Name $CaName) }
         'Timeout' { 'Not read: the CA did not answer within the time limit.' }
         'NotRead' { [string]$s.Text + '.' }
         default { 'Not read: the read of the CA database did not finish.' }
@@ -841,7 +843,7 @@ function Get-MspkiGuiIssuedView {
             default {
                 # FINISH-1 B2 (AUDIT-6A A6A-06): one word per state and the reason the run recorded (Get-MspkiGuiIssuedCaState).
                 $reason = ''; if ($null -ne $c.PSObject.Properties['Reason']) { $reason = [string]$c.Reason }
-                $s = Get-MspkiGuiIssuedCaState -Status $st -Reason $reason
+                $s = Get-MspkiGuiIssuedCaState -Status $st -Reason $reason -CaName ([string]$c.CA)
                 $pill = New-MspkiGuiPill -Text $s.Word -Tone $s.Tone -Code $s.Code; $text = [string]$s.Text
             }
         }
@@ -878,7 +880,9 @@ function Get-MspkiGuiIssuedView {
             $out.State = 'NeedsRights'; $out.Tone = 'Admin'; $out.Glyph = [string][char]0xE72E
             $out.Title = 'This account may not read what the CAs issued'
             $out.Text = 'The option was on and the component is present, but every CA refused this account the read of its database.'
-            $out.Why = 'What to do: ask the owner of each CA for the Read permission on the CA (CA console, Properties, Security), or run the health check as an account that has it. ' + $read
+            # GUI-8 (D69): each CA is named with the exact right on it.
+            $needs = @($cas | ForEach-Object { Get-MspkiGuiRightPhrase -Kind CaRead -Name ([string]$_.CA) }) -join '; '
+            $out.Why = ('What to do: reading them needs {0} (CA console, Properties, Security). Ask the owner of each CA for it, or run the health check as an account that has it. ' -f $needs) + $read
         }
         else {
             $out.State = 'NotRead'; $out.Tone = 'Warn'; $out.Glyph = [string][char]0xE7BA
@@ -1275,12 +1279,14 @@ function Get-MspkiGuiRetireGap {
     Action is the one thing that closes the gap, in the window's words (never a parameter name: users only use the window).
     #>
     [CmdletBinding()]
-    param([AllowEmptyString()][string]$Line = '')
+    param([AllowEmptyString()][string]$Line = '',
+        # GUI-8 (D69): the CA the line is about, so that "needs rights" names the exact right on it.
+        [AllowEmptyString()][string]$CaName = '')
     $state = 'Not checked'; $what = $Line; $action = ''
     if ($Line -match 'was not read \((\w+)\)') {
         $what = 'The certificates it issued: the list of issued certificates of this CA was not read.'
         switch ($Matches[1]) {
-            'PermissionDenied' { $state = 'Needs rights'; $action = 'Run again as an account that may read this CA (the "Read" permission on the CA; CA administrators and certificate managers have it).' }
+            'PermissionDenied' { $state = 'Needs rights'; $action = 'Run again as an account that has {0} (CA administrators and certificate managers have it).' -f (Get-MspkiGuiRightPhrase -Kind CaRead -Name $CaName) }
             'Unsupported' { $state = 'Component missing'; $action = 'Run again on a computer that has the CA database reader (it comes with the AD CS management tools).' }
             'Timeout' { $state = 'Stopped at the time limit'; $action = 'Run again; a large CA database needs a longer time limit for this read.' }
             'Cancelled' { $state = 'Run was cancelled'; $action = 'Run again and let it finish.' }
@@ -1357,7 +1363,7 @@ function Get-MspkiGuiRetirePane {
         $tone = $(switch ($state) { 'NotReady' { 'Warn' } 'NotKnown' { 'Warn' } 'ReadyExcept' { 'Info' } default { 'Good' } })
         $code = $(switch ($state) { 'NotReady' { 0xE7BA } 'NotKnown' { 0xE9CE } 'ReadyExcept' { 0xE946 } default { 0xE73E } })
         [void]$pills.Add((New-MspkiGuiPill -Text $verdictText -Tone $tone -Code $code))
-        $gaps = @($entry.NotChecked | Where-Object { $_ } | ForEach-Object { Get-MspkiGuiRetireGap -Line ([string]$_) })
+        $gaps = @($entry.NotChecked | Where-Object { $_ } | ForEach-Object { Get-MspkiGuiRetireGap -Line ([string]$_) -CaName ([string]$name) })
         $closable = @($gaps | Where-Object { $_.State -ne 'Outside this tool' }).Count
         $partial = ($closable -gt 0)
         if ($partial) { [void]$pills.Add((New-MspkiGuiPill -Text (Format-MspkiGuiCount -Count $closable -Singular 'part not checked' -Plural 'parts not checked') -Tone Warn -Code 0xE9CE)) }

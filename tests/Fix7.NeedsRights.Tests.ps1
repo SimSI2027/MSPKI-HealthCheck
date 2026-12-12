@@ -33,22 +33,22 @@ BeforeAll {
 }
 
 Describe 'V1-25: a healthy Enterprise CA whose CA-side settings need rights' {
-    It 'the CA card (Overview and hierarchy) reads "Healthy" with the notes and a "needs rights" note, never "Could not check"' {
+    It 'the CA card (Overview and hierarchy) reads "Healthy" with the notes and a note that names the right it needs (GUI-8, D69), never "Could not check"' {
         $card = Get-MspkiGuiCaCard -CA $script:Ca -Findings $script:Fs
         $card.StatusPill.Text | Should -Match '^Healthy'
         $card.StatusPill.Text | Should -Match '2 notes'
-        $card.StatusPill.Text | Should -Match 'needs rights'
+        $card.StatusPill.Text | Should -Match 'needs local Administrators on sub-ca02\.corp\.example\.test'
         $card.StatusPill.Text | Should -Not -Match 'Could not check'
         $card.StatusPill.Tone | Should -Be 'Good'
         $card.Status | Should -Not -Be 'CouldNotCheck'
     }
-    It 'the Objects page says the same: "healthy, 2 notes, needs rights", every finding counted, nothing to attend to' {
+    It 'the Objects page says the same: "healthy, 2 notes" and the right it needs by name, every finding counted, nothing to attend to' {
         $row = @(Get-MspkiGuiObjectList -Index $script:Ix -RowById $script:Rows | Where-Object { $_.Id -eq $script:CaId })[0]
         $row.FindingCount | Should -Be 5
         $row.WorstStatus | Should -Not -Be 'CouldNotCheck'
         $row.FindingPill.Tone | Should -Be 'Good'
         $row.SubText | Should -Match 'healthy'
-        $row.SubText | Should -Match 'needs rights'
+        $row.SubText | Should -Match 'needs local Administrators on sub-ca02\.corp\.example\.test'
         $row.SubText | Should -Not -Match 'could not check'
         $row.NeedsAttention | Should -BeFalse
     }
@@ -68,10 +68,10 @@ Describe 'V1-25: a healthy Enterprise CA whose CA-side settings need rights' {
         $fs = @((& $script:Mk 'R1' 'Skipped' 'PERMISSION_DENIED' @('CA:ICertRequest') 'The CA host turned down this account''s request to read the CA.'))
         (Get-MspkiGuiCaCard -CA $script:Ca -Findings $fs).Status | Should -Be 'CouldNotCheck'
     }
-    It 'an administrator whose CA-side read was refused by another domain''s CA host sees the same "needs rights" note' {
+    It 'an administrator whose CA-side read was refused by another domain''s CA host sees the same note with the right it needs' {
         $fs = @((& $script:Mk 'A1' 'Pass' 'OK' @('CA:ICertRequest')), (& $script:Mk 'A2' 'Skipped' 'PERMISSION_DENIED' @('CAHost:WMI:StdRegProv')))
         $card = Get-MspkiGuiCaCard -CA $script:Ca -Findings $fs
         $card.StatusPill.Text | Should -Match '^Healthy'
-        $card.StatusPill.Text | Should -Match 'needs rights'
+        $card.StatusPill.Text | Should -Match 'needs local Administrators on sub-ca02\.corp\.example\.test'
     }
 }

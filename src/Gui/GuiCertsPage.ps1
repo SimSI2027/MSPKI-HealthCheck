@@ -516,20 +516,46 @@ function Set-MspkiGuiPageMargin {
     # While the read-only bar is on show, each page gives back 20 px (10 above its title, 10 below its content), so that the bar costs
     # a page 8 px: at the minimum window size the Findings page keeps its eight rows (AUDIT-6A A6A-11). The margins come back with a
     # live run. A page whose margins are smaller than the standard (the Overview scrolls) is left alone.
-    param([bool]$Tight)
+    # GUI-8 (G7-6): a short window (lower than 740 px) shrinks them further (Get-MspkiGuiPageMargin); both states are kept, so either
+    # caller may leave its own out.
+    param([AllowNull()][object]$Tight = $null, [AllowNull()][object]$Short = $null)
     $g = $script:MspkiGui
     $ui = $g.Ui
     if (-not ($g.PageMargins -is [hashtable])) { $g.PageMargins = @{} }
-    foreach ($tab in @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn, $ui.TabPki)) {
+    if ($null -ne $Tight) { $g.PageTight = [bool]$Tight }
+    if ($null -ne $Short) { $g.PageShort = [bool]$Short }
+    $tightNow = [bool]$g.PageTight; $shortNow = [bool]$g.PageShort
+    foreach ($tab in @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn, $ui.TabPki, $ui.TabQuantum)) {
         if ($null -eq $tab) { continue }
         $c = $tab.Content
         if (-not ($c -is [System.Windows.FrameworkElement])) { continue }
         $key = [string]$tab.Name
         if (-not $g.PageMargins.ContainsKey($key)) { $g.PageMargins[$key] = $c.Margin }
         $m = $g.PageMargins[$key]
-        if ($Tight -and $m.Top -ge 20 -and $m.Bottom -ge 20) { $c.Margin = New-Object System.Windows.Thickness($m.Left, ($m.Top - 10), $m.Right, ($m.Bottom - 10)) }
-        elseif ($c.Margin -ne $m) { $c.Margin = $m }
+        $v = Get-MspkiGuiPageMargin -Top $m.Top -Bottom $m.Bottom -Tight $tightNow -Short $shortNow
+        $want = New-Object System.Windows.Thickness($m.Left, [double]$v.Top, $m.Right, [double]$v.Bottom)
+        if ($c.Margin -ne $want) { $c.Margin = $want }
     }
+}
+
+function Update-MspkiGuiShortMode {
+    <#
+    .SYNOPSIS
+    GUI-8 (G7-6): follows the height of the window's content. In a short window (Test-MspkiGuiShortWindow) the root is tagged "Short"
+    (the page subtitles and the map's legend follow the tag in the XAML) and the page margins shrink. Cheap: it acts only on a change.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -eq $g.Window) { return }
+    $root = $g.Window.Content
+    if (-not ($root -is [System.Windows.FrameworkElement])) { return }
+    $short = Test-MspkiGuiShortWindow -ViewHeight ([double]$root.ActualHeight)
+    if ($g.ContainsKey('PageShort') -and [bool]$g.PageShort -eq $short -and ([string]$root.Tag -eq 'Short') -eq $short) { return }
+    $root.Tag = $(if ($short) { 'Short' } else { '' })
+    Set-MspkiGuiPageMargin -Short $short
+    try { Update-MspkiGuiNavMode } catch { $null = $_ }
+    try { Update-MspkiGuiMapLegendMode } catch { $null = $_ }
 }
 
 # ------------------------------------------------------------------------------------------------------------- Keyboard order
@@ -638,7 +664,7 @@ function Initialize-MspkiGuiCertsPage {
     if ($null -ne $ui.BtnRights) { $ui.BtnRights.Add_Click({ try { [void](Open-MspkiGuiRightsSheet) } catch { $null = $_ } }) }
     if ($null -ne $ui.BtnRunThresholds) { $ui.BtnRunThresholds.Add_Click({ try { [void](Open-MspkiGuiThresholdSheet -OfRun) } catch { $null = $_ } }) }
     $ui.BtnReadOnlyRun.Add_Click({ Start-MspkiGuiRun })
-    if ($g.Window.Content -is [System.Windows.FrameworkElement]) { $g.Window.Content.Add_SizeChanged({ try { Update-MspkiGuiReadOnlyWhen } catch { $null = $_ } }) }
+    if ($g.Window.Content -is [System.Windows.FrameworkElement]) { $g.Window.Content.Add_SizeChanged({ try { Update-MspkiGuiReadOnlyWhen; Update-MspkiGuiShortMode } catch { $null = $_ } }) }
     # Priority 4: each table is one Tab stop.
     foreach ($n in 'FindingsGrid', 'PkiGrid', 'PkiIssuedGrid', 'PkiAddrGrid') { if ($null -ne $ui[$n]) { Set-MspkiGuiGridTabStop -Grid $ui[$n] } }
     # Grouped by category, the Findings table is a list of groups: Tab stops on each group's header (to fold it) and once in its rows.

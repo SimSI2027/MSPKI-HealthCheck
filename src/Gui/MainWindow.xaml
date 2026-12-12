@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="MSPKI Health Check" Width="1360" Height="860" MinWidth="1080" MinHeight="700"
+        Title="MSPKI Health Check" Width="1360" Height="860" MinWidth="1080" MinHeight="600"
         WindowStartupLocation="CenterScreen" Style="{DynamicResource AppWindow}">
   <!-- Custom title bar with the in-box WindowChrome (no compiled code, no window effects). -->
   <WindowChrome.WindowChrome>
@@ -871,7 +871,8 @@
         </StackPanel>
       </DataTemplate>
 
-      <!-- The user badge in the title bar (icon + word; purple tint for Administrator). -->
+      <!-- The user badge in the title bar (icon + word; purple tint for Administrator). GUI-8 (V2-03): the tint comes from the palette
+           (B.HeaderAdmin*), so in high contrast it is the caption's own system colours and the word stays readable. -->
       <DataTemplate x:Key="HeaderBadge">
         <Border x:Name="Bd" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource B.HeaderLine}" Padding="8,0" Height="24" ToolTip="Rights of the account this window runs as">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -881,7 +882,7 @@
         </Border>
         <DataTemplate.Triggers>
           <DataTrigger Binding="{Binding Tone}" Value="Admin">
-            <Setter TargetName="Bd" Property="BorderBrush" Value="#8F6CC9"/><Setter TargetName="Bd" Property="Background" Value="#3A2D57"/><Setter TargetName="G" Property="Foreground" Value="#D9C8F5"/>
+            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.HeaderAdminLine}"/><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.HeaderAdminBack}"/><Setter TargetName="G" Property="Foreground" Value="{DynamicResource B.HeaderAdminFore}"/>
           </DataTrigger>
         </DataTemplate.Triggers>
       </DataTemplate>
@@ -928,6 +929,8 @@
       <Style x:Key="PageSub" TargetType="TextBlock" BasedOn="{StaticResource Muted}">
         <Style.Triggers>
           <DataTrigger Binding="{Binding Tag, ElementName=NavList}" Value="Compact"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+          <!-- GUI-8 (G7-6): a short window (lower than 740 px) gives the line's height to the page's content. -->
+          <DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
         </Style.Triggers>
       </Style>
 
@@ -1003,7 +1006,17 @@
         <DockPanel>
           <!-- Compact navigation (narrow window): the environment collapses to one icon with the facts in its tooltip. -->
           <Border x:Name="NavEnvCompact" DockPanel.Dock="Bottom" Visibility="Collapsed" ToolTip="Environment: widen the window to see the forest, domain, domain controller and account" AutomationProperties.Name="Environment" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,1,0,0" Height="48" Background="Transparent">
-            <TextBlock Style="{StaticResource Glyph}" Text="&#xE774;" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
+            <!-- GUI-8 (G7-6): in a short window the wide page list keeps this one line too (the facts are in its tooltip and on the Overview), so that no page of the list is cut. -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="20,0,0,0"/>
+                  <Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=NavList}" Value="Compact"><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="Margin" Value="0"/></DataTrigger></Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+              <TextBlock Style="{StaticResource Glyph}" Text="&#xE774;" Foreground="{DynamicResource B.Muted}"/>
+              <TextBlock Text="Environment" Style="{StaticResource NavLabel}" Foreground="{DynamicResource B.Muted}" Margin="12,0,0,0"/>
+            </StackPanel>
           </Border>
           <Border x:Name="NavEnv" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Border}" BorderThickness="0,1,0,0" Padding="20,14,16,6">
             <StackPanel>
@@ -1749,6 +1762,8 @@
                           <Button x:Name="BtnMapCollapse" DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.Name="Group the addresses again" ToolTip="Fold the expanded groups back into one counted node per host">
                           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE70E;" FontSize="12"/><TextBlock Text="Group again"/></StackPanel>
                         </Button>
+                        <!-- GUI-8 (V2-09, G7-6): in a short window the legend is behind this button, so the map keeps its height. -->
+                        <ToggleButton x:Name="BtnMapLegend" DockPanel.Dock="Right" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Show or hide what the colours and lines of the map mean" AutomationProperties.Name="Show the legend of the map"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock Text="Legend"/></StackPanel></ToggleButton>
                         <TextBlock x:Name="TxtMapPageStats" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                       </DockPanel>
                     </Border>
@@ -3268,13 +3283,17 @@
                           </ListBox.ItemContainerStyle>
                         </ListBox>
                         <Border x:Name="PkiWatchEmpty" Visibility="Collapsed" Background="{DynamicResource B.Card}">
-                          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="32,28">
-                            <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,14">
-                              <TextBlock Style="{StaticResource Glyph}" Text="&#xE7B3;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
-                            </Border>
-                            <TextBlock x:Name="TxtPkiWatchEmptyTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                            <TextBlock x:Name="TxtPkiWatchEmptyText" TextAlignment="Center" TextWrapping="Wrap"/>
-                          </StackPanel>
+                          <!-- GUI-8 (G7-6): in a short window the words were cut above and below. They scroll now, and the icon gives its room to them. -->
+                          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="About the watch-list">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Margin="32,20">
+                              <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,14">
+                                <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                                <TextBlock Style="{StaticResource Glyph}" Text="&#xE7B3;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
+                              </Border>
+                              <TextBlock x:Name="TxtPkiWatchEmptyTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                              <TextBlock x:Name="TxtPkiWatchEmptyText" TextAlignment="Center" TextWrapping="Wrap"/>
+                            </StackPanel>
+                          </ScrollViewer>
                         </Border>
                       </Grid>
                     </DockPanel>

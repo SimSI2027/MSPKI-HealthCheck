@@ -480,12 +480,21 @@ function Get-MspkiGuiCaCertSheet {
         if ($files.ContainsKey($tp) -and $files[$tp]) { [void]$facts.Add((Get-MspkiGuiCertFact 'Saved as' $(if ($OutputFolder) { Join-Path (Format-MspkiGuiShownPath -Path $OutputFolder) $files[$tp] } else { $files[$tp] }))) }
         $title = $(if ($sorted.Count -eq 1) { 'The certificate' } else { 'Certificate {0} of {1}' -f $n, $sorted.Count })
         if ($life -and $life -ne 'Unknown') { $title = '{0} ({1})' -f $title, (Get-MspkiGuiStatusLabel -Value $life).ToLowerInvariant() }
+        # GUI-8 (F15-1, D59): a lookalike is named as one; it is never "replaced" (that is a word for a CA's own earlier certificate).
+        $lookC = Get-MspkiGuiLookalikeLabel -Entity $c
+        if ($null -ne $lookC) { $title = '{0} ({1})' -f $(if ($sorted.Count -eq 1) { 'The certificate' } else { 'Certificate {0} of {1}' -f $n, $sorted.Count }), $lookC.State.ToLowerInvariant() }
         $text = $(if ($null -eq $i) { 'The run knows this certificate by its thumbprint only; its fields were not read.' } else { '' })
         [void]$sections.Add((New-MspkiGuiPkiSection -Title $title -Facts $facts.ToArray() -Text $text))
         [void]$copy.Add(''); [void]$copy.Add($title)
         foreach ($f in $facts) { [void]$copy.Add(('  {0}: {1}' -f $f.Name, $f.Value)) }
     }
     $intro = $(if ($sorted.Count -eq 1) { 'The certificate of this CA as the run read it. Only the public certificate: a private key is never read.' } else { 'This CA has {0} certificates (it was renewed): the newest first. Only the public certificates: a private key is never read.' -f $sorted.Count })
+    # GUI-8 (F15-1, D59): the sheet of a lookalike says in its label, title and first line that this is not a certificate of the CA.
+    $lookOne = Get-MspkiGuiLookalikeLabel -Entity $one
+    if ($null -ne $lookOne) {
+        $copy[0] = ('Lookalike certificate (not a certificate of {0})' -f $lookOne.Of)
+        return (New-MspkiGuiSheet -Kind 'CaCert' -Glyph 0xEB95 -Label $lookOne.Label -Title ('Lookalike of {0}' -f $lookOne.Of) -Intro ($lookOne.Tip + ' Only the public certificate is shown: a private key is never read.') -Sections $sections.ToArray() -CopyText ($copy -join "`r`n") -Status 'Read-only: this shows what the run read. Nothing is changed.')
+    }
     return (New-MspkiGuiSheet -Kind 'CaCert' -Glyph 0xEB95 -Label 'CA certificate' -Title $CaName -Intro $intro -Sections $sections.ToArray() -CopyText ($copy -join "`r`n") -Status 'Read-only: this shows what the run read. Nothing is changed.')
 }
 
@@ -620,6 +629,36 @@ function Test-MspkiGuiReadOnlyBarShort {
     [CmdletBinding()]
     param([double]$ViewHeight)
     return ($ViewHeight -gt 0 -and $ViewHeight -lt 780)
+}
+
+function Test-MspkiGuiShortWindow {
+    <#
+    .SYNOPSIS
+    GUI-8 (G7-6): true when the window's content is lower than 740 px. A 1920 x 1080 screen at 150 % scaling leaves 1280 x 720, and
+    1280 x 672 with the taskbar on show; a 1366 x 768 screen leaves less than 700. The minimum height is now 600. In a short window
+    each page gives its height to its content: the line under the page title is left out, the page margins shrink
+    (Get-MspkiGuiPageMargin), the environment of the page list is one line and the map's legend is behind a button.
+    0 (not laid out yet) is false. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([double]$ViewHeight)
+    return ($ViewHeight -gt 0 -and $ViewHeight -lt 740)
+}
+
+function Get-MspkiGuiPageMargin {
+    <#
+    .SYNOPSIS
+    The top and bottom margin of a page from its standard ones. With the read-only bar on show a page gives back 10 px above and below
+    (GUI-7: the bar then costs a page 8 px). In a short window (Test-MspkiGuiShortWindow) the margins are 12 and 12, or 8 and 8 under
+    the bar. A page whose standard margins are smaller than 20 px (the Overview scrolls) is left alone. Returns { Top; Bottom }. Pure.
+    #>
+    [CmdletBinding()]
+    param([double]$Top, [double]$Bottom, [bool]$Tight = $false, [bool]$Short = $false)
+    if ($Top -lt 20 -or $Bottom -lt 20) { return [pscustomobject]@{ Top = $Top; Bottom = $Bottom } }
+    if ($Short) { $v = $(if ($Tight) { 8.0 } else { 12.0 }); return [pscustomobject]@{ Top = $v; Bottom = $v } }
+    if ($Tight) { return [pscustomobject]@{ Top = ($Top - 10); Bottom = ($Bottom - 10) } }
+    return [pscustomobject]@{ Top = $Top; Bottom = $Bottom }
 }
 
 function Get-MspkiGuiReadOnlyBar {

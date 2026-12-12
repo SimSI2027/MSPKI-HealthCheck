@@ -772,6 +772,115 @@ function ConvertTo-MspkiGuiFlag {
     return [string]::Equals(([string]$Value).Trim(), 'True', [System.StringComparison]::OrdinalIgnoreCase)
 }
 
+function Get-MspkiGuiLookalikeOf {
+    <#
+    .SYNOPSIS
+    GUI-8 (F15-1, owner decision D59): the name of the CA whose subject a lookalike certificate copies, or '' when the certificate is
+    not a lookalike. Reads the entity of the object graph (Properties.Lookalike, LookalikeOf) or an inventory entry (Lookalike,
+    LookalikeOf) alike. A lookalike without a recorded CA name answers with the common name of its own subject. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowNull()]$Entity)
+    if ($null -eq $Entity) { return '' }
+    $src = $Entity
+    if ($null -ne $Entity.PSObject.Properties['Properties'] -and $null -ne $Entity.Properties) { $src = $Entity.Properties }
+    $flag = $null; if ($null -ne $src.PSObject.Properties['Lookalike']) { $flag = $src.Lookalike }
+    if ($null -eq $flag -or -not (ConvertTo-MspkiGuiFlag $flag)) { return '' }
+    $of = ''; if ($null -ne $src.PSObject.Properties['LookalikeOf']) { $of = [string]$src.LookalikeOf }
+    if (-not $of) {
+        $subject = ''
+        if ($null -ne $src.PSObject.Properties['Subject']) { $subject = [string]$src.Subject }
+        if (-not $subject -and $null -ne $Entity.PSObject.Properties['Name']) { $subject = [string]$Entity.Name }
+        if ($subject -match '(?i)(?:^|,)\s*CN=([^,]+)') { $of = $Matches[1].Trim() } else { $of = $subject }
+    }
+    if (-not $of) { $of = 'a CA of this run' }
+    return $of
+}
+
+function Get-MspkiGuiLookalikeLabel {
+    <#
+    .SYNOPSIS
+    GUI-8 (F15-1, D59): how the window names a lookalike certificate, everywhere: { Label; Sub; State; Short; Tip; Of }. $null when the
+    certificate is not a lookalike. The words are the report's ("Lookalike certificate", "not a certificate of <CA>") and the
+    finding's ("a lookalike leftover, not a generation of that CA"). Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Entity)
+    $of = Get-MspkiGuiLookalikeOf -Entity $Entity
+    if (-not $of) { return $null }
+    return [pscustomobject][ordered]@{
+        Of    = $of
+        Label = 'Lookalike certificate'
+        Sub   = 'lookalike leftover ' + [char]0x00B7 + (' not a certificate of {0}' -f $of)
+        State = 'Lookalike leftover'
+        Short = 'lookalike leftover, not a certificate of {0}' -f $of
+        Tip   = 'Lookalike certificate: it carries the name of {0} but none of that CA''s keys, so it is a leftover, not a generation of that CA. Its finding says where it is published.' -f $of
+    }
+}
+
+function Get-MspkiGuiRightPhrase {
+    <#
+    .SYNOPSIS
+    GUI-8 (owner decisions D64 and D69): the exact right that unlocks a read, with the host or CA it applies to, in the engine's own
+    words (Get-MspkiRightPhrase, src/Model/RightsText.ps1), so that a line of the window reads as the finding and the report do:
+    "local Administrators on <host>", "the Read permission on the CA <CA>", "CA Administrator on <CA>". Where the module is not loaded
+    (a pure test, the map worker) the same three patterns are used; tests\Gui8.Defects.Tests.ps1 holds the two together. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)][ValidateSet('LocalAdmin', 'CaRead', 'CaAdmin')][string]$Kind, [AllowEmptyString()][string]$Name = '', [string]$Role = 'the host')
+    if ($null -ne (Get-Command -Name 'Get-MspkiRightPhrase' -CommandType Function -ErrorAction SilentlyContinue)) { return [string](Get-MspkiRightPhrase -Kind $Kind -Name $Name -Role $Role) }
+    switch ($Kind) {
+        'LocalAdmin' { return ('local Administrators on {0}' -f $(if ($Name) { $Name } else { $Role })) }
+        'CaRead' { if ($Name) { return ('the Read permission on the CA {0}' -f $Name) } else { return 'the Read permission on this CA' } }
+        'CaAdmin' { return ('CA Administrator on {0}' -f $(if ($Name) { $Name } else { 'this CA' })) }
+    }
+}
+
+# The three shapes of an exact right (D69), as the engine writes them into a finding.
+# A host is a DNS name (its last dot, the end of the sentence, is not part of it); a CA name runs to the next full stop or bracket.
+$script:MspkiGuiRightPattern = '(?<right>local Administrators on (?:(?:the|each) (?:CA host|NDES host|web server|host)|[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)|the Read permission on (?:this CA|the CA [^.;,()]+?(?=\s*(?:[.;,()]|$)))|CA Administrator on [^.;,()]+?(?=\s*(?:[.;,()]|$)))'
+
+function Get-MspkiGuiRightFromFinding {
+    <#
+    .SYNOPSIS
+    GUI-8 (D69): the exact right a finding itself names ("Reading them needs local Administrators on <host>."), read from its message,
+    its notes and its evidence, in that order. '' when the finding names none. The window then says the same words as the report. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowNull()]$Finding)
+    if ($null -eq $Finding) { return '' }
+    $texts = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($n in 'Message', 'Notes') { if ($null -ne $Finding.PSObject.Properties[$n] -and [string]$Finding.$n) { $texts.Add([string]$Finding.$n) } }
+    if ($null -ne $Finding.PSObject.Properties['Evidence']) { foreach ($e in @($Finding.Evidence)) { if ([string]$e) { $texts.Add([string]$e) } } }
+    foreach ($t in $texts) {
+        $m = [regex]::Match($t, $script:MspkiGuiRightPattern)
+        if ($m.Success) { return $m.Groups['right'].Value.Trim().TrimEnd('.') }
+    }
+    return ''
+}
+
+function Get-MspkiGuiRightNeed {
+    <#
+    .SYNOPSIS
+    GUI-8 (D69): the exact right a discovery method needs, for the rows of "what the run tried": a read on a CA host or an NDES host
+    needs local Administrators there; a read of the CA itself or of its database needs the Read permission on that CA; a read of
+    Active Directory needs read access to the PKI configuration (every signed-in user of the forest has it unless it was taken away).
+    '' for a method that needs no right. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowEmptyString()][string]$Method = '', [AllowEmptyString()][string]$CaName = '', [AllowEmptyString()][string]$HostName = '')
+    if ($Method -like 'CAHost:*') { return (Get-MspkiGuiRightPhrase -Kind LocalAdmin -Name $HostName -Role 'the CA host') }
+    if ($Method -like 'NdesHost:*') { return (Get-MspkiGuiRightPhrase -Kind LocalAdmin -Name $HostName -Role 'the NDES host') }
+    if ($Method -like 'WebHost:*') { return (Get-MspkiGuiRightPhrase -Kind LocalAdmin -Name $HostName -Role 'the web server') }
+    if ($Method -like 'CA:*') { return (Get-MspkiGuiRightPhrase -Kind CaRead -Name $CaName) }
+    if ($Method -like 'AD:*') { return 'read access to the PKI configuration in Active Directory (Public Key Services in the Configuration partition; Authenticated Users have it by default)' }
+    return ''
+}
+
 function Get-MspkiGuiCoverageOf {
     <#
     .SYNOPSIS
@@ -827,6 +936,7 @@ function Get-MspkiGuiAdNotReadReason {
     param([AllowEmptyString()][string]$Issue = '')
     if ($Issue -eq 'Refused') {
         return [pscustomobject]@{ Issue = 'Refused'; Why = 'Active Directory refused this account the read of the PKI configuration (permission denied)'
+            # GUI-8 (D69): the exact right, and where.
             Advice = 'Ask the directory owner why this account may not read the Public Key Services container, then run again' }
     }
     return [pscustomobject]@{ Issue = 'Unreachable'; Why = 'Active Directory could not be read'; Advice = 'Connect to the domain network and run again' }
@@ -853,7 +963,7 @@ function Get-MspkiGuiAdNotReadText {
     param($Data, [switch]$WithAdvice)
     if ((Get-MspkiGuiAdReadIssue -Data $Data) -eq 'Refused') {
         $t = 'Not read: Active Directory refused this account'
-        if ($WithAdvice) { $t = 'Active Directory refused this account the read of the PKI configuration, so no CA was looked for. Ask the directory owner why this account may not read it, then run again.' }
+        if ($WithAdvice) { $t = 'Active Directory refused this account the read of the PKI configuration, so no CA was looked for. Reading it needs read access to the Public Key Services container in the Configuration partition of the forest (Authenticated Users have it by default). Ask the directory owner why this account does not, then run again.' }
         return $t
     }
     if ($WithAdvice) { return 'Active Directory could not be read, so no CA was looked for. Connect to the domain network and run again.' }

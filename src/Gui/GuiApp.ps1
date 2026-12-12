@@ -372,7 +372,11 @@ function Update-MspkiGuiNavMode {
     }
     else {
         $ui.NavColumn.Width = New-Object System.Windows.GridLength(232)
-        $ui.NavList.Tag = ''; $ui.NavEnv.Visibility = 'Visible'; $ui.NavEnvCompact.Visibility = 'Collapsed'
+        # GUI-8 (G7-6): in a short window (the root is tagged "Short") the environment is one line, as in the compact list: with its
+        # five facts the page list was cut in a maximised window at 150 % scaling.
+        $short = ($g.Window.Content -is [System.Windows.FrameworkElement] -and [string]$g.Window.Content.Tag -eq 'Short')
+        $ui.NavList.Tag = ''
+        $ui.NavEnv.Visibility = $(if ($short) { 'Collapsed' } else { 'Visible' }); $ui.NavEnvCompact.Visibility = $(if ($short) { 'Visible' } else { 'Collapsed' })
     }
     # Status tiles: one row of eight on a wide window, two rows of four otherwise.
     $cols = 4
@@ -975,8 +979,9 @@ function Clear-MspkiGuiResult {
     $ui.TxtOutputPath.ToolTip = (Format-MspkiGuiShownPath -Path $g.OutputRoot)
     [void](Update-MspkiGuiHeader -Summary $null)
     $c = Get-MspkiGuiContext -Summary $null
-    $ui.TxtWelcomeContext.Text = 'This window runs as {0} ({1}). Administrator rights are not required; some local checks on a CA server need them. Output goes to: {2}' -f `
-        $c.Items[3].Value, $c.Badge.Text.ToLowerInvariant(), (Format-MspkiGuiShownPath -Path $g.OutputRoot)
+    # GUI-8 (D69): the line names the exact right the extra checks need.
+    $ui.TxtWelcomeContext.Text = 'This window runs as {0} ({1}). Administrator rights are not required. A few extra checks read settings on a CA server and need {3}; without it they say so and everything else still runs. Output goes to: {2}' -f `
+        $c.Items[3].Value, $c.Badge.Text.ToLowerInvariant(), (Format-MspkiGuiShownPath -Path $g.OutputRoot), (Get-MspkiGuiRightPhrase -Kind LocalAdmin -Role 'that CA server')
 }
 
 function Show-MspkiGuiResult {

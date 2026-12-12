@@ -1651,3 +1651,16 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Part B (branches, not merged): PQC-2 on feature/quantum-readiness-2 (PQ1-2, Stage 4 from issued counts, D81 weak-today health check);
   MIG-3 on feature/migration-planner (main merged in; D82 offline-root evidence import). The history hygiene scan reads every branch:
   `cabforum.org` (a PQC-2 source) added to its allow-list here too. Records: `docs/NIGHT-4.md`, and PQC-2.md / MIG-3.md on the branches.
+
+## 2026-12-11: GUI-8, group 1 of 3: window defects (main)
+- V2-03: the Administrator badge has its own palette keys and takes system colours in high contrast. G7-6: the window's minimum height
+  is 600 (was 700); below 740 px of height the pages go to a short layout (tight margins, no page subtitle, the environment as one line,
+  the map legend behind a "Legend" button) and anything that still overflows scrolls. V2-09: the map's opening view never cuts a node at
+  the top, and the minimap moves to the free corner instead of covering nodes (125 %, 150 %, minimum size).
+- F15-1: a certificate that only copies a CA's subject is labelled "lookalike leftover" in the Timeline, the chain picker, the chain card
+  and the CA certificate sheet. D69 in the window: every line that says an account needs rights names the right and the host or CA
+  (CA card, Objects, coverage, issued certificates, retire pane, score lines, verdict, welcome line), from the finding's own words;
+  `Get-MspkiRightPhrase` is exported for it (read-only accessor). The refused-AD headline is unchanged (TESTING.md quotes it).
+- Tests: `Gui8.Defects` (30, pure) and `Gui8.DefectsWindow` (18, window), each red on the old code first; seven older tests that pinned
+  the vague words now expect the exact right. A batch of 85 GUI test files: 2028 run, 9 failed (all pinned old wording), fixed and re-run green.
+- Next: group 2 (the Quantum Readiness page), group 3 (rubric lines A4, A9, A10, C4), then the frame set and the one timed full suite.

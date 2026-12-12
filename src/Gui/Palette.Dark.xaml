@@ -71,4 +71,8 @@
   <SolidColorBrush x:Key="B.NavSelect" Color="#2E3137"/>
   <SolidColorBrush x:Key="B.Badge" Color="#3A3E45"/>
   <SolidColorBrush x:Key="B.HeaderLine" Color="#4A5160"/>
+  <!-- The Administrator badge on the header (the header is dark in both themes, so both palettes hold the same three). -->
+  <SolidColorBrush x:Key="B.HeaderAdminBack" Color="#3A2D57"/>
+  <SolidColorBrush x:Key="B.HeaderAdminLine" Color="#8F6CC9"/>
+  <SolidColorBrush x:Key="B.HeaderAdminFore" Color="#D9C8F5"/>
 </ResourceDictionary>

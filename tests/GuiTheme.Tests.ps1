@@ -44,9 +44,9 @@ Describe 'Palettes (data files)' {
             $t = Get-Content -LiteralPath (Join-Path $script:GuiFolder $f) -Raw
             $t | Should -Not -Match 'StaticResource B\.' -Because $f
             $t | Should -Not -Match 'x:Key="B\.' -Because $f
-            # Left on purpose: the header (dark in every theme) role badge, the palette backdrop and shadows.
+            # Left on purpose: the palette backdrop and shadows. (GUI-8, V2-03: the Administrator badge's three colours moved to the palettes.)
             $hex = @([regex]::Matches($t, '"#[0-9A-Fa-f]{6,8}"') | ForEach-Object { $_.Value.Trim('"').ToUpperInvariant() } | Sort-Object -Unique)
-            foreach ($h in $hex) { $h | Should -BeIn @('#000000', '#8F6CC9', '#3A2D57', '#D9C8F5', '#59101828', '#101828') -Because "$f has $h" }
+            foreach ($h in $hex) { $h | Should -BeIn @('#000000', '#59101828', '#101828') -Because "$f has $h" }
         }
     }
 }

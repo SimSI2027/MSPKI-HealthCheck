@@ -71,7 +71,7 @@ Describe 'Decommission readiness: the pane model (pure), every state' {
         $p.Title | Should -Be 'Can Example Issuing CA 01 be retired?'
     }
     It 'partial: a part that was not read is named with its state and the one action that closes the gap' -ForEach @(
-        @{ Line = 'The certificates it issued: the issued-certificate inventory of this CA was not read (PermissionDenied).'; State = 'Needs rights'; Action = 'as an account that may read this CA' }
+        @{ Line = 'The certificates it issued: the issued-certificate inventory of this CA was not read (PermissionDenied).'; State = 'Needs rights'; Action = 'as an account that has the Read permission on the CA Example Issuing CA 01' }
         @{ Line = 'The certificates it issued: the issued-certificate inventory of this CA was not read (Unsupported).'; State = 'Component missing'; Action = 'on a computer that has the CA database reader' }
         @{ Line = 'The certificates it issued: the issued-certificate inventory was not asked for (run with -IncludeIssuedCertificates on a computer with the CA database reader, as an account that may read the CA).'; State = 'Not asked for'; Action = 'Also read what each CA has issued' }
         @{ Line = 'The certificates it issued: it is not an Enterprise CA of this forest, so its database cannot be read from here (look on the CA itself).'; State = 'Not readable from here'; Action = 'on the CA itself' }
