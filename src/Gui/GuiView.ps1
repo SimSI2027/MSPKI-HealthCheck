@@ -762,6 +762,13 @@ function Get-MspkiGuiCaCard {
         if (-not $rightText) { $rightText = Get-MspkiGuiRightPhrase -Kind LocalAdmin -Name ([string]$CA.DnsHostName) -Role 'the CA host' }
     }
     $statusPill = Get-MspkiGuiCaStatusPill -Findings $counted -NeedsRights:$needsRights -RightText $rightText
+    # GUI-9: the same state in two parts, for a place too narrow for one badge (the Hierarchy list): the state alone, and the right
+    # with its host in the same words. Empty when the badge holds no right (a CA with a problem of its own shows that problem).
+    $statePill = $statusPill; $rightsNote = ''
+    if ($needsRights) {
+        $statePill = Get-MspkiGuiCaStatusPill -Findings $counted
+        if ([string]$statusPill.Text -ne [string]$statePill.Text) { $rightsNote = ([string]$statusPill.Text).Substring(([string]$statePill.Text).Length + $script:MspkiGuiDot.Length) } else { $statePill = $statusPill }
+    }
     $tplCount = @($CA.Templates | Where-Object { $_ }).Count
     $cesCount = @($CA.EnrollmentServers | Where-Object { $_ }).Count
     $hostName = [string]$CA.DnsHostName
@@ -775,6 +782,8 @@ function Get-MspkiGuiCaCard {
         ExpiryPill   = $expiryPill
         CrlPill      = $crlPill
         StatusPill   = $statusPill
+        StatePill    = $statePill
+        RightsText   = $rightsNote
         Status       = $worst
         Certificates = $certs.Count
         Templates    = $tplCount

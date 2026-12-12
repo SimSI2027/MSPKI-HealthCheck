@@ -33,7 +33,9 @@ function Save-Gui9Dump {
 }
 
 function New-Gui9EstateFile {
-    param([Parameter(Mandatory = $true)][string]$Folder, [int]$IssuedRows = 40)
+    param([Parameter(Mandatory = $true)][string]$Folder, [int]$IssuedRows = 40,
+        # Changes the document before it is written (gets the document as its one argument).
+        [scriptblock]$Change = $null)
     Import-Module $script:ModulePath -Force
     . (Join-Path $script:RepoRoot 'tools\dev\demo-site\EstateSample.ps1')
     . (Join-Path $PSScriptRoot 'Gui8.QuantumEstate.ps1')
@@ -43,9 +45,35 @@ function New-Gui9EstateFile {
     $pq = & $script:Estate -StandardUser
     $doc.Inventory | Add-Member -NotePropertyName QuantumReadiness -NotePropertyValue (& $script:Analyze $pq).Model -Force
     $doc.Inventory.CACertificates = @(@($doc.Inventory.CACertificates) + @($pq.Discovery.Inventory.CACertificates | ForEach-Object { $_ | Select-Object -Property * -ExcludeProperty Certificate }))
+    if ($null -ne $Change) { & $Change $doc }
     $runFile = Join-Path $Folder 'results.json'
     [System.IO.File]::WriteAllText($runFile, ($doc | ConvertTo-Json -Depth 40 -Compress), (New-Object System.Text.UTF8Encoding($false)))
     return $runFile
+}
+
+# What a normal user's run holds for every Enterprise CA: the CA-side settings were not read, and the finding names the right
+# and the host. Use as New-Gui9EstateFile -Change $script:Gui9NeedsRights. The host names are long on purpose (a real estate's are).
+$script:Gui9NeedsRights = {
+    param($doc)
+    $model = @($doc.Findings | Where-Object { [string]$_.Category -eq 'CA' })[0]
+    $extra = New-Object System.Collections.ArrayList
+    $services = @('NDES', 'CES', 'CEP', 'WebEnrollment', 'IntuneConnector')
+    foreach ($ca in @($doc.Inventory.EnterpriseCAs)) {
+        if ($null -eq $ca -or -not [string]$ca.Name) { continue }
+        # The CA itself is healthy with notes (the state that carries the right): what the estate holds against it becomes a note.
+        foreach ($own in @($doc.Findings | Where-Object { $null -ne $_ -and $services -notcontains [string]$_.Category -and ([string]$_.RelatedCA -eq [string]$ca.Name -or [string]$_.Target -eq [string]$ca.Name) })) {
+            if ([string]$own.Status -notin @('Pass', 'Information')) { $own.Status = 'Information'; $own.Severity = 'None'; $own.StatusCode = 'OK' }
+        }
+        $longHost = '{0}.emea.corp.example.test' -f (([string]$ca.DnsHostName) -split '\.')[0]
+        $f = $model | Select-Object -Property *
+        $f.Id = 'GUI9-NR-' + [string]$ca.Name
+        $f.Category = 'CA'; $f.Status = 'Skipped'; $f.Severity = 'None'; $f.StatusCode = 'PERMISSION_DENIED'; $f.Confidence = 'Confirmed'
+        $f.Target = [string]$ca.Name; $f.RelatedCA = [string]$ca.Name
+        $f.Message = ('Needs rights: the CA-side settings of {0} (auditing, policy flags) were not read: the CA host refused this account. Reading them needs local Administrators on {1}.' -f $ca.Name, $longHost)
+        $f.Sources = @('CAHost:WMI:StdRegProv'); $f.Evidence = @(); $f.EntityIds = @()
+        [void]$extra.Add($f)
+    }
+    $doc.Findings = @(@($doc.Findings) + $extra.ToArray())
 }
 
 # The start of a window script. Its caller passes: the src\Gui folder, the module path, the results file, the output folder.

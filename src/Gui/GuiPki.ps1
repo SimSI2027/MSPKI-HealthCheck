@@ -212,6 +212,10 @@ function Get-MspkiGuiPkiHierarchyView {
                 $statusPill = Get-MspkiGuiCaStatusPill -Findings $own
                 $crlPill = Get-MspkiGuiPkiCrlPill -Name ([string]$n.Name) -Subject ([string]$n.Subject) -Findings $Findings
             }
+            # GUI-9: the list's badge says the state only, so that the name of the CA keeps its room; the right this account lacks
+            # (with its host) stands on a line of its own under the row, in the row's sentence and in the pane.
+            $listPill = $statusPill; $rightsText = ''
+            if ($null -ne $card -and $n.Kind -ne 'UnknownIssuer' -and [string]$card.RightsText) { $listPill = $card.StatePill; $rightsText = [string]$card.RightsText }
             if ($n.ExpectedOff) { $offPill = New-MspkiGuiPill -Text 'Expected to be off' -Tone Neutral -Code 0xE946 }
             # Templates served: the CA's own list when it answered, else the AD list (marked).
             $tplText = $script:MspkiGuiPkiDash; $tplTip = 'Not an Enterprise CA: it publishes no certificate templates in Active Directory.'; $tplSay = 'no templates (not an Enterprise CA)'; $tplCount = -1
@@ -239,11 +243,15 @@ function Get-MspkiGuiPkiHierarchyView {
             $say = (@(@(('{0}, {1}{2}' -f $n.Name, $n.KindText, $under), $(if ($n.ExpectedOff) { 'expected to be off' }), $statusSay, $(if ($n.Kind -ne 'UnknownIssuer') { $valid.Say }), ([string]$crlPill.Text), $(if ($n.Kind -ne 'UnknownIssuer') { $tplSay }), $issuedSay) | Where-Object { $_ }) -join ', ')
             [void]$rows.Add([pscustomobject][ordered]@{
                 Key = [string]$n.Key; Tag = 'pkica:' + [string]$n.Key; Group = $group; Name = [string]$n.Name; Label = $(if ($labels.ContainsKey([string]$n.Name)) { [string]$labels[[string]$n.Name] } else { [string]$n.Name }); Sub = $sub; Kind = [string]$n.Kind; KindText = [string]$n.KindText
+                # GUI-9: the right this account lacks, on a line of its own under the row's cells (the whole width of the list, so it is
+                # never cut and never takes the room of the name); it starts under the name.
+                RightsText = $rightsText; HasRights = [bool]$rightsText; RightsLine = $(if ($rightsText) { 'CA-side settings not read: ' + $rightsText } else { '' })
+                RightsMargin = ('{0},-7,8,9' -f ([int]$n.Depth * 18 + $(if ($isRoot) { 0 } else { 22 })))
                 Depth = [int]$n.Depth; Indent = ('{0},0,0,0' -f ([int]$n.Depth * 18)); HasParent = (-not $isRoot); NotConfirmed = ((-not $isRoot) -and -not [bool]$n.IssuerConfirmed)
                 Glyph = $(if ($n.Kind -eq 'UnknownIssuer') { [string][char]0xE9CE } else { [string][char]0xEB95 })
                 StatusPill = $statusPill; OffPill = $offPill; Status = $worst; ExpectedOff = [bool]$n.ExpectedOff
                 # The Status column: an offline root says "Expected to be off" unless one of its own findings needs attention.
-                ShownPill = $(if ($n.ExpectedOff -and $worst -notin @('Warning', 'Fail', 'Critical', 'Error')) { (New-MspkiGuiPill -Text 'Expected off' -Tone Neutral -Code 0xE946) } else { $statusPill })
+                ShownPill = $(if ($n.ExpectedOff -and $worst -notin @('Warning', 'Fail', 'Critical', 'Error')) { (New-MspkiGuiPill -Text 'Expected off' -Tone Neutral -Code 0xE946) } else { $listPill })
                 Valid = $(if ($n.Kind -eq 'UnknownIssuer') { [pscustomobject]@{ Date = $script:MspkiGuiPkiDash; Left = ''; Tone = 'Neutral'; Glyph = '' } } else { $valid })
                 ValidDate = $(if ($n.Kind -eq 'UnknownIssuer') { $script:MspkiGuiPkiDash } else { [string]$valid.Date }); ValidLeft = $(if ($n.Kind -eq 'UnknownIssuer') { '' } else { [string]$valid.Left }); ValidTone = [string]$valid.Tone; ValidGlyph = [string]$valid.Glyph
                 CrlPill = $crlPill; CrlCell = (Get-MspkiGuiPkiCrlCell -Pill $crlPill); TemplatesText = $tplText; TemplatesTip = $tplTip; TemplateCount = $tplCount
@@ -718,14 +726,40 @@ function Get-MspkiGuiPkiCaPane {
         [void]$facts.Add((& $fact 'CRL' $(if ($null -ne $Row.PSObject.Properties['CrlCell'] -and $null -ne $Row.CrlCell) { [string]$Row.CrlCell.Text } else { [string]$Row.CrlPill.Text })))
         [void]$facts.Add((& $fact 'Key and signature' ([string]$Row.KeyText)))
         if ([int]$n.Generations -gt 1) { [void]$facts.Add((& $fact 'Certificate generations' ([string]$n.Generations))) }
+        # GUI-9: the right the list's badge no longer carries, in full, in text that wraps (the host breaks after a dot).
+        $rowRight = $(if ($null -ne $Row.PSObject.Properties['RightsText']) { [string]$Row.RightsText } else { '' })
+        if ($rowRight) {
+            $rf = & $fact 'CA-side settings' ('Not read: ' + $rowRight)
+            $cut = $rowRight.LastIndexOf(' ')
+            if ($cut -gt 0) { $rf.Shown = 'Not read: ' + $rowRight.Substring(0, $cut + 1) + (Format-MspkiGuiBreakText -Text $rowRight.Substring($cut + 1)) }
+            [void]$facts.Add($rf)
+        }
     }
     [void]$sections.Add((New-MspkiGuiPkiSection -Title 'This CA' -Facts $facts.ToArray()))
     # Place in the hierarchy: the issuer and the CAs it signed, each a link.
     $hl = New-Object System.Collections.ArrayList
     if ($null -ne $View) {
+        # GUI-9: in a link the name of the CA wins over its badge. The badge says the state alone ("Healthy"; the number of notes is
+        # on the CA's own row and pane); the right a CA's settings need stands in the link's second line, in full (it wraps, and the
+        # host breaks after a dot).
+        $rightOf = {
+            param($r)
+            $t = $(if ($null -ne $r.PSObject.Properties['RightsText']) { [string]$r.RightsText } else { '' })
+            if (-not $t) { return '' }
+            $cut = $t.LastIndexOf(' ')
+            if ($cut -gt 0) { $t = $t.Substring(0, $cut + 1) + (Format-MspkiGuiBreakText -Text $t.Substring($cut + 1)) }
+            return ($script:MspkiGuiPkiSep + $t)
+        }
+        $pillOf = {
+            param($r)
+            $p = $(if ($null -ne $r.PSObject.Properties['ShownPill'] -and $null -ne $r.ShownPill) { $r.ShownPill } else { $r.StatusPill })
+            $at = ([string]$p.Text).IndexOf($script:MspkiGuiPkiSep)
+            if ($at -gt 0) { return [pscustomobject][ordered]@{ Text = ([string]$p.Text).Substring(0, $at); Tone = $p.Tone; Glyph = $p.Glyph } }
+            return $p
+        }
         $parent = @($View.Rows | Where-Object { $_.Key -eq [string]$n.ParentKey })[0]
-        if ($null -ne $parent) { [void]$hl.Add([pscustomobject]@{ Tag = $parent.Tag; Glyph = $parent.Glyph; Name = $parent.Label; Sub = $(if ($n.IssuerConfirmed) { 'Signed this CA' } else { 'Signed this CA (issuer not confirmed: matched by name)' }); Pill = $(if ($null -ne $parent.PSObject.Properties['ShownPill'] -and $null -ne $parent.ShownPill) { $parent.ShownPill } else { $parent.StatusPill }); Tip = 'Open this CA' }) }
-        foreach ($c in @($View.Rows | Where-Object { $_.Node.ParentKey -eq [string]$n.Key })) { [void]$hl.Add([pscustomobject]@{ Tag = $c.Tag; Glyph = $c.Glyph; Name = $c.Label; Sub = 'Signed by this CA' + $script:MspkiGuiPkiSep + $c.KindText; Pill = $(if ($null -ne $c.PSObject.Properties['ShownPill'] -and $null -ne $c.ShownPill) { $c.ShownPill } else { $c.StatusPill }); Tip = 'Open this CA' }) }
+        if ($null -ne $parent) { $pr = (& $rightOf $parent); [void]$hl.Add([pscustomobject]@{ Tag = $parent.Tag; Glyph = $parent.Glyph; Name = $parent.Label; Sub = $(if ($n.IssuerConfirmed) { 'Signed this CA' } else { 'Signed this CA (issuer not confirmed: matched by name)' }) + $pr; Pill = (& $pillOf $parent); Tip = 'Open this CA'; Tall = [bool]$pr }) }
+        foreach ($c in @($View.Rows | Where-Object { $_.Node.ParentKey -eq [string]$n.Key })) { $cr = (& $rightOf $c); [void]$hl.Add([pscustomobject]@{ Tag = $c.Tag; Glyph = $c.Glyph; Name = $c.Label; Sub = 'Signed by this CA' + $script:MspkiGuiPkiSep + $c.KindText + $cr; Pill = (& $pillOf $c); Tip = 'Open this CA'; Tall = [bool]$cr }) }
     }
     if ($hl.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Place in the hierarchy' -Links $hl.ToArray())) }
     elseif ([int]$n.Depth -eq 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Place in the hierarchy' -Text 'A root: it signed its own certificate. No CA found in this run was signed by it.')) }
@@ -1768,9 +1802,11 @@ function Get-MspkiGuiIssuedTileMark {
 
 function Test-MspkiGuiPkiGlanceFit {
     # Whether the "At a glance" cards fit under the hierarchy's rows: the card's fixed parts, every row and group heading, the cards.
-    param([double]$PanelHeight = 0, [int]$Rows = 0, [int]$Groups = 0)
+    param([double]$PanelHeight = 0, [int]$Rows = 0, [int]$Groups = 0,
+        # GUI-9: rows that carry one more line (the right this account lacks).
+        [int]$RightsRows = 0)
     if ($Rows -le 0 -or $PanelHeight -le 0) { return $false }
-    return ($PanelHeight -ge (46 + 36 + 40 + $Rows * 56 + $Groups * 40 + 150 + 24))
+    return ($PanelHeight -ge (46 + 36 + 40 + $Rows * 56 + $RightsRows * 22 + $Groups * 40 + 150 + 24))
 }
 
 function Get-MspkiGuiPkiGlance {

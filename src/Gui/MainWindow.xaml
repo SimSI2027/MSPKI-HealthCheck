@@ -638,7 +638,15 @@
             <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Name}"/>
             <ContentPresenter Grid.Column="2" Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" VerticalAlignment="Center" Margin="8,0,-6,0"/>
             <TextBlock Grid.Column="3" Grid.RowSpan="2" Style="{StaticResource Glyph}" Text="&#xE76C;" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Sub}" Style="{StaticResource Small}" TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis" ToolTip="{Binding Sub}"/>
+            <!-- GUI-9: two lines at most, except a link that says which right a CA's settings need: that one is shown in full. -->
+            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Sub}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Sub}">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Small}">
+                  <Setter Property="MaxHeight" Value="34"/>
+                  <Style.Triggers><DataTrigger Binding="{Binding Tall}" Value="True"><Setter Property="MaxHeight" Value="120"/></DataTrigger></Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
           </Grid>
         </Button>
       </DataTemplate>
@@ -2700,6 +2708,10 @@
               </Style>
               <!-- One CA of the hierarchy: indented under its issuer, with what a PKI owner asks first. The whole row is read as one sentence. -->
               <DataTemplate x:Key="PkiHierRow">
+               <!-- GUI-9: the cells, and under them (only for a CA whose settings this account may not read) one line with the right
+                    it needs and the host. The line has the whole width of the list and wraps, so it is never cut, and the badge in
+                    the Status column says the state only: the name of the CA keeps its room. -->
+               <StackPanel Background="Transparent">
                 <Grid Height="52" Background="Transparent">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" MinWidth="140"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierStatus"/><ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="PkiHierValid"/><ColumnDefinition Width="Auto" MinWidth="88" SharedSizeGroup="PkiHierCrl"/><ColumnDefinition Width="Auto" MinWidth="78" SharedSizeGroup="PkiHierTpl"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
@@ -2752,6 +2764,11 @@
                     <TextBlock Text="{Binding KeyText}" Width="150" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding KeyText}" Visibility="{Binding Visibility, ElementName=TxtPkiHierKeyHead}"/>
                   </StackPanel>
                 </Grid>
+                <DockPanel Margin="{Binding RightsMargin}" Visibility="{Binding HasRights, Converter={StaticResource BoolToVis}}">
+                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="11" Foreground="{DynamicResource B.Muted}" Margin="0,2,6,0" VerticalAlignment="Top"/>
+                  <TextBlock Text="{Binding RightsLine}" Style="{StaticResource Small}" TextWrapping="Wrap"/>
+                </DockPanel>
+               </StackPanel>
               </DataTemplate>
               <!-- A summary tile of the issued certificates: a button that filters the table. -->
               <DataTemplate x:Key="PkiTile">
