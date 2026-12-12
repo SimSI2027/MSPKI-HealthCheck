@@ -8,7 +8,41 @@ names is kept outside the repository.
 Commit under test: **`1618893`**. Its product code is identical to `9120bb8` (GUI-8's last commit): only `CLAUDE.md` differs (the owner
 decisions, the first commit of this session).
 
-(The verdict and the tables are completed at the end of the session; the document grows item by item.)
+## Verdict
+
+**Ready after the listed fixes.** No Release blocker was found. Ten findings are classed "Fix before release" (one more, C3B-18, only if
+RP-37 becomes Offerable). Nine of them are wording, layout or colour; C3B-11 is a wrong statement by the engine.
+
+One point needs an owner decision. The window rubric asks for 8 on every line, and seven lines are at 6 or 7. The listed fixes answer the
+causes of five of them (A3, A4, A9, A10, C4). **A5 and B5 would stay at 7**: their causes (C3B-10, C3B-20) are classed "After release",
+because they cost comfort and hide nothing. If the bar is applied to the letter, those two move up to "Fix before release".
+
+## Findings
+
+| No. | Kind | Class | Finding |
+|---|---|---|---|
+| C3B-01 | mechanical | Fix before release | Public pages are out of date: README, CHANGELOG, USER-GUIDE and the quantum how-to say the window has no Quantum Readiness page; README says ten pages, each one key away (there are eleven, one without a key); CHANGELOG lists exit codes 0/1/2 for 6 scripts (now 41 of 44) |
+| C3B-02 | mechanical | After release | The leftover check reports the owner's own browser when a tab title holds the product's name (`tests/TestHelpers.ps1:532`) |
+| C3B-03 | window | Fix before release | V2-09 is not closed: the first address of the map and its label are cut by the filter bar |
+| C3B-04 | window | Fix before release | CAs and templates > Hierarchy: CA names cut or missing, pushed out by the long rights badge (new in GUI-8) |
+| C3B-05 | window | Fix before release | Windows contrast themes: the selected row of every list cannot be read (1.4:1 to 1.9:1) |
+| C3B-06 | window | Fix before release | Run options at the minimum height: "Run with these options" and "Close" are cut off |
+| C3B-07 | window | Fix before release | The Quantum page's key and the title of PQ-03 contradict D63 on DSA |
+| C3B-08 | window | Fix before release | Text cut without an ellipsis where the missing part changes the meaning ("Expires in 11") |
+| C3B-09 | mechanical | After release | The fix-frame renderer skips the removal confirmation without saying so |
+| C3B-10 | window | After release | Small points, among them one list row on the Timeline at the minimum height (the cause of A5) |
+| C3B-11 | engine | Fix before release | Quantum criteria say "Not met" where the truth is "Could not check" |
+| C3B-12 | engine | After release | A watch-list certificate alone can set stage 4, with stages 2 and 3 "Reached" beside criteria that say "Not met" |
+| C3B-13 | engine | Fix before release | Internal words a customer cannot know ("owner decision D52", "hard rule 4", "ROADMAP") on the page and in the report; session names in the header of copied scripts |
+| C3B-14 | window | After release | The four stage names are not explained on the page |
+| C3B-15 | window | After release | The Quantum page has no Ctrl+digit; it is still reasonably reachable by keyboard |
+| C3B-16 | engine | After release | A foreign certificate with only a CA's common name is called that CA's current certificate in one warning |
+| C3B-17 | script | Fix before release (text); After release (script) | RP-16 does not notice a server without `/CertSrv`: add a sentence to "Where to run it" now, a real check later |
+| C3B-18 | mechanical | Fix before release only if RP-37 becomes Offerable | RP-37's proof record names an older cycle than its text |
+| C3B-19 | mechanical | After release | Shipped texts name documents that are not in the zip |
+| C3B-20 | window | After release | The first result of a window holds it for about 1.9 s (the cause of B5) |
+
+Sources and details are in the sections below.
 
 ## 1. State
 
@@ -117,7 +151,13 @@ script chooser, removal confirmation. Each account and each scale was seen at le
   the colour marks of the Timeline and map legends are all alike (the rows still say it in words). At the minimum height the Timeline
   shows one list row. On PKI services the same "could not check" finding about the CA database stands five times. In the narrow Quantum
   inventory the "Found at" column is gone, so the same certificate seen in two places looks like a double entry.
-- **C3B-01 (documents) and C3B-02 (leftover check)** are in the findings table.
+- **C3B-20 (window, After release). The first result of a window holds it once for about 1.9 s** (measured here; later results under 0.2 s
+  after a 0.6 s start). This is the only cause of B5's 7.
+- **C3B-01 (mechanical, Fix before release). Public pages are out of date.** "No Quantum Readiness page yet": `README.md:64`,
+  `docs/CHANGELOG.md:37`, `docs/USER-GUIDE.md:259`, `docs/HOWTO/quantum-readiness.md:10`. "Ten pages, each one key away": `README.md:127`.
+  Already done but still listed as open: `docs/CHANGELOG.md:64` and the Status part of README. Exit codes: `docs/CHANGELOG.md:60`.
+- **C3B-02 (mechanical, After release). The leftover check** matches window titles, so a browser tab that shows the project page counts as a
+  leftover (`tests/TestHelpers.ps1:532`). It was left alone.
 
 ## 4. Quantum Readiness page
 
@@ -216,12 +256,15 @@ Only the script's own first test was run on `web01`, which has no `/CertSrv`; th
   (this server answers 404).
 - The script would then back up the configuration and **change something**: it writes "Require SSL" and Extended Protection for a folder that
   is not there.
-- Its own check at the end would pass: IIS answers 403 under "Require SSL" before it looks for the content (measured read-only on the Web
-  Enrollment host: a page that does not exist answers 403 there, and 404 elsewhere on the same site).
+- Its own check at the end would most likely pass: IIS answers 403 under "Require SSL" before it looks for the content (measured read-only on
+  the Web Enrollment host: a page that does not exist answers 403 there, and 404 elsewhere on the same site).
 
-**In plain words: on the wrong server RP-16 changes IIS and then reports "fixed", exit code 0, while the real Web Enrollment server is still
-open to the relay attack.** The harm is small (the setting touches nothing that exists, the undo line works, the next health check still
-shows the warning), and the offer names the right host. A server without HTTPS is refused safely.
+**In plain words: on the wrong server RP-16 changes IIS.** That follows from its text and the measured first test. **It would then most likely
+report "fixed" with exit code 0**, while the real Web Enrollment server is still open to the relay attack. This second part is a
+conclusion, not something seen: it was measured on a folder that exists, not on one that does not. If the check failed instead, the script
+would end with "not fixed" and exit code 1, although 2 is right after a change; so the exit code is wrong either way. A run on a
+throw-away IIS server without `/CertSrv` would settle it. The harm is small (the setting touches nothing that exists, the undo line puts the
+values back, the next health check still shows the warning), and the offer names the right host. A server without HTTPS is refused safely.
 
 **Recommendation: RP-16 stays Offerable for test release 2, with one sentence added outside the script text** (C3B-17). Its proven text stays,
 as D87 says. RP-34 needs nothing for this release.
@@ -266,8 +309,8 @@ with time and the note that the OCSP responder answered from its cache.
 
 ### Findings
 
-- **C3B-17 (catalog text, Fix before release; the script itself After release). RP-16 does not notice a server without `/CertSrv`** and then
-  reports "fixed" (part b). Now: one sentence in "Where to run it", for example "First check that this server has the CertSrv application:
+- **C3B-17 (catalog text, Fix before release; the script itself After release). RP-16 does not notice a server without `/CertSrv`**, changes it
+  and most likely reports "fixed" (part b). Now: one sentence in "Where to run it", for example "First check that this server has the CertSrv application:
   the script does not notice when it is missing." It is outside the script text, so no new live cycle is needed. Later: a real check, with
   the conversion (ROADMAP N4-1).
 - **C3B-18 (mechanical, Fix before release if RP-37 becomes Offerable, otherwise After release). RP-37's proof record is out of date.** The
@@ -279,7 +322,9 @@ with time and the note that the OCSP responder answered from its cache.
 **C3-01 is fixed.** The lab has no lookalike now: FIX-15 removed its test certificate, all 5 certificates in NTAuth belong to an Enterprise CA
 by thumbprint, and adding one was not authorised. So the recheck put it into the run instead of into the directory: an export of `1618893`
 with one added line, which hands two extra certificates to the product's own NTAuth reader. The certificates were made in memory, newer than
-the real ones, with no key kept. All the rest was the real engine against the real lab. One run for each account:
+the real ones, with no key kept. All the rest was the real engine against the real lab. Two runs for each account: the first pair ended with
+exit code 4, because the test keys had 1024 bits by my mistake and the product rightly failed them; the pair below has 2048 bits. The results
+about the lookalike and OCSP were the same in both pairs.
 
 | | Normal user | Administrator |
 |---|---|---|
@@ -315,7 +360,7 @@ version, tag or release was made. 163 files, 1.4 MB (5.4 MB unpacked); `SHA256SU
 | Every relative link of every shipped page (22) | One missing target: `README.md` shows `site/assets/media/discovery.gif`. Known; D86 covers it. No other gap |
 | Private file, ledger, frame or test result | None |
 | Name guard's rule over the content and path of all 163 files (73 names), and 8 words of my own | No hit |
-| Commit guard's rule (invisible characters) | File names clean. One zero-width space inside `src/Gui/GuiModel.ps1:1021`, put there on purpose (a line-break pattern) |
+| Commit guard: the real script over all 163 paths, then its character rule over the text of every file | No path refused. One zero-width space inside `src/Gui/GuiModel.ps1:1021`, put there on purpose (a line-break pattern) |
 | Private keys, forbidden code patterns, host names, addresses | Clean (the script's own check, run again on the finished zip) |
 | Does it work? Administrator run from the unpacked zip | Exit code 3, 281 findings, no difference from the repository's run |
 
@@ -323,3 +368,31 @@ version, tag or release was made. 163 files, 1.4 MB (5.4 MB unpacked); `SHA256SU
   the link check does not see them. Pages: `README.md` (2), `docs/TESTING.md` (1), `docs/CHANGELOG.md` (1), the two how-to pages (5). Fix
   scripts: 19 comments such as "docs/FIX-MODE.md 12.6", which the user sees in the copied script. All of them are on the project page.
   `docs/PROGRESS.md`, the developers' diary, ships because README links it, and it names the folder of the private files.
+
+## 8. Full suite
+
+One full suite through the harness, on `349fbde` (the code of `1618893`; only this document was added), desktop 3840 x 1080:
+
+| Run | Passed | Failed | Skipped | Time | End |
+|---|---|---|---|---|---|
+| 4,775 | 4,771 | **0** | 4 | 31 min 13 s | Leftover check clean |
+
+No test was run again, because none failed. The 4 skipped tests skip themselves by design: one in `Finish1.FixStates` (RP-45 is about no
+finding), two in `Fix11.SettleWait` (RP-15 has the same tests in another file), and one in `Hygiene` (it needs a private list of names that
+was not set for this run).
+
+## 9. Final runs and leftover check
+
+| | NIGHT-4 | Now |
+|---|---|---|
+| Normal user | exit 3, 274 findings | exit 3, 274 findings (Fail 0, Warning 8) |
+| Administrator | exit 3, 281 findings | exit 3, 281 findings (Fail 0, Warning 10) |
+
+Leaving out values that move with time (days, percentages, clock times, delta CRL numbers), the same five findings differ for both accounts:
+
+- **Legacy root CA, base CRL (three findings).** Two warnings "expiring" are now Pass, and one line shows a new CRL number. The CA
+  published this CRL itself: in NIGHT-4's run it announced its next publication for 2026-12-12 03:23:40 UTC, and the new CRL fits that
+  time to two seconds. Nothing was done on this host.
+- **`sub-ca02`, base CRL (two findings).** CRL number 22 instead of 20, from the one publication of the live sample (RP-20).
+
+No difference comes from the product. The leftover check is clean at the end.
