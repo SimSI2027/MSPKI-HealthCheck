@@ -233,6 +233,18 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   itself, as additional evidence for that root only: labelled with its source computer and date, read-only, never offering scripts;
   older than 30 days shown as stale.
 
+### Owner decisions of 2026-12-11 (standing; given for session CHECK-3B; record in `docs/CHECK-3B.md`)
+- **D83. Weak-today check widened (D81).** The weak-today check also covers DSA keys in CA certificates and templates, and the CA's own
+  signing hash, read from the signature algorithm of the CA's current CRL and of certificates it issues (no CA registry read). Built on
+  feature/quantum-readiness-2 after test release 2.
+- **D84. Local CA settings on a standalone root.** On a standalone root the product may read the local CA's settings, read-only, when it
+  runs there as a local Administrator; otherwise "Could not check" names that right and that host. Migration branch, after test release 2.
+- **D85. Offline-root import control.** The import control on the Migration Planner page (D82) is built in the MIG-GUI session, not before.
+- **D86. Release zip, every linked file (extends D80).** The release zip ships every file README.md links to, images and animations
+  included. Built in the CHECK-3B fix session.
+- **D87. RP-16 and RP-34.** Both keep main's proven text for test release 2 unless CHECK-3B shows that unsafe. Their conversion and their
+  live cycles on the legacy root and the CEP/CES server wait for a separate owner authorisation after the release.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
