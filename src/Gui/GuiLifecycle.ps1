@@ -366,6 +366,27 @@ function Get-MspkiGuiLifecycleModel {
         CertCount = $nCert; CrlCount = $nCrl }
 }
 
+function Get-MspkiGuiTimelineStatsText {
+    <#
+    .SYNOPSIS
+    The footer of the Timeline: "4 certificate generations, 2 CAs" or "2 CRLs, 2 CAs" (the facts joined by a middle dot). CAs, not their
+    generations: groups of the same CA count once, and this computer's own certificates are not a CA. A lookalike (a certificate that only
+    carries a CA's name) is neither a generation nor a CA: it is counted apart. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Groups = @(), [ValidateSet('Certificates', 'Crls')][string]$Mode = 'Certificates')
+    $real = 0; $look = 0; $names = @{}
+    foreach ($gp in $Groups) {
+        if ($null -eq $gp) { continue }
+        $isLook = [string]$gp.Key -like 'lookalike:*'
+        foreach ($r in $(if ($Mode -eq 'Certificates') { $gp.Certs } else { $gp.Crls })) { if ([string]$r.Kind -ne 'Missing') { if ($isLook) { $look++ } else { $real++ } } }
+        if (-not $isLook -and [string]$gp.Key -ne 'local:this-computer') { $names[([string]$gp.Name).ToLowerInvariant()] = $true }
+    }
+    $parts = @((Format-MspkiGuiCount -Count $real -Singular $(if ($Mode -eq 'Certificates') { 'certificate generation' } else { 'CRL' })), (Format-MspkiGuiCount -Count $names.Count -Singular 'CA'))
+    if ($look -gt 0) { $parts += (Format-MspkiGuiCount -Count $look -Singular 'lookalike') }
+    return ($parts -join (' ' + [string][char]0x00B7 + ' '))
+}
+
 function Get-MspkiGuiTimelineRange {
     <#
     .SYNOPSIS
