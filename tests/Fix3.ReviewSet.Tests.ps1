@@ -32,6 +32,12 @@ Describe 'C1: the review-set renderer' {
             $script:Text | Should -Match ([regex]::Escape($s))
         }
     }
+    It 'writes the commit and the size of the desktop into the index, the size as the test harness measures it (GUI-9)' {
+        $script:Text | Should -Match ([regex]::Escape('rev-parse --short HEAD'))
+        $script:Text | Should -Match ([regex]::Escape("tests\Invoke-MspkiTestSuite.ps1') -CheckOnly"))
+        $script:Text | Should -Match ([regex]::Escape("-like 'Desktop:*'"))
+        $script:Text | Should -Match ([regex]::Escape('Desktop: not measured'))
+    }
     It 'refuses a "normal-user" run made by an administrator, and an "administrator" run that is not one' {
         $r = & $script:Run $true $true
         $r.Code | Should -Not -Be 0; $r.Text | Should -Match 'UserResults is an administrator run'
