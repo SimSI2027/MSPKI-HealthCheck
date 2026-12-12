@@ -54,7 +54,8 @@ that says whether the window runs as a standard user or as Administrator.
 
 ## The window in one minute
 
-The navigation column on the left has ten pages. Ctrl+1 to Ctrl+9 open them in the order shown; Learn is F1:
+The navigation column on the left has eleven pages. Ctrl+1 to Ctrl+9 open the first nine in the order shown; Learn is F1. The tenth page,
+Quantum Readiness, has no Ctrl+number key: select it in the column, or press Ctrl+K and type "quantum".
 
 | Page | Shortcut | What it shows |
 |---|---|---|
@@ -67,7 +68,12 @@ The navigation column on the left has ten pages. Ctrl+1 to Ctrl+9 open them in t
 | PKI services | Ctrl+7 | Web Enrollment, CES, CEP, NDES, OCSP and the Intune connector |
 | History | Ctrl+8 | Earlier runs, the score over time, and what changed between two runs |
 | Run log | Ctrl+9 | The run step by step |
+| Quantum Readiness | none; Ctrl+K, "quantum" | How far your PKI is on the way to post-quantum cryptography: the stage and the next step, the 2030 and 2035 timeline, each hierarchy, the inventory |
 | Learn | F1 | The PKI words used in the window, explained in plain language, with search |
+
+The **Quantum Readiness page** is planning information: it never changes the score or the exit code, and it has no fix scripts. As a normal
+user you will often see "Partial evidence" there. That is expected: a line the run could not read says "Could not check" and names the exact
+right and server that would unlock it. Please report a line that says "Not met" although the run could not look.
 
 Other keys that work everywhere: **F5** runs a health check, **Esc** stops a run (or clears a search box), **Ctrl+O** opens an earlier
 run, **Ctrl+K** opens the command palette (a search box for every page, command, object and finding), **F6** moves between the parts of

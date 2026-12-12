@@ -60,9 +60,10 @@ certificate templates can issue post-quantum certificates, and what to plan next
 | 3 | Pilot | A separate post-quantum test hierarchy works from end to end |
 | 4 | Transition | Post-quantum certificates are in real use outside the pilot |
 
-It is **planning information only**: it never changes the health score or the exit code, and it has no fix scripts. You find it in the
-**Quantum Readiness** section of `report.html`, and the full list in `QuantumInventory.csv` and `QuantumInventory.json`. The window
-does not have a Quantum Readiness page yet; it is coming in the next GUI session. More:
+It is **planning information only**: it never changes the health score or the exit code, and it has no fix scripts. You find it on the
+**Quantum Readiness page** of the window (the tenth page in the navigation pane), in the **Quantum Readiness** section of `report.html`, and
+as a full list in `QuantumInventory.csv` and `QuantumInventory.json`. What the run could not read is never shown as "not met": the line says
+"could not check" and names the exact right and server that unlock it, and the stage is marked partial. More:
 [How to read Quantum Readiness](docs/HOWTO/quantum-readiness.md).
 
 ## Usage
@@ -124,7 +125,8 @@ stops the run; what was found so far is kept and marked as partial. **Ctrl+O** o
 anything. **Run options**: the timeout for each probe, *Skip network* (read Active Directory only), *Use the system proxy* and *Also probe
 the NDES admin page*, all off by default, as on the command line.
 
-The window has ten pages, each one key away (Ctrl+1 to Ctrl+9 follow the navigation pane from the top; Learn is F1):
+The window has eleven pages. Ctrl+1 to Ctrl+9 open the first nine, from the top of the navigation pane; Learn is F1. The tenth page, Quantum
+Readiness, has no Ctrl+number key: open it from the navigation pane, from its line on the Overview, or with Ctrl+K and "quantum".
 
 | Page | Key | What it shows |
 |---|---|---|
@@ -137,6 +139,7 @@ The window has ten pages, each one key away (Ctrl+1 to Ctrl+9 follow the navigat
 | PKI services | Ctrl+7 | Web Enrollment, CES, CEP, NDES/SCEP, OCSP and the Intune connector; "not found", "cannot be checked from here" and "not checked in this run" are kept apart |
 | History | Ctrl+8 | The runs saved in the output folder (only read), the score over time, and **What changed** between the run on show and the run before it or any run you choose (**Compare**) |
 | Run log | Ctrl+9 | The run step by step, with a filter |
+| Quantum Readiness | none; Ctrl+K, "quantum" | Planning for post-quantum cryptography: the stage (1 Know to 4 Transition) with its conditions and the next step, the CA certificates against 2030 and 2035, each hierarchy, the inventory of algorithms with CSV and JSON export, and what to plan. Never changes the score or the exit code; no fix scripts |
 | Learn | F1 | The PKI words of the window in plain language, with search |
 
 - **What to do about it.** Every finding that is not passing opens a guided walkthrough: what it means, the likely causes in order (a cause
@@ -255,9 +258,10 @@ audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/
 conditions are now met (the owner's keyboard-focus session on 2026-11-29; the real high-contrast check was accepted in writing for the
 test round). That audit does not cover what came after. Everything built since then is
 listed under "Unreleased" in [docs/CHANGELOG.md](docs/CHANGELOG.md) and is **not released**. The last independent check
-([docs/CHECK-3A.md](docs/CHECK-3A.md), 2026-12-09; it did not judge the window's look) found the build of that day not ready for a test
-release because of one High finding. That finding and the Low ones were fixed afterwards ([docs/FIX-15.md](docs/FIX-15.md)); those
-fixes, and the work after them, have not yet been checked independently. The plan of record is
+([docs/CHECK-3B.md](docs/CHECK-3B.md), 2026-12-11; it covered the window, the Quantum Readiness page, the fix scripts and the release zip)
+found the build of that day ready for a test release after a list of fixes. The ones outside the window's layout are done
+([docs/FIX-3B.md](docs/FIX-3B.md)); the layout and colour ones are still open, and the fixes have not yet been checked independently. The
+plan of record is
 [docs/ROADMAP.md](docs/ROADMAP.md); history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in
 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 

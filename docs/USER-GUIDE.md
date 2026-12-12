@@ -77,7 +77,8 @@ Each run writes a new folder under `out\` (section 8). **Ctrl+O** opens an earli
 
 ## 4. The window, page by page
 
-Every page is one key away; the navigation pane lists them in this order.
+The window has eleven pages; the navigation pane lists them in this order. Ctrl+1 to Ctrl+9 open the first nine, and F1 opens Learn. The
+tenth page, Quantum Readiness, has no Ctrl+number key.
 
 - **Overview (Ctrl+1).** One headline sentence; the health score (0 to 100) with what holds it down, or "Partial score" when some checks
   could not run; one bar per area (CA hierarchy, Revocation, Publication, Enrollment security, Enrollment services, Directory) that opens
@@ -99,6 +100,8 @@ Every page is one key away; the navigation pane lists them in this order.
   the expected answer of a working Kerberos or certificate endpoint, and the tool does not sign in to test further.
 - **History (Ctrl+8).** The runs saved in the output folder, the score over time, and **What changed** between two runs (**Compare**).
 - **Run log (Ctrl+9).** The run step by step, with a filter.
+- **Quantum Readiness (the navigation pane, its line on the Overview, or Ctrl+K and "quantum").** Planning for post-quantum cryptography.
+  Section 10.
 - **Learn (F1).** The PKI words of the window in plain language. **Explain** underlines the terms on any page; **Ctrl+K** finds any
   page, command, CA, template, finding or fix script by name.
 
@@ -159,14 +162,14 @@ restore and what it cannot (values Active Directory sets itself, such as the obj
 
 **Exit codes of a fix script.** These matter if you run a script from another script or a scheduled job.
 
-| Code | Meaning | Entries |
-|---|---|---|
-| 0 | Fixed, or nothing to do | RP-01, 03, 15, 19, 24, 28 |
-| 1 | Not fixed, nothing was changed | the same |
-| 2 | Stopped partway: use the backup the script printed | the same |
+| Code | Meaning |
+|---|---|
+| 0 | Fixed, or nothing to do |
+| 1 | Not fixed, nothing was changed |
+| 2 | Stopped partway: use the backup the script printed |
 
-(RP-15 is under revision and is not offered.) **The other entries do not use these codes yet**: some stop with a PowerShell error and
-some just print their result. For them, read the **Result:** line and any error, not the exit code.
+41 of the 44 entries use these codes. The other three are **RP-16** and **RP-34**, which are offered, and **RP-33**, which is withdrawn and
+not offered. Those can stop with a PowerShell error or just print their result: read the **Result:** line and any error, not the exit code.
 
 Some scripts ask you to confirm a fact the tool cannot know (for example `-NoValidCertificateLeft` when removing a retired CA's AIA or
 CDP object: only you can say that no certificate it issued is still in use). Give such a switch only when you know it is true.
@@ -255,9 +258,12 @@ changes nothing.
 
 ### Where to find it
 
+In the window: the **Quantum Readiness page**, the tenth page in the navigation pane. The Overview has one line that links to it. The page
+shows the stage with its conditions and the next step, the timeline, the hierarchies, the inventory (with search, filters and CSV and JSON
+export), what to plan, and what the run read.
+
 In `report.html`: one line in the summary (for example "Quantum readiness: Stage 3, Pilot ...") and the **Quantum Readiness** section.
-The run folder also has `QuantumInventory.csv` and `QuantumInventory.json`, one row for each certificate, CRL or OCSP answer. The window
-**does not have a Quantum Readiness page yet**; it is coming in the next GUI session.
+The run folder also has `QuantumInventory.csv` and `QuantumInventory.json`, one row for each certificate, CRL or OCSP answer.
 
 ### The four stages
 
@@ -268,8 +274,10 @@ The run folder also has `QuantumInventory.csv` and `QuantumInventory.json`, one 
 | 3 | Pilot | A post-quantum hierarchy has a complete, verified chain from a post-quantum root, its CRLs were fetched over HTTP in this run, and a post-quantum template is published on its issuing CA |
 | 4 | Transition | Post-quantum (or combined) certificates are in use outside the pilot: a PKI service, or an address on your watch-list, presents one |
 
-Each condition is shown as **met**, **not met** or **could not check**, with the evidence, and the section says what to do next. If
-something could not be read, the stage is marked **partial** and names it. A stage is never raised by something that was not read.
+Each condition is shown as **met**, **not met** or **could not check**, with the evidence, and the section says what to do next.
+**Not met** means that the run looked and has the evidence. What it could not read is **could not check**, with the reason: the exact right
+and the server it applies to, a server that did not answer, a run without network requests, or an algorithm this Windows cannot verify. The
+stage is then marked **partial**. A stage is never raised by something that was not read.
 
 ### What else the section shows
 

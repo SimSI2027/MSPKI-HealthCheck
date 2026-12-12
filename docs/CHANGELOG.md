@@ -34,7 +34,12 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
   certificates against the 2030 and 2035 dates, one verdict per hierarchy, findings PQ-01 to PQ-12, CA platforms, templates and an
   inventory of algorithms. New files: `QuantumInventory.csv` and `QuantumInventory.json`.
 - It never changes the score or the exit code, and has no fix scripts. A guide: `docs/HOWTO/quantum-readiness.md`.
-- **The window does not have a Quantum Readiness page yet. It is coming in the next GUI session.**
+- The **Quantum Readiness page**, the tenth page in the navigation pane (no Ctrl+number key; Ctrl+K and "quantum" opens it): the stage with its
+  conditions and the next step, the 2026 to 2040 timeline, a card per hierarchy, the inventory with filters and CSV and JSON export, what
+  to plan, and what was read. The Overview has one line that links to it.
+- Each condition of a stage is met, not met or "could not check". What the run could not read is never "not met": the line names the exact
+  right and server, or says that a host did not answer, that the run made no network requests or that this Windows cannot verify the
+  algorithm, and the stage is marked partial.
 
 **The window**
 - "CAs and templates" page (Ctrl+3): hierarchy, template matrix, issued certificates (run option), addresses, this computer's
@@ -57,14 +62,19 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
 - A CA whose host this computer cannot resolve or reach is no longer called "retired". Retirement needs positive proof.
 - "Open report" for a results file opened from disk builds a new read-only report; it never opens a report found beside the file.
 - Scripts that take a backup write it under `%ProgramData%\MSPKI-HealthCheck\Backups` (Administrators and SYSTEM only).
-- Fix-script exit codes 0, 1, 2 in RP-01, 03, 15, 19, 24 and 28 (see `docs/USER-GUIDE.md`); the other entries still end differently.
+- Fix-script exit codes 0, 1 and 2 (see `docs/USER-GUIDE.md`) in 41 of the 44 scripts; RP-16 and RP-34 (offered) and RP-33 (withdrawn) still
+  end differently. A script that restarts Certificate Services waits until the CA answers again.
 - RP-01, 15, 19, 24 and 28 wait for a service, pool or site that is starting or stopping before they change anything.
 - A CA's certificates are identified by their **keys**, not by their name or the name of the directory object that holds them.
-- In the report, the findings' explanations and the engine's messages, "needs rights" names the exact right and the server or CA, for
-  example "local Administrators on <server>" or "the Read permission on the CA <CA>". A few lines in the window are not yet reworded.
+- In the window, the report and the engine's messages, "needs rights" names the exact right and the server or CA, for
+  example "local Administrators on <server>" or "the Read permission on the CA <CA>".
+- The window, the report, the exports and the copied fix scripts use plain words only: no decision numbers, rule numbers or session names. The
+  header of a copied script says the day it was proven in a lab, and a script that is not offered yet says why in one plain sentence.
+- RP-16 (Web Enrollment sign-in) says before it starts, and in "Where to run it", to run it only on the server the health check named: it does
+  not yet check that `/CertSrv` exists there.
 - "CA auditing" is no longer a Pass when only the CA's audit filter was read: it says **Partly checked** and names the Windows audit
   policy that was not read.
-- DSA is classed as weak today (not approved for new signatures, FIPS 186-5).
+- DSA is classed as weak today (not approved for new signatures, FIPS 186-5), in the finding, its title and the key of the Quantum Readiness page.
 - A SCEP host is confirmed if any one of the addresses you listed for it passes the checks.
 - The scripts that back up web server (IIS) settings now keep the copy only in their own backup folder, not also in IIS's backup store
   (RP-16, 19, 21, 22, 28, 32 and 34).
@@ -86,6 +96,12 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
 - A Pass about an LDAP CRL location could disappear when it was merged with another check of the same address.
 - The Discovery Map's address labels, and the Cert Publishers finding for a CA whose templates publish in another domain (now Confirmed).
 - An administrator's read of a CA, NDES or web server setting of an unexpected type no longer turns the whole read into an error.
+- Quantum Readiness said "not met" for conditions the run could not judge: CA hosts it could not read, templates it could not read, or a
+  post-quantum chain that this Windows cannot verify.
+- The first result shown in a window held it for almost two seconds, because its background worker had not loaded the engine yet.
+- The footer of the Timeline counts a lookalike certificate apart, no longer as one more generation and CA. A card on the PKI services page
+  shows one line for the same "could not check" on several CAs.
+- RP-37's proof record names the lab cycle that proved its present text.
 - RP-03 fills the DNS alias from the finding and says "fixed" only after the name really resolves.
 - Window: map labels, high contrast, layout at the minimum size and at 125 % and 150 % scaling, keyboard order and screen-reader names,
   responsiveness on large estates. Some GUI items are still open (`docs/ROADMAP.md`).

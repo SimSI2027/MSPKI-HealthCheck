@@ -2,13 +2,14 @@
 
 Quantum Readiness shows how far your PKI is on the way to post-quantum cryptography, measured against the NIST timeline: quantum-vulnerable
 signature algorithms (RSA, ECDSA, EdDSA, DSA, at every key size) are **deprecated after 2030** and **disallowed after 2035** (NIST IR 8547).
-Built in PQC-1 (`docs/PQC-DESIGN.md`).
+The design is `docs/PQC-DESIGN.md`.
 
-It is **planning information**. It never changes the PKI score or the exit code (D53), and it has no fix scripts. Nothing is sent or
+It is **planning information**. It never changes the PKI score or the exit code, and it has no fix scripts. Nothing is sent or
 changed to build it: it reads what the run already read, plus one directory search for the operating systems of the PKI hosts.
 
-You read it in `report.html` and the two export files. The window does not have a Quantum Readiness page yet; it is coming in the next
-GUI session.
+You read it on the window's **Quantum Readiness page**, in `report.html` and in the two export files; they all say the same. The page is the
+tenth page in the navigation pane and has no Ctrl+number key: select it there, follow its line on the Overview, or press Ctrl+K and type
+"quantum".
 
 Names used here are generic (`docs/NAMING.md`): the forest `corp.example.test`, a classical hierarchy under `Example-Root-CA` and a
 post-quantum pilot under `Example-PQC-Root-CA`.
@@ -16,7 +17,7 @@ post-quantum pilot under `Example-PQC-Root-CA`.
 ## Steps
 1. **Any domain account (a normal user is enough):** run the check as usual, in the window or with `.\Invoke-MspkiHealthCheck.ps1`.
    An administrator of the CA hosts sees more (the CA platforms and key providers); everything else is the same for both accounts.
-2. Open the report: the summary has one line such as *"Quantum readiness: Stage 3, Pilot. 5 of 7 CA certificate(s) are
+2. Open the Quantum Readiness page in the window, or open the report: its summary has one line such as *"Quantum readiness: Stage 3, Pilot. 5 of 7 CA certificate(s) are
    quantum-vulnerable; 3 stay valid after 2035."* It links to the **Quantum Readiness** section.
 3. For your own records, take `QuantumInventory.csv` or `QuantumInventory.json` from the run folder (schema below).
 
@@ -28,8 +29,10 @@ post-quantum pilot under `Example-PQC-Root-CA`.
 | 3 | Pilot | a post-quantum hierarchy with a complete, verified chain from a post-quantum root; its CRLs fetched over HTTP in this run; a post-quantum template published on its issuing CA |
 | 4 | Transition | post-quantum or composite certificates in use outside the pilot: presented by an address on the watch-list or by a PKI service |
 
-The section shows each criterion as met, not met or could not check, with the evidence. When something an administrator could read was not
-read, the stage says **partial** and names what is missing. It is never raised by what was not read.
+Each criterion is met, not met or could not check, always with the evidence. **Not met** is said only when the run looked. What it could not
+read is **could not check**, and the line says why: the exact right and the host or CA it applies to (for example "local Administrators on
+`ca01.corp.example.test`"), a host that did not answer, a run without network requests, or an algorithm this Windows cannot verify. The stage
+then says **partial** and names what is missing. It is never raised by what was not read.
 
 **Why a post-quantum certificate on this computer does not make Stage 4.** A certificate enrolled from the pilot's template into this
 computer's store proves that enrolment works, which is pilot work. Use outside the pilot means a service presents it: add such services to
@@ -59,11 +62,11 @@ An item takes the worse of its key and signature class: an ML-DSA key signed wit
 | PQ-03 | items weak today (cross-linked to a health check finding when one covers them) |
 | PQ-04 | unknown algorithm identifiers |
 | PQ-05 | a mixed hierarchy and its weakest link |
-| PQ-06 | which CA platforms can issue ML-DSA: Windows Server 2025 from build 26100.32860 (KB5087539), or a Windows Server 2028 build (marked preview while it is one) (D52) |
+| PQ-06 | which CA platforms can issue ML-DSA: Windows Server 2025 from build 26100.32860 (KB5087539), or a Windows Server 2028 build (marked preview while it is one) |
 | PQ-07 | CA keys in a legacy CSP (such a CA can never use post-quantum algorithms) |
 | PQ-08 | templates able to issue post-quantum certificates: Windows Server 2008 compatibility or later, a key storage provider, the Signature purpose |
 | PQ-09 | encryption and key-exchange templates: no post-quantum path in AD CS yet (a wait-and-watch card) |
-| PQ-10 | the operating systems of the PKI servers this run read and of this computer (relying parties); the version alone does not prove the update level. The product never lists the other computers of your forest (owner decision D54): check the rest of the estate with your own management tools (see the learning card "Relying parties beyond the PKI servers") |
+| PQ-10 | the operating systems of the PKI servers this run read and of this computer (relying parties); the version alone does not prove the update level. The product never lists the other computers of your forest: check the rest of the estate with your own management tools (see the learning card "Relying parties beyond the PKI servers") |
 | PQ-11 | a post-quantum hierarchy's publication: CA certificates and CRLs over HTTP and LDAP, and their sizes |
 | PQ-12 | whether an OCSP responder answers for a post-quantum CA, and with which signature |
 

@@ -13,11 +13,6 @@ BeforeAll {
     . (Join-Path $script:RepoRoot 'src\Gui\GuiPalette.ps1')
     $script:pageList = @(Get-MspkiGuiPageList)
     $script:navOrder = @([regex]::Matches($xaml, '<ListBoxItem (?:x:Name="\w+" )?Tag="(Tab\w+)"') | ForEach-Object { $_.Groups[1].Value })
-    # GUI-8: the Quantum Readiness page is in the window, but README.md and docs\TESTING.md were outside what session GUI-8 was allowed
-    # to change, so their page tables do not name it yet. That is an OPEN ITEM for the owner (docs\GUI-8.md, docs\ROADMAP.md), not a
-    # silent gap: the test 'names no page that is still listed as missing' fails as soon as a document gets the row, and this list is
-    # emptied then.
-    $script:notYetInDocs = @('TabQuantum')
 }
 
 Describe 'docs\TESTING.md and README.md match the window (audit 4 M-4)' {
@@ -33,20 +28,45 @@ Describe 'docs\TESTING.md and README.md match the window (audit 4 M-4)' {
 
     It '<Doc> names every page with its own shortcut' -TestCases @(@{ Doc = 'TESTING' }, @{ Doc = 'README' }) {
         $text = $(if ($Doc -eq 'TESTING') { $script:testing } else { $script:readme })
-        foreach ($p in @($script:pageList | Where-Object { $script:notYetInDocs -notcontains $_.Tab })) {
-            $row = '(?m)^\|\s*' + [regex]::Escape($p.Title) + '\s*\|\s*' + [regex]::Escape($p.Shortcut) + '\s*\|'
+        foreach ($p in $script:pageList) {
+            # A page without a key of its own (the tenth, Quantum Readiness) says "none" and how to reach it.
+            $key = $(if ($p.Shortcut) { [regex]::Escape($p.Shortcut) } else { 'none[^|]*Ctrl\+K[^|]*' })
+            $row = '(?m)^\|\s*' + [regex]::Escape($p.Title) + '\s*\|\s*' + $key + '\s*\|'
             $text | Should -Match $row -Because ('the page "{0}" is {1} in the window' -f $p.Title, $p.Shortcut)
         }
     }
 
-    It '<Doc> names no page that is still listed as missing from it (open item of GUI-8: only Quantum Readiness)' -TestCases @(@{ Doc = 'TESTING' }, @{ Doc = 'README' }) {
-        $script:notYetInDocs | Should -Be @('TabQuantum')
-        $text = $(if ($Doc -eq 'TESTING') { $script:testing } else { $script:readme })
-        foreach ($p in @($script:pageList | Where-Object { $script:notYetInDocs -contains $_.Tab })) {
-            $text | Should -Not -Match ('(?m)^\|\s*' + [regex]::Escape($p.Title) + '\s*\|') -Because ('the document now has a row for "{0}": take it out of the list of pages the documents do not name yet (tests\Docs.Tests.ps1)' -f $p.Title)
-        }
+    It '<Doc> describes the Quantum Readiness page truthfully (FIX-3B, C3B-01)' -TestCases @(
+        @{ Doc = 'README.md' }, @{ Doc = 'docs\TESTING.md' }, @{ Doc = 'docs\CHANGELOG.md' }, @{ Doc = 'docs\USER-GUIDE.md' }, @{ Doc = 'docs\HOWTO\quantum-readiness.md' }
+    ) {
+        # One line of words: a sentence may break over two lines of the file.
+        $all = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $Doc)) -replace '[ \t]*\r?\n[ \t>]*', ' '
+        $all | Should -Not -Match '(?i)not have a\s+\**Quantum Readiness page|Quantum Readiness page\**\s+yet|coming in the next GUI session'
+        $all | Should -Not -Match '(?i)ten pages|every page is one key away|each one key away'
+        $all | Should -Match '\*{0,2}Quantum Readiness\*{0,2} page'
+        $all | Should -Match '(?i)tenth page' -Because 'it is the tenth page in the navigation pane'
+        $all | Should -Match '(?i)no Ctrl\+number key' -Because 'it has no shortcut of its own'
+        $all | Should -Match '(?i)partial' -Because 'the page says when its evidence is partial'
+        $all | Should -Match '(?i)exact right' -Because 'the page names the right that is missing'
+        $all | Should -Match '(?i)never changes the (health |PKI )?score or the exit code'
+        $all | Should -Match '(?i)no fix scripts'
     }
 
+    It 'every document that counts the pages counts eleven' {
+        foreach ($d in 'README.md', 'docs\TESTING.md', 'docs\USER-GUIDE.md') { [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $d)) | Should -Match '(?i)\beleven pages\b' -Because $d }
+    }
+
+    It 'the changelog and the user guide give the number of scripts that follow the exit-code convention as the catalog has it' {
+        $n = 0; $total = 0; $not = @()
+        foreach ($f in Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'src\Knowledge') -Filter 'FixScripts.*.psd1') {
+            foreach ($e in @((Import-PowerShellDataFile -LiteralPath $f.FullName).Entries)) { $total++; if ([string]$e.Script -match '(?m)\bexit \$|exit\s+2') { $n++ } else { $not += [string]$e.Id } }
+        }
+        foreach ($d in 'docs\CHANGELOG.md', 'docs\USER-GUIDE.md') {
+            $text = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $d))
+            $text | Should -Match ('\b{0} of the {1}\b' -f $n, $total) -Because $d
+            foreach ($id in $not) { $text | Should -Match ('(?s)\b{0} of the {1}\b.{{0,600}}{2}' -f $n, $total, $id.Substring(3)) -Because ('{0} names {1} as one that does not' -f $d, $id) }
+        }
+    }
     It 'TESTING.md has a step for every feature a tester should try' {
         foreach ($w in @('Ctrl+K', 'tour', 'What to do about it', 'Discovery map', 'Timeline', 'What changed', 'Compare', 'Executive summary',
                 'Explain', 'Learn', 'theme', 'high contrast', 'Keyboard only', 'Away from the office', 'Run as an administrator', 'F6')) {
