@@ -296,3 +296,30 @@ In the plain live runs of item 4 (no extra certificate) OCSP is healthy for both
   like this). The product said, Confirmed: "The current certificate of Example-Sub-CA3 ... is in NTAuth but not in the AIA container". That
   is wrong, because the real CA's certificate is in both, and the advice could lead to publishing the leftover in AIA. No script is offered,
   and OCSP is not affected. Source: `src/Analyzers/HierarchyHealth.ps1:378` takes the name from the subject instead of the CA identity (D59).
+
+## 7. Release zip
+
+Built from `1618893` with the release script (`tools/dev/New-MspkiRelease.ps1`) into `out\`, under a name used for this check only. No
+version, tag or release was made. 163 files, 1.4 MB (5.4 MB unpacked); `SHA256SUMS` matches.
+
+| Content | Files |
+|---|---|
+| Top folder: `Invoke-MspkiHealthCheck.ps1`, `Start-MspkiHealthCheckGui.ps1`, `README.md`, `LICENSE` | 4 |
+| `docs/`: AUDIT-4, AUDIT-4-VERIFY, CHANGELOG, CHECK-3A, FIX-15, PROGRESS, REQUIREMENTS, ROADMAP, TEST-ROUND-1, TESTING, USER-GUIDE, HOWTO/quantum-readiness, HOWTO/watch-list | 13 |
+| `src/`: Analyzers 20, Discovery 20, Gui 31, Knowledge 18, Model 37, Probes 6, Reporters 9 | 141 |
+| `src/`: the module's two files, `Start-MspkiHealthCheck.ps1`, `BuildInfo.psd1` (version and commit, written by the script) | 4 |
+| `tests/fixtures/demo-results.json` (example data) | 1 |
+
+| Check (done again here, apart from the script's own) | Result |
+|---|---|
+| Every relative link of every shipped page (22) | One missing target: `README.md` shows `site/assets/media/discovery.gif`. Known; D86 covers it. No other gap |
+| Private file, ledger, frame or test result | None |
+| Name guard's rule over the content and path of all 163 files (73 names), and 8 words of my own | No hit |
+| Commit guard's rule (invisible characters) | File names clean. One zero-width space inside `src/Gui/GuiModel.ps1:1021`, put there on purpose (a line-break pattern) |
+| Private keys, forbidden code patterns, host names, addresses | Clean (the script's own check, run again on the finished zip) |
+| Does it work? Administrator run from the unpacked zip | Exit code 3, 281 findings, no difference from the repository's run |
+
+- **C3B-19 (mechanical, After release). Shipped texts name documents that are not in the zip.** They are names in code font, not links, so
+  the link check does not see them. Pages: `README.md` (2), `docs/TESTING.md` (1), `docs/CHANGELOG.md` (1), the two how-to pages (5). Fix
+  scripts: 19 comments such as "docs/FIX-MODE.md 12.6", which the user sees in the copied script. All of them are on the project page.
+  `docs/PROGRESS.md`, the developers' diary, ships because README links it, and it names the folder of the private files.
