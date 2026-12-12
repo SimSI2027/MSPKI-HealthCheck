@@ -105,7 +105,8 @@ script chooser, removal confirmation. Each account and each scale was seen at le
   scroll: "Run with these options" and "Close" are cut off. The panel is whole from 1280 x 672 up. New since the minimum height went to 600.
 - **C3B-07 (window text, Fix before release). The page's key contradicts owner decision D63.** "Quantum-vulnerable" is explained as
   "RSA, ECDSA, EdDSA or DSA at a size that is acceptable today", and "Weak today" does not name DSA. The engine classes every DSA key as
-  weak today, and finding PQ-03 says so. Source: `src/Knowledge/QuantumReadiness.psd1:37` and `:38`.
+  weak today, and the sentence of finding PQ-03 says so, but PQ-03's title leaves DSA out as well. Source:
+  `src/Knowledge/QuantumReadiness.psd1:37`, `:38` and `:62`.
 - **C3B-08 (window, Fix before release). Text cut without an ellipsis where the missing part changes the meaning.** Timeline, "Runs out
   first", at 150 %: "Expires in 54 d" and "Expires in 11" (months). Findings, card of a removal script, at 1920 x 1080: the warning that
   you must confirm in words ends in the middle of a word.
@@ -117,3 +118,78 @@ script chooser, removal confirmation. Each account and each scale was seen at le
   shows one list row. On PKI services the same "could not check" finding about the CA database stands five times. In the narrow Quantum
   inventory the "Found at" column is gone, so the same certificate seen in two places looks like a double entry.
 - **C3B-01 (documents) and C3B-02 (leftover check)** are in the findings table.
+
+## 4. Quantum Readiness page
+
+32 of the 266 frames were opened: both accounts, light, dark and high contrast, minimum size, 1920 x 1080, 125 %, 150 % and maximised at
+150 %. The stage logic was then run with controlled input (the product's own function, synthetic example data), and the page was
+compared with the report and the exports of one live run for each account.
+
+| Question | Verdict |
+|---|---|
+| a. Honesty | **Not yet.** Partial evidence, score, exit code and "no scripts" are right; three criteria say "Not met" where nothing could be checked (C3B-11) |
+| b. Beginner clarity | **Mostly.** What to do next is clear; what a stage means is shown only for the current and the next one (C3B-14) |
+| c. No colour-only meaning | **Yes** |
+| d. Agreement with the report and the exports | **Yes**, both accounts |
+
+### a. Honesty
+
+Right, and checked:
+
+- Partial evidence shows three times: "(partial)" in the heading, the pill "Partial evidence", and the box that names the exact right and
+  every host it applies to (5 hosts for the normal user, 1 for the administrator).
+- No effect on the score or the exit code: with the section's 10 findings taken out of each live run, the score (89 and 86) and the exit
+  code (3) stay the same.
+- No fix scripts: none of the 10 findings offers one for either account, and no script text is in the section, the page model or a frame.
+
+Not right:
+
+- **C3B-11 (engine, Fix before release). "Not met" where the truth is "Could not check".** `src/Analyzers/QuantumReadiness.ps1:553-570`.
+  1. Every normal user whose CA hosts could not be read: "CA certificates and CRLs of a capable CA are published over HTTP" says "Not
+     met", although the CRLs are on HTTP and the product only does not know whether the CA is capable. This is the ordinary first run
+     (seen in `sample-light-fhd/38-quantum`, and reproduced).
+  2. One CA host read and too old, another one refused: "At least one CA platform can issue ML-DSA" says "Not met"; the host that was not
+     read could be the capable one.
+  3. The product on a Windows that cannot verify ML-DSA: a working post-quantum pilot shows "chain not confirmed", "Not met" and stage 2,
+     and the page says neither "partial" nor that this Windows is the reason. The run's own chain finding does say it ("Not checked: this
+     Windows can't verify ..."). D49 asks for exactly that wording. In the same case two more lines say "Not met" (CRLs fetched over HTTP,
+     template published) beside evidence that says the CRLs were fetched and names the template.
+- **C3B-12 (engine, After release). Stage 4 without stages 1 to 3.** Any post-quantum certificate that a watch-list address presents sets
+  "Stage 4 of 4: Transition", even one from another organisation's PKI, and stages 2 and 3 are then marked "Reached" while their criteria
+  say "Not met" (the report shows both on the same line). The watch-list takes any address. Rare today.
+- **C3B-13 (engine text, Fix before release). Internal words on the page and in the report:** "(owner decision D52)" eight times in an
+  administrator run, "(hard rule 4)", "(ROADMAP, PQC-1 coverage gap)", "candidate health check on the ROADMAP". A customer cannot
+  know what they mean. Source: `src/Analyzers/QuantumReadiness.ps1:80`, `:340`, `:447`, `:506`, `:512`.
+
+### b. Beginner clarity
+
+Good: one plain next step, the criteria of the current and the next stage with their evidence, seven learning cards with sources, and the
+NIST dates on the timeline. The gap:
+
+- **C3B-14 (window, After release). The stage names are not explained.** "Know", "Prepare", "Pilot" and "Transition" have no sentence and
+  no tooltip; the user guide has a table for them, the page does not link to it. Small wording as well: "1 quantum-vulnerable CA
+  certificate ... stay valid", "1 item are weak today"; "9 of 12 places were read; 1 place was not read" does not say what the other two are.
+
+### c. No colour-only meaning
+
+Every stage, criterion, class and date has words and an icon ("Reached", "You are here", "Not met", "Valid after 2035"). In high contrast
+the two NIST years differ by a dashed and a solid line and both carry their year. No frame was found where only colour carries a meaning.
+
+### d. Agreement
+
+One live run for each account on `1618893` (2026-12-11, exit code 3 for both):
+
+| | Normal user | Administrator |
+|---|---|---|
+| Stage, partial | 3, Pilot, partial | 3, Pilot, partial |
+| Stage, next step, 8 criteria: page against report | all equal | all equal |
+| CA certificates (all / quantum-vulnerable / after 2030 / after 2035 / post-quantum): page and CSV | 7 / 5 / 4 / 3 / 2 | 7 / 5 / 4 / 3 / 2 |
+| Inventory rows: page, CSV, JSON | 59, 59, 59, the same rows | 61, 61, 61, the same rows |
+| Hierarchy facts (2 classical, 1 post-quantum): page, report, JSON | equal | equal |
+| Findings of the section and cards on the page | 10 and 10 | 10 and 10 |
+
+### The missing Ctrl+digit shortcut
+
+- **C3B-15 (window, After release).** All ten digits are taken, so the eleventh page has none. A keyboard-only user still reaches it: the
+  navigation list takes the arrow keys, Ctrl+K and "quantum" opens it in one step, and the Overview has a link in the tab order. That is
+  reasonable; only the documents must stop saying that every page is one key away (C3B-01).
