@@ -245,6 +245,23 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
 - **D87. RP-16 and RP-34.** Both keep main's proven text for test release 2 unless CHECK-3B shows that unsafe. Their conversion and their
   live cycles on the legacy root and the CEP/CES server wait for a separate owner authorisation after the release.
 
+### Owner decisions of 2026-12-12 (standing; given for session FIX-3B; record in `docs/FIX-3B.md`)
+- **D88. Release bar.** Every window rubric line is at 8 or above before test release 2. C3B-10 and C3B-20 move to "Fix before release":
+  their window parts go to session GUI-9, the rest to FIX-3B.
+- **D89. Text-only changes to proven fix scripts (narrows D33 and D77).** An entry's live proof stays valid when the only differences from
+  its proven text (the entry's text at the commit its proof record names) are comments and the literal text of message statements
+  (Write-Host, Write-Warning, Write-Output with literal strings), added or changed. Any other token difference needs a new live cycle. A
+  test enforces this for every Offerable entry by comparing tokens; the proof record names the hash of the proven and of the current text.
+- **D90. RP-16 for test release 2.** Stays Offerable with one plain warning sentence, under D89, saying to run it only on the server the
+  health check named, because it does not yet check that `/CertSrv` exists. The real check comes after the release, with the owner's lab
+  authorisation.
+- **D91. RP-37 for test release 2.** Recommended Offerable only if its current text is proven: either D89 holds against its proven cycle,
+  or one fresh live cycle passes within the owner's authorisation for FIX-3B. Otherwise it stays Under revision. FIX-3B writes the
+  recommendation and changes no entry state.
+- **D92. User-facing words.** No decision numbers, rule numbers or other internal labels (session names, finding numbers, "ROADMAP") in the
+  window, the reports, the exports or the copied scripts: say the rule in plain words. A test scans every user-facing string and all
+  catalog text.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
