@@ -152,7 +152,7 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
             WhyTheFixWorks = 'With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and the script sets Extended Protection to Required for Windows Authentication on /CertSrv, which binds the sign-in to the TLS channel so a relayed sign-in is refused. That is Microsoft''s guidance (KB5005413): HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.'
             Safety         = 'The script acts only on /CertSrv of the site named, changes nothing when SSL is required and Extended Protection is Required already, and refuses when the site has no https binding or HTTPS does not answer on this host (requiring SSL then would only make Web Enrollment unusable). Security tools: it runs appcmd.exe to change IIS settings on a CA host; that is expected.'
             RightsNeeded   = 'Local administrator on that host.'
-            WhereToRun     = 'On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.'
+            WhereToRun     = 'On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there. Run this script only on the server that the health check named: it does not yet check that /CertSrv exists there.'
             Parameters     = @(
                 @{ Name = 'SiteName'; Required = $false; Default = '''Default Web Site'''; Description = 'The IIS web site that hosts /CertSrv.' },
                 @{ Name = 'BackupPath'; Required = $false; Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-16-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Description = 'Folder for the copy of the IIS configuration and the record of the old settings (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).' },
@@ -163,7 +163,7 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
             RiskLevel      = 'Medium: people and tools that use Web Enrollment over plain HTTP, or a client that cannot send Extended Protection (channel binding), can no longer sign in there; the script refuses when HTTPS does not answer.'
             RestartImpact  = 'None: IIS applies both settings to /CertSrv by itself within a few seconds; nothing restarts.'
             ProvenOn       = '2026-12-09'
-            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the settings before) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run'; Commit = '977d5364bd499714b0c26b5571d9ed2e29de4c03'; ProvenHash = '1ec6dc2d54765f0f312cb84728eda31622107e69eddcd567f468cea1a962ba8b'; TextHash = '9a155eb63935165a83298df579d8c9a5cb46faa03afd18cb6811aa258468dc85' }
+            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the settings before) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run'; Commit = '977d5364bd499714b0c26b5571d9ed2e29de4c03'; ProvenHash = '1ec6dc2d54765f0f312cb84728eda31622107e69eddcd567f468cea1a962ba8b'; TextHash = 'b162d6f9f814195ecad38120b942abcfeb6bd57ab2c68d65001bcccbaaa35563' }
             Script         = @'
 <#
 Fix: Web Enrollment (/certsrv) accepts Windows sign-in (NTLM or Negotiate) over plain HTTP (the "ESC8" pattern): an attacker who makes a
@@ -193,6 +193,7 @@ param(
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 15
 )
+Write-Warning 'Run this script only on the server that the health check named: it does not yet check that /CertSrv exists there.'
 $ErrorActionPreference = 'Stop'
 $ac = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
 if (-not (Test-Path $ac)) { throw 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host. Nothing was changed.' }
@@ -212,7 +213,7 @@ function Get-Epa {
     return $n.GetAttribute('tokenChecking')
 }
 function Get-Literal([string]$s) { "'" + $s.Replace("'", "''") + "'" }
-# 1. Precheck (read-only): /CertSrv exists; the site has an https binding and HTTPS answers here; what is not right yet.
+# 1. Precheck (read-only): the two settings of /CertSrv (not yet whether the application exists); the site has an https binding and HTTPS answers here; what is not right yet.
 $ssl = Get-Ssl
 if ($null -eq $ssl) { throw ('Result: not fixed - {0} does not exist on this server. Nothing was changed.' -f $loc) }
 $epa = Get-Epa
