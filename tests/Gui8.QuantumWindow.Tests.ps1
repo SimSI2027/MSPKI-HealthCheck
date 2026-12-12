@@ -280,7 +280,7 @@ BeforeAll {
             $ui.QrScroll.ScrollToTop(); & $settle
             $o = [ordered]@{ Width = [double]$ui.QrScroll.ActualWidth; PageSideways = ($ui.QrScroll.ScrollableWidth -gt 0.5); PageScrolls = ($ui.QrScroll.ScrollableHeight -gt 0.5); GridSideways = $false
                 Columns = @($ui.QrGrid.Columns | Where-Object { $_.Visibility -eq 'Visible' } | ForEach-Object { [string]$_.SortMemberPath }); NameWidth = [double]$ui.QrGrid.Columns[0].ActualWidth
-                CardColumns = 0; Outside = @(); Cut = @(); AxisWidth = [double]$ui.QrLines.ActualWidth; Steps = 0; Kinds = 0; GridRows = 0 }
+                CardColumns = 0; Outside = @(); Cut = @(); AxisWidth = [double]$ui.QrLines.ActualWidth; Steps = 0; Kinds = 0; KindsUnder = 0; GridRows = 0 }
             $sv = Find-MspkiGuiQuantumScroll -Root $ui.QrGrid
             if ($null -ne $sv) { $o.GridSideways = ($sv.ScrollableWidth -gt 0.5) }
             $panel = Find-MspkiGuiQuantumPanel -List $ui.QrHierarchies
@@ -304,6 +304,8 @@ BeforeAll {
             $ui.QrGrid.UpdateLayout()
             $o.GridRows = @(& $all $ui.QrGrid { param($v) $v -is [System.Windows.Controls.DataGridRow] }).Count
             $o.Kinds = @(& $all $ui.QrGrid { param($v) $v -is [System.Windows.Controls.TextBlock] -and [string]$v.Name -eq 'Kind' -and [string]$v.Text }).Count
+            # ... and it stands UNDER the name, from the cell's left edge, so the name has the whole width of the cell.
+            $o.KindsUnder = @(& $all $ui.QrGrid { param($v) $v -is [System.Windows.Controls.TextBlock] -and [string]$v.Name -eq 'Kind' -and [string]$v.Text } | Where-Object { $at = $_.TranslatePoint((New-Object System.Windows.Point(0, 0)), [System.Windows.Media.VisualTreeHelper]::GetParent($_)); $at.X -lt 1 -and $at.Y -gt 8 }).Count
             $o.Steps = @(& $all $ui.QrSteps { param($v) $v -is [System.Windows.Controls.TextBlock] -and [string]$v.Name -eq 'StepState' }).Count
             [pscustomobject]$o
         }
@@ -595,6 +597,7 @@ Describe 'Quantum Readiness in the window: sizes' {
         $at.Columns | Should -Not -Contain 'ItemText'
         $at.GridRows | Should -BeGreaterThan 0
         $at.Kinds | Should -Be $at.GridRows
+        $at.KindsUnder | Should -Be $at.GridRows
         $at.AxisWidth | Should -BeGreaterThan 300
         $at.Steps | Should -Be 4
     }

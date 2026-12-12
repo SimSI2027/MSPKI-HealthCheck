@@ -3723,7 +3723,8 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                   <DataTemplate>
                                     <DockPanel>
-                                      <TextBlock x:Name="Kind" DockPanel.Dock="Right" Text="{Binding ItemText}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                      <!-- The kind goes UNDER the name when the Item column is hidden, so the name keeps the whole cell (GUI-8: beside it, real CA names were cut to a few letters at the minimum size). -->
+                                      <TextBlock x:Name="Kind" DockPanel.Dock="Bottom" Text="{Binding ItemText}" FontSize="11" Foreground="{DynamicResource B.Muted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
                                       <TextBlock Text="{Binding Name}" Style="{StaticResource QrTrim}" VerticalAlignment="Center"/>
                                     </DockPanel>
                                     <DataTemplate.Triggers>
