@@ -26,6 +26,9 @@ $script:MspkiGui = $null
 # GUI-7 Priority 3: the watch-list, this computer's certificates and the three sheets (CA certificate, thresholds, rights).
 . (Join-Path $PSScriptRoot 'GuiCerts.ps1')
 . (Join-Path $PSScriptRoot 'GuiCertsPage.ps1')
+# GUI-8 Priority 2: the Quantum Readiness page (view model and window side).
+. (Join-Path $PSScriptRoot 'GuiQuantum.ps1')
+. (Join-Path $PSScriptRoot 'GuiQuantumPage.ps1')
 
 function Import-MspkiGuiAssembly {
     <#
@@ -926,6 +929,7 @@ function Clear-MspkiGuiResult {
     $ui.FindingHost.Content = Get-MspkiGuiEmptyPane
     foreach ($h in @('FindingHost', 'MapHost', 'ObjHost', 'SvcHost', 'PkiHost')) { Reset-MspkiGuiPaneNav -HostName $h }
     Reset-MspkiGuiPkiPage
+    Reset-MspkiGuiQuantumPage
     $ui.SvcList.ItemsSource = $null; $ui.SvcList2.ItemsSource = $null; $g.SvcCards = @(); $g.SvcColumns = 0
     $ui.SvcHost.Content = Get-MspkiGuiEmptyPane -Text 'Select a service or a finding to see its details.'
     $ui.TxtSvcSummary.Text = ''
@@ -1093,6 +1097,8 @@ function Show-MspkiGuiResult {
     # the Overview's own note only says which run this is.
     $ui.BtnNoteRun.Visibility = 'Collapsed'
     try { Update-MspkiGuiReadOnlyBar -Loaded ([bool]$g.NoteIsLoaded) -RunInfo $Data.RunInfo } catch { $null = $_ }
+    # GUI-8: the Quantum Readiness page follows the results on show (built when it is opened); the Overview's line follows now.
+    try { Set-MspkiGuiQuantumStale -Loaded:([bool]$g.NoteIsLoaded) } catch { $null = $_ }
     # D-02: an earlier run says so in the headline too ("As of <when>").
     $g.ShownAsOf = ''
     if ([bool]$g.NoteIsLoaded -and $null -ne $Data.RunInfo) { $asOf = ConvertTo-MspkiGuiDateTime -Value $Data.RunInfo.StartedUtc; if ($null -ne $asOf) { $g.ShownAsOf = Format-MspkiGuiTime -Value $asOf } }
@@ -2107,8 +2113,9 @@ function Select-MspkiGuiTab {
     [CmdletBinding()]
     param([int]$Index)
     $ui = $script:MspkiGui.Ui
-    # Page indexes are fixed (palette actions and tests use them); "CAs and templates" (GUI-1) is 9 although the navigation shows it third.
-    $tabs = @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn, $ui.TabPki)
+    # Page indexes are fixed (palette actions and tests use them); "CAs and templates" (GUI-1) is 9 although the navigation shows it third,
+    # and "Quantum Readiness" (GUI-8) is 10 although it stands before Learn.
+    $tabs = @($ui.TabSummary, $ui.TabFindings, $ui.TabMap, $ui.TabTimeline, $ui.TabObjects, $ui.TabServices, $ui.TabHistory, $ui.TabLog, $ui.TabLearn, $ui.TabPki, $ui.TabQuantum)
     if ($Index -ge 0 -and $Index -lt $tabs.Count) { $ui.Tabs.SelectedItem = $tabs[$Index] }
 }
 
@@ -2460,7 +2467,7 @@ function Invoke-MspkiGuiPaletteAction {    <#
     $g = $script:MspkiGui
     $ui = $g.Ui
     if (-not $Action) { return }
-    if ($Action -match '^page:(\d)$') { Close-MspkiGuiPalette -NoReturn; Select-MspkiGuiTab -Index ([int]$Matches[1]); Set-MspkiGuiFocusLater -Element $ui.NavList; return }
+    if ($Action -match '^page:(\d+)$') { Close-MspkiGuiPalette -NoReturn; Select-MspkiGuiTab -Index ([int]$Matches[1]); Set-MspkiGuiFocusLater -Element $ui.NavList; return }
     if ($Action -match '^cmd:([a-z]+)$') { Close-MspkiGuiPalette; Invoke-MspkiGuiCommand -Name $Matches[1]; return }
     if ($Action -match '^finding:(.+)$') { Close-MspkiGuiPalette -NoReturn; Show-MspkiGuiFinding -Id $Matches[1]; Set-MspkiGuiFocusLater -Element $ui.FindingsGrid; return }
     # GUI-2 B2: the fix-script screen of a finding (the finding is selected on the Findings page first, so closing the screen lands there).
@@ -2507,6 +2514,7 @@ function Move-MspkiGuiRegionFocus {
     elseif ($sel -eq $ui.TabTimeline) { $content = $(if ($ui.TlChainScroll.IsVisible) { $ui.FltTlChain } else { $ui.TlList }); $details = $ui.TimelineHost }
     elseif ($sel -eq $ui.TabLog) { $content = $ui.LogList }
     elseif ($sel -eq $ui.TabLearn) { $content = $ui.LearnList; $details = $ui.LearnDetailScroll }
+    elseif ($sel -eq $ui.TabQuantum) { $content = $(if ($ui.QrScroll.IsVisible) { $ui.QrScroll } else { $null }) }
     elseif ($sel -eq $ui.TabHistory) { $content = $ui.HistList; $details = $(if ($ui.HistCmpScroll.IsVisible) { $ui.HistCmpScroll } else { $null }) }
     elseif ($sel -eq $ui.TabObjects) { $content = $ui.ObjList; $details = $ui.ObjHost }
     elseif ($sel -eq $ui.TabServices) { $content = $ui.SvcList; $details = $ui.SvcHost }
@@ -2590,7 +2598,7 @@ function Invoke-MspkiGuiShortcut {
         if (Close-MspkiGuiPopup -FocusButton) { return $true }
         $f = [System.Windows.Input.Keyboard]::FocusedElement
         # A5-22: Esc clears the search box that has the focus on every page (Learn and the two of "CAs and templates" included).
-        foreach ($box in @($u.FltText, $u.FltLog, $u.FltObj, $u.FltMap, $u.FltLearn, $u.FltPki, $u.FltPkiIssued, $u.FltPkiAddr)) { if ($null -ne $box -and $f -eq $box -and $box.Text) { $box.Text = ''; return $true } }
+        foreach ($box in @($u.FltText, $u.FltLog, $u.FltObj, $u.FltMap, $u.FltLearn, $u.FltPki, $u.FltPkiIssued, $u.FltPkiAddr, $u.FltQr)) { if ($null -ne $box -and $f -eq $box -and $box.Text) { $box.Text = ''; return $true } }
         # On the map: Esc first clears the search, then the filters (the focus stays where it is).
         if ($u.Tabs.SelectedItem -eq $u.TabMap -and $null -eq $s.Run -and $null -ne $s.MapPageModel -and ($u.FltMap.Text -or $s.MapPageModel.Filtered)) { if ($u.FltMap.Text) { $u.FltMap.Text = '' } else { Clear-MspkiGuiMapFilter }; return $true }
         if ($null -ne $s.Run) { Request-MspkiGuiCancel; return $true }
@@ -2617,6 +2625,7 @@ function Invoke-MspkiGuiShortcut {
                 if ($u.Tabs.SelectedItem -eq $u.TabFindings) { [void]$u.FltText.Focus(); return $true }
                 elseif ($u.Tabs.SelectedItem -eq $u.TabLog) { [void]$u.FltLog.Focus(); return $true }
                 elseif ($u.Tabs.SelectedItem -eq $u.TabLearn) { [void]$u.FltLearn.Focus(); return $true }
+                elseif ($u.Tabs.SelectedItem -eq $u.TabQuantum) { if ($u.QrScroll.IsVisible) { $u.FltQr.BringIntoView(); [void]$u.FltQr.Focus() }; return $true }
                 elseif ($u.Tabs.SelectedItem -eq $u.TabObjects) { [void]$u.FltObj.Focus(); return $true }
                 elseif ($u.Tabs.SelectedItem -eq $u.TabPki) {
                     # The search of the view on show; the Hierarchy has none, so the Templates view opens with its search.
@@ -2847,6 +2856,7 @@ function Initialize-MspkiGuiApplication {
     Initialize-MspkiGuiPkiPage
     Initialize-MspkiGuiFixPage
     Initialize-MspkiGuiCertsPage
+    Initialize-MspkiGuiQuantumPage
 
     # Navigation (GUI-1): an item names its page (Tag), so the order of the pane is free of the fixed page indexes. Tooltips carry the
     # shortcut of the item's place, from the one page table.
@@ -2923,6 +2933,7 @@ function Initialize-MspkiGuiApplication {
         if ($u.Tabs.SelectedItem -eq $u.TabPki) { try { Set-MspkiGuiPkiView } catch { $null = $_ } }
         Request-MspkiGuiExplainUpdate
         if ($u.Tabs.SelectedItem -eq $u.TabHistory) { Update-MspkiGuiHistoryPage }
+        if ($u.Tabs.SelectedItem -eq $u.TabQuantum) { try { Update-MspkiGuiQuantumPage } catch { $null = $_ } }
         if ($u.Tabs.SelectedItem -eq $u.TabLog) {
             [void]$u.LogList.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Background, [System.Action]{ Update-MspkiGuiLogView -Scroll })
         }

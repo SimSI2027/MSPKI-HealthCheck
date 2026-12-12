@@ -1664,3 +1664,18 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Tests: `Gui8.Defects` (30, pure) and `Gui8.DefectsWindow` (18, window), each red on the old code first; seven older tests that pinned
   the vague words now expect the exact right. A batch of 85 GUI test files: 2028 run, 9 failed (all pinned old wording), fixed and re-run green.
 - Next: group 2 (the Quantum Readiness page), group 3 (rubric lines A4, A9, A10, C4), then the frame set and the one timed full suite.
+
+## 2026-12-11: GUI-8, group 2 of 3: the Quantum Readiness page (main)
+- New page "Quantum Readiness" (tenth in the page list, before Learn; Ctrl+K and a line on the Overview open it), built on
+  `Inventory.QuantumReadiness` as PQC-1 makes it: the stage stepper with the one next step and the criteria in words; the 2026 to 2040
+  timeline with the 2030 and 2035 lines and one bar per CA certificate (a bar opens the CA certificate sheet); hierarchy cards with
+  chips and the Classical / Mixed / Post-quantum fact; the inventory (search, four filters, one Tab stop, sorted from the keyboard,
+  columns fitted to the page and the data); plan cards; learning cards with sources; CSV and JSON export through the engine's own
+  converters into the run's folder. Partial evidence is said in the heading, a pill and a box that names the exact right (D69).
+- Files: `src/Gui/GuiQuantum.ps1` (pure view model), `src/Gui/GuiQuantumPage.ps1` (window side), the page in `MainWindow.xaml`, hooks in
+  `GuiApp.ps1`, the page row in `GuiPalette.ps1`, frames 38 to 38i, 95 and 96 in `GuiSnapshot.ps1`. Decisions: GUI-DESIGN section 18.
+- Tests: `Gui8.Quantum` (pure) and `Gui8.QuantumWindow` (the real window: both accounts, results without the section, the minimum size,
+  125 %, 150 %, three palettes). `Docs` and `GuiPalette` now count eleven pages.
+- Open for the owner: README.md and docs/TESTING.md do not name the new page in their page tables (GUI-8 may not change them);
+  `Docs.Tests` lists that one page by name and fails when the row is added, so the list is emptied then.
+- Next: group 3 (rubric lines A4, A9, A10, C4), then the frame set and the one timed full suite.

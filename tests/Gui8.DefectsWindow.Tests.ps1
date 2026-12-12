@@ -127,7 +127,7 @@ BeforeAll {
         }
         $pages = {
             param([string]$tag)
-            foreach ($i in 0..9) {
+            foreach ($i in 0..10) {
                 Select-MspkiGuiTab -Index $i; & $settle
                 & $audit ('{0} {1}' -f $tag, [string]$ui.Tabs.SelectedItem.Name)
             }

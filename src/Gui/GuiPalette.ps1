@@ -46,6 +46,7 @@ function Get-MspkiGuiPageList {
         @('TabServices', 5, 'PKI services', 'CAs, web enrollment, OCSP, NDES, CEP/CES', 0xE968),
         @('TabHistory', 6, 'History', 'Earlier runs, the score over time, and what changed between two runs', 0xE81C),
         @('TabLog', 7, 'Run log', 'What the run did, step by step', 0xE9D5),
+        @('TabQuantum', 10, 'Quantum Readiness', 'How ready this PKI is for post-quantum cryptography: the stage, the 2030 and 2035 timeline, the hierarchies and the inventory', 0xEA18),
         @('TabLearn', 8, 'Learn', 'What the objects and words of this window mean: concept cards and the glossary', 0xE7BE)
     )
     $pos = 0
@@ -53,6 +54,7 @@ function Get-MspkiGuiPageList {
         $pos++
         [pscustomobject][ordered]@{
             Tab = [string]$p[0]; Index = [int]$p[1]; Position = $pos; Title = [string]$p[2]; Detail = [string]$p[3]; Glyph = [string][char][int]$p[4]
+            # GUI-8: the tenth place (Quantum Readiness) has no shortcut: Ctrl+0 fits the map. Learn is F1 wherever it stands.
             Shortcut = $(if ($pos -le 9) { 'Ctrl+{0}' -f $pos } elseif ($p[0] -eq 'TabLearn') { 'F1' } else { '' })
             Keys = $(if ($pos -le 9) { @(('D{0}' -f $pos), ('NumPad{0}' -f $pos)) } else { @() })
         }

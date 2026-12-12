@@ -1068,6 +1068,10 @@
               <ListBoxItem Tag="TabLog" ToolTip="Run log (Ctrl+9)" AutomationProperties.Name="Run log">
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE9D5;" Margin="0,0,12,0"/><TextBlock Text="Run log" Style="{StaticResource NavLabel}"/></StackPanel>
               </ListBoxItem>
+              <!-- GUI-8: Quantum Readiness, tenth. No Ctrl+digit: Ctrl+1 to Ctrl+9 keep their pages and Ctrl+0 fits the map. -->
+              <ListBoxItem Tag="TabQuantum" ToolTip="Quantum Readiness" AutomationProperties.Name="Quantum Readiness">
+                <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xEA18;" Margin="0,0,12,0"/><TextBlock Text="Quantum Readiness" Style="{StaticResource NavLabel}"/></StackPanel>
+              </ListBoxItem>
               <ListBoxItem Tag="TabLearn" ToolTip="Learn (F1)" AutomationProperties.Name="Learn">
                 <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE7BE;" Margin="0,0,12,0"/><TextBlock Text="Learn" Style="{StaticResource NavLabel}"/></StackPanel>
               </ListBoxItem>
@@ -1445,6 +1449,19 @@
 
 
                   <StackPanel x:Name="PanelSummaryRest">
+                  <!-- GUI-8: Quantum Readiness in one line (planning information: it never changes the score). Opens the page. -->
+                  <Border x:Name="OvQuantum" Style="{StaticResource Card}" Margin="0,0,0,16" Visibility="Collapsed">
+                    <DockPanel>
+                      <Button x:Name="BtnOvQuantum" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Margin="16,0,0,0" Content="Open Quantum Readiness" ToolTip="The stage, the timeline against 2030 and 2035, the hierarchies and the inventory" AutomationProperties.Name="{Binding AutomationName}"/>
+                      <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="18" Background="{DynamicResource B.AccentSoft}" Margin="0,0,14,0" VerticalAlignment="Top">
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xEA18;" FontSize="16" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock TextWrapping="Wrap"><Run Text="Quantum Readiness" FontWeight="SemiBold"/><Run Text=" · " Foreground="{DynamicResource B.Muted}"/><Run x:Name="TxtOvQuantum" Text="{Binding Headline, Mode=OneWay}"/></TextBlock>
+                        <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,0"><Run Text="{Binding Text, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Note, Mode=OneWay}"/></TextBlock>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
                   <ItemsControl x:Name="KpiList" ItemTemplate="{StaticResource KpiTile}" Margin="0,0,-16,16" IsTabStop="False" Focusable="False">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Columns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   </ItemsControl>
@@ -3303,6 +3320,554 @@
                 <Border Grid.Column="2" Style="{StaticResource Panel}" ClipToBounds="True">
                   <ContentControl x:Name="PkiHost" Style="{StaticResource PaneHost}"/>
                 </Border>
+              </Grid>
+            </DockPanel>
+          </TabItem>
+          <!-- ===== Quantum Readiness (GUI-8; docs/PQC-DESIGN.md section 8; docs/GUI-DESIGN.md section 18). Last in this list, so the page
+               indexes of the other pages never change (its index is 10); the navigation pane shows it tenth, before Learn.
+               One page, read from top to bottom: stage, timeline, hierarchies, inventory, what to plan, learn, how to read the page.
+               Everything comes from Inventory.QuantumReadiness (GuiQuantum.ps1). Planning information: no fix scripts, never the score
+               (owner decision D53). Every class has a word and an icon beside its colour. ===== -->
+          <TabItem x:Name="TabQuantum" Header="Quantum Readiness">
+            <TabItem.Resources>
+              <!-- The name and date columns of the timeline give room to the bars on a narrow page (QrScroll's Tag, set with its width). -->
+              <Style x:Key="QrNameCol" TargetType="ColumnDefinition">
+                <Setter Property="Width" Value="250"/>
+                <Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=QrScroll}" Value="Narrow"><Setter Property="Width" Value="186"/></DataTrigger></Style.Triggers>
+              </Style>
+              <Style x:Key="QrDateCol" TargetType="ColumnDefinition">
+                <Setter Property="Width" Value="176"/>
+                <Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=QrScroll}" Value="Narrow"><Setter Property="Width" Value="150"/></DataTrigger></Style.Triggers>
+              </Style>
+              <!-- A data colour by tone (bars and swatches); the tone is in Tag. -->
+              <Style x:Key="QrFill" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource B.NeutralData}"/>
+                <Setter Property="SnapsToDevicePixels" Value="True"/>
+                <Style.Triggers>
+                  <Trigger Property="Tag" Value="Good"><Setter Property="Background" Value="{DynamicResource B.GoodData}"/></Trigger>
+                  <Trigger Property="Tag" Value="Warn"><Setter Property="Background" Value="{DynamicResource B.WarnData}"/></Trigger>
+                  <Trigger Property="Tag" Value="Bad"><Setter Property="Background" Value="{DynamicResource B.BadData}"/></Trigger>
+                  <Trigger Property="Tag" Value="Info"><Setter Property="Background" Value="{DynamicResource B.InfoData}"/></Trigger>
+                  <Trigger Property="Tag" Value="Admin"><Setter Property="Background" Value="{DynamicResource B.AdminData}"/></Trigger>
+                </Style.Triggers>
+              </Style>
+              <!-- An icon in the colour of its tone (Tag); the word beside it carries the meaning. -->
+              <Style x:Key="QrGlyph" TargetType="TextBlock" BasedOn="{StaticResource Glyph}">
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Margin" Value="0,0,6,0"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Foreground" Value="{DynamicResource B.NeutralFore}"/>
+                <Style.Triggers>
+                  <Trigger Property="Tag" Value="Good"><Setter Property="Foreground" Value="{DynamicResource B.GoodFore}"/></Trigger>
+                  <Trigger Property="Tag" Value="Warn"><Setter Property="Foreground" Value="{DynamicResource B.WarnFore}"/></Trigger>
+                  <Trigger Property="Tag" Value="Bad"><Setter Property="Foreground" Value="{DynamicResource B.BadFore}"/></Trigger>
+                  <Trigger Property="Tag" Value="Info"><Setter Property="Foreground" Value="{DynamicResource B.InfoFore}"/></Trigger>
+                  <Trigger Property="Tag" Value="Admin"><Setter Property="Foreground" Value="{DynamicResource B.AdminFore}"/></Trigger>
+                </Style.Triggers>
+              </Style>
+              <!-- A bar of the timeline: a button (Enter or Space opens the CA certificate); its parts are its content. -->
+              <Style x:Key="QrBar" TargetType="Button">
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Height" Value="22"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                      <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,2" SnapsToDevicePixels="True">
+                        <ContentPresenter/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.Text}"/></Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+              <!-- A chip of a hierarchy's chain: a quiet button (it opens the CA certificate). -->
+              <Style x:Key="QrChip" TargetType="Button">
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Foreground" Value="{DynamicResource B.Text}"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                      <Border x:Name="Bd" Background="{DynamicResource B.Window}" BorderBrush="{DynamicResource B.Border}" BorderThickness="1" CornerRadius="6" Padding="10,6" SnapsToDevicePixels="True">
+                        <ContentPresenter/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource B.BorderStrong}"/><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.Hover}"/></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource B.Pressed}"/></Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+              <Style x:Key="QrCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                <Setter Property="AutomationProperties.Name">
+                  <Setter.Value>
+                    <MultiBinding StringFormat="{}{0}: {1}">
+                      <Binding Path="Column.Header" RelativeSource="{RelativeSource Self}"/>
+                      <Binding Path="Content.Text" RelativeSource="{RelativeSource Self}"/>
+                    </MultiBinding>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+              <Style x:Key="QrRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Say}"/>
+                <Setter Property="ToolTip" Value="{Binding Say}"/>
+              </Style>
+              <Style x:Key="QrTrim" TargetType="TextBlock">
+                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+              </Style>
+              <!-- A source of a card: the address is copied (the window opens no browser); the words say so. -->
+              <DataTemplate x:Key="QrSource">
+                <Button Style="{StaticResource LinkButton}" Tag="{Binding Url}" HorizontalAlignment="Left" Margin="0,2,0,0" ToolTip="{Binding Url}" AutomationProperties.Name="{Binding AutomationName}">
+                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                </Button>
+              </DataTemplate>
+            </TabItem.Resources>
+            <DockPanel Margin="24,20,24,24">
+              <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                <TextBlock Text="Quantum Readiness" Style="{StaticResource PageTitle}"/>
+                <TextBlock Text="How ready this PKI is for post-quantum cryptography, against the NIST dates of 2030 and 2035. Planning information: it never changes the PKI score." Style="{StaticResource PageSub}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+              </StackPanel>
+              <Grid>
+                <!-- No results yet, or results without the section. -->
+                <Border x:Name="QrEmpty" Style="{StaticResource Panel}" Visibility="Collapsed">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="32,28">
+                      <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource B.Hover}" HorizontalAlignment="Center" Margin="0,0,0,14">
+                        <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                        <TextBlock Style="{StaticResource Glyph}" Text="&#xEA18;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
+                      </Border>
+                      <TextBlock x:Name="TxtQrEmptyTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                      <TextBlock x:Name="TxtQrEmptyText" TextAlignment="Center" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </ScrollViewer>
+                </Border>
+                <ScrollViewer x:Name="QrScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" AutomationProperties.Name="Quantum Readiness">
+                  <StackPanel x:Name="QrBody" Margin="0,0,6,0">
+
+                    <!-- 1. The stage: four steps, the one the PKI is at, and the one next step. -->
+                    <Border x:Name="QrStageCard" Style="{StaticResource Card}" Margin="0,0,0,16">
+                      <StackPanel>
+                        <DockPanel>
+                          <ContentControl x:Name="QrStagePill" DockPanel.Dock="Right" Content="{Binding Stage.Pill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" VerticalAlignment="Top">
+                            <ContentControl.Style><Style TargetType="ContentControl"><Style.Triggers><DataTrigger Binding="{Binding Stage.Partial}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ContentControl.Style>
+                          </ContentControl>
+                          <StackPanel>
+                            <TextBlock Text="Readiness stage" Style="{StaticResource Label}"/>
+                            <TextBlock x:Name="TxtQrHeadline" Text="{Binding Headline}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite"/>
+                          </StackPanel>
+                        </DockPanel>
+                        <ItemsControl x:Name="QrSteps" ItemsSource="{Binding Stage.Steps}" Focusable="False" IsTabStop="False" Margin="0,16,0,0" AutomationProperties.Name="The four stages">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <StackPanel AutomationProperties.Name="{Binding AutomationName}" ToolTip="{Binding CriteriaText}" ToolTipService.ShowDuration="30000" Background="Transparent">
+                                <DockPanel>
+                                  <Border x:Name="Dot" DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" BorderThickness="2" BorderBrush="{DynamicResource B.ControlStrong}" Background="{DynamicResource B.Card}">
+                                    <TextBlock x:Name="DotGlyph" Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="12" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                  </Border>
+                                  <Border x:Name="Line" Height="2" Background="{DynamicResource B.Control}" Margin="8,0" VerticalAlignment="Center" SnapsToDevicePixels="True"/>
+                                </DockPanel>
+                                <TextBlock Margin="0,8,8,0" TextWrapping="Wrap"><Run Text="{Binding Number, Mode=OneWay}"/><Run Text=". "/><Run x:Name="StepName" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/></TextBlock>
+                                <TextBlock x:Name="StepState" Text="{Binding StateText}" Style="{StaticResource Small}" Margin="0,1,8,0" TextWrapping="Wrap"/>
+                              </StackPanel>
+                              <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding State}" Value="Reached">
+                                  <Setter TargetName="Dot" Property="Background" Value="{DynamicResource B.GoodData}"/><Setter TargetName="Dot" Property="BorderBrush" Value="{DynamicResource B.GoodData}"/><Setter TargetName="DotGlyph" Property="Foreground" Value="{DynamicResource B.OnData}"/><Setter TargetName="Line" Property="Background" Value="{DynamicResource B.GoodData}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding State}" Value="Current">
+                                  <Setter TargetName="Dot" Property="Background" Value="{DynamicResource B.Accent}"/><Setter TargetName="Dot" Property="BorderBrush" Value="{DynamicResource B.Accent}"/><Setter TargetName="DotGlyph" Property="Foreground" Value="{DynamicResource B.OnAccent}"/>
+                                  <Setter TargetName="StepState" Property="Foreground" Value="{DynamicResource B.Accent}"/><Setter TargetName="StepState" Property="FontWeight" Value="SemiBold"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsLast}" Value="True"><Setter TargetName="Line" Property="Visibility" Value="Hidden"/></DataTrigger>
+                              </DataTemplate.Triggers>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- The one next step, in the engine's own sentence. -->
+                        <Border Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,16,0,0">
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72A;" Foreground="{DynamicResource B.Accent}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                            <TextBlock x:Name="TxtQrNext" Text="{Binding Stage.NextStep}" TextWrapping="Wrap" AutomationProperties.Name="{Binding Stage.NextStep}"/>
+                          </DockPanel>
+                        </Border>
+                        <!-- Why the PKI is at this stage and what the next one needs: each line "met", "not met" or "could not check". -->
+                        <ItemsControl x:Name="QrCriteria" ItemsSource="{Binding Stage.CriteriaGroups}" Focusable="False" IsTabStop="False" Margin="0,4,0,0" AutomationProperties.Name="What the stages are judged on">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <StackPanel Margin="0,10,0,0">
+                                <TextBlock Text="{Binding Title}" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                <ItemsControl ItemsSource="{Binding Criteria}" Focusable="False" IsTabStop="False" Margin="0,4,0,0">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                      <DockPanel Margin="0,2" AutomationProperties.Name="{Binding AutomationName}">
+                                        <Border DockPanel.Dock="Left" Width="156" VerticalAlignment="Top"><ContentControl Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" HorizontalAlignment="Left"/></Border>
+                                        <TextBlock TextWrapping="Wrap" VerticalAlignment="Center"><Run Text="{Binding Text, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding EvidenceText, Mode=OneWay}" Foreground="{DynamicResource B.Muted}"/></TextBlock>
+                                      </DockPanel>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- Partial evidence: said, with what was not read and the right that unlocks it. -->
+                        <Border x:Name="QrPartial" Background="{DynamicResource B.AdminBack}" BorderBrush="{DynamicResource B.AdminLine}" BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,14,0,0">
+                          <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding Stage.Partial}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE72E;" Foreground="{DynamicResource B.AdminFore}" Margin="0,2,10,0" VerticalAlignment="Top"/>
+                            <StackPanel>
+                              <TextBlock Text="{Binding Stage.PartialTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                              <ItemsControl ItemsSource="{Binding Stage.PartialReasons}" Focusable="False" IsTabStop="False">
+                                <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2,0,0"/></DataTemplate></ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </DockPanel>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- 2. The timeline: one bar per CA certificate against the two dates. -->
+                    <Border x:Name="QrTimelineCard" Style="{StaticResource Card}" Margin="0,0,0,16">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Timeline.Title}" Style="{StaticResource H2}"/>
+                        <TextBlock x:Name="TxtQrSummary" Text="{Binding Summary}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,12"/>
+                        <Grid x:Name="QrTimeline">
+                          <Grid.ColumnDefinitions><ColumnDefinition Style="{StaticResource QrNameCol}"/><ColumnDefinition Width="*"/><ColumnDefinition Style="{StaticResource QrDateCol}"/></Grid.ColumnDefinitions>
+                          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                          <!-- What each part of the axis means for a quantum-vulnerable signature, in words over the years. -->
+                          <Grid Grid.Column="1" Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding Timeline.ZoneA}"/><ColumnDefinition Width="{Binding Timeline.ZoneB}"/><ColumnDefinition Width="{Binding Timeline.ZoneC}"/></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="1" Text="After 2030: deprecated" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Margin="4,0,2,0" VerticalAlignment="Bottom"/>
+                            <TextBlock Grid.Column="2" Text="After 2035: disallowed" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Margin="4,0,0,0" VerticalAlignment="Bottom"/>
+                          </Grid>
+                          <!-- The years. -->
+                          <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Timeline.Years}" Focusable="False" IsTabStop="False" AutomationProperties.Name="Years">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <Border BorderBrush="{DynamicResource B.Control}" BorderThickness="1,0,0,0" Padding="3,0,0,6" SnapsToDevicePixels="True">
+                                  <TextBlock Text="{Binding Text}" FontSize="11" Foreground="{DynamicResource B.Muted}" TextTrimming="None" TextWrapping="NoWrap"/>
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <!-- The bars. One Tab stop: the arrow keys move between them. -->
+                          <ItemsControl x:Name="QrBars" Grid.Row="2" Grid.ColumnSpan="3" ItemsSource="{Binding Timeline.Rows}" Focusable="False" IsTabStop="False" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained" AutomationProperties.Name="CA certificates on the timeline">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <StackPanel>
+                                  <TextBlock x:Name="Hier" Text="{Binding HierarchyText}" Style="{StaticResource Label}" Margin="0,8,0,2" Visibility="Collapsed"/>
+                                  <Grid MinHeight="44">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Style="{StaticResource QrNameCol}"/><ColumnDefinition Width="*"/><ColumnDefinition Style="{StaticResource QrDateCol}"/></Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,4,12,4" VerticalAlignment="Center">
+                                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Style="{StaticResource QrTrim}"/>
+                                      <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource QrGlyph}" Text="{Binding ClassPill.Glyph}" Tag="{Binding ClassPill.Tone}" FontSize="12" Margin="0,0,5,0"/>
+                                        <TextBlock FontSize="12" Foreground="{DynamicResource B.Muted}" TextWrapping="Wrap"><Run Text="{Binding ClassPill.Text, Mode=OneWay}" Foreground="{DynamicResource B.Text}"/><Run Text=" · "/><Run Text="{Binding CryptoText, Mode=OneWay}"/></TextBlock>
+                                      </DockPanel>
+                                    </StackPanel>
+                                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                                      <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding W0}"/><ColumnDefinition Width="{Binding WA}"/><ColumnDefinition Width="{Binding WB}"/><ColumnDefinition Width="{Binding WC}"/><ColumnDefinition Width="{Binding W4}"/></Grid.ColumnDefinitions>
+                                      <Button x:Name="Bar" Grid.Column="1" Grid.ColumnSpan="3" Style="{StaticResource QrBar}" Tag="{Binding Id}" ToolTip="{Binding Tip}" ToolTipService.ShowDuration="30000" AutomationProperties.Name="{Binding AutomationName}">
+                                        <Grid>
+                                          <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding WA}"/><ColumnDefinition Width="{Binding WB}"/><ColumnDefinition Width="{Binding WC}"/></Grid.ColumnDefinitions>
+                                          <Border x:Name="PartA" Grid.Column="0" Style="{StaticResource QrFill}" Tag="{Binding ToneA}" CornerRadius="3,0,0,3"/>
+                                          <Border Grid.Column="1" Style="{StaticResource QrFill}" Tag="{Binding ToneB}"/>
+                                          <Border Grid.Column="2" Style="{StaticResource QrFill}" Tag="{Binding ToneC}" CornerRadius="0,3,3,0"/>
+                                          <!-- The outline: where the bar starts and ends never depends on a fill colour. -->
+                                          <Border x:Name="Edge" Grid.ColumnSpan="3" BorderBrush="{DynamicResource B.Muted}" BorderThickness="1" CornerRadius="3" SnapsToDevicePixels="True"/>
+                                        </Grid>
+                                      </Button>
+                                    </Grid>
+                                    <StackPanel Grid.Column="2" Margin="12,4,0,4" VerticalAlignment="Center">
+                                      <TextBlock Text="{Binding SpanText}" FontSize="12" TextWrapping="Wrap"/>
+                                      <ContentControl x:Name="After" Content="{Binding AfterPill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False"/>
+                                    </StackPanel>
+                                  </Grid>
+                                </StackPanel>
+                                <DataTemplate.Triggers>
+                                  <DataTrigger Binding="{Binding ShowHierarchy}" Value="True"><Setter TargetName="Hier" Property="Visibility" Value="Visible"/></DataTrigger>
+                                  <DataTrigger Binding="{Binding QuietA}" Value="True"><Setter TargetName="PartA" Property="Opacity" Value="0.5"/></DataTrigger>
+                                  <DataTrigger Binding="{Binding HasBar}" Value="False"><Setter TargetName="Bar" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                  <DataTrigger Binding="{Binding HasAfterPill}" Value="False"><Setter TargetName="After" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </DataTemplate.Triggers>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <!-- The two lines, over the years and the bars: the end of 2030 (dashes) and the end of 2035 (solid). -->
+                          <Grid x:Name="QrLines" Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" IsHitTestVisible="False">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding Timeline.ZoneA}"/><ColumnDefinition Width="{Binding Timeline.ZoneB}"/><ColumnDefinition Width="{Binding Timeline.ZoneC}"/></Grid.ColumnDefinitions>
+                            <Line Grid.Column="0" X1="0" Y1="0" X2="0" Y2="1" Stretch="Fill" HorizontalAlignment="Right" Stroke="{DynamicResource B.Text}" StrokeThickness="2" StrokeDashArray="2 2" SnapsToDevicePixels="True"/>
+                            <Line Grid.Column="1" X1="0" Y1="0" X2="0" Y2="1" Stretch="Fill" HorizontalAlignment="Right" Stroke="{DynamicResource B.Text}" StrokeThickness="2" SnapsToDevicePixels="True"/>
+                          </Grid>
+                        </Grid>
+                        <TextBlock x:Name="TxtQrNoBars" Text="{Binding Timeline.EmptyText}" Margin="0,8,0,0">
+                          <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Muted}"><Style.Triggers><DataTrigger Binding="{Binding Timeline.HasRows}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                        </TextBlock>
+                        <!-- What the two lines and the colours mean, in words. -->
+                        <Border Style="{StaticResource Divider}" Margin="0,12,0,10"/>
+                        <WrapPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,20,4">
+                            <Line X1="1" Y1="0" X2="1" Y2="14" Width="2" Height="14" Stroke="{DynamicResource B.Text}" StrokeThickness="2" StrokeDashArray="2 2" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtQrLine1" Style="{StaticResource Small}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,20,4">
+                            <Line X1="1" Y1="0" X2="1" Y2="14" Width="2" Height="14" Stroke="{DynamicResource B.Text}" StrokeThickness="2" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtQrLine2" Style="{StaticResource Small}" TextWrapping="Wrap"/>
+                          </StackPanel>
+                        </WrapPanel>
+                        <ItemsControl ItemsSource="{Binding Timeline.Legend}" Focusable="False" IsTabStop="False" AutomationProperties.Name="Colours of the bars">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <StackPanel Orientation="Horizontal" Margin="0,0,20,2">
+                                <Border x:Name="Sw" Width="18" Height="10" CornerRadius="2" Style="{StaticResource QrFill}" Tag="{Binding Tone}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Text}" Style="{StaticResource Small}"/>
+                              </StackPanel>
+                              <DataTemplate.Triggers><DataTrigger Binding="{Binding Quiet}" Value="True"><Setter TargetName="Sw" Property="Opacity" Value="0.5"/></DataTrigger></DataTemplate.Triggers>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- 3. The hierarchies, side by side: one fact each, and the chain as algorithm chips from the root down. -->
+                    <TextBlock Text="Hierarchies" Style="{StaticResource H2}" Margin="0,0,0,8"/>
+                    <ItemsControl x:Name="QrHierarchies" ItemsSource="{Binding Hierarchies}" Focusable="False" IsTabStop="False" Margin="0,0,-12,4" AutomationProperties.Name="Hierarchies">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border Style="{StaticResource Card}" Margin="0,0,12,12" VerticalAlignment="Top" AutomationProperties.Name="{Binding AutomationName}">
+                            <StackPanel>
+                              <DockPanel>
+                                <ContentControl DockPanel.Dock="Right" Content="{Binding FactPill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" VerticalAlignment="Top" Margin="8,0,-6,0"/>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                              </DockPanel>
+                              <TextBlock Text="{Binding Meaning}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                              <TextBlock x:Name="Weak" Text="{Binding WeakestLink}" TextWrapping="Wrap" Margin="0,6,0,0" FontWeight="SemiBold"/>
+                              <TextBlock x:Name="Note" Text="{Binding Note}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                              <ItemsControl x:Name="Chips" ItemsSource="{Binding Chips}" Focusable="False" IsTabStop="False" Margin="0,10,0,0" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <DockPanel Margin="{Binding IndentMargin}">
+                                      <Button Style="{StaticResource QrChip}" Tag="{Binding Thumbprint}" ToolTip="Open this CA certificate" AutomationProperties.Name="{Binding AutomationName}">
+                                        <DockPanel>
+                                          <TextBlock DockPanel.Dock="Left" Style="{StaticResource QrGlyph}" Text="{Binding Glyph}" Tag="{Binding Tone}" FontSize="16" Margin="0,0,10,0"/>
+                                          <StackPanel>
+                                            <TextBlock TextWrapping="Wrap"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" · " Foreground="{DynamicResource B.Muted}"/><Run Text="{Binding Role, Mode=OneWay}" Foreground="{DynamicResource B.Muted}"/></TextBlock>
+                                            <TextBlock TextWrapping="Wrap" FontSize="12"><Run Text="{Binding Text, Mode=OneWay}"/><Run Text=" · " Foreground="{DynamicResource B.Muted}"/><Run Text="{Binding ClassPill.Text, Mode=OneWay}" Foreground="{DynamicResource B.Muted}"/></TextBlock>
+                                          </StackPanel>
+                                        </DockPanel>
+                                      </Button>
+                                    </DockPanel>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <TextBlock x:Name="NoChips" Text="{Binding EmptyText}" Style="{StaticResource Muted}" Margin="0,8,0,0" Visibility="Collapsed"/>
+                              <TextBlock Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0"><Run Text="CRLs: "/><Run Text="{Binding CrlText, Mode=OneWay}"/></TextBlock>
+                            </StackPanel>
+                          </Border>
+                          <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding HasWeakestLink}" Value="False"><Setter TargetName="Weak" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            <DataTrigger Binding="{Binding HasNote}" Value="False"><Setter TargetName="Note" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            <DataTrigger Binding="{Binding HasChips}" Value="False"><Setter TargetName="Chips" Property="Visibility" Value="Collapsed"/><Setter TargetName="NoChips" Property="Visibility" Value="Visible"/></DataTrigger>
+                          </DataTemplate.Triggers>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="TxtQrNoHierarchy" Text="This run found no hierarchy." Style="{StaticResource Muted}" Margin="0,0,0,16" Visibility="Collapsed"/>
+
+                    <!-- 4. The inventory: every certificate and CRL the run saw. One Tab stop; sorted with the "Sort by" box or a column heading. -->
+                    <Border x:Name="QrInventoryPanel" Style="{StaticResource Panel}" ClipToBounds="True" Margin="0,0,0,16">
+                      <DockPanel KeyboardNavigation.TabNavigation="Local">
+                        <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" DockPanel.Dock="Top" Padding="16,12,16,4" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                          <StackPanel>
+                            <TextBlock Text="Inventory" Style="{StaticResource H2}"/>
+                            <TextBlock Text="Every certificate and CRL this run saw, with the class of its key and signature." Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,10"/>
+                            <WrapPanel>
+                              <TextBox x:Name="FltQr" Style="{StaticResource SearchBox}" Width="216" Margin="0,0,12,8" Tag="Search the inventory (Ctrl+F)" ToolTip="Type words; a row must contain every word somewhere." AutomationProperties.Name="Search the inventory"/>
+                              <ComboBox x:Name="CmbQrClass" Style="{StaticResource FilterCombo}" Tag="Class" Width="208" Margin="0,0,12,8" AutomationProperties.Name="Class filter for the inventory"/>
+                              <ComboBox x:Name="CmbQrFamily" Style="{StaticResource FilterCombo}" Tag="Family" Width="176" Margin="0,0,12,8" AutomationProperties.Name="Algorithm family filter for the inventory"/>
+                              <ComboBox x:Name="CmbQrHierarchy" Style="{StaticResource FilterCombo}" Tag="Hierarchy" Width="264" Margin="0,0,12,8" AutomationProperties.Name="Hierarchy filter for the inventory"/>
+                              <ComboBox x:Name="CmbQrTouchpoint" Style="{StaticResource FilterCombo}" Tag="Found at" Width="208" Margin="0,0,12,8" AutomationProperties.Name="Filter for where the item was found"/>
+                              <ComboBox x:Name="CmbQrSort" Style="{StaticResource FilterCombo}" Tag="Sort by" Width="216" Margin="0,0,4,8" ToolTip="Sort the table by a column" AutomationProperties.Name="Sort the inventory by"/>
+                              <ToggleButton x:Name="BtnQrSortDir" Style="{StaticResource ChipToggle}" Margin="0,0,12,8" VerticalAlignment="Center" ToolTip="Turn the order around" AutomationProperties.Name="Sort in descending order"><TextBlock x:Name="TxtQrSortDir" Text="A to Z"/></ToggleButton>
+                            </WrapPanel>
+                          </StackPanel>
+                        </Border>
+                        <Border KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0,8,0" MinHeight="44">
+                          <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                              <Button x:Name="BtnQrClear" Style="{StaticResource SubtleButton}" ToolTip="Remove the search and the filters" AutomationProperties.Name="Clear the inventory search and filters"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE894;" FontSize="14"/><TextBlock Text="Clear filters"/></StackPanel></Button>
+                              <Button x:Name="BtnQrExportCsv" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" ToolTip="Write the whole inventory (every row, not only the rows on show) to QuantumInventory.csv in the run's folder" AutomationProperties.Name="Export the whole inventory as a CSV file"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE896;" FontSize="14"/><TextBlock Text="Export CSV"/></StackPanel></Button>
+                              <Button x:Name="BtnQrExportJson" Style="{StaticResource SubtleButton}" Margin="4,0,0,0" ToolTip="Write the stage, the hierarchies, what was read and the whole inventory to QuantumInventory.json in the run's folder, for other tools" AutomationProperties.Name="Export the whole inventory as a JSON file"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE896;" FontSize="14"/><TextBlock Text="Export JSON"/></StackPanel></Button>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtQrShowing" Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                          </DockPanel>
+                        </Border>
+                        <Grid Height="372">
+                          <DataGrid KeyboardNavigation.TabIndex="1" x:Name="QrGrid" EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" CanUserSortColumns="True" CanUserResizeColumns="True" HorizontalScrollBarVisibility="Auto" CellStyle="{StaticResource QrCell}" RowStyle="{StaticResource QrRow}" ToolTipService.ShowDuration="20000" AutomationProperties.Name="Inventory of certificates and CRLs">
+                            <DataGrid.Columns>
+                              <!-- The name. When the page is too narrow for the Item column (QrGrid's Tag is "NoItem"), the kind of item is said here. -->
+                              <DataGridTemplateColumn x:Name="ColQrName" Header="Certificate or CRL" SortMemberPath="Name" Width="*" MinWidth="150">
+                                <DataGridTemplateColumn.CellStyle>
+                                  <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding Name, StringFormat='Certificate or CRL: {0}'}"/></Style>
+                                </DataGridTemplateColumn.CellStyle>
+                                <DataGridTemplateColumn.CellTemplate>
+                                  <DataTemplate>
+                                    <DockPanel>
+                                      <TextBlock x:Name="Kind" DockPanel.Dock="Right" Text="{Binding ItemText}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                      <TextBlock Text="{Binding Name}" Style="{StaticResource QrTrim}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                      <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGrid}}" Value="NoItem"><Setter TargetName="Kind" Property="Visibility" Value="Visible"/></DataTrigger>
+                                    </DataTemplate.Triggers>
+                                  </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                              </DataGridTemplateColumn>
+                              <DataGridTextColumn x:Name="ColQrItem" Header="Item" Binding="{Binding ItemText}" SortMemberPath="ItemText" Width="150" MinWidth="96" ElementStyle="{StaticResource QrTrim}"/>
+                              <DataGridTemplateColumn x:Name="ColQrClass" Header="Class" SortMemberPath="ClassOrder" Width="176" MinWidth="150">
+                                <DataGridTemplateColumn.CellStyle>
+                                  <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}"><Setter Property="AutomationProperties.Name" Value="{Binding ClassLabel, StringFormat='Class: {0}'}"/></Style>
+                                </DataGridTemplateColumn.CellStyle>
+                                <DataGridTemplateColumn.CellTemplate>
+                                  <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                      <TextBlock Style="{StaticResource QrGlyph}" Text="{Binding ClassGlyph}" Tag="{Binding ClassTone}"/>
+                                      <TextBlock Text="{Binding ClassLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                  </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                              </DataGridTemplateColumn>
+                              <DataGridTextColumn x:Name="ColQrKey" Header="Key" Binding="{Binding KeyText}" SortMemberPath="KeyText" Width="150" MinWidth="88" ElementStyle="{StaticResource QrTrim}"/>
+                              <DataGridTextColumn x:Name="ColQrSignature" Header="Signature" Binding="{Binding SignatureText}" SortMemberPath="SignatureText" Width="190" MinWidth="110" ElementStyle="{StaticResource QrTrim}"/>
+                              <DataGridTextColumn x:Name="ColQrHierarchy" Header="Hierarchy" Binding="{Binding Hierarchy}" SortMemberPath="Hierarchy" Width="190" MinWidth="110" ElementStyle="{StaticResource QrTrim}"/>
+                              <DataGridTextColumn x:Name="ColQrTouchpoint" Header="Found at" Binding="{Binding Touchpoint}" SortMemberPath="Touchpoint" Width="110" MinWidth="88" ElementStyle="{StaticResource QrTrim}"/>
+                              <DataGridTextColumn x:Name="ColQrValidTo" Header="Valid to" Binding="{Binding ValidToText}" SortMemberPath="ValidTo" Width="110" MinWidth="96"/>
+                              <DataGridTextColumn x:Name="ColQrAfter" Header="2030 and 2035" Binding="{Binding AfterText}" SortMemberPath="AfterText" Width="140" MinWidth="110" ElementStyle="{StaticResource QrTrim}"/>
+                            </DataGrid.Columns>
+                          </DataGrid>
+                          <Border x:Name="QrGridEmpty" Visibility="Collapsed" Background="{DynamicResource B.Card}">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="24">
+                              <TextBlock Style="{StaticResource Glyph}" Text="&#xE721;" FontSize="24" Foreground="{DynamicResource B.Muted}" HorizontalAlignment="Center"/>
+                              <TextBlock x:Name="TxtQrGridEmpty" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                              <Button x:Name="BtnQrEmptyClear" HorizontalAlignment="Center" Margin="0,12,0,0" Padding="12,0" AutomationProperties.Name="Clear the inventory search and filters"><TextBlock Text="Clear filters"/></Button>
+                            </StackPanel>
+                          </Border>
+                        </Grid>
+                      </DockPanel>
+                    </Border>
+
+                    <!-- 5. What to plan: one card per Quantum Readiness finding of the run. -->
+                    <TextBlock Text="What to plan" Style="{StaticResource H2}" Margin="0,0,0,2"/>
+                    <TextBlock Text="One card for each Quantum Readiness finding of this run. None of them changes the PKI score." Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <ItemsControl x:Name="QrPlan" ItemsSource="{Binding Cards.Plan}" Focusable="False" IsTabStop="False" AutomationProperties.Name="What to plan">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border Style="{StaticResource Card}" Margin="0,0,0,12" AutomationProperties.Name="{Binding AutomationName}">
+                            <StackPanel>
+                              <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Tag="{Binding FindingId}" VerticalAlignment="Top" Margin="12,0,0,0" ToolTip="Open this finding on the Findings page" AutomationProperties.Name="{Binding Id, StringFormat='Open the finding {0} on the Findings page'}"><TextBlock Text="Open the finding"/></Button>
+                                <Border DockPanel.Dock="Left" Background="{DynamicResource B.NeutralBack}" BorderBrush="{DynamicResource B.NeutralLine}" BorderThickness="1" CornerRadius="4" Padding="6,0" Height="22" Margin="0,0,10,0" VerticalAlignment="Top"><TextBlock Text="{Binding Id}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource B.NeutralFore}"/></Border>
+                                <StackPanel>
+                                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                  <TextBlock Text="{Binding Target}" Style="{StaticResource Small}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                              </DockPanel>
+                              <TextBlock Text="What was found" Style="{StaticResource Label}" Margin="0,12,0,2"/>
+                              <TextBlock Text="{Binding WhatWasFound}" TextWrapping="Wrap"/>
+                              <ItemsControl x:Name="Items" ItemsSource="{Binding Items}" Focusable="False" IsTabStop="False" Margin="0,4,0,0">
+                                <ItemsControl.ItemTemplate><DataTemplate><DockPanel Margin="0,1"><TextBlock DockPanel.Dock="Left" Text="•" Margin="4,0,8,0" Foreground="{DynamicResource B.Muted}"/><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="12"/></DockPanel></DataTemplate></ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <TextBlock x:Name="More" Text="{Binding MoreItems}" Style="{StaticResource Small}" Margin="20,2,0,0"/>
+                              <TextBlock Text="Why it matters" Style="{StaticResource Label}" Margin="0,12,0,2"/>
+                              <TextBlock Text="{Binding WhyItMatters}" TextWrapping="Wrap"/>
+                              <TextBlock Text="What to plan" Style="{StaticResource Label}" Margin="0,12,0,2"/>
+                              <TextBlock Text="{Binding WhatToPlan}" TextWrapping="Wrap"/>
+                              <StackPanel x:Name="Src" Margin="0,12,0,0">
+                                <TextBlock Text="Sources (select one to copy its address)" Style="{StaticResource Label}"/>
+                                <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource QrSource}" Focusable="False" IsTabStop="False"/>
+                              </StackPanel>
+                            </StackPanel>
+                          </Border>
+                          <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding HasItems}" Value="False"><Setter TargetName="Items" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            <DataTrigger Binding="{Binding MoreItems}" Value=""><Setter TargetName="More" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            <DataTrigger Binding="{Binding HasSources}" Value="False"><Setter TargetName="Src" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                          </DataTemplate.Triggers>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="TxtQrNoPlan" Text="{Binding Cards.PlanEmptyText}" Style="{StaticResource Muted}" Margin="0,0,0,16" Visibility="Collapsed"/>
+
+                    <!-- 6. Learn: the five ideas behind the page, each with its sources. -->
+                    <TextBlock Text="Learn" Style="{StaticResource H2}" Margin="0,4,0,8"/>
+                    <ItemsControl x:Name="QrLearn" ItemsSource="{Binding Cards.Learning}" Focusable="False" IsTabStop="False" Margin="0,0,-12,4" AutomationProperties.Name="Learning cards">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border Style="{StaticResource Card}" Margin="0,0,12,12" AutomationProperties.Name="{Binding Title}">
+                            <StackPanel>
+                              <DockPanel>
+                                <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="4" Background="{DynamicResource B.AccentSoft}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                  <TextBlock Style="{StaticResource Glyph}" Text="&#xE7BE;" FontSize="14" Foreground="{DynamicResource B.Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                              </DockPanel>
+                              <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="20"/>
+                              <StackPanel x:Name="Src" Margin="0,10,0,0">
+                                <TextBlock Text="Sources (select one to copy its address)" Style="{StaticResource Label}"/>
+                                <ItemsControl ItemsSource="{Binding Sources}" ItemTemplate="{StaticResource QrSource}" Focusable="False" IsTabStop="False"/>
+                              </StackPanel>
+                            </StackPanel>
+                          </Border>
+                          <DataTemplate.Triggers><DataTrigger Binding="{Binding HasSources}" Value="False"><Setter TargetName="Src" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- 7. How to read the page: the five classes in words, and what the run read (partial evidence is shown, never hidden). -->
+                    <Border x:Name="QrCoverageCard" Style="{StaticResource Card}">
+                      <StackPanel>
+                        <TextBlock Text="How to read this page" Style="{StaticResource H2}"/>
+                        <TextBlock Text="{Binding Note}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,10"/>
+                        <TextBlock Text="The classes" Style="{StaticResource Label}"/>
+                        <ItemsControl x:Name="QrClasses" ItemsSource="{Binding Classes}" Focusable="False" IsTabStop="False" Margin="0,4,0,0" AutomationProperties.Name="The classes">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <DockPanel Margin="0,2">
+                                <ContentControl DockPanel.Dock="Left" Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" VerticalAlignment="Top" Width="184"/>
+                                <TextBlock Text="{Binding Meaning}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                              </DockPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="What this run read" Style="{StaticResource Label}" Margin="0,14,0,0"/>
+                        <TextBlock x:Name="TxtQrCoverage" Text="{Binding Coverage.Summary}" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                        <ItemsControl x:Name="QrCoverage" ItemsSource="{Binding Coverage.Rows}" Focusable="False" IsTabStop="False" AutomationProperties.Name="What this run read">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Grid Margin="0,2" AutomationProperties.Name="{Binding AutomationName}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="152"/><ColumnDefinition Width="2*" MinWidth="160"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+                                <ContentControl Content="{Binding Pill}" ContentTemplate="{StaticResource PillTemplate}" Focusable="False" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Touchpoint}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,3,12,0"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Detail}" TextWrapping="Wrap" Foreground="{DynamicResource B.Muted}" Margin="0,3,0,0"/>
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="TxtQrScope" Text="{Binding Coverage.Scope}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </ScrollViewer>
               </Grid>
             </DockPanel>
           </TabItem>

@@ -347,6 +347,7 @@ function Get-MspkiGuiSnapshotExpectedPage {
     if ($n -eq 35) { return 'TabTimeline' }
     if ($n -eq 36) { return 'TabHistory' }
     if ($n -eq 37) { return 'TabLearn' }
+    if ($n -eq 38 -or $n -eq 95 -or $n -eq 96) { return 'TabQuantum' }
     if ($n -ge 45 -and $n -le 49) { return 'TabPki' }
     if ($n -ge 70 -and $n -le 79) { return 'TabObjects' }
     if ($n -ge 80 -and $n -le 89) { return 'TabServices' }
@@ -980,6 +981,29 @@ function Invoke-MspkiGuiSnapshot {
             $ui.FltLearn.Text = 'no-such-term-text'; Wait-MspkiGuiIdle -Rounds 2
             & $shot '37b-learn-nomatch'
             $ui.FltLearn.Text = ''
+            # GUI-8 Priority 2: the Quantum Readiness page, section by section (one scrolling page), the inventory filtered, and the
+            # CA certificate sheet opened from a bar of the timeline. Results without the section show the page's plain empty state.
+            & $page $ui.TabQuantum
+            Update-MspkiGuiQuantumPage; Wait-MspkiGuiIdle -Rounds 3
+            & $shot '38-quantum'
+            if ($ui.QrScroll.IsVisible) {
+                $qrTop = { param($el) $pt = $el.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.QrBody); $ui.QrScroll.ScrollToVerticalOffset([math]::Max(0.0, $pt.Y - 4)); Wait-MspkiGuiIdle -Rounds 3 }
+                & $qrTop $ui.QrTimelineCard; & $shot '38a-quantum-timeline'
+                & $qrTop $ui.QrHierarchies; & $shot '38b-quantum-hierarchies'
+                & $qrTop $ui.QrInventoryPanel; & $shot '38c-quantum-inventory'
+                if ($ui.CmbQrClass.Items.Count -gt 1) { $ui.CmbQrClass.SelectedIndex = 1 }
+                Set-MspkiGuiQuantumSort -SortBy 'ValidTo' -Descending; Wait-MspkiGuiIdle -Rounds 3
+                & $shot '38d-quantum-inventory-filtered'
+                $ui.FltQr.Text = 'no-such-item-text'; Wait-MspkiGuiIdle -Rounds 2
+                & $shot '38e-quantum-inventory-nomatch'
+                Clear-MspkiGuiQuantumFilter; Set-MspkiGuiQuantumSort -SortBy 'ClassOrder'; Wait-MspkiGuiIdle -Rounds 2
+                & $qrTop $ui.QrPlan; & $shot '38f-quantum-plan'
+                & $qrTop $ui.QrLearn; & $shot '38g-quantum-learn'
+                & $qrTop $ui.QrCoverageCard; & $shot '38h-quantum-read'
+                $ui.QrScroll.ScrollToTop(); Wait-MspkiGuiIdle -Rounds 2
+                $qrBar = @($g.Quantum.View.Timeline.Rows | Where-Object { $_.Id })
+                if ($qrBar.Count -gt 0 -and (Open-MspkiGuiQuantumCertificate -Thumbprint ([string]$qrBar[0].Id))) { Wait-MspkiGuiIdle -Rounds 3; & $shot '38i-quantum-certificate-sheet'; [void](Close-MspkiGuiSheet) }
+            }
             # High contrast (GX5): the window with the SystemColors palette as this computer has it now (a real high-contrast theme
             # changes those colours); the findings page shows the most kinds of element.
             $Window.Resources.MergedDictionaries[0] = (Import-MspkiGuiPalette -Theme HighContrast)
@@ -996,6 +1020,15 @@ function Invoke-MspkiGuiSnapshot {
             Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
             & $page $ui.TabSummary
             & $shot '94-high-contrast-overview'
+            # GUI-8: the Quantum Readiness page with the same palette (the classes are words and icons; the bars keep their lines).
+            & $page $ui.TabQuantum
+            Update-MspkiGuiQuantumPage; Wait-MspkiGuiIdle -Rounds 3
+            & $shot '95-high-contrast-quantum'
+            if ($ui.QrScroll.IsVisible) {
+                $pt = $ui.QrInventoryPanel.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.QrBody); $ui.QrScroll.ScrollToVerticalOffset([math]::Max(0.0, $pt.Y - 4)); Wait-MspkiGuiIdle -Rounds 3
+                & $shot '96-high-contrast-quantum-inventory'
+                $ui.QrScroll.ScrollToTop()
+            }
             Set-MspkiGuiTheme -Mode ([string]$g.ThemeMode) -Force
 
             # Partial: the same run marked as not finished (cancelled).

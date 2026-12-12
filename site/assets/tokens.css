@@ -86,6 +86,9 @@
   --c-nav-select: #EBEBEB;
   --c-badge: #E0E0E0;
   --c-header-line: #4A5160;
+  --c-header-admin-back: #3A2D57;
+  --c-header-admin-line: #8F6CC9;
+  --c-header-admin-fore: #D9C8F5;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -156,6 +159,9 @@
     --c-nav-select: #2E3137;
     --c-badge: #3A3E45;
     --c-header-line: #4A5160;
+    --c-header-admin-back: #3A2D57;
+    --c-header-admin-line: #8F6CC9;
+    --c-header-admin-fore: #D9C8F5;
   }
 }
 :root[data-theme="dark"] {
@@ -226,4 +232,7 @@
   --c-nav-select: #2E3137;
   --c-badge: #3A3E45;
   --c-header-line: #4A5160;
+  --c-header-admin-back: #3A2D57;
+  --c-header-admin-line: #8F6CC9;
+  --c-header-admin-fore: #D9C8F5;
 }

@@ -17,8 +17,10 @@ Sets rendered, each in the light and dark theme, at the window's minimum size an
   fix         (GUI-7, VERIFY-1 V1-28) the frames of "Copy fix script" that a results file can never show: one script, the list to choose
               from, the screen, the removal confirmation (tools\dev\Render-MspkiFixFrames.ps1; a staged live run, example names)
   scaled      (GUI-7 Priority 4) the user, admin and sample sets once more in the light theme at the sizes a 1920 x 1080 screen has
-              at 125 % and 150 % scaling (1536 x 864 drawn at 1.25, 1280 x 720 drawn at 1.5): <set>-light-s125 and <set>-light-s150
-Every full set ends with the high-contrast frames (90 to 94: the palette of Windows system colours as this computer has them).
+              at 125 % and 150 % scaling (1536 x 864 drawn at 1.25, 1280 x 720 drawn at 1.5): <set>-light-s125 and <set>-light-s150;
+              (GUI-8) and as a maximised window at 150 % with the taskbar on show (1280 x 672 drawn at 1.5): <set>-light-w150
+Every full set ends with the high-contrast frames (90 to 96: the palette of Windows system colours as this computer has them).
+Every full set holds the Quantum Readiness page (GUI-8): frames 38 to 38i, and 95 and 96 in high contrast.
 Samples are generated with tools\dev\demo-site\New-MspkiEstateSample.ps1 (fictional demo-world names). The two lab runs can hold real
 names, so everything is written under out\ (anything else is refused) and never committed. An index (review-set.txt) lists each set, its
 frame count, the time it took and any set that failed; the call fails when a set rendered no frames.
@@ -124,7 +126,7 @@ foreach ($s in $sets) {
 # GUI-7 Priority 4: the same window as a 1920 x 1080 screen shows it at 125 % and 150 % scaling (fewer pixels to lay out in, each drawn larger).
 if (-not $Quick) {
     foreach ($s in @($sets | Where-Object { -not $_.PkiOnly })) {
-        foreach ($sc in @(@('s125', '1536', '864', '1.25'), @('s150', '1280', '720', '1.5'))) {
+        foreach ($sc in @(@('s125', '1536', '864', '1.25'), @('s150', '1280', '720', '1.5'), @('w150', '1280', '672', '1.5'))) {
             $dest = Join-Path $outFull ('{0}-light-{1}' -f $s.Name, $sc[0])
             $a = @('-NoProfile', '-STA', '-File', (Join-Path $repo 'Start-MspkiHealthCheckGui.ps1'), '-Snapshot', $dest, '-ResultsFile', $s.File, '-Theme', 'Light', '-SnapshotWidth', $sc[1], '-SnapshotHeight', $sc[2], '-SnapshotScale', $sc[3])
             $sw = [System.Diagnostics.Stopwatch]::StartNew()
