@@ -826,7 +826,7 @@ function Invoke-MspkiNdesAnalysis {
             [void]$findings.Add((New-MspkiFinding -Stage 'Discovery' -Category 'NDES' -Role 'NDESEndpoint' -Target 'NDES RA templates' -Status 'Information' -StatusCode 'NOT_APPLICABLE' `
                 -Confidence 'Confirmed' -Sources @('AD:CertificateTemplates:nTSecurityDescriptor', 'AD:Account:member') -Scope 'Local' -Layers @{ DiscoveryStatus = 'Pass' } `
                 -Message ('{0} computer(s) that may enroll for NDES RA certificates through a group were not contacted: a group right alone does not prove a PKI host, and at most five member computers are asked per run.' -f $nc.Count) `
-                -Evidence $ncLines -Notes 'Only member computers whose computer object carries an HTTP service name are asked (two anonymous SCEP requests), at most five per run (ruling G1-2 of AUDIT-6B).'))
+                -Evidence $ncLines -Notes 'Only member computers whose computer object carries an HTTP service name are asked (two anonymous SCEP requests), at most five per run.'))
         }
         try { Add-MspkiNdesTemplateAccessToGraph -Result $ta }
         catch { Write-MspkiLog -Level Warning -Message ('NDES template accounts not written to the graph: {0}' -f $_.Exception.Message) }

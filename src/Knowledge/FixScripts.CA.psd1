@@ -33,7 +33,7 @@
             HowToUndo      = 'Stop-Service CertSvc on the CA host (puts back the stopped state; only for a test).'
             RiskLevel      = 'Low: it starts a service that is set to start automatically and changes no setting; a disabled service is refused.'
             RestartImpact  = 'None: the service was not running; starting it took about 3 seconds in the lab and the CA answered at once.'
-            ProvenOn       = '2026-12-07 (FIX-11)'
+            ProvenOn       = '2026-12-07'
             Proof          = @{ Session = 'FIX-11'; Injected = '2026-12-07'; Detected = '2026-12-07'; Fixed = '2026-12-07'; Verified = '2026-12-07'; Undone = '2026-12-07'; UndoHow = 'Stop-Service CertSvc (the HowToUndo, the same action as the inject), then the script again (exit code 0); a second run said nothing to do (exit 0); the service caught while stopping: the script waited, then fixed it; the CA answered the second certutil -ping (F11-1); backup folders under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -81,7 +81,7 @@ $mode = (Get-CimInstance -ClassName Win32_Service -Filter "Name='CertSvc'").Star
 if ($mode -eq 'Disabled') { Exit-Result 1 'Result: not fixed - CertSvc is DISABLED, which is usually on purpose (a retired or replaced CA). Nothing was changed; enable it yourself only if this CA must run.' }
 Write-Output ('Before: CertSvc {0}, start mode {1}' -f $state, $mode)
 # 2. Backup (a record of the service state and settings; nothing in them is changed).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -123,7 +123,7 @@ Exit-Result 0 'Result: fixed - Certificate Services runs and the CA answers.'
             Title          = 'Put the "Certificate Service DCOM Access" entry back into the machine-wide DCOM limits of a CA host'
             ScriptName     = 'Fix-CaDcomLimits.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11; not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the DCOM limits needs an owner decision) (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2, D45): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered: the health check cannot confirm the cause this script repairs, because it does not read the machine-wide DCOM limits of the CA host (an "access denied" from the CA is only a symptom). The script itself was proven in a lab.'
             Repairs        = 'ca-dcom-limits-missing-entry'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -142,8 +142,8 @@ Exit-Result 0 'Result: fixed - Certificate Services runs and the CA answers.'
             HowToUndo      = 'Run the line the script printed after "Undo:". It imports the saved Ole and CA configuration keys and restarts Certificate Services.'
             RiskLevel      = 'High: it changes machine-wide COM security of a CA host (through the CA''s own setup step) and restarts the CA; it refuses when this is not a CA host or when the group lacks Authenticated Users (then the group is the cause).'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried (here the script waits 10 seconds).'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-11; not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the DCOM limits needs an owner decision) (refused while Certificate Services is not running; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2, D45): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: the machine-wide DCOM limits of a CA host lack the "Certificate Service DCOM Access" entries, so normal users are refused
@@ -228,7 +228,7 @@ if ($members -notcontains 'S-1-5-11') { Exit-Result 1 'Result: not fixed - the g
 $status = [int64](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus
 Write-Output ('SetupStatus 0x{0:x}; SETUP_DCOM_SECURITY_UPDATED_FLAG set: {1}' -f $status, (($status -band 0x2000) -ne 0))
 # 2. Backup: the Ole key and the CA configuration key.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -262,7 +262,7 @@ Exit-Result 0 'Result: fixed - both machine-wide DCOM limits carry the Certifica
             Title          = 'Turn on CA auditing (audit filter and the "Certification Services" audit subcategory)'
             ScriptName     = 'Fix-CaAuditing.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-11 and A6B-12 (refused while Certificate Services is not running; the audit policy is read as a number from an auditpol backup, the same in every display language; the entry says that a chosen subset of categories is replaced by all of them; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2, D45): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered yet: the script was revised and proven again in a lab, and it waits for an independent check before it can be offered.'
             Repairs        = 'ca-audit-filter-incomplete'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -281,8 +281,8 @@ Exit-Result 0 'Result: fixed - both machine-wide DCOM limits carry the Certifica
             HowToUndo      = 'Run the line the script printed after "Undo:". It puts the old audit filter back (or removes it when it was not set), restores the saved audit policy and restarts Certificate Services.'
             RiskLevel      = 'Low: it turns on auditing that Microsoft recommends; the CA restarts for about a second and the Security log receives more events.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; refused: a stopped CA, a host without Certificate Services, a second run'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-11 and A6B-12 (refused while Certificate Services is not running; the audit policy is read as a number from an auditpol backup, the same in every display language; the entry says that a chosen subset of categories is replaced by all of them; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2, D45): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is
@@ -373,7 +373,7 @@ $sub = Get-SubSetting
 Write-Output ('Before: AuditFilter = {0}; audit subcategory Certification Services = {1}' -f $(if ($null -eq $filter) { '(not set)' } else { $filter }), $names[$sub])
 if ($filter -eq 127 -and $sub -eq 3) { Exit-Result 0 'Result: nothing to do - CA auditing is already complete.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -433,7 +433,7 @@ Exit-Result 0 'Result: fixed - the CA audits all seven event groups and the Secu
             HowToUndo      = 'Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.'
             RiskLevel      = 'Medium: the CA restarts, and any request that relied on putting names into request attributes (an old web server procedure) stops working, which is the point.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -509,7 +509,7 @@ $ef = [int64](Get-ItemProperty $pk).EditFlags
 Write-Output ('Before: EditFlags 0x{0:x}; EDITF_ATTRIBUTESUBJECTALTNAME2 set: {1}' -f $ef, (($ef -band $flag) -ne 0))
 if (($ef -band $flag) -eq 0) { Exit-Result 0 'Result: nothing to do - the flag is not set.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -552,7 +552,7 @@ Exit-Result 0 'Result: fixed - the CA no longer takes subject alternative names 
             )
             WhyItHappens   = 'The flag is cleared by hand for very old clients (Windows XP/2003) that cannot encrypt, or a CA was installed before the default changed and never updated.'
             WhyTheFixWorks = 'With the flag set the CA refuses requests that are not encrypted, which a relayed NTLM session cannot provide.'
-            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist). Clients that are not Windows and request certificates over RPC (DCOM), for example some network devices, appliances or third-party management tools, must use packet privacy as well: check them before the change (FIX-7, VERIFY-1). Before the change it gives Certificate Services up to 60 seconds to settle; after the restart it waits until the CA answers (up to 60 seconds) and so does the printed undo line. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
+            Safety         = 'The script refuses while Certificate Services is not running (its restart would start a CA that may be stopped on purpose). The script changes nothing when the flag is set. Clients older than Windows Vista cannot enroll afterwards (none should exist). Clients that are not Windows and request certificates over RPC (DCOM), for example some network devices, appliances or third-party management tools, must use packet privacy as well: check them before the change. Before the change it gives Certificate Services up to 60 seconds to settle; after the restart it waits until the CA answers (up to 60 seconds) and so does the printed undo line. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the CA host.'
             WhereToRun     = 'On the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.'
             HostFrom       = @{ Field = 'Endpoint'; Pattern = '^([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?:\\.*)?$' }
@@ -563,7 +563,7 @@ Exit-Result 0 'Result: fixed - the CA no longer takes subject alternative names 
             HowToUndo      = 'Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.'
             RiskLevel      = 'Medium: the CA restarts, and clients older than Windows Vista can no longer enroll over RPC.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -635,7 +635,7 @@ $f = [int64](Get-ItemProperty $k).InterfaceFlags
 Write-Output ('Before: InterfaceFlags 0x{0:x}; IF_ENFORCEENCRYPTICERTREQUEST set: {1}' -f $f, (($f -band $flag) -ne 0))
 if (($f -band $flag) -ne 0) { Exit-Result 0 'Result: nothing to do - encryption is already enforced.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -690,7 +690,7 @@ Exit-Result 0 'Result: fixed - the CA accepts only encrypted certificate request
             HowToUndo      = 'Run the line the script printed after "Undo:". It writes the saved security value back and restarts Certificate Services.'
             RiskLevel      = 'Medium: the group loses its CA management rights (that is the point) and the CA restarts; its other rights stay, and the script refuses the default administrator groups, a change that leaves nobody with "Manage CA", and a stopped CA.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -780,7 +780,7 @@ $otherManagers = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.V
 if ($otherManagers.Count -eq 0) { Exit-Result 1 'Result: not fixed - nobody else holds "Manage CA": this change would leave the CA without a manager. Nothing was changed.' }
 $keep = Get-Rest $sd; $others = Get-Others $sd
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -843,7 +843,7 @@ Exit-Result 0 ('Result: fixed - {0} no longer manages the CA; its other rights a
             HowToUndo      = 'Run the line the script printed after "Undo:". It puts the saved value back and restarts Certificate Services.'
             RiskLevel      = 'Medium: the CA restarts, and a client or device that failed on the SID extension (the reason it was disabled) may fail again with new certificates; test such devices first.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after a restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -919,7 +919,7 @@ $list = @((Get-ItemProperty $pk).DisableExtensionList | Where-Object { $_ })
 Write-Output ('Before: DisableExtensionList = [{0}]' -f ($list -join ', '))
 if (@($list | Where-Object { ([string]$_).Trim() -eq $oid }).Count -eq 0) { Exit-Result 0 'Result: nothing to do - the SID extension is not disabled.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -954,7 +954,7 @@ Exit-Result 0 'Result: fixed - the CA writes the SID extension into the certific
             Title          = 'Turn off a Windows Firewall block rule you name on the CA host''s RPC ports'
             ScriptName     = 'Fix-CaFirewallBlock.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-09 (the script lists the rules and stops; it changes only a rule named with -RuleName, refuses a rule that blocks more than the CA ports, says High risk and prints an undo) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed: a timeout on TCP 135 is a symptom, and reading the CA host''s firewall rules needs an owner decision (docs/ROADMAP.md, engine gaps). Waits for that, for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered: the health check cannot confirm the cause this script repairs, because it does not read the firewall rules of the CA host (a timeout on TCP 135 is only a symptom). The script itself was proven in a lab and waits for an independent check.'
             Repairs        = 'ca-host-firewall-block'
             Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CA'; StatusCode = 'TIMEOUT'; Topic = 'NETWORK_TIMEOUT'; MessageLike = '*does not accept RPC connections*' })
@@ -972,8 +972,8 @@ Exit-Result 0 'Result: fixed - the CA writes the SID extension into the certific
             HowToUndo      = 'Run the line the script printed after "Undo:". It turns each rule the script changed back to its old state. The whole policy export (netsh advfirewall import) is a last resort: it replaces every rule.'
             RiskLevel      = 'High: a block rule on a CA host is often deliberate (tiering: only a management network may reach the CA), and turning it off opens the CA''s RPC ports to every address the rule covered. The script lists the rules first and changes only a rule you name after checking it with its owner, never one that blocks more than the CA ports.'
             RestartImpact  = 'None: firewall rules apply at once; nothing restarts.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; listed and stopped without -RuleName; refused: a wide rule (more than the CA ports), a name not on the list, a host without Certificate Services, a second run' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run, the fault back, then the script again; listed and stopped without -RuleName; refused: a wide rule (more than the CA ports), a name not on the list, a host without Certificate Services, a second run'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-09 (the script lists the rules and stops; it changes only a rule named with -RuleName, refuses a rule that blocks more than the CA ports, says High risk and prints an undo) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed: a timeout on TCP 135 is a symptom, and reading the CA host''s firewall rules needs an owner decision (docs/ROADMAP.md, engine gaps). Waits for that, for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: a Windows Firewall rule on the CA host blocks the CA's RPC/DCOM ports (TCP 135 and the dynamic RPC ports) for some computers, so
@@ -1103,7 +1103,7 @@ foreach ($n in @($RuleName)) {
 }
 if ($toDisable.Count -eq 0 -and $toEnable.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the rules named are in that state already.' }
 # 2. Backup: the whole firewall policy.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity

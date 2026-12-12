@@ -74,14 +74,14 @@
             Confirmable = $false
             Statement   = 'The account that runs the CES may not act for clients at the CA (no constrained delegation to HOST and rpcss of the CA host).'
             Evidence    = 'The delegation list of the account that runs the CES application pools, read in this run, lacks HOST and rpcss of the CA host, and no resource-based delegation on the CA computer allows it.'
-            Needs       = 'The identity of the CES application pools, read on the CES server with rights (the run only infers the account from the SPN it holds), and the resource-based delegation on the CA computer. Reading the pools on the CES server needs an owner decision.'
+            Needs       = 'The identity of the CES application pools, read on the CES server with rights (the run only infers the account from the SPN it holds), and the resource-based delegation on the CA computer. The tool does not read the pools of the CES server today.'
         }
         'ces-account-disabled'          = @{
             Class       = 'Repair'
             Confirmable = $false
             Statement   = 'The account that runs the CES application pools is disabled or locked out.'
             Evidence    = 'The account that runs the CES application pools, read in this run, is disabled or locked out.'
-            Needs       = 'The identity of the CES application pools, read on the CES server with rights (the run only infers the account from the SPN it holds). Reading the pools on the CES server needs an owner decision.'
+            Needs       = 'The identity of the CES application pools, read on the CES server with rights (the run only infers the account from the SPN it holds). The tool does not read the pools of the CES server today.'
         }
         # FIX-6 (RP-32): confirmable in principle from the run's own handshake; the CES TLS finding does not stamp it yet.
         'enrollment-web-tls-certificate-wrong' = @{
@@ -89,7 +89,7 @@
             Confirmable = $false
             Statement   = 'The HTTPS binding of the enrollment web services serves a certificate that does not cover the name clients use, has expired or has no usable key.'
             Evidence    = 'The TLS handshake of this run to the CES or CEP address got a server certificate that does not cover the host name or has expired.'
-            Needs       = 'A CES or CEP TLS finding graded Confirmed that names the server certificate the handshake got and the host name it does not cover (the handshake already reads both); FIX-6 did not reach it.'
+            Needs       = 'A CES or CEP TLS finding graded Confirmed that names the server certificate the handshake got and the host name it does not cover (the handshake already reads both); the tool does not confirm this cause yet.'
         }
         # FIX-6 Part B (RP-33): not confirmable: the CES analyzer does not make the proof of retirement for the host of a published CES address.
         'ces-host-retired'              = @{
@@ -107,7 +107,7 @@
             Confirmable = $false
             Statement   = 'A domain member takes its time from a manually set source instead of the domain hierarchy.'
             Evidence    = 'The member''s time service is set to a manual peer list (Type NTP) with no Group Policy setting it, and its source is not a domain controller.'
-            Needs       = 'A read of the member''s time service settings and current source (B4-17, AUDIT-6B Part G: an administrator read on a remote member, or a local read of this computer); FIX-6 did not reach it.'
+            Needs       = 'A read of the member''s time service settings and current source (an administrator read on a remote member, or a local read of this computer); the tool does not read them yet.'
         }
         # FIX-6 (RP-44): not confirmable: the run reads no NRPT rule of this computer.
         'local-nrpt-rule-wrong'         = @{
@@ -115,7 +115,7 @@
             Confirmable = $false
             Statement   = 'A local name resolution policy rule (NRPT) of this computer sends the name to DNS servers that answer it differently from the domain''s DNS servers.'
             Evidence    = 'The domain''s DNS servers, asked directly, answer the name; this computer does not, or differently; a local NRPT rule covers the name and its servers, asked directly, answer differently.'
-            Needs       = 'A read of this computer''s local NRPT rules (Get-DnsClientNrptRule, in-box, read-only) beside the direct query to the domain''s DNS servers, in the analyzer that reports a name this computer cannot resolve; FIX-6 did not reach it.'
+            Needs       = 'A read of this computer''s local NRPT rules (Get-DnsClientNrptRule, in-box, read-only) beside the direct query to the domain''s DNS servers, in the analyzer that reports a name this computer cannot resolve; the tool does not read them yet.'
         }
         # FIX-6 (A6B-11): CA-side settings read on the CA host (owner decision D11); the policy-module ones only for the Microsoft default module.
         'ca-audit-filter-incomplete'    = @{
@@ -185,29 +185,29 @@
         'ndes-pool-stopped'             = @{
             Class       = 'Repair'
             Statement   = 'The application pool or the web site of the NDES (SCEP) service is stopped.'
-            Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, for both SCEP requests on a host that a published SCEP address names (FIX-6, Get-MspkiHttpDriverUnavailable); a host only NDES template evidence names is not enough.'
+            Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, for both SCEP requests on a host that a published SCEP address names; a host only NDES template evidence names is not enough.'
         }
         'ocsp-pool-stopped'             = @{
             Class       = 'Repair'
             Statement   = 'The application pool of the Online Responder is stopped.'
-            Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, at an address that authoritative evidence names (FIX-6, Get-MspkiHttpDriverUnavailable).'
+            Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, at an address that authoritative evidence names.'
         }
         'ces-pool-stopped'              = @{
             Class       = 'Repair'
             Statement   = 'The application pools or the web site of the enrollment web services (CES/CEP) are stopped.'
-            Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, at an address that authoritative evidence names (FIX-6, Get-MspkiHttpDriverUnavailable).'
+            Evidence    = 'The answer came from the HTTP driver of Windows and not from the application: HTTP 503 with the Server header Microsoft-HTTPAPI, at an address that authoritative evidence names.'
         }
         # FIX-6: the engine reads the fact (Test-MspkiNdesTemplatePublication). LAB-5: a recorded lab finding (the NDES's own CA, one template
         # removed from its list, owner authorisation) proved the read; the stamp is on (docs/LAB-5.md).
         'service-template-unpublished'  = @{
             Class       = 'Repair'
             Statement   = 'A template that a running service depends on is not published on its CA.'
-            Evidence    = 'The NDES server names the template in its own registry (read in this run, administrator, ruling B4-15) and the CA it issues from, whose published list was read in this run, does not hold it (FIX-6, Test-MspkiNdesTemplatePublication).'
+            Evidence    = 'The NDES server names the template in its own registry (read in this run by an administrator) and the CA it issues from, whose published list was read in this run, does not hold it.'
         }
         'crl-file-missing-on-web'       = @{
             Class     = 'Repair'
             Statement = 'A CRL file is missing from the web folder that the CA publishes to.'
-            Evidence  = 'The address answered "not found" in this run while the same folder served another file that the addresses of the same CA lead to, and the file name needs no double escaping or IIS itself answered 404.0 (no such file) (FIX-6 C).'
+            Evidence  = 'The address answered "not found" in this run while the same folder served another file that the addresses of the same CA lead to, and the file name needs no double escaping or IIS itself answered 404.0 (no such file).'
         }
         # FIX-6 (RP-22): the IIS substatus of the 404, read from the answer of the web server.
         'web-double-escaping-off'       = @{
@@ -221,14 +221,14 @@
             Confirmable = $false
             Statement   = 'The CA''s computer account has lost its write right on the share the CA publishes its CRLs to.'
             Evidence    = 'The web copy of a CRL is older than the CA''s own, and the share or its folder does not give the CA''s computer account Change and Modify, or the CA logged that it could not publish there (events 65/66).'
-            Needs       = 'The rights of the CA''s computer account on the publication share and its folder, read on the web server with rights, or the CA''s publication-failure events read on the CA host. Neither is a CA-side setting under D11, so reading them needs an owner decision.'
+            Needs       = 'The rights of the CA''s computer account on the publication share and its folder, read on the web server with rights, or the CA''s publication-failure events read on the CA host. The tool reads neither of them today.'
         }
         # FIX-7 (V1-22): a refused port with another port accepted is a fit, not a confirmation (no IIS, a moved binding or a moved role look the same).
         # FIX-8 (owner decision D31): confirmable again, only from the state of the IIS site read on the web server (Add-MspkiWebSiteStateEvidence).
         'web-site-stopped'              = @{
             Class       = 'Repair'
             Statement   = 'The web site that serves the PKI publication folder is stopped.'
-            Evidence    = 'The state of the IIS site that binds the port of the address, read on the web server (not a CA host) in this run, is Stopped. (A refused connection on the port while another port of the same computer accepted is recorded as an observation only: FIX-7, Add-MspkiWebSiteStoppedCause.)'
+            Evidence    = 'The state of the IIS site that binds the port of the address, read on the web server (not a CA host) in this run, is Stopped. (A refused connection on the port while another port of the same computer accepted is recorded as an observation only.)'
         }
         # FIX-6 (RP-05): "access denied" over DCOM is a symptom; the machine-wide DCOM limits are not a CA-side setting of D11.
         'ca-dcom-limits-missing-entry'  = @{
@@ -236,7 +236,7 @@
             Confirmable = $false
             Statement   = 'The machine-wide DCOM limits of the CA host lack the "Certificate Service DCOM Access" entry, so a normal user''s DCOM call to the CA is refused.'
             Evidence    = 'The machine-wide DCOM limits (MachineAccessRestriction, MachineLaunchRestriction) were read on the CA host in this run without that entry.'
-            Needs       = 'The machine-wide DCOM limits read on the CA host with rights (HKLM\SOFTWARE\Microsoft\Ole). That read is outside owner decision D11 (CA-side settings) and needs an owner decision first. An "access denied" from the CA alone is a symptom: the CA''s own security gives the same.'
+            Needs       = 'The machine-wide DCOM limits read on the CA host with rights (HKLM\SOFTWARE\Microsoft\Ole). The tool does not read them today. An "access denied" from the CA alone is a symptom: the CA''s own security gives the same.'
         }
         # FIX-6 (A6B-09): a timeout on TCP 135 is a symptom; the rule itself is on the CA host, outside the reads D11 allows.
         'ca-host-firewall-block'        = @{
@@ -244,7 +244,7 @@
             Confirmable = $false
             Statement   = 'A local Windows Firewall rule on the CA host blocks this computer''s address on the CA''s RPC ports (TCP 135 and the dynamic RPC ports).'
             Evidence    = 'The inbound block rules of the CA host were read on that host in this run, and one covers this computer''s address on TCP 135 or the CA''s RPC ports.'
-            Needs       = 'The inbound firewall rules of the CA host, read on that host with rights. That read is outside owner decision D11 (CA-side settings) and needs an owner decision first. A timeout on TCP 135 alone is a symptom: a network firewall between the two computers gives the same.'
+            Needs       = 'The inbound firewall rules of the CA host, read on that host with rights. The tool does not read them today. A timeout on TCP 135 alone is a symptom: a network firewall between the two computers gives the same.'
         }
         'ca-host-retired'               = @{
             Class     = 'Retirement'

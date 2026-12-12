@@ -49,7 +49,7 @@ Describe 'D1, D3: the catalog loads and every entry is complete' {
                 [string]$e[$k] | Should -Not -BeNullOrEmpty -Because ('{0}.{1}' -f $e.Id, $k)
             }
             $e.Id | Should -Match '^RP-\d\d$'
-            if (@($e.AppliesTo).Count -gt 0) { $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2} \((NIGHT-1|FIX-2|BUILD-2|FIX-4|FIX-5|BUILD-3|BUILD-4|FIX-6|FIX-8|LAB-5|FIX-11|FIX-12|FIX-13|FIX-15|NIGHT-2|NIGHT-3|NIGHT-4)(, FIX-5)?\)$' }
+            if (@($e.AppliesTo).Count -gt 0) { $e.ProvenOn | Should -Match '^\d{4}-\d{2}-\d{2}$'; [string]$e.Proof.Session | Should -Match '^(NIGHT-1|FIX-2|BUILD-2|FIX-4|FIX-5|BUILD-3|BUILD-4|FIX-6|FIX-8|LAB-5|FIX-11|FIX-12|FIX-13|FIX-15|NIGHT-2|NIGHT-3|NIGHT-4)$' }
         }
     }
     It 'holds only fixes the playbook records as proven end to end (inject, detect, fix, verify, undo) among the offered ones' {

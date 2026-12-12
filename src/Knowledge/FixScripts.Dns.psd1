@@ -14,7 +14,7 @@
             Title          = 'Create the reverse lookup zone of the PKI hosts'' subnet and their PTR records'
             ScriptName     = 'Fix-ReverseZone.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered yet: the script was changed after its lab proof (its backup now goes to a folder for Administrators and SYSTEM only), so it needs a new lab proof.'
             Repairs        = 'reverse-zone-missing'
             Class          = 'Repair'
             Optional       = $true
@@ -36,8 +36,8 @@
             HowToUndo      = 'Remove-DnsServerZone -Name <the zone the script printed> -Force (only for a test).'
             RiskLevel      = 'Low: it only adds a zone and PTR records, and refuses when a reverse zone that covers the subnet exists here, another DNS server already answers for the addresses, or a host name does not resolve to its address.'
             RestartImpact  = 'None: no service restarts; the zone answers within seconds (1.4 seconds in the lab).'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the zone removed again (the same action as the inject), then the script again' }
+            ProvenOn       = '2026-12-01'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the zone removed again (the same action as the inject), then the script again'; History = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (playbook RP-02).
@@ -90,7 +90,7 @@ foreach ($k in $Hosts.Keys) {
 }
 Write-Output ('Before: no reverse zone for {0}.0/24 on this server; {1} host(s) to add' -f $Subnet24, $Hosts.Count)
 # 2. Backup (the list of reverse zones as they are now; the change only adds).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -150,7 +150,7 @@ Exit-Result 0 ('Result: fixed - the reverse zone {0} exists and every host has i
             HowToUndo      = 'Run the line the script printed after "Undo:": Remove-DnsServerResourceRecord for the one alias it added.'
             RiskLevel      = 'Low: it adds one CNAME for a name that has no record and does not resolve; it refuses when no zone on that server holds the name or the target does not resolve.'
             RestartImpact  = 'None: no service restarts.'
-            ProvenOn       = '2026-12-08 (FIX-12)'
+            ProvenOn       = '2026-12-08'
             Proof          = @{ Session = 'FIX-12'; Injected = '2026-12-08'; Detected = '2026-12-08'; Fixed = '2026-12-08'; Verified = '2026-12-08'; Undone = '2026-12-08'; UndoHow = 'the printed undo line run (the alias removed again, the same action as the inject), then the script again with the full name and -ZoneName (no doubled zone); a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -218,7 +218,7 @@ if (@(Get-LocalAnswer $fqdn | Where-Object { $_.Type -in 'A', 'AAAA', 'CNAME' })
 if (@(Get-LocalAnswer $target | Where-Object { $_.Type -in 'A', 'AAAA' }).Count -eq 0) { Exit-Result 1 ('Result: not fixed - the target {0} does not resolve on this DNS server. Nothing was changed.' -f $target) }
 Write-Output ('Before: no record named {0} in the zone {1}; the target {2} resolves' -f $rel, $zone, $target)
 # 2. Backup (the name has no record, so nothing can be overwritten; the state is written down).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -254,7 +254,7 @@ Exit-Result 0 ('Result: fixed - {0} is an alias of {1} and resolves on this DNS 
             Title          = 'Make this computer resolve a PKI name as the domain''s DNS server does (a local rule sends the name elsewhere)'
             ScriptName     = 'Fix-DnsClientView.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-13: the precheck changes nothing (no cache clear); only a local rule whose own name servers answer differently from the domain''s DNS server is removed; rules with DNSSEC or DirectAccess settings are refused; every property is backed up and an undo command is printed. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run reads no NRPT rule). Proven in the lab in FIX-6 (both accounts saw the name fail on this computer; the cause is not confirmable yet). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered: the health check cannot confirm the cause this script repairs, because it does not read the name resolution policy (NRPT) rules of this computer. The script itself was proven in a lab and waits for an independent check.'
             Repairs        = 'local-nrpt-rule-wrong'
             Class          = 'Repair'
             AppliesTo      = @(@{ Category = 'CDP'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' }, @{ Category = 'AIA'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' })
@@ -272,8 +272,8 @@ Exit-Result 0 ('Result: fixed - {0} is an alias of {1} and resolves on this DNS 
             HowToUndo      = 'Run the line the script printed after "Undo:": it adds the removed rule(s) again with the same namespace, name servers, comment, display name and encoding.'
             RiskLevel      = 'Low: it removes only local name-resolution rules for this one name on this one computer, after saving them.'
             RestartImpact  = 'None: the DNS client uses the change at once (the script clears its cache); nothing restarts.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line put the local rule back with every property, the fault back and seen again, then the script again; a second run and a healthy name said nothing to do; refused a rule with DNSSEC settings (named it, nothing changed) and a name the domain''s DNS server does not answer (RP-03)' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line put the local rule back with every property, the fault back and seen again, then the script again; a second run and a healthy name said nothing to do; refused a rule with DNSSEC settings (named it, nothing changed) and a name the domain''s DNS server does not answer (RP-03)'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-13: the precheck changes nothing (no cache clear); only a local rule whose own name servers answer differently from the domain''s DNS server is removed; rules with DNSSEC or DirectAccess settings are refused; every property is backed up and an undo command is printed. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run reads no NRPT rule). Proven in the lab in FIX-6 (both accounts saw the name fail on this computer; the cause is not confirmable yet). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: a PKI name (a CDP/AIA alias, a CA host) does not resolve, or resolves differently, on THIS computer, while the domain's DNS server
@@ -392,7 +392,7 @@ if ($wrong.Count -eq 0) {
     Exit-Result 1 'Result: not fixed - no local NRPT rule sends the name to a server that answers differently; fix the item(s) listed above (a stale cache entry clears itself, or with Clear-DnsClientCache). Nothing was changed.'
 }
 # 2. Backup: every property of each rule to remove, and the command that puts it back.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity

@@ -33,7 +33,7 @@
             HowToUndo      = 'Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test). After -PoolCredential the old identity settings are in the copy of applicationHost.config in the backup folder; copying that file back puts back all of IIS''s configuration (a last resort).'
             RiskLevel      = 'Low: it starts what is stopped; with -PoolCredential or -Recycle it restarts the pools (a few seconds).'
             RestartImpact  = 'None: what it starts was not running. With -PoolCredential or -Recycle it restarts both pools: about 5 seconds in the lab; a request in that moment gets HTTP 503 and is retried by the client.'
-            ProvenOn       = '2026-12-09 (FIX-13)'
+            ProvenOn       = '2026-12-09'
             Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the state before) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run' }
             Script         = @'
 <#
@@ -152,7 +152,7 @@ foreach ($p in $pools) {
     }
 }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -218,7 +218,7 @@ Exit-Result 0 'Result: fixed - the enrollment web services answer again.'
             Title          = 'Register the Kerberos service name (SPN) of the enrollment web services on their account'
             ScriptName     = 'Fix-EnrollmentWebSpn.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-16 (the unproven -RemoveFrom branch is gone: a name held by another account is refused; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run''s forest-wide SPN search. Rebuilt in FIX-8 for VERIFY-1 V1-04: it reads on the CES server the identity the CES and CEP application pools run as and refuses any other account. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5; D33). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered yet: the script was rebuilt so that it accepts only the account that the CES and CEP application pools run as. It was proven in a lab and waits for an independent check.'
             Repairs        = 'ces-spn-missing'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_SPN_MISSING' })
@@ -237,8 +237,8 @@ Exit-Result 0 'Result: fixed - the enrollment web services answer again.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it removes the name it added from the service account.'
             RiskLevel      = 'Low: it adds one service name to the account that runs the service, and only when no account in the forest holds it; it never removes a name.'
             RestartImpact  = 'None: clients pick up the change with their next Kerberos ticket (klist purge on a test client shows it at once).'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the printed undo line run, the fault back, then the script again; a second run said nothing to do; refused: an existing account the application pools do not run as, and a server without CES; nothing changed by a refusal; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-06'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'the printed undo line run, the fault back, then the script again; a second run said nothing to do; refused: an existing account the application pools do not run as, and a server without CES; nothing changed by a refusal; backup folder under %ProgramData% for Administrators and SYSTEM only'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-16 (the unproven -RemoveFrom branch is gone: a name held by another account is refused; an undo command is printed; the backup is kept under ProgramData); its cause is confirmed by the run''s forest-wide SPN search. Rebuilt in FIX-8 for VERIFY-1 V1-04: it reads on the CES server the identity the CES and CEP application pools run as and refuses any other account. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5; D33). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: the Kerberos service name HTTP/<host> of a certificate enrollment web service (CES/CEP) is missing, or registered on two accounts,
@@ -297,7 +297,7 @@ function Get-Account([string]$Sam) {
 # 1. Precheck (read-only).
 $svc = Get-Account $ServiceAccount
 if ($null -eq $svc) { Exit-Result 1 ('Result: not fixed - no account {0} in this domain: give the account that runs the application pools. Nothing was changed.' -f $ServiceAccount) }
-# The account must be the one the CES and CEP application pools run as (VERIFY-1 V1-04): Kerberos uses that account's key, so the name
+# The account must be the one the CES and CEP application pools run as: Kerberos uses that account's key, so the name
 # on any other account would not help. Read on the CES server: the identity type and user name of each pool that serves a CES or CEP
 # application, nothing else (no password).
 try {
@@ -328,7 +328,7 @@ $others = @($owners | Where-Object { $_.Sam -ne $ServiceAccount })
 if ($others.Count -gt 0) { Exit-Result 1 ('Result: not fixed - the name is already held by {0}: find out which account really runs the service and resolve it by hand; this script never removes a name. Nothing was changed.' -f (($others | ForEach-Object { $_.Sam }) -join ', ')) }
 if (@($owners | Where-Object { $_.Sam -eq $ServiceAccount }).Count -gt 0) { Exit-Result 0 ('Result: nothing to do - {0} belongs to {1} only.' -f $spn, $ServiceAccount) }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -362,7 +362,7 @@ Exit-Result 0 ('Result: fixed - {0} belongs to {1} only. Clients pick up the cha
             Title          = 'Let the enrollment web service act for clients at its CA (constrained delegation)'
             ScriptName     = 'Fix-EnrollmentWebDelegation.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk names protocol transition as High; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6 (it also refuses a host that is not a CA host). Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered: the health check cannot confirm the cause this script repairs: it infers the service account from its service principal name and cannot read which account runs the application pools. The script itself was proven in a lab and waits for an independent check.'
             Repairs        = 'ces-delegation-missing'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_DELEGATION_MISSING' })
@@ -381,8 +381,8 @@ Exit-Result 0 ('Result: fixed - {0} belongs to {1} only. Clients pick up the cha
             HowToUndo      = 'Run the line the script printed after "Undo:": it writes back the delegation list and userAccountControl as they were.'
             RiskLevel      = 'High: with -AnyProtocol (protocol transition) whoever controls the service account can get a ticket to the CA host as any user, without that user''s sign-in; without the switch it lets the account act for users who signed in with Kerberos. Treat the account and the CES server like the CA (LAB-BUILD section 9.2).'
             RestartImpact  = 'None: nothing restarts; the pool identity keeps Kerberos tickets issued before the change for up to 10 hours unless they are purged (RP-28 -PurgeKerberosTickets, about 9 seconds in the lab).'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the delegation list and protocol transition cleared; the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused: an account that does not exist and a host that no Enrollment Services object names (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the delegation list and protocol transition cleared; the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused: an account that does not exist and a host that no Enrollment Services object names (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk names protocol transition as High; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6 (it also refuses a host that is not a CA host). Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: the account that runs a certificate enrollment web service (CES) may not act for clients at the CA it fronts (no constrained
@@ -441,7 +441,7 @@ $missing = @($want | Where-Object { $w = $_; @($have | Where-Object { $_ -ieq $w
 $needT = $AnyProtocol -and (($uac -band 0x1000000) -eq 0)
 if ($missing.Count -eq 0 -and -not $needT) { Exit-Result 0 'Result: nothing to do - the delegation to HOST and rpcss of the CA host is set.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -477,7 +477,7 @@ Exit-Result 0 'Result: fixed - the account may act for clients at the CA. On the
             Title          = 'Enable or unlock the account of the enrollment web services'
             ScriptName     = 'Enable-EnrollmentWebServiceAccount.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium: the account may have been disabled on purpose; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered: the health check cannot confirm the cause this script repairs: it infers the service account from its service principal name and cannot read which account runs the application pools. The script itself was proven in a lab and waits for an independent check.'
             Repairs        = 'ces-account-disabled'
             Class          = 'Repair'
             AppliesTo      = @(@{ Topic = 'CES_ACCOUNT_DISABLED' })
@@ -494,8 +494,8 @@ Exit-Result 0 'Result: fixed - the account may act for clients at the CA. On the
             HowToUndo      = 'Run the line the script printed after "Undo:": it writes back userAccountControl as it was (disabled again). A cleared lockout is not put back.'
             RiskLevel      = 'Medium: it re-enables an account that may have been disabled on purpose (a retired or a compromised service account): ask its owner first. It does not change the password.'
             RestartImpact  = 'None: nothing restarts; the pools start afterwards with RP-28 (about 9 seconds in the lab).'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the account disabled; the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused an account that holds no HTTP/ name (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the account disabled; the printed undo line run, the fault back and detected again, then the script again; a second run said nothing to do; refused an account that holds no HTTP/ name (nothing changed); not offered by the product (cause not confirmable), so the catalog text was run'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-15 (the risk is Medium: the account may have been disabled on purpose; an undo command is printed; the backup is kept under ProgramData) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: the run infers the account from the SPN, it cannot read which account runs the pools). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: the account that runs the certificate enrollment web services (CES/CEP) is disabled or locked out, so their application pools
@@ -532,7 +532,7 @@ trap {
     if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
     Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
 }
-# The name goes into an LDAP filter: escaped as RFC 4515 says (VERIFY-1 V1-09), so a name with * ( ) or \ cannot widen the search.
+# The name goes into an LDAP filter: escaped as RFC 4515 says, so a name with * ( ) or \ cannot widen the search.
 $q = ([string]$ServiceAccount).Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29').Replace([string][char]0, '\00')
 $s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f $q))
 $r = $s.FindOne(); if ($null -eq $r) { Exit-Result 1 ('Result: not fixed - no account {0} in this domain. Nothing was changed.' -f $ServiceAccount) }
@@ -547,7 +547,7 @@ Write-Output ('Before: {0} disabled={1} lockedOut={2}; HTTP names: {3}' -f $Serv
 if ($http.Count -eq 0) { Exit-Result 1 ('Result: not fixed - {0} holds no HTTP/ service name, so it is not the account of an enrollment web service: check the name. Nothing was changed.' -f $ServiceAccount) }
 if (-not $disabled -and -not $locked) { Exit-Result 0 'Result: nothing to do - the account is enabled and not locked out (if the pools still fail, run Fix-EnrollmentWebPools.ps1 on the server).' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -580,7 +580,7 @@ Exit-Result 0 'Result: fixed - the account can sign in again. Now start the pool
             Title          = 'Bind a valid TLS certificate for every name to the enrollment web services'
             ScriptName     = 'Fix-EnrollmentWebTlsBinding.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the certificate''s names are read as DER and its chain with Test-Certificate, the same in every display language; the key is proven by the binding and a handshake; any failure of the change or the check puts the old binding back; an undo command is printed; the backup is kept under ProgramData). Not offerable while its cause is not confirmed by the run (docs/ROADMAP.md, engine gaps). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). FIX-13 (owner decision D56): it backs up only to its D32 folder (nothing in IIS''s own backup store), and its printed undo line keeps $_ (before, the line lost it and could not bind the old certificate again); re-proven in the lab in FIX-13. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered: the health check does not confirm the cause this script repairs. The script itself was proven in a lab and waits for an independent check.'
             Repairs        = 'enrollment-web-tls-certificate-wrong'
             Class          = 'Repair'
             AppliesTo      = @(@{ StatusCode = 'TLS_NAME_MISMATCH'; Category = 'CES' }, @{ StatusCode = 'TLS_HANDSHAKE_FAIL'; Category = 'CES' })
@@ -601,8 +601,8 @@ Exit-Result 0 'Result: fixed - the account can sign in again. Now start the pool
             HowToUndo      = 'Run the line the script printed after "Undo:": it binds the old certificate again (or removes the binding when there was none). The script itself puts the old binding back when its change or check fails.'
             RiskLevel      = 'Low: it only rebinds HTTPS to a certificate that passes the same checks clients make.'
             RestartImpact  = 'None: the new binding is used for the next connection (within 2 seconds in the lab).'
-            ProvenOn       = '2026-12-09 (FIX-13)'
-            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'a certificate naming only the server (no Server Authentication purpose) bound; refused a name that no certificate covers (exit 1, nothing changed); the printed undo line run as printed (FIX-13 corrected it: it had lost $_ and could not bind the old certificate again), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the old binding) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run; not offered by the product (cause not confirmable), so the catalog text was run' }
+            ProvenOn       = '2026-12-09'
+            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'a certificate naming only the server (no Server Authentication purpose) bound; refused a name that no certificate covers (exit 1, nothing changed); the printed undo line run as printed (FIX-13 corrected it: it had lost $_ and could not bind the old certificate again), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the old binding) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run; not offered by the product (cause not confirmable), so the catalog text was run'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the certificate''s names are read as DER and its chain with Test-Certificate, the same in every display language; the key is proven by the binding and a handshake; any failure of the change or the check puts the old binding back; an undo command is printed; the backup is kept under ProgramData). Not offerable while its cause is not confirmed by the run (docs/ROADMAP.md, engine gaps). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). FIX-13 (owner decision D56): it backs up only to its D32 folder (nothing in IIS''s own backup store), and its printed undo line keeps $_ (before, the line lost it and could not bind the old certificate again); re-proven in the lab in FIX-13. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: the HTTPS binding of the certificate enrollment web services (CES/CEP) uses a certificate that no longer exists in the computer's
@@ -676,7 +676,7 @@ function Get-Handshake([string]$Name) {
     } catch { return ('FAIL {0}' -f $_.Exception.Message) } finally { $c.Close() }
 }
 # 1. Precheck (read-only).
-# The https binding on the port, and the certificate entry that belongs to it (VERIFY-1 V1-09): all addresses (0.0.0.0!port), one address
+# The https binding on the port, and the certificate entry that belongs to it: all addresses (0.0.0.0!port), one address
 # (address!port) or a host name with Server Name Indication (!port!host name). Several bindings on the port: name one with -BindingInformation.
 $all = @(Get-WebBinding -Name $SiteName -Protocol https | Where-Object { [string]$_.bindingInformation -match (':{0}:' -f $Port) })
 if ($BindingInformation) { $all = @($all | Where-Object { [string]$_.bindingInformation -eq $BindingInformation }) }
@@ -708,7 +708,7 @@ if ($null -ne $oldCert -and (& $fits $oldCert)) { Exit-Result 0 'Result: nothing
 $pick = Get-ChildItem Cert:\LocalMachine\My | Where-Object { & $fits $_ } | Sort-Object NotAfter -Descending | Select-Object -First 1
 if ($null -eq $pick) { Exit-Result 1 ('Result: not fixed - no certificate in the computer''s Personal store is valid, allows Server Authentication, chains to a trusted root without a revoked certificate and covers {0}: request one (web server template) first. Nothing was changed.' -f ($HostName -join ', ')) }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -750,7 +750,7 @@ Exit-Result 0 'Result: fixed - HTTPS serves a valid certificate for every name c
             Title          = 'Remove a stale CES address from the CA''s Enrollment Services object'
             ScriptName     = 'Remove-StaleEnrollmentServerUrl.ps1'
             State          = 'Withdrawn'
-            StateWhy       = 'AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-03: for an alias the directory half was always true; the proof now needs that no account of the forest holds HTTP/<host> or HOST/<host> and that a Kerberos address of the host is published. The health check still does not confirm the cause (ces-host-retired), so it is never offered. Stays withdrawn until verified by another session and an owner decision (D26, D33).'
+            StateWhy       = 'Withdrawn: the script removes the published address of a service, and the health check cannot prove that the service is retired. It was rebuilt with a proof of its own, and it stays withdrawn until an independent check has passed.'
             Repairs        = 'ces-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'CES'; StatusCode = 'DNS_FAIL'; Topic = 'DNS_NO_ANSWER' })
@@ -768,8 +768,8 @@ Exit-Result 0 'Result: fixed - HTTPS serves a valid certificate for every name c
             HowToUndo      = 'Run the line the script printed after "Undo:": it adds the address again exactly as it was.'
             RiskLevel      = 'High: it removes an address clients use to enrol. It acts only when the host of the address is proven gone; a service whose name only this computer cannot resolve is refused.'
             RestartImpact  = 'None: clients read the list at their next policy refresh.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'on a test address of a nonexistent host (ghost CA): the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address (its DNS name and its HTTP/ name on the service account) and a nonexistent host with no Kerberos address; never offered by the product (cause not confirmable)' }
+            ProvenOn       = '2026-12-06'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'on a test address of a nonexistent host (ghost CA): the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address (its DNS name and its HTTP/ name on the service account) and a nonexistent host with no Kerberos address; never offered by the product (cause not confirmable)'; History = 'AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-03: for an alias the directory half was always true; the proof now needs that no account of the forest holds HTTP/<host> or HOST/<host> and that a Kerberos address of the host is published. The health check still does not confirm the cause (ces-host-retired), so it is never offered. Stays withdrawn until verified by another session and an owner decision (D26, D33).' }
             Script         = @'
 <#
 Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (playbook RP-33).
@@ -801,7 +801,7 @@ $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
 # controllers, at most three), asked directly, each one that answers says the name does not exist (DNS error 9003, the same in every
 # display language), and at least one answers. 2. No account of the forest (global catalog) holds HTTP/<host> or HOST/<host> and no
 # computer has that DNS name, and the same search finds a domain controller's own HOST/ name. 3. A Kerberos address of the host is
-# published, so a live service behind it would hold that name (VERIFY-1 V1-03).
+# published, so a live service behind it would hold that name.
 function Get-RetirementProof([string]$HostName, [bool]$KerberosPublished) {
     $lines = New-Object System.Collections.ArrayList
     $h = ([string]$HostName).Trim().TrimEnd('.').ToLowerInvariant()
@@ -811,7 +811,7 @@ function Get-RetirementProof([string]$HostName, [bool]$KerberosPublished) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -826,7 +826,7 @@ function Get-RetirementProof([string]$HostName, [bool]$KerberosPublished) {
             else { [void]$lines.Add(('DNS server {0}: no usable answer ({1})' -f $dc, $_.Exception.Message)) }
         }
     }
-    # VERIFY-1 V1-03: the host of a CES address is normally an alias, which never has a computer account, so "no computer account" proves
+    # The host of a CES address is normally an alias, which never has a computer account, so "no computer account" proves
     # nothing for it. What a live service cannot lack is its Kerberos name: a CES that signs clients in with Kerberos needs HTTP/<host> (or
     # HOST/<host> on a computer of that name) on the account it runs as. So: no account of the forest (any kind) holds either name and no
     # computer has that DNS name; the same search finds a domain controller's own HOST/ name (an account that cannot see service names
@@ -857,7 +857,7 @@ $proof = Get-RetirementProof $u.Host $kerberos
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} is gone (see the lines "Proof:" above): a service whose host only this computer cannot resolve or reach is not retired; repair the name (DNS) or the service instead. Nothing was changed.' -f $u.Host) }
 # 2. Backup: every value, and each value to remove exactly as it is, as files.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -912,7 +912,7 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:". It sets Require SSL and Extended Protection back to the old values, copies the saved web.config files back, and (after -RemoveHttpBinding) adds the HTTP bindings back and turns the firewall rule on again if the script turned it off.'
             RiskLevel      = 'Medium: clients that reach CES or CEP over plain HTTP, or that cannot send Extended Protection (channel binding), can no longer sign in there. With -RemoveHttpBinding everything else on that site stops answering over HTTP (CRL and CA certificate downloads, OCSP, NDES), so the script refuses it when the site serves anything besides CES and CEP.'
             RestartImpact  = 'Restarts the CES and CEP applications it changes: about 1 second (a settings or web.config change makes IIS start that application again; an application already right is not touched); a request in that second fails and the client retries.'
-            ProvenOn       = '2026-12-09 (FIX-13)'
+            ProvenOn       = '2026-12-09'
             Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'the printed undo line run (appcmd sslFlags and EPA back, web.config copied back from the backup folder; the injected state exactly), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config, each web.config it changes and the old values) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run' }
             Script         = @'
 <#
@@ -991,7 +991,7 @@ if ($wrong -eq 0 -and ($http.Count -eq 0 -or -not $RemoveHttpBinding)) { Write-O
 $probe = 'https://{0}{1}/service.svc' -f $HostName, $apps[0].path
 if ((Get-Answer $probe).Code -lt 0) { throw ('Result: not fixed - HTTPS does not answer at {0} with a trusted certificate: repair HTTPS first (or give -HostName the name the certificate covers). Nothing was changed.' -f $probe) }
 # 2. Backup: a copy of the IIS configuration, every web.config, the old values.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1076,7 +1076,7 @@ Write-Output $undoLine
             HowToUndo      = 'Run the line the script printed after "Undo:": it takes the name off the CA''s list again.'
             RiskLevel      = 'Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13, ESC15); whether a template was unpublished on purpose (superseded) is for its owner to judge.'
             RestartImpact  = 'None: the CA picks the change up within minutes; a restart of Certificate Services (about 2 seconds) applies it at once.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the printed undo line run (exit 0, the name taken off the CA list again), the fault back; refused with exit code 1 and nothing changed for an ESC1-like template and for a name with no template object; fixed (exit 0, 4 to 5 names); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the saved one (5 names); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -1125,7 +1125,7 @@ $tDn = 'CN={0},CN=Certificate Templates,{1}' -f $TemplateName, $pks
 # 1. Precheck (read-only).
 if (-not [ADSI]::Exists('LDAP://' + $esDn)) { Exit-Result 1 ('Result: not fixed - no Enrollment Services object {0}. Nothing was changed.' -f $CAName) }
 if (-not [ADSI]::Exists('LDAP://' + $tDn)) { Exit-Result 1 ('Result: not fixed - no certificate template object {0} in Active Directory: check the name (the template''s cn, not its display name). Nothing was changed.' -f $TemplateName) }
-# The template must not match a known risk pattern (the patterns the health check reports; VERIFY-1 V1-09). Stricter than the health
+# The template must not match a known risk pattern (the patterns the health check reports). Stricter than the health
 # check: a pattern counts here whoever may enrol, because publishing offers the template to everyone its own permissions allow.
 #   ESC1 the requester supplies the subject of a certificate that can sign in; ESC2 any purpose, or no purpose given; ESC3 a certificate
 #   request agent; ESC9 no security extension on a certificate that can sign in; ESC13 an issuance policy linked to a group; ESC15 a
@@ -1168,7 +1168,7 @@ $list = @($e.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: {0} publishes {1} template(s): {2}' -f $CAName, $list.Count, ($list -join ', '))
 if (@($list | Where-Object { $_ -ieq $TemplateName }).Count -gt 0) { Exit-Result 0 ('Result: nothing to do - {0} already publishes {1}.' -f $CAName, $TemplateName) }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1217,7 +1217,7 @@ Exit-Result 0 ('Result: fixed - {0} publishes {1} again. The CA picks the change
             HowToUndo      = 'Run the line the script printed after "Undo:". It imports the saved policy module key and restarts Certificate Services.'
             RiskLevel      = 'Medium: the CA restarts, and it then accepts renewals signed by a client''s existing key for templates that allow key-based renewal (which is what the published CES is for).'
             RestartImpact  = 'Restarts Certificate Services: about 2 seconds in the lab; a request or CRL signing in that moment fails and is retried.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -1292,7 +1292,7 @@ $ef = [int64](Get-ItemProperty $polKey).EditFlags
 Write-Output ('Before: CA {0}, policy module {1}, EditFlags 0x{2:X}; EDITF_ENABLERENEWONBEHALFOF set: {3}' -f $ca, $pm, $ef, (($ef -band $flag) -ne 0))
 if (($ef -band $flag) -ne 0) { Exit-Result 0 'Result: nothing to do - the CA accepts renewals on behalf of another subject.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity

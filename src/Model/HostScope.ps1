@@ -64,7 +64,7 @@ function Resolve-MspkiScopeStatus {
     $o = [pscustomobject]@{ Status = $Status; Severity = 'None'; Capped = $false; Evidence = '' }
     if (($Scope -eq 'External' -or $Scope -eq 'OtherForest') -and ($Status -eq 'Fail' -or $Status -eq 'Critical')) {
         $o.Status = 'Warning'; $o.Severity = 'ReviewRequired'; $o.Capped = $true
-        $o.Evidence = ('Scope: {0}. The host is outside this forest''s own domains, so the result is capped at Warning and goes to review; a reference to another environment is not graded as a failure (REQUIREMENTS 4.2). The uncapped result would have been {1}.' -f $Scope, $Status)
+        $o.Evidence = ('Scope: {0}. The host is outside this forest''s own domains, so the result is capped at Warning and goes to review; a reference to another environment is not graded as a failure. The uncapped result would have been {1}.' -f $Scope, $Status)
     }
     return $o
 }

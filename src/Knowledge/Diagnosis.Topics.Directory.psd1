@@ -316,7 +316,7 @@
             What = 'A CA writes audit events only when two settings are on: its own audit filter (every CA event category selected) and the Windows audit policy "Audit Certification Services" (Object Access, Success and Failure) on the CA host. The tool read the audit filter, and it is complete. The Windows audit policy lives in the local security policy of the CA host, which this tool does not read, so whether the CA actually writes its events is not known. This is not a fault; it says which half was checked.'
             Sources = @('S48', 'S49')
             Causes = @(
-                @{ Id = 'policy-not-read'; Cause = 'The tool does not read the local security policy of a host (owner decision D62): the second half of CA auditing is left to the PKI owner.'
+                @{ Id = 'policy-not-read'; Cause = 'The tool does not read the local security policy of a host: the second half of CA auditing is left to the PKI owner.'
                    Confirm = @('On the CA host (owner): auditpol /get /subcategory:"Certification Services" (read only): Success and Failure should both be on.', 'Security event log on the CA host (owner): recent events 4886 to 4890 show that the CA writes its events.')
                    Fix = @('If the policy is off: turn on "Audit Certification Services" for Success and Failure in the Group Policy that applies to the CA host (Advanced Audit Policy Configuration, Object Access).') }
             ) }

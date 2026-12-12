@@ -6,11 +6,11 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     Import-Module $script:ModulePath -Force
     $script:Catalog = @(& (Get-Module MspkiHealthCheck) { Get-MspkiFixScriptCatalog -Reload })
-    # FIX-7 (D29) and FIX-8 (D33): an offerable entry has no StateWhy; any other is under revision and says which session repaired it.
+    # FIX-7 (D29) and FIX-8 (D33): an offerable entry has no StateWhy; any other is under revision, and its proof record says which session repaired it (Proof.History, FIX-3B).
     # The states themselves are pinned in tests/Finish1.FixStates.Tests.ps1.
-    $script:StateOk = { param($x) if ([string]$x.State -eq 'Offerable') { [string]$x.StateWhy | Should -Be '' } else { [string]$x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'FIX-6|FIX-8|NIGHT-3' } }
-    # The session that repaired an entry: in StateWhy while it is under revision, in its proof once a live cycle made it offerable again.
-    $script:Repaired = { param($x) ([string]$x.StateWhy) + ' ' + [string]$x.Proof.Session }
+    $script:StateOk = { param($x) if ([string]$x.State -eq 'Offerable') { [string]$x.StateWhy | Should -Be '' } else { [string]$x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Not -BeNullOrEmpty; [string]$x.Proof.History | Should -Match 'FIX-6|FIX-8|NIGHT-3' } }
+    # The session that repaired an entry: in the History of its proof record while it is under revision, in its proof once a live cycle made it offerable again.
+    $script:Repaired = { param($x) ([string]$x.Proof.History) + ' ' + [string]$x.Proof.Session }
     $script:Entry = { param([string]$Id) @($script:Catalog | Where-Object { [string]$_.Id -eq $Id })[0] }
     $script:Param = { param($E, [string]$Name) @(@($E.Parameters) | Where-Object { [string]$_.Name -eq $Name })[0] }
     $script:Causes = & (Get-Module MspkiHealthCheck) { Get-MspkiFixCause }
@@ -82,7 +82,7 @@ Describe 'RP-11 (add a CA certificate to its AIA object): AUDIT-6B A6B-04' {
     It 'stays under revision and says it was re-proven in FIX-6 and waits for another session (FIX-MODE 12.5)' {
         $e = & $script:Entry 'RP-11'
         & $script:StateOk $e
-        if ([string]$e.State -ne 'Offerable') { [string]$e.StateWhy | Should -Match 'another session' }
+        if ([string]$e.State -ne 'Offerable') { [string]$e.Proof.History | Should -Match 'another session' }
         # FIX-7: RP-11 became Offerable by owner decision D29 after VERIFY-1.
     }
 }
@@ -314,7 +314,7 @@ Describe 'RP-43 (a firewall block on the CA host): AUDIT-6B A6B-09' {
         [string]$e.Repairs | Should -Be 'ca-host-firewall-block'
         $c = $script:Causes['ca-host-firewall-block']
         $c.Confirmable | Should -BeFalse
-        [string]$c.Needs | Should -Match 'D11'
+        [string]$c.Needs | Should -Match 'does not read them today'
         (& $script:Repaired $e) | Should -Match 'FIX-6|FIX-8|NIGHT-3'
         $e.State | Should -Be 'UnderRevision'
     }
@@ -403,7 +403,7 @@ Describe 'The CA-side scripts that restart Certificate Services (RP-05, 06, 07, 
     It 'RP-05 repairs a cause the engine cannot confirm (needs an owner decision), so it is never offered' {
         $c = $script:Causes['ca-dcom-limits-missing-entry']
         $c.Confirmable | Should -BeFalse
-        [string]$c.Needs | Should -Match 'D11'
+        [string]$c.Needs | Should -Match 'does not read them today'
     }
 }
 
@@ -472,8 +472,8 @@ Describe 'RP-23 (the CA''s write right on the publication share): AUDIT-6B A6B-1
     It 'repairs a cause the run cannot confirm yet, so it is never offered, and the gap is listed' {
         [string]$script:e23.Repairs | Should -Be 'crl-share-write-denied'
         $script:Causes['crl-share-write-denied'].Confirmable | Should -BeFalse
-        [string]$script:Causes['crl-share-write-denied'].Needs | Should -Match 'owner decision'
-        [string]$script:e23.StateWhy | Should -Match 'FIX-6'
+        [string]$script:Causes['crl-share-write-denied'].Needs | Should -Match 'reads neither of them today'
+        [string]$script:e23.Proof.History | Should -Match 'FIX-6'
         (& $script:Shape $script:e23).Offerable | Should -BeTrue
     }
     It 'takes the account from the CA object in AD, never from the user (A6B-14)' {
@@ -510,7 +510,7 @@ Describe 'RP-25 (empty the responder''s cache after a revocation): AUDIT-6B A6B-
     It 'repairs the cause the run confirms (F4-05), and stays under revision' {
         [string]$script:e25.Repairs | Should -Be 'ocsp-response-cache-stale'
         $script:Causes.ContainsKey('ocsp-response-cache-stale') | Should -BeTrue
-        [string]$script:e25.StateWhy | Should -Match 'FIX-6'
+        [string]$script:e25.Proof.History | Should -Match 'FIX-6'
         (& $script:Shape $script:e25).Offerable | Should -BeTrue
     }
     It 'reads no text output of a tool: the CRL and the addresses are read as DER, the same in every display language (A6B-12)' {
@@ -531,7 +531,7 @@ Describe 'RP-29 (register the CES SPN): AUDIT-6B A6B-16' {
     BeforeAll { $script:e29 = & $script:Entry 'RP-29' }
     It 'repairs the confirmed missing SPN and has no removal branch (A6B-16: -RemoveFrom was never proven)' {
         [string]$script:e29.Repairs | Should -Be 'ces-spn-missing'
-        [string]$script:e29.StateWhy | Should -Match 'FIX-6'
+        [string]$script:e29.Proof.History | Should -Match 'FIX-6'
         (& $script:Shape $script:e29).Offerable | Should -BeTrue
         @($script:e29.Parameters | ForEach-Object { [string]$_.Name }) | Should -Not -Contain 'RemoveFrom'
         $s = [string]$script:e29.Script
@@ -660,7 +660,7 @@ Describe 'FIX-6 Part B: RP-33, RP-37, RP-41 rebuilt with a positive proof of ret
             [string]$e.State | Should -Be $(if ($id -eq 'RP-33') { 'Withdrawn' } else { 'UnderRevision' }) -Because $id
             [string]$e.Class | Should -Be 'Removal' -Because $id
             $script:Causes[[string]$e.Repairs].Class | Should -Be 'Retirement' -Because $id
-            [string]$e.StateWhy | Should -Match 'Rebuilt in FIX-6 \(Part B\)' -Because $id
+            [string]$e.Proof.History | Should -Match 'Rebuilt in FIX-6 \(Part B\)' -Because $id
         }
         [string](& $script:Entry 'RP-33').Repairs | Should -Be 'ces-host-retired'
         $script:Causes['ces-host-retired'].Confirmable | Should -BeFalse

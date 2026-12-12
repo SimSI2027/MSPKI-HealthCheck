@@ -33,7 +33,7 @@
             HowToUndo      = 'Run the line the script printed after "Undo:": certutil -dspublish -f <backup folder>\ntauth-<thumbprint>.cer NTAuthCA (only for a test).'
             RiskLevel      = 'High: it removes a CA certificate from forest-wide sign-in trust; if certificates of that old key were still used to sign in, those sign-ins would fail. The script removes it only when it has the name of an Enterprise CA of this forest and no Enterprise CA object and no AIA object carries it.'
             RestartImpact  = 'None: no service restarts; computers drop the value at their next policy refresh (about 8 hours, or certutil -pulse).'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the leftover put back from its saved copy; both accounts Warning CONFIG_MISMATCH with the cause, old and new build; refused with exit code 1 and nothing changed: a current CA certificate; fixed (exit 0), the health check then equal to the baseline; the printed undo line run (the leftover back), then the script again (exit 0); a second run said nothing to do (exit 0); NTAuth ordered and sorted hashes equal to before; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -95,7 +95,7 @@ foreach ($a in ([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children) {
 }
 Write-Output ('Before: NTAuthCertificates holds {0} value(s); the leftover is {1} (valid {2:yyyy-MM-dd} to {3:yyyy-MM-dd})' -f $vals.Count, $old.Subject, $old.NotBefore, $old.NotAfter)
 # 2. Backup: every NTAuth value as a .cer file.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -148,7 +148,7 @@ Exit-Result 0 'Result: fixed - the leftover certificate is no longer in NTAuthCe
             HowToUndo      = 'Remove that one value from cACertificate of CN=NTAuthCertificates again (certutil -viewdelstore on that object and pick the certificate; only for a test).'
             RiskLevel      = 'Medium: domain controllers then accept sign-in certificates from that CA forest-wide; the script adds only the current certificate of an Enterprise CA of this forest that has not expired.'
             RestartImpact  = 'None: no service restarts; domain controllers pick the value up at their next policy refresh (about 8 hours, or gpupdate /force).'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the value removed again (the HowToUndo, the same action as the inject), the fault back; refused with exit code 1 and nothing changed for a certificate that no Enterprise CA carries (the offline root); fixed (exit 0, 4 to 5 values); fixed again (exit 0); a second run said nothing to do (exit 0); the same five values as before (sorted hash equal; the directory returns them in another order, which carries no meaning); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -204,7 +204,7 @@ foreach ($ca in ([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children) 
 if (-not $owner) { Exit-Result 1 'Result: not fixed - no Enterprise CA of this forest carries this certificate: adding another CA to NTAuth would let it issue sign-in certificates. Nothing was changed.' }
 if ($cert.NotAfter -lt (Get-Date)) { Exit-Result 1 ('Result: not fixed - the certificate expired on {0:yyyy-MM-dd}. Nothing was changed.' -f $cert.NotAfter) }
 # 2. Backup: the current values.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -258,7 +258,7 @@ Exit-Result 0 ('Result: fixed - the certificate of {0} is in NTAuthCertificates;
             HowToUndo      = 'Run the line the script printed after "Undo:". It removes exactly the value the script added, from the copy in the backup folder, or deletes the AIA object when the script created it.'
             RiskLevel      = 'Medium: it writes to a forest-wide directory object that every client reads when it builds chains over LDAP; it adds only the current, unexpired certificate of an Enterprise subordinate CA of this forest, as that CA''s own object carries it, and never a root.'
             RestartImpact  = 'None: no service restarts.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the printed undo line run (exit 0, PutEx delete of the added value), the fault back; refused with exit code 1 and nothing changed for a CA name that does not exist and for a root CA; fixed (exit 0); fixed again (exit 0); a second run said nothing to do (exit 0); the object restored, every value and the security descriptor equal to the state before the cycle; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -330,7 +330,7 @@ $tps = @($vals | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
 Write-Output ('Before: AIA object {0} exists: {1}; values: {2}; certificate of {0}: {3} (valid to {4:yyyy-MM-dd})' -f $CAName, $exists, $(if ($tps) { $tps -join ', ' } else { 'none' }), $cert.Thumbprint, $cert.NotAfter)
 if ($tps -contains $cert.Thumbprint) { Exit-Result 0 'Result: nothing to do - the certificate is already in its AIA object.' }
 # 2. Backup: every value the object holds now, and the certificate that will be added.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -386,7 +386,7 @@ Exit-Result 0 ('Result: fixed - the certificate is in the AIA object of {0}.' -f
             HowToUndo      = 'Add the name back to certificateTemplates of the Enrollment Services object (only for a test).'
             RiskLevel      = 'Low: the name points at nothing that can be issued; a name whose template object exists is refused.'
             RestartImpact  = 'None: no service restarts; the CA reloads its list within minutes.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the name added back (the HowToUndo, the same action as the inject), the fault back; refused with exit code 1 and nothing changed for a name that has a template object and for a CA that does not exist; fixed (exit 0, 24 to 23 names); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the saved one (23 names); final runs of both accounts equal to the baseline except the legacy root CRL crossing 75 percent of its lifetime (time); backup folder for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -432,7 +432,7 @@ Write-Output ('Before: {0} lists {1} template name(s)' -f $CaName, $list.Count)
 if ($list -notcontains $TemplateName) { Exit-Result 0 ('Result: nothing to do - {0} does not list {1}.' -f $CaName, $TemplateName) }
 if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { Exit-Result 1 ('Result: not fixed - a template object {0} exists: this is not a name without an object. Nothing was changed.' -f $TemplateName) }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -484,7 +484,7 @@ Exit-Result 0 ('Result: fixed - {0} no longer lists {1}; the CA reloads its list
             HowToUndo      = 'certutil -dspublish -f <backup folder>\ad-delta-before.crl (or ad-base-before.crl) <CA host short name> (only for a test).'
             RiskLevel      = 'Low: it writes the CA''s own signed CRL into its CDP object and never replaces a newer CRL with an older one.'
             RestartImpact  = 'None: no service restarts and no new CRL is made.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the fault made in AD only (an older, still valid delta CRL of the CA written into its CDP object; no CRL made on the CA); the HowToUndo (certutil -dspublish -f of the saved older delta, exit 0) put the fault back; refused with exit code 1 and nothing changed for a CDP object that does not exist; fixed (exit 0, delta 1D to 1E); fixed again (exit 0); a second run said nothing to do (exit 0); base, delta and security descriptor equal to the state before the cycle; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -549,7 +549,7 @@ $doBase = -not (Test-SameBytes $adBase $caBase) -and $n.CaBase -gt $n.AdBase
 $doDelta = ($null -ne $caDelta) -and -not (Test-SameBytes $adDelta $caDelta) -and $n.CaDelta -gt $n.AdDelta
 if (-not $doBase -and -not $doDelta) { Exit-Result 0 'Result: nothing to do - AD does not hold an older CRL than the CA''s own files.' }
 # 2. Backup: what AD serves now.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -584,7 +584,7 @@ Exit-Result 0 'Result: fixed - AD serves the same CRLs as the CA.'
             Title          = 'Remove a broad group''s enroll or write rights from a risky template'
             ScriptName     = 'Fix-TemplateBroadRights.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (D32, D33): the script text changed and was proven live from the catalog, but no live run can offer it: template risk findings are Referenced (effective access is not computed, Audit 2 M11) and only a Confirmed finding gets a cause (AUDIT-6A A6A-17). Waits for an owner decision. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered: the health check reports what the permissions of a template say, and does not compute who can really use them, so the cause this script repairs is never confirmed. The script itself was proven in a lab.'
             Repairs        = 'template-broad-rights'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -609,8 +609,8 @@ Exit-Result 0 'Result: fixed - AD serves the same CRLs as the CA.'
             HowToUndo      = 'Write back the saved security: $o = [ADSI]''LDAP://<template DN>''; $o.ObjectSecurity.SetSecurityDescriptorSddlForm((Get-Content ''<backup folder>\<template>-dacl-before.sddl.txt''), ''Access''); $o.CommitChanges() (only for a test).'
             RiskLevel      = 'Medium: accounts that enrolled through the broad group lose access (add a narrow group first if real users depend on the template); a template with no dangerous setting is left alone.'
             RestartImpact  = 'None: no service restarts; the change applies at the next enrollment.'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the saved SDDL written back on an enroll case (ESC1) and a write case (ESC4): the grants were back; the script again' }
+            ProvenOn       = '2026-12-01'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-11-30'; Detected = '2026-11-30'; Fixed = '2026-11-30'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'the saved SDDL written back on an enroll case (ESC1) and a write case (ESC4): the grants were back; the script again'; History = 'FIX-8 (D32, D33): the script text changed and was proven live from the catalog, but no live run can offer it: template risk findings are Referenced (effective access is not computed, Audit 2 M11) and only a Confirmed finding gets a cause (AUDIT-6A A6A-17). Waits for an owner decision. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Users, Authenticated Users, Domain Users,
@@ -698,7 +698,7 @@ elseif ($enrollRules.Count -gt 0) { Write-Output 'The broad enroll grant(s) stay
 if ($remove.Count -eq 0) { Exit-Result 0 'Result: nothing to do - no broad group may write to this template, and broad enrollment is not dangerous here.' }
 Write-Output ('To remove: {0}' -f (@($remove | ForEach-Object { & $name $_ }) -join '; '))
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -753,7 +753,7 @@ Exit-Result 0 ('Result: fixed - {0} broad grant(s) removed from {1}. Give the ac
             HowToUndo      = 'Remove the added names again (CA console: Certificate Templates > Delete; only for a test).'
             RiskLevel      = 'Medium: the CA can issue these templates again; check their enroll rights first (an enrollment agent template must never be open to a broad group).'
             RestartImpact  = 'None: no service restarts; the CA reloads its list within minutes.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the added name removed again (the same action as the inject), the fault back; refused with exit code 1, no backup and nothing changed for an unknown CA and an unknown template; fixed (exit 0); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the copy taken before; the CA reloaded its own list within about two minutes (a reading taken before that showed the expected AD-versus-CA difference); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -803,7 +803,7 @@ $missing = @($TemplateName | Where-Object { $list -notcontains $_ })
 Write-Output ('Before: {0} lists {1} template(s); to publish: {2}' -f $CaName, $list.Count, $(if ($missing.Count) { $missing -join ', ' } else { 'none' }))
 if ($missing.Count -eq 0) { Exit-Result 0 'Result: nothing to do - every named template is already published.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -836,7 +836,7 @@ Exit-Result 0 ('Result: fixed - {0} publishes {1} again; the CA reloads its list
             Title          = 'Remove the Enrollment Services object of a retired CA'
             ScriptName     = 'Remove-RetiredCaEnrollmentObject.ps1'
             State          = 'UnderRevision'
-                        StateWhy       = 'FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-02: it refuses while the CA''s AIA, CDP or KRA objects or its NTAuth entry remain, so it runs last. Stays withdrawn until verified by another session and an owner decision (D26, D33). NIGHT-3 (owner decision F15-2, D60): rebuilt so that the printed undo gives back every value the script removed (the object''s whole record and its owner, group, access list and audit list; what the directory sets itself is named before the change), the CA name is escaped in every directory path, and every ending follows the exit-code convention; one ghost-CA cycle passed on this build (the undo re-created the object hash-equal). The state is decided by the next independent check (F15-2), whatever this result.'
+                        StateWhy       = 'Not offered yet: the script was rebuilt (it proves in itself that the host of the CA is gone, refuses while other entries of that CA remain, and its undo gives back every value it removed) and proven in a lab. It waits for the decision to offer it.'
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'DNS_FAIL'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'TCP_FAIL'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'TIMEOUT'; Topic = 'STALE_CA_OBJECT' }, @{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'STALE_CA_OBJECT' })
@@ -853,8 +853,8 @@ Exit-Result 0 ('Result: fixed - {0} publishes {1} again; the CA reloads its list
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object from the backup with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.'
             RiskLevel      = 'High: it deletes the object that makes clients see an Enterprise CA. It acts only when the host is proven gone; a CA that is only switched off, behind a firewall or missing from DNS is refused.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-06 (FIX-8)'
-            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'ghost CA (test objects only); refused while its AIA, CDP and KRA objects remained; the printed undo re-created the Enrollment Services object with its values and access list; fixed again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only' }
+            ProvenOn       = '2026-12-06'
+            Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'ghost CA (test objects only); refused while its AIA, CDP and KRA objects remained; the printed undo re-created the Enrollment Services object with its values and access list; fixed again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only'; History = 'FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-01 (Blocker): withdrawn (owner decision D26). Its only test of "retired" is that the host does not resolve or answer from the computer that runs it, so it can delete the object of a running CA. Not offerable until rebuilt with a positive proof of retirement, a full export and an undo that is a command, and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-02: it refuses while the CA''s AIA, CDP or KRA objects or its NTAuth entry remain, so it runs last. Stays withdrawn until verified by another session and an owner decision (D26, D33). NIGHT-3 (owner decision F15-2, D60): rebuilt so that the printed undo gives back every value the script removed (the object''s whole record and its owner, group, access list and audit list; what the directory sets itself is named before the change), the CA name is escaped in every directory path, and every ending follows the exit-code convention; one ghost-CA cycle passed on this build (the undo re-created the object hash-equal). The state is decided by the next independent check (F15-2), whatever this result.' }
             Script         = @'
 <#
 Fix: the Enrollment Services object of a retired CA (its host no longer exists) is still in Active Directory: clients still see it as an
@@ -907,7 +907,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -931,7 +931,7 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -950,7 +950,7 @@ function ConvertTo-FilterValue([string]$Value) {
 }
 # A distinguished name as an ADSI path (ADSI also needs a slash escaped).
 function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
-# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# Everything the undo needs to give an object back: its place, class and name, every value it holds, and its
 # security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
 # named, with the reason, before anything is changed.
 $DirectorySet = [ordered]@{
@@ -1003,7 +1003,7 @@ $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired; uninstall the role on it instead. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
-# This object goes last (VERIFY-1 V1-02): the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries prove retirement from the host
+# This object goes last: the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries prove retirement from the host
 # name held here, and once it is gone the health check no longer names those entries as leftovers of a retired CA. Refused while any remains.
 $left = New-Object System.Collections.ArrayList
 foreach ($c in @('AIA', 'KRA')) { if ([ADSI]::Exists((Get-AdsPath ('{0},CN={1},{2}' -f $rdn, $c, $pks)))) { [void]$left.Add(('its {0} object' -f $c)) } }
@@ -1014,7 +1014,7 @@ $ntCerts = @(([ADSI](Get-AdsPath ('CN=NTAuthCertificates,' + $pks))).Properties[
 $inNt = @($o.Properties['cACertificate'] | Where-Object { $ntCerts -contains [BitConverter]::ToString([byte[]]$_) })
 if ($inNt.Count -gt 0) { [void]$left.Add('its certificate in NTAuthCertificates') }
 if ($left.Count -gt 0) { Exit-Result 1 ('Result: not fixed - {0} still has {1}: remove those first (their removal scripts prove retirement from the host name in this object), then run this script last. Nothing was changed.' -f $CAName, ($left -join ', ')) }
-# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+# What the undo gives back, and what no undo can: named here, before anything is changed.
 $records = New-Object System.Collections.ArrayList
 [void]$records.Add((Get-UndoRecord $o $parent $rdn))
 $odd = @($records | ForEach-Object { $_.Odd })
@@ -1023,7 +1023,7 @@ foreach ($r in $records) {
     Write-Output ('Undo restores: {0}: {1} value(s) of {2} attribute(s), and its {3}' -f $r.Dn, [int](@($r.Values | ForEach-Object { @($_.Values).Count }) | Measure-Object -Sum).Sum, @($r.Values).Count, $(if ($r.Sections -match 'Audit') { 'owner, group, access list and audit list' } else { 'owner, group and access list' }))
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
 }# 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1076,7 +1076,7 @@ Exit-Result 0 'Result: fixed - the Enrollment Services object of the retired CA 
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object from the backup with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.'
             RiskLevel      = 'Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, clients could fail to build their chains).'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost-CA cycle with test objects only (a CA name with a comma and a plus sign, its host gone): both accounts Warning or Information STALE_REFERENCE, Confirmed with the cause, old and new build; refused with exit code 1, nothing changed and no backup while the host was pointed at a live computer; fixed (exit 0), the leftover gone in the health check; the printed undo line run (exit 0), every object hash-equal to the injected state (values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree hash-equal to before (147 objects); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -1134,7 +1134,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -1158,7 +1158,7 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -1177,7 +1177,7 @@ function ConvertTo-FilterValue([string]$Value) {
 }
 # A distinguished name as an ADSI path (ADSI also needs a slash escaped).
 function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
-# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# Everything the undo needs to give an object back: its place, class and name, every value it holds, and its
 # security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
 # named, with the reason, before anything is changed.
 $DirectorySet = [ordered]@{
@@ -1234,7 +1234,7 @@ Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven 
 $aiaPath = Get-AdsPath ('{0},CN=AIA,{1}' -f $rdn, $pks); if ([ADSI]::Exists($aiaPath)) { $aia = @(([ADSI]$aiaPath).Properties['cACertificate']) } else { $aia = @() }
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
 if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need this entry. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
-# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+# What the undo gives back, and what no undo can: named here, before anything is changed.
 $records = New-Object System.Collections.ArrayList
 [void]$records.Add((Get-UndoRecord $o $parent $rdn))
 $odd = @($records | ForEach-Object { $_.Odd })
@@ -1244,7 +1244,7 @@ foreach ($r in $records) {
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
 }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1298,7 +1298,7 @@ Exit-Result 0 'Result: fixed - the AIA object of the retired CA is removed.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the host container (when the script removed it) and every CDP object it removed from the backup, each with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.'
             RiskLevel      = 'Low: it refuses while a CA certificate of the CA is valid unless you confirm that no certificate it issued is still valid (before that, revocation checks through LDAP could fail).'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost-CA cycle with test objects only (a CA name with a comma and a plus sign, its host gone): both accounts Warning or Information STALE_REFERENCE, Confirmed with the cause, old and new build; refused with exit code 1, nothing changed and no backup while the host was pointed at a live computer; fixed (exit 0), the leftover gone in the health check; the printed undo line run (exit 0), every object hash-equal to the injected state (values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree hash-equal to before (147 objects); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -1362,7 +1362,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -1386,7 +1386,7 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -1405,7 +1405,7 @@ function ConvertTo-FilterValue([string]$Value) {
 }
 # A distinguished name as an ADSI path (ADSI also needs a slash escaped).
 function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
-# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# Everything the undo needs to give an object back: its place, class and name, every value it holds, and its
 # security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
 # named, with the reason, before anything is changed.
 $DirectorySet = [ordered]@{
@@ -1480,7 +1480,7 @@ $aiaPath = Get-AdsPath ('{0},CN=AIA,{1}' -f $rdn, $pks); if ([ADSI]::Exists($aia
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
 if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need these entries. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
 Write-Output ('Before: {0} CDP object(s) of {1} under {2}: {3}' -f $targets.Count, $cn, $HostName, (@($targets | ForEach-Object { [string]$_.Properties['cn'].Value }) -join ', '))
-# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed. The host container is kept
+# What the undo gives back, and what no undo can: named here, before anything is changed. The host container is kept
 # for the undo (and removed) only when every child of it is one of the CA's CDP objects.
 $records = New-Object System.Collections.ArrayList
 if (@($hc.Children).Count -eq $targets.Count) { [void]$records.Add((Get-UndoRecord $hc ('CN=CDP,' + $pks) $hostRdn)) }
@@ -1492,7 +1492,7 @@ foreach ($r in $records) {
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
 }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1549,7 +1549,7 @@ Exit-Result 0 'Result: fixed - every CDP object of the retired CA in that host c
             HowToUndo      = 'Run the line the script printed after "Undo:": it re-creates the object from the backup with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.'
             RiskLevel      = 'Low: a retired CA cannot use it.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'ghost-CA cycle with test objects only (a CA name with a comma and a plus sign, its host gone): both accounts Warning or Information STALE_REFERENCE, Confirmed with the cause, old and new build; refused with exit code 1, nothing changed and no backup while the host was pointed at a live computer; fixed (exit 0), the leftover gone in the health check; the printed undo line run (exit 0), every object hash-equal to the injected state (values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree hash-equal to before (147 objects); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -1602,7 +1602,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -1626,7 +1626,7 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -1645,7 +1645,7 @@ function ConvertTo-FilterValue([string]$Value) {
 }
 # A distinguished name as an ADSI path (ADSI also needs a slash escaped).
 function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
-# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# Everything the undo needs to give an object back: its place, class and name, every value it holds, and its
 # security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
 # named, with the reason, before anything is changed.
 $DirectorySet = [ordered]@{
@@ -1699,7 +1699,7 @@ $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
-# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+# What the undo gives back, and what no undo can: named here, before anything is changed.
 $records = New-Object System.Collections.ArrayList
 [void]$records.Add((Get-UndoRecord $o $parent $rdn))
 $odd = @($records | ForEach-Object { $_.Odd })
@@ -1709,7 +1709,7 @@ foreach ($r in $records) {
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
 }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1744,7 +1744,7 @@ Exit-Result 0 'Result: fixed - the KRA object of the retired CA is removed.'
             Title          = 'Remove a retired CA''s certificate from NTAuth'
             ScriptName     = 'Remove-RetiredCaNtAuthCertificate.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered yet: the script was rebuilt so that it proves in itself that the host of the CA is gone. It can remove the logon trust of a CA, so it waits for a new lab proof and an independent check.'
             Repairs        = 'ca-host-retired'
             Class          = 'Removal'
             AppliesTo      = @(@{ Category = 'StaleRef'; StatusCode = 'STALE_REFERENCE'; Topic = 'CA_LEFTOVER_NTAUTH' })
@@ -1755,15 +1755,15 @@ Exit-Result 0 'Result: fixed - the KRA object of the retired CA is removed.'
             WhereToRun     = 'On a domain-joined management computer, in Windows PowerShell 5.1, as that account. Move users to logon certificates from the CA that stays first, and run it before the CA''s Enterprise CA object is removed (its host name is the proof).'
             Parameters     = @(
                 @{ Default = ''; Name = 'Thumbprint'; Description = 'The thumbprint of the CA certificate to remove from NTAuth, from the finding.'; FillFrom = @{ Field = 'Message'; Pattern = 'CA certificate ([0-9A-F]{40})' }; Required = $true },
-                @{ Default = ''; Name = 'NoValidCertificateLeft'; Decide = $true; Description = 'A switch you must decide (VERIFY-1 V1-12): write $true only when you know that no certificate this CA issued is still valid; with $false the script refuses while the CA certificate has not expired, and nothing is changed.'; Required = $false },
+                @{ Default = ''; Name = 'NoValidCertificateLeft'; Decide = $true; Description = 'A switch you must decide: write $true only when you know that no certificate this CA issued is still valid; with $false the script refuses while the CA certificate has not expired, and nothing is changed.'; Required = $false },
                 @{ Default = '(Join-Path $env:ProgramData (''MSPKI-HealthCheck\Backups\RP-41-{0:yyyyMMdd-HHmmss}'' -f (Get-Date)))'; Name = 'BackupPath'; Description = 'Folder for the export of the NTAuth values (created when needed, with access for Administrators and SYSTEM only; default under %ProgramData%\MSPKI-HealthCheck\Backups).'; Required = $false }
             )
             HowToVerify    = 'The script ends with "Result: fixed" only when the value is gone; a second run says "Result: nothing to do". Then run the health check: the leftover NTAuth finding is gone (a client''s local NTAuth copy follows at its next autoenrolment refresh).'
             HowToUndo      = 'Run the line the script printed after "Undo:": it adds the certificate to NTAuth again.'
             RiskLevel      = 'High: logon with certificates the CA issued stops working. It acts only when the CA''s host is proven gone, and refuses while the certificate is valid unless you confirm that no certificate it issued is still valid.'
             RestartImpact  = 'None: nothing restarts; clients read the directory again at their next refresh.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'on test objects of a nonexistent CA: the printed undo line put the certificate back into NTAuth, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: the valid certificate without -NoValidCertificateLeft, and the live sub CA''s certificate, also while this computer could not resolve it' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'on test objects of a nonexistent CA: the printed undo line put the certificate back into NTAuth, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused: the valid certificate without -NoValidCertificateLeft, and the live sub CA''s certificate, also while this computer could not resolve it'; History = 'FIX-12 (owner decision D44): moved from Withdrawn to Under revision; not offerable until a passed live cycle and an owner decision. History: AUDIT-6B A6B-02: withdrawn (owner decision D26). It can remove the logon trust of a CA that is alive: it has no check at all when no Enterprise CA object holds the certificate, and otherwise only the test "does not answer from here". Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Stays withdrawn until verified by another session and an owner decision (D26). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: NTAuth still trusts the CA certificate of a retired CA (its host no longer exists) for smart card and certificate logon
@@ -1817,7 +1817,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -1862,7 +1862,7 @@ foreach ($hd in $holders) {
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$match[0])
 if ($cert.NotAfter -gt (Get-Date) -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - the CA certificate {0} is valid until {1:yyyy-MM-dd}, so logon certificates the CA issued may still be valid and stop working. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $want, $cert.NotAfter) }
 # 2. Backup: every NTAuth certificate as a file.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1915,7 +1915,7 @@ Exit-Result 0 'Result: fixed - NTAuth no longer trusts the retired CA for logon.
             HowToUndo      = 'Run the line the script printed after "Undo:". It removes the CA computer account from that domain''s Cert Publishers group again (only for a test).'
             RiskLevel      = 'Low: the CA gets only the publishing right that every Enterprise CA is meant to have in each domain of the forest.'
             RestartImpact  = 'None: nothing restarts; the CA uses the membership at its next sign-in to the directory (a restart of Certificate Services applies it at once).'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the fault is the lab baseline (the CA not a member); refused with exit code 1 and nothing changed: a CA name and a domain that do not exist; fixed (exit 0), the health check then showed Pass; the printed undo line run, then the script again (exit 0); a second run said nothing to do (exit 0); restored with the undo line, the member list hash-equal to before; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -1955,7 +1955,7 @@ trap {
     if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
     Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -1996,7 +1996,7 @@ $members = @($group.Properties['member'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: CA {0} on {1} = {2}; {3}\Cert Publishers has {4} member(s); the CA is a member: {5}' -f $CAName, $caHost, $caDn, $Domain, $members.Count, ($members -contains $caDn))
 if ($members -contains $caDn) { Exit-Result 0 'Result: nothing to do - the CA is already a member.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -2029,7 +2029,7 @@ Exit-Result 0 ('Result: fixed - {0} may publish certificates to the objects of {
             Title          = 'Make a domain member take its time from the domain hierarchy again'
             ScriptName     = 'Fix-MemberTimeSource.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'No check of the product finds this fault yet (docs/SCENARIOS.md section 2.3, B4-17): the script returns once a check finds a member that follows a manual time source and the cycle is proven again. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered: no check finds this fault yet (a member computer that follows a time source set by hand), so there is no finding to offer the script on.'
             Repairs        = 'member-time-source-manual'
             Class          = 'Repair'
             AppliesTo      = @()
@@ -2046,8 +2046,8 @@ Exit-Result 0 ('Result: fixed - {0} may publish certificates to the objects of {
             HowToUndo      = 'Run the line the script printed after "Undo:": it imports the saved time service settings and tells the service to read them; only for a test.'
             RiskLevel      = 'Low: the member follows the time of its domain controllers, as Microsoft documents for every member; the clock is never set by hand.'
             RestartImpact  = 'None: the Windows Time service reads the new setting at once (w32tm /config /update); nothing restarts.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = 'not detected: no check yet (B4-17)'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'on a member: the printed undo line put the manual peer back (Type NTP), then the script again; a second run said nothing to do; the source after the fix is a domain controller of the domain' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = 'not detected: no check yet (B4-17)'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'on a member: the printed undo line put the manual peer back (Type NTP), then the script again; a second run said nothing to do; the source after the fix is a domain controller of the domain'; History = 'No check of the product finds this fault yet (docs/SCENARIOS.md section 2.3, B4-17): the script returns once a check finds a member that follows a manual time source and the cycle is proven again. NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: a domain member (here a CA host or another PKI server) takes its time from a manually set NTP server instead of the domain
@@ -2101,7 +2101,7 @@ $fromDc = ($dcs -contains $srcHost) -or (@($dcs | Where-Object { $_.Split('.')[0
 Write-Output ('Before: Type={0}; NtpServer={1}; source now: {2} (a domain controller of this domain: {3})' -f $par.Type, $par.NtpServer, $src, $fromDc)
 if ($par.Type -eq 'NT5DS' -and $fromDc) { Exit-Result 0 'Result: nothing to do - this member follows the domain hierarchy.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity

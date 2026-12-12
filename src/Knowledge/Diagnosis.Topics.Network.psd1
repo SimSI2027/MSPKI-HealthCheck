@@ -34,7 +34,7 @@
                    Fix = @('Start the service or remove the stale URL/role reference; if the role was never meant to be there, remove it from the CA extension or AD object that names it.')
                    Signals = @(@{ When = 'actively refused'; Weight = 40; Because = 'the host answered with a refusal, so it is up and nothing listens on the port' }
                                @{ When = 'No TCP connection within|Timeout'; Weight = -25; Because = 'there was no answer at all, which fits a firewall better than a stopped service' }
-                               @{ When = 'Certificate Services runs on the CA host'; Weight = -60; Because = 'the state of Certificate Services was read on the CA host in this run: it is running (FIX-7 V1-15)' }) }
+                               @{ When = 'Certificate Services runs on the CA host'; Weight = -60; Because = 'the state of Certificate Services was read on the CA host in this run: it is running' }) }
                 @{ Id = 'firewall'; Cause = 'A host or network firewall drops the traffic, so the connection attempt gets no answer.'
                    Confirm = @('Test-NetConnection <Host> -Port <Port> -InformationLevel Detailed  (a silent timeout points to a drop rule)', 'Compare with a computer on the same network as the server.')
                    Fix = @('Allow the port from client networks (80 for CRL/AIA over HTTP, 443 for HTTPS services, 135 plus the dynamic RPC range for CA management).')

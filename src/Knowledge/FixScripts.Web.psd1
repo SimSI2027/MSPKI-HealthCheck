@@ -14,7 +14,7 @@
             Title          = 'Start the NDES (SCEP) application pool or web site'
             ScriptName     = 'Fix-NdesAppPool.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.'
+            StateWhy       = 'Not offered yet: the script was changed after its lab proof (its backup now goes to a folder for Administrators and SYSTEM only), so it needs a new lab proof.'
             Repairs        = 'ndes-pool-stopped'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -37,8 +37,8 @@
             HowToUndo      = 'Stop-WebAppPool -Name <pool> or Stop-Website -Name <site> (only for a test).'
             RiskLevel      = 'Low: it only starts what is stopped and changes no setting.'
             RestartImpact  = 'None: the pool or site was not running; starting it took about 4 to 8 seconds in the lab.'
-            ProvenOn       = '2026-12-01 (FIX-4)'
-            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Stop-WebAppPool SCEP (the same action as the inject), then the script again; the stopped-site variant fixed by the same script' }
+            ProvenOn       = '2026-12-01'
+            Proof          = @{ Session = 'FIX-4'; Injected = '2026-12-01'; Detected = '2026-12-01'; Fixed = '2026-12-01'; Verified = '2026-12-01'; Undone = '2026-12-01'; UndoHow = 'Stop-WebAppPool SCEP (the same action as the inject), then the script again; the stopped-site variant fixed by the same script'; History = 'FIX-8 (owner decisions D32 and D33): the script text changed (the backup goes to %ProgramData%\MSPKI-HealthCheck\Backups under a folder for Administrators and SYSTEM only, parameter -BackupPath); offerable again only after a passed live cycle of this build in FIX-8.' }
             Script         = @'
 <#
 Fix: the NDES (SCEP) application pool or the web site that hosts it is stopped, so SCEP clients (Intune, MDM, network devices) get HTTP 503
@@ -105,7 +105,7 @@ $first = Get-UrlStatus $caps
 Write-Output ('Before: pool {0} {1}; site {2} {3}; GetCACaps {4}' -f $PoolName, $pool, $SiteName, $site, $(if ($first -lt 0) { 'no answer' } else { 'HTTP {0}' -f $first }))
 if ($pool -eq 'Started' -and $site -eq 'Started') { Exit-Result 0 'Result: nothing to do - pool and site are running (if SCEP still fails, the cause is elsewhere: its CA, the RA certificates, the service account).' }
 # 2. Backup (a record of the state; no setting is changed).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -162,7 +162,7 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
             HowToUndo      = 'Run the line the script printed after "Undo:". It sets "Require SSL" and Extended Protection on /CertSrv back to the values they had before, without reloading the rest of IIS. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.'
             RiskLevel      = 'Medium: people and tools that use Web Enrollment over plain HTTP, or a client that cannot send Extended Protection (channel binding), can no longer sign in there; the script refuses when HTTPS does not answer.'
             RestartImpact  = 'None: IIS applies both settings to /CertSrv by itself within a few seconds; nothing restarts.'
-            ProvenOn       = '2026-12-09 (FIX-13)'
+            ProvenOn       = '2026-12-09'
             Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'the printed undo line run (appcmd sslFlags and EPA back to None), the fault back, then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the settings before) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run' }
             Script         = @'
 <#
@@ -224,7 +224,7 @@ if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { thr
 $https = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
 if ($https.Code -lt 0) { throw 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
 # 2. Backup: a copy of the IIS configuration and the two old values, in the backup folder.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -279,7 +279,7 @@ Write-Output $undo
             HowToUndo      = 'Run the line the script printed after "Undo:" (Stop-Service OCSPSvc), only if the responder must be off on purpose.'
             RiskLevel      = 'Low: it starts a stopped service and changes no setting; a disabled service is refused.'
             RestartImpact  = 'None: the service was not running; starting it took about 6 seconds in the lab.'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the legacy root CA host: refused with exit code 1 and nothing changed on a computer without the Online Responder; fixed (exit 0, every revocation configuration 0x0); the printed undo line run (exit 0, the service stopped, the configurations 0x80070648), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); the service Running and Automatic, every configuration 0x0; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -320,7 +320,7 @@ $s = Get-Service OCSPSvc -ErrorAction SilentlyContinue
 if ($null -eq $s) { Exit-Result 1 'Result: not fixed - this computer has no Online Responder (OCSPSvc): run the script on the OCSP host named in the finding. Nothing was changed.' }
 $start = (Get-CimInstance Win32_Service -Filter "Name='OCSPSvc'").StartMode
 Write-Output ('Before: OCSPSvc {0}, start mode {1}' -f $s.Status, $start)
-# A service that is starting or stopping is given 30 seconds to settle first (VERIFY-1 V1-09: every path ends with a Result line).
+# A service that is starting or stopping is given 30 seconds to settle first (every path ends with a Result line).
 if ([string]$s.Status -match 'Pending') {
     $deadline = (Get-Date).AddSeconds(30)
     do { Start-Sleep -Seconds 2; $s = Get-Service OCSPSvc } while ([string]$s.Status -match 'Pending' -and (Get-Date) -lt $deadline)
@@ -331,7 +331,7 @@ if ($s.Status -eq 'Running') { Exit-Result 0 'Result: nothing to do - the servic
 if ($s.Status -eq 'Paused') { Exit-Result 1 'Result: not fixed - OCSPSvc is PAUSED, which someone did on purpose: resume it with Resume-Service OCSPSvc if the responder must answer. Nothing was changed.' }
 if ($start -eq 'Disabled') { Exit-Result 1 'Result: not fixed - OCSPSvc is DISABLED, which is usually on purpose. Nothing was changed; enable it yourself only if the responder must run.' }
 # 2. Backup (a record of the state).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -397,7 +397,7 @@ Exit-Result 0 'Result: fixed - the Online Responder runs and every revocation co
             HowToUndo      = 'Stop-WebAppPool OCSPISAPIAppPool (only for a test; the pool can take more than a minute to stop).'
             RiskLevel      = 'Low: it only starts what is stopped (it waits for a pool that is still stopping) and changes no setting.'
             RestartImpact  = 'None: the pool was not running; starting it took about 4 seconds in the lab.'
-            ProvenOn       = '2026-12-09 (FIX-13)'
+            ProvenOn       = '2026-12-09'
             Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject; about 72 s to stop), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the state before) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run' }
             Script         = @'
 <#
@@ -467,7 +467,7 @@ if ($settled -notcontains $site) { Exit-Result 1 ('Result: not fixed - the web s
 Write-Output ('Before: pool {0} {1}; site {2} {3}; GET /ocsp/ -> {4}' -f $PoolName, $pool, $SiteName, $site, (Format-Answer (Get-UrlStatus $ocsp)))
 if ($pool -eq 'Started' -and $site -eq 'Started') { Exit-Result 0 'Result: nothing to do - pool and site already run.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -523,7 +523,7 @@ Exit-Result 0 'Result: fixed - IIS hands OCSP requests to the responder again.'
             HowToUndo      = 'A published CRL is not taken back and needs no undo (the CA''s previous CRL files are in the backup folder). To put the missing-file state back for a test, move the file out of the web folder again.'
             RiskLevel      = 'Low: the CA publishes a new CRL with the next number, which it would do anyway at its next period; nothing else changes.'
             RestartImpact  = 'None: no service restarts; the publication took about 4 seconds in the lab.'
-            ProvenOn       = '2026-12-10 (NIGHT-4)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-4'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the base CRL file of the modern sub CA moved out of the web folder: Fail HTTP_404 with the confirmed cause for both accounts, old and new build; refused with exit code 1 and nothing changed on a computer without Certificate Services, for another CA''s file name and for an address that does not answer; an address that answers 200 said nothing to do (exit 0); fixed (exit 0, the one CRL publication the owner authorised for this cycle); a second run said nothing to do (exit 0); the HowToUndo (the file moved out of the web folder again, the address 404), then the same file moved back (hash-equal, 200); fixing again would publish a second CRL and was not run; final runs of both accounts equal to the baseline; backup folder for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -607,7 +607,7 @@ if ($svcState -ne 'Running') { Exit-Result 1 ('Result: not fixed - Certificate S
 if (-not (Wait-CaAnswer)) { Exit-Result 1 'Result: not fixed - Certificate Services runs but the CA did not answer within 60 seconds, so it cannot publish: see the Application log (source CertificationAuthority). Nothing was changed.' }
 Write-Output ('Before: {0} -> {1}; the CA publishes to: {2}' -f $CrlUrl, $before, ($targets -join ' ; '))
 # 2. Backup: the CA's current CRL files (the new publication replaces them in every location).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -647,7 +647,7 @@ Exit-Result 0 'Result: fixed - the CA published a new CRL and the address serves
             )
             WhyItHappens   = 'Someone changed the MIME map of the site or folder (or of the whole server), or the folder was created on a server whose MIME map was customised. RFC 5280 says a server that publishes a CRL over HTTP SHOULD label it application/pkix-crl, and RFC 2585 defines application/pkix-crl and application/pkix-cert. Windows clients ignore the label, but other clients and devices (appliances, Java and OpenSSL-based software) may refuse a CRL labelled text/plain or text/html, so revocation checking fails for them.'
             WhyTheFixWorks = 'A mimeMap at the publication folder''s own location overrides any inherited mapping; IIS then sends the RFC types.'
-            Safety         = 'The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after it has copied the IIS configuration and the folder''s content types into its backup folder (owner decision D32). Before any change it checks that the site exists and that the test address lies inside the folder (a mistyped folder would otherwise get a map no address uses). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
+            Safety         = 'The script changes nothing when the CRL is already served as application/pkix-crl; it changes only the .crl and .crt entries of that one folder, after it has copied the IIS configuration and the folder''s content types into its backup folder. Before any change it checks that the site exists and that the test address lies inside the folder (a mistyped folder would otherwise get a map no address uses). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the web server.'
             WhereToRun     = 'On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -660,7 +660,7 @@ Exit-Result 0 'Result: fixed - the CA published a new CRL and the address serves
             HowToUndo      = 'Run the lines the script printed after "Undo:": they put back the content types the folder served before. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.'
             RiskLevel      = 'Low: it changes the .crl and .crt content types of that one folder, after a copy of the IIS configuration.'
             RestartImpact  = 'None: IIS applies the folder setting by itself (about 2 seconds in the lab).'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the web server (this computer): refused with exit code 1, no backup and nothing changed for a folder that does not hold the test address and for an unknown site (the first refusal check of this session found the old check let a mistyped folder through: it ended with exit code 2 and a stray location block, now removed; the script was given the folder check and the cycle repeated); fixed (exit 0); the printed undo lines run, the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); the IIS configuration file hash-equal to the copy taken before the cycle; no IIS-store backups; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -713,7 +713,7 @@ $before = Get-ContentType $TestUrl
 Write-Output ('Before: {0} -> Content-Type {1}' -f $TestUrl, $before)
 if ($before -eq $wanted['.crl']) { Exit-Result 0 ('Result: nothing to do - {0} is already served as {1}.' -f $TestUrl, $before) }
 # The folder must be one this server serves, and the test address must lie inside it: appcmd accepts any path under a site, so a
-# mistyped folder would otherwise get a map that no address uses (NIGHT-3).
+# mistyped folder would otherwise get a map that no address uses.
 $site = ($SitePath -split '/', 2)[0]
 $sub = ''; if ($SitePath -match '/') { $sub = '/' + (($SitePath -split '/', 2)[1]).Trim('/') }
 $siteOut = & $appcmd list site $site
@@ -722,7 +722,7 @@ if ($sub -and $sub -ne '/' -and -not ([Uri]$TestUrl).AbsolutePath.StartsWith($su
 $current = & $appcmd list config $SitePath -section:system.webServer/staticContent
 if ($LASTEXITCODE -ne 0) { Exit-Result 1 ('Result: not fixed - {0} is not an IIS path on this server. Nothing was changed.' -f $SitePath) }
 # 2. Backup: a copy of the IIS configuration and of the folder's content types, in the backup folder.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -775,7 +775,7 @@ Exit-Result 0 'Result: fixed - CRLs and CA certificates in that folder are serve
             )
             WhyItHappens   = 'AD CS names delta CRLs <CA name>+.crl. IIS request filtering treats "+" as a risky character (it may be decoded as a space) and, unless double escaping is allowed, rejects the request with 404.11. Clients that use HTTP then never get the delta CRL, and revocations published since the last base CRL stay unknown to them (with a weekly base: up to a week).'
             WhyTheFixWorks = 'AllowDoubleEscaping=true on the publication folder only lets IIS serve the file name as it is. The folder holds only static, signed CRL and certificate files, so the usual reason for the filter (scripts that misparse paths) does not apply.'
-            Safety         = 'The script acts only on a URL with a plus sign that answers 404 (404.11 when IIS names the substatus), whose file is in the folder on disk, while double escaping is off for that folder. It refuses an address outside the folder, a missing file (RP-20), any other answer and a second run. It changes that one setting of that one folder, after it has copied the IIS configuration and the folder''s request filtering into its backup folder (owner decision D32). Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
+            Safety         = 'The script acts only on a URL with a plus sign that answers 404 (404.11 when IIS names the substatus), whose file is in the folder on disk, while double escaping is off for that folder. It refuses an address outside the folder, a missing file (RP-20), any other answer and a second run. It changes that one setting of that one folder, after it has copied the IIS configuration and the folder''s request filtering into its backup folder. Exit code 0 fixed or nothing to do, 1 not fixed and nothing changed, 2 stopped partway.'
             RightsNeeded   = 'Local administrator on the web server.'
             WhereToRun     = 'On the IIS web server that serves the publication folder, in an elevated Windows PowerShell 5.1 window.'
             Parameters     = @(
@@ -788,7 +788,7 @@ Exit-Result 0 'Result: fixed - CRLs and CA certificates in that folder are serve
             HowToUndo      = 'Run the line the script printed after "Undo:": it turns double escaping off again for that folder only. The IIS configuration as it was before the change is copied in the backup folder (applicationHost.config), for reference.'
             RiskLevel      = 'Low: it allows double escaping on the publication folder only, which holds only static signed files; a URL without a plus sign is refused.'
             RestartImpact  = 'None: IIS applies the folder setting by itself (about 2 seconds in the lab).'
-            ProvenOn       = '2026-12-10 (NIGHT-3)'
+            ProvenOn       = '2026-12-10'
             Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the printed undo line run (exit 0, double escaping off again, the delta answered 404), the fault back; refused with exit code 1 and nothing changed for an address without a plus sign and for an address outside the folder; fixed (exit 0); fixed again (exit 0); a second run said nothing to do (exit 0); the folder settings equal to before, no backup in the IIS store; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -881,7 +881,7 @@ if ($LASTEXITCODE -ne 0) { Exit-Result 1 ('Result: not fixed - the request filte
 if ($cfg -match 'allowDoubleEscaping="true"') { Exit-Result 1 'Result: not fixed - double escaping is already allowed for this folder: the 404 has another cause. Nothing was changed.' }
 Write-Output ('Before: {0} -> 404{1}; the file is in {2}; allowDoubleEscaping is off' -f $DeltaUrl, $(if ($before.Sub) { ' (IIS ' + $before.Sub + ')' } else { '' }), $folder)
 # 2. Backup: a copy of the IIS configuration and of the folder's request filtering, in the backup folder.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -915,7 +915,7 @@ Exit-Result 0 'Result: fixed - the delta CRL downloads again.'
             Title          = 'Give the CA back its write right on the publication share (web copy stale)'
             ScriptName     = 'Fix-CrlShareWrite.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-14 (the CA''s computer account is read from AD, other hosts and deny entries are refused, the printed undo puts back exactly what the run changed) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the share rights or the CA''s publication events needs an owner decision). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered: the health check cannot confirm the cause this script repairs, because it does not read the rights on the publication share. The script itself was proven in a lab and waits for an independent check.'
             Repairs        = 'crl-share-write-denied'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -936,8 +936,8 @@ Exit-Result 0 'Result: fixed - the delta CRL downloads again.'
             HowToUndo      = 'Run the line the script printed after "Undo:": it puts the CA account''s share entry back as it was and restores the folder ACL from the backup (icacls restores it on the parent folder).'
             RiskLevel      = 'Low: it grants only the missing right, only to the CA''s own computer account, after saving the share rights and the folder ACL.'
             RestartImpact  = 'None: no service restarts; the optional publication is a normal CRL publication.'
-            ProvenOn       = '2026-12-05 (FIX-6)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run (the share right gone again; the next publication was refused and detected), then the script again; refused: a CA not in AD, another CA host, a deny entry, a second run' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-05'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-05'; UndoHow = 'the printed undo line run (the share right gone again; the next publication was refused and detected), then the script again; refused: a CA not in AD, another CA host, a deny entry, a second run'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-14 (the CA''s computer account is read from AD, other hosts and deny entries are refused, the printed undo puts back exactly what the run changed) and re-proven in the lab in FIX-6. Not offerable while its cause cannot be confirmed (docs/ROADMAP.md, engine gaps: reading the share rights or the CA''s publication events needs an owner decision). Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: the web copy of a CA's CRLs is stale (the web serves an older CRL number than the CA and AD) because the CA can no longer write
@@ -1012,7 +1012,7 @@ $r = Test-Rights
 Write-Output ('Before: share {0} ({1}): {2} (the computer account of {3}, from AD): share Change = {4}; NTFS Modify = {5}' -f $ShareName, $share.Path, $account, $CaName, $r.Share, $r.Ntfs)
 if ($r.Share -and $r.Ntfs) { Exit-Result 0 'Result: nothing to do - the CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).' }
 # 2. Backup: the share rights and the folder ACL.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1084,7 +1084,7 @@ Exit-Result 0 'Result: fixed - the CA may write to the share again. Next: on the
             HowToUndo      = 'Stop-Website -Name <site> (only for a test).'
             RiskLevel      = 'Low: it only starts what is stopped and changes no setting.'
             RestartImpact  = 'None: the site was not running; starting it took about 4 to 6 seconds in the lab.'
-            ProvenOn       = '2026-12-07 (FIX-11)'
+            ProvenOn       = '2026-12-07'
             Proof          = @{ Session = 'FIX-11'; Injected = '2026-12-07'; Detected = '2026-12-07'; Fixed = '2026-12-07'; Verified = '2026-12-07'; Undone = '2026-12-07'; UndoHow = 'Stop-Website (the HowToUndo, the same action as the inject), then the script again (exit code 0); a second run said nothing to do (exit 0); the web service caught while stopping: the script waited, then fixed it (exit 0); backup folders under %ProgramData% for Administrators and SYSTEM only' }
             Script         = @'
 <#
@@ -1165,7 +1165,7 @@ else {
 Write-Output ('Before: W3SVC {0}; site {1} {2}; pool {3} {4}; {5} -> {6}' -f $svc, $SiteName, $siteState, $pool, $poolState, $TestUrl, (Format-Answer (Get-UrlStatus $TestUrl)))
 if ($svc -eq 'Running' -and $siteState -eq 'Started' -and $poolState -eq 'Started') { Exit-Result 0 'Result: nothing to do - web service, site and pool are running: the cause is elsewhere (firewall, binding, DNS).' }
 # 2. Backup (a record of the state; no setting is changed).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1208,7 +1208,7 @@ Exit-Result 0 'Result: fixed - the publication folder answers over HTTP again.'
             Title          = 'Empty the Online Responder''s response cache when it still answers "good" for a revoked certificate'
             ScriptName     = 'Fix-OcspStaleAnswer.ps1'
             State          = 'UnderRevision'
-            StateWhy       = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the CRL and the certificate''s addresses are read as DER, the same in every display language; the pool must be started; the record is kept under ProgramData); its cause is confirmed by the run (F4-05). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.'
+            StateWhy       = 'Not offered yet: the script was revised and proven again in a lab, and it waits for an independent check before it can be offered.'
             Repairs        = 'ocsp-response-cache-stale'
             Class          = 'Repair'
             AppliesTo      = @(
@@ -1231,8 +1231,8 @@ Exit-Result 0 'Result: fixed - the publication folder answers over HTTP again.'
             HowToUndo      = 'None is needed and none is possible: the recycle only emptied a cache, which fills again with each new answer.'
             RiskLevel      = 'Low: it recycles one IIS application pool, which changes no setting; it acts only when the responder answers "good" for a certificate that the CA''s current CRL lists as revoked.'
             RestartImpact  = 'Recycles the Online Responder application pool: about 5 seconds in the lab; OCSP requests in that moment fail and clients retry or fall back to the CRL'
-            ProvenOn       = '2026-12-05 (FIX-6, FIX-5)'
-            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-01'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-01'; UndoHow = 'FIX-6: the repaired script (DER reading, pool check) fixed the live fault on the OCSP host ("good" from the cache, then "revoked" after the recycle), a second run said nothing to do, and it refused a computer without an Online Responder. The product did not see the fault in FIX-6 (F6-03: the responder serves three CAs and its one request is built for another CA), so detection and the undo cycle are those of FIX-5: the cache itself cannot be put back; proven like RP-01: the fault created again (a second test certificate answered "good", then revoked and the CRL loaded by the responder), detected again, then the script again'; DetectedAs = 'Fail STALE_DATA, topic OCSP_REVOKED_ANSWERED_GOOD, first cause the response cache (both accounts, FIX-5 B2); not seen in FIX-6 (F6-03)' }
+            ProvenOn       = '2026-12-05'
+            Proof          = @{ Session = 'FIX-6'; Injected = '2026-12-05'; Detected = '2026-12-01'; Fixed = '2026-12-05'; Verified = '2026-12-05'; Undone = '2026-12-01'; UndoHow = 'FIX-6: the repaired script (DER reading, pool check) fixed the live fault on the OCSP host ("good" from the cache, then "revoked" after the recycle), a second run said nothing to do, and it refused a computer without an Online Responder. The product did not see the fault in FIX-6 (F6-03: the responder serves three CAs and its one request is built for another CA), so detection and the undo cycle are those of FIX-5: the cache itself cannot be put back; proven like RP-01: the fault created again (a second test certificate answered "good", then revoked and the CRL loaded by the responder), detected again, then the script again'; DetectedAs = 'Fail STALE_DATA, topic OCSP_REVOKED_ANSWERED_GOOD, first cause the response cache (both accounts, FIX-5 B2); not seen in FIX-6 (F6-03)'; History = 'Repaired in FIX-6 for AUDIT-6B A6B-12 (the CRL and the certificate''s addresses are read as DER, the same in every display language; the pool must be started; the record is kept under ProgramData); its cause is confirmed by the run (F4-05). Re-proven in the lab in FIX-6. Waits for verification by another session and an owner decision (docs/FIX-MODE.md 12.5). NIGHT-3 (owner decision F11-2): the script now follows the exit-code convention; that alone does not change the state.' }
             Script         = @'
 <#
 Fix: an Online Responder keeps answering "good" for a certificate that its CA has revoked, because the IIS web proxy of the responder
@@ -1380,7 +1380,7 @@ foreach ($u in $crlUrls) {
 Write-Output ('The CA''s current CRL lists the certificate as revoked: {0}' -f $(if ($revokedIn) { $revokedIn -join ', ' } else { 'no' }))
 if ($revokedIn.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the CA''s current CRLs do not list this certificate as revoked, so "good" is the right answer (publish the CRL first if the revocation is new).' }
 # 2. Backup (a record of the state; a recycle changes no setting).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity

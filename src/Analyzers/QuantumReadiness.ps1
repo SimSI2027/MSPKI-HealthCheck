@@ -77,7 +77,7 @@ function Get-MspkiQuantumPlatformVerdict {
             $pre = ([string]$Platform.OsDisplayVersion -match '(?i)^(dev|canary|beta|preview)') -or ($named -match '(?i)preview|insider')
             $os = 'Windows Server 2028 build {0}{1}' -f $full, $(if ($pre) { ' (preview)' } else { '' })
             if ($named -and $named -notmatch '2028') { $os += (' (the host names itself "{0}")' -f $named) }
-            $r.State = 'Capable'; $r.Text = '{0}: a Windows Server build after Windows Server 2025, which includes ML-DSA in AD CS (owner decision D52).' -f $os
+            $r.State = 'Capable'; $r.Text = '{0}: a Windows Server build after Windows Server 2025, which includes ML-DSA in AD CS.' -f $os
         }
         elseif ($build -gt 0) {
             $os = $(if ($named) { '{0}, build {1}' -f $named, $full } else { 'Windows build {0}' -f $full })
@@ -337,7 +337,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     & $addCov 'Watch-list addresses' $(if (-not $wl) { 'NotUsed' } elseif ((& $cntT 'WatchList') -gt 0) { 'Read' } else { 'NotRead' }) $(if (-not $wl) { 'no watch-list in this run' } else { '{0} certificate(s)' -f (& $cntT 'WatchList') }) 'Normal user'
     & $addCov 'This computer''s certificates' $(if ((& $cntT 'ThisComputer') -gt 0) { 'Read' } else { 'NotRead' }) ('{0} certificate(s) in CurrentUser\My and LocalMachine\My' -f (& $cntT 'ThisComputer')) 'Normal user'
     $issuedOn = ([string]$params['IncludeIssuedCertificates'] -eq 'True')
-    & $addCov 'Issued certificates' $(if ($issuedOn) { 'NotBuilt' } else { 'NotUsed' }) 'Counts per algorithm are not built yet: the issued-certificate reader reads no algorithm column (ROADMAP, PQC-1 coverage gap).' 'Rights to the CA database'
+    & $addCov 'Issued certificates' $(if ($issuedOn) { 'NotBuilt' } else { 'NotUsed' }) 'Counts per algorithm are not available yet: the list of issued certificates is read without the algorithm of each certificate.' 'Rights to the CA database'
 
     # --- 2. Platforms (PQ-06, PQ-07) ---
     $settings = @{}; foreach ($cs in @($inv.CaSettings | Where-Object { $null -ne $_ })) { $settings[[string]$cs.CA] = $cs }
@@ -444,7 +444,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
         $hc = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'Hierarchy' -and [string]$_.Message -match '(?i)SHA-1|MD5' } | ForEach-Object { [string]$_.Id })
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-03' -Target 'Weak today' -Code 'CONFIG_RISK' -Severity 'ReviewRequired' `
             -Message ('{0} item(s) are weak today ({1}): a problem now, not in 2030.' -f $weakRows.Count, $script:MspkiQrWeakTodayText) `
-            -Evidence @($(if ($hc.Count -gt 0) { 'The CA chain health check also reports this: finding(s) {0}.' -f ($hc -join ', ') } else { 'No health check covers every one of these items yet (candidate health check on the ROADMAP); this section never changes the score.' })) `
+            -Evidence @($(if ($hc.Count -gt 0) { 'The CA chain health check also reports this: finding(s) {0}.' -f ($hc -join ', ') } else { 'No health check covers every one of these items yet; this section never changes the score.' })) `
             -Items @($weakRows | Select-Object -First 50 | ForEach-Object { '{0} at {1}: {2} / {3}' -f $_.Subject, $_.Touchpoint, $_.KeyParameter, $_.SignatureAlgorithm })))
     }
     $unk = @($rows | Where-Object { $_.KeyClass -eq 'Unknown' -or $_.SignatureClass -eq 'Unknown' })
@@ -503,13 +503,13 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     }
     # PQ-10: the PKI hosts this run proved and this computer, never the forest's computers (hard rule 4; owner decision D54, PQ1-1).
     # The wider estate is the administrator's to check with their own management tools: the finding, the card and the model say so.
-    $rpScope = 'Covers only the PKI servers this run read and this computer: the product never lists the computers of the forest (hard rule 4). Check the rest of the estate with your own management tools.'
+    $rpScope = 'Covers only the PKI servers this run read and this computer: the product never lists the computers of the forest. Check the rest of the estate with your own management tools.'
     $hostsForOs = @(@($hostRole.Keys) + @($(try { $me = Get-MspkiLocalComputerIdentity; if ($me.DnsDomain) { ('{0}.{1}' -f $me.ComputerName, $me.DnsDomain).ToLowerInvariant() } else { '' } } catch { '' })) | Where-Object { $_ } | Select-Object -Unique)
     $dc = ''; try { $dc = [string]$inv.AdContext.DomainController } catch { $dc = '' }
     $osRows = @()
     if ($dc) { try { $osRows = @(Get-MspkiHostOperatingSystem -HostName $hostsForOs -Server $dc -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork) } catch { $osRows = @() } }
     $osFound = @($osRows | Where-Object { $_.Found })
-    & $addCov 'AD computer objects (PKI hosts only)' $(if ($osFound.Count -gt 0) { 'Read' } else { 'NotRead' }) ('{0} of {1} PKI host(s) found in the global catalog; the forest''s other computers are not enumerated (hard rule 4)' -f $osFound.Count, $hostsForOs.Count) 'Normal user'
+    & $addCov 'AD computer objects (PKI hosts only)' $(if ($osFound.Count -gt 0) { 'Read' } else { 'NotRead' }) ('{0} of {1} PKI host(s) found in the global catalog; the forest''s other computers are never listed' -f $osFound.Count, $hostsForOs.Count) 'Normal user'
     if ($osFound.Count -gt 0) {
         $canV = @($osFound | Where-Object { $_.Build -ge $script:MspkiQrWs2025Build })
         [void]$out.Add((New-MspkiQuantumFinding -Id 'PQ-10' -Target 'Relying parties (PKI hosts)' -Code 'OK' -Severity 'Information' -Confidence 'Inferred' -Sources @('AD:ComputerObject') `
@@ -605,7 +605,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     $cards = @(foreach ($f in $out) { $q = $f.Quantum; [pscustomobject][ordered]@{ FindingId = [string]$f.Id; Id = $q.Id; Title = $q.Title; Target = [string]$f.Target; Status = [string]$f.Status
                 Severity = [string]$f.Severity; WhatWasFound = $q.WhatWasFound; WhyItMatters = $q.WhyItMatters; WhatToPlan = $q.WhatToPlan; Items = @($q.Items); Sources = @($q.Sources) } })
     $model = [pscustomobject][ordered]@{
-        SchemaVersion = 1; Knowledge = [string]$k.Version; GeneratedFor = 'window page, report and QuantumInventory export (docs/PQC-DESIGN.md sections 8 to 10)'
+        SchemaVersion = 1; Knowledge = [string]$k.Version; GeneratedFor = 'window page, report and QuantumInventory export'
         Stage = [pscustomobject][ordered]@{ Number = $stageNum; Name = $(if ($stageNum -gt 0) { [string]$stInfo.Name } else { 'Not started' }); Text = $stageText; Partial = ($partial.Count -gt 0); PartialReasons = @($partial); NextStep = [string]$stInfo.Next }
         Stages = @($stages)
         Timeline = [pscustomobject][ordered]@{ From = [int]$k.Timeline.From; To = [int]$k.Timeline.To; Lines = @($k.Timeline.Lines | ForEach-Object { [pscustomobject][ordered]@{ Year = [int]$_.Year; Label = [string]$_.Label } }); Bars = @($bars) }

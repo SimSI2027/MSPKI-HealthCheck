@@ -613,7 +613,7 @@ function Invoke-MspkiEnrollmentServiceAnalysis {
             -Layers @{ DiscoveryStatus = 'Pass'; DnsStatus = 'Pass'; TcpStatus = 'Pass'; TlsStatus = 'Pass'; HttpStatus = 'Pass' } `
             -Message ('Enrollment web services found answering on the CA host {0}: {1} ask for sign-in (HTTP 401) at their standard addresses; not tested further. Nothing in Active Directory or in policy on this computer publishes them, so nothing found here sends clients to them (policy on other computers is not seen).' -f $h, (@($u.Kinds) -join ', ')) `
             -Evidence $ev `
-            -Notes 'Owner decision D12: an enrollment endpoint that asks for sign-in is reported as found and answering, and is not tested further; the tool never sends credentials to it. An installed but unpublished CES or CEP on a CA host is often a leftover or a pilot: decide whether to publish it or remove the role service.'))
+            -Notes 'By design, an enrollment endpoint that asks for sign-in is reported as found and answering, and is not tested further; the tool never sends credentials to it. An installed but unpublished CES or CEP on a CA host is often a leftover or a pilot: decide whether to publish it or remove the role service.'))
     }
     if ($silent.Count -gt 0) {
         $answered = $(if ($signIn -gt 0) { '{0} answered, {1} of them asking for sign-in (reported separately)' -f ($responding + $signIn), $signIn } else { '{0} answered' -f $responding })
