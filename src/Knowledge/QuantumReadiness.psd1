@@ -34,8 +34,8 @@
     Classes = @(
         @{ Id = 'PostQuantum'; Label = 'Post-quantum'; Icon = 'ShieldCheck'; Meaning = 'ML-DSA, SLH-DSA or ML-KEM: built to resist a quantum computer.' }
         @{ Id = 'Composite'; Label = 'Composite'; Icon = 'ShieldHalf'; Meaning = 'A classical and a post-quantum algorithm together in one certificate: safe while either one holds.' }
-        @{ Id = 'QuantumVulnerable'; Label = 'Quantum-vulnerable'; Icon = 'Hourglass'; Meaning = 'RSA, ECDSA, EdDSA or DSA at a size that is acceptable today; a large quantum computer would break it.' }
-        @{ Id = 'WeakToday'; Label = 'Weak today'; Icon = 'Warning'; Meaning = 'A SHA-1 or MD5 signature, RSA under 2048 bits or a curve under 256 bits: a problem now, not in 2030.' }
+        @{ Id = 'QuantumVulnerable'; Label = 'Quantum-vulnerable'; Icon = 'Hourglass'; Meaning = 'RSA, ECDSA or EdDSA at a size that is acceptable today; a large quantum computer would break it.' }
+        @{ Id = 'WeakToday'; Label = 'Weak today'; Icon = 'Warning'; Meaning = 'A SHA-1 or MD5 signature, RSA under 2048 bits, a curve under 256 bits, or DSA at any size: a problem now, not in 2030.' }
         @{ Id = 'Unknown'; Label = 'Unknown'; Icon = 'Question'; Meaning = 'An algorithm identifier this product does not know. It is shown as it is and never guessed.' }
     )
 
@@ -59,8 +59,8 @@
                 @{ Id = 'root-lifetime'; Cause = 'Roots are usually created with a 20-year validity, which carries a classical root created in 2026 past 2040.'; Confirm = @('Read Valid to on the root certificate (Certification Authorities container in AD, or the report folder).'); Fix = @('Plan the post-quantum root first and the order in which relying parties will trust it.') }
             )
             Sources = @('Q1', 'Q2', 'Q3') }
-        'PQ-03' = @{ Title = 'Weak today: SHA-1 or MD5 signatures, RSA under 2048 bits or curves under 256 bits'
-            Why = 'These are broken or below today''s minimum without any quantum computer. Modern clients already refuse many of them.'
+        'PQ-03' = @{ Title = 'Weak today: SHA-1 or MD5 signatures, RSA under 2048 bits, curves under 256 bits or DSA'
+            Why = 'These are broken or below today''s minimum without any quantum computer, and DSA is no longer approved for new signatures (FIPS 186-5). Modern clients already refuse many of them.'
             Plan = 'Treat these as today''s work, not part of the 2030 plan: replace them with SHA-256 or stronger and RSA 3072 or ECDSA P-256 or stronger, or move them straight to ML-DSA.'
             Causes = @(
                 @{ Id = 'old-ca-defaults'; Cause = 'The CA or the certificate was created with old defaults (SHA-1 was the AD CS default before Windows Server 2012).'; Confirm = @('Open the certificate or CRL and read Signature algorithm and Public key.'); Fix = @('Renew the CA certificate with a SHA-256 or stronger hash, or replace the CA.') }
