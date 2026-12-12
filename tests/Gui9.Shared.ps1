@@ -4,6 +4,7 @@
 #                         matrix, issued rows) and the Quantum Readiness model of the small post-quantum estate (as Gui8.Rubric uses).
 #   $script:Gui9Open      the start of every window script: loads the window code and opens the results off-screen.
 #   $script:Gui9Measure   helpers a window script dot-sources: colour mixing, "what is behind this text", contrast.
+#   $script:Gui9CutAudit  the cut-text audit of a window script: every text on show, cut without an ellipsis or without a tooltip.
 
 function Invoke-Gui9Sta {
     param([string]$Script, [object[]]$Arguments = @(), [int]$TimeoutSeconds = 900)
@@ -146,5 +147,134 @@ $script:Gui9Measure = {
         $at = New-Object System.Collections.ArrayList; $q = $el
         while ($null -ne $q -and $at.Count -lt 3) { if ($q -is [System.Windows.FrameworkElement] -and [string]$q.Name) { [void]$at.Add([string]$q.Name) }; $q = [System.Windows.Media.VisualTreeHelper]::GetParent($q) }
         ($at -join '<')
+    }
+}.ToString()
+
+# The cut-text audit for a window script (after $script:Gui9Open and $script:Gui9Measure). & $cutAudit '<where>' looks at every
+# text element on show and adds to:
+#   $cutHard   "cut, no ellipsis": a text is wider or higher than the room it got, the element itself or an ancestor cuts it off
+#              (WPF's layout clip), and no scroll bar reaches it in that direction;
+#   $cutSoft   "ellipsis, no tooltip": a text that trims is cut, and neither it nor an element above it has a tooltip with all of it.
+# $cutCount counts the places, the texts and the trimmed texts. A finding is listed once per place and text (the first size and
+# palette that showed it). With -Root only that part of the window is looked at.
+# Limits, said plainly: text drawn by code on a canvas (the map, the chart of the Timeline) is not a text element and is not seen
+# here (the map has its own tests); rows a list has not created (virtualised) are not measured; a cut by an element that lies
+# over the text (not an ancestor) is not seen.
+$script:Gui9CutAudit = {
+    $cutTop = $win.Content
+    $cutInf = [System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)
+    $cutHard = New-Object System.Collections.ArrayList
+    $cutSoft = New-Object System.Collections.ArrayList
+    $cutSeen = New-Object 'System.Collections.Generic.HashSet[string]'
+    $cutCount = @{ Text = 0; Places = 0; Trimmed = 0 }; $cutPlaces = New-Object System.Collections.ArrayList
+    $cutPlain = { param([string]$s) (Remove-MspkiGuiBreakHint -Text $s).Trim() }
+    $cutShort = { param([string]$s) $s = $s.Trim() -replace '\s+', ' '; if ($s.Length -gt 70) { $s.Substring(0, 70) } else { $s } }
+    $cutTipOf = {
+        param($el)
+        $d = $el; $n = 0
+        while ($null -ne $d -and $n -lt 14) {
+            if ($d -is [System.Windows.FrameworkElement] -and $null -ne $d.ToolTip) {
+                $t = $d.ToolTip
+                if ($t -is [System.Windows.Controls.ToolTip]) { $t = $t.Content }
+                if ($t -is [System.Windows.Controls.TextBlock]) { return [string]$t.Text }
+                return [string]$t
+            }
+            $d = [System.Windows.Media.VisualTreeHelper]::GetParent($d); $n++
+        }
+        return $null
+    }
+    $cutNameOf = {
+        param($v)
+        $n = $v.GetType().Name
+        if ($v -is [System.Windows.FrameworkElement] -and [string]$v.Name) { $n = $n + ' ' + [string]$v.Name }
+        $n
+    }
+    $cutAudit = {
+        param([string]$where, $Root = $null)
+        $cutCount.Places++; [void]$cutPlaces.Add($where)
+        $win.UpdateLayout()
+        # The place without its size and palette ("min Light TabMap" -> "TabMap"): one finding per place and text.
+        $placeKey = ($where -replace '^(\S+ ){2}', '')
+        $touched = New-Object System.Collections.ArrayList
+        $walk = New-Object System.Collections.Stack
+        $walk.Push($(if ($null -ne $Root) { $Root } else { $cutTop }))
+        while ($walk.Count -gt 0) {
+            $el = $walk.Pop()
+            if ($el -is [System.Windows.UIElement] -and (-not $el.IsVisible -or $el.Opacity -le 0.01)) { continue }
+            if ($el -is [System.Windows.Controls.TextBlock] -and $el.ActualWidth -gt 0 -and $el.ActualHeight -gt 0 -and ([string]$el.Text).Trim()) {
+                $cutCount.Text++
+                $w = [double]$el.ActualWidth; $h = [double]$el.ActualHeight
+                $mw = [double]$el.Margin.Left + [double]$el.Margin.Right; $mh = [double]$el.Margin.Top + [double]$el.Margin.Bottom
+                $icon = ([string]$el.FontFamily -match 'Segoe (Fluent Icons|MDL2 Assets)')
+                $trims = ($el.TextTrimming -ne [System.Windows.TextTrimming]::None)
+                $why = ''
+                # 1. A text that trims: is it cut (then it shows an ellipsis)?
+                if ($trims) {
+                    $isCut = $false
+                    if ($el.TextWrapping -eq [System.Windows.TextWrapping]::NoWrap) { $el.Measure($cutInf); $isCut = (($el.DesiredSize.Width - $mw) -gt $w + 0.6) }
+                    else { $max = $el.MaxHeight; $el.MaxHeight = [double]::PositiveInfinity; $el.Measure([System.Windows.Size]::new(($w + $mw), [double]::PositiveInfinity)); $isCut = (($el.DesiredSize.Height - $mh) -gt $h + 0.6); $el.MaxHeight = $max }
+                    [void]$touched.Add($el)
+                    if ($isCut) {
+                        $cutCount.Trimmed++
+                        $full = & $cutPlain ([string]$el.Text)
+                        $tip = & $cutTipOf $el
+                        if ($null -eq $tip -or -not (& $cutPlain ([string]$tip)).Contains($full)) {
+                            $k = 'soft|' + $placeKey + '|' + $full
+                            if ($cutSeen.Add($k)) { [void]$cutSoft.Add(('{0} | {1} | in {2} | tooltip: {3}' -f $where, (& $cutShort $full), (& $whereIs $el), $(if ($null -eq $tip) { '(none)' } else { & $cutShort $tip }))) }
+                        }
+                    }
+                }
+                # 2. Any text: is a part of it cut off by itself or by an element above it (and not within reach of a scroll bar)?
+                $rect = [System.Windows.Rect]::new(0, 0, $w, $h)
+                $v = $el
+                while ($null -ne $v -and -not $why) {
+                    # The window's own content is laid out at the size under test, whatever the size of the real (off-screen)
+                    # window is: its clip is the harness's, not the product's.
+                    if ([object]::ReferenceEquals($v, $cutTop)) { break }
+                    # The map is a world the user pans and zooms: what is outside the view is within reach (its own tests
+                    # look at what the view shows first).
+                    if ($v -is [System.Windows.FrameworkElement] -and [string]$v.Name -eq 'MapViewport') { break }
+                    $clip = $null
+                    if ($v -is [System.Windows.Media.Visual]) { $clip = [System.Windows.Media.VisualTreeHelper]::GetClip($v) }
+                    if ($null -ne $clip) {
+                        $cb = $clip.Bounds
+                        $tr = $rect; $toV = $null
+                        if (-not [object]::ReferenceEquals($v, $el)) {
+                            try { $toV = $el.TransformToAncestor($v); $tr = $toV.TransformBounds($rect) } catch { break }
+                        }
+                        $scale = $(if ($rect.Width -gt 0) { $tr.Width / $rect.Width } else { 1.0 }); if ($scale -le 0) { $scale = 1.0 }
+                        $cutSide = [math]::Max($tr.Right - $cb.Right, $cb.Left - $tr.Left) / $scale
+                        $cutHigh = [math]::Max($tr.Bottom - $cb.Bottom, $cb.Top - $tr.Top) / $scale
+                        $scrollH = $false; $scrollV = $false
+                        if ($v -is [System.Windows.Controls.ScrollContentPresenter] -and $v.TemplatedParent -is [System.Windows.Controls.ScrollViewer]) {
+                            $sv = $v.TemplatedParent
+                            $scrollH = ([string]$sv.HorizontalScrollBarVisibility -ne 'Disabled'); $scrollV = ([string]$sv.VerticalScrollBarVisibility -ne 'Disabled')
+                        }
+                        if ($cutSide -gt 1.0 -and -not $scrollH) { $why = ('{0:N0} px of its width cut off by {1}' -f $cutSide, (& $cutNameOf $v)) }
+                        elseif ($cutHigh -gt 2.0 -and -not $scrollV) { $why = ('{0:N0} px of its height cut off by {1}' -f $cutHigh, (& $cutNameOf $v)) }
+                        elseif ($cutSide -gt 1.0 -or $cutHigh -gt 2.0) {
+                            # Within reach of a scroll bar: go on with the part that is on show; nothing on show, nothing to judge.
+                            $part = [System.Windows.Rect]::Intersect($tr, $cb)
+                            if ($part.IsEmpty -or $part.Width -le 0 -or $part.Height -le 0) { break }
+                            if ($null -ne $toV -and $null -ne $toV.Inverse) { $rect = $toV.Inverse.TransformBounds($part) } else { $rect = $part }
+                        }
+                    }
+                    $v = [System.Windows.Media.VisualTreeHelper]::GetParent($v)
+                }
+                # (A text that trims and is narrower than its words is not "cut off by itself": it shows its ellipsis, rule 1.)
+                if ($why -and -not ($trims -and $why -match 'by TextBlock')) {
+                    $full = & $cutPlain ([string]$el.Text)
+                    $shown = $(if ($icon) { 'icon U+{0:X4}' -f [int][char]$full[0] } else { & $cutShort $full })
+                    $k = 'hard|' + $placeKey + '|' + $shown + '|' + ($why -replace '^\S+ px', '')
+                    if ($cutSeen.Add($k)) { [void]$cutHard.Add(('{0} | {1} | {2} | in {3}' -f $where, $shown, $why, (& $whereIs $el))) }
+                }
+            }
+            if ($el -is [System.Windows.Media.Visual] -or $el -is [System.Windows.Media.Media3D.Visual3D]) {
+                $c = [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el)
+                for ($i = 0; $i -lt $c; $i++) { $walk.Push([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) }
+            }
+        }
+        foreach ($m in $touched) { $m.InvalidateMeasure() }
+        $win.UpdateLayout()
     }
 }.ToString()

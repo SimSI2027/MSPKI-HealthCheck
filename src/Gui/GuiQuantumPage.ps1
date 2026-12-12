@@ -140,7 +140,8 @@ function Set-MspkiGuiQuantumColumn {
         if ($cw -gt 0 -and [math]::Abs($col.ActualWidth - $cw) -gt 0.5) { $col.Width = New-Object System.Windows.Controls.DataGridLength($cw) }
     }
     # Without the Item column the name cell says what kind of item the row is.
-    $ui.QrGrid.Tag = $(if ([double]$plan.ItemText -le 0) { 'NoItem' } else { '' })
+    # GUI-9: without the "Found at" column the name cell says where the row was found (alone, or after the kind of item).
+    $ui.QrGrid.Tag = $(if ([double]$plan.ItemText -le 0) { 'NoItem' } elseif ([double]$plan.Touchpoint -le 0) { 'NoPlace' } else { '' })
     # The timeline's name and date columns give room to the bars on a narrow page.
     $narrow = ($w -lt 900)
     $ui.QrScroll.Tag = $(if ($narrow) { 'Narrow' } else { '' })

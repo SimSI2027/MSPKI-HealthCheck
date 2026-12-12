@@ -361,20 +361,21 @@
                           <TextBlock Text="{Binding Repairs}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                           <TextBlock Text="{Binding Confirmed}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                           <TextBlock Text="{Binding OptionalText}" Visibility="{Binding Optional, Converter={StaticResource BoolToVis}}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                          <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding IsRemoval, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="11" Foreground="{DynamicResource B.WarnFore}" Margin="0,2,6,0" VerticalAlignment="Top"/>
+                          <!-- GUI-9: the warning wraps (side by side with its mark in a row that gave it endless room, it ended in the middle of a word). -->
+                          <DockPanel Margin="0,4,0,0" Visibility="{Binding IsRemoval, Converter={StaticResource BoolToVis}}">
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="11" Foreground="{DynamicResource B.WarnFore}" Margin="0,2,6,0" VerticalAlignment="Top"/>
                             <TextBlock Text="{Binding RemovalText}" Style="{StaticResource Small}" Foreground="{DynamicResource B.WarnFore}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                          </StackPanel>
+                          </DockPanel>
                           <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                           <WrapPanel Margin="0,6,0,0">
                             <ContentPresenter Content="{Binding RiskPill}" ContentTemplate="{StaticResource PillTemplate}"/>
                             <ContentPresenter Content="{Binding RestartPill}" ContentTemplate="{StaticResource PillTemplate}"/>
                           </WrapPanel>
                           <TextBlock Text="{Binding Proven}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                          <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding HasLeft, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="11" Foreground="{DynamicResource B.WarnFore}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding Left}" Style="{StaticResource Small}" Foreground="{DynamicResource B.WarnFore}" FontWeight="SemiBold"/>
-                          </StackPanel>
+                          <DockPanel Margin="0,2,0,0" Visibility="{Binding HasLeft, Converter={StaticResource BoolToVis}}">
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="11" Foreground="{DynamicResource B.WarnFore}" Margin="0,2,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Text="{Binding Left}" Style="{StaticResource Small}" Foreground="{DynamicResource B.WarnFore}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                          </DockPanel>
                           <Button Tag="{Binding OpenTag}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="12,0" AutomationProperties.Name="{Binding OpenName}" ToolTip="Read the script, what it changes, how to verify it and how to undo it. Nothing is run.">
                             <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource CmdGlyph}" Text="&#xE90F;" FontSize="14"/><TextBlock Text="{Binding OpenText}"/></StackPanel>
                           </Button>
@@ -1443,11 +1444,11 @@
                       <Border Style="{StaticResource Divider}" Margin="0,8,0,8"/>
                       <DockPanel>
                         <WrapPanel x:Name="MapLegend" DockPanel.Dock="Right" Orientation="Horizontal">
-                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.GoodBack}" Stroke="{DynamicResource B.GoodLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="Healthy" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.WarnBack}" Stroke="{DynamicResource B.WarnLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="Warning" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.BadBack}" Stroke="{DynamicResource B.BadLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="Failing" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.AdminBack}" Stroke="{DynamicResource B.AdminLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="Could not check" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.NeutralBack}" Stroke="{DynamicResource B.NeutralLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="No finding" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.GoodBack}" Stroke="{DynamicResource B.GoodLine}" StrokeThickness="1.5"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource B.GoodFore}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Text="Healthy" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.WarnBack}" Stroke="{DynamicResource B.WarnLine}" StrokeThickness="1.5"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource B.WarnFore}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Text="Warning" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.BadBack}" Stroke="{DynamicResource B.BadLine}" StrokeThickness="1.5"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE711;" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource B.BadFore}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Text="Failing" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.AdminBack}" Stroke="{DynamicResource B.AdminLine}" StrokeThickness="1.5"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource B.AdminFore}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Text="Could not check" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.NeutralBack}" Stroke="{DynamicResource B.NeutralLine}" StrokeThickness="1.5"/></Grid><TextBlock Text="No finding" Style="{StaticResource Small}"/></StackPanel>
                           <StackPanel Orientation="Horizontal" Margin="16,0,0,0"><Rectangle Width="16" Height="2" Fill="{DynamicResource B.Accent}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Issued by" Style="{StaticResource Small}"/></StackPanel>
                         </WrapPanel>
                         <TextBlock x:Name="TxtMapStats" Style="{StaticResource Small}" VerticalAlignment="Center"/>
@@ -1761,11 +1762,11 @@
                     <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,8,12,8">
                       <DockPanel>
                         <WrapPanel x:Name="MapPageLegend" DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.GoodBack}" Stroke="{DynamicResource B.GoodLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="Healthy" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.WarnBack}" Stroke="{DynamicResource B.WarnLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="Warning" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.BadBack}" Stroke="{DynamicResource B.BadLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="Failing" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.AdminBack}" Stroke="{DynamicResource B.AdminLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="Could not check" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Ellipse Width="10" Height="10" Fill="{DynamicResource B.NeutralBack}" Stroke="{DynamicResource B.NeutralLine}" StrokeThickness="1.5" Margin="0,0,6,0"/><TextBlock Text="No finding" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.GoodBack}" Stroke="{DynamicResource B.GoodLine}" StrokeThickness="1.5"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource B.GoodFore}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Text="Healthy" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.WarnBack}" Stroke="{DynamicResource B.WarnLine}" StrokeThickness="1.5"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource B.WarnFore}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Text="Warning" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.BadBack}" Stroke="{DynamicResource B.BadLine}" StrokeThickness="1.5"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE711;" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource B.BadFore}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Text="Failing" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.AdminBack}" Stroke="{DynamicResource B.AdminLine}" StrokeThickness="1.5"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource B.AdminFore}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Text="Could not check" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Grid Width="14" Height="14" Margin="0,0,6,0"><Ellipse Fill="{DynamicResource B.NeutralBack}" Stroke="{DynamicResource B.NeutralLine}" StrokeThickness="1.5"/></Grid><TextBlock Text="No finding" Style="{StaticResource Small}"/></StackPanel>
                           <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Rectangle Width="16" Height="2" Fill="{DynamicResource B.Accent}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Issued by" Style="{StaticResource Small}"/></StackPanel>
                           <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Line X1="0" Y1="6" X2="16" Y2="6" Stroke="{DynamicResource B.BadData}" StrokeThickness="2" StrokeDashArray="2,1.5" Margin="0,0,4,0" VerticalAlignment="Center"/><Border Width="12" Height="12" CornerRadius="6" Background="{DynamicResource B.BadFore}" Margin="0,0,6,0"><TextBlock Style="{StaticResource Glyph}" Text="&#xE711;" FontSize="7" FontWeight="Bold" Foreground="{DynamicResource B.OnData}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Link fails here" Style="{StaticResource Small}"/></StackPanel>
                           <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Line X1="0" Y1="6" X2="16" Y2="6" Stroke="{DynamicResource B.WarnData}" StrokeThickness="2" Margin="0,0,4,0" VerticalAlignment="Center"/><Border Width="12" Height="12" CornerRadius="6" Background="{DynamicResource B.WarnFore}" Margin="0,0,6,0"><TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="7" FontWeight="Bold" Foreground="{DynamicResource B.OnData}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Link has a warning" Style="{StaticResource Small}"/></StackPanel>
@@ -2044,6 +2045,13 @@
             <DockPanel Margin="24,20,24,24">
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,2,0,0">
+                  <!-- GUI-9: in a short window the time of the run stands here, beside the view switch, so the toolbar under it stays on
+                       one line and the list keeps its rows (CHECK-3B: one list row at the minimum height). The same words, the same tooltip. -->
+                  <Border x:Name="TlAsOfTop" Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="4" Padding="8,0" Height="24" Margin="0,0,12,0" VerticalAlignment="Center"
+                          ToolTip="Every countdown on this page is counted from the time the run read the data, not from today.">
+                    <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                    <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE823;" FontSize="12" Foreground="{DynamicResource B.AccentDark}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtTlAsOfTop" Text="{Binding Text, ElementName=TxtTlAsOf}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}" VerticalAlignment="Center"/></StackPanel>
+                  </Border>
                   <Border BorderBrush="{DynamicResource B.Control}" BorderThickness="1" CornerRadius="4" Background="{DynamicResource B.Card}" Padding="2">
                     <StackPanel Orientation="Horizontal">
                       <RadioButton x:Name="RbTlCerts" Style="{StaticResource Segment}" GroupName="TlView" IsChecked="True" AutomationProperties.Name="Show the CA certificates" ToolTip="When each CA certificate generation started and when it expires">
@@ -2076,6 +2084,8 @@
                       <DockPanel>
                         <Border DockPanel.Dock="Right" Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="4" Padding="8,0" Height="24" Margin="12,0,0,8" VerticalAlignment="Center"
                                 ToolTip="Every countdown on this page is counted from the time the run read the data, not from today.">
+                          <!-- GUI-9: in a short window these words stand beside the view switch (TlAsOfTop). -->
+                          <Border.Style><Style TargetType="Border"><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
                           <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE823;" FontSize="12" Foreground="{DynamicResource B.AccentDark}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock x:Name="TxtTlAsOf" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.AccentDark}" VerticalAlignment="Center"/></StackPanel>
                         </Border>
                         <Grid>
@@ -2092,15 +2102,20 @@
                     <Border x:Name="TlNextBar" DockPanel.Dock="Top" Padding="16,8,16,8" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                       <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="Runs out first" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.Muted}" VerticalAlignment="Top" Margin="0,4,12,0" Width="92"/>
+                        <!-- GUI-9: in a short window the strip shows the first to run out; this button shows the others (and hides them again). -->
+                        <ToggleButton x:Name="BtnTlNextMore" DockPanel.Dock="Right" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Height="26" Margin="8,0,0,0" VerticalAlignment="Top" ToolTip="Show or hide the others that run out first" AutomationProperties.Name="Show all that run out first"><StackPanel Orientation="Horizontal"><TextBlock x:Name="TxtTlNextMore" Text="Show all"/><TextBlock x:Name="GlyTlNextMore" Style="{StaticResource Glyph}" Text="&#xE70D;" FontSize="10" Margin="6,1,0,0" VerticalAlignment="Center"/></StackPanel></ToggleButton>
                         <ItemsControl x:Name="TlNext" Focusable="False">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                              <Button Style="{StaticResource SubtleButton}" Padding="6,0" Margin="0,1" Height="24" HorizontalAlignment="Left" HorizontalContentAlignment="Left" Tag="{Binding Tag}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}">
-                                <StackPanel Orientation="Horizontal">
-                                  <TextBlock Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                  <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                  <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                </StackPanel>
+                              <!-- GUI-9 (CHECK-3B: "Expires in 11", the months cut off): the countdown is laid out before the name, so it is
+                                   always whole; a name with less room than its letters ends in an ellipsis, and the tooltip and the accessible
+                                   name of the line hold the whole line. -->
+                              <Button Style="{StaticResource SubtleButton}" Padding="6,0" Margin="0,1" Height="24" HorizontalAlignment="Left" HorizontalContentAlignment="Left" Tag="{Binding Tag}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" Visibility="{Binding Shown, Converter={StaticResource BoolToVis}, FallbackValue=Visible, TargetNullValue=Visible}">
+                                <DockPanel>
+                                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                  <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                  <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                               </Button>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
@@ -2108,15 +2123,19 @@
                       </DockPanel>
                     </Border>
                     <!-- Legend -->
-                    <Border x:Name="TlLegendBar" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,8,12,8">
+                    <!-- GUI-9: every mark of the legend has its sign beside its colour (in a Windows contrast theme the colours are alike).
+                         In a short window the legend is behind the "Legend" button, as on the Discovery map, so the list keeps its rows. -->
+                    <Border x:Name="TlLegendBar" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0">
+                      <Border.Style><Style TargetType="Border"><Setter Property="Padding" Value="16,8,12,8"/><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Padding" Value="16,4,12,4"/></DataTrigger></Style.Triggers></Style></Border.Style>
                       <DockPanel>
                         <TextBlock x:Name="TxtTlStats" DockPanel.Dock="Right" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                        <WrapPanel x:Name="TlLegend">
+                        <ToggleButton x:Name="BtnTlLegend" DockPanel.Dock="Left" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Height="26" Margin="0,0,12,0" VerticalAlignment="Top" ToolTip="Show or hide what the colours and marks of the timeline mean" AutomationProperties.Name="Show the legend of the timeline"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" Text="&#xE946;" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Center"/><TextBlock Text="Legend"/></StackPanel></ToggleButton>
+                        <WrapPanel x:Name="TlLegend" VerticalAlignment="Center">
                           <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Rectangle Width="2" Height="12" Fill="{DynamicResource B.Accent}" Margin="0,0,6,0"/><TextBlock Text="Time of the run" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Border Width="16" Height="8" CornerRadius="2" Background="{DynamicResource B.GoodData}" Margin="0,0,6,0"/><TextBlock Text="Valid" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Border Width="16" Height="8" CornerRadius="2" Background="{DynamicResource B.WarnData}" Margin="0,0,6,0"/><TextBlock Text="Warning" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Border Width="16" Height="8" CornerRadius="2" Background="{DynamicResource B.BadData}" Margin="0,0,6,0"/><TextBlock Text="Failing or expired" Style="{StaticResource Small}"/></StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Border Width="16" Height="8" CornerRadius="2" Background="{DynamicResource B.NeutralData}" Margin="0,0,6,0"/><TextBlock Text="Replaced or no finding" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Border Width="16" Height="8" CornerRadius="2" Background="{DynamicResource B.GoodData}" Margin="0,0,4,0"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE73E;" FontSize="10" Foreground="{DynamicResource B.GoodFore}" Margin="0,0,5,0" VerticalAlignment="Center"/><TextBlock Text="Valid" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Border Width="16" Height="8" CornerRadius="2" Background="{DynamicResource B.WarnData}" Margin="0,0,4,0"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE7BA;" FontSize="10" Foreground="{DynamicResource B.WarnFore}" Margin="0,0,5,0" VerticalAlignment="Center"/><TextBlock Text="Warning" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Border Width="16" Height="8" CornerRadius="2" Background="{DynamicResource B.BadData}" Margin="0,0,4,0"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE711;" FontSize="10" Foreground="{DynamicResource B.BadFore}" Margin="0,0,5,0" VerticalAlignment="Center"/><TextBlock Text="Failing or expired" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,0,16,0"><Border Width="16" Height="8" CornerRadius="2" Background="{DynamicResource B.NeutralData}" Margin="0,0,4,0"/><TextBlock Style="{StaticResource Glyph}" Text="&#xE738;" FontSize="10" Foreground="{DynamicResource B.NeutralFore}" Margin="0,0,5,0" VerticalAlignment="Center"/><TextBlock Text="Replaced or no finding" Style="{StaticResource Small}"/></StackPanel>
                           <StackPanel x:Name="TlLegendOverlap" Orientation="Horizontal" Margin="0,0,16,0"><Border Width="16" Height="8" CornerRadius="0,2,2,0" Background="{DynamicResource B.GoodBack}" BorderBrush="{DynamicResource B.GoodData}" BorderThickness="0,1.5,1.5,1.5" Margin="0,0,6,0"/><TextBlock Text="Overlap: the next CRL is due" Style="{StaticResource Small}"/></StackPanel>
                         </WrapPanel>
                       </DockPanel>
@@ -2531,7 +2550,10 @@
                       <TextBlock x:Name="TxtLearnCount" Style="{StaticResource Small}" VerticalAlignment="Center"/>
                     </Border>
                     <Grid>
-                      <ListBox x:Name="LearnList" BorderThickness="0" Background="Transparent" Padding="6" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Terms and concepts">
+                      <!-- GUI-9: this list scrolls by pixels (its panel lays every item out). The virtualising panel kept the items at
+                           the width they had before the window was made smaller (their text trims, so it never gave the width back),
+                           and the right end of every line was cut off without an ellipsis. The list is short (the terms of the glossary). -->
+                      <ListBox x:Name="LearnList" BorderThickness="0" Background="Transparent" Padding="6" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" AutomationProperties.Name="Terms and concepts">
                         <!-- FIX-3 B2: an item is named by its title and kind, never by the item object's text. -->
                         <ListBox.ItemContainerStyle>
                           <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
@@ -2868,7 +2890,10 @@
                           </StackPanel>
                         </Grid>
                       </Border>
-                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0" Height="40">
+                      <!-- GUI-9: in a short window this line is 28 px high (40 otherwise): the rows of a normal user's Enterprise CAs carry
+                           one more line (the right that was missing), and the list gets some of that height back. -->
+                      <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0" Padding="16,0">
+                        <Border.Style><Style TargetType="Border"><Setter Property="Height" Value="40"/><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Height" Value="28"/></DataTrigger></Style.Triggers></Style></Border.Style>
                         <TextBlock Style="{StaticResource Small}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="Validity counts from the time of the run. Enter opens a CA's details; M shows it on the map." ToolTip="Validity counts from the time of the run. Select a CA to see what it serves. Enter moves to its details; M shows it on the Discovery map."/>
                       </Border>
                       <!-- GUI-2 C2: a small estate on a tall window leaves room under the rows; the page then says what the rows add up to.
@@ -3108,9 +3133,9 @@
                               <DataGridTextColumn x:Name="ColIssRequest" Header="Request" Binding="{Binding [RequestId]}" SortMemberPath="RequestId" Width="84" MinWidth="80"/>
                               <DataGridTextColumn x:Name="ColIssTemplate" Header="Template" Binding="{Binding [Template]}" SortMemberPath="Template" Width="184" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource PkiIssuedName}"><Setter Property="ToolTip" Value="{Binding [Template]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                               <DataGridTextColumn x:Name="ColIssRequester" Header="Requester" Binding="{Binding [RequesterShown]}" SortMemberPath="Requester" Width="168" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource PkiIssuedName}"><Setter Property="ToolTip" Value="{Binding [Requester]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn x:Name="ColIssCommonName" Header="Common name" Binding="{Binding [CommonName]}" SortMemberPath="CommonName" Width="*" MinWidth="100"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource PkiIssuedName}"><Setter Property="ToolTip" Value="{Binding [CommonName]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
-                              <DataGridTextColumn x:Name="ColIssFrom" Header="Valid from" Binding="{Binding [ValidFrom], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidFrom" Width="100" MinWidth="96"/>
-                              <DataGridTextColumn x:Name="ColIssTo" Header="Valid to" Binding="{Binding [ValidTo], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidTo" Width="100" MinWidth="96"/>
+                              <DataGridTextColumn x:Name="ColIssCommonName" Header="Common name" Binding="{Binding [CommonName]}" SortMemberPath="CommonName" Width="*" MinWidth="108"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock" BasedOn="{StaticResource PkiIssuedName}"><Setter Property="ToolTip" Value="{Binding [CommonName]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                              <DataGridTextColumn x:Name="ColIssFrom" Header="Valid from" Binding="{Binding [ValidFrom], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidFrom" Width="100" MinWidth="100"/>
+                              <DataGridTextColumn x:Name="ColIssTo" Header="Valid to" Binding="{Binding [ValidTo], StringFormat='{}{0:d MMM yyyy}'}" SortMemberPath="ValidTo" Width="100" MinWidth="100"/>
                               <DataGridTextColumn x:Name="ColIssSerial" Header="Serial number" Binding="{Binding [Serial]}" SortMemberPath="Serial" Width="150" MinWidth="110" FontFamily="{StaticResource F.Mono}" FontSize="12"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding [Serial]}"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
                               <DataGridTemplateColumn x:Name="ColIssStatus" Header="Status" SortMemberPath="Shown" Width="92" MinWidth="88" CellStyle="{StaticResource PkiIssuedStatusCell}">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -3741,11 +3766,15 @@
                                   <DataTemplate>
                                     <DockPanel>
                                       <!-- The kind goes UNDER the name when the Item column is hidden, so the name keeps the whole cell (GUI-8: beside it, real CA names were cut to a few letters at the minimum size). -->
-                                      <TextBlock x:Name="Kind" DockPanel.Dock="Bottom" Text="{Binding ItemText}" FontSize="11" Foreground="{DynamicResource B.Muted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                                      <!-- GUI-9: the same line says where the row was found whenever the "Found at" column is hidden (the table's Tag is
+                                           "NoPlace": that column is hidden; "NoItem": the Item column is hidden too). One certificate seen in two places
+                                           then reads as two sightings, not as a double entry. -->
+                                      <TextBlock x:Name="Kind" DockPanel.Dock="Bottom" Text="{Binding KindPlaceLine}" ToolTip="{Binding KindPlaceTip}" FontSize="11" Foreground="{DynamicResource B.Muted}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
                                       <TextBlock Text="{Binding Name}" Style="{StaticResource QrTrim}" VerticalAlignment="Center"/>
                                     </DockPanel>
                                     <DataTemplate.Triggers>
                                       <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGrid}}" Value="NoItem"><Setter TargetName="Kind" Property="Visibility" Value="Visible"/></DataTrigger>
+                                      <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGrid}}" Value="NoPlace"><Setter TargetName="Kind" Property="Visibility" Value="Visible"/><Setter TargetName="Kind" Property="Text" Value="{Binding PlaceLine}"/><Setter TargetName="Kind" Property="ToolTip" Value="{Binding PlaceLine}"/></DataTrigger>
                                     </DataTemplate.Triggers>
                                   </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -3757,10 +3786,11 @@
                                 </DataGridTemplateColumn.CellStyle>
                                 <DataGridTemplateColumn.CellTemplate>
                                   <DataTemplate>
-                                    <StackPanel Orientation="Horizontal">
-                                      <TextBlock Style="{StaticResource QrGlyph}" Text="{Binding ClassGlyph}" Tag="{Binding ClassTone}"/>
-                                      <TextBlock Text="{Binding ClassLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
+                                    <!-- GUI-9: the words of the class end in an ellipsis when the column is narrower than they are (never cut off). -->
+                                    <DockPanel>
+                                      <TextBlock DockPanel.Dock="Left" Style="{StaticResource QrGlyph}" Text="{Binding ClassGlyph}" Tag="{Binding ClassTone}"/>
+                                      <TextBlock Text="{Binding ClassLabel}" VerticalAlignment="Center" Style="{StaticResource QrTrim}"/>
+                                    </DockPanel>
                                   </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                               </DataGridTemplateColumn>

@@ -556,6 +556,7 @@ function Update-MspkiGuiShortMode {
     Set-MspkiGuiPageMargin -Short $short
     try { Update-MspkiGuiNavMode } catch { $null = $_ }
     try { Update-MspkiGuiMapLegendMode } catch { $null = $_ }
+    try { Update-MspkiGuiTimelineShortMode } catch { $null = $_ }
 }
 
 # ------------------------------------------------------------------------------------------------------------- Keyboard order

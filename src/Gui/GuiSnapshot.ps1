@@ -352,6 +352,9 @@ function Get-MspkiGuiSnapshotExpectedPage {
     if ($n -ge 70 -and $n -le 79) { return 'TabObjects' }
     if ($n -ge 80 -and $n -le 89) { return 'TabServices' }
     if ($n -eq 92 -or $n -eq 93 -or $n -eq 98) { return 'TabPki' }
+    # GUI-9: the high-contrast frames of the two legends (94a the Timeline, 94b the Discovery map).
+    if ($Name -like '94a-*') { return 'TabTimeline' }
+    if ($Name -like '94b-*') { return 'TabMap' }
     if ($n -eq 94) { return 'TabSummary' }
     if ($n -ge 90) { return 'TabFindings' }
     return ''
@@ -755,6 +758,9 @@ function Invoke-MspkiGuiSnapshot {
             $ui.RbTlCerts.IsChecked = $true
             Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
             & $shot '35a-timeline-certificates'
+            # GUI-9: in a short window what stepped aside comes back with its button: all that run out first, then the legend.
+            if ($null -ne $ui.BtnTlNextMore -and $ui.BtnTlNextMore.IsVisible) { $ui.BtnTlNextMore.IsChecked = $true; Wait-MspkiGuiIdle -Rounds 3; & $shot '35g-timeline-runs-out-all'; $ui.BtnTlNextMore.IsChecked = $false; Wait-MspkiGuiIdle -Rounds 2 }
+            if ($null -ne $ui.BtnTlLegend -and $ui.BtnTlLegend.IsVisible) { $ui.BtnTlLegend.IsChecked = $true; Wait-MspkiGuiIdle -Rounds 3; & $shot '35h-timeline-legend'; $ui.BtnTlLegend.IsChecked = $false; Wait-MspkiGuiIdle -Rounds 2 }
             if ($ui.FltTlSpan.Items.Count -gt 2) {
                 $ui.FltTlSpan.SelectedIndex = 2
                 Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
@@ -1020,6 +1026,18 @@ function Invoke-MspkiGuiSnapshot {
             Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
             & $page $ui.TabSummary
             & $shot '94-high-contrast-overview'
+            # GUI-9: the legends of the Timeline and of the map with the same palette (every mark has its sign, not only its colour);
+            # in a short window each legend is opened with its button first.
+            & $page $ui.TabTimeline
+            $ui.RbTlCerts.IsChecked = $true; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
+            if ($null -ne $ui.BtnTlLegend -and $ui.BtnTlLegend.IsVisible) { $ui.BtnTlLegend.IsChecked = $true; Wait-MspkiGuiIdle -Rounds 3 }
+            & $shot '94a-high-contrast-timeline'
+            if ($null -ne $ui.BtnTlLegend) { $ui.BtnTlLegend.IsChecked = $false }
+            & $page $ui.TabMap
+            if ($null -ne $ui.BtnMapLegend -and $ui.BtnMapLegend.IsVisible) { $ui.BtnMapLegend.IsChecked = $true; Update-MspkiGuiMapLegendMode; Wait-MspkiGuiIdle -Rounds 3 }
+            Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
+            & $shot '94b-high-contrast-map'
+            if ($null -ne $ui.BtnMapLegend -and [bool]$ui.BtnMapLegend.IsChecked) { $ui.BtnMapLegend.IsChecked = $false; Update-MspkiGuiMapLegendMode; Wait-MspkiGuiIdle -Rounds 2 }
             # GUI-8: the Quantum Readiness page with the same palette (the classes are words and icons; the bars keep their lines).
             & $page $ui.TabQuantum
             Update-MspkiGuiQuantumPage; Wait-MspkiGuiIdle -Rounds 3

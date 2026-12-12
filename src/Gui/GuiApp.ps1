@@ -602,6 +602,52 @@ function New-MspkiGuiChip {
     return $chip
 }
 
+function Restore-MspkiGuiGridWidth {
+    <#
+    .SYNOPSIS
+    GUI-9: gives a table's columns back the widths they are set to. When a window is made much smaller (maximised, then restored),
+    the table first squeezes every column to its minimum to fit what it showed before; the page code then hides columns and sets the
+    widths for the new size, but the table keeps the squeezed widths on screen: it stood at its minimum widths with badges and
+    headers cut off and room left over beside them. Here every squeezed column gets its set width on screen again, when all of them
+    fit; the column that takes the rest (star) is then worked out again. A width the user dragged is the set width and stays.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Grid)
+    if ($null -eq $Grid -or $Grid -isnot [System.Windows.Controls.DataGrid] -or $Grid.ActualWidth -le 0) { return }
+    $cols = @($Grid.Columns | Where-Object { $_.Visibility -eq [System.Windows.Visibility]::Visible })
+    $squeezed = @($cols | Where-Object { $_.Width.IsAbsolute -and ([double]$_.Width.Value - [double]$_.ActualWidth) -gt 0.5 })
+    if ($squeezed.Count -eq 0) { return }
+    $need = 0.0
+    foreach ($c in $cols) {
+        if ($c.Width.IsAbsolute) { $need += [math]::Max([double]$c.Width.Value, [double]$c.MinWidth) }
+        elseif ($c.Width.IsStar) { $need += [double]$c.MinWidth }
+        else { $need += [double]$c.ActualWidth }
+    }
+    # The room of the columns: the table without its border and its vertical scroll bar.
+    if ($need -gt ([double]$Grid.ActualWidth - 20)) { return }
+    $pixel = [System.Windows.Controls.DataGridLengthUnitType]::Pixel
+    foreach ($c in $squeezed) { $v = [double]$c.Width.Value; $c.Width = [System.Windows.Controls.DataGridLength]::new($v, $pixel, $v, $v) }
+    foreach ($c in $cols) { if ($c.Width.IsStar) { $c.Width = [System.Windows.Controls.DataGridLength]::new([double]$c.Width.Value, [System.Windows.Controls.DataGridLengthUnitType]::Star) } }
+}
+
+function Register-MspkiGuiGridWidthGuard {
+    <#
+    .SYNOPSIS
+    GUI-9: after a table's width changed, and after the page code and the table itself have settled their columns, the columns get
+    the widths they are set to (Restore-MspkiGuiGridWidth).
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Grids = @())
+    foreach ($grid in $Grids) {
+        if ($null -eq $grid) { continue }
+        $grid.Add_SizeChanged({
+                param($s, $e)
+                if (-not $e.WidthChanged) { return }
+                try { [void]$s.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, [System.Action[object]] { param($x) try { Restore-MspkiGuiGridWidth -Grid $x } catch { $null = $_ } }, $s) } catch { $null = $_ }
+            })
+    }
+}
+
 function Update-MspkiGuiGridColumns {
     <#
     .SYNOPSIS
@@ -2830,6 +2876,8 @@ function Initialize-MspkiGuiApplication {
     $ui.BtnScoreHow.Add_Click({ $sc = $script:MspkiGui.Score; $p = $script:MspkiGui.Ui.PopScore; if ($p.IsOpen) { $p.IsOpen = $false } elseif ($null -ne $sc) { $script:MspkiGui.Ui.TxtScoreHow.Text = $sc.HowText; $p.IsOpen = $true } })
     $ui.BtnReplay.Add_Click({ Start-MspkiGuiMissionAnimation })
     $ui.FindingsGrid.Add_SizeChanged({ try { Update-MspkiGuiGridColumns } catch { [void](Invoke-MspkiGuiUnhandledError -Exception $_.Exception -Source 'grid') } })
+    # GUI-9: every table keeps the column widths it is set to after the window was made smaller (Restore-MspkiGuiGridWidth).
+    Register-MspkiGuiGridWidthGuard -Grids @($ui.FindingsGrid, $ui.PkiGrid, $ui.PkiIssuedGrid, $ui.PkiAddrGrid, $ui.QrGrid)
     # D-06: the map pane opens and closes with what it shows (a property change of the host, no polling).
     $script:MspkiGuiMapPaneWatch = [System.EventHandler]{ try { Update-MspkiGuiMapPaneSpace } catch { $null = $_ } }
     [System.ComponentModel.DependencyPropertyDescriptor]::FromProperty([System.Windows.Controls.ContentControl]::ContentProperty, [System.Windows.Controls.ContentControl]).AddValueChanged($ui.MapHost, $script:MspkiGuiMapPaneWatch)

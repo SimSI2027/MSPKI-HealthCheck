@@ -340,6 +340,8 @@ function Get-MspkiGuiQuantumInventory {
         $families = @(@([string]$r.KeyFamily, [string]$r.SignatureFamily) | Where-Object { $_ } | Select-Object -Unique)
         $after = Get-MspkiGuiQuantumAfterText -Class $class -After2030 $r.After2030 -After2035 $r.After2035
         $to = ConvertTo-MspkiGuiDateTime -Value $r.ValidTo
+        # GUI-9: where the row was found, as the line under the name says it when the "Found at" column has no room.
+        $place = Get-MspkiGuiQuantumTouchpointText -Touchpoint ([string]$r.Touchpoint)
         [void]$rows.Add([pscustomobject][ordered]@{
                 Seq = $n; Name = $name; ItemText = $item; Class = $class; ClassLabel = [string]$pill.Text; ClassTone = [string]$pill.Tone; ClassGlyph = [string]$pill.Glyph
                 ClassOrder = [int]$script:MspkiGuiQuantumClass[$(if ($script:MspkiGuiQuantumClass.ContainsKey($class)) { $class } else { 'Unknown' })].Order
@@ -351,6 +353,9 @@ function Get-MspkiGuiQuantumInventory {
                 Say = ((@($name, $item, [string]$pill.Text, $(if ([string]$r.KeyParameter) { 'key ' + [string]$r.KeyParameter } else { '' }), $(if ([string]$r.SignatureAlgorithm) { 'signature ' + [string]$r.SignatureAlgorithm } else { '' }),
                             $(if ([string]$r.Hierarchy) { 'hierarchy ' + [string]$r.Hierarchy } else { '' }), ('found at ' + (Get-MspkiGuiQuantumTouchpointText -Touchpoint ([string]$r.Touchpoint))),
                             $(if ($null -ne $to) { 'valid to ' + (Format-MspkiGuiQuantumDay -Value $r.ValidTo) } else { '' }), ($after -replace '^not affected$', 'not affected by the 2030 and 2035 dates')) | Where-Object { $_ }) -join ', ')
+                # The place first: the line stands under the name in a narrow cell, and the place is what tells two sightings apart.
+                PlaceLine = $(if ($place) { 'Found at: ' + $place } else { '' }); KindPlaceLine = $(if ($place) { '{0}{1}{2}' -f $place, $script:MspkiGuiDot, $item } else { $item })
+                KindPlaceTip = $(if ($place) { 'Found at: {0}{1}{2}' -f $place, $script:MspkiGuiDot, $item } else { $item })
             })
     }
     $all = $rows.ToArray()
@@ -488,7 +493,8 @@ function Get-MspkiGuiQuantumColumnPlan {
     $sig = & $fit $SignatureChars 110
     $nameMin = 170; $nameGood = 240
     # Each column: the least it needs and the width it is given when there is room.
-    $min = [ordered]@{ ItemText = 124; ClassOrder = 156; KeyText = $key; SignatureText = $sig; Hierarchy = 170; Touchpoint = 140; ValidTo = 92; AfterText = 120 }
+    # GUI-9: the class column holds its longest words whole ("Quantum-vulnerable" with its mark needs 158 px; it had 156).
+    $min = [ordered]@{ ItemText = 124; ClassOrder = 160; KeyText = $key; SignatureText = $sig; Hierarchy = 170; Touchpoint = 140; ValidTo = 92; AfterText = 120 }
     $good = @{ ItemText = 150; ClassOrder = 170; KeyText = $key + 10; SignatureText = $sig + 10; Hierarchy = 220; Touchpoint = 200; ValidTo = 104; AfterText = 130 }
     $p = [ordered]@{}; foreach ($k in $min.Keys) { $p[$k] = [double]$min[$k] }
     $sum = { $s = 0.0; foreach ($k in @($p.Keys)) { $s += [double]$p[$k] }; $s }

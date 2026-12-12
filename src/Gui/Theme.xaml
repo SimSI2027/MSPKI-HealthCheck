@@ -115,11 +115,13 @@
     </Style.Triggers>
   </Style>
   <DataTemplate x:Key="PillTemplate">
+    <!-- GUI-9: a badge with less room than its words ends in an ellipsis (its tooltip has the words). In a row of two elements side
+         by side (as before) the words were never told how much room they had, and their end was cut off. -->
     <Border Style="{StaticResource PillBorder}" ToolTip="{Binding Text}">
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <TextBlock Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="12" Margin="0,0,5,0"/>
+      <DockPanel VerticalAlignment="Center">
+        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Glyph}" Text="{Binding Glyph}" FontSize="12" Margin="0,0,5,0"/>
         <TextBlock Text="{Binding Text}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-      </StackPanel>
+      </DockPanel>
     </Border>
   </DataTemplate>
 

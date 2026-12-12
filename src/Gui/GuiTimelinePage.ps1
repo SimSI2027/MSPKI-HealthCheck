@@ -260,11 +260,60 @@ function Show-MspkiGuiTimelineRow {
     # GUI-7 W-29: a certificate of this computer is named by its subject (three rows read "Certificate on this computer - This
     # computer"); rows that still read the same get their end date.
     $next = @(Get-MspkiGuiDistinctNextTitle -Items $next -Ends @(foreach ($n in $(if ($mode -eq 'Certificates') { $m.NextCerts } else { $m.NextCrls })) { Format-MspkiGuiTimelineDate -Date $n.End }))
+    # GUI-9: a long name ends in an ellipsis (the countdown never does), so the tooltip and the accessible name of a line begin with
+    # the line as it stands, whole; the sentence that was there follows. Shown: in a short window only the first line is on show
+    # until "Show all" is pressed (Update-MspkiGuiTimelineShortMode).
+    foreach ($n in $next) {
+        $n.Tip = '{0}{1}{2}. {3}' -f [string]$n.Title, $script:MspkiGuiDot, [string]$n.Text, [string]$n.Tip
+        $n | Add-Member -NotePropertyName Shown -NotePropertyValue $true -Force
+    }
     $ui.TlNext.ItemsSource = $next
     $ui.TlNextBar.Visibility = $(if ($next.Count -gt 0) { 'Visible' } else { 'Collapsed' })
+    Update-MspkiGuiTimelineShortMode
     $ui.TxtTlStats.Text = Get-MspkiGuiTimelineStatsText -Groups @($m.Groups) -Mode $mode
     if ($keep) { Select-MspkiGuiTimelineRow -Id $keep -Silent }
 }
+function Update-MspkiGuiTimelineShortMode {
+    <#
+    .SYNOPSIS
+    GUI-9 (CHECK-3B: one list row on the Timeline at the minimum height): in a short window (the root is tagged "Short") the list
+    keeps its rows. The "Runs out first" strip shows the first to run out, and the button beside it shows the others; the legend is
+    behind the "Legend" button of the footer, as on the Discovery map. The counts and the time of the run stay on show. In a
+    higher window everything is on show and the two buttons are not. Cheap: it acts only on a change.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -eq $g.Window) { return }
+    $ui = $g.Ui
+    if ($null -eq $ui.BtnTlNextMore -or $null -eq $ui.BtnTlLegend -or $null -eq $ui.TlNext) { return }
+    $short = ([string]$g.Window.Content.Tag -eq 'Short')
+    # The strip.
+    $items = @($ui.TlNext.ItemsSource | Where-Object { $null -ne $_ })
+    $all = (-not $short -or [bool]$ui.BtnTlNextMore.IsChecked)
+    $changed = $false
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        $want = ($all -or $i -eq 0)
+        $p = $items[$i].PSObject.Properties['Shown']
+        if ($null -eq $p) { continue }
+        if ([bool]$p.Value -ne $want) { $p.Value = $want; $changed = $true }
+    }
+    if ($changed) { $ui.TlNext.Items.Refresh() }
+    $more = $(if ($short -and $items.Count -gt 1) { 'Visible' } else { 'Collapsed' })
+    if ([string]$ui.BtnTlNextMore.Visibility -ne $more) { $ui.BtnTlNextMore.Visibility = $more }
+    $open = [bool]$ui.BtnTlNextMore.IsChecked
+    $word = $(if ($open) { 'Show first only' } else { 'Show all {0}' -f $items.Count })
+    if ([string]$ui.TxtTlNextMore.Text -ne $word) { $ui.TxtTlNextMore.Text = $word }
+    $ui.GlyTlNextMore.Text = [string][char]$(if ($open) { 0xE70E } else { 0xE70D })
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnTlNextMore, $(if ($open) { 'Show only the first that runs out' } else { 'Show all {0} that run out first' -f $items.Count }))
+    # The legend.
+    $btn = $(if ($short) { 'Visible' } else { 'Collapsed' })
+    $legend = $(if (-not $short -or [bool]$ui.BtnTlLegend.IsChecked) { 'Visible' } else { 'Collapsed' })
+    if ([string]$ui.BtnTlLegend.Visibility -ne $btn) { $ui.BtnTlLegend.Visibility = $btn }
+    if ([string]$ui.TlLegend.Visibility -ne $legend) { $ui.TlLegend.Visibility = $legend }
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnTlLegend, $(if ([bool]$ui.BtnTlLegend.IsChecked) { 'Hide the legend of the timeline' } else { 'Show the legend of the timeline' }))
+}
+
 function Update-MspkiGuiChainView {
     <#
     .SYNOPSIS
@@ -441,6 +490,13 @@ function Initialize-MspkiGuiTimelinePage {
     $btnClick = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
     $ui.TlNext.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) Invoke-MspkiGuiTimelineTag -Tag ([string]$e.OriginalSource.Tag) })
     $ui.TlChain.AddHandler($btnClick, [System.Windows.RoutedEventHandler]{ param($s, $e) Invoke-MspkiGuiTimelineTag -Tag ([string]$e.OriginalSource.Tag) })
+    # GUI-9: the two buttons of a short window (the others that run out first; the legend). Checked and Unchecked, so that a screen
+    # reader's toggle and a key press do the same as a click.
+    foreach ($b in @($ui.BtnTlNextMore, $ui.BtnTlLegend)) {
+        if ($null -eq $b) { continue }
+        $b.Add_Checked({ try { Update-MspkiGuiTimelineShortMode } catch { $null = $_ } })
+        $b.Add_Unchecked({ try { Update-MspkiGuiTimelineShortMode } catch { $null = $_ } })
+    }
     Reset-MspkiGuiTimelinePage
 }
 

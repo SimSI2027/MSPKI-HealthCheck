@@ -1166,7 +1166,15 @@ function Get-MspkiGuiIssuedColumnPlan {
         Serial     = (& $clamp ((& $len 'Serial' 38) * 6.7 + 24) 110 320)
         Status     = 92
     }
-    $min = @{ CA = 90; Request = 84; Template = 100; Requester = 100; CommonName = 100; ValidFrom = 100; ValidTo = 100; Serial = 110; Status = 92 }
+    $min = @{ CA = 90; Request = 84; Template = 100; Requester = 100; CommonName = 108; ValidFrom = 100; ValidTo = 100; Serial = 110; Status = 92 }
+    # GUI-9: a column is never narrower than its header. "Common name" needs 104 px (it had 100). The requester's header names the
+    # domain every requester shares ("Requester (CORP)"), so it can be longer than the account names under it: 6.4 px a letter of
+    # the header's 12 px semi-bold text, and 26 px for the header's padding and the divider.
+    $reqHead = 'Requester'
+    if ($Chars.ContainsKey('RequesterDomain') -and [string]$Chars['RequesterDomain']) { $reqHead = 'Requester ({0})' -f [string]$Chars['RequesterDomain'] }
+    $min.Requester = [math]::Max(100, [math]::Min(260, [math]::Ceiling($reqHead.Length * 6.4 + 26)))
+    $nat.Requester = [math]::Max($nat.Requester, $min.Requester)
+    $nat.CommonName = [math]::Max($nat.CommonName, $min.CommonName)
     $labels = [ordered]@{ CA = 'CA'; Requester = 'Requester'; CommonName = 'Common name'; ValidFrom = 'Valid from'; ValidTo = 'Valid to'; Serial = 'Serial number'; Status = 'Status' }
     $always = @('Request', 'Template')
     $avail = [math]::Max(0, $Width - 20)   # the vertical scroll bar and the grid's own edge
@@ -1204,6 +1212,14 @@ function Get-MspkiGuiIssuedColumnPlan {
         # Too narrow for whole names: the name columns share the room in proportion to what each needs, none below its minimum.
         $cut = $true
         foreach ($k in $flex) { $w[$k] = [math]::Max($min[$k], [math]::Floor($nat[$k] * $room / $want)) }
+        # GUI-9: a column lifted to its minimum takes the difference from the name columns that still have some to give (the one with
+        # the most first), so the set is never wider than the table while the minimums fit (no sideways scroll bar at the minimum size).
+        $over = -$room; foreach ($k in $flex) { $over += $w[$k] }
+        foreach ($k in @($flex | Sort-Object { $min[$_] - $w[$_] })) {
+            if ($over -le 0) { break }
+            $give = [math]::Min($over, $w[$k] - $min[$k])
+            if ($give -gt 0) { $w[$k] = $w[$k] - $give; $over -= $give }
+        }
     }
     else { foreach ($k in $flex) { $w[$k] = $nat[$k] } }
     # The common name takes what is left (a star column in the grid); when it is hidden, the template does.
