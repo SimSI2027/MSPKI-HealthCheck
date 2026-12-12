@@ -725,16 +725,34 @@ The Migration Planner is in development on a separate branch; it is not part of 
 ## NIGHT-4 follow-ups (2026-12-10; record: `docs/NIGHT-4.md`)
 | # | Item | State |
 |---|---|---|
-| N4-1 | Low, catalog (on `main`). RP-16 and RP-34 still end with `throw`. D78 allowed their live cycles on the dev VM's PKI web site only, which hosts neither Web Enrollment (`/CertSrv`) nor CES/CEP applications, so no fix could be proven there. When converted, RP-16 also needs a real existence check: on a server without Web Enrollment, `appcmd list config "<site>/CertSrv"` answers "None" with exit 0 and `appcmd list app "<site>/CertSrv"` returns the site's root application, so the "does not exist" refusal never fires (the same flaw class as RP-21's, N3-1; seen read-only in NIGHT-4). | Needs an authorisation for the Web Enrollment host (`root-ca01`) and the CES/CEP server (`cepces01`), or an owner decision to convert the text and leave both Under revision. |
+| N4-1 | Low, catalog (on `main`). RP-16 and RP-34 still end with `throw`. D78 allowed their live cycles on the dev VM's PKI web site only, which hosts neither Web Enrollment (`/CertSrv`) nor CES/CEP applications, so no fix could be proven there. When converted, RP-16 also needs a real existence check: on a server without Web Enrollment, `appcmd list config "<site>/CertSrv"` answers "None" with exit 0 and `appcmd list app "<site>/CertSrv"` returns the site's root application, so the "does not exist" refusal never fires (the same flaw class as RP-21's, N3-1; seen read-only in NIGHT-4). | Needs an authorisation for the Web Enrollment host (`root-ca01`) and the CES/CEP server (`cepces01`), or an owner decision to convert the text and leave both Under revision. After the release: F3B-8 and F3B-9. |
 | N4-2 | Information, release. README.md shows an animation from `site/assets/media/`; the release zip never carries `site/` (pinned by a release test), so inside the zip that image shows as its alternative text. D80 covers documents; images were left out. | Owner decides: ship the one image, or keep the zip without it. |
 
 ## GUI-8 follow-ups (2026-12-11; record: `docs/GUI-8.md`)
 | # | Item | State |
 |---|---|---|
-| G8-1 | Documents. The page tables of README.md and `docs/TESTING.md` (and the user guide's list of pages) do not name the Quantum Readiness page; GUI-8 could not change them. `tests/Docs.Tests.ps1` holds that one page in a named list (`$script:notYetInDocs`) and fails when a row is added, so the list is emptied in the same change. | Open (owner, or the next session allowed to edit those documents) |
+| G8-1 | Documents. The page tables of README.md and `docs/TESTING.md` (and the user guide's list of pages) do not name the Quantum Readiness page; GUI-8 could not change them. `tests/Docs.Tests.ps1` holds that one page in a named list (`$script:notYetInDocs`) and fails when a row is added, so the list is emptied in the same change. | Done in FIX-3B (item 9): all five documents describe the page, and the list is gone; the test enforces it. |
 | G8-2 | Owner decision. Quantum Readiness has no Ctrl+digit shortcut: Ctrl+1 to Ctrl+9 keep their pages and Ctrl+0 is the map's "Fit". It is reached by the page list, the command palette and the Overview line. | Open (owner) |
-| G8-3 | Rubric. Lines A4, A9, A10 and C4 were worked on and not scored; CHECK-3B scores them from the frame set. | Open (CHECK-3B) |
+| G8-3 | Rubric. Lines A4, A9, A10 and C4 were worked on and not scored; CHECK-3B scores them from the frame set. | Scored in CHECK-3B; what is below 8 goes to GUI-9 (docs/FIX-3B.md, "For GUI-9"). |
 | G8-4 | Needs a person. A look at the window with each of Windows' own high-contrast themes, on a real display at 125 % and 150 %, and with Narrator on the Quantum Readiness page (the tests check names, Tab stops and contrast in code; nobody listened to it). | Open (owner) |
 | G8-5 | Low, window. The whole-window audit (`tests/Gui8.Rubric.Tests.ps1`) does not open tooltips or menus, does not measure table rows that were never created, and does not see a background drawn by a sibling of the text. | Open |
 | G8-6 | Low, window. At the true minimum height (600) the Findings and Templates lists show five rows and scroll; eight rows stay the rule from 700 px. | Open (a choice of GUI-8; see `docs/GUI-8.md` section 5) |
 | G8-7 | Low, wording. The headline shown when Active Directory refuses the read was left as it is, because `docs/TESTING.md` quotes it word for word; the line under it names the exact right (D69). | Open (with G8-1) |
+
+## CHECK-3B and FIX-3B follow-ups (2026-12-12; records: `docs/CHECK-3B.md`, `docs/FIX-3B.md`)
+The window findings that must be fixed before test release 2 (C3B-03, 04, 05, 06, 08 and the window parts of C3B-10 and C3B-20) are the
+work of GUI-9; the list with files and places is in `docs/FIX-3B.md`, "For GUI-9". Everything below is for after the release.
+
+| # | Item | State |
+|---|---|---|
+| F3B-1 | C3B-02, tests. The leftover check matches window titles, so a browser tab that shows the project page counts as a leftover (`tests/TestHelpers.ps1`). | After the release |
+| F3B-2 | C3B-09, developer tool. `tools/dev/Render-MspkiFixFrames.ps1` skips its five frames of the removal confirmation without a word, because its staged message no longer matches the entry. | After the release |
+| F3B-3 | C3B-12, engine. One post-quantum certificate on a watched address sets Quantum Readiness to stage 4 although stages 2 and 3 are not met; decide whether a stage needs the ones before it. | After the release (owner decides the rule) |
+| F3B-4 | C3B-14, window. The four stage names are not explained on the Quantum Readiness page itself. | After the release |
+| F3B-5 | C3B-15, window. The Quantum Readiness page has no Ctrl+digit (also G8-2). | After the release (owner) |
+| F3B-6 | C3B-16, engine. A foreign certificate with only a CA's common name is called that CA's current certificate in one warning (`src/Analyzers/HierarchyHealth.ps1` takes the name from the subject, not from the CA's identity, D59). | After the release |
+| F3B-7 | C3B-19, texts. Some shipped texts, script comments among them, name documents that are not in the release zip. | After the release |
+| F3B-8 | RP-16 (D90): a real check that `/CertSrv` exists, and the exit-code conversion, then a live cycle on the legacy root CA's Web Enrollment. | After the release; needs the owner's lab authorisation for that host |
+| F3B-9 | RP-34: the exit-code conversion, then a live cycle on the CEP/CES server. | After the release; needs the owner's lab authorisation for that server |
+| F3B-10 | RP-41 (NTAuth entry of a retired CA) is Under revision. Until it is decided, RP-37 can rarely finish: a retired CA usually still has its certificate in NTAuth, and RP-37 rightly refuses then. | Open owner decision |
+| F3B-11 | D86: the release zip ships every file README.md links to, images and animations included. The FIX-3B prompt did not list it and did not allow a change of the release builder, so it was not built. | Open (the session that prepares the release) |
