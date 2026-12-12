@@ -101,7 +101,7 @@ minimum size and at 150 %:
   not list it and did not allow a change of the release builder, so it is ROADMAP F3B-11. README names `docs/CHECK-3B.md` and this file
   without a link, because a link would be dead inside the zip.
 - **C3B-12** (stage 4 without the stages before it) was left for after the release, as classed.
-- **`docs/CHECK-3B.md`** gives the place of one finding each in `MainWindow.xaml`; the line numbers above are those of this session's end.
+- The line numbers in "For GUI-9" are those at the end of this session.
 
 ## Checks at the end
 
