@@ -2085,9 +2085,12 @@
                   <ColumnDefinition Width="3*" MinWidth="300" MaxWidth="640"/>
                 </Grid.ColumnDefinitions>
                 <Border Style="{StaticResource Panel}" ClipToBounds="True">
-                  <DockPanel>
+                  <!-- GUI-9 (keyboard order): Tab goes through this card as it reads on screen: the toolbar, the lines that run out first
+                       and their "Show all" button, the rows, then the legend's button. The legend stands below the rows but is written
+                       before them here (a docked bar must be), so the four parts carry their place in the order. -->
+                  <DockPanel KeyboardNavigation.TabNavigation="Local">
                     <!-- Toolbar: the run's time, the range, the chain's start. -->
-                    <Border DockPanel.Dock="Top" Padding="16,12,16,4" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                    <Border DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0" Padding="16,12,16,4" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                       <DockPanel>
                         <Border DockPanel.Dock="Right" Background="{DynamicResource B.AccentSoft}" BorderBrush="{DynamicResource B.AccentStroke}" BorderThickness="1" CornerRadius="4" Padding="8,0" Height="24" Margin="12,0,0,8" VerticalAlignment="Center"
                                 ToolTip="Every countdown on this page is counted from the time the run read the data, not from today.">
@@ -2106,18 +2109,18 @@
                       </DockPanel>
                     </Border>
                     <!-- Next to lapse: the three current items that run out first. -->
-                    <Border x:Name="TlNextBar" DockPanel.Dock="Top" Padding="16,8,16,8" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
+                    <Border x:Name="TlNextBar" DockPanel.Dock="Top" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1" Padding="16,8,16,8" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1">
                       <DockPanel>
                         <TextBlock DockPanel.Dock="Left" Text="Runs out first" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource B.Muted}" VerticalAlignment="Top" Margin="0,4,12,0" Width="92"/>
                         <!-- GUI-9: in a short window the strip shows the first to run out; this button shows the others (and hides them again). -->
-                        <ToggleButton x:Name="BtnTlNextMore" DockPanel.Dock="Right" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Height="26" Margin="8,0,0,0" VerticalAlignment="Top" ToolTip="Show or hide the others that run out first" AutomationProperties.Name="Show all that run out first"><StackPanel Orientation="Horizontal"><TextBlock x:Name="TxtTlNextMore" Text="Show all"/><TextBlock x:Name="GlyTlNextMore" Style="{StaticResource Glyph}" Text="&#xE70D;" FontSize="10" Margin="6,1,0,0" VerticalAlignment="Center"/></StackPanel></ToggleButton>
+                        <ToggleButton x:Name="BtnTlNextMore" DockPanel.Dock="Right" TabIndex="1" Style="{StaticResource ChipToggle}" Visibility="Collapsed" Height="26" Margin="8,0,0,0" VerticalAlignment="Top" ToolTip="Show or hide the others that run out first" AutomationProperties.Name="Show all that run out first"><StackPanel Orientation="Horizontal"><TextBlock x:Name="TxtTlNextMore" Text="Show all"/><TextBlock x:Name="GlyTlNextMore" Style="{StaticResource Glyph}" Text="&#xE70D;" FontSize="10" Margin="6,1,0,0" VerticalAlignment="Center"/></StackPanel></ToggleButton>
                         <ItemsControl x:Name="TlNext" Focusable="False">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
                               <!-- GUI-9 (CHECK-3B: "Expires in 11", the months cut off): the countdown is laid out before the name, so it is
                                    always whole; a name with less room than its letters ends in an ellipsis, and the tooltip and the accessible
                                    name of the line hold the whole line. -->
-                              <Button Style="{StaticResource SubtleButton}" Padding="6,0" Margin="0,1" Height="24" HorizontalAlignment="Left" HorizontalContentAlignment="Left" Tag="{Binding Tag}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" Visibility="{Binding Shown, Converter={StaticResource BoolToVis}, FallbackValue=Visible, TargetNullValue=Visible}">
+                              <Button TabIndex="0" Style="{StaticResource SubtleButton}" Padding="6,0" Margin="0,1" Height="24" HorizontalAlignment="Left" HorizontalContentAlignment="Left" Tag="{Binding Tag}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Tip}" Visibility="{Binding Shown, Converter={StaticResource BoolToVis}, FallbackValue=Visible, TargetNullValue=Visible}">
                                 <DockPanel>
                                   <TextBlock DockPanel.Dock="Left" Style="{StaticResource ToneGlyph}" Text="{Binding Glyph}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                   <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" FontSize="12" Foreground="{DynamicResource B.Muted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
@@ -2132,7 +2135,7 @@
                     <!-- Legend -->
                     <!-- GUI-9: every mark of the legend has its sign beside its colour (in a Windows contrast theme the colours are alike).
                          In a short window the legend is behind the "Legend" button, as on the Discovery map, so the list keeps its rows. -->
-                    <Border x:Name="TlLegendBar" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0">
+                    <Border x:Name="TlLegendBar" DockPanel.Dock="Bottom" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="3" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,1,0,0">
                       <Border.Style><Style TargetType="Border"><Setter Property="Padding" Value="16,8,12,8"/><Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=RootBorder}" Value="Short"><Setter Property="Padding" Value="16,4,12,4"/></DataTrigger></Style.Triggers></Style></Border.Style>
                       <DockPanel>
                         <TextBlock x:Name="TxtTlStats" DockPanel.Dock="Right" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="12,0,0,0"/>
@@ -2147,7 +2150,7 @@
                         </WrapPanel>
                       </DockPanel>
                     </Border>
-                    <Grid>
+                    <Grid KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
                       <!-- Timeline: the axis above the rows. -->
                       <DockPanel x:Name="TlTimelinePanel">
                         <Border DockPanel.Dock="Top" Height="44" BorderBrush="{DynamicResource B.Divider}" BorderThickness="0,0,0,1" Background="{DynamicResource B.Card}">
