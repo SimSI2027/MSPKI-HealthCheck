@@ -1065,8 +1065,10 @@ function Show-MspkiGuiResult {
         return
     }
     # FIX-7 (V1-06): a show made here supersedes one still waiting for the worker; its late answer is then dropped.
-    if ($null -eq $Prepared -and $null -ne $g.ShowPending) {
-        $g.ShowPending = $null
+    # GUI-9: the same when the earlier show's Overview is on screen but the end of its run has not been said yet (the step
+    # "Overview/finish" below is dropped by this newer show).
+    if ($null -eq $Prepared -and ($null -ne $g.ShowPending -or [int]$g.ShowAfterPending -gt 0)) {
+        $g.ShowPending = $null; $g.ShowAfterPending = 0
         if ([string]$g.Ui.TxtStage.Text -eq 'Working out the results...') { Set-MspkiGuiState -Text 'Ready. The results on screen were replaced before the earlier ones were shown.' -State Ready }
     }
     Clear-MspkiGuiResult
@@ -1150,6 +1152,39 @@ function Show-MspkiGuiResult {
     if ([bool]$g.NoteIsLoaded -and $null -ne $Data.RunInfo) { $asOf = ConvertTo-MspkiGuiDateTime -Value $Data.RunInfo.StartedUtc; if ($null -ne $asOf) { $g.ShownAsOf = Format-MspkiGuiTime -Value $asOf } }
     $g.NoteIsLoaded = $false
     if ($s.Duration) { $ui.TxtElapsed.Text = 'Took {0}' -f $s.Duration } else { $ui.TxtElapsed.Text = '' }
+
+    if ($Defer -and $null -ne $Prepared -and $Generation -gt 0) {
+        # GUI-9 (CHECK-3B C3B-20): the worker's answer is put on screen in short steps, not in one. In a new window the one step took
+        # about 280 ms (the first use of the score, the actions and the notice costs about 200 ms once) and the window took no input
+        # for about 350 ms. Now the banner, the numbers and the cards above are one step; the score is the next; then the actions, the
+        # headline and the map request; then the tour offer; then the end of the run (status line, notice) and the other pages. Input
+        # and drawing come between the steps (they are queued at background priority), and a newer show drops what is left of this one.
+        $g.StageMs = @{}; $g.StageSteps = New-Object System.Collections.ArrayList
+        $g.ShowAfterPending = $(if ($null -ne $After) { $Generation } else { 0 })
+        # Until the score step: after a run the ring still says "100 % checked" under the badge "Checking". In a window that has shown
+        # no score yet (a results file opened first) the badge and the link to all actions have nothing to say: they wait for their step.
+        if ($null -eq $ui.ScoreBand.Content) { $ui.ScoreBand.Visibility = 'Hidden'; $ui.BtnAllActions.Visibility = 'Collapsed' }
+        Add-MspkiGuiStageStep -Stage 'Overview' -Name score -Generation $Generation -Argument @($Data, $Prepared.Mission) -Step {
+            param($a)
+            Update-MspkiGuiMission -Data $a[0] -Animate -Prepared $a[1] -Part Score
+        }
+        Add-MspkiGuiStageStep -Stage 'Overview' -Name mission -Generation $Generation -Argument @($Data, $Prepared.Mission) -Step {
+            param($a)
+            Update-MspkiGuiMission -Data $a[0] -Animate -Prepared $a[1] -Part Rest
+            Request-MspkiGuiExplainUpdate
+        }
+        Add-MspkiGuiStageStep -Stage 'Overview' -Name offer -Generation $Generation -Step { Request-MspkiGuiTourOffer }
+        Add-MspkiGuiStageStep -Stage 'Overview' -Name finish -Generation $Generation -Argument @($After, $Generation) -Step {
+            param($a)
+            # History (GX8): the run on show changed. Then the end of a live run, and the other pages one by one.
+            Set-MspkiGuiHistoryStale
+            $script:MspkiGui.ShowAfterPending = 0
+            if ($null -ne $a[0]) { $after = $a[0]; Complete-MspkiGuiRunShown @after }
+            Start-MspkiGuiDeferredStage -Stage 'Findings' -Generation ([int]$a[1])
+            Request-MspkiGuiExplainUpdate
+        }
+        return
+    }
 
     # Mission control: score, areas, what to do next, and the discovery map (built on screen once the Overview has a size).
     Update-MspkiGuiMission -Data $Data -Animate -Prepared $(if ($null -ne $Prepared) { $Prepared.Mission } else { $null })
