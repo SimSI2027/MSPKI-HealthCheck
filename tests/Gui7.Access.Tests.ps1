@@ -373,7 +373,7 @@ BeforeAll {
         # --------------------------------------------------- 4b. high contrast: every colour drawn in the new screens is a system colour
         $sys = New-Object 'System.Collections.Generic.HashSet[string]'
         foreach ($pi in [System.Windows.SystemColors].GetProperties([System.Reflection.BindingFlags]'Public,Static')) { if ($pi.PropertyType -eq [System.Windows.Media.Color]) { [void]$sys.Add($pi.GetValue($null, $null).ToString()) } }
-        $win.Resources.MergedDictionaries[0] = (Import-MspkiGuiPalette -Theme HighContrast)
+        Set-MspkiGuiPalette -Window $win -Theme HighContrast
         & $settle
         $odd = New-Object System.Collections.ArrayList
         $seenColours = @{ N = 0 }

@@ -1196,7 +1196,9 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <ToggleButton x:Name="Exp" Style="{StaticResource TreeChevron}" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" ClickMode="Press"/>
-            <Border x:Name="Bd" Grid.Column="1" Background="Transparent" Padding="6,0" MinHeight="32" CornerRadius="4" SnapsToDevicePixels="True">
+            <!-- GUI-9 (C3B-05): the row's own line takes its text colour here, not from the tree item above it, so that the selected
+                 line (and only it, not the rows under it) gets the highlight's text colour in a Windows contrast theme. -->
+            <Border x:Name="Bd" Grid.Column="1" Background="Transparent" Padding="6,0" MinHeight="32" CornerRadius="4" SnapsToDevicePixels="True" TextElement.Foreground="{DynamicResource B.Text}">
               <Grid>
                 <Border x:Name="Mark" Width="3" Height="16" CornerRadius="1.5" Background="{DynamicResource B.Accent}" HorizontalAlignment="Left" Margin="-6,0,0,0" Visibility="Collapsed"/>
                 <ContentPresenter x:Name="PART_Header" ContentSource="Header" VerticalAlignment="Center"/>

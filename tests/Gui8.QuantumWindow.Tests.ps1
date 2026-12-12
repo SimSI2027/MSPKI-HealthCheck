@@ -330,7 +330,7 @@ BeforeAll {
         $r.SeenLight = & $seen
         $win.Resources.MergedDictionaries[0] = (Import-MspkiGuiPalette -Theme Dark); & $settle
         $r.SeenDark = & $seen
-        $win.Resources.MergedDictionaries[0] = (Import-MspkiGuiPalette -Theme HighContrast); & $settle
+        Set-MspkiGuiPalette -Window $win -Theme HighContrast; & $settle
         $r.SeenHigh = & $seen
         $r.HighHeadline = [string]$ui.TxtQrHeadline.Text
         $r.HighBars = @(& $all $ui.QrBars { param($v) $v -is [System.Windows.Controls.Button] }).Count

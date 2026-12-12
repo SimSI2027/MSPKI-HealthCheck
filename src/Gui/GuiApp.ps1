@@ -2673,6 +2673,8 @@ function Initialize-MspkiGuiApplication {
     $g = $script:MspkiGui
     $ui = $g.Ui
     Register-MspkiGuiCrashGuard -Window $g.Window
+    # GUI-9 (C3B-05): a selected row carries the selection scope (GuiTheme.ps1); wired before any list gets its rows.
+    Register-MspkiGuiSelectionScope -Window $g.Window -Lists @($ui.NavList)
 
     # Run Log list with its filter
     $ui.LogList.ItemsSource = $g.LogRows

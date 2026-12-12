@@ -165,7 +165,7 @@ BeforeAll {
         & $everywhere 'Light'
         Set-MspkiGuiTheme -Mode Dark -Force; & $settle
         & $everywhere 'Dark'
-        $win.Resources.MergedDictionaries[0] = (Import-MspkiGuiPalette -Theme HighContrast); $g.ThemeEffective = 'HighContrast'
+        Set-MspkiGuiPalette -Window $win -Theme HighContrast; $g.ThemeEffective = 'HighContrast'
         if ($null -ne $g.Score) { Update-MspkiGuiScoreView -Score $g.Score; Update-MspkiGuiActionView -Actions $g.Actions; Invoke-MspkiGuiMapDraw -Force }
         if ($null -ne $g.MapPageDrawn) { Update-MspkiGuiMapPage }
         & $settle

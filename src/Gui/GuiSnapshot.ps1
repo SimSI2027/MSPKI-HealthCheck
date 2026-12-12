@@ -351,7 +351,7 @@ function Get-MspkiGuiSnapshotExpectedPage {
     if ($n -ge 45 -and $n -le 49) { return 'TabPki' }
     if ($n -ge 70 -and $n -le 79) { return 'TabObjects' }
     if ($n -ge 80 -and $n -le 89) { return 'TabServices' }
-    if ($n -eq 92 -or $n -eq 93) { return 'TabPki' }
+    if ($n -eq 92 -or $n -eq 93 -or $n -eq 98) { return 'TabPki' }
     if ($n -eq 94) { return 'TabSummary' }
     if ($n -ge 90) { return 'TabFindings' }
     return ''
@@ -1006,7 +1006,7 @@ function Invoke-MspkiGuiSnapshot {
             }
             # High contrast (GX5): the window with the SystemColors palette as this computer has it now (a real high-contrast theme
             # changes those colours); the findings page shows the most kinds of element.
-            $Window.Resources.MergedDictionaries[0] = (Import-MspkiGuiPalette -Theme HighContrast)
+            Set-MspkiGuiPalette -Window $Window -Theme HighContrast
             & $page $ui.TabFindings
             & $shot '90-high-contrast-mapping'
             # GUI-7 Priority 4: the screens added in GUI-7 with the same palette: the Watch-list with an address selected, the rights
@@ -1028,6 +1028,20 @@ function Invoke-MspkiGuiSnapshot {
                 $pt = $ui.QrInventoryPanel.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.QrBody); $ui.QrScroll.ScrollToVerticalOffset([math]::Max(0.0, $pt.Y - 4)); Wait-MspkiGuiIdle -Rounds 3
                 & $shot '96-high-contrast-quantum-inventory'
                 $ui.QrScroll.ScrollToTop()
+            }
+            # GUI-9 (C3B-05): a selected row with the colours of each contrast theme Windows 11 ships (this computer's own system
+            # colours, above, are not a contrast theme unless one is switched on): the Findings table and the Hierarchy list.
+            foreach ($ct in $script:MspkiGuiContrastThemes.Keys) {
+                Set-MspkiGuiPalette -Window $Window -Theme HighContrast -Colors $script:MspkiGuiContrastThemes[$ct]
+                & $page $ui.TabFindings
+                if ($ui.FindingsGrid.Items.Count -gt 0 -and $ui.FindingsGrid.SelectedIndex -lt 0) { $ui.FindingsGrid.SelectedIndex = 0 }
+                Wait-MspkiGuiIdle -Rounds 3
+                & $shot ('97-contrast-{0}-findings' -f $ct.ToLowerInvariant())
+                & $page $ui.TabPki
+                Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
+                if ($ui.PkiHierList.Items.Count -gt 0 -and $ui.PkiHierList.SelectedIndex -lt 0) { $ui.PkiHierList.SelectedIndex = 0 }
+                Wait-MspkiGuiIdle -Rounds 3
+                & $shot ('98-contrast-{0}-hierarchy' -f $ct.ToLowerInvariant())
             }
             Set-MspkiGuiTheme -Mode ([string]$g.ThemeMode) -Force
 

@@ -71,7 +71,7 @@ BeforeAll {
         $ratio = { param([string]$a, [string]$b) if (-not $a -or -not $b) { return 0.0 }; [double](Get-MspkiGuiContrastRatio -Foreground ('#' + $a.Substring(3)) -Background ('#' + $b.Substring(3))) }
         $light = & $badge
         $r.BadgeLight = $light
-        $win.Resources.MergedDictionaries[0] = (Import-MspkiGuiPalette -Theme HighContrast)
+        Set-MspkiGuiPalette -Window $win -Theme HighContrast
         & $settle
         $hc = & $badge
         $r.BadgeHc = $hc

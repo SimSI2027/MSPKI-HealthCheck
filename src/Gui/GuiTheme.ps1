@@ -24,6 +24,16 @@ $script:MspkiGuiContrastPairs = @(
     @('B.OnData', 'B.GoodData', 3.0), @('B.OnData', 'B.BadData', 3.0), @('B.OnData', 'B.InfoData', 3.0), @('B.OnData', 'B.AdminData', 3.0)
 )
 
+# GUI-9 (C3B-05): the colours of the four contrast themes Windows 11 ships (Settings > Accessibility > Contrast themes), as its own
+# theme files give them. Data for tests and review frames only: the window itself always takes Windows' SystemColors, so a theme the
+# user edited is followed too. Keys as Get-MspkiGuiHighContrastBrush takes them.
+$script:MspkiGuiContrastThemes = [ordered]@{
+    Aquatic  = @{ Window = '#202020'; WindowText = '#FFFFFF'; Highlight = '#8EE3F0'; HighlightText = '#263B50'; GrayText = '#A6A6A6'; ActiveCaption = '#F5C52A'; ActiveCaptionText = '#000000' }
+    Desert   = @{ Window = '#FFFAEF'; WindowText = '#3D3D3D'; Highlight = '#903909'; HighlightText = '#FFF5E3'; GrayText = '#676767'; ActiveCaption = '#365879'; ActiveCaptionText = '#FFFFFF' }
+    Dusk     = @{ Window = '#2D3236'; WindowText = '#FFFFFF'; Highlight = '#A1BFDE'; HighlightText = '#212D3B'; GrayText = '#A6A6A6'; ActiveCaption = '#DAFDFF'; ActiveCaptionText = '#000000' }
+    NightSky = @{ Window = '#000000'; WindowText = '#FFFFFF'; Highlight = '#D6B4FD'; HighlightText = '#2B2B2B'; GrayText = '#A6A6A6'; ActiveCaption = '#868CFF'; ActiveCaptionText = '#000000' }
+}
+
 function Get-MspkiGuiRelativeLuminance {
     <#
     .SYNOPSIS
@@ -104,23 +114,168 @@ function New-MspkiGuiHighContrastPalette {
     A palette with the same keys whose brushes are the Windows high-contrast SystemColors (window, text, highlight, grey text, caption).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string[]]$Keys)
-    $sc = [System.Windows.SystemColors]
+    param([Parameter(Mandatory = $true)][string[]]$Keys, [hashtable]$Colors)
+    $sc = Get-MspkiGuiHighContrastBrush -Colors $Colors
     $d = New-Object System.Windows.ResourceDictionary
     foreach ($k in $Keys) {
-        $b = $sc::WindowTextBrush
+        $b = $sc.WindowText
         switch -Regex ($k) {
-            '^B\.(Window|Nav|Card|GridHead|GridAlt|Hover|SubtleHover|DisabledBack|AccentSoft|NeutralBack|FieldHover|NavSelect|Badge|FocusRingInner|(Good|Warn|Bad|Info|Admin)Back)$' { $b = $sc::WindowBrush; break }
-            '^B\.(Accent|AccentDark|AccentPressed|Select|Pressed|(Good|Warn|Bad|Info|Admin)Data|CloseHover|CloseHoverPressed|HeaderHover|HeaderPressed)$' { $b = $sc::HighlightBrush; break }
-            '^B\.(OnAccent|OnData)$' { $b = $sc::HighlightTextBrush; break }
-            '^B\.(Disabled|NeutralData)$' { $b = $sc::GrayTextBrush; break }
+            '^B\.(Window|Nav|Card|GridHead|GridAlt|Hover|SubtleHover|DisabledBack|AccentSoft|NeutralBack|FieldHover|NavSelect|Badge|FocusRingInner|(Good|Warn|Bad|Info|Admin)Back)$' { $b = $sc.Window; break }
+            '^B\.(Accent|AccentDark|AccentPressed|Select|Pressed|(Good|Warn|Bad|Info|Admin)Data|CloseHover|CloseHoverPressed|HeaderHover|HeaderPressed)$' { $b = $sc.Highlight; break }
+            '^B\.(OnAccent|OnData)$' { $b = $sc.HighlightText; break }
+            '^B\.(Disabled|NeutralData)$' { $b = $sc.GrayText; break }
             # GUI-8 (V2-03): the Administrator badge sits on the header, so its back is the caption and its line and glyph the caption text.
-            '^B\.(Header|HeaderAdminBack)$' { $b = $sc::ActiveCaptionBrush; break }
-            '^B\.(OnHeader|HeaderSub|HeaderLine|HeaderAdminLine|HeaderAdminFore)$' { $b = $sc::ActiveCaptionTextBrush; break }
+            '^B\.(Header|HeaderAdminBack)$' { $b = $sc.ActiveCaption; break }
+            '^B\.(OnHeader|HeaderSub|HeaderLine|HeaderAdminLine|HeaderAdminFore)$' { $b = $sc.ActiveCaptionText; break }
         }
         $d[$k] = $b
     }
     return $d
+}
+
+function Get-MspkiGuiHighContrastBrush {
+    <#
+    .SYNOPSIS
+    The seven system brushes the high-contrast palette is built from: Window, WindowText, Highlight, HighlightText, GrayText,
+    ActiveCaption, ActiveCaptionText. Without -Colors they are Windows' own SystemColors (what the window uses). -Colors gives a
+    colour set by name ('#RRGGBB'), so that a test or a review frame can show the window as another Windows contrast theme would.
+    #>
+    [CmdletBinding()]
+    param([hashtable]$Colors)
+    $sc = [System.Windows.SystemColors]
+    $t = @{
+        Window = $sc::WindowBrush; WindowText = $sc::WindowTextBrush; Highlight = $sc::HighlightBrush; HighlightText = $sc::HighlightTextBrush
+        GrayText = $sc::GrayTextBrush; ActiveCaption = $sc::ActiveCaptionBrush; ActiveCaptionText = $sc::ActiveCaptionTextBrush
+    }
+    if ($null -ne $Colors) {
+        foreach ($k in @($t.Keys)) {
+            if (-not $Colors.ContainsKey($k)) { continue }
+            # ::new, not New-Object: an object from New-Object reaches WPF inside PowerShell's wrapper, which is not a brush.
+            $b = [System.Windows.Media.SolidColorBrush]::new([System.Windows.Media.Color][System.Windows.Media.ColorConverter]::ConvertFromString([string]$Colors[$k]))
+            $b.Freeze()
+            $t[$k] = $b
+        }
+    }
+    return $t
+}
+
+function Set-MspkiGuiPalette {
+    <#
+    .SYNOPSIS
+    Puts the palette of a theme into a window (the first merged dictionary of its resources). The one place that swaps the palette.
+    -Colors: for HighContrast only, a colour set instead of Windows' own SystemColors (tests and review frames).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]$Window,
+        [Parameter(Mandatory = $true)][ValidateSet('Light', 'Dark', 'HighContrast')][string]$Theme,
+        [hashtable]$Colors
+    )
+    $palette = Import-MspkiGuiPalette -Theme $Theme -Colors $Colors
+    $Window.Resources.MergedDictionaries[0] = $palette
+    Update-MspkiGuiSelectionScope -Theme $Theme -Keys @($palette.Keys | ForEach-Object { [string]$_ }) -Colors $Colors
+}
+
+# GUI-9 (C3B-05): the selected row in Windows' contrast themes. A selected row is drawn on the system highlight colour, and in a
+# contrast theme the only colour sure to be readable on it is the highlight's own text colour (Windows' rule for every selected item).
+# The texts of a row take many palette brushes (text, muted, the status colours, pills, icons), so the row does not recolour them one by
+# one: every selected row carries one shared resource dictionary, the selection scope. It is empty in the light and the dark theme
+# (their selection colour is a soft tint that every text colour is readable on), and in high contrast it maps every palette key to one
+# of two system brushes: what a row draws as a background becomes the highlight colour, everything else the highlight's text colour.
+$script:MspkiGuiSelectionScope = $null
+# Palette keys a row uses as a background (they are the window colour in the high-contrast palette), the selection colour itself, and
+# the two "text on a filled mark" keys, which swap with their fill so that a filled mark stays readable.
+$script:MspkiGuiSelectionBackKeys = '^B\.(Window|Nav|Card|GridHead|GridAlt|Hover|SubtleHover|DisabledBack|AccentSoft|NeutralBack|FieldHover|NavSelect|Badge|FocusRingInner|(Good|Warn|Bad|Info|Admin)Back|Select|Pressed|OnAccent|OnData)$'
+
+function Get-MspkiGuiSelectionScope {
+    <#
+    .SYNOPSIS
+    The one resource dictionary every selected row carries (created on first use; needs the WPF assemblies).
+    #>
+    [CmdletBinding()]
+    param()
+    if ($null -eq $script:MspkiGuiSelectionScope) { $script:MspkiGuiSelectionScope = New-Object System.Windows.ResourceDictionary }
+    return $script:MspkiGuiSelectionScope
+}
+
+function Update-MspkiGuiSelectionScope {
+    <#
+    .SYNOPSIS
+    Fills the selection scope for a theme: empty for Light and Dark; for HighContrast every palette key becomes the system highlight
+    colour (backgrounds) or the highlight's text colour (everything else). Rows that are selected now follow at once.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][ValidateSet('Light', 'Dark', 'HighContrast')][string]$Theme, [string[]]$Keys = @(), [hashtable]$Colors)
+    $scope = Get-MspkiGuiSelectionScope
+    # Emptied on its own, not inside the batch below: only then are the rows told that the keys are gone (a batch reports the keys
+    # it ends with, so a row would keep the highlight colours after the switch back to the light or the dark theme).
+    if ($scope.Count -gt 0) { $scope.Clear() }
+    if ($Theme -ne 'HighContrast') { return }
+    $sc = Get-MspkiGuiHighContrastBrush -Colors $Colors
+    # One notification to the rows for all keys, not one per key.
+    $scope.BeginInit()
+    try { foreach ($k in $Keys) { $scope[$k] = $(if ($k -match $script:MspkiGuiSelectionBackKeys) { $sc.Highlight } else { $sc.HighlightText }) } }
+    finally { $scope.EndInit() }
+}
+
+function Set-MspkiGuiSelectionScope {
+    <#
+    .SYNOPSIS
+    Gives a row the selection scope when it is selected and takes it away when it is not. A tree row holds its children, so only
+    its own line (the "Bd" part of its template) carries the scope. -Retry: internal (a tree row whose template was not there yet).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Row, [bool]$Selected, [switch]$Retry)
+    $target = $Row
+    if ($Row -is [System.Windows.Controls.TreeViewItem]) {
+        [void]$Row.ApplyTemplate()
+        $bd = $null
+        if ($null -ne $Row.Template) { $bd = $Row.Template.FindName('Bd', $Row) }
+        if ($bd -isnot [System.Windows.FrameworkElement]) {
+            if ($Selected -and -not $Retry) {
+                $again = [System.Action[object]]{ param($r) if ($r.IsSelected) { Set-MspkiGuiSelectionScope -Row $r -Selected $true -Retry } }
+                [void]$Row.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, $again, $Row)
+            }
+            return
+        }
+        $target = $bd
+    }
+    $scope = Get-MspkiGuiSelectionScope
+    $merged = $target.Resources.MergedDictionaries
+    $has = $merged.Contains($scope)
+    if ($Selected -and -not $has) { $merged.Add($scope) }
+    elseif (-not $Selected -and $has) { [void]$merged.Remove($scope) }
+}
+
+function Register-MspkiGuiSelectionScope {
+    <#
+    .SYNOPSIS
+    Wires the selection scope to a window: every row of a list, table or tree (also of a filter's open list) gets it when it becomes
+    selected and loses it when it is no longer selected. -Lists: lists whose rows are written in the XAML and may be selected already.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Window, [object[]]$Lists = @())
+    # A page (a tab item) is "selected" too and holds the whole page, so only rows are taken, never every selectable thing.
+    $on = [System.Windows.RoutedEventHandler]{ param($s, $e) try { if (Test-MspkiGuiSelectableRow -Element $e.OriginalSource) { Set-MspkiGuiSelectionScope -Row $e.OriginalSource -Selected $true } } catch { $null = $_ } }
+    $off = [System.Windows.RoutedEventHandler]{ param($s, $e) try { if (Test-MspkiGuiSelectableRow -Element $e.OriginalSource) { Set-MspkiGuiSelectionScope -Row $e.OriginalSource -Selected $false } } catch { $null = $_ } }
+    $Window.AddHandler([System.Windows.Controls.Primitives.Selector]::SelectedEvent, $on, $true)
+    $Window.AddHandler([System.Windows.Controls.Primitives.Selector]::UnselectedEvent, $off, $true)
+    $Window.AddHandler([System.Windows.Controls.TreeViewItem]::SelectedEvent, $on, $true)
+    $Window.AddHandler([System.Windows.Controls.TreeViewItem]::UnselectedEvent, $off, $true)
+    foreach ($list in $Lists) {
+        if ($null -eq $list) { continue }
+        foreach ($item in @($list.Items)) { if ((Test-MspkiGuiSelectableRow -Element $item) -and $item.IsSelected) { Set-MspkiGuiSelectionScope -Row $item -Selected $true } }
+    }
+}
+
+function Test-MspkiGuiSelectableRow {
+    <#
+    .SYNOPSIS
+    True for the row of a list (also of a filter's open list), of a table or of a tree.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Element)
+    return (($Element -is [System.Windows.Controls.ListBoxItem]) -or ($Element -is [System.Windows.Controls.DataGridRow]) -or ($Element -is [System.Windows.Controls.TreeViewItem]))
 }
 
 function Import-MspkiGuiPalette {
@@ -129,13 +284,13 @@ function Import-MspkiGuiPalette {
     The ResourceDictionary of a theme (Light, Dark or HighContrast). The two palette files are read once and kept.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][ValidateSet('Light', 'Dark', 'HighContrast')][string]$Theme)
+    param([Parameter(Mandatory = $true)][ValidateSet('Light', 'Dark', 'HighContrast')][string]$Theme, [hashtable]$Colors)
     if ($Theme -ne 'HighContrast' -and $script:MspkiGuiPaletteCache.ContainsKey($Theme)) { return $script:MspkiGuiPaletteCache[$Theme] }
     $light = $null
     if ($script:MspkiGuiPaletteCache.ContainsKey('Light')) { $light = $script:MspkiGuiPaletteCache['Light'] }
     if ($Theme -eq 'HighContrast') {
         if ($null -eq $light) { $light = Import-MspkiGuiPalette -Theme Light }
-        return (New-MspkiGuiHighContrastPalette -Keys @($light.Keys | ForEach-Object { [string]$_ }))
+        return (New-MspkiGuiHighContrastPalette -Keys @($light.Keys | ForEach-Object { [string]$_ }) -Colors $Colors)
     }
     $path = Join-Path $PSScriptRoot ('Palette.{0}.xaml' -f $Theme)
     $stream = [System.IO.File]::OpenRead($path)
@@ -159,8 +314,7 @@ function Set-MspkiGuiTheme {
     $eff = Resolve-MspkiGuiTheme -Mode $Mode -WindowsDark (Test-MspkiGuiWindowsDarkMode) -HighContrast ([System.Windows.SystemParameters]::HighContrast)
     $changed = ($eff -ne [string]$g.ThemeEffective)
     if ($changed -or $Force) {
-        $md = $g.Window.Resources.MergedDictionaries
-        $md[0] = (Import-MspkiGuiPalette -Theme $eff)
+        Set-MspkiGuiPalette -Window $g.Window -Theme $eff
         $g.ThemeEffective = $eff
         if ($null -ne $g.Score) {
             try { Update-MspkiGuiScoreView -Score $g.Score; Update-MspkiGuiActionView -Actions $g.Actions; Invoke-MspkiGuiMapDraw -Force } catch { $null = $_ }
