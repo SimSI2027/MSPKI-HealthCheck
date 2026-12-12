@@ -1184,7 +1184,9 @@ function Invoke-MspkiGuiMapJob {
     }
     # FIX-5 B5: the heavy, pure part of the Findings, discovery tree and Objects pages after a deferred show (GuiView.ps1).
     if ($Request.Kind -eq 'Stage') {
-        if ($Request.Options.Stage -eq 'Tree' -and -not (Get-Command -Name Get-MspkiDiscoveryTree -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
+        # FIX-3B (C3B-20): the Overview needs the engine too (Get-MspkiRunCoverage), and it is the first job of a window. Without the module the
+        # job failed here and the window worked the whole Overview out again on its own thread (about 1.5 s of a 1.9 s hold).
+        if ($Request.Options.Stage -in @('Overview', 'Tree') -and -not (Get-Command -Name Get-MspkiDiscoveryTree -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
         return (Invoke-MspkiGuiStageJob -Request $Request)
     }
     # D39 (FIX-12, V2-01): the read-only report of results opened from a file, built fresh by the engine's report writer (GuiModel.ps1).
