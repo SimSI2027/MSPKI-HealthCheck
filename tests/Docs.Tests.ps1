@@ -152,7 +152,7 @@ Describe 'docs\TESTING.md for test round 1 (release, version, signed scripts, ex
     }
 
     It 'says where to get the release, how to check its SHA-256, how to unblock it and how to see the version' {
-        foreach ($w in @('releases', 'v0.1.0-test1', 'SHA256SUMS', 'Get-FileHash', 'Unblock-File', 'Ctrl+K', 'about')) {
+        foreach ($w in @('releases', 'v0.1.0-test2', 'SHA256SUMS', 'Get-FileHash', 'Unblock-File', 'Ctrl+K', 'about')) {
             $script:testing | Should -Match ([regex]::Escape($w))
         }
     }

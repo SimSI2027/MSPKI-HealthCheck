@@ -253,11 +253,11 @@ files to send back (they contain real names and must never be committed or poste
 
 ## Status
 
-The published pre-release is **v0.1.0-test1** (2026-11-29, [docs/TEST-ROUND-1.md](docs/TEST-ROUND-1.md)). Its build passed the fourth
+This is **v0.1.0-test2**, a test release. The one before it was **v0.1.0-test1** (2026-11-29, [docs/TEST-ROUND-1.md](docs/TEST-ROUND-1.md)). The test1 build passed the fourth
 audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)), and the
 conditions are now met (the owner's keyboard-focus session on 2026-11-29; the real high-contrast check was accepted in writing for the
 test round). That audit does not cover what came after. Everything built since then is
-listed under "Unreleased" in [docs/CHANGELOG.md](docs/CHANGELOG.md) and is **not released**. The last independent check
+listed under "0.1.0-test2" in [docs/CHANGELOG.md](docs/CHANGELOG.md). The last independent check
 (`docs/CHECK-3B.md` in the project repository, 2026-12-11; it covered the window, the Quantum Readiness page, the fix scripts and the release zip)
 found the build of that day ready for a test release after a list of fixes. The ones outside the window's layout are done
 (`docs/FIX-3B.md`, same place); the layout and colour ones are still open, and the fixes have not yet been checked independently. The

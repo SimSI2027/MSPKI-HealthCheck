@@ -9,7 +9,7 @@ BeforeAll {
     $script:Map = Join-Path $TestDrive 'NAME-MAP.txt'
     # The guard needs a map; this one holds a planted name that no file in the repository contains.
     [System.IO.File]::WriteAllText($script:Map, "# test map`nplantedrealname7 => host-a`n")
-    $script:Build = { param($Out) & powershell.exe -NoProfile -File $script:Tool -Version '0.1.0-test1' -OutFolder $Out -NameMap $script:Map 2>&1 | Out-String }
+    $script:Build = { param($Out) & powershell.exe -NoProfile -File $script:Tool -Version '0.1.0-test2' -OutFolder $Out -NameMap $script:Map 2>&1 | Out-String }
     $script:Check = { param($Zip) $o = & powershell.exe -NoProfile -File $script:Tool -CheckZip $Zip -NameMap $script:Map 2>&1 | Out-String; [pscustomobject]@{ Out = $o; Code = $LASTEXITCODE } }
     $script:Entries = { param($Zip) $z = [System.IO.Compression.ZipFile]::OpenRead($Zip); try { @($z.Entries | ForEach-Object { $_.FullName }) } finally { $z.Dispose() } }
     # A copy of a zip with one entry added (a planted problem).
@@ -22,7 +22,7 @@ BeforeAll {
     $script:OutA = Join-Path $TestDrive 'a'; $script:OutB = Join-Path $TestDrive 'b'
     $script:LogA = & $script:Build $script:OutA
     $script:LogB = & $script:Build $script:OutB
-    $script:ZipA = Join-Path $script:OutA 'MSPKI-HealthCheck-v0.1.0-test1.zip'
+    $script:ZipA = Join-Path $script:OutA 'MSPKI-HealthCheck-v0.1.0-test2.zip'
 }
 
 Describe 'Release zip for test round 1 (tools\dev\New-MspkiRelease.ps1)' {
@@ -30,7 +30,7 @@ Describe 'Release zip for test round 1 (tools\dev\New-MspkiRelease.ps1)' {
         $script:ZipA | Should -Exist -Because $script:LogA
         $sumA = [System.IO.File]::ReadAllText((Join-Path $script:OutA 'SHA256SUMS'))
         $sumB = [System.IO.File]::ReadAllText((Join-Path $script:OutB 'SHA256SUMS'))
-        $sumA | Should -Match '^[0-9a-f]{64}  MSPKI-HealthCheck-v0\.1\.0-test1\.zip\n$'
+        $sumA | Should -Match '^[0-9a-f]{64}  MSPKI-HealthCheck-v0\.1\.0-test2\.zip\n$'
         $sumB | Should -Be $sumA -Because 'the build is reproducible'
         $sumA.Substring(0, 64) | Should -Be ((Get-FileHash -LiteralPath $script:ZipA -Algorithm SHA256).Hash.ToLowerInvariant())
     }
@@ -50,10 +50,10 @@ Describe 'Release zip for test round 1 (tools\dev\New-MspkiRelease.ps1)' {
         $x = Join-Path $TestDrive 'x'
         [System.IO.Compression.ZipFile]::ExtractToDirectory($script:ZipA, $x)
         $d = Import-PowerShellDataFile -LiteralPath (Join-Path $x 'MSPKI-HealthCheck\src\BuildInfo.psd1')
-        $d.Version | Should -Be '0.1.0-test1'
+        $d.Version | Should -Be '0.1.0-test2'
         $d.Commit | Should -Be ((& git -C $script:RepoRoot rev-parse HEAD) | Out-String).Trim()
         . (Join-Path $script:RepoRoot 'src\Gui\GuiView.ps1')
-        (Get-MspkiGuiBuildInfo -SrcRoot (Join-Path $x 'MSPKI-HealthCheck\src') -ModuleVersion '0.1.0').Version | Should -Be '0.1.0-test1'
+        (Get-MspkiGuiBuildInfo -SrcRoot (Join-Path $x 'MSPKI-HealthCheck\src') -ModuleVersion '0.1.0').Version | Should -Be '0.1.0-test2'
     }
 
     It 'the content check passes the real zip and catches <What>' -TestCases @(

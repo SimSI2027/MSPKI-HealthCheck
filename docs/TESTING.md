@@ -21,14 +21,14 @@ anything in the window misbehaves. A finding that you know is wrong is the most 
 ### Get the tool (5 minutes)
 
 1. Open the project's Releases page on GitHub (https://github.com/SimSI2027/MSPKI-HealthCheck/releases) and find the release your
-   test round names (for round 1: **v0.1.0-test1**). Download two files from it: the zip (`MSPKI-HealthCheck-v0.1.0-test1.zip`) and
+   test round names (for this one: **v0.1.0-test2**). Download two files from it: the zip (`MSPKI-HealthCheck-v0.1.0-test2.zip`) and
    `SHA256SUMS`. Use only the release zip, not "Download ZIP" on the code page: the release is the build everyone tests.
 2. **Check that the zip is the one that was published.** Open Windows PowerShell in your Downloads folder and type:
-   `Get-FileHash .\MSPKI-HealthCheck-v0.1.0-test1.zip -Algorithm SHA256`
+   `Get-FileHash .\MSPKI-HealthCheck-v0.1.0-test2.zip -Algorithm SHA256`
    **You should see** a long hexadecimal value. Open `SHA256SUMS` in Notepad: the line for the zip must show exactly the same value
    (capital or small letters do not matter). If it differs, do not use the zip; download it again and tell the project owner.
 3. **Unblock the zip before you unpack it**, so that Windows does not block every script inside it:
-   `Unblock-File .\MSPKI-HealthCheck-v0.1.0-test1.zip`
+   `Unblock-File .\MSPKI-HealthCheck-v0.1.0-test2.zip`
    (Or: right-click the zip, Properties, tick **Unblock**, OK.)
 4. Unpack it into a folder of your own, for example `C:\Tools` (right-click, **Extract All...**): you get `C:\Tools\MSPKI-HealthCheck`
    with the two start scripts, `src`, `docs` and `tests\fixtures`. Nothing has to be installed and no internet access is needed after this.
@@ -37,7 +37,7 @@ anything in the window misbehaves. A finding that you know is wrong is the most 
 
 ### Which version you have
 
-The title bar shows the version next to the name (for this round **v0.1.0-test1**). For the full details press **Ctrl+K**, type
+The title bar shows the version next to the name (for this round **v0.1.0-test2**). For the full details press **Ctrl+K**, type
 `about` and press Enter. **You should see** a notice at the bottom right with the version, the commit it was built from, the date of
 the run on show and the PowerShell version; the same text is copied to the clipboard. **Paste it at the top of every report** you send.
 
