@@ -5,6 +5,31 @@ text, entry state, window file, version or tag was changed, and nothing in the l
 to test, and their private folders were not opened. The owner decision given for this session is D93 in `CLAUDE.md`. Names are generic
 (`docs/NAMING.md`).
 
+## Verdict
+
+**Ready after the listed fixes.** No release blocker. Four findings, all small, stand before release preparation: C3C-01 to C3C-04. Every defect
+CHECK-3B named in the places this check covers is closed where it was named. Two window repairs (C3B-04 and C3B-08) did not reach a second place
+with the same cause, and that holds four rubric lines at 7. One small session can do all four; afterwards a check of two window places and two
+texts is enough, not another full round.
+
+### Findings
+
+| Id | Class | Kind, size | Finding | Where; what would settle it |
+|---|---|---|---|---|
+| C3C-01 | **Fix before release** | window, small | Overview, CA cards: for a normal user the long rights badge hides the CA's name, host and icon, also at the size the window opens at; at 1536 x 864 the name is still cut. C3B-04 in a second place | `src/Gui/MainWindow.xaml`, template `CaCard`: use the short badge and the rights line that already exist (`StatePill`, `RightsText`). Test: sample estate with an unread right; a CA name is whole at every audited size |
+| C3C-02 | **Fix before release** | window, small | CAs and templates > This computer: after the window was made smaller, rows stay too wide and the status badge is cut to a stub. C3B-08's Learn list in a second place | `src/Gui/MainWindow.xaml`, `PkiLocalList`: the repair of `LearnList`; look at `PkiWatchList` too (same construct, no rows in my data) |
+| C3C-03 | **Fix before release** | engine, small | Quantum cards PQ-06 and PQ-07 always blame missing rights, also when a host did not answer or the run made no network checks; the stage line beside them gives the true reason | `src/Analyzers/QuantumReadiness.ps1:621-643`: give the reason the criterion already has |
+| C3C-04 | **Fix before release** | engine text, small | Four advice texts send the user to "the remediation playbook (RP-nn)", a document that is not in the release; one of them names a script that is not offered (RP-25) | `src/Knowledge/Diagnosis.Topics.Network.psd1:270`, `.Services.psd1:157, 191`, `.Pki.psd1:320`: drop the pointer |
+| C3C-05 | After release | engine, small | Three uncommon ways to "Not met" without evidence; the stage is not raised | Section 2a |
+| C3C-06 | After release | mechanical, small | The contrast audit loses its theme while it runs: 56 of its 80 contrast-theme places were measured in the dark theme. The window passes when the theme is held | `tests/Gui8.Rubric.Tests.ps1:177`: stop the theme watch first. Best done with C3C-01, since it checks that repair |
+| C3C-07 | After release | mechanical, small | The cut-text audit covers less than `docs/GUI-9.md` section 2 reads: five of nine size and theme pairs, not the welcome page, options, tour or toasts; a name shrunk to nothing passes when it has a tooltip | `tests/Gui9.CutText.Tests.ps1` |
+| C3C-08 | After release | mechanical, small | The text-only rule accepts three kinds of change that alter what a script does. None is in the catalog | `tests/ScriptTokens.ps1`; section 2b |
+| C3C-09 | After release | mechanical, small | The plain-words scan does not know labels like "F12-1", decisions from D100 on, or the names of project papers; script headers and one message of RP-20 still say "playbook" | `tests/Fix3b.PlainWords.Tests.ps1` |
+| C3C-10 | After release | window, small | An open results file and open run options at the minimum size: the read-only bar is squeezed to a strip until the options close | Section 2c |
+| C3C-11 | After release | window, small | Windows contrast themes: the focus ring on a selected row and on the page on show is weak (1.4:1 to 1.9:1) | Section 5a |
+| C3C-12 | After release | window, small | Hierarchy list: three CAs at the minimum size | Section 5b |
+| C3C-13 | After release | window, small | The details pane shows the raw value "QuantumVulnerable"; a date column is 2 px too narrow | Section 4 |
+
 ## 1. State
 
 | Check | Result |
@@ -187,3 +212,10 @@ off until the exact name is typed. The review set should hold these frames next 
 
 For the lab's two results files the reason on those cards happens to be the true one, so no frame shows the fault; it appears when a CA host is
 switched off or the run is made without network checks. With C3C-03 repaired this item passes.
+
+## 7. What this check did not do
+
+- No full suite, no product run, nothing in the lab. `Release.Tests` was not run; release preparation runs it.
+- No person sat at the window: pictures and measurements come from rendered windows on one computer. A live look at the contrast themes with the
+  keyboard would settle C3C-11.
+- The entry states were not judged. RP-37 keeps the state the owner decides (D91).
