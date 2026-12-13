@@ -309,18 +309,6 @@ function Start-MspkiHealthCheck {
                     -Target 'Hierarchy' -Sources 'Run' -Action 'reviewing the CA hierarchy (generations, AIA/CDP design, OCSP, TLS, certificate names)' -Stage 'Run'))
             }
             Add-MspkiStageTiming -Stage 'Analysis:Hierarchy' -Stopwatch $sw
-            # PQC-2 (owner decision D81): weak-today cryptography in CA certificates and published templates, a health check (it counts).
-            $sw = Start-MspkiStageTimer -Stage 'Analysis:WeakCryptography'
-            try {
-                foreach ($f in @(Test-MspkiWeakCryptography -Inventory $d.Inventory -Findings @($findings))) { [void]$findings.Add($f) }
-            }
-            catch [System.OperationCanceledException] { throw }
-            catch {
-                Write-MspkiLog -Level Error -Message ('Weak-today cryptography review stopped: {0}' -f $_.Exception.Message)
-                [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' `
-                    -Target 'WeakCryptography' -Sources 'Run' -Action 'reviewing weak-today cryptography' -Stage 'Run'))
-            }
-            Add-MspkiStageTiming -Stage 'Analysis:WeakCryptography' -Stopwatch $sw
             $sw = Start-MspkiStageTimer -Stage 'Analysis:LocalEvidence'
             try {
                 foreach ($f in (Invoke-MspkiLocalEvidenceAnalysis -Inventory $inventory)) { [void]$findings.Add($f) }
@@ -331,6 +319,19 @@ function Start-MspkiHealthCheck {
                     -Target 'LocalEvidence' -Sources 'Run' -Action 'reading this computer''s certificates, enrollment events and policy' -Stage 'Run' -Scope 'Local'))
             }
             Add-MspkiStageTiming -Stage 'Analysis:LocalEvidence' -Stopwatch $sw
+            # PQC-2 (owner decision D81): weak-today cryptography in CA certificates and published templates, a health check (it counts).
+            # D83: after this computer's certificates were read (evidence of the hash a CA signs with), before the watch-list.
+            $sw = Start-MspkiStageTimer -Stage 'Analysis:WeakCryptography'
+            try {
+                foreach ($f in @(Test-MspkiWeakCryptography -Inventory $d.Inventory -Findings @($findings) -SkipNetwork:$SkipNetwork)) { [void]$findings.Add($f) }
+            }
+            catch [System.OperationCanceledException] { throw }
+            catch {
+                Write-MspkiLog -Level Error -Message ('Weak-today cryptography review stopped: {0}' -f $_.Exception.Message)
+                [void]$findings.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' `
+                    -Target 'WeakCryptography' -Sources 'Run' -Action 'reviewing weak-today cryptography' -Stage 'Run'))
+            }
+            Add-MspkiStageTiming -Stage 'Analysis:WeakCryptography' -Stopwatch $sw
             $sw = Start-MspkiStageTimer -Stage 'Analysis:Identity'
             try {
                 foreach ($f in (Invoke-MspkiEndpointIdentityAnalysis -Inventory $inventory -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork)) { [void]$findings.Add($f) }

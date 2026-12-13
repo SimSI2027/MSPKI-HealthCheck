@@ -384,11 +384,28 @@
                    Fix = @('Correct the extension for new certificates.') }
             ) }
 
+        # NIGHT-5 (owner decision D83): no object signed by the CA was read, so its signing hash is not known.
+        'CA_SIGNING_HASH_NOT_READ' = @{
+            Title = 'The hash a CA signs with could not be checked'
+            What = 'The check reads the hash from something the CA signed lately: its current CRL, or a certificate it issued. This run held neither for this CA, so it says nothing about the CA''s signatures. The reason the CA or its CRL was not read has its own finding, and that one decides the result of the run.'
+            Sources = @('S60', 'S17')
+            Causes = @(
+                @{ Id = 'ca-not-read'; Cause = 'The CA did not answer this account and no published CRL of it could be read.'
+                   Confirm = @('Look in this report for the findings about the same CA: whether the CA was read, and whether its CRL addresses answered.')
+                   Fix = @('Fix those findings first, or run the check with an account that has the Read permission on that CA.') }
+                @{ Id = 'no-current-crl'; Cause = 'The CA has no CRL that is still valid: its last one ran out, or it never published one.'
+                   Confirm = @('On the CA host (owner): certutil -getreg ca\CRLPeriod*, and the date of the newest CRL in the CertEnroll folder (read-only).')
+                   Fix = @('Publish a CRL on the CA (certutil -crl) and run the check again.') }
+                @{ Id = 'no-network'; Cause = 'The check was run without network requests.'
+                   Confirm = @('The run settings in the report name the option.')
+                   Fix = @('Run the check again with network requests allowed.') }
+            ) }
+
         # PQC-2 (owner decision D81): the weak-today cryptography health check (src/Analyzers/WeakCryptography.ps1).
         'WEAK_TODAY_CRYPTO' = @{
-            Title = 'Weak-today cryptography in a CA certificate or a published template'
-            What = 'A CA certificate, or a template that a CA publishes, uses cryptography that is weak now, not only against a future quantum computer: a SHA-1 or MD5 signature, an RSA key under 2048 bits, or an elliptic curve under 256 bits. Public PKI rules allow none of these (RSA 2048 bits or more; P-256, P-384 or P-521; no SHA-1 in certificates or CRLs), and Windows and browsers reject SHA-1 chains for TLS and code signing. Quantum Readiness lists the same items under PQ-03 and links here; this check is the one that counts in the score.'
-            Sources = @('S59', 'S60', 'S27')
+            Title = 'Weak-today cryptography in a CA certificate, a CA''s signatures or a published template'
+            What = 'A CA certificate, the signatures a CA makes today, or a template that a CA publishes uses cryptography that is weak now, not only against a future quantum computer: a SHA-1 or MD5 signature, an RSA key under 2048 bits, an elliptic curve under 256 bits, or a DSA key (no longer approved for making signatures). Public PKI rules allow none of these (RSA 2048 bits or more; P-256, P-384 or P-521; no SHA-1 in certificates or CRLs), and Windows and browsers reject SHA-1 chains for TLS and code signing. Quantum Readiness lists the same items under PQ-03 and links here; this check is the one that counts in the score.'
+            Sources = @('S59', 'S60', 'S61', 'S27')
             Causes = @(
                 @{ Id = 'legacy-ca'; Cause = 'The CA certificate was made years ago with the defaults of the time (SHA-1, RSA 1024) and was renewed with the same key or settings.'
                    Confirm = @('certutil -dump on the CA certificate named in the finding (read-only): look at "Signature Algorithm" and "Public Key Length".', 'On the CA host (owner): certutil -getreg ca\CSP\CNGHashAlgorithm shows the hash the CA signs with now (read-only).')
@@ -399,6 +416,12 @@
                 @{ Id = 'sha1-request-hash'; Cause = 'A template at Windows Server 2008 compatibility or later names SHA-1 (or MD5) as its request hash, often copied from an old OCSP Response Signing or device template.'
                    Confirm = @('Certificate Templates console (view only): Cryptography tab, "Request hash".')
                    Fix = @('Set the request hash to SHA256 or stronger in the template and let the holders renew.') }
+                @{ Id = 'ca-signing-hash'; Cause = 'The CA signs with SHA-1 (or MD5): it was installed with that hash and the setting was never changed, so every new certificate and CRL still gets it.'
+                   Confirm = @('Open the CA''s newest CRL (the finding names it) and look at "Signature hash algorithm" (view only).', 'On the CA host (owner): certutil -getreg ca\CSP\CNGHashAlgorithm shows the hash the CA signs with now; certutil -getreg ca\CSP\Provider shows where its key is kept (both read-only).')
+                   Fix = @('On the CA host: certutil -setreg ca\CSP\CNGHashAlgorithm SHA256, restart Certificate Services, then certutil -crl to publish a CRL with the new signature. Test first that every device that uses these certificates accepts SHA-256.', 'If the CA''s key is kept in an older cryptographic service provider, the setting above has no effect until the key is moved to a key storage provider: back up the CA first and plan it as a change of its own.', 'Let the certificates signed with the old hash be renewed; they keep their signature until then.') }
+                @{ Id = 'dsa-key'; Cause = 'A CA certificate has a DSA key, or a template names DSA or lists a DSS provider with a minimum key size of 1024 bits or less.'
+                   Confirm = @('certutil -dump on the CA certificate named in the finding (read-only): "Public Key Algorithm" says DSA.', 'Certificate Templates console (view only): the Cryptography tab lists the providers and the minimum key size; DSS providers stop at 1024 bits.')
+                   Fix = @('Template: take the DSS providers off the list and set a minimum of 2048 bits, then re-enroll the holders. CA: build or renew the CA with an RSA (2048 bits or more) or ECDSA (P-256 or larger) key and replace what the old one signed.') }
                 @{ Id = 'device-limit'; Cause = 'A device or application that enrolls cannot make larger keys or stronger hashes, so the template was weakened for it.'
                    Confirm = @('Ask the owner which devices use the template; check the requesters in the issued-certificate inventory (-IncludeIssuedCertificates).')
                    Fix = @('Give those devices their own template (published only to them) and plan their replacement; keep the general template strong.') }

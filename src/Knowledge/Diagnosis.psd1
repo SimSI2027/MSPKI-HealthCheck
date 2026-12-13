@@ -79,6 +79,7 @@
         'S58' = @{ Title = 'RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3 (section 4.4.2, the certificate list the server sends)'; Publisher = 'IETF'; Url = 'https://www.rfc-editor.org/rfc/rfc8446' }
         'S59' = @{ Title = 'Baseline Requirements for the Issuance and Management of Publicly-Trusted TLS Server Certificates (section 6.1.5 key sizes; 7.1.3 algorithms, SHA-1 sunset)'; Publisher = 'CA/Browser Forum'; Url = 'https://cabforum.org/working-groups/server/baseline-requirements/requirements/' }
         'S60' = @{ Title = 'NIST SP 800-131A Rev. 2: Transitioning the Use of Cryptographic Algorithms and Key Lengths'; Publisher = 'NIST'; Url = 'https://csrc.nist.gov/pubs/sp/800/131/a/r2/final' }
+        'S61' = @{ Title = 'FIPS 186-5: Digital Signature Standard (DSA is no longer approved for making signatures)'; Publisher = 'NIST'; Url = 'https://csrc.nist.gov/pubs/fips/186-5/final' }
     }
 
     Codes = @{
@@ -121,6 +122,8 @@
         # PQC-2 (D81): the weak-today cryptography health check.
         @{ Category = 'Template'; StatusCode = 'CONFIG_RISK'; Match = '^Weak today:'; Topic = 'WEAK_TODAY_CRYPTO' }
         @{ Category = 'Hierarchy'; StatusCode = 'CONFIG_RISK'; Match = '^Weak today:'; Topic = 'WEAK_TODAY_CRYPTO' }
+        # NIGHT-5 (D83): the hash a CA signs with, when this run holds nothing that CA signed.
+        @{ Category = 'Hierarchy'; StatusCode = @('NOT_DISCOVERED', 'NOT_APPLICABLE'); Match = 'signing hash of the CA '; Topic = 'CA_SIGNING_HASH_NOT_READ' }
         @{ StatusCode = 'CONTENT_WRONG_TYPE'; Match = 'is served with Content-Type|is Base64 text, not DER'; Topic = 'HTTP_CONTENT_LABEL' }
         @{ Category = 'CA'; StatusCode = 'PERMISSION_DENIED'; Match = '^Needs rights: the CA-side settings'; Topic = 'CA_SETTINGS_NEEDS_RIGHTS' }
         @{ Category = 'CA'; StatusCode = 'NOT_TESTED'; Match = 'CA-side settings of .* could not be read'; Topic = 'CA_SETTINGS_NOT_READ' }

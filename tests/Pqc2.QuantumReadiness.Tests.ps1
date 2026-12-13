@@ -293,6 +293,8 @@ Describe 'PQC-2 D81: the weak-today cryptography health check' {
     It 'nothing weak is a Pass that says what it checked (D50)' {
         $ca = & $script:FakeCa 'Example-Sub-CA' 'RSA' 4096 'RSA 4096' 'QuantumVulnerable' '1.2.840.113549.1.1.11' 'sha256RSA' 'QuantumVulnerable' 'DD44'
         $f = @(& $script:Weak -CaCerts @($ca) -Templates @((& $script:Tpl 'User' 1 @('Microsoft Enhanced Cryptographic Provider v1.0') 2048)) -Published @('User'))
+        # NIGHT-5 (D83): this CA has no CRL, so the hash it signs with is its own "Could not check" (Night5.WeakToday.Tests.ps1).
+        $f = @($f | Where-Object { [string]$_.Message -notmatch 'signing hash' })
         $f.Count | Should -Be 1
         $f[0].Status | Should -Be 'Pass'
         $f[0].Message | Should -Match '1 CA certificate\(s\) and 1 published template\(s\)'
