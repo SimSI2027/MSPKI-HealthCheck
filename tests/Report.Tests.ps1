@@ -80,9 +80,10 @@ Describe 'Exit codes' {
                     New-MspkiFinding -Category CA -Target 'Example CA' -Status $_[0] -StatusCode $_[1] -Sources @('test') -Message 'mocked' -Confidence Referenced
                 })
                 [pscustomobject]@{
-                    Findings = $fs; Certificates = @{}
+                    # As a real discovery that read AD says it (NIGHT-5): without these two the weak-today check is rightly "not fully checked".
+                    Findings = $fs; Certificates = @{}; CAProperties = @{}
                     Inventory = [pscustomobject]@{ AdContext = [pscustomobject]@{ ForestDomains = @('corp.example.test'); TrustedDomains = @(); DomainController = ''; Forest = 'corp.example.test' }
-                        EnterpriseCAs = @(); CACertificates = @(); Containers = @() }
+                        EnterpriseCAs = @(); CACertificates = @(); Containers = @(); AdRead = $true; TemplatesRead = $true }
                 }
             }
         }

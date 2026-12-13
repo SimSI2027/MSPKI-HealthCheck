@@ -139,7 +139,7 @@ Describe 'D83: the hash a CA signs with' {
     It 'the engine runs the check after this computer''s certificates were read and before the watch-list' {
         $src = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Start-MspkiHealthCheck.ps1'))
         $at = @('Analysis:LocalEvidence', 'Analysis:WeakCryptography', 'Probe:WatchList' | ForEach-Object { $src.IndexOf("Start-MspkiStageTimer -Stage '$_'") })
-        $src | Should -Match 'Test-MspkiWeakCryptography [^\r\n]*-Certificates \$d\.Certificates -CAProperties \$d\.CAProperties'
+        $src | Should -Match 'Test-MspkiWeakCryptography [^\r\n]*-Certificates \$d\.Certificates -CAProperties \$liveCa'
         $at[0] | Should -BeGreaterThan 0; $at[1] | Should -BeGreaterThan $at[0]; $at[2] | Should -BeGreaterThan $at[1]
     }
 }
