@@ -171,3 +171,19 @@ shows four CAs, at 1920 x 1080 all seven. The names, states and dates it shows a
 confirmation sheet (locked, wrong name, right name) in light, dark and two contrast themes, at the minimum size and 150 %: 32 frames, 188
 places, 11,208 texts, none cut, none under its contrast floor. Eight were opened. The warning wraps and is whole in each, and Copy and Save stay
 off until the exact name is typed. The review set should hold these frames next time (C3B-09 is the older finding for that).
+
+## 6. Quantum Readiness honesty (CHECK-3B item 4a)
+
+**Not yet. The stage passes; two cards on the page do not.**
+
+| Question | Result | Evidence |
+|---|---|---|
+| Does a criterion say "Could not check" where nothing was read? | Yes, in every case CHECK-3B named | `Fix3b.QuantumCriteria` (20 tests) and my own cases on a private copy; the three uncommon ways that remain are C3C-05 |
+| Is the stage ever raised without evidence? | No | None of my cases raised it; the rule that stage 4 needs a certificate seen in use is unchanged |
+| Does the page say that its evidence is partial? | Yes, three times: in the title, in a badge and in a box that names every unread host with the exact right | `user-light-min/38-quantum`, `admin-light-s150/38-quantum` |
+| Does the same PKI look no better to the account that saw less? | Yes: both accounts show stage 3 "(partial)" | `user-light-s150/38-quantum`, `admin-light-min/38-quantum` |
+| Does "Not met" show what was seen? | Yes: "0 in use, 3 certificates seen" | `admin-light-s150/38-quantum` |
+| Are the reasons right everywhere on the page? | **No** | The cards PQ-06 and PQ-07 blame missing rights whatever the cause (C3C-03) |
+
+For the lab's two results files the reason on those cards happens to be the true one, so no frame shows the fault; it appears when a CA host is
+switched off or the run is made without network checks. With C3C-03 repaired this item passes.
