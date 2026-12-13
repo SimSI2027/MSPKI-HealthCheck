@@ -18,13 +18,19 @@ BeforeAll {
     $script:Run = {
         param($Own = $null, [hashtable[]]$Sightings = @(), [object[]]$Entries = $null, [object[]]$Findings = @(), [object[]]$Templates = @(), [string[]]$Published = @(), [switch]$SkipNetwork)
         if ($null -eq $Entries) { $Entries = @((& $script:Entry $script:Root.Public ''), (& $script:Entry $script:Ca.Public 'Example-Sub-CA')) }
-        $inv = [pscustomobject]@{ AdRead = $true; TemplatesRead = $true; CACertificates = @($Entries); Templates = @($Templates)
-            EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA'; Templates = @($Published); Properties = $(if ($null -ne $Own) { [pscustomobject]@{ SigningCertificates = @([pscustomobject]@{ BaseCrl = $Own; DeltaCrl = $null }) } } else { $null }) }) }
-        InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; S = $Sightings; F = $Findings; N = [bool]$SkipNetwork } {
-            param($I, $S, $F, $N)
+        # The shape of a real run: the inventory holds the JSON-safe summary, the live certificates and CA properties travel beside it
+        # (a first version read them from the inventory, passed its own tests and found nothing in the lab).
+        $map = @{}; foreach ($e in $Entries) { $map[$e.Thumbprint] = $e.Certificate }
+        $live = @{}; if ($null -ne $Own) { $live['Example-Sub-CA'] = [pscustomobject]@{ SigningCertificates = @([pscustomobject]@{ BaseCrl = $Own; DeltaCrl = $null }) } }
+        $export = @($Entries | ForEach-Object { $x = $_; InModuleScope MspkiHealthCheck -Parameters @{ E = $x } { param($E) ConvertTo-MspkiCACertificateExport -Entry $E } })
+        @($export | Where-Object { $_.PSObject.Properties['Certificate'] }).Count | Should -Be 0
+        $inv = [pscustomobject]@{ AdRead = $true; TemplatesRead = $true; CACertificates = $export; Templates = @($Templates)
+            EnterpriseCAs = @([pscustomobject]@{ Name = 'Example-Sub-CA'; Templates = @($Published); Properties = $null }) }
+        InModuleScope MspkiHealthCheck -Parameters @{ I = $inv; S = $Sightings; F = $Findings; N = [bool]$SkipNetwork; M = $map; L = $live } {
+            param($I, $S, $F, $N, $M, $L)
             Reset-MspkiCryptoSighting
             foreach ($x in $S) { if ($x.Crl) { Add-MspkiCryptoSighting -Touchpoint $x.Touchpoint -Address 'http://pki.example.test/x' -Crl $x.Crl } else { Add-MspkiCryptoSighting -Touchpoint $x.Touchpoint -Address 'x' -Certificate $x.Certificate } }
-            Test-MspkiWeakCryptography -Inventory $I -Findings $F -SkipNetwork:$N
+            Test-MspkiWeakCryptography -Inventory $I -Findings $F -SkipNetwork:$N -Certificates $M -CAProperties $L
         }
     }
     $script:Hash = { param($Result) @($Result | Where-Object { [string]$_.Message -match 'signs with|signing hash' }) }
@@ -133,6 +139,7 @@ Describe 'D83: the hash a CA signs with' {
     It 'the engine runs the check after this computer''s certificates were read and before the watch-list' {
         $src = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'src\Start-MspkiHealthCheck.ps1'))
         $at = @('Analysis:LocalEvidence', 'Analysis:WeakCryptography', 'Probe:WatchList' | ForEach-Object { $src.IndexOf("Start-MspkiStageTimer -Stage '$_'") })
+        $src | Should -Match 'Test-MspkiWeakCryptography [^\r\n]*-Certificates \$d\.Certificates -CAProperties \$d\.CAProperties'
         $at[0] | Should -BeGreaterThan 0; $at[1] | Should -BeGreaterThan $at[0]; $at[2] | Should -BeGreaterThan $at[1]
     }
 }

@@ -18,7 +18,9 @@ function Test-MspkiWeakCryptography {
     The findings so far, so that a weakness the CA generation check already reported for the same certificate is not repeated.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Inventory, [AllowEmptyCollection()][object[]]$Findings = @(), [DateTime]$Now = (Get-MspkiUtcNow), [switch]$SkipNetwork)
+    param([Parameter(Mandatory = $true)]$Inventory, [AllowEmptyCollection()][object[]]$Findings = @(), [DateTime]$Now = (Get-MspkiUtcNow), [switch]$SkipNetwork,
+        # The live objects of the discovery (the inventory holds only their JSON-safe summary): certificates by thumbprint, CA properties by CA name.
+        [hashtable]$Certificates = @{}, [hashtable]$CAProperties = @{})
     $out = New-Object System.Collections.ArrayList
     $signing = New-Object System.Collections.ArrayList
     $prop = { param($o, $n) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
@@ -112,7 +114,7 @@ function Test-MspkiWeakCryptography {
     }
 
     # --- The hash each CA signs with (D83) ---
-    foreach ($f in @(Test-MspkiCaSigningHash -Inventory $Inventory -Findings $Findings -Now $Now -SkipNetwork:$SkipNetwork)) { [void]$signing.Add($f) }
+    foreach ($f in @(Test-MspkiCaSigningHash -Inventory $Inventory -Findings $Findings -Now $Now -SkipNetwork:$SkipNetwork -Certificates $Certificates -CAProperties $CAProperties)) { [void]$signing.Add($f) }
 
     # --- The result for what was read ---
     $adRead = [bool](& $prop $Inventory 'AdRead')
@@ -143,7 +145,9 @@ function Test-MspkiCaSigningHash {
     the reason it was not read has its own finding, so this one never decides the exit code.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Inventory, [AllowEmptyCollection()][object[]]$Findings = @(), [DateTime]$Now = (Get-MspkiUtcNow), [switch]$SkipNetwork)
+    param([Parameter(Mandatory = $true)]$Inventory, [AllowEmptyCollection()][object[]]$Findings = @(), [DateTime]$Now = (Get-MspkiUtcNow), [switch]$SkipNetwork,
+        # The live objects of the discovery (the inventory holds only their JSON-safe summary): certificates by thumbprint, CA properties by CA name.
+        [hashtable]$Certificates = @{}, [hashtable]$CAProperties = @{})
     $out = New-Object System.Collections.ArrayList
     $prop = { param($o, $n) if ($null -ne $o -and $null -ne $o.PSObject.Properties[$n]) { $o.$n } else { $null } }
     $nowUtc = $Now.ToUniversalTime()
@@ -156,7 +160,7 @@ function Test-MspkiCaSigningHash {
         $cas['e|' + ([string]$ca.Name).ToLowerInvariant()] = @{ Name = [string]$ca.Name; Enterprise = $true; Ca = $ca; Certificates = (New-Object System.Collections.ArrayList) }
     }
     foreach ($e in @(& $prop $Inventory 'CACertificates' | Where-Object { $null -ne $_ })) {
-        $cert = & $prop $e 'Certificate'
+        $cert = $Certificates[[string](& $prop $e 'Thumbprint')]
         if ($cert -isnot [System.Security.Cryptography.X509Certificates.X509Certificate2]) { continue }
         if ([bool](& $prop $e 'Lookalike') -or [string](& $prop $e 'Lifecycle') -eq 'Historical' -or $cert.NotAfter.ToUniversalTime() -le $nowUtc) { continue }
         $k = 'e|' + ([string](& $prop $e 'CAName')).ToLowerInvariant()
@@ -180,7 +184,7 @@ function Test-MspkiCaSigningHash {
     foreach ($x in $cas.Values) {
         $objects = New-Object System.Collections.ArrayList
         if ($x.Enterprise) {
-            $sign = @(& $prop (& $prop $x.Ca 'Properties') 'SigningCertificates' | Where-Object { $null -ne $_ })
+            $sign = @(& $prop $CAProperties[$x.Name] 'SigningCertificates' | Where-Object { $null -ne $_ })
             if ($sign.Count -gt 0) {
                 foreach ($crl in @((& $prop $sign[-1] 'BaseCrl'), (& $prop $sign[-1] 'DeltaCrl'))) {
                     if ((& $isCrl $crl) -and (& $isCurrent $crl)) { [void]$objects.Add(@{ Kind = 'Crl'; Signed = ([datetime]$crl.ThisUpdate).ToUniversalTime(); Bytes = [byte[]]$crl.Bytes; Where = 'read from the CA itself' }) }

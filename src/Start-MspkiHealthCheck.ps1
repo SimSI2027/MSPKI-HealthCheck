@@ -323,7 +323,7 @@ function Start-MspkiHealthCheck {
             # D83: after this computer's certificates were read (evidence of the hash a CA signs with), before the watch-list.
             $sw = Start-MspkiStageTimer -Stage 'Analysis:WeakCryptography'
             try {
-                foreach ($f in @(Test-MspkiWeakCryptography -Inventory $d.Inventory -Findings @($findings) -SkipNetwork:$SkipNetwork)) { [void]$findings.Add($f) }
+                foreach ($f in @(Test-MspkiWeakCryptography -Inventory $d.Inventory -Findings @($findings) -SkipNetwork:$SkipNetwork -Certificates $d.Certificates -CAProperties $d.CAProperties)) { [void]$findings.Add($f) }
             }
             catch [System.OperationCanceledException] { throw }
             catch {
