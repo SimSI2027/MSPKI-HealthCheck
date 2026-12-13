@@ -769,6 +769,7 @@ function Get-MspkiGuiCaCard {
         $statePill = Get-MspkiGuiCaStatusPill -Findings $counted
         if ([string]$statusPill.Text -ne [string]$statePill.Text) { $rightsNote = ([string]$statusPill.Text).Substring(([string]$statePill.Text).Length + $script:MspkiGuiDot.Length) } else { $statePill = $statusPill }
     }
+    $rightsLine = $(if ($rightsNote) { 'CA-side settings not read: ' + $rightsNote } else { '' })
     $tplCount = @($CA.Templates | Where-Object { $_ }).Count
     $cesCount = @($CA.EnrollmentServers | Where-Object { $_ }).Count
     $hostName = [string]$CA.DnsHostName
@@ -784,6 +785,11 @@ function Get-MspkiGuiCaCard {
         StatusPill   = $statusPill
         StatePill    = $statePill
         RightsText   = $rightsNote
+        # FIX-3C (C3C-01): the card shows the state alone as its badge; the right has a line of its own (the Hierarchy list's words), and
+        # a screen reader hears the name, the state and the right with its host.
+        HasRights    = [bool]$rightsNote
+        RightsLine   = $rightsLine
+        Say          = ((@($name, ('status: ' + [string]$statePill.Text), $rightsLine) | Where-Object { $_ }) -join ', ')
         Status       = $worst
         Certificates = $certs.Count
         Templates    = $tplCount
