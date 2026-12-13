@@ -35,7 +35,9 @@ settings remotely. Monitoring tools may see this as reconnaissance.
 4. Open Windows PowerShell (not "Run as administrator"), go to the `MSPKI-HealthCheck` folder and type `.\Start-MspkiHealthCheckGui.ps1`.
 5. Press **Run health check**. `docs\TESTING.md` in the zip walks you through every page.
 
-SHA-256 of the zip: `(filled in after the build)`
+SHA-256 of the zip: `5b3d382a4022c971d4de2f3993cb5edd8af1b4f81604d8e0b40185463aa4f1f3`
+
+The window's title bar shows **v0.1.0-test2**. The report and the result files show the version as `0.1.0`.
 
 ## What changed since v0.1.0-test1
 
