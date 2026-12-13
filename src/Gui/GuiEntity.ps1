@@ -335,11 +335,12 @@ function Get-MspkiGuiObjectList {
         # database that was not made (Test-MspkiGuiOptionalRead) is listed and counted, and is never the CA's status; a CA whose
         # findings are passes and notes is "healthy", with the number of notes.
         # FIX-7 V1-25: so are the administrator-only CA-side settings this account may not read ("needs rights", said in the state).
-        $isCa = ([string]$_.Type -eq 'CA'); $notes = 0; $needsRights = $false
+        $isCa = ([string]$_.Type -eq 'CA'); $notes = 0; $needsRights = $false; $rightText = ''
         foreach ($f in $fids) {
             if (-not $RowById.ContainsKey($f)) { continue }
             $fr = $RowById[$f]
-            if ($isCa -and $null -ne $fr.PSObject.Properties['Finding'] -and (Test-MspkiGuiNeedsRightsRead -Finding $fr.Finding)) { $needsRights = $true }
+            # GUI-8 (D69): the exact right and host come from the finding's own words.
+            if ($isCa -and $null -ne $fr.PSObject.Properties['Finding'] -and (Test-MspkiGuiNeedsRightsRead -Finding $fr.Finding)) { $needsRights = $true; if (-not $rightText) { $rightText = Get-MspkiGuiRightFromFinding -Finding $fr.Finding } }
             if ($isCa -and $null -ne $fr.PSObject.Properties['Finding'] -and (Test-MspkiGuiOptionalRead -Finding $fr.Finding)) { continue }
             if ([string]$fr.Status -eq 'Information') { $notes++ }
             if ([int]$fr.StatusRank -gt $rank) { $rank = [int]$fr.StatusRank; $worst = [string]$fr.StatusKey; if (-not $worst) { $worst = [string]$fr.Status } }
@@ -361,7 +362,12 @@ function Get-MspkiGuiObjectList {
         if ($hm.Success) { $hostPart = $hm.Groups[1].Value }
         elseif ($null -ne $_.Properties -and $null -ne $_.Properties.PSObject.Properties['DnsHostName'] -and $_.Properties.DnsHostName) { $hostPart = [string]$_.Properties.DnsHostName }
         $stateWord = $(if ($caHealthy) { 'healthy' + $(if ($notes -gt 0) { ', ' + (Format-MspkiGuiCount -Count $notes -Singular 'note') } else { '' }) } elseif ($worst) { (Get-MspkiGuiStatusLabel -Value $worst).ToLowerInvariant() } elseif ($nf -eq 0) { 'no findings' } else { '' })
-        if ($needsRights) { $stateWord = (@($stateWord, 'needs rights') | Where-Object { $_ }) -join ', ' }
+        if ($needsRights) {
+            $needHost = $hostPart
+            if (-not $needHost -and $null -ne $_.Properties -and $null -ne $_.Properties.PSObject.Properties['Config'] -and ([string]$_.Properties.Config).Contains('\')) { $needHost = ([string]$_.Properties.Config).Split('\')[0] }
+            if (-not $rightText) { $rightText = Get-MspkiGuiRightPhrase -Kind LocalAdmin -Name $needHost -Role 'the CA host' }
+            $stateWord = (@($stateWord, ('needs ' + $rightText)) | Where-Object { $_ }) -join ', '
+        }
         if ($miss -gt 0) { $stateWord = (@($stateWord, ('{0} missing' -f $miss)) | Where-Object { $_ }) -join ', ' }
         $sub = (@($t.Label, $hostPart, $stateWord) | Where-Object { $_ }) -join (' ' + [string][char]0x00B7 + ' ')
         [pscustomobject][ordered]@{ Id = $id; SubText = $sub; Name = (Get-MspkiGuiReadableName -Name (Get-MspkiGuiEntityName -Index $Index -Id $id)); Type = [string]$_.Type; TypeText = $t.Label; Glyph = $t.Glyph; TypeOrder = [Math]::Max(0, [array]::IndexOf($order, [string]$_.Type))
@@ -569,6 +575,38 @@ function Get-MspkiGuiServiceDefaultTag {
     foreach ($s in $all) { foreach ($f in @($s.Findings)) { if ($null -ne $f -and [string]$f.Id) { return [string]$f.Id } } }
     return ''
 }
+function Get-MspkiGuiServiceFindingRow {
+    <#
+    .SYNOPSIS
+    The findings a service card lists: up to Max, in the order given. "Could not check" findings that give the same reason for several CAs are
+    one line, with the number of CAs ("The CA database of X (and 4 other CAs) was not read ..."); the line opens the first of them. Every
+    other finding keeps its own line. Returns { Rows; Shown (the findings these lines stand for) }. Pure: the rows given are not changed.
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$Rows = @(), [int]$Max = 5)
+    $lines = [ordered]@{}; $n = 0
+    foreach ($r in $Rows) {
+        $n++
+        $ca = [string]$r.Finding.RelatedCA; $msg = [string]$r.Message
+        $key = '#{0}' -f $n
+        if ([string]$r.Status -eq 'Skipped' -and $ca -and $msg.Contains($ca)) { $key = '{0}|{1}|{2}' -f [string]$r.Finding.Category, [string]$r.Finding.StatusCode, $msg.Replace($ca, '{CA}') }
+        if (-not $lines.Contains($key)) { $lines[$key] = [pscustomobject]@{ Row = $r; Ca = $ca; CAs = @{}; Count = 0 } }
+        $lines[$key].Count++; if ($ca) { $lines[$key].CAs[$ca.ToLowerInvariant()] = $true }
+    }
+    $take = @($lines.Values | Select-Object -First $Max)
+    $shown = 0
+    $out = @(foreach ($l in $take) {
+            $shown += $l.Count
+            $others = $l.CAs.Count - 1
+            if ($others -lt 1 -or $l.Count -lt 2) { $l.Row; continue }
+            $at = ([string]$l.Row.Message).IndexOf($l.Ca) + $l.Ca.Length
+            $copy = $l.Row | Select-Object -Property *
+            $copy.Message = ([string]$l.Row.Message).Insert($at, (' (and {0})' -f (Format-MspkiGuiCount -Count $others -Singular 'other CA')))
+            $copy
+        })
+    return [pscustomobject]@{ Rows = $out; Shown = $shown }
+}
+
 function Get-MspkiGuiServiceSection {
     <#
     .SYNOPSIS
@@ -645,13 +683,14 @@ function Get-MspkiGuiServiceSection {
         elseif (-not $AdRead) { $st = New-MspkiGuiPill -Text 'Not checked: Active Directory was not read' -Tone Neutral -Code 0xE738; $why = ('{0}, and the CAs and the services they name are found there. {1}.' -f $adWhy.Why, $adWhy.Advice) }
         else { $st = New-MspkiGuiPill -Text 'Not checked in this run' -Tone Neutral -Code 0xE738; $why = 'No check in this run covered it (for example a run with the network checks turned off, or a cancelled run).' }
         $risk = @($mine | Where-Object { $quiet -notcontains [string]$_.Status -or [string]$_.Finding.StatusCode -eq 'CONFIG_RISK' })
+        $list = Get-MspkiGuiServiceFindingRow -Rows @($mine)
         [void]$out.Add([pscustomobject][ordered]@{
             Kind = $kind; Label = $k.Label; Glyph = [string][char]$k.Glyph; About = $k.About; Scope = $k.Scope
             StatePill = $st; StateWhy = $why; HasStateWhy = [bool]$why
             Instances = [object[]]$inst; HasInstances = ($inst.Count -gt 0)
             InstancesTitle = $(if ($failingN -gt 0) { 'Found in this run, failing' } elseif ($unusableN -gt 0 -and $answeringN -eq 0 -and $confirmedN -eq 0) { 'Installed, not usable' } elseif ($confirmedN -gt 0) { 'Found in this run' } elseif ($answeringN -gt 0) { 'Answers at the standard path (not confirmed)' } else { 'Named in this run (not confirmed)' })
-            Findings = [object[]]@($mine | Select-Object -First 5); FindingCount = $mine.Count; HasFindings = ($mine.Count -gt 0)
-            MoreText = $(if ($mine.Count -gt 5) { 'and {0} more on the Findings page' -f ($mine.Count - 5) } else { '' })
+            Findings = [object[]]@($list.Rows); FindingCount = $mine.Count; HasFindings = ($mine.Count -gt 0)
+            MoreText = $(if ($mine.Count -gt $list.Shown) { 'and {0} more on the Findings page' -f ($mine.Count - $list.Shown) } else { '' })
             RiskCount = $risk.Count; Found = ($confirmedN -gt 0)
         })
     }

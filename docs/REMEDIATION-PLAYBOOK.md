@@ -177,7 +177,7 @@ $mode = (Get-CimInstance -ClassName Win32_Service -Filter "Name='CertSvc'").Star
 if ($mode -eq 'Disabled') { Exit-Result 1 'Result: not fixed - CertSvc is DISABLED, which is usually on purpose (a retired or replaced CA). Nothing was changed; enable it yourself only if this CA must run.' }
 Write-Output ('Before: CertSvc {0}, start mode {1}' -f $state, $mode)
 # 2. Backup (a record of the service state and settings; nothing in them is changed).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -284,7 +284,7 @@ foreach ($k in $Hosts.Keys) {
 }
 Write-Output ('Before: no reverse zone for {0}.0/24 on this server; {1} host(s) to add' -f $Subnet24, $Hosts.Count)
 # 2. Backup (the list of reverse zones as they are now; the change only adds).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -402,7 +402,7 @@ if (@(Get-LocalAnswer $fqdn | Where-Object { $_.Type -in 'A', 'AAAA', 'CNAME' })
 if (@(Get-LocalAnswer $target | Where-Object { $_.Type -in 'A', 'AAAA' }).Count -eq 0) { Exit-Result 1 ('Result: not fixed - the target {0} does not resolve on this DNS server. Nothing was changed.' -f $target) }
 Write-Output ('Before: no record named {0} in the zone {1}; the target {2} resolves' -f $rel, $zone, $target)
 # 2. Backup (the name has no record, so nothing can be overwritten; the state is written down).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -513,7 +513,7 @@ foreach ($a in ([ADSI]('LDAP://CN=AIA,{0}' -f $pks)).Children) {
 }
 Write-Output ('Before: NTAuthCertificates holds {0} value(s); the leftover is {1} (valid {2:yyyy-MM-dd} to {3:yyyy-MM-dd})' -f $vals.Count, $old.Subject, $old.NotBefore, $old.NotAfter)
 # 2. Backup: every NTAuth value as a .cer file.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -645,7 +645,7 @@ if ($members -notcontains 'S-1-5-11') { Exit-Result 1 'Result: not fixed - the g
 $status = [int64](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration').SetupStatus
 Write-Output ('SetupStatus 0x{0:x}; SETUP_DCOM_SECURITY_UPDATED_FLAG set: {1}' -f $status, (($status -band 0x2000) -ne 0))
 # 2. Backup: the Ole key and the CA configuration key.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -784,7 +784,7 @@ $sub = Get-SubSetting
 Write-Output ('Before: AuditFilter = {0}; audit subcategory Certification Services = {1}' -f $(if ($null -eq $filter) { '(not set)' } else { $filter }), $names[$sub])
 if ($filter -eq 127 -and $sub -eq 3) { Exit-Result 0 'Result: nothing to do - CA auditing is already complete.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -916,7 +916,7 @@ $ef = [int64](Get-ItemProperty $pk).EditFlags
 Write-Output ('Before: EditFlags 0x{0:x}; EDITF_ATTRIBUTESUBJECTALTNAME2 set: {1}' -f $ef, (($ef -band $flag) -ne 0))
 if (($ef -band $flag) -eq 0) { Exit-Result 0 'Result: nothing to do - the flag is not set.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1038,7 +1038,7 @@ $f = [int64](Get-ItemProperty $k).InterfaceFlags
 Write-Output ('Before: InterfaceFlags 0x{0:x}; IF_ENFORCEENCRYPTICERTREQUEST set: {1}' -f $f, (($f -band $flag) -ne 0))
 if (($f -band $flag) -ne 0) { Exit-Result 0 'Result: nothing to do - encryption is already enforced.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1177,7 +1177,7 @@ $otherManagers = @($sd.DiscretionaryAcl | Where-Object { $_.SecurityIdentifier.V
 if ($otherManagers.Count -eq 0) { Exit-Result 1 'Result: not fixed - nobody else holds "Manage CA": this change would leave the CA without a manager. Nothing was changed.' }
 $keep = Get-Rest $sd; $others = Get-Others $sd
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1290,7 +1290,7 @@ foreach ($ca in ([ADSI]('LDAP://CN=Enrollment Services,{0}' -f $pks)).Children) 
 if (-not $owner) { Exit-Result 1 'Result: not fixed - no Enterprise CA of this forest carries this certificate: adding another CA to NTAuth would let it issue sign-in certificates. Nothing was changed.' }
 if ($cert.NotAfter -lt (Get-Date)) { Exit-Result 1 ('Result: not fixed - the certificate expired on {0:yyyy-MM-dd}. Nothing was changed.' -f $cert.NotAfter) }
 # 2. Backup: the current values.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1410,7 +1410,7 @@ $tps = @($vals | ForEach-Object { (Get-Cert ([byte[]]$_)).Thumbprint })
 Write-Output ('Before: AIA object {0} exists: {1}; values: {2}; certificate of {0}: {3} (valid to {4:yyyy-MM-dd})' -f $CAName, $exists, $(if ($tps) { $tps -join ', ' } else { 'none' }), $cert.Thumbprint, $cert.NotAfter)
 if ($tps -contains $cert.Thumbprint) { Exit-Result 0 'Result: nothing to do - the certificate is already in its AIA object.' }
 # 2. Backup: every value the object holds now, and the certificate that will be added.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1505,7 +1505,7 @@ Write-Output ('Before: {0} lists {1} template name(s)' -f $CaName, $list.Count)
 if ($list -notcontains $TemplateName) { Exit-Result 0 ('Result: nothing to do - {0} does not list {1}.' -f $CaName, $TemplateName) }
 if ([ADSI]::Exists(('LDAP://CN={0},CN=Certificate Templates,CN=Public Key Services,CN=Services,{1}' -f $TemplateName, $cfg))) { Exit-Result 1 ('Result: not fixed - a template object {0} exists: this is not a name without an object. Nothing was changed.' -f $TemplateName) }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1615,7 +1615,7 @@ $doBase = -not (Test-SameBytes $adBase $caBase) -and $n.CaBase -gt $n.AdBase
 $doDelta = ($null -ne $caDelta) -and -not (Test-SameBytes $adDelta $caDelta) -and $n.CaDelta -gt $n.AdDelta
 if (-not $doBase -and -not $doDelta) { Exit-Result 0 'Result: nothing to do - AD does not hold an older CRL than the CA''s own files.' }
 # 2. Backup: what AD serves now.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1751,7 +1751,7 @@ elseif ($enrollRules.Count -gt 0) { Write-Output 'The broad enroll grant(s) stay
 if ($remove.Count -eq 0) { Exit-Result 0 'Result: nothing to do - no broad group may write to this template, and broad enrollment is not dangerous here.' }
 Write-Output ('To remove: {0}' -f (@($remove | ForEach-Object { & $name $_ }) -join '; '))
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1865,7 +1865,7 @@ $first = Get-UrlStatus $caps
 Write-Output ('Before: pool {0} {1}; site {2} {3}; GetCACaps {4}' -f $PoolName, $pool, $SiteName, $site, $(if ($first -lt 0) { 'no answer' } else { 'HTTP {0}' -f $first }))
 if ($pool -eq 'Started' -and $site -eq 'Started') { Exit-Result 0 'Result: nothing to do - pool and site are running (if SCEP still fails, the cause is elsewhere: its CA, the RA certificates, the service account).' }
 # 2. Backup (a record of the state; no setting is changed).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -1900,7 +1900,7 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
 - Offered by the product: yes ("Copy fix script"), only on a finding whose run confirmed the cause it repairs (`web-enrollment-windows-signin-http`; docs/FIX-MODE.md section 12).
 - Repairs (cause):  `web-enrollment-windows-signin-http`; class Repair
 - Applies to:        `CONFIG_RISK`, category `WebEnrollment`, topic `ESC8`.
-- Where to run:      On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there.
+- Where to run:      On the Web Enrollment host named in the finding (often the CA host), in an elevated Windows PowerShell 5.1 window. HTTPS with a trusted certificate must already work there. Run this script only on the server that the health check named: it does not yet check that /CertSrv exists there.
 - Rights needed:     Local administrator on that host.
 - Why it happens:    "Require SSL" was cleared on /certsrv (often because HTTPS was broken), so the site answers with a Windows sign-in challenge over HTTP; Extended Protection is off unless someone turned it on.
 - Why the fix works: With "Require SSL" IIS answers HTTP with 403.4 before any sign-in, and the script sets Extended Protection to Required for Windows Authentication on /CertSrv, which binds the sign-in to the TLS channel so a relayed sign-in is refused. That is Microsoft's guidance (KB5005413): HTTPS with Extended Protection, or removing Web Enrollment if nobody uses it.
@@ -1946,6 +1946,7 @@ param(
     # Time limit in seconds for each local test request.
     [int]$TimeoutSeconds = 15
 )
+Write-Warning 'Run this script only on the server that the health check named: it does not yet check that /CertSrv exists there.'
 $ErrorActionPreference = 'Stop'
 $ac = Join-Path $env:windir 'System32\inetsrv\appcmd.exe'
 if (-not (Test-Path $ac)) { throw 'Result: not fixed - IIS (appcmd.exe) is not on this computer: run the script on the Web Enrollment host. Nothing was changed.' }
@@ -1965,7 +1966,7 @@ function Get-Epa {
     return $n.GetAttribute('tokenChecking')
 }
 function Get-Literal([string]$s) { "'" + $s.Replace("'", "''") + "'" }
-# 1. Precheck (read-only): /CertSrv exists; the site has an https binding and HTTPS answers here; what is not right yet.
+# 1. Precheck (read-only): the two settings of /CertSrv (not yet whether the application exists); the site has an https binding and HTTPS answers here; what is not right yet.
 $ssl = Get-Ssl
 if ($null -eq $ssl) { throw ('Result: not fixed - {0} does not exist on this server. Nothing was changed.' -f $loc) }
 $epa = Get-Epa
@@ -1977,7 +1978,7 @@ if ([string](& $ac list site $SiteName /text:bindings) -notmatch 'https/') { thr
 $https = Get-Answer ('https://{0}/certsrv/' -f $fqdn)
 if ($https.Code -lt 0) { throw 'Result: not fixed - HTTPS does not answer on this host with a trusted certificate: repair the HTTPS binding first (requiring SSL now would make Web Enrollment unusable). Nothing was changed.' }
 # 2. Backup: a copy of the IIS configuration and the two old values, in the backup folder.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -2076,7 +2077,7 @@ $missing = @($TemplateName | Where-Object { $list -notcontains $_ })
 Write-Output ('Before: {0} lists {1} template(s); to publish: {2}' -f $CaName, $list.Count, $(if ($missing.Count) { $missing -join ', ' } else { 'none' }))
 if ($missing.Count -eq 0) { Exit-Result 0 'Result: nothing to do - every named template is already published.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -2163,7 +2164,7 @@ $s = Get-Service OCSPSvc -ErrorAction SilentlyContinue
 if ($null -eq $s) { Exit-Result 1 'Result: not fixed - this computer has no Online Responder (OCSPSvc): run the script on the OCSP host named in the finding. Nothing was changed.' }
 $start = (Get-CimInstance Win32_Service -Filter "Name='OCSPSvc'").StartMode
 Write-Output ('Before: OCSPSvc {0}, start mode {1}' -f $s.Status, $start)
-# A service that is starting or stopping is given 30 seconds to settle first (VERIFY-1 V1-09: every path ends with a Result line).
+# A service that is starting or stopping is given 30 seconds to settle first (every path ends with a Result line).
 if ([string]$s.Status -match 'Pending') {
     $deadline = (Get-Date).AddSeconds(30)
     do { Start-Sleep -Seconds 2; $s = Get-Service OCSPSvc } while ([string]$s.Status -match 'Pending' -and (Get-Date) -lt $deadline)
@@ -2174,7 +2175,7 @@ if ($s.Status -eq 'Running') { Exit-Result 0 'Result: nothing to do - the servic
 if ($s.Status -eq 'Paused') { Exit-Result 1 'Result: not fixed - OCSPSvc is PAUSED, which someone did on purpose: resume it with Resume-Service OCSPSvc if the responder must answer. Nothing was changed.' }
 if ($start -eq 'Disabled') { Exit-Result 1 'Result: not fixed - OCSPSvc is DISABLED, which is usually on purpose. Nothing was changed; enable it yourself only if the responder must run.' }
 # 2. Backup (a record of the state).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -2302,7 +2303,7 @@ if ($settled -notcontains $site) { Exit-Result 1 ('Result: not fixed - the web s
 Write-Output ('Before: pool {0} {1}; site {2} {3}; GET /ocsp/ -> {4}' -f $PoolName, $pool, $SiteName, $site, (Format-Answer (Get-UrlStatus $ocsp)))
 if ($pool -eq 'Started' -and $site -eq 'Started') { Exit-Result 0 'Result: nothing to do - pool and site already run.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -2444,7 +2445,7 @@ if ($svcState -ne 'Running') { Exit-Result 1 ('Result: not fixed - Certificate S
 if (-not (Wait-CaAnswer)) { Exit-Result 1 'Result: not fixed - Certificate Services runs but the CA did not answer within 60 seconds, so it cannot publish: see the Application log (source CertificationAuthority). Nothing was changed.' }
 Write-Output ('Before: {0} -> {1}; the CA publishes to: {2}' -f $CrlUrl, $before, ($targets -join ' ; '))
 # 2. Backup: the CA's current CRL files (the new publication replaces them in every location).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -2542,7 +2543,7 @@ $before = Get-ContentType $TestUrl
 Write-Output ('Before: {0} -> Content-Type {1}' -f $TestUrl, $before)
 if ($before -eq $wanted['.crl']) { Exit-Result 0 ('Result: nothing to do - {0} is already served as {1}.' -f $TestUrl, $before) }
 # The folder must be one this server serves, and the test address must lie inside it: appcmd accepts any path under a site, so a
-# mistyped folder would otherwise get a map that no address uses (NIGHT-3).
+# mistyped folder would otherwise get a map that no address uses.
 $site = ($SitePath -split '/', 2)[0]
 $sub = ''; if ($SitePath -match '/') { $sub = '/' + (($SitePath -split '/', 2)[1]).Trim('/') }
 $siteOut = & $appcmd list site $site
@@ -2551,7 +2552,7 @@ if ($sub -and $sub -ne '/' -and -not ([Uri]$TestUrl).AbsolutePath.StartsWith($su
 $current = & $appcmd list config $SitePath -section:system.webServer/staticContent
 if ($LASTEXITCODE -ne 0) { Exit-Result 1 ('Result: not fixed - {0} is not an IIS path on this server. Nothing was changed.' -f $SitePath) }
 # 2. Backup: a copy of the IIS configuration and of the folder's content types, in the backup folder.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -2703,7 +2704,7 @@ if ($LASTEXITCODE -ne 0) { Exit-Result 1 ('Result: not fixed - the request filte
 if ($cfg -match 'allowDoubleEscaping="true"') { Exit-Result 1 'Result: not fixed - double escaping is already allowed for this folder: the 404 has another cause. Nothing was changed.' }
 Write-Output ('Before: {0} -> 404{1}; the file is in {2}; allowDoubleEscaping is off' -f $DeltaUrl, $(if ($before.Sub) { ' (IIS ' + $before.Sub + ')' } else { '' }), $folder)
 # 2. Backup: a copy of the IIS configuration and of the folder's request filtering, in the backup folder.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -2825,7 +2826,7 @@ $r = Test-Rights
 Write-Output ('Before: share {0} ({1}): {2} (the computer account of {3}, from AD): share Change = {4}; NTFS Modify = {5}' -f $ShareName, $share.Path, $account, $CaName, $r.Share, $r.Ntfs)
 if ($r.Share -and $r.Ntfs) { Exit-Result 0 'Result: nothing to do - the CA account has both rights: the cause is elsewhere (firewall to TCP 445, the path in the CA list, a renamed share).' }
 # 2. Backup: the share rights and the folder ACL.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -2970,7 +2971,7 @@ else {
 Write-Output ('Before: W3SVC {0}; site {1} {2}; pool {3} {4}; {5} -> {6}' -f $svc, $SiteName, $siteState, $pool, $poolState, $TestUrl, (Format-Answer (Get-UrlStatus $TestUrl)))
 if ($svc -eq 'Running' -and $siteState -eq 'Started' -and $poolState -eq 'Started') { Exit-Result 0 'Result: nothing to do - web service, site and pool are running: the cause is elsewhere (firewall, binding, DNS).' }
 # 2. Backup (a record of the state; no setting is changed).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -3208,7 +3209,7 @@ foreach ($u in $crlUrls) {
 Write-Output ('The CA''s current CRL lists the certificate as revoked: {0}' -f $(if ($revokedIn) { $revokedIn -join ', ' } else { 'no' }))
 if ($revokedIn.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the CA''s current CRLs do not list this certificate as revoked, so "good" is the right answer (publish the CRL first if the revocation is new).' }
 # 2. Backup (a record of the state; a recycle changes no setting).
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -3329,7 +3330,7 @@ $list = @((Get-ItemProperty $pk).DisableExtensionList | Where-Object { $_ })
 Write-Output ('Before: DisableExtensionList = [{0}]' -f ($list -join ', '))
 if (@($list | Where-Object { ([string]$_).Trim() -eq $oid }).Count -eq 0) { Exit-Result 0 'Result: nothing to do - the SID extension is not disabled.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -3500,7 +3501,7 @@ foreach ($p in $pools) {
     }
 }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -3638,7 +3639,7 @@ function Get-Account([string]$Sam) {
 # 1. Precheck (read-only).
 $svc = Get-Account $ServiceAccount
 if ($null -eq $svc) { Exit-Result 1 ('Result: not fixed - no account {0} in this domain: give the account that runs the application pools. Nothing was changed.' -f $ServiceAccount) }
-# The account must be the one the CES and CEP application pools run as (VERIFY-1 V1-04): Kerberos uses that account's key, so the name
+# The account must be the one the CES and CEP application pools run as: Kerberos uses that account's key, so the name
 # on any other account would not help. Read on the CES server: the identity type and user name of each pool that serves a CES or CEP
 # application, nothing else (no password).
 try {
@@ -3669,7 +3670,7 @@ $others = @($owners | Where-Object { $_.Sam -ne $ServiceAccount })
 if ($others.Count -gt 0) { Exit-Result 1 ('Result: not fixed - the name is already held by {0}: find out which account really runs the service and resolve it by hand; this script never removes a name. Nothing was changed.' -f (($others | ForEach-Object { $_.Sam }) -join ', ')) }
 if (@($owners | Where-Object { $_.Sam -eq $ServiceAccount }).Count -gt 0) { Exit-Result 0 ('Result: nothing to do - {0} belongs to {1} only.' -f $spn, $ServiceAccount) }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -3774,7 +3775,7 @@ $missing = @($want | Where-Object { $w = $_; @($have | Where-Object { $_ -ieq $w
 $needT = $AnyProtocol -and (($uac -band 0x1000000) -eq 0)
 if ($missing.Count -eq 0 -and -not $needT) { Exit-Result 0 'Result: nothing to do - the delegation to HOST and rpcss of the CA host is set.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -3859,7 +3860,7 @@ trap {
     if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
     Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
 }
-# The name goes into an LDAP filter: escaped as RFC 4515 says (VERIFY-1 V1-09), so a name with * ( ) or \ cannot widen the search.
+# The name goes into an LDAP filter: escaped as RFC 4515 says, so a name with * ( ) or \ cannot widen the search.
 $q = ([string]$ServiceAccount).Replace('\', '\5c').Replace('*', '\2a').Replace('(', '\28').Replace(')', '\29').Replace([string][char]0, '\00')
 $s = New-Object DirectoryServices.DirectorySearcher(('(sAMAccountName={0})' -f $q))
 $r = $s.FindOne(); if ($null -eq $r) { Exit-Result 1 ('Result: not fixed - no account {0} in this domain. Nothing was changed.' -f $ServiceAccount) }
@@ -3874,7 +3875,7 @@ Write-Output ('Before: {0} disabled={1} lockedOut={2}; HTTP names: {3}' -f $Serv
 if ($http.Count -eq 0) { Exit-Result 1 ('Result: not fixed - {0} holds no HTTP/ service name, so it is not the account of an enrollment web service: check the name. Nothing was changed.' -f $ServiceAccount) }
 if (-not $disabled -and -not $locked) { Exit-Result 0 'Result: nothing to do - the account is enabled and not locked out (if the pools still fail, run Fix-EnrollmentWebPools.ps1 on the server).' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -3994,7 +3995,7 @@ function Get-Handshake([string]$Name) {
     } catch { return ('FAIL {0}' -f $_.Exception.Message) } finally { $c.Close() }
 }
 # 1. Precheck (read-only).
-# The https binding on the port, and the certificate entry that belongs to it (VERIFY-1 V1-09): all addresses (0.0.0.0!port), one address
+# The https binding on the port, and the certificate entry that belongs to it: all addresses (0.0.0.0!port), one address
 # (address!port) or a host name with Server Name Indication (!port!host name). Several bindings on the port: name one with -BindingInformation.
 $all = @(Get-WebBinding -Name $SiteName -Protocol https | Where-Object { [string]$_.bindingInformation -match (':{0}:' -f $Port) })
 if ($BindingInformation) { $all = @($all | Where-Object { [string]$_.bindingInformation -eq $BindingInformation }) }
@@ -4026,7 +4027,7 @@ if ($null -ne $oldCert -and (& $fits $oldCert)) { Exit-Result 0 'Result: nothing
 $pick = Get-ChildItem Cert:\LocalMachine\My | Where-Object { & $fits $_ } | Sort-Object NotAfter -Descending | Select-Object -First 1
 if ($null -eq $pick) { Exit-Result 1 ('Result: not fixed - no certificate in the computer''s Personal store is valid, allows Server Authentication, chains to a trusted root without a revoked certificate and covers {0}: request one (web server template) first. Nothing was changed.' -f ($HostName -join ', ')) }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -4113,7 +4114,7 @@ $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
 # controllers, at most three), asked directly, each one that answers says the name does not exist (DNS error 9003, the same in every
 # display language), and at least one answers. 2. No account of the forest (global catalog) holds HTTP/<host> or HOST/<host> and no
 # computer has that DNS name, and the same search finds a domain controller's own HOST/ name. 3. A Kerberos address of the host is
-# published, so a live service behind it would hold that name (VERIFY-1 V1-03).
+# published, so a live service behind it would hold that name.
 function Get-RetirementProof([string]$HostName, [bool]$KerberosPublished) {
     $lines = New-Object System.Collections.ArrayList
     $h = ([string]$HostName).Trim().TrimEnd('.').ToLowerInvariant()
@@ -4123,7 +4124,7 @@ function Get-RetirementProof([string]$HostName, [bool]$KerberosPublished) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -4138,7 +4139,7 @@ function Get-RetirementProof([string]$HostName, [bool]$KerberosPublished) {
             else { [void]$lines.Add(('DNS server {0}: no usable answer ({1})' -f $dc, $_.Exception.Message)) }
         }
     }
-    # VERIFY-1 V1-03: the host of a CES address is normally an alias, which never has a computer account, so "no computer account" proves
+    # The host of a CES address is normally an alias, which never has a computer account, so "no computer account" proves
     # nothing for it. What a live service cannot lack is its Kerberos name: a CES that signs clients in with Kerberos needs HTTP/<host> (or
     # HOST/<host> on a computer of that name) on the account it runs as. So: no account of the forest (any kind) holds either name and no
     # computer has that DNS name; the same search finds a domain controller's own HOST/ name (an account that cannot see service names
@@ -4169,7 +4170,7 @@ $proof = Get-RetirementProof $u.Host $kerberos
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { throw ('Result: not fixed - it is not proven that the host {0} is gone (see the lines "Proof:" above): a service whose host only this computer cannot resolve or reach is not retired; repair the name (DNS) or the service instead. Nothing was changed.' -f $u.Host) }
 # 2. Backup: every value, and each value to remove exactly as it is, as files.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -4295,7 +4296,7 @@ if ($wrong -eq 0 -and ($http.Count -eq 0 -or -not $RemoveHttpBinding)) { Write-O
 $probe = 'https://{0}{1}/service.svc' -f $HostName, $apps[0].path
 if ((Get-Answer $probe).Code -lt 0) { throw ('Result: not fixed - HTTPS does not answer at {0} with a trusted certificate: repair HTTPS first (or give -HostName the name the certificate covers). Nothing was changed.' -f $probe) }
 # 2. Backup: a copy of the IIS configuration, every web.config, the old values.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -4424,7 +4425,7 @@ $tDn = 'CN={0},CN=Certificate Templates,{1}' -f $TemplateName, $pks
 # 1. Precheck (read-only).
 if (-not [ADSI]::Exists('LDAP://' + $esDn)) { Exit-Result 1 ('Result: not fixed - no Enrollment Services object {0}. Nothing was changed.' -f $CAName) }
 if (-not [ADSI]::Exists('LDAP://' + $tDn)) { Exit-Result 1 ('Result: not fixed - no certificate template object {0} in Active Directory: check the name (the template''s cn, not its display name). Nothing was changed.' -f $TemplateName) }
-# The template must not match a known risk pattern (the patterns the health check reports; VERIFY-1 V1-09). Stricter than the health
+# The template must not match a known risk pattern (the patterns the health check reports). Stricter than the health
 # check: a pattern counts here whoever may enrol, because publishing offers the template to everyone its own permissions allow.
 #   ESC1 the requester supplies the subject of a certificate that can sign in; ESC2 any purpose, or no purpose given; ESC3 a certificate
 #   request agent; ESC9 no security extension on a certificate that can sign in; ESC13 an issuance policy linked to a group; ESC15 a
@@ -4467,7 +4468,7 @@ $list = @($e.Properties['certificateTemplates'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: {0} publishes {1} template(s): {2}' -f $CAName, $list.Count, ($list -join ', '))
 if (@($list | Where-Object { $_ -ieq $TemplateName }).Count -gt 0) { Exit-Result 0 ('Result: nothing to do - {0} already publishes {1}.' -f $CAName, $TemplateName) }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -4587,7 +4588,7 @@ $ef = [int64](Get-ItemProperty $polKey).EditFlags
 Write-Output ('Before: CA {0}, policy module {1}, EditFlags 0x{2:X}; EDITF_ENABLERENEWONBEHALFOF set: {3}' -f $ca, $pm, $ef, (($ef -band $flag) -ne 0))
 if (($ef -band $flag) -ne 0) { Exit-Result 0 'Result: nothing to do - the CA accepts renewals on behalf of another subject.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -4630,8 +4631,9 @@ Exit-Result 0 'Result: fixed - the CA accepts key-based renewals again. On the C
 - How to undo:       Run the line the script printed after "Undo:": it re-creates the object from the backup with every value it held and its owner, group and access list (and its audit list when the account that ran the script could read it). No undo can give back what the directory sets itself for a new object: its GUID and its creation and change stamps; the script names them before it changes anything. A tool that remembered the object by its GUID must look it up again.
 - Risk:              High: it deletes the object that makes clients see an Enterprise CA. It acts only when the host is proven gone; a CA that is only switched off, behind a firewall or missing from DNS is refused.
 - Restart impact:    None: nothing restarts; clients read the directory again at their next refresh.
-- Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (ghost CA (test objects only); refused while its AIA, CDP and KRA objects remained; the printed undo re-created the Enrollment Services object with its values and access list; fixed again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
+- Proven in lab (NIGHT-3): inject 2026-12-10 · detect 2026-12-10 · fix 2026-12-10 · verify 2026-12-10 · undo 2026-12-10 (ghost CA (test objects only); refused with exit code 1 while its AIA, CDP and KRA objects remained and while its host name pointed at a live computer; both accounts saw the cause confirmed; fixed (exit 0); the printed undo re-created the Enrollment Services object hash-equal (eight values, owner, access list, audit list); fixed again (exit 0); a second run said nothing to do (exit 0); test objects removed, the Public Key Services subtree equal to before; the refusal while its certificate is in NTAuthCertificates was not part of the cycle)
 - Earlier sessions:
+  - Proven in lab (FIX-8): inject 2026-12-06 · detect 2026-12-06 · fix 2026-12-06 · verify 2026-12-06 · undo 2026-12-06 (ghost CA (test objects only); refused while its AIA, CDP and KRA objects remained; the printed undo re-created the Enrollment Services object with its values and access list; fixed again; a second run said nothing to do; backup folder under %ProgramData% for Administrators and SYSTEM only)
   - Proven in lab (FIX-6): inject 2026-12-05 · detect 2026-12-05 · fix 2026-12-05 · verify 2026-12-05 · undo 2026-12-05 (on test objects of a nonexistent CA: the printed undo line re-created the object with its values and access list, the fault back and detected again (Confirmed, ca-host-retired), then the script again; a second run said nothing to do; refused the live sub CA pointed at by hand, also while this computer could not resolve it; the product offered nothing for that live CA)
   - Proven in lab (BUILD-3): inject 2026-12-02 · detect 2026-12-02 (Warning `DNS_FAIL`, topic `STALE_CA_OBJECT` (administrator and normal user)) · fix 2026-12-02 · verify 2026-12-02 · undo 2026-12-02 (the object re-created from the export (ADSI), then the script again; it refused a live Enterprise CA)
 
@@ -4687,7 +4689,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -4711,7 +4713,7 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -4730,7 +4732,7 @@ function ConvertTo-FilterValue([string]$Value) {
 }
 # A distinguished name as an ADSI path (ADSI also needs a slash escaped).
 function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
-# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# Everything the undo needs to give an object back: its place, class and name, every value it holds, and its
 # security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
 # named, with the reason, before anything is changed.
 $DirectorySet = [ordered]@{
@@ -4783,7 +4785,7 @@ $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired; uninstall the role on it instead. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
-# This object goes last (VERIFY-1 V1-02): the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries prove retirement from the host
+# This object goes last: the removal scripts of the CA's AIA, CDP, KRA and NTAuth entries prove retirement from the host
 # name held here, and once it is gone the health check no longer names those entries as leftovers of a retired CA. Refused while any remains.
 $left = New-Object System.Collections.ArrayList
 foreach ($c in @('AIA', 'KRA')) { if ([ADSI]::Exists((Get-AdsPath ('{0},CN={1},{2}' -f $rdn, $c, $pks)))) { [void]$left.Add(('its {0} object' -f $c)) } }
@@ -4794,7 +4796,7 @@ $ntCerts = @(([ADSI](Get-AdsPath ('CN=NTAuthCertificates,' + $pks))).Properties[
 $inNt = @($o.Properties['cACertificate'] | Where-Object { $ntCerts -contains [BitConverter]::ToString([byte[]]$_) })
 if ($inNt.Count -gt 0) { [void]$left.Add('its certificate in NTAuthCertificates') }
 if ($left.Count -gt 0) { Exit-Result 1 ('Result: not fixed - {0} still has {1}: remove those first (their removal scripts prove retirement from the host name in this object), then run this script last. Nothing was changed.' -f $CAName, ($left -join ', ')) }
-# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+# What the undo gives back, and what no undo can: named here, before anything is changed.
 $records = New-Object System.Collections.ArrayList
 [void]$records.Add((Get-UndoRecord $o $parent $rdn))
 $odd = @($records | ForEach-Object { $_.Odd })
@@ -4803,7 +4805,7 @@ foreach ($r in $records) {
     Write-Output ('Undo restores: {0}: {1} value(s) of {2} attribute(s), and its {3}' -f $r.Dn, [int](@($r.Values | ForEach-Object { @($_.Values).Count }) | Measure-Object -Sum).Sum, @($r.Values).Count, $(if ($r.Sections -match 'Audit') { 'owner, group, access list and audit list' } else { 'owner, group and access list' }))
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
 }# 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -4910,7 +4912,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -4934,7 +4936,7 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -4953,7 +4955,7 @@ function ConvertTo-FilterValue([string]$Value) {
 }
 # A distinguished name as an ADSI path (ADSI also needs a slash escaped).
 function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
-# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# Everything the undo needs to give an object back: its place, class and name, every value it holds, and its
 # security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
 # named, with the reason, before anything is changed.
 $DirectorySet = [ordered]@{
@@ -5010,7 +5012,7 @@ Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven 
 $aiaPath = Get-AdsPath ('{0},CN=AIA,{1}' -f $rdn, $pks); if ([ADSI]::Exists($aiaPath)) { $aia = @(([ADSI]$aiaPath).Properties['cACertificate']) } else { $aia = @() }
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
 if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need this entry. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
-# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+# What the undo gives back, and what no undo can: named here, before anything is changed.
 $records = New-Object System.Collections.ArrayList
 [void]$records.Add((Get-UndoRecord $o $parent $rdn))
 $odd = @($records | ForEach-Object { $_.Odd })
@@ -5020,7 +5022,7 @@ foreach ($r in $records) {
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
 }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -5134,7 +5136,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -5158,7 +5160,7 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -5177,7 +5179,7 @@ function ConvertTo-FilterValue([string]$Value) {
 }
 # A distinguished name as an ADSI path (ADSI also needs a slash escaped).
 function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
-# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# Everything the undo needs to give an object back: its place, class and name, every value it holds, and its
 # security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
 # named, with the reason, before anything is changed.
 $DirectorySet = [ordered]@{
@@ -5252,7 +5254,7 @@ $aiaPath = Get-AdsPath ('{0},CN=AIA,{1}' -f $rdn, $pks); if ([ADSI]::Exists($aia
 $live = @(@($aia) + @($esCerts) | Where-Object { $_ -is [byte[]] -and $_.Length -gt 1 } | ForEach-Object { New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$_) } | Where-Object { $_.NotAfter -gt (Get-Date) } | Sort-Object NotAfter -Descending)
 if ($live.Count -gt 0 -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - a CA certificate of {0} is valid until {1:yyyy-MM-dd}, so certificates it issued may still be valid and need these entries. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $CAName, $live[0].NotAfter) }
 Write-Output ('Before: {0} CDP object(s) of {1} under {2}: {3}' -f $targets.Count, $cn, $HostName, (@($targets | ForEach-Object { [string]$_.Properties['cn'].Value }) -join ', '))
-# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed. The host container is kept
+# What the undo gives back, and what no undo can: named here, before anything is changed. The host container is kept
 # for the undo (and removed) only when every child of it is one of the CA's CDP objects.
 $records = New-Object System.Collections.ArrayList
 if (@($hc.Children).Count -eq $targets.Count) { [void]$records.Add((Get-UndoRecord $hc ('CN=CDP,' + $pks) $hostRdn)) }
@@ -5264,7 +5266,7 @@ foreach ($r in $records) {
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
 }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -5371,7 +5373,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -5395,7 +5397,7 @@ function Get-RetirementProof([string]$HostName) {
     $proven = ($nx -ge 1 -and $exists -eq 0 -and $acc.Count -eq 0 -and $seen -gt 0)
     return [pscustomobject]@{ Proven = $proven; Lines = @($lines) }
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -5414,7 +5416,7 @@ function ConvertTo-FilterValue([string]$Value) {
 }
 # A distinguished name as an ADSI path (ADSI also needs a slash escaped).
 function Get-AdsPath([string]$Dn) { return 'LDAP://' + $Dn.Replace('/', '\/') }
-# Everything the undo needs to give an object back (owner decision D60): its place, class and name, every value it holds, and its
+# Everything the undo needs to give an object back: its place, class and name, every value it holds, and its
 # security descriptor (owner, group and access list, and the audit list when this account can read it). What no undo can give back is
 # named, with the reason, before anything is changed.
 $DirectorySet = [ordered]@{
@@ -5468,7 +5470,7 @@ $proof = Get-RetirementProof $caHost
 foreach ($l in $proof.Lines) { Write-Output ('Proof: ' + $l) }
 if (-not $proof.Proven) { Exit-Result 1 ('Result: not fixed - it is not proven that the host {0} of {1} is gone (see the lines "Proof:" above): a CA whose host only this computer cannot resolve or reach is not retired. Nothing was changed.' -f $caHost, $CAName) }
 Write-Output ('Before: {0} is registered on {1}, which no longer exists (proven above)' -f $CAName, $caHost)
-# What the undo gives back, and what no undo can (owner decision D60): named here, before anything is changed.
+# What the undo gives back, and what no undo can: named here, before anything is changed.
 $records = New-Object System.Collections.ArrayList
 [void]$records.Add((Get-UndoRecord $o $parent $rdn))
 $odd = @($records | ForEach-Object { $_.Odd })
@@ -5478,7 +5480,7 @@ foreach ($r in $records) {
     foreach ($k in $r.Lost.Keys) { Write-Output ('Undo cannot restore: {0} of {1} ({2})' -f $k, $r.Dn, $r.Lost[$k]) }
 }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -5579,7 +5581,7 @@ function Get-RetirementProof([string]$HostName) {
     $forest = [DirectoryServices.ActiveDirectory.Forest]::GetCurrentForest()
     $d = @($forest.Domains | Where-Object { $_.Name -ieq $dom })
     if ($d.Count -eq 0) { return (& $no ('{0} is not a domain of this forest, so its DNS servers are not known' -f $dom)) }
-    # VERIFY-1 V1-09: a domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
+    # A domain whose controllers cannot be listed, or that lists none, proves nothing (and must not stop the script with an error).
     $dcs = @()
     try { $dcs = @($d[0].DomainControllers | Select-Object -First 3 | ForEach-Object { [string]$_.Name } | Where-Object { $_ }) } catch { return (& $no ('the domain controllers of {0} could not be listed ({1})' -f $dom, $_.Exception.Message)) }
     if ($dcs.Count -eq 0) { return (& $no ('the domain {0} lists no domain controller, so its DNS servers cannot be asked' -f $dom)) }
@@ -5624,7 +5626,7 @@ foreach ($hd in $holders) {
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (,[byte[]]$match[0])
 if ($cert.NotAfter -gt (Get-Date) -and -not $NoValidCertificateLeft) { Exit-Result 1 ('Result: not fixed - the CA certificate {0} is valid until {1:yyyy-MM-dd}, so logon certificates the CA issued may still be valid and stop working. Run again with -NoValidCertificateLeft only when you know that no certificate it issued is still valid. Nothing was changed.' -f $want, $cert.NotAfter) }
 # 2. Backup: every NTAuth certificate as a file.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -5719,7 +5721,7 @@ trap {
     if ($changed) { Write-Output ('Result: stopped partway - an unexpected error after the change began: {0} The state before the change is in {1}.' -f $_.Exception.Message, $BackupPath); if ($undo) { Write-Output $undo }; exit 2 }
     Write-Output ('Result: not fixed - an unexpected error: {0} Nothing was changed.' -f $_.Exception.Message); exit 1
 }
-# CA names in directory paths (owner decision D60, RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
+# CA names in directory paths (RFC 4514): a name is escaped before it goes into a path, so a CA whose name holds a
 # comma, a plus sign or another special character is found under its own name, never under another one.
 function ConvertTo-RdnValue([string]$Value) {
     $sb = New-Object System.Text.StringBuilder
@@ -5760,7 +5762,7 @@ $members = @($group.Properties['member'] | ForEach-Object { [string]$_ })
 Write-Output ('Before: CA {0} on {1} = {2}; {3}\Cert Publishers has {4} member(s); the CA is a member: {5}' -f $CAName, $caHost, $caDn, $Domain, $members.Count, ($members -contains $caDn))
 if ($members -contains $caDn) { Exit-Result 0 'Result: nothing to do - the CA is already a member.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -5935,7 +5937,7 @@ foreach ($n in @($RuleName)) {
 }
 if ($toDisable.Count -eq 0 -and $toEnable.Count -eq 0) { Exit-Result 0 'Result: nothing to do - the rules named are in that state already.' }
 # 2. Backup: the whole firewall policy.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -6104,7 +6106,7 @@ if ($wrong.Count -eq 0) {
     Exit-Result 1 'Result: not fixed - no local NRPT rule sends the name to a server that answers differently; fix the item(s) listed above (a stale cache entry clears itself, or with Clear-DnsClientCache). Nothing was changed.'
 }
 # 2. Backup: every property of each rule to remove, and the command that puts it back.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
@@ -6204,7 +6206,7 @@ $fromDc = ($dcs -contains $srcHost) -or (@($dcs | Where-Object { $_.Split('.')[0
 Write-Output ('Before: Type={0}; NtpServer={1}; source now: {2} (a domain controller of this domain: {3})' -f $par.Type, $par.NtpServer, $src, $fromDc)
 if ($par.Type -eq 'NT5DS' -and $fromDc) { Exit-Result 0 'Result: nothing to do - this member follows the domain hierarchy.' }
 # 2. Backup.
-# The backup folder (owner decision D32): created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
+# The backup folder: created with access for Administrators and SYSTEM only; a folder given with -BackupPath that
 # already exists is used as it is. Nothing is changed before the backup below is written and checked.
 if (-not (Test-Path -LiteralPath $BackupPath)) {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity

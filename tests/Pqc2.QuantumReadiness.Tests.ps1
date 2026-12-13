@@ -198,6 +198,13 @@ Describe 'PQC-2 PQ1-2: Quantum Readiness uses the issued counts (coverage, model
         $c.State | Should -Be 'NotUsed'
         $c4 = @(@($r.Model.Stages | Where-Object Number -eq 4)[0].Criteria)[0]
         $c4.Evidence | Should -Match 'issued certificates were not read'
+        # Merged with main's rule (C3B-11): what was not read is "could not check", never "not met", also when an address was seen.
+        ($null -eq $c4.Met) | Should -BeTrue
+        $row = { param($T, $C) [pscustomobject]@{ Touchpoint = $T; Class = $C } }
+        foreach ($x in @($null, $null), @([pscustomobject]@{ CAs = 2; Read = 1; Others = 0; Self = 1 }, $null), @([pscustomobject]@{ CAs = 2; Read = 2; Others = 0; Self = 1 }, $false), @([pscustomobject]@{ CAs = 2; Read = 1; Others = 1; Self = 0 }, $true)) {
+            $s4 = InModuleScope MspkiHealthCheck -Parameters @{ I = $x[0]; R = @((& $row 'TLS' 'QuantumVulnerable')) } { param($I, $R) @((Get-MspkiQuantumStageCriteria -Inventory ([pscustomobject]@{ AdRead = $true; TemplatesRead = $true; EnterpriseCAs = @() }) -Rows $R -Issued $I).Stage4)[0] }
+            [string]$s4.Met | Should -BeExactly ([string]$x[1])
+        }
     }
     It 'with only pilot certificates (this computer, the running account) the coverage is Read and Stage 4 is not reached' {
         $iss = & $script:Issued @((& $script:Row $script:MlDsa65 '15616' 'CORP\web01$'), (& $script:Row $script:Rsa '2048' 'CORP\u1' 'Issued' 300 'User'))

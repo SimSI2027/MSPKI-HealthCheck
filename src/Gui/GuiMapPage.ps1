@@ -406,11 +406,27 @@ function Get-MspkiGuiMapOptions {
     return @{ Status = $st; Type = $ty; FocusId = $fo; OnlyProblems = [bool]$ui.ChkMapProblems.IsChecked; Expanded = $g.MapExpanded.Clone(); Search = [string]$ui.FltMap.Text; Threshold = $script:MspkiGuiMapClusterThreshold; ViewWidth = $vw }
 }
 
+function Test-MspkiGuiMapRelayoutDue {
+    # Whether the page's map should be laid out again for the width its view has now (Test-MspkiGuiMapRelayout with the window's numbers).
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -eq $g.Ui.MapViewport) { return $false }
+    $cw = 0.0; if ($null -ne $g.MapPageCanvas) { $cw = [double]$g.MapPageCanvas.Width }
+    return [bool](Test-MspkiGuiMapRelayout -LaidOutFor ([double]$g.MapLayoutWidth) -ViewWidth ([double]$g.Ui.MapViewport.ActualWidth - 32) -ContentWidth $cw -Scale ([double]$script:MspkiGuiMapFloorScale))
+}
+
+function Test-MspkiGuiMapAtAutoFit {
+    # GUI-9 (C3B-03): whether the page's map still stands exactly where the last automatic fit put it (the user did not zoom or move it).
+    $g = $script:MspkiGui
+    if ($null -eq $g -or -not [string]$g.MapAutoFit) { return $false }
+    return ([string]$g.MapAutoFit -eq ('{0}|{1}|{2}' -f $g.MapZoom, $g.MapOffX, $g.MapOffY))
+}
+
 function Request-MspkiGuiMapRelayout {
-    # Starts (or restarts) the short wait after which the page's map is laid out again for the width the view has now.
+    # Starts (or restarts) the short wait after which the page's map is laid out again for the width the view has now. GUI-9 (C3B-03):
+    # also when only a new fit is due: the map stands where it was fitted and the view has another size (the old place could cut a label).
     $g = $script:MspkiGui
     if ($null -eq $g.MapRelayoutTimer -or $null -eq $g.MapPageModel) { return }
-    if (-not (Test-MspkiGuiMapRelayout -LaidOutFor ([double]$g.MapLayoutWidth) -ViewWidth ([double]$g.Ui.MapViewport.ActualWidth - 32))) { return }
+    if (-not (Test-MspkiGuiMapRelayoutDue) -and -not (Test-MspkiGuiMapAtAutoFit)) { return }
     $g.MapRelayoutTimer.Stop(); $g.MapRelayoutTimer.Start()
 }
 
@@ -548,16 +564,80 @@ function Set-MspkiGuiMapFit {
     # to a view of no size (100 %, top left) and the request was dropped; now it is fitted when the page gets its size.
     if ($Readable -and $vw -le 0) { $g.MapFitPending = $true; return }
     $f = Get-MspkiGuiMapFit -ContentWidth $cv.Width -ContentHeight $cv.Height -ViewWidth $vw -ViewHeight $vh
-    if ($Readable -and $f.Scale -lt 0.84) {
-        $s = 0.84
+    if ($Readable -and $f.Scale -lt $script:MspkiGuiMapFloorScale) {
+        $s = [double]$script:MspkiGuiMapFloorScale
         # GUI-2 (A5-31): a map taller than the view is not centred with both its top and its bottom cut. FINISH-1 B2 (AUDIT-6A A6A-15):
         # it opens on its CAs (Get-MspkiGuiMapOpenY): at its top while they are on show from there, else centred on them.
         $y = ($vh - $cv.Height * $s) / 2.0
-        if ($y -lt 8) { $y = Get-MspkiGuiMapOpenY -Model $g.MapPageModel -Scale $s -ViewHeight $vh -ContentHeight ([double]$cv.Height) -Top 36 }
-        Set-MspkiGuiMapTransform -Scale $s -X ([math]::Max(16.0, ($vw - $cv.Width * $s) / 2.0)) -Y $y
+        if ($y -lt 8) {
+            $y = Get-MspkiGuiMapOpenY -Model $g.MapPageModel -Scale $s -ViewHeight $vh -ContentHeight ([double]$cv.Height) -Top 36
+            # GUI-8 (V2-09): the top edge of the view never cuts a node in half (at 150 % scaling and at the minimum size the first
+            # address of the right column sat half under the filter bar). GUI-9 (C3B-03): with what each node really covers (its
+            # badge above, its two-line label below), so that the gap between two rows of a dense column is found.
+            try {
+                $top = 36.0; if ($null -ne $g.MapPageDrawn -and $null -ne $g.MapPageDrawn.Top) { $top = [double]$g.MapPageDrawn.Top }
+                $labelHeight = 34.0
+                if ($null -ne $g.MapPageDrawn) { foreach ($d in @($g.MapPageDrawn.Nodes)) { if ($null -ne $d -and $null -ne $d.Label -and $d.Label.ActualHeight -gt $labelHeight) { $labelHeight = [double]$d.Label.ActualHeight } } }
+                $nodes = @(foreach ($n in @($g.MapPageModel.Nodes)) { if ($null -ne $n) { $n } })
+                $centers = New-Object 'double[]' $nodes.Count; $above = New-Object 'double[]' $nodes.Count; $below = New-Object 'double[]' $nodes.Count
+                for ($i = 0; $i -lt $nodes.Count; $i++) {
+                    $reach = Get-MspkiGuiMapNodeReach -Node $nodes[$i] -LabelHeight $labelHeight
+                    $centers[$i] = [double]$nodes[$i].Y + $top; $above[$i] = $reach.Above; $below[$i] = $reach.Below
+                }
+                $cas = @(foreach ($n in $nodes) { if ([string]$n.Kind -in @('CA', 'Unknown')) { [double]$n.Y + $top } })
+                $keep = -1.0; if ($cas.Count -gt 0) { $keep = [math]::Max(0.0, ($cas | Measure-Object -Minimum).Minimum - 26) }
+                # The first CA stays in view only if it was in view before the snap.
+                if ($keep -ge 0 -and ($y + $keep * $s) -lt 0) { $keep = -1.0 }
+                $y = Get-MspkiGuiMapSnapY -Y $y -Scale $s -Centers $centers -Above $above -Below $below -KeepTop $keep
+            }
+            catch { $null = $_ }
+        }
+        # GUI-9 (C3B-03): a map a little wider than the view opens centred on its objects, so the last label is not cut on the right.
+        Set-MspkiGuiMapTransform -Scale $s -X (Get-MspkiGuiMapOpenX -ContentWidth ([double]$cv.Width) -Scale $s -ViewWidth $vw) -Y $y
+        $g.MapAutoFit = '{0}|{1}|{2}' -f $g.MapZoom, $g.MapOffX, $g.MapOffY
         return
     }
     Set-MspkiGuiMapTransform -Scale $f.Scale -X $f.X -Y $f.Y
+    # Where an automatic fit put the map (it follows the view's size until the user zooms or moves it); '' after the user's own "Fit".
+    $g.MapAutoFit = $(if ($Readable) { '{0}|{1}|{2}' -f $g.MapZoom, $g.MapOffX, $g.MapOffY } else { '' })
+}
+
+function Update-MspkiGuiMapLegendMode {
+    <#
+    .SYNOPSIS
+    GUI-8 (V2-09, G7-6): in a short window (the root is tagged "Short") the legend of the map is behind the "Legend" button of the
+    footer, so the map keeps its height; otherwise the legend is on show and the button is not.
+    #>
+    [CmdletBinding()]
+    param()
+    $g = $script:MspkiGui
+    if ($null -eq $g -or $null -eq $g.Window) { return }
+    $ui = $g.Ui
+    if ($null -eq $ui.BtnMapLegend -or $null -eq $ui.MapPageLegend) { return }
+    $short = ([string]$g.Window.Content.Tag -eq 'Short')
+    $btn = $(if ($short) { 'Visible' } else { 'Collapsed' })
+    $legend = $(if (-not $short -or [bool]$ui.BtnMapLegend.IsChecked) { 'Visible' } else { 'Collapsed' })
+    if ([string]$ui.BtnMapLegend.Visibility -ne $btn) { $ui.BtnMapLegend.Visibility = $btn }
+    if ([string]$ui.MapPageLegend.Visibility -ne $legend) { $ui.MapPageLegend.Visibility = $legend }
+    [System.Windows.Automation.AutomationProperties]::SetName($ui.BtnMapLegend, $(if ([bool]$ui.BtnMapLegend.IsChecked) { 'Hide the legend of the map' } else { 'Show the legend of the map' }))
+}
+
+function Get-MspkiGuiMapNodeRect {
+    <#
+    .SYNOPSIS
+    GUI-8 (V2-09): the box of every drawn node (icon and label) on the map's canvas, as a flat array of left, top, right, bottom. Made
+    once per drawing; the minimap asks it where it would cover nothing.
+    #>
+    param([AllowNull()]$Drawn)
+    if ($null -eq $Drawn -or $null -eq $Drawn.Nodes) { return [double[]]@() }
+    $top = 0.0; if ($null -ne $Drawn.Top) { $top = [double]$Drawn.Top }
+    $list = New-Object 'System.Collections.Generic.List[double]'
+    foreach ($d in $Drawn.Nodes) {
+        if ($null -eq $d -or $null -eq $d.Node) { continue }
+        $cy = [double]$d.Node.Y + $top
+        $list.Add([double]$d.Node.X - 24); $list.Add($cy - 24); $list.Add([double]$d.LabelEnd); $list.Add($cy + 24)
+    }
+    return [double[]]$list.ToArray()
 }
 
 function Step-MspkiGuiMapZoomBy {
@@ -608,6 +688,27 @@ function Update-MspkiGuiMiniMap {
     # GUI-7 W-22: a small view has no room for it (it covered the nodes in the lower right at the minimum window size); there the
     # whole map is one press away (Fit, Ctrl+0) and the view moves by dragging or with Shift and the arrow keys.
     $show = (($large -or -not $fits) -and (Test-MspkiGuiMiniMapRoom -ViewWidth $vw -ViewHeight $vh))
+    # GUI-8 (V2-09): the minimap sits in the corner where it covers no object (at 125 % scaling it lay over a label at the right edge).
+    # While the map is dragged it stays where it is; it is placed again when the drag ends. When every corner would cover an object it
+    # is left out, except on a large estate (300 objects or more), where it is the way to get about and keeps its usual corner.
+    if ($show) {
+        $dragging = ($g.MapDrag -is [hashtable] -and [bool]$g.MapDrag.Moved -and $g.MapDrag.ContainsKey('Start'))
+        if (-not $dragging) {
+            if ($null -eq $g.MapNodeRects -or -not [object]::ReferenceEquals($g.MapNodeRectsOf, $g.MapPageDrawn)) { $g.MapNodeRects = Get-MspkiGuiMapNodeRect -Drawn $g.MapPageDrawn; $g.MapNodeRectsOf = $g.MapPageDrawn }
+            $src = [double[]]$g.MapNodeRects
+            $view = New-Object 'double[]' $src.Length
+            for ($i = 0; $i -lt $src.Length; $i += 4) { $view[$i] = $src[$i] * $s + $g.MapOffX; $view[$i + 1] = $src[$i + 1] * $s + $g.MapOffY; $view[$i + 2] = $src[$i + 2] * $s + $g.MapOffX; $view[$i + 3] = $src[$i + 3] * $s + $g.MapOffY }
+            $corner = Get-MspkiGuiMiniMapCorner -ViewWidth $vw -ViewHeight $vh -Rects $view
+            if (-not $corner -and $large) { $corner = 'BottomRight' }
+            $g.MiniMapCorner = $corner
+            if ($corner) {
+                $ha = $(if ($corner -like '*Left') { 'Left' } else { 'Right' }); $va = $(if ($corner -like 'Top*') { 'Top' } else { 'Bottom' })
+                if ([string]$ui.MiniMap.HorizontalAlignment -ne $ha) { $ui.MiniMap.HorizontalAlignment = $ha }
+                if ([string]$ui.MiniMap.VerticalAlignment -ne $va) { $ui.MiniMap.VerticalAlignment = $va }
+            }
+        }
+        if (-not [string]$g.MiniMapCorner) { $show = $false }
+    }
     $ui.MiniMap.Visibility = $(if ($show) { 'Visible' } else { 'Collapsed' })
     if (-not $show) { return }
     $mw = 176.0; $mh = 116.0
@@ -910,6 +1011,7 @@ function Initialize-MspkiGuiMapPage {
     $ui.FltMap.Add_TextChanged({ $s = $script:MspkiGui; if (-not $s.MapFilterSilent -and $null -ne $s.Data) { $s.MapSearchTimer.Stop(); $s.MapSearchTimer.Start() } })
     $ui.BtnMapCollapse.Add_Click({ $script:MspkiGui.MapExpanded = @{}; Update-MspkiGuiMapPage })
     $ui.BtnMapClearEmpty.Add_Click({ Clear-MspkiGuiMapFilter })
+    if ($null -ne $ui.BtnMapLegend) { $ui.BtnMapLegend.Add_Click({ try { Update-MspkiGuiMapLegendMode } catch { $null = $_ } }) }
     $ui.RbMapCanvas.Add_Checked({ Set-MspkiGuiMapViewMode -Mode Map })
     $ui.RbMapTree.Add_Checked({ Set-MspkiGuiMapViewMode -Mode Tree })
     $ui.BtnZoomIn.Add_Click({ Step-MspkiGuiMapZoomBy -Direction In })
@@ -928,7 +1030,13 @@ function Initialize-MspkiGuiMapPage {
     $g.MapRelayoutTimer.Add_Tick({
             $s = $script:MspkiGui
             $s.MapRelayoutTimer.Stop()
-            try { if ($null -ne $s.MapPageModel -and $s.Ui.MapViewport.IsVisible -and (Test-MspkiGuiMapRelayout -LaidOutFor ([double]$s.MapLayoutWidth) -ViewWidth ([double]$s.Ui.MapViewport.ActualWidth - 32))) { Update-MspkiGuiMapPage -Fit } } catch { $null = $_ }
+            try {
+                if ($null -ne $s.MapPageModel -and $s.Ui.MapViewport.IsVisible) {
+                    if (Test-MspkiGuiMapRelayoutDue) { Update-MspkiGuiMapPage -Fit }
+                    elseif ((Test-MspkiGuiMapAtAutoFit) -and $null -ne $s.MapPageCanvas) { Set-MspkiGuiMapFit -Readable }
+                }
+            }
+            catch { $null = $_ }
         })
     $vp.Add_PreviewMouseWheel({
         param($s, $e)
@@ -971,6 +1079,8 @@ function Initialize-MspkiGuiMapPage {
         if ($d.Moved) { $x.Ui.MapViewport.ReleaseMouseCapture(); $x.Ui.MapViewport.Cursor = $null; $e.Handled = $true }
         # The flag survives this event so that a node under the mouse does not treat the end of a drag as a click.
         $x.MapDrag = $(if ($d.Moved) { @{ Moved = $true } } else { $null })
+        # GUI-8 (V2-09): the drag is over: the minimap is placed again, in a corner where it covers no object.
+        if ($d.Moved) { try { Update-MspkiGuiMiniMap } catch { $null = $_ } }
         if ($d.Moved) { $null = $x.Window.Dispatcher.BeginInvoke([Action]{ $script:MspkiGui.MapDrag = $null }, [System.Windows.Threading.DispatcherPriority]::Background) }
     })
     $vp.Add_KeyDown({ param($s, $e) if (Invoke-MspkiGuiMapKey -Key $e.Key -Modifiers ([System.Windows.Input.Keyboard]::Modifiers)) { $e.Handled = $true } })

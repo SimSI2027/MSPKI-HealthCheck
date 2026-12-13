@@ -86,7 +86,10 @@ BeforeAll {
                 $r[('Texts_' + $page)] = $seen
             }
             $key = { param([string]$k, [bool]$ctrl = $false) [void](Invoke-MspkiGuiShortcut -Key $k -Ctrl $ctrl -Alt $false -Shift $false); & $settle }
-            $sizes = [ordered]@{ min = (Get-MspkiGuiSnapshotMinimumSize -Window $win); fhd = (New-Object System.Windows.Size(1920, 1080)) }
+            # GUI-8 (G7-6): the minimum height went from 700 to 600 so that the window fits a 1920 x 1080 screen at 150 % with the taskbar.
+            # "h700" is the size the eight-rows rule was written for (the old minimum; a short window too since GUI-8); at the new minimum fewer rows fit and the list scrolls.
+            $minSize = Get-MspkiGuiSnapshotMinimumSize -Window $win
+            $sizes = [ordered]@{ min = $minSize; h700 = (New-Object System.Windows.Size($minSize.Width, ($minSize.Height + 100))); fhd = (New-Object System.Windows.Size(1920, 1080)) }
             foreach ($sz in $sizes.Keys) {
                 Set-MspkiGuiSnapshotLayout -Window $win -Width $sizes[$sz].Width -Height $sizes[$sz].Height
                 & $settle
@@ -187,9 +190,13 @@ Describe 'A2: no text is cut without a way to read it in full' {
 }
 
 Describe 'A3 (D9, D10, D11, D12, D24): the Templates view' {
-    It 'shows at least eight template rows at the minimum size, with the "not read" notice on one line and no horizontal scroll bar' {
+    It 'shows at least eight template rows at 700 px of height, and five or more at the minimum size (600 px, GUI-8), where the rest scroll' {
+        $script:W.TplMode_h700 | Should -Be 'Narrow'
+        $script:W.TplRows_h700 | Should -BeGreaterOrEqual 8
+        $script:W.TplRows_min | Should -BeGreaterOrEqual 5
+    }
+    It 'shows the templates at the minimum size with the "not read" notice on one line and no horizontal scroll bar' {
         $script:W.TplMode_min | Should -Be 'Narrow'
-        $script:W.TplRows_min | Should -BeGreaterOrEqual 8
         $script:W.TplHScroll_min | Should -Be 'Collapsed'
         ([string]$script:W.TplNote_min) | Should -Match '^(2\d|3[0-2])\|True$'
         $script:W.TplLegendButton_min | Should -BeTrue

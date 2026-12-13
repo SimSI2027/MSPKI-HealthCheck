@@ -20,7 +20,7 @@ function Write-MspkiRunReport {
     $csv = Join-Path $Folder 'findings.csv'
     $html = Join-Path $Folder 'report.html'
     try {
-        $result.CsvPath = Export-MspkiCsv -Path $csv -Findings $Findings
+        $result.CsvPath = Export-MspkiCsv -Path $csv -Findings $Findings -ToolVersion $RunInfo.ToolVersion
         Write-MspkiLog -Message ('Wrote {0}' -f $csv)
     }
     catch {
@@ -32,7 +32,7 @@ function Write-MspkiRunReport {
     if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['TemplateMatrix'] -and $null -ne $Inventory.TemplateMatrix) {
         $mcsv = Join-Path $Folder 'template-matrix.csv'
         try {
-            Write-MspkiOutputFile -Path $mcsv -Content (ConvertTo-MspkiTemplateMatrixCsv -Matrix $Inventory.TemplateMatrix) -Bom
+            Write-MspkiOutputFile -Path $mcsv -Content (Add-MspkiCsvToolVersion -Csv (ConvertTo-MspkiTemplateMatrixCsv -Matrix $Inventory.TemplateMatrix) -ToolVersion $RunInfo.ToolVersion) -Bom
             $result.MatrixCsvPath = $mcsv
             Write-MspkiLog -Message ('Wrote {0}' -f $mcsv)
         }
@@ -48,7 +48,7 @@ function Write-MspkiRunReport {
         $p = Join-Path $Folder $x.Name
         try {
             $content = $(if ($x.Prop -eq 'EndpointTable') { ConvertTo-MspkiEndpointCsv -Table $Inventory.EndpointTable } else { ConvertTo-MspkiLocalCertificateCsv -List $Inventory.LocalCertificates })
-            Write-MspkiOutputFile -Path $p -Content $content -Bom
+            Write-MspkiOutputFile -Path $p -Content (Add-MspkiCsvToolVersion -Csv $content -ToolVersion $RunInfo.ToolVersion) -Bom
             Write-MspkiLog -Message ('Wrote {0}' -f $p)
         }
         catch {
@@ -59,7 +59,7 @@ function Write-MspkiRunReport {
     # BUILD-3 F3: decommission-readiness.csv, when the run built the readiness.
     if ($null -ne $Inventory -and $null -ne $Inventory.PSObject.Properties['DecommissionReadiness'] -and $null -ne $Inventory.DecommissionReadiness) {
         $p = Join-Path $Folder 'decommission-readiness.csv'
-        try { Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiDecommissionCsv -Readiness $Inventory.DecommissionReadiness) -Bom; Write-MspkiLog -Message ('Wrote {0}' -f $p) }
+        try { Write-MspkiOutputFile -Path $p -Content (Add-MspkiCsvToolVersion -Csv (ConvertTo-MspkiDecommissionCsv -Readiness $Inventory.DecommissionReadiness) -ToolVersion $RunInfo.ToolVersion) -Bom; Write-MspkiLog -Message ('Wrote {0}' -f $p) }
         catch {
             Write-MspkiLog -Level Error -Message ('Could not write decommission-readiness.csv: {0}' -f $_.Exception.Message)
             [void]$result.Errors.Add((New-MspkiErrorFinding -ErrorInfo (Get-MspkiErrorInfo $_) -Category 'Run' -Role 'Run' -Target 'decommission-readiness.csv' -Sources 'Run' -Action 'writing decommission-readiness.csv' -Stage 'Report'))
@@ -71,7 +71,7 @@ function Write-MspkiRunReport {
         foreach ($x in @(@{ Name = 'QuantumInventory.csv'; Csv = $true }, @{ Name = 'QuantumInventory.json'; Csv = $false })) {
             $p = Join-Path $Folder $x.Name
             try {
-                if ($x.Csv) { Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiQuantumInventoryCsv -Model $qm) -Bom }
+                if ($x.Csv) { Write-MspkiOutputFile -Path $p -Content (Add-MspkiCsvToolVersion -Csv (ConvertTo-MspkiQuantumInventoryCsv -Model $qm) -ToolVersion $RunInfo.ToolVersion) -Bom }
                 else { Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiQuantumInventoryJson -Model $qm -RunInfo $RunInfo) }
                 Write-MspkiLog -Message ('Wrote {0}' -f $p)
             }

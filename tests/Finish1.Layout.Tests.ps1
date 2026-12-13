@@ -86,7 +86,10 @@ BeforeAll {
                 }
                 [pscustomobject]$o
             }
-            $sizes = [ordered]@{ min = (Get-MspkiGuiSnapshotMinimumSize -Window $win); fhd = (New-Object System.Windows.Size(1920, 1080)) }
+            # GUI-8 (G7-6): the minimum height went from 700 to 600 so that the window fits a 1920 x 1080 screen at 150 % with the taskbar.
+            # "h700" is the size the eight-rows rule was written for (the old minimum; a short window too since GUI-8); at the new minimum fewer rows fit and the list scrolls.
+            $minSize = Get-MspkiGuiSnapshotMinimumSize -Window $win
+            $sizes = [ordered]@{ min = $minSize; h700 = (New-Object System.Windows.Size($minSize.Width, ($minSize.Height + 100))); fhd = (New-Object System.Windows.Size(1920, 1080)) }
             foreach ($sz in $sizes.Keys) {
                 Set-MspkiGuiSnapshotLayout -Window $win -Width $sizes[$sz].Width -Height $sizes[$sz].Height
                 & $settle
@@ -189,11 +192,18 @@ Describe 'A6A-11: the Findings page shows at least eight findings at the minimum
         $script:W.Tab_min | Should -Be 'TabFindings'
         $script:W.Total_min | Should -BeGreaterThan 12
     }
-    It 'at the minimum size the filters are behind one button and eight rows or more are whole' {
+    It 'at 700 px of height the filters are behind one button and eight rows or more are whole' {
+        $script:W.FiltersButton_h700 | Should -BeTrue
+        $script:W.FilterBlock_h700 | Should -BeFalse
+        $script:W.Search_h700 | Should -BeTrue
+        $script:W.Rows_h700 | Should -BeGreaterOrEqual 8
+    }
+    It 'at the minimum size (600 px, GUI-8) five rows or more are whole and the rest scroll' {
         $script:W.FiltersButton_min | Should -BeTrue
         $script:W.FilterBlock_min | Should -BeFalse
         $script:W.Search_min | Should -BeTrue
-        $script:W.Rows_min | Should -BeGreaterOrEqual 8
+        $script:W.Rows_min | Should -BeGreaterOrEqual 5
+        $script:W.Total_min | Should -BeGreaterThan $script:W.Rows_min
     }
     It 'at 1920 x 1080 the filters are on the page as before, with no button' {
         $script:W.FiltersButton_fhd | Should -BeFalse

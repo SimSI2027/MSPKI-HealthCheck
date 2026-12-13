@@ -417,7 +417,7 @@ BeforeAll {
 Describe 'Navigation and shortcuts (GUI-DESIGN 11.2)' {
     It 'opened without a Windows message box' { $script:Msg.Count | Should -Be 0 }
     It 'shows "CAs and templates" third in the navigation pane' {
-        $script:W.NavOrder | Should -Be 'TabSummary,TabFindings,TabPki,TabMap,TabTimeline,TabObjects,TabServices,TabHistory,TabLog,TabLearn'
+        $script:W.NavOrder | Should -Be 'TabSummary,TabFindings,TabPki,TabMap,TabTimeline,TabObjects,TabServices,TabHistory,TabLog,TabQuantum,TabLearn'
         $script:W.StartTab | Should -Be 'TabSummary'; $script:W.StartNav | Should -Be 'TabSummary'
         $script:W.NavClick | Should -Be 'TabPki'
     }
@@ -430,7 +430,7 @@ Describe 'Navigation and shortcuts (GUI-DESIGN 11.2)' {
     }
     It 'takes F1 as a real key press from inside the page (A5-28)' { $script:W.RealF1 | Should -Be 'TabLearn' }
     It 'says the same shortcuts in the navigation tooltips and in the palette' {
-        $script:W.NavTips | Should -Be 'Overview (Ctrl+1)|Findings (Ctrl+2)|CAs and templates (Ctrl+3)|Discovery map (Ctrl+4)|Timeline (Ctrl+5)|Objects (Ctrl+6)|PKI services (Ctrl+7)|History (Ctrl+8)|Run log (Ctrl+9)|Learn (F1)'
+        $script:W.NavTips | Should -Be 'Overview (Ctrl+1)|Findings (Ctrl+2)|CAs and templates (Ctrl+3)|Discovery map (Ctrl+4)|Timeline (Ctrl+5)|Objects (Ctrl+6)|PKI services (Ctrl+7)|History (Ctrl+8)|Run log (Ctrl+9)|Quantum Readiness|Learn (F1)'
         $script:W.PalettePages | Should -BeLike '*Go to CAs and templates=Ctrl+3=page:9*'
         $script:W.PalettePages | Should -BeLike '*Go to Discovery map=Ctrl+4=page:2*'
         $script:W.PalettePages | Should -BeLike '*Go to Learn=F1=page:8'

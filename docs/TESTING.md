@@ -1,4 +1,4 @@
-# Testing MSPKI Health Check on a real domain
+# Testing MSPKI Health Check on a real domain: test round 2
 
 This page is for the people who try the tool on a real, domain-joined Windows computer. You do not need to be a PKI or
 PowerShell expert: every step says what to press and what you should see. Plan about an hour for the whole list; each step
@@ -10,6 +10,20 @@ thing it writes is a folder of result files on this computer, under `out\` in th
 What we want to learn from you: whether the window tells the truth about your PKI, whether it is easy to understand, and whether
 anything in the window misbehaves. A finding that you know is wrong is the most useful thing you can report.
 
+## Test round 2 at a glance
+
+- **Version under test: v0.1.0-test2.** The plan of the earlier round, with the roles, the severities and the exit criteria this round keeps,
+  is in [TEST-ROUND-1.md](TEST-ROUND-1.md).
+- **New since round 1:** the **CAs and templates** page (step 4b), the **Quantum Readiness** page (see "The window in one minute"), **Copy fix
+  script** (step 16: read it, never run it as part of the test) and the newer sections of the report (step 17). What a normal user may not
+  read now says **needs rights**, with the exact right and server (step 15).
+- **If you have 30 minutes:** steps 1, 3, 4, 4b, 9, 13 and 16. The whole list takes about an hour.
+- **Nobody has tried these yet, so they help most:** a Windows contrast theme (step 11.2), a screen reader, a screen at 125 % or 150 %, and a
+  laptop away from the office (step 14).
+- **Report back** with the **Tester feedback** template on the project's GitHub page: describe what you saw in your own words, and never post
+  real names, result files or screenshots of a real run there. The page is public. If the project owner needs files, send them privately
+  (see "What to report").
+
 ## Before you start
 
 - Use a Windows computer that is **joined to the domain**, and log on with your normal domain account.
@@ -20,15 +34,15 @@ anything in the window misbehaves. A finding that you know is wrong is the most 
 
 ### Get the tool (5 minutes)
 
-1. Open the project's Releases page on GitHub (https://github.com/SimSI2027/MSPKI-HealthCheck/releases) and find the release your
-   test round names (for round 1: **v0.1.0-test1**). Download two files from it: the zip (`MSPKI-HealthCheck-v0.1.0-test1.zip`) and
-   `SHA256SUMS`. Use only the release zip, not "Download ZIP" on the code page: the release is the build everyone tests.
+1. Open the project's Releases page on GitHub (https://github.com/SimSI2027/MSPKI-HealthCheck/releases) and find the release of this
+   test round: **v0.1.0-test2**. Download two files from it: the zip (`MSPKI-HealthCheck-v0.1.0-test2.zip`) and
+   `SHA256SUMS.txt`. Use only the release zip, not "Download ZIP" on the code page: the release is the build everyone tests.
 2. **Check that the zip is the one that was published.** Open Windows PowerShell in your Downloads folder and type:
-   `Get-FileHash .\MSPKI-HealthCheck-v0.1.0-test1.zip -Algorithm SHA256`
-   **You should see** a long hexadecimal value. Open `SHA256SUMS` in Notepad: the line for the zip must show exactly the same value
-   (capital or small letters do not matter). If it differs, do not use the zip; download it again and tell the project owner.
+   `Get-FileHash .\MSPKI-HealthCheck-v0.1.0-test2.zip -Algorithm SHA256`
+   **You should see** a long hexadecimal value. Open `SHA256SUMS.txt` in Notepad: the line for the zip must show exactly the same value
+   (capital or small letters do not matter); the release page shows it too. If it differs, do not use the zip; download it again and tell the project owner.
 3. **Unblock the zip before you unpack it**, so that Windows does not block every script inside it:
-   `Unblock-File .\MSPKI-HealthCheck-v0.1.0-test1.zip`
+   `Unblock-File .\MSPKI-HealthCheck-v0.1.0-test2.zip`
    (Or: right-click the zip, Properties, tick **Unblock**, OK.)
 4. Unpack it into a folder of your own, for example `C:\Tools` (right-click, **Extract All...**): you get `C:\Tools\MSPKI-HealthCheck`
    with the two start scripts, `src`, `docs` and `tests\fixtures`. Nothing has to be installed and no internet access is needed after this.
@@ -37,9 +51,10 @@ anything in the window misbehaves. A finding that you know is wrong is the most 
 
 ### Which version you have
 
-The title bar shows the version next to the name (for this round **v0.1.0-test1**). For the full details press **Ctrl+K**, type
+The title bar shows the version next to the name (for this round **v0.1.0-test2**). For the full details press **Ctrl+K**, type
 `about` and press Enter. **You should see** a notice at the bottom right with the version, the commit it was built from, the date of
-the run on show and the PowerShell version; the same text is copied to the clipboard. **Paste it at the top of every report** you send.
+the run on show and the PowerShell version; the same text is copied to the clipboard. **Paste it at the top of every report** you send. The report, the
+result files, the exports and the run log name the same version.
 
 ## Start the window
 
@@ -54,7 +69,8 @@ that says whether the window runs as a standard user or as Administrator.
 
 ## The window in one minute
 
-The navigation column on the left has ten pages. Ctrl+1 to Ctrl+9 open them in the order shown; Learn is F1:
+The navigation column on the left has eleven pages. Ctrl+1 to Ctrl+9 open the first nine in the order shown; Learn is F1. The tenth page,
+Quantum Readiness, has no Ctrl+number key: select it in the column, or press Ctrl+K and type "quantum".
 
 | Page | Shortcut | What it shows |
 |---|---|---|
@@ -67,7 +83,12 @@ The navigation column on the left has ten pages. Ctrl+1 to Ctrl+9 open them in t
 | PKI services | Ctrl+7 | Web Enrollment, CES, CEP, NDES, OCSP and the Intune connector |
 | History | Ctrl+8 | Earlier runs, the score over time, and what changed between two runs |
 | Run log | Ctrl+9 | The run step by step |
+| Quantum Readiness | none; Ctrl+K, "quantum" | How far your PKI is on the way to post-quantum cryptography: the stage and the next step, the 2030 and 2035 timeline, each hierarchy, the inventory |
 | Learn | F1 | The PKI words used in the window, explained in plain language, with search |
+
+The **Quantum Readiness page** is planning information: it never changes the score or the exit code, and it has no fix scripts. As a normal
+user you will often see "Partial evidence" there. That is expected: a line the run could not read says "Could not check" and names the exact
+right and server that would unlock it. Please report a line that says "Not met" although the run could not look.
 
 Other keys that work everywhere: **F5** runs a health check, **Esc** stops a run (or clears a search box), **Ctrl+O** opens an earlier
 run, **Ctrl+K** opens the command palette (a search box for every page, command, object and finding), **F6** moves between the parts of

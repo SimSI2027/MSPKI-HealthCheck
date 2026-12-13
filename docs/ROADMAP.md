@@ -612,7 +612,7 @@ CRL, CA certificate, OCSP, CEP, CES, NDES; LDAP where published) and was compare
 | G7-3 | W-31 (focus after Enter in the command palette) has a guard test only: the live cause did not reproduce in-process. | Needs a person with a real keyboard. |
 | G7-4 | Addresses view: "Check again" works for the addresses of the user's own watch-list only, not for addresses a run found, and the list does not fill live during a run (FINISH-1 follow-up 5). | Not built. |
 | G7-5 | Discovery map, tree view at the minimum window size: scrolls sideways with a cut "contains ..." pill. | Kept (normal tree behaviour). |
-| G7-6 | The window's minimum height (700) is higher than the work area of a 1920 x 1080 screen at 150 % scaling with the taskbar on show (1280 x 672). Lowering it means proving the short-window layout again (eight findings on show, A6A-11). | Owner decision. |
+| G7-6 | The window's minimum height (700) is higher than the work area of a 1920 x 1080 screen at 150 % scaling with the taskbar on show (1280 x 672). Lowering it means proving the short-window layout again (eight findings on show, A6A-11). | **Done in GUI-8 (D45):** the minimum is 1080 x 600; below 740 px of height the pages use a short layout and what does not fit scrolls; nothing is cut at 1280 x 640 or at the minimum (`Gui8.DefectsWindow`). |
 | G7-7 | `docs/TESTING.md` keyboard checklist: add a step for "one more Tab leaves the table" (tables are one Tab stop since GUI-7). | Not started (file out of scope in GUI-7). |
 | G7-8 | Needs a person: a screen reader on the new views and sheets; a real Windows high-contrast theme; a real display at 125 % and 150 %; focus visibility with a real keyboard. | Owner or tester. |
 | G7-9 | Independent check of GUI-7: rubric scores (A10 and every other line), the frame set, the seven screens, the defect fixes. | Not started. |
@@ -625,13 +625,13 @@ is done by VERIFY-2.
 |---|---|---|---|---|
 | V2-01 | **High** | D28: "Open report" (button and palette) opens the `report.html` beside a results file opened from disk, and that report prints full fix-script text. Off unless the run on show is live, or open a rebuilt copy with no script text; add a window test with a report beside own, edited and foreign files. | Opus High | Done in FIX-12 (D39, D40): a fresh read-only report from the loaded data; removal-script text in no report. Live proof in the real window, 9 file states (`docs/FIX-12.md`). |
 | V2-02 | **High** | W-19 not closed: map labels read `System.String[]` (`GuiMap.ps1` near 440 wraps the `, $c` return in `@()`); test the caller, not only the function. | Sonnet Medium | Done in FIX-12: the caller is fixed and tested; no type name on the map of a real run. |
-| V2-03 | Medium | High contrast: the Administrator badge's word keeps a system colour on a fixed purple background (1.63:1). | GUI session | Not started. |
+| V2-03 | Medium | High contrast: the Administrator badge's word keeps a system colour on a fixed purple background (1.63:1). | GUI session | **Done in GUI-8:** the badge takes its colours from the palette; in high contrast every colour is a system colour (window test). |
 | V2-04 | Medium | Watch-list findings count in the PKI score (Publication area) and in the exit code; the trend does not separate runs by watch-list. | Owner decision, then Opus High | Done in FIX-12 (D41): watch-list results keep their own status, out of the score and the exit code. The trend part is not built (FIX-12 follow-up F12-6). |
 | V2-05 | Medium | RP-42: the same membership fact is Confirmed (offered) for a CA without AD-publishing templates, Inferred (not offered) for the CA that matters. Stamp the cause on the membership read; keep the impact wording. | Opus High | Done in FIX-12: Confirmed on the same read, cause stamped; the evidence says what is not known. |
 | V2-06 | Medium | RP-21, RP-22 take an IIS backup but no D32 folder; FIX-8 says they take none. | Owner decision (accept IIS backup or Under revision), then Sonnet Medium plus a live cycle each (D33) | Done in FIX-12: D32 folder, no IIS-store backup; live cycle each passed; Offerable. |
 | V2-07 | Low | IIS configuration backups left by FIX-8 cycles on `root-ca01` (4) and `cepces01` (4); 13 older ones on `web01`. | Owner authorisation for a clean-up | Done in FIX-12 for the 8 listed (copied privately, checked by hash, removed). Their source (RP-16, 19, 28, 32, 34) is F12-1; `web01`'s older ones are F12-2. **Done in FIX-13** (F12-1 and F12-2). |
 | V2-08 | Low | D34 checks only the first listed address per host. | Opus High (engine) | Done in FIX-12 (D43): every listed address; live with a wrong address first. |
-| V2-09 | Low | Map: minimap over a label at 125 %; top node of the right column under the filter bar at 150 % and minimum size. | GUI session | Not started. |
+| V2-09 | Low | Map: minimap over a label at 125 %; top node of the right column under the filter bar at 150 % and minimum size. | GUI session | **Done in GUI-8:** the opening view cuts no node at the top, and the minimap stands in a corner where it covers no object (125 %, 150 %, minimum size; window test). |
 | V2-10 | Low | RP-07, 08, 26, 36 restart CertSvc with no pending-state check or time limit (D37 covers starts only). | With F11-2 | Not started. NIGHT-3 (branch, D75): done for RP-05, 06, 07, 08, 09, 26, 36. |
 | V2-11 to V2-18 | Low / Info | `throw` endings (F11-2), D32 parent folder, RP-03 fill (G7-1), OCSP cache note moves exit 0/2, G7-2 judgement, RP-28 over remoting, frame-set staging, D34 (b) scope. | See `docs/VERIFY-2.md` | Recorded. |
 | V2-S | - | Recommended states: RP-37 and RP-41 to Under revision; RP-38 to 40 Offerable after one ghost-CA cycle each on the build that fixes V2-01; RP-21 and RP-22 per V2-06; RP-29 and RP-33 unchanged. | Owner decision | Decided (D44) and done in FIX-12: RP-37, RP-41 Under revision; RP-38 to 40 Offerable after their ghost-CA cycles; RP-21, RP-22 Offerable after live cycles; RP-29, RP-33 unchanged. |
@@ -643,7 +643,7 @@ is done by VERIFY-2.
 | F12-2 | `web01` still holds 8 `pki-mime-*` / `pki-escaping-*` IIS backups from RP-21/RP-22 runs of 2026-11-30, and 5 older named ones (BUILD-2, FIX-4, NIGHT-1). Outside the authorised clean-up (the listed backups of two hosts only). IIS's own `CFGHISTORY_*` snapshots on every host are IIS's configuration history and stay. | **Done in FIX-13 (D57):** the 13 copied privately, checked by hash, removed with `appcmd delete backup` by exact name; `CFGHISTORY_*` untouched. `docs/FIX-13.md` section 3. |
 | F12-3 | Settle waits for CertSvc restarts (RP-07, 08, 26, 36; V2-10), as D37 did for starts (owner decision D45). | After the release. NIGHT-3 (branch, D75): done; live-proven for RP-07, 08, 09, 26, 36. |
 | F12-4 | Replace `throw` endings with the D38 exit codes across the catalog, together with F11-2 (owner decision D45). RP-03 now follows D38. | After the release. NIGHT-3 (branch, D74): done except RP-16, RP-20, RP-34 (not provable in that session) and RP-33 (Withdrawn). |
-| F12-5 | GUI-8 (Fable, D45): V2-03, the map overlays at scaling and minimum size (V2-09), the minimum window height (G7-6), rubric lines A4, A9, A10, C4. G7-2 stays as it is. | GUI-8. |
+| F12-5 | GUI-8 (Fable, D45): V2-03, the map overlays at scaling and minimum size (V2-09), the minimum window height (G7-6), rubric lines A4, A9, A10, C4. G7-2 stays as it is. | **Done in GUI-8** (record: `docs/GUI-8.md`). The rubric lines are not scored there: what changed per line is listed for the independent check. |
 | F12-6 | The trend does not separate runs by watch-list (the rest of V2-04). | Not started. |
 | F12-7 | The gate now offers a Removal entry only on a finding one of its AppliesTo rules fits (the retired-CA removals share one cause). An independent check should confirm that RP-04 is still offered on the real NTAuth leftover finding of a live run (unit-tested on the analyzer's wording; no such fault in the lab in FIX-12). | Independent check. |
 
@@ -668,7 +668,7 @@ is done by VERIFY-2.
 | PQ1-2 | Issued certificates per algorithm (design section 3): the issued-certificate reader reads no algorithm column. Add the public-key algorithm column of the CA database view to the opt-in reader, counts only. | Built on `feature/quantum-readiness-2` (PQC-2, `docs/PQC-2.md`); not merged. |
 | PQ1-3 | Verify the signature of an ML-DSA OCSP answer (today it is named, not verified) through the same in-box Windows verifier (D49). | Later. |
 | PQ1-4 | TLS key exchange: whether an address negotiates hybrid ML-KEM (design section 12). | Later. |
-| PQ1-5 | The window page "Quantum Readiness" (design section 8) from `Inventory.QuantumReadiness`. | A GUI session. |
+| PQ1-5 | The window page "Quantum Readiness" (design section 8) from `Inventory.QuantumReadiness`. | **Done in GUI-8:** the page "Quantum Readiness" (GUI-DESIGN section 18; `docs/GUI-8.md` section 2). |
 | PQ1-6 | PQ-03 cross-links to a health check only for chain signatures; a health check finding for weak template minimum key sizes and weak leaf signatures does not exist yet. | Later. |
 | PQ1-7 | Composite ML-DSA with RSA-PSS (RFC 10073, `mldsa44-rsa2048-pss`) is unknown to this Windows build: such a signature is "Not checked: this Windows can't verify" (D49) until Windows knows it. | Watch. |
 
@@ -694,7 +694,7 @@ is done by VERIFY-2.
 ## FIX-15 follow-ups (2026-12-09; record: `docs/FIX-15.md`)
 | # | Item | State |
 |---|---|---|
-| F15-1 | Low, window. A lookalike leftover (D59) is named in the findings and the report, but the window's CA lifecycle text has no label for it and shows "role in the hierarchy not confirmed" (`GuiLifecycle.ps1`). FIX-15 could not change the window. | A GUI session. |
+| F15-1 | Low, window. A lookalike leftover (D59) is named in the findings and the report, but the window's CA lifecycle text has no label for it and shows "role in the hierarchy not confirmed" (`GuiLifecycle.ps1`). FIX-15 could not change the window. | **Done in GUI-8:** labelled "lookalike leftover" in the Timeline, the chain picker, the chain card and the CA certificate sheet. |
 | F15-2 | Low, catalog. RP-37's printed undo line sets the access list through `$n.ObjectSecurity`; on an ADSI object PowerShell resolves that to an attribute, so the undo likely fails as RP-38 to RP-40's did before FIX-15 (fixed there with `.psbase`). RP-37 is Under revision. | With RP-37's rebuild (D33). NIGHT-3 (branch, D76): rebuilt (every value back, `.psbase`, names escaped); one ghost-CA cycle passed, undo hash-equal; state decided by the next independent check. |
 | F15-3 | Information, catalog. RP-39 removes the CDP object named after the CA (key index 0) only; CDP objects of earlier CA keys ("CA (1)") stay and are reported again. | Done (NIGHT-2): it removes every CDP object of the CA in the host container and its undo restores every one; Offerable again after a ghost-CA cycle with several CDP objects. |
 | F15-4 | Information, engine. The AIA association still uses the CA's display name where the directory object uses the sanitised name; leftovers are now matched by both names (FIX-15), the association itself is unchanged. | Done (NIGHT-2): an AD object's name no longer ties a certificate to a CA; only the CA's own keys do (same public key, previous-CA-certificate hash). A certificate that only sits in an object named after a CA is a lookalike of it. |
@@ -725,8 +725,52 @@ The Migration Planner is in development on a separate branch; it is not part of 
 ## NIGHT-4 follow-ups (2026-12-10; record: `docs/NIGHT-4.md`)
 | # | Item | State |
 |---|---|---|
-| N4-1 | Low, catalog (on `main`). RP-16 and RP-34 still end with `throw`. D78 allowed their live cycles on the dev VM's PKI web site only, which hosts neither Web Enrollment (`/CertSrv`) nor CES/CEP applications, so no fix could be proven there. When converted, RP-16 also needs a real existence check: on a server without Web Enrollment, `appcmd list config "<site>/CertSrv"` answers "None" with exit 0 and `appcmd list app "<site>/CertSrv"` returns the site's root application, so the "does not exist" refusal never fires (the same flaw class as RP-21's, N3-1; seen read-only in NIGHT-4). | Needs an authorisation for the Web Enrollment host (`root-ca01`) and the CES/CEP server (`cepces01`), or an owner decision to convert the text and leave both Under revision. |
-| N4-2 | Information, release. README.md shows an animation from `site/assets/media/`; the release zip never carries `site/` (pinned by a release test), so inside the zip that image shows as its alternative text. D80 covers documents; images were left out. | Owner decides: ship the one image, or keep the zip without it. |
+| N4-1 | Low, catalog (on `main`). RP-16 and RP-34 still end with `throw`. D78 allowed their live cycles on the dev VM's PKI web site only, which hosts neither Web Enrollment (`/CertSrv`) nor CES/CEP applications, so no fix could be proven there. When converted, RP-16 also needs a real existence check: on a server without Web Enrollment, `appcmd list config "<site>/CertSrv"` answers "None" with exit 0 and `appcmd list app "<site>/CertSrv"` returns the site's root application, so the "does not exist" refusal never fires (the same flaw class as RP-21's, N3-1; seen read-only in NIGHT-4). | Needs an authorisation for the Web Enrollment host (`root-ca01`) and the CES/CEP server (`cepces01`), or an owner decision to convert the text and leave both Under revision. After the release: F3B-8 and F3B-9. |
+| N4-2 | Information, release. README.md shows an animation from `site/assets/media/`; the release zip never carries `site/` (pinned by a release test), so inside the zip that image shows as its alternative text. D80 covers documents; images were left out. | Done in FIX-3C (D86): the zip ships the one animation README.md shows, and the release test covers images. |
+
+## GUI-8 follow-ups (2026-12-11; record: `docs/GUI-8.md`)
+| # | Item | State |
+|---|---|---|
+| G8-1 | Documents. The page tables of README.md and `docs/TESTING.md` (and the user guide's list of pages) do not name the Quantum Readiness page; GUI-8 could not change them. `tests/Docs.Tests.ps1` holds that one page in a named list (`$script:notYetInDocs`) and fails when a row is added, so the list is emptied in the same change. | Done in FIX-3B (item 9): all five documents describe the page, and the list is gone; the test enforces it. |
+| G8-2 | Owner decision. Quantum Readiness has no Ctrl+digit shortcut: Ctrl+1 to Ctrl+9 keep their pages and Ctrl+0 is the map's "Fit". It is reached by the page list, the command palette and the Overview line. | Open (owner) |
+| G8-3 | Rubric. Lines A4, A9, A10 and C4 were worked on and not scored; CHECK-3B scores them from the frame set. | Scored in CHECK-3B; what is below 8 goes to GUI-9 (docs/FIX-3B.md, "For GUI-9"). |
+| G8-4 | Needs a person. A look at the window with each of Windows' own high-contrast themes, on a real display at 125 % and 150 %, and with Narrator on the Quantum Readiness page (the tests check names, Tab stops and contrast in code; nobody listened to it). | Open (owner) |
+| G8-5 | Low, window. The whole-window audit (`tests/Gui8.Rubric.Tests.ps1`) does not open tooltips or menus, does not measure table rows that were never created, and does not see a background drawn by a sibling of the text. | Open |
+| G8-6 | Low, window. At the true minimum height (600) the Findings and Templates lists show five rows and scroll; eight rows stay the rule from 700 px. | Open (a choice of GUI-8; see `docs/GUI-8.md` section 5) |
+| G8-7 | Low, wording. The headline shown when Active Directory refuses the read was left as it is, because `docs/TESTING.md` quotes it word for word; the line under it names the exact right (D69). | Open (with G8-1) |
+
+## CHECK-3B and FIX-3B follow-ups (2026-12-12; records: `docs/CHECK-3B.md`, `docs/FIX-3B.md`)
+The window findings that must be fixed before test release 2 (C3B-03, 04, 05, 06, 08 and the window parts of C3B-10 and C3B-20) are the
+work of GUI-9; the list with files and places is in `docs/FIX-3B.md`, "For GUI-9". Everything below is for after the release.
+
+| # | Item | State |
+|---|---|---|
+| F3B-1 | C3B-02, tests. The leftover check matches window titles, so a browser tab that shows the project page counts as a leftover (`tests/TestHelpers.ps1`). | After the release |
+| F3B-2 | C3B-09, developer tool. `tools/dev/Render-MspkiFixFrames.ps1` skips its five frames of the removal confirmation without a word, because its staged message no longer matches the entry. | After the release |
+| F3B-3 | C3B-12, engine. One post-quantum certificate on a watched address sets Quantum Readiness to stage 4 although stages 2 and 3 are not met; decide whether a stage needs the ones before it. | After the release (owner decides the rule) |
+| F3B-4 | C3B-14, window. The four stage names are not explained on the Quantum Readiness page itself. | After the release |
+| F3B-5 | C3B-15, window. The Quantum Readiness page has no Ctrl+digit (also G8-2). | After the release (owner) |
+| F3B-6 | C3B-16, engine. A foreign certificate with only a CA's common name is called that CA's current certificate in one warning (`src/Analyzers/HierarchyHealth.ps1` takes the name from the subject, not from the CA's identity, D59). | After the release |
+| F3B-7 | C3B-19, texts. Some shipped texts, script comments among them, name documents that are not in the release zip. | The advice texts: done in FIX-3C (`tests/Fix3c.Pointers.Tests.ps1`). The catalog scripts ("playbook RP-nn" in their headers, one message of RP-20): after the release, with C3C-09 |
+| F3B-8 | RP-16 (D90): a real check that `/CertSrv` exists, and the exit-code conversion, then a live cycle on the legacy root CA's Web Enrollment. | After the release; needs the owner's lab authorisation for that host |
+| F3B-9 | RP-34: the exit-code conversion, then a live cycle on the CEP/CES server. | After the release; needs the owner's lab authorisation for that server |
+| F3B-10 | RP-41 (NTAuth entry of a retired CA) is Under revision. Until it is decided, RP-37 can rarely finish: a retired CA usually still has its certificate in NTAuth, and RP-37 rightly refuses then. | Open owner decision |
+| F3B-11 | D86: the release zip ships every file README.md links to, images and animations included. The FIX-3B prompt did not list it and did not allow a change of the release builder, so it was not built. | Done in FIX-3C |
+
+## CHECK-3C and FIX-3C follow-ups (2026-12-12; records: `docs/CHECK-3C.md`, `docs/FIX-3C.md`)
+C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after the release.
+
+| # | Kind | Item | State |
+|---|---|---|---|
+| C3C-05 | engine, small | Quantum Readiness: three uncommon ways to "Not met" without evidence; the stage is not raised by them (`docs/CHECK-3C.md` section 2a). | After the release |
+| C3C-07 | mechanical, small | The cut-text audit (`tests/Gui9.CutText.Tests.ps1`) covers five of nine size and theme pairs, and not the welcome page, the run options, the tour or the toasts; a name shrunk to nothing passes when it has a tooltip. | After the release. FIX-3C added rows to its two certificate lists and checks their width; the rest stands |
+| C3C-08 | mechanical, small | The text-only rule for proven fix scripts accepts three kinds of change that alter what a script does; none is in the catalog (`tests/ScriptTokens.ps1`). | After the release |
+| C3C-09 | mechanical, small | The plain-words scan does not know labels like "F12-1", decisions from D100 on or the names of project papers; script headers and one message of RP-20 still say "playbook". | After the release (a change of script text) |
+| C3C-10 | window, small | An open results file with the run options open at the minimum size: the read-only bar is squeezed to a strip until the options close. | After the release |
+| C3C-11 | window, small | Windows contrast themes: the focus ring on a selected row, and on the page on show in the page list, is weak (1.4:1 to 1.9:1; 3:1 is the recommended floor). It needs a palette colour of its own. | After the release |
+| C3C-12 | window, small | The Hierarchy list shows three CAs at the minimum window size. | After the release |
+| C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | After the release |
+| F3C-1 | script, lab | RP-37: a live proof that it refuses while the retired CA's certificate is still in NTAuth, made together with RP-41 (see F3B-10). | After the release; needs the owner's lab authorisation |
 
 ## PQC-2 follow-ups (2026-12-10; record: `docs/PQC-2.md`; branch `feature/quantum-readiness-2`, not merged)
 | # | Item | State |

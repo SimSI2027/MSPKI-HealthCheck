@@ -1648,6 +1648,90 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   and the link check covers every shipped page, README included (red 2, then green). Main suite 4607 / 4603 passed / 0 failed /
   4 skipped, 30 min, clean. Final runs of both accounts equal to NIGHT-3's by signature (exit 3); message differences are time and
   RP-20's CRL. Main: 27 Offerable, 16 Under revision, 1 Withdrawn. Next: Part B branches; RP-16 and RP-34 need an authorisation (N4-1).
+- Part B (branches, not merged): PQC-2 on feature/quantum-readiness-2 (PQ1-2, Stage 4 from issued counts, D81 weak-today health check);
+  MIG-3 on feature/migration-planner (main merged in; D82 offline-root evidence import). The history hygiene scan reads every branch:
+  `cabforum.org` (a PQC-2 source) added to its allow-list here too. Records: `docs/NIGHT-4.md`, and PQC-2.md / MIG-3.md on the branches.
+
+## 2026-12-11: GUI-8, group 1 of 3: window defects (main)
+- V2-03: the Administrator badge has its own palette keys and takes system colours in high contrast. G7-6: the window's minimum height
+  is 600 (was 700); below 740 px of height the pages go to a short layout (tight margins, no page subtitle, the environment as one line,
+  the map legend behind a "Legend" button) and anything that still overflows scrolls. V2-09: the map's opening view never cuts a node at
+  the top, and the minimap moves to the free corner instead of covering nodes (125 %, 150 %, minimum size).
+- F15-1: a certificate that only copies a CA's subject is labelled "lookalike leftover" in the Timeline, the chain picker, the chain card
+  and the CA certificate sheet. D69 in the window: every line that says an account needs rights names the right and the host or CA
+  (CA card, Objects, coverage, issued certificates, retire pane, score lines, verdict, welcome line), from the finding's own words;
+  `Get-MspkiRightPhrase` is exported for it (read-only accessor). The refused-AD headline is unchanged (TESTING.md quotes it).
+- Tests: `Gui8.Defects` (30, pure) and `Gui8.DefectsWindow` (18, window), each red on the old code first; seven older tests that pinned
+  the vague words now expect the exact right. A batch of 85 GUI test files: 2028 run, 9 failed (all pinned old wording), fixed and re-run green.
+- Next: group 2 (the Quantum Readiness page), group 3 (rubric lines A4, A9, A10, C4), then the frame set and the one timed full suite.
+
+## 2026-12-11: GUI-8, group 2 of 3: the Quantum Readiness page (main)
+- New page "Quantum Readiness" (tenth in the page list, before Learn; Ctrl+K and a line on the Overview open it), built on
+  `Inventory.QuantumReadiness` as PQC-1 makes it: the stage stepper with the one next step and the criteria in words; the 2026 to 2040
+  timeline with the 2030 and 2035 lines and one bar per CA certificate (a bar opens the CA certificate sheet); hierarchy cards with
+  chips and the Classical / Mixed / Post-quantum fact; the inventory (search, four filters, one Tab stop, sorted from the keyboard,
+  columns fitted to the page and the data); plan cards; learning cards with sources; CSV and JSON export through the engine's own
+  converters into the run's folder. Partial evidence is said in the heading, a pill and a box that names the exact right (D69).
+- Files: `src/Gui/GuiQuantum.ps1` (pure view model), `src/Gui/GuiQuantumPage.ps1` (window side), the page in `MainWindow.xaml`, hooks in
+  `GuiApp.ps1`, the page row in `GuiPalette.ps1`, frames 38 to 38i, 95 and 96 in `GuiSnapshot.ps1`. Decisions: GUI-DESIGN section 18.
+- Tests: `Gui8.Quantum` (pure) and `Gui8.QuantumWindow` (the real window: both accounts, results without the section, the minimum size,
+  125 %, 150 %, three palettes). `Docs` and `GuiPalette` now count eleven pages.
+- Open for the owner: README.md and docs/TESTING.md do not name the new page in their page tables (GUI-8 may not change them);
+  `Docs.Tests` lists that one page by name and fails when the row is added, so the list is emptied then.
+- Next: group 3 (rubric lines A4, A9, A10, C4), then the frame set and the one timed full suite.
+
+## 2026-12-11: GUI-8, group 3 of 3: rubric lines A4, A9, A10 and C4 (main)
+- New test `Gui8.Rubric`: the real window, off-screen, on 20 places (eleven pages, five more views of "CAs and templates", the command
+  palette, three sheets) in the light, dark and high-contrast palettes. A4: every text of an enabled element is measured against what
+  is behind it (4.5:1; 3:1 for large text and icons). A9 / A10: no text is a type name or a format placeholder (the V2-02 kind).
+- Found and fixed with it: after a theme switch the full-page Discovery map kept the node icons of the other theme (dark icons on the
+  dark map, 1.5:1 to 2.4:1) until a filter changed. `Set-MspkiGuiTheme` now draws that map again (same filters, zoom, selection).
+- Nothing else was found: about 14,700 texts measured, none below its floor, none raw. The lines are not scored here (CHECK-3B does).
+- Next: the full frame set, the one timed full suite, docs/GUI-8.md.
+
+## 2026-12-11: GUI-8 finished (main)
+- Last window change: on a narrow window the Quantum inventory writes the kind of item under the name, so real CA names stay whole
+  (seen in the review frames of a lab run; tested red, then green).
+- Frames for CHECK-3B: 52 sets, 2,769 frames, none failed (both accounts, light, dark, high contrast, the minimum size, 1920 x 1080,
+  125 %, 150 % and a maximised window at 150 %), 266 of them of the Quantum Readiness page; under `out\review-set\`, never committed.
+- The one timed full suite through the harness: 4775 run, 4771 passed, 0 failed, 4 skipped, 29 min 51 s; leftover check clean.
+- Record: `docs/GUI-8.md`. Open items: ROADMAP "GUI-8 follow-ups" (G8-1 to G8-7): README and TESTING page rows, a shortcut for the
+  new page, things that need a person. The rubric lines were not scored.
+- Next: CHECK-3B (independent check of the frames and the rubric).
+
+## 2026-12-11: CHECK-3B, independent release check of main (findings only)
+- Window, Quantum Readiness page, catalog and release zip at `1618893`. Verdict: ready after the listed fixes; no release blocker, ten
+  findings "Fix before release". Seven rubric lines at 6 or 7. Owner decisions D83 to D87. Nothing was fixed. Record: `docs/CHECK-3B.md`.
+- Next: FIX-3B (engine, texts, tests), then GUI-9 (window).
+
+## 2026-12-12: FIX-3B, the CHECK-3B findings outside the window's layout (main)
+- Closed: C3B-01, 07, 11, 13, 17, 18 and the non-window parts of C3B-10 and C3B-20, each red first. Owner decisions D88 to D92. No lab change.
+- Text-only rule for proven fix scripts (D89) enforced by a test: 28 entries hold (27 Offerable and RP-37). RP-37 is recommended Offerable;
+  its state is unchanged.
+- The one timed full suite: 4886 run, 4882 passed, 0 failed, 4 skipped, 30 min 24 s. Final runs of both accounts equal CHECK-3B's apart from wording.
+- Record: `docs/FIX-3B.md`. Open items: ROADMAP F3B-1 to F3B-11. Next: GUI-9 (the window list in that record).
+
+## 2026-12-12: GUI-9, the window findings of CHECK-3B (main)
+- Closed: C3B-03, 04, 05, 06, 08 and the window parts of C3B-10 and C3B-20, each red first. New whole-window audit for cut text
+  (`Gui9.CutText`): 39 texts cut without an ellipsis before, none after. No redesign, no lab change.
+- The one timed full suite on `974e6f7`: 5062 run, 5058 passed, 0 failed, 4 skipped, 33 min 43 s, clean. 52 frame sets, 3,073 frames.
+- Final runs: exit 3 for both accounts; 274 findings as a normal user, 281 as an administrator. Record: `docs/GUI-9.md`. Next: CHECK-3C.
+
+## 2026-12-12: CHECK-3C, targeted check of the CHECK-3B fixes (findings only)
+- Verdict: ready after the listed fixes; no release blocker. C3C-01 to C3C-04 before release preparation, C3C-05 to C3C-13 after the
+  release. Four rubric lines stay at 7 until C3C-01 and C3C-02 are fixed. Owner decision D93. Record: `docs/CHECK-3C.md`. Next: FIX-3C.
+
+## 2026-12-12: FIX-3C, the last fixes before test release 2 (main)
+- Closed, each red first: C3C-01 (the Overview's CA cards show the CA's name, with a short badge and a line for the missing right), C3C-02
+  (the lists of certificates follow the width of the window; the watch-list had the same fault), C3C-03 (PQ-06 and PQ-07 give the real
+  reason), C3C-04 (advice points only to what the user has), C3C-06 (the contrast audit holds its theme: 120 places, none under its
+  floor), D86 (the release zip ships the animation README.md shows). No lab change, no entry state or score rule changed.
+- The one timed full suite on `13ca78c`: 5118 run, 5114 passed, 0 failed, 4 skipped, 35 min 3 s, clean. Final runs of both accounts equal
+  GUI-9's (exit 3; 274 and 281 findings). 45 frames of the two window repairs.
+- Open items: ROADMAP "CHECK-3C and FIX-3C follow-ups". Record: `docs/FIX-3C.md`.
+- Next: a check of two window places and two texts (as CHECK-3C proposes), then release preparation by the owner.
+
+- REL-2A (2026-12-13): test release 2 prepared, not published (no tag, no release). Version v0.1.0-test2, CHANGELOG section, `docs/RELEASE-NOTES-0.1.0-test2.md`; zip built from `8038755` (164 files, check clean); normal-user run from the unzipped folder equals FIX-3C's (exit 3, 274 findings, score 89). Harness areas 713 run, 712 passed, 1 skipped. Next: owner publishes.
 
 ## 2026-12-10: PQC-2 on feature/quantum-readiness-2 (NIGHT-4 Part B item 4; record `docs/PQC-2.md`; not merged)
 - PQ1-2: the opt-in issued-certificate reader also reads each key's algorithm identifier and length; each CA's summary counts per

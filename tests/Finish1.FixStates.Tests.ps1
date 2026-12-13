@@ -64,12 +64,12 @@ Describe 'D26: the state of every catalog entry (pinned; an owner decision chang
         $script:Pin.Offerable.Count | Should -Be 27; $script:Pin.UnderRevision.Count | Should -Be 16; $script:Pin.Withdrawn.Count | Should -Be 1
     }
     It 'withdraws RP-33 and says why; RP-37 and RP-41 keep that history under revision (D44)' {
-        foreach ($id in 'RP-37', 'RP-41') { $x = @($script:Catalog | Where-Object { $_.Id -eq $id })[0]; $x.State | Should -Be 'UnderRevision'; [string]$x.StateWhy | Should -Match 'D44' }
+        foreach ($id in 'RP-37', 'RP-41') { $x = @($script:Catalog | Where-Object { $_.Id -eq $id })[0]; $x.State | Should -Be 'UnderRevision'; [string]$x.Proof.History | Should -Match 'D44' }
         foreach ($id in 'RP-33') {
             $e = @($script:Catalog | Where-Object { $_.Id -eq $id })[0]
             $e.State | Should -Be 'Withdrawn'
-            [string]$e.StateWhy | Should -Match 'withdrawn \(owner decision D26\)'
-            [string]$e.StateWhy | Should -Match 'A6B-0[123]'
+            [string]$e.Proof.History | Should -Match 'withdrawn \(owner decision D26\)'
+            [string]$e.Proof.History | Should -Match 'A6B-0[123]'
         }
     }
     It 'says what must change for every entry that is not offerable, and nothing for one that is' {

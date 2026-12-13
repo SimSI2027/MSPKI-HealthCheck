@@ -696,7 +696,8 @@ Describe 'GUI window (single-threaded runspace)' {
         Test-Path -LiteralPath $r.ExportPath | Should -BeTrue
         $csv = @(Get-Content -LiteralPath $r.ExportPath -Encoding UTF8)
         $csv.Count | Should -Be ($r.ExportRows + 1)
-        $csv[0] | Should -BeLike '"Id","Timestamp"*'
+        $csv[0] | Should -BeLike '"Id","Timestamp"*,"ToolVersion"'
+        @($csv | Select-Object -Skip 1 | Where-Object { $_ -notlike '*,"0.1.0"' }) | Should -BeNullOrEmpty -Because 'every row names the version of the run on show (NIGHT-5 A2)'
         $r.Messages | Should -BeLike '*Exported*'
     }
 

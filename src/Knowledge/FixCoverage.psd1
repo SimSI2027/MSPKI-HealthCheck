@@ -12,9 +12,9 @@
         CA_CERT_EXPIRED = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
         CA_CERT_EXPIRING = @{ Coverage = 'Guided'; Why = 'CA renewal is a key ceremony: never a script.' }
         CA_CERT_WEAK = @{ Coverage = 'Guided'; Why = 'A new key is a ceremony and a hierarchy decision.' }
-        CA_CERT_LOOKALIKE = @{ Coverage = 'Guided'; Why = 'A certificate that only copies a CA''s subject (D59): the leftover''s own NTAuth or AIA finding carries any removal script; this topic explains that it is not the CA''s.' }
+        CA_CERT_LOOKALIKE = @{ Coverage = 'Guided'; Why = 'A certificate that only copies a CA''s subject: the leftover''s own NTAuth or AIA finding carries any removal script; this topic explains that it is not the CA''s.' }
         CA_AUDIT_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'A value that could not be read; the check was not made.' }
-        CA_AUDIT_PARTLY_CHECKED = @{ Coverage = 'Guided'; Why = 'The half not read is the Windows audit policy, a Group Policy setting of the CA host (D62): the guided steps say how to read it and turn it on; never a script.' }
+        CA_AUDIT_PARTLY_CHECKED = @{ Coverage = 'Guided'; Why = 'The half not read is the Windows audit policy, a Group Policy setting of the CA host: the guided steps say how to read it and turn it on; never a script.' }
         CERT_PUBLISHERS_NOT_CHECKED = @{ Coverage = 'NothingToRepair'; Why = 'A check that could not be made: the CA''s computer account was not found.' }
         NDES_TEMPLATES_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'A read of the NDES server that could not be made.' }
         CA_COM_CLASS_MISSING = @{ Coverage = 'NothingToRepair'; Why = 'A component missing on the computer that runs the check.' }
@@ -34,8 +34,8 @@
         CES_CEP_CANDIDATES_SILENT = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
         CES_CEP_ENDPOINT_FAIL = @{ Coverage = 'Offerable'; When = 'For a stopped CES/CEP application pool or web site (HTTP 503, or no connection on TCP 443); other causes are guided.' }
         CES_CEP_NOT_A_SERVICE = @{ Coverage = 'NothingToRepair'; Why = 'Nothing found is not a fault.' }
-        CES_CEP_SIGNIN_REQUIRED = @{ Coverage = 'NothingToRepair'; Why = 'Found and answering; not tested further by design (owner decision D12).' }
-        CES_CEP_SIGNIN_EXPECTED = @{ Coverage = 'NothingToRepair'; Why = 'The normal answer of a working Kerberos or client-certificate endpoint (BUILD-3 C3-01).' }
+        CES_CEP_SIGNIN_REQUIRED = @{ Coverage = 'NothingToRepair'; Why = 'Found and answering; not tested further by design.' }
+        CES_CEP_SIGNIN_EXPECTED = @{ Coverage = 'NothingToRepair'; Why = 'The normal answer of a working Kerberos or client-certificate endpoint.' }
         CES_SPN_MISSING = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
         CES_SPN_DUPLICATE = @{ Coverage = 'NothingYet'; Why = 'RP-29 handles a duplicate (-RemoveFrom) but could not be proven: the directory refuses a second owner of an SPN (SPN uniqueness), so the fault could not be injected in the lab.' }
         CES_ACCOUNT_DISABLED = @{ Coverage = 'Guided'; Why = 'A proven script for this problem is being revised; use the guided steps until it is offered again.' }
