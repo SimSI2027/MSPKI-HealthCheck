@@ -148,3 +148,26 @@ short check of those two places is enough to confirm it. **Regressions on other 
 
 Small points seen on the way (C3C-13): the details pane shows the raw value "QuantumVulnerable" where every other place says
 "Quantum-vulnerable", and the date column of the Quantum inventory is 2 px narrower than its widest date. Both are older than these fixes.
+
+## 5. GUI-9's three leftovers
+
+**a. The focus ring on a selected row in Windows contrast themes: After release, window, small (C3C-11).** Contrast of the ring against the
+selected row, calculated from the theme's own colours as CHECK-3B did (a recommended floor for such marks is 3:1):
+
+| | Light | Dark | Aquatic | Desert | Dusk | Night sky |
+|---|---|---|---|---|---|---|
+| Ring on a selected row | 15.4:1 | 13.1:1 | **1.46:1** | **1.44:1** | **1.91:1** | **1.78:1** |
+
+It is wider than GUI-9 wrote: not only the Timeline row, also the entry of the page on show in the page list, which is where Tab lands. The
+text of the row and the highlight itself stay clearly visible, every key still works, and only the mark "the keyboard is here" is weak. That
+is why it can wait; a ring in the highlight's own text colour would repair it. My attempt to confirm the numbers on the pixels of a real window
+failed (Windows draws the ring only after a real key press), so they stand as calculated values.
+
+**b. Three CAs in the Hierarchy list at the minimum size: After release, window, small (C3C-12).** Confirmed for both accounts; for a normal
+user the lower line of the third CA is partly under the footer. An open results file costs another 30 px for the blue bar. At 150 % the list
+shows four CAs, at 1920 x 1080 all seven. The names, states and dates it shows are whole, and the page works. Line A5 holds its 8 only narrowly.
+
+**c. The removal-script card: judged on frames, no finding.** The test fixture exists (`Gui9.Dialogs`). I rendered the card and the
+confirmation sheet (locked, wrong name, right name) in light, dark and two contrast themes, at the minimum size and 150 %: 32 frames, 188
+places, 11,208 texts, none cut, none under its contrast floor. Eight were opened. The warning wraps and is whole in each, and Copy and Save stay
+off until the exact name is typed. The review set should hold these frames next time (C3B-09 is the older finding for that).
