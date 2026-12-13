@@ -1,4 +1,4 @@
-# MSPKI Health Check v0.1.0-test2 (test release)
+# MSPKI Health Check v0.1.0-test2 (test release 2)
 
 A health check for Microsoft Active Directory Certificate Services (AD CS), the Windows certificate authority. This is a **test
 release**: we want to learn whether it tells the truth about your PKI and whether it is easy to use.
@@ -29,15 +29,14 @@ settings remotely. Monitoring tools may see this as reconnaissance.
 
 ## How to start it
 
-1. Download the zip and `SHA256SUMS`.
-2. Check the download: `Get-FileHash .\MSPKI-HealthCheck-v0.1.0-test2.zip -Algorithm SHA256` and compare with the value below.
+1. Download the zip and `SHA256SUMS.txt`.
+2. Check the download: `Get-FileHash .\MSPKI-HealthCheck-v0.1.0-test2.zip -Algorithm SHA256` and compare with the
+   value in `SHA256SUMS.txt`.
 3. Unblock the zip **before** unpacking: `Unblock-File .\MSPKI-HealthCheck-v0.1.0-test2.zip`. Then unpack it into a folder of your own.
 4. Open Windows PowerShell (not "Run as administrator"), go to the `MSPKI-HealthCheck` folder and type `.\Start-MspkiHealthCheckGui.ps1`.
 5. Press **Run health check**. `docs\TESTING.md` in the zip walks you through every page.
 
-SHA-256 of the zip: `5b3d382a4022c971d4de2f3993cb5edd8af1b4f81604d8e0b40185463aa4f1f3`
-
-The window's title bar shows **v0.1.0-test2**. The report and the result files show the version as `0.1.0`.
+The window's title bar shows **v0.1.0-test2**, and the report, the result files, the exports and the run log name the same version.
 
 ## What changed since v0.1.0-test1
 

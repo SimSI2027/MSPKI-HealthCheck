@@ -80,6 +80,9 @@ A test release. It lists everything that changed since **v0.1.0-test1** (2026-11
   Readiness page.
 - A SCEP server is confirmed if any one of the addresses you listed for it passes the checks.
 - The scripts that back up web server (IIS) settings keep the copy only in their own backup folder, not also in IIS's backup store.
+- The report, `results.json`, every CSV and JSON file and the run log name the full version of the build, as the title bar does (for example
+  0.1.0-test2, not 0.1.0). Each CSV file has a new last column for it, `ToolVersion`.
+- The testers' guide (`docs/TESTING.md`) is the guide of test round 2; the plan of round 1 is marked as the earlier round.
 
 ### Fixed
 
