@@ -262,6 +262,11 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   window, the reports, the exports or the copied scripts: say the rule in plain words. A test scans every user-facing string and all
   catalog text.
 
+### Owner decision of 2026-12-12, later (standing; given for session CHECK-3C; record in `docs/CHECK-3C.md`)
+- **D93. Who may change the window.** Fable sessions are used only for new pages, new views and redesigns. Window defects that tests can
+  measure (contrast, cut text, fit, overlap, timing, keyboard order, focus) may be fixed by any session the Chief of Staff assigns, red
+  then green, with measured frames as evidence. This replaces the rule that kept all window layout and styling to Fable sessions.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
