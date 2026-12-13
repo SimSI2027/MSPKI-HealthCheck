@@ -1699,9 +1699,32 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   new page, things that need a person. The rubric lines were not scored.
 - Next: CHECK-3B (independent check of the frames and the rubric).
 
+## 2026-12-11: CHECK-3B, independent release check of main (findings only)
+- Window, Quantum Readiness page, catalog and release zip at `1618893`. Verdict: ready after the listed fixes; no release blocker, ten
+  findings "Fix before release". Seven rubric lines at 6 or 7. Owner decisions D83 to D87. Nothing was fixed. Record: `docs/CHECK-3B.md`.
+- Next: FIX-3B (engine, texts, tests), then GUI-9 (window).
+
 ## 2026-12-12: FIX-3B, the CHECK-3B findings outside the window's layout (main)
 - Closed: C3B-01, 07, 11, 13, 17, 18 and the non-window parts of C3B-10 and C3B-20, each red first. Owner decisions D88 to D92. No lab change.
 - Text-only rule for proven fix scripts (D89) enforced by a test: 28 entries hold (27 Offerable and RP-37). RP-37 is recommended Offerable;
   its state is unchanged.
 - The one timed full suite: 4886 run, 4882 passed, 0 failed, 4 skipped, 30 min 24 s. Final runs of both accounts equal CHECK-3B's apart from wording.
 - Record: `docs/FIX-3B.md`. Open items: ROADMAP F3B-1 to F3B-11. Next: GUI-9 (the window list in that record).
+
+## 2026-12-12: GUI-9, the window findings of CHECK-3B (main)
+- Closed: C3B-03, 04, 05, 06, 08 and the window parts of C3B-10 and C3B-20, each red first. New whole-window audit for cut text
+  (`Gui9.CutText`): 39 texts cut without an ellipsis before, none after. No redesign, no lab change.
+- The one timed full suite on `974e6f7`: 5062 run, 5058 passed, 0 failed, 4 skipped, 33 min 43 s, clean. 52 frame sets, 3,073 frames.
+- Final runs: exit 3 for both accounts; 274 findings as a normal user, 281 as an administrator. Record: `docs/GUI-9.md`. Next: CHECK-3C.
+
+## 2026-12-12: CHECK-3C, targeted check of the CHECK-3B fixes (findings only)
+- Verdict: ready after the listed fixes; no release blocker. C3C-01 to C3C-04 before release preparation, C3C-05 to C3C-13 after the
+  release. Four rubric lines stay at 7 until C3C-01 and C3C-02 are fixed. Owner decision D93. Record: `docs/CHECK-3C.md`. Next: FIX-3C.
+
+## 2026-12-12: FIX-3C, the last fixes before test release 2 (main)
+- Closed, each red first: C3C-01 (the Overview's CA cards show the CA's name, with a short badge and a line for the missing right), C3C-02
+  (the lists of certificates follow the width of the window; the watch-list had the same fault), C3C-03 (PQ-06 and PQ-07 give the real
+  reason), C3C-04 (advice points only to what the user has), C3C-06 (the contrast audit holds its theme: 120 places, none under its
+  floor), D86 (the release zip ships the animation README.md shows). No lab change, no entry state or score rule changed.
+- Open items: ROADMAP "CHECK-3C and FIX-3C follow-ups". Record: `docs/FIX-3C.md`.
+- Next: a check of two window places and two texts (as CHECK-3C proposes), then release preparation by the owner.

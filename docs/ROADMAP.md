@@ -726,7 +726,7 @@ The Migration Planner is in development on a separate branch; it is not part of 
 | # | Item | State |
 |---|---|---|
 | N4-1 | Low, catalog (on `main`). RP-16 and RP-34 still end with `throw`. D78 allowed their live cycles on the dev VM's PKI web site only, which hosts neither Web Enrollment (`/CertSrv`) nor CES/CEP applications, so no fix could be proven there. When converted, RP-16 also needs a real existence check: on a server without Web Enrollment, `appcmd list config "<site>/CertSrv"` answers "None" with exit 0 and `appcmd list app "<site>/CertSrv"` returns the site's root application, so the "does not exist" refusal never fires (the same flaw class as RP-21's, N3-1; seen read-only in NIGHT-4). | Needs an authorisation for the Web Enrollment host (`root-ca01`) and the CES/CEP server (`cepces01`), or an owner decision to convert the text and leave both Under revision. After the release: F3B-8 and F3B-9. |
-| N4-2 | Information, release. README.md shows an animation from `site/assets/media/`; the release zip never carries `site/` (pinned by a release test), so inside the zip that image shows as its alternative text. D80 covers documents; images were left out. | Owner decides: ship the one image, or keep the zip without it. |
+| N4-2 | Information, release. README.md shows an animation from `site/assets/media/`; the release zip never carries `site/` (pinned by a release test), so inside the zip that image shows as its alternative text. D80 covers documents; images were left out. | Done in FIX-3C (D86): the zip ships the one animation README.md shows, and the release test covers images. |
 
 ## GUI-8 follow-ups (2026-12-11; record: `docs/GUI-8.md`)
 | # | Item | State |
@@ -751,8 +751,23 @@ work of GUI-9; the list with files and places is in `docs/FIX-3B.md`, "For GUI-9
 | F3B-4 | C3B-14, window. The four stage names are not explained on the Quantum Readiness page itself. | After the release |
 | F3B-5 | C3B-15, window. The Quantum Readiness page has no Ctrl+digit (also G8-2). | After the release (owner) |
 | F3B-6 | C3B-16, engine. A foreign certificate with only a CA's common name is called that CA's current certificate in one warning (`src/Analyzers/HierarchyHealth.ps1` takes the name from the subject, not from the CA's identity, D59). | After the release |
-| F3B-7 | C3B-19, texts. Some shipped texts, script comments among them, name documents that are not in the release zip. | After the release |
+| F3B-7 | C3B-19, texts. Some shipped texts, script comments among them, name documents that are not in the release zip. | The advice texts: done in FIX-3C (`tests/Fix3c.Pointers.Tests.ps1`). The catalog scripts ("playbook RP-nn" in their headers, one message of RP-20): after the release, with C3C-09 |
 | F3B-8 | RP-16 (D90): a real check that `/CertSrv` exists, and the exit-code conversion, then a live cycle on the legacy root CA's Web Enrollment. | After the release; needs the owner's lab authorisation for that host |
 | F3B-9 | RP-34: the exit-code conversion, then a live cycle on the CEP/CES server. | After the release; needs the owner's lab authorisation for that server |
 | F3B-10 | RP-41 (NTAuth entry of a retired CA) is Under revision. Until it is decided, RP-37 can rarely finish: a retired CA usually still has its certificate in NTAuth, and RP-37 rightly refuses then. | Open owner decision |
-| F3B-11 | D86: the release zip ships every file README.md links to, images and animations included. The FIX-3B prompt did not list it and did not allow a change of the release builder, so it was not built. | Open (the session that prepares the release) |
+| F3B-11 | D86: the release zip ships every file README.md links to, images and animations included. The FIX-3B prompt did not list it and did not allow a change of the release builder, so it was not built. | Done in FIX-3C |
+
+## CHECK-3C and FIX-3C follow-ups (2026-12-12; records: `docs/CHECK-3C.md`, `docs/FIX-3C.md`)
+C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after the release.
+
+| # | Kind | Item | State |
+|---|---|---|---|
+| C3C-05 | engine, small | Quantum Readiness: three uncommon ways to "Not met" without evidence; the stage is not raised by them (`docs/CHECK-3C.md` section 2a). | After the release |
+| C3C-07 | mechanical, small | The cut-text audit (`tests/Gui9.CutText.Tests.ps1`) covers five of nine size and theme pairs, and not the welcome page, the run options, the tour or the toasts; a name shrunk to nothing passes when it has a tooltip. | After the release. FIX-3C added rows to its two certificate lists and checks their width; the rest stands |
+| C3C-08 | mechanical, small | The text-only rule for proven fix scripts accepts three kinds of change that alter what a script does; none is in the catalog (`tests/ScriptTokens.ps1`). | After the release |
+| C3C-09 | mechanical, small | The plain-words scan does not know labels like "F12-1", decisions from D100 on or the names of project papers; script headers and one message of RP-20 still say "playbook". | After the release (a change of script text) |
+| C3C-10 | window, small | An open results file with the run options open at the minimum size: the read-only bar is squeezed to a strip until the options close. | After the release |
+| C3C-11 | window, small | Windows contrast themes: the focus ring on a selected row, and on the page on show in the page list, is weak (1.4:1 to 1.9:1; 3:1 is the recommended floor). It needs a palette colour of its own. | After the release |
+| C3C-12 | window, small | The Hierarchy list shows three CAs at the minimum window size. | After the release |
+| C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | After the release |
+| F3C-1 | script, lab | RP-37: a live proof that it refuses while the retired CA's certificate is still in NTAuth, made together with RP-41 (see F3B-10). | After the release; needs the owner's lab authorisation |

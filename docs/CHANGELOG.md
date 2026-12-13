@@ -101,6 +101,15 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
 - The first result shown in a window held it for almost two seconds, because its background worker had not loaded the engine yet.
 - The footer of the Timeline counts a lookalike certificate apart, no longer as one more generation and CA. A card on the PKI services page
   shows one line for the same "could not check" on several CAs.
+- The Overview's CA cards hid the CA's name behind a long badge when a right was missing. The badge now says the state only, and the missing
+  right has a line of its own.
+- On "CAs and templates", the rows of "This computer" and of the watch-list kept their old width after the window was made smaller, so the
+  status was cut.
+- Quantum Readiness blamed missing rights for CA platforms and key providers it had not read, whatever the cause. It now gives the real reason:
+  the exact right and server, a server that did not answer, a run without network requests, or what else it was.
+- Advice texts pointed to a document that is not in the release. They now say what to do in plain words, and name a fix script only where it
+  is offered.
+- The release zip holds the animation that README.md shows.
 - RP-37's proof record names the lab cycle that proved its present text.
 - RP-03 fills the DNS alias from the finding and says "fixed" only after the name really resolves.
 - Window: map labels, high contrast, layout at the minimum size and at 125 % and 150 % scaling, keyboard order and screen-reader names,
