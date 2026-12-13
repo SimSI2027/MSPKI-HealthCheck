@@ -27,6 +27,7 @@
         CA_NO_TEMPLATES = @{ Coverage = 'Guided'; Why = 'Which templates a CA should publish is a decision.' }
         CA_SERVICE_STOPPED = @{ Coverage = 'Offerable'; When = '' }
         CA_SETTINGS_NEEDS_RIGHTS = @{ Coverage = 'NothingToRepair'; Why = 'The running account lacks the rights; run the check as an administrator of the CA host.' }
+        LOCAL_ROOT_SETTINGS_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'The account is not a local Administrator of this computer; run the check there as one.' }
         CA_SETTINGS_NOT_READ = @{ Coverage = 'NothingToRepair'; Why = 'An optional read that failed; the reason is in the finding.' }
         CA_URLS_NOT_JUDGED = @{ Coverage = 'NothingToRepair'; Why = 'A consequence of another finding (the CA was not read); fix that one.' }
         CDP_LDAP_ONLY = @{ Coverage = 'Guided'; Why = 'A design change (a web location, the CA''s extension list, a CA restart) that applies only to new certificates.' }

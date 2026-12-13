@@ -22,6 +22,8 @@ BeforeAll {
         if (-not $IdsOnly) {
             foreach ($m in [regex]::Matches($Text, '(?i)(?<![\w*])((?:[\w-]+[\\/])*[\w-]+\.md)\b')) {
                 $d = $m.Groups[1].Value -replace '\\', '/'
+                # The Migration Planner writes these two itself, beside the results: the user has them, the zip does not ship them.
+                if ($d -cin 'migration-plan.md', 'migration-compare.md') { continue }
                 if (@($script:Shipped | Where-Object { $_ -eq $d -or $_ -like ('*/' + $d) }).Count -eq 0) { 'names {0}, which is not in the release zip' -f $d }
             }
             foreach ($k in $script:ByWords.Keys) { if ($Text -match $k -and $script:Shipped -notcontains $script:ByWords[$k]) { 'names the {0} ({1}), which is not in the release zip' -f $Matches[0], $script:ByWords[$k] } }
@@ -44,6 +46,8 @@ Describe 'The scan finds what it must find' {
         @{ Text = 'the fix script RP-33 does this'; Count = 1 }
         @{ Text = 'see docs/USER-GUIDE.md and the user guide'; Count = 0 }
         @{ Text = 'TESTING.md walks you through'; Count = 0 }
+        @{ Text = 'the plan is in migration-plan.md'; Count = 0 }
+        @{ Text = 'see docs/migration-plan.md'; Count = 1 }
         @{ Text = 'the fix script RP-21 does this'; Count = 0 }
     ) { @(& $script:Wrong $Text).Count | Should -Be $Count }
 }

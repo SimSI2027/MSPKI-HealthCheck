@@ -19,7 +19,8 @@
         # This computer's stores, registry, event logs and services
         'Read-MspkiLocalStore', 'Get-MspkiEnterpriseStoreThumbprint', 'Get-MspkiLifecycleEvent', 'Get-MspkiEnrollmentEvent',
         'Get-MspkiEnrollmentPolicyState', 'Read-MspkiPolicyServerKey', 'Get-MspkiLocalServiceInfo', 'Get-MspkiLocalProductInfo',
-        'Get-MspkiLocalCertificateMetadata', 'Get-MspkiLocalIssuedCertificate', 'Test-MspkiTrustedRoot'
+        'Get-MspkiLocalCertificateMetadata', 'Get-MspkiLocalIssuedCertificate', 'Test-MspkiTrustedRoot',
+        'Get-MspkiLocalCaIdentity'
     )
     Exempt = @{
         'Wait-MspkiAsyncResult'          = 'Waits on a real asynchronous call; only the replaced DNS and TCP probes call it.'
