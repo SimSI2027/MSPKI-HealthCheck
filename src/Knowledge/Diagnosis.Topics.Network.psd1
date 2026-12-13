@@ -267,7 +267,7 @@
             Causes = @(
                 @{ Id = 'mime-map-changed'; Cause = 'The MIME map of the web site or of the publication folder was changed (or the folder sits on a server whose MIME map was customised), so .crl or .crt files get another type.'
                    Confirm = @('Request the file in a browser with its developer tools open and read the Content-Type header of the answer.', 'On the web server (owner): read the staticContent mimeMap for .crl and .crt at the folder, the site and the server level.')
-                   Fix = @('Map .crl to application/pkix-crl and .crt to application/pkix-cert at the publication folder (IIS: staticContent mimeMap; a tested script is in the remediation playbook, RP-21).')
+                   Fix = @('Map .crl to application/pkix-crl and .crt to application/pkix-cert at the publication folder (IIS: staticContent mimeMap). The tested fix script RP-21 does this; the window offers it when a run confirms the cause.')
                    Signals = @(@{ When = 'is served with Content-Type'; Weight = 20; Because = 'the received Content-Type is not one of the accepted types' }) }
                 @{ Id = 'base64-copied'; Cause = 'The CA certificate was copied to the web folder from a Base64 file (for example the .crt that certreq -retrieve writes, or an export in Base64 format) instead of the DER file the CA writes to its CertEnroll folder.'
                    Confirm = @('Look at the first bytes in the finding evidence: a DER certificate starts with 0x30; Base64 text starts with "-----BEGIN" or letters.', 'Compare the file size with the copy in %windir%\System32\CertSrv\CertEnroll on the CA.')

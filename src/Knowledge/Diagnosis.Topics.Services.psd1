@@ -154,7 +154,7 @@
             Causes = @(
                 @{ Id = 'service-stopped'; Cause = 'The Online Responder service (OCSPSvc) is stopped. IIS and the /ocsp application still run, so the address answers, but every request fails: HTTP 500 or an empty HTTP 200 answer (both seen in the lab). The same answers come from a broken revocation configuration or signing certificate, so the answer alone does not tell them apart.'
                    Confirm = @('On the responder host: Get-Service OCSPSvc (read-only).', 'Look for Online Responder service stop events in the System log.')
-                   Fix = @('Start the Online Responder service and set it to start automatically (a tested script is in the remediation playbook, RP-18).')
+                   Fix = @('Start the Online Responder service and set it to start automatically. The tested fix script RP-18 does this; the window offers it when a run confirms the cause.')
                    # FIX-6 (AUDIT-6B A6B-21): an HTTP status is not evidence of a service state. Only the state read on the host in this run
                    # (Add-MspkiOcspServiceState) moves this cause.
                    Signals = @(@{ When = 'OCSPSvc\) on \S+: Stopped'; Weight = 60; Because = 'the state of the Online Responder service was read on its host in this run: Stopped' }) }
@@ -188,7 +188,7 @@
             Causes = @(
                 @{ Id = 'response-cache'; Cause = 'The Windows Online Responder answers from its response cache: it signed a "good" answer for this certificate before the revocation and reuses it for identical requests until the answer''s next update, also after it has loaded the CRL that lists the revocation. The cache lives in the IIS worker process of /ocsp, so restarting the Online Responder service does not clear it (proven in a lab).'
                    Confirm = @('Ask the responder about the same certificate: certutil -url <certificate>, choose OCSP (read-only); a "good" answer whose produced-at time is before the revocation date is a cached answer.', 'Ask about a certificate nobody asked about before: its answer is produced now and carries the newest CRL''s this-update time (the tool did this; see the evidence).')
-                   Fix = @('On the OCSP host: recycle the responder''s IIS application pool (OCSPISAPIAppPool) on every member of the responder array; a tested script is in the remediation playbook (RP-25). On clients that already asked, clear the URL cache (certutil -urlcache * delete) or wait for the answer to expire.')
+                   Fix = @('On the OCSP host: recycle the responder''s IIS application pool (OCSPISAPIAppPool) on every member of the responder array. On clients that already asked, clear the URL cache (certutil -urlcache * delete) or wait for the answer to expire.')
                    Signals = @(@{ When = 'comes from its response cache'; Weight = 50; Because = 'the responder already holds the CRL that revokes the certificate, yet answers "good"' }) }
                 @{ Id = 'crl-not-loaded'; Cause = 'The responder has not loaded the CRL that lists the revocation yet: it downloads the CA''s CRLs at the refresh interval of its revocation configuration (or at the CRL''s next update), so for a short time after a revocation it still answers from the older CRL.'
                    Confirm = @('Online Responder Management on the OCSP host: the revocation configuration''s CRL refresh setting and the time of the last CRL it loaded (view only).', 'Run the tool again after the refresh interval: the answer turns "revoked" without any change.')
