@@ -1726,5 +1726,7 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   (the lists of certificates follow the width of the window; the watch-list had the same fault), C3C-03 (PQ-06 and PQ-07 give the real
   reason), C3C-04 (advice points only to what the user has), C3C-06 (the contrast audit holds its theme: 120 places, none under its
   floor), D86 (the release zip ships the animation README.md shows). No lab change, no entry state or score rule changed.
+- The one timed full suite on `13ca78c`: 5118 run, 5114 passed, 0 failed, 4 skipped, 35 min 3 s, clean. Final runs of both accounts equal
+  GUI-9's (exit 3; 274 and 281 findings). 45 frames of the two window repairs.
 - Open items: ROADMAP "CHECK-3C and FIX-3C follow-ups". Record: `docs/FIX-3C.md`.
 - Next: a check of two window places and two texts (as CHECK-3C proposes), then release preparation by the owner.
