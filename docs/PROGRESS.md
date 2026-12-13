@@ -1769,3 +1769,11 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Next: a check of two window places and two texts (as CHECK-3C proposes), then release preparation by the owner.
 
 - REL-2A (2026-12-13): test release 2 prepared, not published (no tag, no release). Version v0.1.0-test2, CHANGELOG section, `docs/RELEASE-NOTES-0.1.0-test2.md`; zip built from `8038755` (164 files, check clean); normal-user run from the unzipped folder equals FIX-3C's (exit 3, 274 findings, score 89). Harness areas 713 run, 712 passed, 1 skipped. Next: owner publishes.
+
+## 2026-12-13: NIGHT-5 B3 on `feature/migration-planner` (not merged)
+- Test release 2 was not published: the full suite on the build commit (main `0c17536`) failed two window time budgets. The after-release
+  items for main were skipped, as the session's plan says.
+- Main merged in (both sides of two documents kept). Main's plain-words rule caught internal labels in the planner's texts: reworded.
+- D84 built: a run on a standalone root by a local Administrator reads that CA's settings there, read-only; otherwise "Could not check"
+  names the right and the host (`docs/MIG-3.md`). Tests only: the offline roots stayed off.
+- Next: CHECK-4 (ROADMAP, "Left for CHECK-4"), M3-4 (use those settings in the import).

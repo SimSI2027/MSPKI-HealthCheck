@@ -34,6 +34,7 @@ A few checks need more, and say so instead of guessing:
 | Check | What it needs | What a normal user sees |
 |---|---|---|
 | CA-side settings (auditing; the flags and permissions behind ESC6, ESC7, ESC11, ESC16) | Local Administrators on that CA host (the tool reads over remote management) | **Needs rights**: the settings were not read and not judged |
+| The settings of a standalone root CA, when you run the tool on that root itself | Local Administrators on that computer, in a window started as administrator | `Could not check`: the settings were not read |
 | Whether Certificate Services is running on a CA that does not answer | Permission to query that service on the CA host (in the lab a normal user had it) | If refused: "Cause not known", with the likely causes ranked |
 | The certificates a CA issued (the issued-certificate inventory, an option) | The CA administration view component on this computer, and the Read permission on that CA | "Component not present" or "needs rights" for that CA |
 | Whether a web site or application pool on a web server is stopped | Local Administrators on that web server | The finding says "Could not check" |

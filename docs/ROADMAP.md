@@ -732,7 +732,8 @@ The Migration Planner is in development on a separate branch; it is not part of 
 | # | Item | State |
 |---|---|---|
 | M3-1 | Medium, window. The offline-root evidence file can be given only on the command line (`-MigrationOfflineRootEvidence`); the window needs a "Add evidence from the offline root" control on the Migration Planner page. | GUI session (window layout). |
-| M3-2 | Owner decision. A run on a standalone offline root records no CA-side settings (D11 and D66 limit those reads to CA hosts proven by AD Enrollment Services), so the import adds only where the root's key lives and that computer's Windows version; the periods, publication addresses, database and CAPolicy.inf stay checklist items. | Owner decides whether the product may read the local CA's settings when the computer it runs on is a standalone root. |
+| M3-2 | **Built (NIGHT-5, D84), awaiting CHECK-4.** On a standalone root, a run by a local Administrator reads that CA's settings, read-only and on that computer only; otherwise `Could not check` names the right and the host (`docs/MIG-3.md`, last section). Proven by tests only. | CHECK-4. |
+| M3-4 | Medium, Migration Planner. The import (D82) does not use the settings a run on the root now records (`Inventory.CaSettings`): in the plan for that root the periods, publication addresses, database and CAPolicy.inf are still checklist items. | Small follow-up; then M3-3 proves both in the lab. |
 | M3-3 | Lab. The import is proven with synthetic files only: the lab's offline roots may not be touched in NIGHT-4. | Owner, in an approved batch: run the product on an offline root and import the file. |
 
 ## GUI-8 follow-ups (2026-12-11; record: `docs/GUI-8.md`)
@@ -778,3 +779,11 @@ C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after t
 | C3C-12 | window, small | The Hierarchy list shows three CAs at the minimum window size. | After the release |
 | C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | After the release |
 | F3C-1 | script, lab | RP-37: a live proof that it refuses while the retired CA's certificate is still in NTAuth, made together with RP-41 (see F3B-10). | After the release; needs the owner's lab authorisation |
+
+## Left for CHECK-4 (2026-12-13, session NIGHT-5; branch `feature/migration-planner`, not merged)
+An independent check of this branch before any merge into main:
+- D84 on a real standalone root. The lab's offline roots stayed off, so the registry of such a host was faked in the tests; only the empty
+  answer ("no CA on this computer") was read for real.
+- The plain-words rule now accepts the runbook's own step numbers in the planner's files. The runbook also shows its rule numbers
+  ("MR-01") to the user: are those wanted words, or labels to remove?
+- M3-1 (import control in the window, D85) and M3-4 stay open.

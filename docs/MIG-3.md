@@ -62,3 +62,16 @@ The Migration Planner, entry-script, reporter, release, hygiene and documents te
 
 Not proven in the lab: the only offline roots are the legacy root and the pilot's root, and the prompt forbids touching the existing offline
 root and the pilot hierarchy (its root stays off). A run on an offline root and the import of its file is a step for the owner (ROADMAP M3-3).
+
+## Added in NIGHT-5 (2026-12-13): the settings of a standalone root, read on the root itself (D84)
+
+A run on a standalone root by a local Administrator now records that CA's settings: the same values and the same read methods as for an
+Enterprise CA, but on that computer only (no session, no network, so `-SkipNetwork` does not matter).
+
+- **Which CA.** The one set up on this computer, and only when its own configuration says "standalone root". A host that AD names for an
+  Enterprise CA keeps the existing rule. Any other computer: nothing is read and nothing is said.
+- **Without the right.** Nothing is read. `Could not check` names local Administrators and the host. It never changes the exit code.
+- **Stated, not judged.** The finding is information with the facts for a move (periods, addresses, key provider, hash, audit filter). The
+  checks made for Enterprise CAs are not applied, and no fix script is offered.
+- **Where it goes.** `Inventory.CaSettings`, marked `LocalStandaloneRoot`. The import above does not use it yet (ROADMAP M3-4).
+- **Proof.** `tests/Night5.LocalRoot.Tests.ps1`, 14 tests, 14 failed first. No lab proof: the offline roots stayed off.

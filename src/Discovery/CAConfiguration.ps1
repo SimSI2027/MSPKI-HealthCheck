@@ -16,6 +16,10 @@
 # partition (an authoritative source); no other host is contacted. Every call is time-limited.
 # Rights: remote management on a CA host is open to its administrators by default. A normal user is refused: the result is then
 # "needs rights" (PERMISSION_DENIED), never a pass and never silence.
+#
+# NIGHT-5 (owner decision D84): one more CA may be read, the one on THIS computer, when its own configuration says it is a standalone root
+# (an offline root has no object in AD) and the account is a local Administrator here. The same read methods of the same in-box provider, on
+# the local computer only: no session, no network.
 
 $script:MspkiCaConfigSource = 'CAHost:WMI:StdRegProv'
 
@@ -25,8 +29,13 @@ $script:MspkiCaConfigReader = {
     $r = @{ Outcome = 'Error'; Detail = ''; ErrorClass = ''; ActiveCa = ''; KeyFound = $false; Values = @{} }
     $s = $null
     try {
-        $opt = New-CimSessionOption -Protocol Wsman
-        $s = New-CimSession -ComputerName $HostName -Authentication Kerberos -SessionOption $opt -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+        # "." is this computer (D84): the in-box provider is asked locally, without a session. Any other host: WinRM with Kerberos.
+        $on = @{}
+        if ($HostName -ne '.') {
+            $opt = New-CimSessionOption -Protocol Wsman
+            $s = New-CimSession -ComputerName $HostName -Authentication Kerberos -SessionOption $opt -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+            $on.CimSession = $s
+        }
         # DAY-3 N2-2: a WMI return value as an unsigned 32-bit number (HRESULT-safe: 0x80041005 as UInt32 or as a negative Int32 is the
         # same code; never an [int] overflow). -1 when there is no return value.
         $rc = { param($o) if ($null -eq $o -or $null -eq $o.PSObject.Properties['ReturnValue'] -or $null -eq $o.ReturnValue) { return [int64]-1 }; return ([int64]$o.ReturnValue -band 0xFFFFFFFFL) }
@@ -35,7 +44,7 @@ $script:MspkiCaConfigReader = {
         $get = {
             param([string]$Method, [string]$Key, [string]$Value)
             $a = @{ hDefKey = $hklm; sSubKeyName = $Key; sValueName = $Value }
-            $o = Invoke-CimMethod -CimSession $s -Namespace 'root/default' -ClassName 'StdRegProv' -MethodName $Method -Arguments $a -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
+            $o = Invoke-CimMethod @on -Namespace 'root/default' -ClassName 'StdRegProv' -MethodName $Method -Arguments $a -OperationTimeoutSec $OperationSeconds -ErrorAction Stop
             return $o
         }
         $act = & $get 'GetStringValue' $root 'Active'
@@ -114,7 +123,7 @@ $script:MspkiCaConfigReader = {
             if ($Folder -notmatch '^([A-Za-z]:)(\\.*)$') { return $null }
             $drive = $Matches[1]; $path = $Matches[2].TrimEnd('\') + '\'
             $flt = "Drive='{0}' AND Path='{1}'" -f $drive, ($path -replace '\\', '\\' -replace "'", "\'")
-            $files = @(Get-CimInstance -CimSession $s -ClassName 'CIM_DataFile' -Filter $flt -Property 'Name', 'FileSize', 'Extension' -OperationTimeoutSec $OperationSeconds -ErrorAction Stop)
+            $files = @(Get-CimInstance @on -ClassName 'CIM_DataFile' -Filter $flt -Property 'Name', 'FileSize', 'Extension' -OperationTimeoutSec $OperationSeconds -ErrorAction Stop)
             $sum = [int64]0; $cnt = 0
             foreach ($f in $files) { if ($Extensions -contains ([string]$f.Extension).ToLowerInvariant()) { $sum += [int64]$f.FileSize; $cnt++ } }
             return @{ Bytes = $sum; Files = $cnt }
@@ -138,7 +147,7 @@ $script:MspkiCaConfigReader = {
             $cp.Path = ('{0}\CAPolicy.inf' -f ([string]$sr.sValue).TrimEnd('\'))
             try {
                 $flt = "Name='{0}'" -f ($cp.Path -replace '\\', '\\' -replace "'", "\'")
-                $f = @(Get-CimInstance -CimSession $s -ClassName 'CIM_DataFile' -Filter $flt -Property 'Name', 'FileSize', 'LastModified' -OperationTimeoutSec $OperationSeconds -ErrorAction Stop)
+                $f = @(Get-CimInstance @on -ClassName 'CIM_DataFile' -Filter $flt -Property 'Name', 'FileSize', 'LastModified' -OperationTimeoutSec $OperationSeconds -ErrorAction Stop)
                 $cp.Read = $true
                 if ($f.Count -gt 0) { $cp.Present = $true; $cp.Size = [int64]$f[0].FileSize; if ($null -ne $f[0].LastModified) { $cp.LastModified = ([datetime]$f[0].LastModified).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } }
             }
@@ -182,7 +191,9 @@ function Get-MspkiCaConfiguration {
     param(
         [Parameter(Mandatory = $true)]$CA,
         [int]$TimeoutSeconds = 5,
-        [switch]$SkipNetwork
+        [switch]$SkipNetwork,
+        # D84: this CA is the standalone root on this computer: read locally, without the network.
+        [switch]$Local
     )
     $name = [string]$CA.Name
     $hostName = [string]$CA.DnsHostName
@@ -192,15 +203,15 @@ function Get-MspkiCaConfiguration {
         OsRead = $false; OsBuild = ''; OsUbr = $null; OsProductName = ''; OsDisplayVersion = ''; OsEditionID = ''; OsInstallationType = ''
         CspRead = $false; CspProvider = ''; CspProviderType = $null; CNGHashAlgorithm = ''; CNGPublicKeyAlgorithm = ''; HashAlgorithm = $null
         Migration = $null }
-    if ($SkipNetwork) { $o.Detail = '-SkipNetwork'; return [pscustomobject]$o }
+    if ($SkipNetwork -and -not $Local) { $o.Detail = '-SkipNetwork'; return [pscustomobject]$o }
     if (-not $hostName -or -not $name) { $o.Detail = 'the CA object in AD names no host'; return [pscustomobject]$o }
     $key = 'caconfig|{0}|{1}' -f $hostName.ToLowerInvariant(), $name
     $cached = Get-MspkiProbeCacheEntry -Key $key
     if ($null -ne $cached) { return $cached }
     $op = [math]::Max(10, [math]::Min(60, $TimeoutSeconds * 3))
     $limit = [math]::Max(30, $TimeoutSeconds * 6)
-    Write-MspkiLog -Message ('CA-side settings of {0}: read-only registry read on {1} through WMI StdRegProv over WinRM (time limit {2} s).' -f $name, $hostName, $limit)
-    $run = Invoke-MspkiTimeLimitedScript -ScriptBlock $script:MspkiCaConfigReader -TimeoutSeconds $limit -ArgumentList @($hostName, $name, $op) `
+    Write-MspkiLog -Message ('CA-side settings of {0}: read-only registry read on {1} through WMI StdRegProv {2} (time limit {3} s).' -f $name, $hostName, $(if ($Local) { 'on this computer' } else { 'over WinRM' }), $limit)
+    $run = Invoke-MspkiTimeLimitedScript -ScriptBlock $script:MspkiCaConfigReader -TimeoutSeconds $limit -ArgumentList @($(if ($Local) { '.' } else { $hostName }), $name, $op) `
         -ProgressText 'Reading the CA-side settings'
     $o.ElapsedMs = [int64]$run.ElapsedMs
     $raw = $null
@@ -227,6 +238,41 @@ function Get-MspkiCaConfiguration {
         -Detail $(if ($res.Outcome -eq 'Read') { '{0}: CA-side settings of {1} read' -f $hostName, $name } else { '{0}: {1}' -f $hostName, $res.Detail })
     Set-MspkiProbeCacheEntry -Key $key -Value $res
     return $res
+}
+
+function Get-MspkiLocalCaIdentity {
+    <#
+    .SYNOPSIS
+    D84: which CA, if any, is set up on this computer: { State (None, Read, Refused or Error); Name; TypeId; Detail }. TypeId as the CA reports
+    it: 0 enterprise root, 1 enterprise subordinate, 3 standalone root, 4 standalone subordinate. Read-only: three values of the local
+    registry, opened for reading; a configuration left behind by a removed CA (no service) counts as none.
+    #>
+    [CmdletBinding()]
+    param()
+    $o = [pscustomobject]@{ State = 'None'; Name = ''; TypeId = $null; Detail = '' }
+    $base = $null; $svc = $null; $cfg = $null; $ca = $null
+    try {
+        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+        $svc = $base.OpenSubKey('SYSTEM\CurrentControlSet\Services\CertSvc', $false)
+        if ($null -eq $svc -or -not [string]$svc.GetValue('ImagePath')) { return $o }
+        $cfg = $base.OpenSubKey('SYSTEM\CurrentControlSet\Services\CertSvc\Configuration', $false)
+        if ($null -eq $cfg) { return $o }
+        $name = [string]$cfg.GetValue('Active')
+        if (-not $name) { return $o }
+        $o.Name = $name
+        $ca = $cfg.OpenSubKey($name, $false)
+        if ($null -eq $ca) { return $o }
+        $type = $ca.GetValue('CAType')
+        if ($null -ne $type) { $o.TypeId = [int]$type }
+        $o.State = 'Read'
+    }
+    catch {
+        $e = $_.Exception; while ($null -ne $e.InnerException) { $e = $e.InnerException }
+        $o.State = $(if ($e -is [System.Security.SecurityException] -or $e -is [System.UnauthorizedAccessException]) { 'Refused' } else { 'Error' })
+        $o.Detail = ([string]$e.Message).Trim()
+    }
+    finally { foreach ($k in @($ca, $cfg, $svc, $base)) { if ($null -ne $k) { $k.Dispose() } } }
+    return $o
 }
 
 function ConvertTo-MspkiCaPeriodText {

@@ -273,13 +273,96 @@ function Test-MspkiCaConfiguration {
     return @($findings)
 }
 
+function New-MspkiCaSettingSummary {
+    # What the run keeps of one CA-side settings read (Inventory.CaSettings).
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$CA, [Parameter(Mandatory = $true)]$Configuration, $ReadGrants = $null)
+    return [pscustomobject][ordered]@{ CA = [string]$CA.Name; Host = [string]$Configuration.HostName; Outcome = [string]$Configuration.Outcome
+                AuditFilter = $Configuration.AuditFilter; EditFlags = $Configuration.EditFlags; InterfaceFlags = $Configuration.InterfaceFlags; PolicyModule = [string]$Configuration.PolicyModule
+                DisableExtensionList = @($Configuration.DisableExtensionList); ElapsedMs = $Configuration.ElapsedMs
+                ReadGrants = $readGrants
+                # PQC-1 (Quantum Readiness, PQ-06 and PQ-07): the host's Windows build and the CA's key provider, when they were read.
+                Platform = [pscustomobject][ordered]@{ OsRead = [bool]$Configuration.OsRead; OsBuild = [string]$Configuration.OsBuild; OsUbr = $Configuration.OsUbr; OsProductName = [string]$Configuration.OsProductName
+                    OsDisplayVersion = [string]$Configuration.OsDisplayVersion; OsEditionID = [string]$Configuration.OsEditionID; OsInstallationType = [string]$Configuration.OsInstallationType
+                    CspRead = [bool]$Configuration.CspRead; CspProvider = [string]$Configuration.CspProvider; CspProviderType = $Configuration.CspProviderType
+                    CNGHashAlgorithm = [string]$Configuration.CNGHashAlgorithm; CNGPublicKeyAlgorithm = [string]$Configuration.CNGPublicKeyAlgorithm; HashAlgorithm = $Configuration.HashAlgorithm }
+                # NIGHT-2 (D66): what a CA move needs (Migration Planner); $null when not read. Never a finding, never the exit code.
+                Migration = $(if ($null -ne $Configuration.PSObject.Properties['Migration']) { $Configuration.Migration } else { $null }) }
+}
+function Get-MspkiLocalStandaloneRootSetting {
+    <#
+    .SYNOPSIS
+    D84: the settings of the CA on THIS computer when it is a standalone root: { Findings; Summary }. Nothing when there is no such CA here.
+    .DESCRIPTION
+    An offline root has no object in AD, so the rule for Enterprise CAs never reaches it. A local Administrator's run reads its settings
+    (read-only, on this computer only) and states them as information: they are for planning a move, and the checks made for Enterprise CAs
+    are not applied to a root that is kept switched off. Without that right nothing is read: "Could not check", naming the right and the host.
+    Never a Warning, never a confirmed cause for a fix script, never a change of the exit code (an administrator-only read).
+    #>
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][object[]]$EnterpriseCAs = @(), [bool]$IsAdministrator = $false, [int]$TimeoutSeconds = 5)
+    $none = [pscustomobject]@{ Findings = @(); Summary = @() }
+    $me = Get-MspkiLocalComputerIdentity
+    # A host that AD names for an Enterprise CA is read by the rule above.
+    if (@($EnterpriseCAs | Where-Object { $null -ne $_ -and [string]$_.DnsHostName -and (Test-MspkiIsLocalHost -HostName ([string]$_.DnsHostName) -ComputerName $me.ComputerName -DnsDomain $me.DnsDomain) }).Count -gt 0) { return $none }
+    $id = Get-MspkiLocalCaIdentity
+    if ([string]$id.State -eq 'None' -or ([string]$id.State -eq 'Read' -and [string]$id.TypeId -ne '3')) { return $none }
+    $hostName = [string]$me.ComputerName
+    $right = Get-MspkiRightPhrase -Kind LocalAdmin -Name $hostName -Role 'this computer'
+    $common = @{ Category = 'CA'; Endpoint = $hostName; Scope = 'Local'; Stage = 'Discovery'; Confidence = 'Confirmed'; Sources = @('Local:Registry', $script:MspkiCaConfigSource) }
+    if ([string]$id.State -ne 'Read') {
+        $refused = ([string]$id.State -eq 'Refused')
+        $f = New-MspkiFinding @common -Target $hostName -Role 'Unknown' -Status 'Skipped' -StatusCode $(if ($refused) { 'PERMISSION_DENIED' } else { 'NOT_TESTED' }) -Layers @{ DiscoveryStatus = $(if ($refused) { 'PermissionDenied' } else { 'Skipped' }) } `
+            -Message ('Could not check the Certification Authority on this computer ({0}): its configuration could not be opened, so what kind of CA it is and its settings are not known.{1}' -f $hostName, $(if ($refused) { ' Reading it needs {0}.' -f $right } else { '' })) `
+            -Evidence @(('Read tried: the local registry key of Certificate Services, read-only; answer: {0}' -f [string]$id.Detail))
+        return [pscustomobject]@{ Findings = @($f); Summary = @() }
+    }
+    $name = [string]$id.Name
+    $ca = [pscustomobject]@{ Name = $name; DnsHostName = $hostName }
+    $common.Target = $name; $common.RelatedCA = $name; $common.Role = 'StandaloneRoot'
+    if (-not $IsAdministrator) {
+        Add-MspkiMethodOutcome -Method 'CAHost:Configuration' -Outcome 'PermissionDenied' -Detail ('{0}: the settings of {1} need {2}' -f $hostName, $name, $right)
+        $f = New-MspkiFinding @common -Status 'Skipped' -StatusCode 'PERMISSION_DENIED' -Layers @{ DiscoveryStatus = 'PermissionDenied' } `
+            -Message ('Could not check the settings of the standalone root CA {0} on this computer: reading them needs {1}, in a window started as administrator.' -f $name, $right) `
+            -Evidence @(('The CA on this computer: {0}, a standalone root (local registry, read-only). Its settings were not read.' -f $name))
+        return [pscustomobject]@{ Findings = @($f); Summary = @([pscustomobject][ordered]@{ CA = $name; Host = $hostName; Outcome = 'Denied'; LocalStandaloneRoot = $true; ReadGrants = $null; Platform = $null; Migration = $null }) }
+    }
+    $cfg = Get-MspkiCaConfiguration -CA $ca -TimeoutSeconds $TimeoutSeconds -Local
+    $row = New-MspkiCaSettingSummary -CA $ca -Configuration $cfg -ReadGrants $(if ($cfg.SecurityRead) { , @(Get-MspkiCaReadEntry -Bytes $cfg.Security) } else { $null })
+    $row | Add-Member -NotePropertyName 'LocalStandaloneRoot' -NotePropertyValue $true
+    if ([string]$cfg.Outcome -ne 'Read') {
+        $f = New-MspkiFinding @common -Status 'Skipped' -StatusCode $(if ([string]$cfg.Outcome -eq 'Denied') { 'PERMISSION_DENIED' } else { 'NOT_TESTED' }) -Layers @{ DiscoveryStatus = 'Skipped' } `
+            -Message ('Could not check the settings of the standalone root CA {0} on this computer ({1}): {2}. Reading them needs {3}.' -f $name, $hostName, ([string]$cfg.Detail).TrimEnd('.'), $right) `
+            -Evidence @('Read tried: the in-box WMI registry provider (StdRegProv) on this computer, read-only.')
+        return [pscustomobject]@{ Findings = @($f); Summary = @($row) }
+    }
+    $say = { param([string]$Label, $Value) '{0}: {1}' -f $Label, $(if ($null -ne $Value -and [string]$Value) { [string]$Value } else { 'not read' }) }
+    $m = $cfg.Migration
+    $ev = @('Read on this computer in this run (WMI StdRegProv, read-only): HKLM\SYSTEM\CurrentControlSet\Services\CertSvc\Configuration\{0}' -f $name)
+    $ev += & $say 'New certificates are valid for' $(if ($null -ne $m) { $m.Periods.Validity })
+    $ev += & $say 'CRL period' $(if ($null -ne $m) { $m.Periods.Crl })
+    $ev += & $say 'Delta CRL period' $(if ($null -ne $m) { $m.Periods.DeltaCrl })
+    if ($null -ne $m -and $m.PublicationRead) {
+        $ev += @($m.CrlPublicationUrls | Where-Object { $_ } | ForEach-Object { 'CRL publication address: {0}' -f $_ }) + @($m.CaCertPublicationUrls | Where-Object { $_ } | ForEach-Object { 'CA certificate publication address: {0}' -f $_ })
+    }
+    else { $ev += 'Publication addresses: not read' }
+    $ev += & $say 'Key provider' $(if ($cfg.CspRead) { $cfg.CspProvider })
+    $ev += & $say 'Signing hash' $cfg.CNGHashAlgorithm
+    $ev += & $say 'Audit filter' $(if ($cfg.AuditFilterRead) { [string]$cfg.AuditFilter } elseif ($cfg.AuditFilterMissing) { 'not set' })
+    $f = New-MspkiFinding @common -Status 'Information' -StatusCode 'OK' -Layers @{ DiscoveryStatus = 'Pass' } -Evidence $ev `
+        -Message ('The settings of the standalone root CA {0} were read on this computer ({1}), read-only. They are facts for planning; nothing was judged.' -f $name, $hostName)
+    return [pscustomobject]@{ Findings = @($f); Summary = @($row) }
+}
+
 function Invoke-MspkiCaConfigurationAnalysis {
     <#
     .SYNOPSIS
     Reads and judges the CA-side settings of every Enterprise CA: { Findings; Summary (per CA: outcome and the values read) }.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Discovery, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork)
+    param([Parameter(Mandatory = $true)]$Discovery, [int]$TimeoutSeconds = 5, [switch]$SkipNetwork,
+        # D84: the account is a local Administrator here (elevated): needed to read the settings of a standalone root on this computer.
+        [bool]$IsAdministrator = $false)
     $findings = New-Object System.Collections.ArrayList
     $sum = New-Object System.Collections.ArrayList
     foreach ($ca in @($Discovery.Inventory.EnterpriseCAs | Where-Object { $_ -and $_.Name })) {
@@ -288,17 +371,10 @@ function Invoke-MspkiCaConfigurationAnalysis {
         foreach ($f in @(Test-MspkiCaConfiguration -CA $ca -Configuration $cfg)) { [void]$findings.Add($f) }
         # Not $(if ...): a subexpression would turn an empty list into nothing. $null = not read.
         $readGrants = $null; if ($cfg.SecurityRead) { $readGrants = @(Get-MspkiCaReadEntry -Bytes $cfg.Security) }
-        [void]$sum.Add([pscustomobject][ordered]@{ CA = [string]$ca.Name; Host = [string]$cfg.HostName; Outcome = [string]$cfg.Outcome
-                AuditFilter = $cfg.AuditFilter; EditFlags = $cfg.EditFlags; InterfaceFlags = $cfg.InterfaceFlags; PolicyModule = [string]$cfg.PolicyModule
-                DisableExtensionList = @($cfg.DisableExtensionList); ElapsedMs = $cfg.ElapsedMs
-                ReadGrants = $readGrants
-                # PQC-1 (Quantum Readiness, PQ-06 and PQ-07): the host's Windows build and the CA's key provider, when they were read.
-                Platform = [pscustomobject][ordered]@{ OsRead = [bool]$cfg.OsRead; OsBuild = [string]$cfg.OsBuild; OsUbr = $cfg.OsUbr; OsProductName = [string]$cfg.OsProductName
-                    OsDisplayVersion = [string]$cfg.OsDisplayVersion; OsEditionID = [string]$cfg.OsEditionID; OsInstallationType = [string]$cfg.OsInstallationType
-                    CspRead = [bool]$cfg.CspRead; CspProvider = [string]$cfg.CspProvider; CspProviderType = $cfg.CspProviderType
-                    CNGHashAlgorithm = [string]$cfg.CNGHashAlgorithm; CNGPublicKeyAlgorithm = [string]$cfg.CNGPublicKeyAlgorithm; HashAlgorithm = $cfg.HashAlgorithm }
-                # NIGHT-2 (D66): what a CA move needs (Migration Planner); $null when not read. Never a finding, never the exit code.
-                Migration = $(if ($null -ne $cfg.PSObject.Properties['Migration']) { $cfg.Migration } else { $null }) })
+        [void]$sum.Add((New-MspkiCaSettingSummary -CA $ca -Configuration $cfg -ReadGrants $readGrants))
     }
+    $local = Get-MspkiLocalStandaloneRootSetting -EnterpriseCAs @($Discovery.Inventory.EnterpriseCAs) -IsAdministrator $IsAdministrator -TimeoutSeconds $TimeoutSeconds
+    foreach ($f in @($local.Findings)) { [void]$findings.Add($f) }
+    foreach ($x in @($local.Summary)) { [void]$sum.Add($x) }
     return [pscustomobject][ordered]@{ Findings = @($findings); Summary = @($sum) }
 }

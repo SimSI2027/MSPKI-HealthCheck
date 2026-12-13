@@ -218,7 +218,7 @@ function Start-MspkiHealthCheck {
             # FIX-2 B1 (owner decision D11): CA-side settings, read-only on the CA hosts named by AD; "needs rights" without the rights.
             $sw = Start-MspkiStageTimer -Stage 'Discovery:CASettings'
             try {
-                $caCfg = Invoke-MspkiCaConfigurationAnalysis -Discovery $d -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork
+                $caCfg = Invoke-MspkiCaConfigurationAnalysis -Discovery $d -TimeoutSeconds $TimeoutSeconds -SkipNetwork:$SkipNetwork -IsAdministrator $runInfo.IsAdmin
                 foreach ($f in $caCfg.Findings) { [void]$findings.Add($f) }
                 $inventory | Add-Member -NotePropertyName 'CaSettings' -NotePropertyValue @($caCfg.Summary) -Force
             }
