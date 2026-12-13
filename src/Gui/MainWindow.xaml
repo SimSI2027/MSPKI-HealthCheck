@@ -3293,7 +3293,8 @@
                         </DockPanel>
                       </Border>
                       <Grid>
-                        <ListBox KeyboardNavigation.TabIndex="1" x:Name="PkiLocalList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Certificates on this computer">
+                        <!-- FIX-3C (C3C-02): scrolls by pixels, so every row is laid out again when the window changes size (as LearnList, GUI-9). -->
+                        <ListBox KeyboardNavigation.TabIndex="1" x:Name="PkiLocalList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" AutomationProperties.Name="Certificates on this computer">
                           <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                               <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
@@ -3350,7 +3351,8 @@
                         </DockPanel>
                       </Border>
                       <Grid>
-                        <ListBox KeyboardNavigation.TabIndex="1" x:Name="PkiWatchList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Watched addresses">
+                        <!-- FIX-3C (C3C-02): scrolls by pixels, so every row is laid out again when the window changes size (as LearnList, GUI-9). -->
+                        <ListBox KeyboardNavigation.TabIndex="1" x:Name="PkiWatchList" ItemTemplate="{StaticResource CertRow}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" AutomationProperties.Name="Watched addresses">
                           <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                               <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>

@@ -36,13 +36,15 @@ function Save-Gui9Dump {
 function New-Gui9EstateFile {
     param([Parameter(Mandatory = $true)][string]$Folder, [int]$IssuedRows = 40,
         # Changes the document before it is written (gets the document as its one argument).
-        [scriptblock]$Change = $null)
+        [scriptblock]$Change = $null,
+        # FIX-3C: also a watch-list and certificates of this computer (without it the two lists of certificates are empty).
+        [switch]$Certificates)
     Import-Module $script:ModulePath -Force
     . (Join-Path $script:RepoRoot 'tools\dev\demo-site\EstateSample.ps1')
     . (Join-Path $PSScriptRoot 'Gui8.QuantumEstate.ps1')
     [void][System.IO.Directory]::CreateDirectory($Folder)
     $doc = ConvertFrom-MspkiJson -Text ([System.IO.File]::ReadAllText((Join-Path $script:FixturePath 'demo-results-v2.json'), [System.Text.Encoding]::UTF8))
-    $doc = Add-MspkiEstateSample -Document $doc -World Example -Folder $Folder -IssuedRows $IssuedRows
+    $doc = Add-MspkiEstateSample -Document $doc -World Example -Folder $Folder -IssuedRows $IssuedRows -Certificates:$Certificates
     $pq = & $script:Estate -StandardUser
     $doc.Inventory | Add-Member -NotePropertyName QuantumReadiness -NotePropertyValue (& $script:Analyze $pq).Model -Force
     $doc.Inventory.CACertificates = @(@($doc.Inventory.CACertificates) + @($pq.Discovery.Inventory.CACertificates | ForEach-Object { $_ | Select-Object -Property * -ExcludeProperty Certificate }))
