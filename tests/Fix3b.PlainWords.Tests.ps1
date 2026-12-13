@@ -32,6 +32,12 @@ Describe 'The scan finds what it must find (so that a clean result means somethi
     ) {
         @(Get-MspkiInternalLabel -Text $_).Count | Should -Be 0
     }
+    It 'in the Migration Planner''s files a step that its runbook defines is a user''s word; another number, or the same number elsewhere, is not' {
+        $row = { param($x) @([pscustomobject]@{ Line = 1; Where = 'string'; Text = $x }) }
+        @(Get-MspkiUserWordHit -File 'MigrationPlan.ps1' -Texts (& $row 'publish a new CRL first (step P-07)')).Count | Should -Be 0
+        @(Get-MspkiUserWordHit -File 'MigrationPlan.ps1' -Texts (& $row 'see P-99')).Count | Should -Be 1
+        @(Get-MspkiUserWordHit -File 'GuiView.ps1' -Texts (& $row 'see P-07')).Count | Should -Be 1
+    }
     It 'reads strings but not comments of product code, and the comments of a catalog script' {
         $file = Join-Path $TestDrive 'x.ps1'
         [System.IO.File]::WriteAllText($file, "# owner decision D1`r`n`$a = 'plain'`r`n`$b = ""see D2 `$a""`r`n`$c = @'`r`nsee D3`r`n'@`r`n")
