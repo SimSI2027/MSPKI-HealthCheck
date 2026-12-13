@@ -1,7 +1,7 @@
 # MSPKI Health Check: user guide
 
 This guide is for the people who run the tool and read what it says: PKI administrators, system administrators and the people they
-report to. It describes the current build (version 0.1.x, not yet released). For a step-by-step test script see
+report to. It describes the test release v0.1.0-test2. For a step-by-step test script see
 [TESTING.md](TESTING.md); for what changed since the pre-release see [CHANGELOG.md](CHANGELOG.md).
 
 > **Privacy.** Everything a run writes (results, report, CSV files, the log, screenshots of a real run) holds your company's real server,
@@ -222,7 +222,8 @@ adds a server the run did not already suspect.
 The run folder also holds `results.json` (everything, for the window and for tools), `findings.csv`, `template-matrix.csv`,
 `endpoints.csv`, `local-certificates.csv`, `decommission-readiness.csv`, `QuantumInventory.csv` and `QuantumInventory.json`,
 `issued-certificates.csv` (with the option), the CA certificates
-the run read as public `.cer` files, `executive-summary.html` (when made in the window) and `run.log`.
+the run read as public `.cer` files, `executive-summary.html` (when made in the window) and `run.log`. All of them except the `.cer`
+files name the full version of the tool that made the run, for example 0.1.0-test2; in a CSV file it is the last column, `ToolVersion`.
 
 **Exit codes** (command line): 0 passed, 2 informational, 3 warnings, 4 failures, 5 incomplete, 6 incomplete because of permissions;
 when several apply the order is 4, 6, 5, 3, 2, 0. Watch-list results, Quantum Readiness and the note that an OCSP responder answered

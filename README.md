@@ -117,7 +117,7 @@ Most people use the window. Start it from a normal Windows PowerShell 5.1 prompt
 ```
 
 If it says it needs a single-threaded session, start it as `powershell.exe -STA -File .\Start-MspkiHealthCheckGui.ps1`.
-A step-by-step guide for testers is in [docs/TESTING.md](docs/TESTING.md).
+A step-by-step guide for testers is in [the guide for test round 2](docs/TESTING.md).
 
 **Run health check** (F5) starts the same read-only check as the command line and writes the same files to a new folder under `out\`.
 While it runs, the Overview draws the discovery map as the run finds CAs, addresses and servers, and the window stays usable. **Esc**
@@ -247,24 +247,24 @@ The window only shows and filters what the engine found; it checks nothing itsel
 
 ## Testing on a real domain
 
-[docs/TESTING.md](docs/TESTING.md) walks a tester through the window step by step in plain language (a first run, every page, the
+[docs/TESTING.md](docs/TESTING.md), the guide for **test round 2**, walks a tester through the window step by step in plain language (a first run, every page, the
 executive summary, keyboard only, themes, away from the office, a run as an administrator), says what each step should show and which
 files to send back (they contain real names and must never be committed or posted publicly).
 
 ## Status
 
-This is **v0.1.0-test2**, a test release. The one before it was **v0.1.0-test1** (2026-11-29, [docs/TEST-ROUND-1.md](docs/TEST-ROUND-1.md)). The test1 build passed the fourth
-audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)), and the
-conditions are now met (the owner's keyboard-focus session on 2026-11-29; the real high-contrast check was accepted in writing for the
-test round). That audit does not cover what came after. Everything built since then is
-listed under "0.1.0-test2" in [docs/CHANGELOG.md](docs/CHANGELOG.md). The last independent check
-(`docs/CHECK-3B.md` in the project repository, 2026-12-11; it covered the window, the Quantum Readiness page, the fix scripts and the release zip)
-found the build of that day ready for a test release after a list of fixes. The ones outside the window's layout are done
-(`docs/FIX-3B.md`, same place); the layout and colour ones are still open, and the fixes have not yet been checked independently. The
-plan of record is
-[docs/ROADMAP.md](docs/ROADMAP.md); history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in
-[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+This is **v0.1.0-test2**, the release of test round 2. What changed since the release before it (**v0.1.0-test1**, 2026-11-29; its plan is
+[docs/TEST-ROUND-1.md](docs/TEST-ROUND-1.md)) is listed under "0.1.0-test2" in [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
+- **Last independent check.** `docs/CHECK-3C.md` in the project repository, 2026-12-12: no release blocker, and four small fixes to make
+  before the release. All four are done (`docs/FIX-3C.md`, same place), with tests that failed before each fix. Those last fixes have not
+  been checked independently.
+- **Last full audit.** The test1 build passed the fourth audit **with conditions** ([docs/AUDIT-4.md](docs/AUDIT-4.md), checked in
+  [docs/AUDIT-4-VERIFY.md](docs/AUDIT-4-VERIFY.md)), and the conditions are now met. That audit does not cover what came after.
+- **Not tried by a person yet:** a real Windows contrast theme, a screen reader, and real 125 % and 150 % screens. Testers are asked to.
+
+What is planned next is in [docs/ROADMAP.md](docs/ROADMAP.md); history in [docs/PROGRESS.md](docs/PROGRESS.md), requirements in
+[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 ## Development
 
 Tests use Pester 5 or later on the development machine only. Run them through the harness, which cleans up after itself

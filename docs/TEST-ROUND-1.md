@@ -1,4 +1,7 @@
-# Test round 1: plan for testers
+# Test round 1 (the earlier round, v0.1.0-test1): plan for testers
+
+> **Testing v0.1.0-test2? That is test round 2.** Start with [TESTING.md](TESTING.md). This page is the plan of the earlier round. Round 2
+> keeps its roles, severities and exit criteria.
 
 > ## ⚠️ Privacy first: read this before anything else
 >
@@ -23,8 +26,8 @@ changes nothing anywhere, needs no installation, and runs from a folder with the
 This round asks real people on real company networks three questions: **Does it tell the truth? Is it easy to understand? Would you use
 it?**
 
-**Version under test:** the next 0.1.x test release, published by the project owner with its own GitHub Release (until then,
-**v0.1.0-test1**, GitHub Release "v0.1.0-test1 (test round 1)"). What changed since v0.1.0-test1 is in [CHANGELOG.md](CHANGELOG.md);
+**Version under test in that round:** **v0.1.0-test1** (GitHub Release "v0.1.0-test1 (test round 1)"). What changed since then is in
+[CHANGELOG.md](CHANGELOG.md);
 how every page and report section works is in [USER-GUIDE.md](USER-GUIDE.md). Check your version with **Ctrl+K, `about`** in the
 window; paste that text at the top of every report.
 

@@ -140,7 +140,7 @@ Describe 'The owner''s keyboard-focus checklist (REVIEW-FINAL F-43)' {
     }
 }
 
-Describe 'docs\TESTING.md for test round 1 (release, version, signed scripts, exact headline)' {
+Describe 'docs\TESTING.md for the test round under way (release, version, signed scripts, exact headline)' {
     It 'step 14 quotes the away-from-the-office headline and the refused headline exactly as the window makes them' {
         foreach ($f in 'GuiModel.ps1', 'GuiView.ps1', 'GuiMission.ps1') { . (Join-Path $script:RepoRoot ('src\Gui\' + $f)) }
         $away = Get-MspkiGuiHeadline -AdRead $false -Completed $true -AdIssue 'Unreachable'
@@ -152,7 +152,7 @@ Describe 'docs\TESTING.md for test round 1 (release, version, signed scripts, ex
     }
 
     It 'says where to get the release, how to check its SHA-256, how to unblock it and how to see the version' {
-        foreach ($w in @('releases', 'v0.1.0-test2', 'SHA256SUMS', 'Get-FileHash', 'Unblock-File', 'Ctrl+K', 'about')) {
+        foreach ($w in @('releases', 'v0.1.0-test2', 'SHA256SUMS.txt', 'Get-FileHash', 'Unblock-File', 'Ctrl+K', 'about')) {
             $script:testing | Should -Match ([regex]::Escape($w))
         }
     }
@@ -211,5 +211,60 @@ Describe 'The owner''s session and the release conditions are recorded as confir
         $round = [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot 'docs\TEST-ROUND-1.md'))
         $round | Should -Match 'high-contrast check \(F-44\)'
         $round | Should -Match 'has not been done yet'
+    }
+}
+
+# NIGHT-5 A3 and A4: what testers read is about the round under way, and no document claims something the build does not do.
+Describe 'The documents of test round 2 (NIGHT-5 A3, A4)' {
+    BeforeAll {
+        $script:docText = { param($Doc) [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $Doc)) }
+        $script:flat = { param($Doc) (& $script:docText $Doc) -replace '[ \t]*\r?\n[ \t>]*', ' ' }
+        $script:status = [regex]::Match((& $script:docText 'README.md'), '(?s)## Status.*?(?=\r?\n## )').Value -replace '\s+', ' '
+        # The pages the release zip ships, read from the release script (string constants only, nothing is run).
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:RepoRoot 'tools\dev\New-MspkiRelease.ps1'), [ref]$null, [ref]$null)
+        $script:shipped = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $n.Value -match '^(docs/[\w/.-]+|README)\.md$' }, $true) | ForEach-Object { $_.Value } | Sort-Object -Unique)
+    }
+
+    It 'README names the release, the last independent check and its result, and lists no closed fix as open' {
+        $script:status | Should -Match 'v0\.1\.0-test2'
+        $script:status | Should -Match 'CHECK-3C'
+        $script:status | Should -Match 'FIX-3C'
+        $script:status | Should -Not -Match '(?i)still open|are still to|ready for a test release after a list of fixes'
+        $script:status | Should -Match '(?i)not (yet )?been checked independently' -Because 'the latest fixes were tested, not independently checked'
+    }
+
+    It 'README links the guide of this round, and its title and first section name the round and the version' {
+        (& $script:docText 'README.md') | Should -Match '\[[^\]]*round 2[^\]]*\]\(docs/TESTING\.md\)'
+        $g = & $script:docText 'docs\TESTING.md'
+        @($g -split '\r?\n')[0] | Should -Match '(?i)test round 2'
+        $s = [regex]::Match($g, '(?s)## Test round 2 at a glance.*?(?=\r?\n## )').Value -replace '\s+', ' '
+        foreach ($w in 'v0.1.0-test2', '30 minutes', 'never post', 'Quantum Readiness', 'contrast theme', 'Tester feedback', 'privately') { $s | Should -Match ([regex]::Escape($w)) -Because $w }
+    }
+
+    It 'the plan of round 1 is titled as the earlier round and sends a reader to the guide of this one' {
+        $r = & $script:docText 'docs\TEST-ROUND-1.md'
+        @($r -split '\r?\n')[0] | Should -Match '(?i)earlier round'
+        ($r -split '## Purpose')[0] | Should -Match '\]\(TESTING\.md\)'
+        $r | Should -Not -Match '(?i)the next 0\.1\.x test release'
+    }
+
+    It 'the feedback template names no round, and asks for the version' {
+        $t = & $script:docText '.github\ISSUE_TEMPLATE\tester-feedback.md'
+        $t | Should -Not -Match '(?i)test round \d'
+        $t | Should -Match '(?m)^title: ".*<short description>"'
+        $t | Should -Match '(?m)^\*\*Version\*\*'
+    }
+
+    It 'no document says that the report or the result files show a shorter version than the window' {
+        foreach ($d in 'README.md', 'docs\TESTING.md', 'docs\USER-GUIDE.md', 'docs\CHANGELOG.md', 'docs\RELEASE-NOTES-0.1.0-test2.md') {
+            (& $script:flat $d) | Should -Not -Match '(?i)result files show the version as' -Because $d
+            (& $script:flat $d) | Should -Not -Match '(?i)not yet released' -Because $d
+        }
+        (& $script:flat 'docs\RELEASE-NOTES-0.1.0-test2.md') | Should -Match '(?i)report, the result files, the exports and the run log' -Because 'the notes say where the version is shown'
+    }
+
+    It 'no shipped page holds the SHA-256 of a zip: a file inside the zip cannot name the hash of that zip' {
+        $script:shipped.Count | Should -BeGreaterThan 8
+        foreach ($d in @($script:shipped) + 'docs/RELEASE-NOTES-0.1.0-test2.md') { (& $script:docText $d) | Should -Not -Match '\b[0-9a-fA-F]{64}\b' -Because $d }
     }
 }

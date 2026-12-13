@@ -267,6 +267,15 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   measure (contrast, cut text, fit, overlap, timing, keyboard order, focus) may be fixed by any session the Chief of Staff assigns, red
   then green, with measured frames as evidence. This replaces the rule that kept all window layout and styling to Fable sessions.
 
+### Owner decisions of 2026-12-13 (standing; given for session NIGHT-5)
+- **D94. Tag and hash of a release.** A release is tagged on the commit its zip was built from. Later commits before publishing may touch
+  only files that do not ship. The zip's SHA-256 is published in the release text and in an attached `SHA256SUMS.txt`, never inside a
+  shipped file.
+- **D95. Normal-user run for a release.** It is the product run as the standard account of the dev VM, not elevated, through the existing
+  scheduled task. A true standard-account test (an account with no local administrator rights anywhere) is a later lab item.
+- **D96. Full version everywhere.** Reports, result files and exports name the full build version (for example 0.1.0-test2), from the same
+  source the window uses.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
