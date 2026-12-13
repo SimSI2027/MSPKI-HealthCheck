@@ -85,7 +85,7 @@
             Plan = 'Choose (or build) the server that will run the post-quantum CA and bring it to Windows Server 2025 with KB5087539 or later. ML-DSA CAs are new installs, so this can be a new server.'
             Causes = @(
                 @{ Id = 'build-below-update'; Cause = 'The CA host runs Windows Server 2025 below build 26100.32860, or an older Windows Server.'; Confirm = @('On the CA host, run winver or read HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion (CurrentBuildNumber and UBR).'); Fix = @('Install the current cumulative update, or plan the post-quantum CA on a new Windows Server 2025 host.') }
-                @{ Id = 'not-read'; Cause = 'The platform was not read: only an administrator of the CA host can read its build and update level.'; Confirm = @('Run the check as a CA administrator, or read winver on the CA host.'); Fix = @('Nothing to change: this is a reading limit.') }
+                @{ Id = 'not-read'; Cause = 'The platform was not read: this account is not an administrator of the CA host, the host did not answer, or the run was made without network checks. The finding says which.'; Confirm = @('Read the reason in the finding, then run the check again with what was missing; or run winver on the CA host.'); Fix = @('Nothing to change: this is a reading limit.') }
             )
             Sources = @('Q7', 'Q2', 'Q3') }
         'PQ-07' = @{ Title = 'CA key on a legacy cryptographic service provider (CSP)'
