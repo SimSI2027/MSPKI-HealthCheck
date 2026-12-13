@@ -637,9 +637,11 @@ function Get-MspkiGuiCaStatusPill {
     [CmdletBinding()]
     param([AllowEmptyCollection()][object[]]$Findings = @(),
         # FIX-7 V1-25: the CA-side settings of this CA need rights this account does not have: said beside a healthy state.
-        [switch]$NeedsRights)
+        [switch]$NeedsRights,
+        # GUI-8 (D69): the exact right and host, in the finding's own words ("local Administrators on <host>").
+        [AllowEmptyString()][string]$RightText = '')
     $worst = Get-MspkiGuiWorstStatus -Findings $Findings
-    $rights = $(if ($NeedsRights) { $script:MspkiGuiDot + 'needs rights' } else { '' })
+    $rights = $(if ($NeedsRights) { $script:MspkiGuiDot + 'needs ' + $(if ($RightText) { $RightText } else { Get-MspkiGuiRightPhrase -Kind LocalAdmin -Role 'the CA host' }) } else { '' })
     if (-not $worst) { return (New-MspkiGuiPill -Text ('No findings' + $rights) -Tone Neutral -Code 0xE738) }
     if ($worst -in @('Pass', 'Information')) {
         $notes = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Status -eq 'Information' }).Count
@@ -753,7 +755,21 @@ function Get-MspkiGuiCaCard {
     $counted = @($mine | Where-Object { -not (Test-MspkiGuiOptionalRead -Finding $_) })
     $needsRights = (@($mine | Where-Object { Test-MspkiGuiNeedsRightsRead -Finding $_ }).Count -gt 0)
     $worst = Get-MspkiGuiWorstStatus -Findings $counted
-    $statusPill = Get-MspkiGuiCaStatusPill -Findings $counted -NeedsRights:$needsRights
+    # GUI-8 (D69): the state names the exact right and the host, as the finding does.
+    $rightText = ''
+    if ($needsRights) {
+        foreach ($rf in @($mine | Where-Object { Test-MspkiGuiNeedsRightsRead -Finding $_ })) { $rightText = Get-MspkiGuiRightFromFinding -Finding $rf; if ($rightText) { break } }
+        if (-not $rightText) { $rightText = Get-MspkiGuiRightPhrase -Kind LocalAdmin -Name ([string]$CA.DnsHostName) -Role 'the CA host' }
+    }
+    $statusPill = Get-MspkiGuiCaStatusPill -Findings $counted -NeedsRights:$needsRights -RightText $rightText
+    # GUI-9: the same state in two parts, for a place too narrow for one badge (the Hierarchy list): the state alone, and the right
+    # with its host in the same words. Empty when the badge holds no right (a CA with a problem of its own shows that problem).
+    $statePill = $statusPill; $rightsNote = ''
+    if ($needsRights) {
+        $statePill = Get-MspkiGuiCaStatusPill -Findings $counted
+        if ([string]$statusPill.Text -ne [string]$statePill.Text) { $rightsNote = ([string]$statusPill.Text).Substring(([string]$statePill.Text).Length + $script:MspkiGuiDot.Length) } else { $statePill = $statusPill }
+    }
+    $rightsLine = $(if ($rightsNote) { 'CA-side settings not read: ' + $rightsNote } else { '' })
     $tplCount = @($CA.Templates | Where-Object { $_ }).Count
     $cesCount = @($CA.EnrollmentServers | Where-Object { $_ }).Count
     $hostName = [string]$CA.DnsHostName
@@ -767,6 +783,13 @@ function Get-MspkiGuiCaCard {
         ExpiryPill   = $expiryPill
         CrlPill      = $crlPill
         StatusPill   = $statusPill
+        StatePill    = $statePill
+        RightsText   = $rightsNote
+        # FIX-3C (C3C-01): the card shows the state alone as its badge; the right has a line of its own (the Hierarchy list's words), and
+        # a screen reader hears the name, the state and the right with its host.
+        HasRights    = [bool]$rightsNote
+        RightsLine   = $rightsLine
+        Say          = ((@($name, ('status: ' + [string]$statePill.Text), $rightsLine) | Where-Object { $_ }) -join ', ')
         Status       = $worst
         Certificates = $certs.Count
         Templates    = $tplCount
@@ -875,7 +898,15 @@ function Get-MspkiGuiCoverage {
             $byCode = @{ 'PERMISSION_DENIED' = 'PermissionDenied'; 'SERVICE_STOPPED' = 'ServiceStopped'; 'CA_NO_ANSWER' = 'NoAnswer' }
             if ($null -ne $ff -and $byCode.ContainsKey([string]$ff.StatusCode)) { $o = $byCode[[string]$ff.StatusCode]; $st = $script:MspkiGuiOutcomeStyle[$o] }
         }
-        [pscustomobject]@{ Method = $method; What = $what; Outcome = $o; St = $st; Name = $name; Code = $code; CodeText = $codeText; Detail = $detail; Fid = $fid; ElapsedMs = [string]$m.ElapsedMs }
+        # GUI-8 (D69): the exact right this read needs, with the host (the part of the subject before the CA's name) or the CA. The
+        # finding that explains the row wins: it names the right in the report's own words.
+        $hostOf = $(if ($subject -match '^(?<h>[^\\]+)\\') { $Matches['h'] } else { '' })
+        $need = ''
+        if ($o -in @('PermissionDenied', 'NotRead')) {
+            if ($fid) { $nf = @($live | Where-Object { [string]$_.Id -eq $fid })[0]; if ($null -ne $nf) { $need = Get-MspkiGuiRightFromFinding -Finding $nf } }
+            if (-not $need) { $need = Get-MspkiGuiRightNeed -Method $method -CaName $name -HostName $hostOf }
+        }
+        [pscustomobject]@{ Method = $method; What = $what; Outcome = $o; St = $st; Name = $name; Code = $code; CodeText = $codeText; Detail = $detail; Fid = $fid; ElapsedMs = [string]$m.ElapsedMs; Need = $need }
     })
     $groups = [ordered]@{}
     foreach ($r in $raw) {
@@ -894,10 +925,11 @@ function Get-MspkiGuiCoverage {
             'Success' { $(if ($r.Detail) { $r.Detail } else { 'Read.' }) }
             # "RPC server unavailable" is how Windows words a DCOM refusal; printed beside "Refused" it reads as an outage, so it stays in the
             # technical detail (tooltip) only.
-            'PermissionDenied' { 'Refused{0}: the account running the check is not allowed to read it{1}.' -f $on, $(if ($why -match 'RPC server is unavailable') { '' } else { $why }) }
+            # GUI-8 (D69): a refusal names the exact right that unlocks the read, and where.
+            'PermissionDenied' { ('Refused{0}: the account running the check is not allowed to read it{1}.' -f $on, $(if ($why -match 'RPC server is unavailable') { '' } else { $why })) + $(if ($r.Need) { ' Reading it needs {0}.' -f $r.Need } else { '' }) }
             'ServiceStopped' { 'Certificate Services is not running on the CA host{0} (its service state was read in this run).' -f $on }
             'NoAnswer' { 'No answer{0}, and the cause is not known: Certificate Services may be stopped on the CA host, or the host refuses this account.' -f $on }
-            'NotRead' { $(if ($r.Method -like 'CAHost:ServiceState*') { 'The state of Certificate Services on the CA host could not be read with this account (it needs rights on that host).' } else { 'Could not be read{0}.' -f $on }) }
+            'NotRead' { $(if ($r.Method -like 'CAHost:ServiceState*') { 'The state of Certificate Services on the CA host could not be read with this account. Reading it needs {0}.' -f $r.Need } else { 'Could not be read{0}.' -f $on }) }
             'Timeout' { 'No answer in time{0}{1}.' -f $on, $why }
             'Skipped' { $d = ([string]$r.Detail).Trim().TrimEnd('.'); $(if ($d) { 'Not tried: {0}.' -f ($d.Substring(0, 1).ToLowerInvariant() + $d.Substring(1)) -replace 'answered for RootDSE', 'answered' } else { 'Not tried in this run.' }) }
             default {
@@ -1234,23 +1266,13 @@ function Get-MspkiGuiEarlierRunNote {
 function Get-MspkiGuiBuildInfo {
     <#
     .SYNOPSIS
-    Which build of the tool this is: a release zip carries src\BuildInfo.psd1 (written by the release script: Version, Commit, Built), read
-    as DATA with Import-PowerShellDataFile; a copy without it is a development copy of -ModuleVersion. Never fails. Pure but for the read.
+    Which build of the tool this is, as the window shows it. The stamp is read by the engine's own reader (src\Model\BuildInfo.ps1), so the
+    title bar and the files of a run always name the same version (NIGHT-5 A2). Never fails. Pure but for the read.
     #>
     [CmdletBinding()]
     param([AllowEmptyString()][string]$SrcRoot, [AllowEmptyString()][string]$ModuleVersion = '')
-    $b = [pscustomobject]@{ Version = $ModuleVersion; Commit = ''; Built = ''; Release = $false }
-    $p = $(if ($SrcRoot) { Join-Path $SrcRoot 'BuildInfo.psd1' } else { '' })
-    if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) {
-        try {
-            $d = Import-PowerShellDataFile -LiteralPath $p
-            if ($d.Version -match '^[0-9A-Za-z.\-]{1,40}$') { $b.Version = [string]$d.Version; $b.Release = $true }
-            if ($d.Commit -match '^[0-9a-f]{7,40}$') { $b.Commit = [string]$d.Commit }
-            if ($d.Built -match '^\d{4}-\d{2}-\d{2}$') { $b.Built = [string]$d.Built }
-        }
-        catch { }
-    }
-    return $b
+    . (Join-Path (Split-Path -Parent $PSScriptRoot) 'Model\BuildInfo.ps1')
+    return (Get-MspkiBuildInfo -SrcRoot $SrcRoot -ModuleVersion $ModuleVersion)
 }
 
 function Get-MspkiGuiAboutText {

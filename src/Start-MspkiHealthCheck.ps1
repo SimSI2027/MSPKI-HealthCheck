@@ -113,7 +113,7 @@ function Start-MspkiHealthCheck {
     }
     $folder = New-MspkiOutputFolder -Root $OutputPath
     Start-MspkiLogFile -Path (Join-Path $folder 'run.log')
-    Write-MspkiLog -Message ('{0} {1} started. Run id {2}.' -f $script:MspkiToolName, $script:MspkiToolVersion, $runInfo.RunId)
+    Write-MspkiLog -Message ('{0} {1} started. Run id {2}.' -f $script:MspkiToolName, $runInfo.ToolVersion, $runInfo.RunId)
     Write-MspkiLog -Message ('PowerShell {0} ({1}), CLR {2}, .NET Framework {3} (release {4}), OS {5}, admin: {6}' -f $runInfo.PSVersion, $runInfo.PSEdition, $runInfo.ClrVersion, $runInfo.DotNetVersion, $runInfo.DotNetRelease, $runInfo.OSVersion, $runInfo.IsAdmin)
     Write-MspkiLog -Message ('Options: timeout {0} s, SkipNetwork {1}, HTTP proxy: {2}, NDES admin request: {3}; signature APIs available: {4}; TLS setting of this process: {5}' -f `
         $TimeoutSeconds, [bool]$SkipNetwork, $runInfo.HttpProxy, $(if ($IncludeNdesAdminProbe) { 'sent (opt-in)' } else { 'not sent (default)' }), $runInfo.SignatureApisAvailable, $runInfo.TlsSecurityProtocol)
@@ -289,7 +289,7 @@ function Start-MspkiHealthCheck {
                     $inventory | Add-Member -NotePropertyName 'IssuedCertificates' -NotePropertyValue $issued.Summary -Force
                     if (@($issued.Rows).Count -gt 0) {
                         $icsv = Join-Path $folder 'issued-certificates.csv'
-                        Write-MspkiOutputFile -Path $icsv -Content (ConvertTo-MspkiIssuedCertificateCsv -Rows @($issued.Rows)) -Bom
+                        Write-MspkiOutputFile -Path $icsv -Content (Add-MspkiCsvToolVersion -Csv (ConvertTo-MspkiIssuedCertificateCsv -Rows @($issued.Rows)) -ToolVersion $runInfo.ToolVersion) -Bom
                         Write-MspkiLog -Message ('Wrote {0} ({1} row(s)).' -f $icsv, @($issued.Rows).Count)
                     }
                 }

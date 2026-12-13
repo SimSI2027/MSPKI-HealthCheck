@@ -1302,3 +1302,85 @@ Record of decisions only. What was built, with its tests, is in `docs/GUI-7.md`.
   (checked element by element in the window test).
 - **Not changed, for the owner:** the minimum height of the window (700) is higher than the work area of a 1920 x 1080 screen at 150 %
   scaling with the taskbar on show (1280 x 672). Lowering it means proving the short-window layout again (eight findings on show).
+
+## 18. The short window and the Quantum Readiness page (GUI-8, 2026-12-11): decisions
+
+Decisions only; what was built and tested is in `docs/GUI-8.md`. Section 17's last item ("Not changed, for the owner: the minimum
+height") is decided here (owner decision D45 gave it to GUI-8).
+
+### 18.1 The short window and the title bar
+- **The minimum window is 1080 x 600.** A 1920 x 1080 screen at 150 % scaling with the taskbar gives a work area of 1280 x 672, so the
+  window now fits it. Below 740 px of height every page uses a short layout: tighter page margins, no page subtitle, the environment
+  as one line in the navigation pane, the map legend behind a "Legend" button. Whatever still does not fit scrolls inside its own
+  panel; nothing is cut and no button leaves the window.
+- **The account badge takes its colours from the palette** (three keys per theme), never a fixed colour, so in Windows high contrast
+  the word, the icon and the border are system colours on a system background.
+- **The minimap never covers an object.** It stands in the corner of the map that is free at the opening view; when no corner is
+  free it is not shown (the zoom buttons and "Fit" stay). The opening view never cuts a node at the top edge.
+- **A line that says an account needs rights names the right and where.** "local Administrators on <host>", "the Read permission on
+  the CA <CA>", "CA Administrator on <CA>": the same words as the report (D69). No line says only "needs rights" or "more rights".
+- **A lookalike is called a lookalike.** A certificate that only copies a CA's subject (D59) is labelled "lookalike leftover" wherever
+  the window names a CA certificate's place in its CA's life; it is never listed as a generation.
+
+### 18.2 Quantum Readiness: place and shape
+- **A page of its own, tenth in the page list, before Learn.** It has no Ctrl+digit (Ctrl+1 to Ctrl+9 are taken and Learn keeps F1):
+  it is reached from the page list, from Ctrl+K ("Go to Quantum Readiness") and from a line on the Overview that states the stage.
+- **One scrolling page, read top to bottom, in the order a beginner asks:** where are we and what is next (the stage), when does it
+  matter (the timeline), which hierarchy is which (hierarchy cards), what exactly was seen (the inventory), what to plan (plan cards),
+  what the words mean (learning cards), what the run could read (classes and coverage). No tabs inside the page.
+- **Planning information, apart from health.** The page says in its subtitle, on the Overview line and at its foot that it never
+  changes the PKI score. It has no fix scripts and no button that copies, saves or runs one (D53).
+- **The engine's words are shown as they are.** The stage, the next step, the criteria, the hierarchy fact and the cards come from
+  `Inventory.QuantumReadiness`; the window computes nothing again. Display-only tidying: "3 CA host(s)" is shown as "3 CA hosts".
+
+### 18.3 The stage
+- **A stepper of four named steps** (Know, Prepare, Pilot, Transition) with the state of each in words: "Reached", "You are here",
+  "Next", "Later". The heading reads "Stage 2 of 4: Prepare".
+- **One next step,** in one accented box directly under the stepper: the engine's own sentence.
+- **Why this stage:** the criteria of the stage reached and of the next one, each with a pill in words: "Met", "Not met", "Could not
+  check", and the evidence in muted text.
+- **Partial evidence is said three times, never hidden:** "(partial)" in the heading, a "Partial evidence" pill, and a box that names
+  what was not read and the exact right that unlocks it (D69). The Overview line says "(partial)" too.
+
+### 18.4 The timeline
+- **2026 to 2040, one row per CA certificate, grouped by hierarchy.** Each bar is a button: Enter, Space or a click opens the CA
+  certificate sheet. The bars are one Tab stop; the arrow keys move between them.
+- **Two lines cross the bars:** the end of 2030 (dashes) and the end of 2035 (solid), drawn in the text colour, with the words
+  "After 2030: deprecated" and "After 2035: disallowed" over the axis and the full NIST wording in the key under it.
+- **Colour is the third signal, not the first.** A quantum-vulnerable bar is pale up to 2030, stronger to 2035 and red after it; the
+  same fact is also in the two lines, in the "Valid after 2030" or "Valid after 2035" pill beside the bar, and in the class written
+  with its icon under the name. Every bar has an outline in the muted text colour, so its start and end never depend on a fill.
+- **A bar that leaves the axis says so in words** ("valid until 10 Jan 2045 (beyond 2040)"); a certificate wholly outside the axis has
+  no bar and one sentence.
+
+### 18.5 Hierarchies
+- **One card per hierarchy, side by side** (two columns from 892 px of page width, one below). The one fact is a pill in words:
+  "Classical", "Mixed", "Post-quantum" or "Not classified", with one sentence that says what it means, and the weakest link by name.
+- **The chain as chips, root first, indented by depth.** A chip names the CA, its role, its key and signature, and its class with an
+  icon; it is a button that opens the CA certificate sheet.
+
+### 18.6 The inventory
+- **One table, one Tab stop,** with a search box (Ctrl+F) and four filters: class, algorithm family, hierarchy, found at. The line
+  under it says "Showing 12 of 32 items"; "Clear filters" brings everything back; "nothing matches" is said in the table's place.
+- **Sorted from the keyboard without a column heading:** a "Sort by" box and an order button in the filter row do what a click on a
+  heading does, and each follows the other. The table opens sorted by class, post-quantum first.
+- **Columns fit the page and the data; the table never scrolls sideways.** Key and signature get the width of their longest text (a
+  post-quantum key shows its level, D51). On a narrower page the columns leave in this order: Found at, Hierarchy (each has a
+  filter), Item. Without the Item column the name cell says the kind of item ("CRL"). The row's tooltip and spoken name keep
+  everything.
+- **A row is named by its own subject,** not by the CA it was found for. A post-quantum or composite row reads "not affected" in the
+  "2030 and 2035" column, never a blank.
+- **Export CSV and Export JSON write the whole inventory** (not only the rows on show) with the engine's own converters into the
+  run's folder, under a new name with the time, and say where.
+
+### 18.7 Cards and sources
+- **A plan card per Quantum Readiness finding:** its id, what was found (six items at most, then "and N more"), why it matters, what
+  to plan, and "Open the finding".
+- **A source is copied, not opened.** The window opens no browser; selecting a source copies its address and a notice says so. The
+  label above the sources says "select one to copy its address".
+
+### 18.8 States
+- **No results yet:** the page says what it will show after a run.
+- **Results without the section** (an older file, or a run that stopped early): one plain title and sentence; the Overview line is
+  not shown; nothing is exported.
+- **A results file opened from disk** is shown as any other results (the page has nothing to switch off).

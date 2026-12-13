@@ -98,7 +98,7 @@ function Update-MspkiGuiScoreView {
     # In the ring the caption of a partial score takes two lines ("or lower," / "out of 100"): on one line it touched the ring.
     $ui.TxtScoreOf.Text = $(if ($null -ne $Score.PSObject.Properties['OfText'] -and [string]$Score.OfText) { ([string]$Score.OfText).Replace(', ', ",`n") } elseif ($Score.HasScore) { 'out of 100' } else { 'no score' })
     $band = $(if ($Score.HasScore) { New-MspkiGuiPill -Text $Score.Band -Tone $Score.Tone -Code ([int][char]$Score.Glyph) } else { New-MspkiGuiPill -Text 'Not scored' -Tone Neutral -Code 0xE738 })
-    $ui.ScoreBand.Content = $band
+    $ui.ScoreBand.Content = $band; $ui.ScoreBand.Visibility = 'Visible'
     $ui.ScoreRing.ToolTip = $(if ($Score.HasScore) { $Score.HowText } else { $Score.Reason })
     $ui.BtnScoreHow.ToolTip = $Score.HowText
     # "Partial score" pill under the band; the full sentence is its tooltip. Without a score the reason replaces the band's tooltip.
@@ -636,21 +636,26 @@ function Update-MspkiGuiMission {
     .SYNOPSIS
     Fills the mission-control part of the Overview for the loaded results: score, areas, actions and the map. The map is drawn
     when the canvas has a width (the Overview may not be on screen yet); -Animate plays the build once it is drawn.
+    -Part (GUI-9, C3B-20): a deferred show fills it in two short steps, 'Score' (the score and its areas) and then 'Rest' (the
+    actions, the headline and the map request), each with the same -Prepared; without -Part both are done at once.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)]$Data, [switch]$Animate, $Prepared = $null)
+    param([Parameter(Mandatory = $true)]$Data, [switch]$Animate, $Prepared = $null, [ValidateSet('All', 'Score', 'Rest')][string]$Part = 'All')
     $g = $script:MspkiGui
     $ui = $g.Ui
     # FIX-6 D5: the pure part comes from the background worker (Show-MspkiGuiResult -Defer); without it, it is worked out here.
     $m = $(if ($null -ne $Prepared) { $Prepared } else { Get-MspkiGuiMissionData -Data $Data -Index $g.Index })
-    $g.Coverage = $m.Coverage
-    $g.Score = $m.Score
-    # GUI-2 B2: which findings are offered a fix script is worked out by the background worker (Complete-MspkiGuiFixJob then marks the
-    # actions, the Findings rows and the palette); until it answers nothing is marked.
-    $g.FixMap = @{}; $g.FixStates = $null
-    $g.Actions = $m.Actions
-    $g.ActionsExpanded = $false
-    Update-MspkiGuiScoreView -Score $g.Score
+    if ($Part -ne 'Rest') {
+        $g.Coverage = $m.Coverage
+        $g.Score = $m.Score
+        # GUI-2 B2: which findings are offered a fix script is worked out by the background worker (Complete-MspkiGuiFixJob then marks
+        # the actions, the Findings rows and the palette); until it answers nothing is marked.
+        $g.FixMap = @{}; $g.FixStates = $null
+        $g.Actions = $m.Actions
+        $g.ActionsExpanded = $false
+        Update-MspkiGuiScoreView -Score $g.Score
+        if ($Part -eq 'Score') { return }
+    }
     Update-MspkiGuiActionView -Actions $g.Actions
     # The headline: one sentence that answers "is my PKI healthy?" (journey J2).
     Set-MspkiGuiHeadlineText -Text (Get-MspkiGuiHeadline -Health $(if ($null -ne $g.Summary) { $g.Summary.Health } else { $null }) -Actions $g.Actions -Score $g.Score -Completed ([bool]$m.Completed) -HasCa ([bool]$m.HasCa) -AsOf ([string]$g.ShownAsOf) -AdRead ([bool]$m.AdRead) -UnreadCa $m.UnreadCa -AdIssue ([string]$m.AdIssue) -Coverage $g.Coverage)
@@ -804,7 +809,7 @@ function Enter-MspkiGuiRunningMode {
     Update-MspkiGuiScoreView -Score $s
     foreach ($b in @($ui.AreaPanel.Children)) { $b.IsEnabled = $false; $b.ToolTip = 'Scored when the run finishes.' }
     $ui.ScoreRing.ToolTip = 'Progress of the run. The health score appears when it finishes.'
-    $ui.ScoreBand.Content = New-MspkiGuiPill -Text 'Checking' -Tone Info -Code 0xE895
+    $ui.ScoreBand.Content = New-MspkiGuiPill -Text 'Checking' -Tone Info -Code 0xE895; $ui.ScoreBand.Visibility = 'Visible'
     $ui.ScoreBand.ToolTip = 'The run is in progress.'
     $ui.ScorePartial.Visibility = 'Collapsed'
     $ui.TxtScoreReason.Visibility = 'Collapsed'

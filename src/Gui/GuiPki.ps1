@@ -109,14 +109,16 @@ function Get-MspkiGuiIssuedCaState {
     recorded points to the CA's finding and claims no cause. Pure.
     #>
     [CmdletBinding()]
-    param([AllowEmptyString()][string]$Status = '', [AllowEmptyString()][string]$Reason = '')
+    param([AllowEmptyString()][string]$Status = '', [AllowEmptyString()][string]$Reason = '',
+        # GUI-8 (D69): the CA, so that "needs rights" names the exact right on it.
+        [AllowEmptyString()][string]$CaName = '')
     $o = [ordered]@{ Word = 'Check failed'; Tone = 'Admin'; Code = 0xE783; Text = 'The read of the CA database did not finish'; Short = 'failed' }
     switch ($Status) {
         'Read' { $o.Word = 'Read'; $o.Tone = 'Good'; $o.Code = 0xE73E; $o.Text = ''; $o.Short = '' }
         'Truncated' { $o.Word = 'Capped'; $o.Tone = 'Warn'; $o.Code = 0xE7BA; $o.Text = ''; $o.Short = '' }
         'Cancelled' { $o.Word = 'Stopped'; $o.Tone = 'Neutral'; $o.Code = 0xE893; $o.Text = ''; $o.Short = '' }
         'Unsupported' { $o.Word = 'Component missing'; $o.Tone = 'Neutral'; $o.Code = 0xE950; $o.Text = 'Not read: the component is not on this computer'; $o.Short = 'no component' }
-        'PermissionDenied' { $o.Word = 'Needs rights'; $o.Tone = 'Admin'; $o.Code = 0xE72E; $o.Text = 'The CA refused this account the read of its database'; $o.Short = 'refused' }
+        'PermissionDenied' { $o.Word = 'Needs rights'; $o.Tone = 'Admin'; $o.Code = 0xE72E; $o.Text = ('The CA refused this account the read of its database: it needs {0}' -f (Get-MspkiGuiRightPhrase -Kind CaRead -Name $CaName)); $o.Short = 'refused' }
         'Timeout' { $o.Word = 'Timed out'; $o.Tone = 'Warn'; $o.Code = 0xE916; $o.Text = 'The CA did not answer within the time limit'; $o.Short = 'timed out' }
         'NotRead' {
             $o.Word = 'Not read'; $o.Tone = 'Neutral'; $o.Code = 0xE738
@@ -153,10 +155,10 @@ function Get-MspkiGuiIssuedCaFact {
     }
     # FINISH-1 B2 (AUDIT-6A A6A-06): "Not read" with its reason under it (two words), from the one state table.
     $reason = ''; if ($null -ne $row.PSObject.Properties['Reason']) { $reason = [string]$row.Reason }
-    $s = Get-MspkiGuiIssuedCaState -Status ([string]$row.Status) -Reason $reason
+    $s = Get-MspkiGuiIssuedCaState -Status ([string]$row.Status) -Reason $reason -CaName $CaName
     $tip = switch ([string]$row.Status) {
         'Unsupported' { 'Not read: this computer does not have the CA administration component.' }
-        'PermissionDenied' { 'Not read: the CA refused this account the read of its database.' }
+        'PermissionDenied' { 'Not read: the CA refused this account the read of its database. Reading it needs {0}.' -f (Get-MspkiGuiRightPhrase -Kind CaRead -Name $CaName) }
         'Timeout' { 'Not read: the CA did not answer within the time limit.' }
         'NotRead' { [string]$s.Text + '.' }
         default { 'Not read: the read of the CA database did not finish.' }
@@ -210,6 +212,10 @@ function Get-MspkiGuiPkiHierarchyView {
                 $statusPill = Get-MspkiGuiCaStatusPill -Findings $own
                 $crlPill = Get-MspkiGuiPkiCrlPill -Name ([string]$n.Name) -Subject ([string]$n.Subject) -Findings $Findings
             }
+            # GUI-9: the list's badge says the state only, so that the name of the CA keeps its room; the right this account lacks
+            # (with its host) stands on a line of its own under the row, in the row's sentence and in the pane.
+            $listPill = $statusPill; $rightsText = ''
+            if ($null -ne $card -and $n.Kind -ne 'UnknownIssuer' -and [string]$card.RightsText) { $listPill = $card.StatePill; $rightsText = [string]$card.RightsText }
             if ($n.ExpectedOff) { $offPill = New-MspkiGuiPill -Text 'Expected to be off' -Tone Neutral -Code 0xE946 }
             # Templates served: the CA's own list when it answered, else the AD list (marked).
             $tplText = $script:MspkiGuiPkiDash; $tplTip = 'Not an Enterprise CA: it publishes no certificate templates in Active Directory.'; $tplSay = 'no templates (not an Enterprise CA)'; $tplCount = -1
@@ -237,11 +243,15 @@ function Get-MspkiGuiPkiHierarchyView {
             $say = (@(@(('{0}, {1}{2}' -f $n.Name, $n.KindText, $under), $(if ($n.ExpectedOff) { 'expected to be off' }), $statusSay, $(if ($n.Kind -ne 'UnknownIssuer') { $valid.Say }), ([string]$crlPill.Text), $(if ($n.Kind -ne 'UnknownIssuer') { $tplSay }), $issuedSay) | Where-Object { $_ }) -join ', ')
             [void]$rows.Add([pscustomobject][ordered]@{
                 Key = [string]$n.Key; Tag = 'pkica:' + [string]$n.Key; Group = $group; Name = [string]$n.Name; Label = $(if ($labels.ContainsKey([string]$n.Name)) { [string]$labels[[string]$n.Name] } else { [string]$n.Name }); Sub = $sub; Kind = [string]$n.Kind; KindText = [string]$n.KindText
+                # GUI-9: the right this account lacks, on a line of its own under the row's cells (the whole width of the list, so it is
+                # never cut and never takes the room of the name); it starts under the name.
+                RightsText = $rightsText; HasRights = [bool]$rightsText; RightsLine = $(if ($rightsText) { 'CA-side settings not read: ' + $rightsText } else { '' })
+                RightsMargin = ('{0},-7,8,9' -f ([int]$n.Depth * 18 + $(if ($isRoot) { 0 } else { 22 })))
                 Depth = [int]$n.Depth; Indent = ('{0},0,0,0' -f ([int]$n.Depth * 18)); HasParent = (-not $isRoot); NotConfirmed = ((-not $isRoot) -and -not [bool]$n.IssuerConfirmed)
                 Glyph = $(if ($n.Kind -eq 'UnknownIssuer') { [string][char]0xE9CE } else { [string][char]0xEB95 })
                 StatusPill = $statusPill; OffPill = $offPill; Status = $worst; ExpectedOff = [bool]$n.ExpectedOff
                 # The Status column: an offline root says "Expected to be off" unless one of its own findings needs attention.
-                ShownPill = $(if ($n.ExpectedOff -and $worst -notin @('Warning', 'Fail', 'Critical', 'Error')) { (New-MspkiGuiPill -Text 'Expected off' -Tone Neutral -Code 0xE946) } else { $statusPill })
+                ShownPill = $(if ($n.ExpectedOff -and $worst -notin @('Warning', 'Fail', 'Critical', 'Error')) { (New-MspkiGuiPill -Text 'Expected off' -Tone Neutral -Code 0xE946) } else { $listPill })
                 Valid = $(if ($n.Kind -eq 'UnknownIssuer') { [pscustomobject]@{ Date = $script:MspkiGuiPkiDash; Left = ''; Tone = 'Neutral'; Glyph = '' } } else { $valid })
                 ValidDate = $(if ($n.Kind -eq 'UnknownIssuer') { $script:MspkiGuiPkiDash } else { [string]$valid.Date }); ValidLeft = $(if ($n.Kind -eq 'UnknownIssuer') { '' } else { [string]$valid.Left }); ValidTone = [string]$valid.Tone; ValidGlyph = [string]$valid.Glyph
                 CrlPill = $crlPill; CrlCell = (Get-MspkiGuiPkiCrlCell -Pill $crlPill); TemplatesText = $tplText; TemplatesTip = $tplTip; TemplateCount = $tplCount
@@ -716,14 +726,40 @@ function Get-MspkiGuiPkiCaPane {
         [void]$facts.Add((& $fact 'CRL' $(if ($null -ne $Row.PSObject.Properties['CrlCell'] -and $null -ne $Row.CrlCell) { [string]$Row.CrlCell.Text } else { [string]$Row.CrlPill.Text })))
         [void]$facts.Add((& $fact 'Key and signature' ([string]$Row.KeyText)))
         if ([int]$n.Generations -gt 1) { [void]$facts.Add((& $fact 'Certificate generations' ([string]$n.Generations))) }
+        # GUI-9: the right the list's badge no longer carries, in full, in text that wraps (the host breaks after a dot).
+        $rowRight = $(if ($null -ne $Row.PSObject.Properties['RightsText']) { [string]$Row.RightsText } else { '' })
+        if ($rowRight) {
+            $rf = & $fact 'CA-side settings' ('Not read: ' + $rowRight)
+            $cut = $rowRight.LastIndexOf(' ')
+            if ($cut -gt 0) { $rf.Shown = 'Not read: ' + $rowRight.Substring(0, $cut + 1) + (Format-MspkiGuiBreakText -Text $rowRight.Substring($cut + 1)) }
+            [void]$facts.Add($rf)
+        }
     }
     [void]$sections.Add((New-MspkiGuiPkiSection -Title 'This CA' -Facts $facts.ToArray()))
     # Place in the hierarchy: the issuer and the CAs it signed, each a link.
     $hl = New-Object System.Collections.ArrayList
     if ($null -ne $View) {
+        # GUI-9: in a link the name of the CA wins over its badge. The badge says the state alone ("Healthy"; the number of notes is
+        # on the CA's own row and pane); the right a CA's settings need stands in the link's second line, in full (it wraps, and the
+        # host breaks after a dot).
+        $rightOf = {
+            param($r)
+            $t = $(if ($null -ne $r.PSObject.Properties['RightsText']) { [string]$r.RightsText } else { '' })
+            if (-not $t) { return '' }
+            $cut = $t.LastIndexOf(' ')
+            if ($cut -gt 0) { $t = $t.Substring(0, $cut + 1) + (Format-MspkiGuiBreakText -Text $t.Substring($cut + 1)) }
+            return ($script:MspkiGuiPkiSep + $t)
+        }
+        $pillOf = {
+            param($r)
+            $p = $(if ($null -ne $r.PSObject.Properties['ShownPill'] -and $null -ne $r.ShownPill) { $r.ShownPill } else { $r.StatusPill })
+            $at = ([string]$p.Text).IndexOf($script:MspkiGuiPkiSep)
+            if ($at -gt 0) { return [pscustomobject][ordered]@{ Text = ([string]$p.Text).Substring(0, $at); Tone = $p.Tone; Glyph = $p.Glyph } }
+            return $p
+        }
         $parent = @($View.Rows | Where-Object { $_.Key -eq [string]$n.ParentKey })[0]
-        if ($null -ne $parent) { [void]$hl.Add([pscustomobject]@{ Tag = $parent.Tag; Glyph = $parent.Glyph; Name = $parent.Label; Sub = $(if ($n.IssuerConfirmed) { 'Signed this CA' } else { 'Signed this CA (issuer not confirmed: matched by name)' }); Pill = $(if ($null -ne $parent.PSObject.Properties['ShownPill'] -and $null -ne $parent.ShownPill) { $parent.ShownPill } else { $parent.StatusPill }); Tip = 'Open this CA' }) }
-        foreach ($c in @($View.Rows | Where-Object { $_.Node.ParentKey -eq [string]$n.Key })) { [void]$hl.Add([pscustomobject]@{ Tag = $c.Tag; Glyph = $c.Glyph; Name = $c.Label; Sub = 'Signed by this CA' + $script:MspkiGuiPkiSep + $c.KindText; Pill = $(if ($null -ne $c.PSObject.Properties['ShownPill'] -and $null -ne $c.ShownPill) { $c.ShownPill } else { $c.StatusPill }); Tip = 'Open this CA' }) }
+        if ($null -ne $parent) { $pr = (& $rightOf $parent); [void]$hl.Add([pscustomobject]@{ Tag = $parent.Tag; Glyph = $parent.Glyph; Name = $parent.Label; Sub = $(if ($n.IssuerConfirmed) { 'Signed this CA' } else { 'Signed this CA (issuer not confirmed: matched by name)' }) + $pr; Pill = (& $pillOf $parent); Tip = 'Open this CA'; Tall = [bool]$pr }) }
+        foreach ($c in @($View.Rows | Where-Object { $_.Node.ParentKey -eq [string]$n.Key })) { $cr = (& $rightOf $c); [void]$hl.Add([pscustomobject]@{ Tag = $c.Tag; Glyph = $c.Glyph; Name = $c.Label; Sub = 'Signed by this CA' + $script:MspkiGuiPkiSep + $c.KindText + $cr; Pill = (& $pillOf $c); Tip = 'Open this CA'; Tall = [bool]$cr }) }
     }
     if ($hl.Count -gt 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Place in the hierarchy' -Links $hl.ToArray())) }
     elseif ([int]$n.Depth -eq 0) { [void]$sections.Add((New-MspkiGuiPkiSection -Title 'Place in the hierarchy' -Text 'A root: it signed its own certificate. No CA found in this run was signed by it.')) }
@@ -841,7 +877,7 @@ function Get-MspkiGuiIssuedView {
             default {
                 # FINISH-1 B2 (AUDIT-6A A6A-06): one word per state and the reason the run recorded (Get-MspkiGuiIssuedCaState).
                 $reason = ''; if ($null -ne $c.PSObject.Properties['Reason']) { $reason = [string]$c.Reason }
-                $s = Get-MspkiGuiIssuedCaState -Status $st -Reason $reason
+                $s = Get-MspkiGuiIssuedCaState -Status $st -Reason $reason -CaName ([string]$c.CA)
                 $pill = New-MspkiGuiPill -Text $s.Word -Tone $s.Tone -Code $s.Code; $text = [string]$s.Text
             }
         }
@@ -878,7 +914,9 @@ function Get-MspkiGuiIssuedView {
             $out.State = 'NeedsRights'; $out.Tone = 'Admin'; $out.Glyph = [string][char]0xE72E
             $out.Title = 'This account may not read what the CAs issued'
             $out.Text = 'The option was on and the component is present, but every CA refused this account the read of its database.'
-            $out.Why = 'What to do: ask the owner of each CA for the Read permission on the CA (CA console, Properties, Security), or run the health check as an account that has it. ' + $read
+            # GUI-8 (D69): each CA is named with the exact right on it.
+            $needs = @($cas | ForEach-Object { Get-MspkiGuiRightPhrase -Kind CaRead -Name ([string]$_.CA) }) -join '; '
+            $out.Why = ('What to do: reading them needs {0} (CA console, Properties, Security). Ask the owner of each CA for it, or run the health check as an account that has it. ' -f $needs) + $read
         }
         else {
             $out.State = 'NotRead'; $out.Tone = 'Warn'; $out.Glyph = [string][char]0xE7BA
@@ -1128,7 +1166,15 @@ function Get-MspkiGuiIssuedColumnPlan {
         Serial     = (& $clamp ((& $len 'Serial' 38) * 6.7 + 24) 110 320)
         Status     = 92
     }
-    $min = @{ CA = 90; Request = 84; Template = 100; Requester = 100; CommonName = 100; ValidFrom = 100; ValidTo = 100; Serial = 110; Status = 92 }
+    $min = @{ CA = 90; Request = 84; Template = 100; Requester = 100; CommonName = 108; ValidFrom = 100; ValidTo = 100; Serial = 110; Status = 92 }
+    # GUI-9: a column is never narrower than its header. "Common name" needs 104 px (it had 100). The requester's header names the
+    # domain every requester shares ("Requester (CORP)"), so it can be longer than the account names under it: 6.4 px a letter of
+    # the header's 12 px semi-bold text, and 26 px for the header's padding and the divider.
+    $reqHead = 'Requester'
+    if ($Chars.ContainsKey('RequesterDomain') -and [string]$Chars['RequesterDomain']) { $reqHead = 'Requester ({0})' -f [string]$Chars['RequesterDomain'] }
+    $min.Requester = [math]::Max(100, [math]::Min(260, [math]::Ceiling($reqHead.Length * 6.4 + 26)))
+    $nat.Requester = [math]::Max($nat.Requester, $min.Requester)
+    $nat.CommonName = [math]::Max($nat.CommonName, $min.CommonName)
     $labels = [ordered]@{ CA = 'CA'; Requester = 'Requester'; CommonName = 'Common name'; ValidFrom = 'Valid from'; ValidTo = 'Valid to'; Serial = 'Serial number'; Status = 'Status' }
     $always = @('Request', 'Template')
     $avail = [math]::Max(0, $Width - 20)   # the vertical scroll bar and the grid's own edge
@@ -1166,6 +1212,14 @@ function Get-MspkiGuiIssuedColumnPlan {
         # Too narrow for whole names: the name columns share the room in proportion to what each needs, none below its minimum.
         $cut = $true
         foreach ($k in $flex) { $w[$k] = [math]::Max($min[$k], [math]::Floor($nat[$k] * $room / $want)) }
+        # GUI-9: a column lifted to its minimum takes the difference from the name columns that still have some to give (the one with
+        # the most first), so the set is never wider than the table while the minimums fit (no sideways scroll bar at the minimum size).
+        $over = -$room; foreach ($k in $flex) { $over += $w[$k] }
+        foreach ($k in @($flex | Sort-Object { $min[$_] - $w[$_] })) {
+            if ($over -le 0) { break }
+            $give = [math]::Min($over, $w[$k] - $min[$k])
+            if ($give -gt 0) { $w[$k] = $w[$k] - $give; $over -= $give }
+        }
     }
     else { foreach ($k in $flex) { $w[$k] = $nat[$k] } }
     # The common name takes what is left (a star column in the grid); when it is hidden, the template does.
@@ -1275,12 +1329,14 @@ function Get-MspkiGuiRetireGap {
     Action is the one thing that closes the gap, in the window's words (never a parameter name: users only use the window).
     #>
     [CmdletBinding()]
-    param([AllowEmptyString()][string]$Line = '')
+    param([AllowEmptyString()][string]$Line = '',
+        # GUI-8 (D69): the CA the line is about, so that "needs rights" names the exact right on it.
+        [AllowEmptyString()][string]$CaName = '')
     $state = 'Not checked'; $what = $Line; $action = ''
     if ($Line -match 'was not read \((\w+)\)') {
         $what = 'The certificates it issued: the list of issued certificates of this CA was not read.'
         switch ($Matches[1]) {
-            'PermissionDenied' { $state = 'Needs rights'; $action = 'Run again as an account that may read this CA (the "Read" permission on the CA; CA administrators and certificate managers have it).' }
+            'PermissionDenied' { $state = 'Needs rights'; $action = 'Run again as an account that has {0} (CA administrators and certificate managers have it).' -f (Get-MspkiGuiRightPhrase -Kind CaRead -Name $CaName) }
             'Unsupported' { $state = 'Component missing'; $action = 'Run again on a computer that has the CA database reader (it comes with the AD CS management tools).' }
             'Timeout' { $state = 'Stopped at the time limit'; $action = 'Run again; a large CA database needs a longer time limit for this read.' }
             'Cancelled' { $state = 'Run was cancelled'; $action = 'Run again and let it finish.' }
@@ -1357,7 +1413,7 @@ function Get-MspkiGuiRetirePane {
         $tone = $(switch ($state) { 'NotReady' { 'Warn' } 'NotKnown' { 'Warn' } 'ReadyExcept' { 'Info' } default { 'Good' } })
         $code = $(switch ($state) { 'NotReady' { 0xE7BA } 'NotKnown' { 0xE9CE } 'ReadyExcept' { 0xE946 } default { 0xE73E } })
         [void]$pills.Add((New-MspkiGuiPill -Text $verdictText -Tone $tone -Code $code))
-        $gaps = @($entry.NotChecked | Where-Object { $_ } | ForEach-Object { Get-MspkiGuiRetireGap -Line ([string]$_) })
+        $gaps = @($entry.NotChecked | Where-Object { $_ } | ForEach-Object { Get-MspkiGuiRetireGap -Line ([string]$_) -CaName ([string]$name) })
         $closable = @($gaps | Where-Object { $_.State -ne 'Outside this tool' }).Count
         $partial = ($closable -gt 0)
         if ($partial) { [void]$pills.Add((New-MspkiGuiPill -Text (Format-MspkiGuiCount -Count $closable -Singular 'part not checked' -Plural 'parts not checked') -Tone Warn -Code 0xE9CE)) }
@@ -1762,9 +1818,11 @@ function Get-MspkiGuiIssuedTileMark {
 
 function Test-MspkiGuiPkiGlanceFit {
     # Whether the "At a glance" cards fit under the hierarchy's rows: the card's fixed parts, every row and group heading, the cards.
-    param([double]$PanelHeight = 0, [int]$Rows = 0, [int]$Groups = 0)
+    param([double]$PanelHeight = 0, [int]$Rows = 0, [int]$Groups = 0,
+        # GUI-9: rows that carry one more line (the right this account lacks).
+        [int]$RightsRows = 0)
     if ($Rows -le 0 -or $PanelHeight -le 0) { return $false }
-    return ($PanelHeight -ge (46 + 36 + 40 + $Rows * 56 + $Groups * 40 + 150 + 24))
+    return ($PanelHeight -ge (46 + 36 + 40 + $Rows * 56 + $RightsRows * 22 + $Groups * 40 + 150 + 24))
 }
 
 function Get-MspkiGuiPkiGlance {

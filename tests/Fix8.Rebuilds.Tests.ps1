@@ -1,4 +1,4 @@
-﻿# FIX-8 step 4: the rebuilds VERIFY-1 asked for. Static checks of the catalog text (the product never runs it); the states stay as they
+# FIX-8 step 4: the rebuilds VERIFY-1 asked for. Static checks of the catalog text (the product never runs it); the states stay as they
 # were whatever the result (owner decision D33: an independent check decides). Example names only.
 
 BeforeAll {
@@ -41,7 +41,7 @@ Describe 'RP-29 rebuilt for VERIFY-1 V1-04: the account given must be the one th
         [string]$script:e.WhereToRun | Should -Match 'remoting'
         [string]$script:e.Safety | Should -Match 'application pools'
         [string]$script:e.State | Should -Be 'UnderRevision'
-        [string]$script:e.StateWhy | Should -Match 'V1-04'
+        [string]$script:e.Proof.History | Should -Match 'V1-04'
     }
 }
 
@@ -72,7 +72,7 @@ Describe 'RP-37 rebuilt for VERIFY-1 V1-02: the Enrollment Services object goes 
     }
     It 'is not offerable: under revision since FIX-12 (D44)' {
         [string]$script:e.State | Should -Be 'UnderRevision'
-        [string]$script:e.StateWhy | Should -Match 'V1-02'
+        [string]$script:e.Proof.History | Should -Match 'V1-02'
     }
 }
 
@@ -101,6 +101,6 @@ Describe 'RP-33 rebuilt for VERIFY-1 V1-03: a proof of retirement that does not 
         [string]$script:e.Safety | Should -Match 'HTTP/'
         [string]$script:e.Safety | Should -Match 'Kerberos'
         [string]$script:e.State | Should -Be 'Withdrawn'
-        [string]$script:e.StateWhy | Should -Match 'V1-03'
+        [string]$script:e.Proof.History | Should -Match 'V1-03'
     }
 }

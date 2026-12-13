@@ -317,7 +317,7 @@
                    Signals = @(@{ When = 'Role=(EnterpriseRoot|StandaloneRoot)\b'; Weight = 10; Because = 'it is a root CA, whose certificate is published by hand' }) }
                 @{ Id = 'cleaned-up'; Cause = 'An administrator removed the object or the value during cleanup (or a renewed certificate was never published by an account with the rights).'
                    Confirm = @('Check recent AD changes in the PKI containers (the object''s whenChanged, or the directory service changes audit).')
-                   Fix = @('Publish the certificate again (playbook RP-11: certutil -dspublish with an Enterprise Admin account).')
+                   Fix = @('Publish the certificate again (certutil -dspublish with an Enterprise Admin account). The tested fix script RP-11 does this; the window offers it when a run confirms the cause.')
                    Signals = @(@{ When = 'Role=(EnterpriseSubordinate|IssuingCA|StandaloneSubordinate)\b'; Weight = 15; Because = 'a subordinate CA publishes its own certificate to AD at installation and renewal, so a missing value was usually removed later' }) }
             ) }
 

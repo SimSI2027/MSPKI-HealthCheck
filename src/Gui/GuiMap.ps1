@@ -10,6 +10,8 @@ $script:MspkiGuiToneRank = @{ Neutral = 0; Info = 0; Good = 1; Admin = 2; Warn =
 # Above this many nodes the full-page map collapses the addresses of one host into a counted group (GUI-EXPERIENCE section 7).
 $script:MspkiGuiMapClusterThreshold = 120
 $script:MspkiGuiMapZoomStops = @(0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5)
+# The scale a new run's full-page map never opens below: its labels stay at 10 px or more (D-06).
+$script:MspkiGuiMapFloorScale = 0.84
 
 function Get-MspkiGuiNodeHealth {
     # Worst health-bearing status of an entity's findings: Information and NotApplicable say nothing about health.
@@ -661,7 +663,12 @@ function Set-MspkiGuiMapLayout {
     param([Parameter(Mandatory = $true)]$Model, [double]$Width = 640, [double]$LabelWidth = 150, [switch]$Natural, [double]$Gap = 0,
         # GUI-2 (AUDIT-5 A5-31, the wide screen): with -Natural, the width of the page's view. A map narrower than it spreads its columns
         # over that width (at most 260 px more between two columns), instead of standing as a narrow strip in the middle of the page.
-        [double]$FillWidth = 0)
+        [double]$FillWidth = 0,
+        # GUI-9 (C3B-03): with -Natural and -FillWidth, the scale the page's map never opens below (its readable floor). When the map
+        # is a little too wide for the view at that scale, the labels of the last column are shortened (an ellipsis; the tooltip and
+        # the accessible name keep the whole name; never below 72 units), so that the right edge of the view cuts no label. A map
+        # that is wider than that stays as it is: it is panned.
+        [double]$FloorScale = 0)
     $layers = [int]$Model.Layers
     if ($layers -le 0) { return 0 }
     $ord = Set-MspkiGuiMapOrder -Model $Model
@@ -711,6 +718,17 @@ function Set-MspkiGuiMapLayout {
     foreach ($l in 0..($layers - 1)) {
         $cnt = [int]$pairLinks[$l]
         $gapAfter[$l] = $(if ($Natural -and $cnt -gt 30) { [math]::Min(420.0, [math]::Max(160.0, 52.0 + $cnt * 1.5)) } else { $link })
+    }
+    if ($Natural -and $FloorScale -gt 0 -and $FillWidth -gt 0) {
+        # GUI-9 (C3B-03). The map's objects reach from $left to 5 units before its end; the view is -FillWidth plus 32 px wide and
+        # shows them whole when they fit with 4 px of air on each side (Get-MspkiGuiMapOpenX). When they are too wide by no more
+        # than the last column's labels can give, those labels get that much less room and end in an ellipsis.
+        $last = $layers - 1
+        $total = $left
+        foreach ($l in 0..$last) { $total += $node + 4 + [math]::Floor($want[$l]); if ($l -lt $last) { $total += $gapAfter[$l] + $extra } }
+        $total += $want[$last] - [math]::Floor($want[$last]) + 24
+        $over = $total - ((($FillWidth + 32 - 8) / $FloorScale) + $left + 5)
+        if ($over -gt 0 -and ($want[$last] - $over) -ge 72) { $want[$last] = [math]::Floor($want[$last] - $over) }
     }
     $colX = @{}
     $x = $left
@@ -1038,6 +1056,126 @@ function Get-MspkiGuiMapOpenY {
     return [double][math]::Floor([math]::Min($topY, $y))
 }
 
+function Get-MspkiGuiMapSnapY {
+    <#
+    .SYNOPSIS
+    GUI-8 (V2-09): a map taller than its view opened with a node half under the filter bar (the top edge of the view cut it). Given the
+    vertical offset the map would open at, returns an offset at which no node is cut by the top edge: the map moves down until the cut
+    node is whole, or up until it is out of view, whichever moves less and cuts nothing else. The columns of the map have different
+    rows, so every candidate is tried against every node. -Centers: the centre of each node on the canvas (its Y plus the map's top).
+    -KeepTop: the canvas Y that must stay in view (the top of the first CA; -1 for none; given up when no clean offset keeps it). The
+    offset never exceeds -MaxY (the map never opens below its own top). Pure.
+    #>
+    [CmdletBinding()]
+    param([double]$Y, [double]$Scale = 1.0, [AllowEmptyCollection()][double[]]$Centers = @(), [double]$Half = 26, [double]$Margin = 10, [double]$MaxY = 8, [double]$KeepTop = -1,
+        # GUI-9 (C3B-03): how far each node reaches above and below its centre (one number per centre). Without them every node
+        # reaches -Half both ways.
+        [AllowEmptyCollection()][double[]]$Above = @(), [AllowEmptyCollection()][double[]]$Below = @())
+    if ($Scale -le 0 -or $null -eq $Centers -or $Centers.Count -eq 0) { return $Y }
+    # GUI-9 (C3B-03): the first version tried a few offsets near each node and kept the one with the fewest cut nodes. In a dense
+    # column (a row every 46 units, each node 52 high by the old count) none of them was clean, and a real estate opened with its
+    # first address under the filter bar. Now the answer is exact: every node forbids the offsets between "its bottom on the
+    # edge" (lo) and "its top on the edge" (hi); the offsets no node forbids are the gaps between those stretches, and the nearest
+    # whole-pixel offset inside a gap is taken. There always is one: at its own top the map cuts nothing.
+    $n = $Centers.Count
+    $perNode = ($null -ne $Above -and $null -ne $Below -and $Above.Count -eq $n -and $Below.Count -eq $n)
+    $lo = New-Object 'double[]' $n; $hi = New-Object 'double[]' $n
+    $isCut = $false
+    for ($i = 0; $i -lt $n; $i++) {
+        $up = $Half; $down = $Half
+        if ($perNode) { $up = $Above[$i]; $down = $Below[$i] }
+        $lo[$i] = - ($Centers[$i] + $down) * $Scale; $hi[$i] = - ($Centers[$i] - $up) * $Scale
+        if ($Y -gt $lo[$i] -and $Y -lt $hi[$i]) { $isCut = $true }
+    }
+    if (-not $isCut) { return $Y }
+    [Array]::Sort($lo, $hi)
+    # The gaps, from the offset that moves the map up most to its own top: (from, to) pairs.
+    $gaps = New-Object 'System.Collections.Generic.List[double]'
+    $gaps.Add([double]::NegativeInfinity); $gaps.Add($lo[0])
+    $end = $hi[0]
+    for ($i = 1; $i -lt $n; $i++) {
+        if ($lo[$i] -ge $end) { $gaps.Add($end); $gaps.Add($lo[$i]); $end = $hi[$i] }
+        elseif ($hi[$i] -gt $end) { $end = $hi[$i] }
+    }
+    $gaps.Add($end); $gaps.Add([double]::PositiveInfinity)
+    foreach ($keep in @($KeepTop, -1.0)) {
+        $best = [double]::NaN; $bestMove = [double]::MaxValue
+        for ($k = 0; $k -lt $gaps.Count; $k += 2) {
+            $from = $gaps[$k]; $to = [math]::Min($gaps[$k + 1], $MaxY)
+            if ($keep -ge 0) { $from = [math]::Max($from, - $keep * $Scale) }
+            if ([double]::IsNegativeInfinity($from)) { $first = [double]::NegativeInfinity } else { $first = [math]::Ceiling($from) }
+            $last = [math]::Floor($to)
+            if ($first -gt $last) { continue }
+            # Down (the cut node becomes whole): up to -Margin px of air above it, when the gap has them. Up (the cut node leaves
+            # the view): the gap's own end, where the node above is just out of view and the next one has all the gap's air.
+            $cand = $(if ($Y -lt $first) { [math]::Min($last, $first + $Margin) } else { $last })
+            $move = [math]::Abs($cand - $Y)
+            if ($move -lt $bestMove) { $best = $cand; $bestMove = $move }
+        }
+        if (-not [double]::IsNaN($best)) { return [double]$best }
+        if ($keep -lt 0) { break }
+    }
+    return $Y
+}
+
+function Get-MspkiGuiMapNodeReach {
+    <#
+    .SYNOPSIS
+    GUI-9 (C3B-03): how far a drawn map node reaches above and below its centre, in canvas units: the label box starts 18 above
+    and is -LabelHeight high (two lines of text: 34); a status badge (problem, warning, needs rights) starts 23 above. One unit of
+    air is added on both sides. Returns Above and Below. Pure.
+    #>
+    [CmdletBinding()]
+    param([AllowNull()]$Node, [double]$LabelHeight = 34)
+    $above = 19.0
+    if ($null -ne $Node -and [string]$Node.Tone -in @('Bad', 'Warn', 'Admin')) { $above = 24.0 }
+    return [pscustomobject]@{ Above = $above; Below = [math]::Max(14.0, $LabelHeight - 18.0) + 1.0 }
+}
+
+function Get-MspkiGuiMapOpenX {
+    <#
+    .SYNOPSIS
+    GUI-9 (C3B-03): where (px, the map's horizontal offset) a full-page map opens at a scale. A map that fits the view with its
+    margins is centred, as before. A map that is a little too wide for that, but whose objects (from the first icon, 18 units in,
+    to the end of the last label, 5 units before the canvas ends) still fit the view, is centred on its objects, so no label is
+    cut by the right edge. Only a map whose objects are wider than the view opens at its left edge (16 px), as before. Pure.
+    #>
+    [CmdletBinding()]
+    param([double]$ContentWidth, [double]$Scale = 1.0, [double]$ViewWidth = 0, [double]$Margin = 16, [double]$Left = 18, [double]$Right = 5, [double]$Air = 4)
+    if ($ContentWidth -le 0 -or $Scale -le 0 -or $ViewWidth -le 0) { return $Margin }
+    $x = ($ViewWidth - $ContentWidth * $Scale) / 2.0
+    if ($x -ge $Margin) { return [double]$x }
+    $objects = ($ContentWidth - $Left - $Right) * $Scale
+    if ($objects -le ($ViewWidth - 2 * $Air)) { return [double][math]::Floor(($ViewWidth - $objects) / 2.0 - $Left * $Scale) }
+    return [double]$Margin
+}
+
+function Get-MspkiGuiMiniMapCorner {
+    <#
+    .SYNOPSIS
+    GUI-8 (V2-09): the corner of the map's view where the minimap covers no object: its icon or its label. -Rects: one row of four
+    numbers per object, in the view's own coordinates (left, top, right, bottom), as a flat array. Corners are tried in the order
+    bottom right (where it always was), bottom left, top left, top right. Returns the corner's name, or '' when every corner would
+    cover an object. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([double]$ViewWidth, [double]$ViewHeight, [AllowEmptyCollection()][double[]]$Rects = @(), [double]$Width = 186, [double]$Height = 126, [double]$Margin = 12, [double]$Gap = 6)
+    if ($ViewWidth -le 0 -or $ViewHeight -le 0) { return '' }
+    $n = 0; if ($null -ne $Rects) { $n = [int][math]::Floor($Rects.Count / 4) }
+    foreach ($corner in 'BottomRight', 'BottomLeft', 'TopLeft', 'TopRight') {
+        $l = $(if ($corner -like '*Left') { $Margin } else { $ViewWidth - $Margin - $Width }); $t = $(if ($corner -like 'Top*') { $Margin } else { $ViewHeight - $Margin - $Height })
+        $l -= $Gap; $t -= $Gap; $r = $l + $Width + 2 * $Gap; $b = $t + $Height + 2 * $Gap
+        $free = $true
+        for ($i = 0; $i -lt $n; $i++) {
+            $k = $i * 4
+            if ($Rects[$k] -lt $r -and $Rects[$k + 2] -gt $l -and $Rects[$k + 1] -lt $b -and $Rects[$k + 3] -gt $t) { $free = $false; break }
+        }
+        if ($free) { return $corner }
+    }
+    return ''
+}
+
 function Step-MspkiGuiMapZoom {
     # The next zoom stop in (or out) from the current zoom.
     param([double]$Scale, [ValidateSet('In', 'Out')][string]$Direction)
@@ -1118,7 +1256,9 @@ function Invoke-MspkiGuiMapJob {
     }
     # FIX-5 B5: the heavy, pure part of the Findings, discovery tree and Objects pages after a deferred show (GuiView.ps1).
     if ($Request.Kind -eq 'Stage') {
-        if ($Request.Options.Stage -eq 'Tree' -and -not (Get-Command -Name Get-MspkiDiscoveryTree -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
+        # FIX-3B (C3B-20): the Overview needs the engine too (Get-MspkiRunCoverage), and it is the first job of a window. Without the module the
+        # job failed here and the window worked the whole Overview out again on its own thread (about 1.5 s of a 1.9 s hold).
+        if ($Request.Options.Stage -in @('Overview', 'Tree') -and -not (Get-Command -Name Get-MspkiDiscoveryTree -ErrorAction SilentlyContinue) -and $global:MspkiModulePath) { Import-Module -Name $global:MspkiModulePath -ErrorAction Stop }
         return (Invoke-MspkiGuiStageJob -Request $Request)
     }
     # D39 (FIX-12, V2-01): the read-only report of results opened from a file, built fresh by the engine's report writer (GuiModel.ps1).
@@ -1149,7 +1289,7 @@ function Invoke-MspkiGuiMapJob {
     $sw.Restart()
     $v = Get-MspkiGuiMapView @p
     if (@($v.Nodes).Count -gt 0) {
-        if ($Request.Kind -eq 'Page') { $fill = 0.0; if ($o.ContainsKey('ViewWidth') -and $o.ViewWidth) { $fill = [double]$o.ViewWidth }; [void](Set-MspkiGuiMapLayout -Model $v -Natural -LabelWidth 240 -Gap 46 -FillWidth $fill) }
+        if ($Request.Kind -eq 'Page') { $fill = 0.0; if ($o.ContainsKey('ViewWidth') -and $o.ViewWidth) { $fill = [double]$o.ViewWidth }; [void](Set-MspkiGuiMapLayout -Model $v -Natural -LabelWidth 240 -Gap 46 -FillWidth $fill -FloorScale $script:MspkiGuiMapFloorScale) }
         else { [void](Set-MspkiGuiMapLayout -Model $v -Width ([double]$Request.Width) -LabelWidth 190) }
         $v | Add-Member -NotePropertyName TotalMs -NotePropertyValue (Set-MspkiGuiMapTimeline -Model $v) -Force
     }
@@ -1163,9 +1303,18 @@ function Test-MspkiGuiMapRelayout {
     than 120 px (a smaller change is not worth moving every node). Pure.
     #>
     [CmdletBinding()]
-    param([double]$LaidOutFor = 0, [double]$ViewWidth = 0)
+    param([double]$LaidOutFor = 0, [double]$ViewWidth = 0,
+        # GUI-9 (C3B-03): the width of the map as it was laid out and the scale it opens at. A view that got narrower by less than
+        # 120 px is laid out again all the same when it held the map's objects before and does not hold them now (the last
+        # column's labels can then be shortened, Set-MspkiGuiMapLayout -FloorScale).
+        [double]$ContentWidth = 0, [double]$Scale = 0)
     if ($ViewWidth -le 0) { return $false }
-    return ([math]::Abs($ViewWidth - $LaidOutFor) -gt 120)
+    if ([math]::Abs($ViewWidth - $LaidOutFor) -gt 120) { return $true }
+    if ($ContentWidth -gt 0 -and $Scale -gt 0 -and $ViewWidth -lt $LaidOutFor) {
+        $objects = ($ContentWidth - 23) * $Scale
+        return ($objects -le ($LaidOutFor + 32 - 8) -and $objects -gt ($ViewWidth + 32 - 8))
+    }
+    return $false
 }
 
 function Get-MspkiGuiMapCardPlan {

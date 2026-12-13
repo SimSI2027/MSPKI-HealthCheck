@@ -502,11 +502,13 @@ function Update-MspkiGuiPkiWideMode {
     # The Issued column is there only when the run read what at least one CA issued.
     $g = $script:MspkiGui
     # ...and when there is room for it (at the minimum size the count is in the CA's pane and on the Issued certificates view).
-    $ui.TxtPkiHierIssuedHead.Visibility = $(if ($null -ne $g.Pki -and ([bool]$g.Pki.View.AnyIssued -or [bool]$g.Pki.View.IssuedAsked) -and ($w -ge 650 -or $w -le 0)) { 'Visible' } else { 'Collapsed' })
+    # GUI-9: room means the five columns before it at their widest badges plus its own 92 (measured: 728 to 754). At 650 the column
+    # was switched on in a 1280-wide window (a 1920 x 1080 screen at 150 %) and then stood outside the list, where nobody saw it.
+    $ui.TxtPkiHierIssuedHead.Visibility = $(if ($null -ne $g.Pki -and ([bool]$g.Pki.View.AnyIssued -or [bool]$g.Pki.View.IssuedAsked) -and ($w -ge 760 -or $w -le 0)) { 'Visible' } else { 'Collapsed' })
     # GUI-2 C2: the "At a glance" cards under the rows, only when the rows leave room for them. The height asked is the whole panel's,
     # which does not change when the cards come or go, so showing them cannot start a layout loop.
     if ($null -ne $g.Pki -and $null -ne $g.Pki.View) {
-        $fit = Test-MspkiGuiPkiGlanceFit -PanelHeight ([double]$ui.PkiHierPanel.ActualHeight) -Rows (@($g.Pki.View.Rows).Count) -Groups ([int]$g.Pki.View.Hierarchies)
+        $fit = Test-MspkiGuiPkiGlanceFit -PanelHeight ([double]$ui.PkiHierPanel.ActualHeight) -Rows (@($g.Pki.View.Rows).Count) -Groups ([int]$g.Pki.View.Hierarchies) -RightsRows (@($g.Pki.View.Rows | Where-Object { $null -ne $_.PSObject.Properties['HasRights'] -and [bool]$_.HasRights }).Count)
         $want = $(if ($fit -and $w -ge 900) { 'Visible' } else { 'Collapsed' })
         if ([string]$ui.PkiGlance.Visibility -ne $want) { $ui.PkiGlance.Visibility = $want }
     }
@@ -985,13 +987,13 @@ function Export-MspkiGuiPkiView {
     try {
         $mod = Get-Module -Name MspkiHealthCheck
         & $mod {
-            param($p, $h, $r)
+            param($p, $h, $r, $v)
             $sb = New-Object System.Text.StringBuilder
             [void]$sb.Append((($h | ForEach-Object { ConvertTo-MspkiCsvField $_ }) -join ',')).Append("`r`n")
             foreach ($line in $r) { [void]$sb.Append((($line | ForEach-Object { ConvertTo-MspkiCsvField $_ }) -join ',')).Append("`r`n") }
             [void](Use-MspkiOutputFolder -Path (Split-Path -Parent $p))
-            Write-MspkiOutputFile -Path $p -Content $sb.ToString() -Bom
-        } $path $head $rows
+            Write-MspkiOutputFile -Path $p -Content (Add-MspkiCsvToolVersion -Csv $sb.ToString() -ToolVersion $v) -Bom
+        } $path $head $rows $(if ($null -ne $g.Data -and $null -ne $g.Data.RunInfo) { [string]$g.Data.RunInfo.ToolVersion } else { '' })
         $g.LastExport = $path
         $n = Format-MspkiGuiCount -Count $rows.Count -Singular $what
         Set-MspkiGuiState -Text ('Exported {0} to {1}' -f $n, (Split-Path -Leaf $path)) -State Done

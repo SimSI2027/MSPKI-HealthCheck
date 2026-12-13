@@ -99,7 +99,7 @@ function Test-MspkiFixScriptOfferable {
     else { $cause = Get-MspkiFixCause -Id ([string]$Entry['Repairs']); if ($null -eq $cause) { [void]$missing.Add(('Repairs ("{0}" is not a cause of FixCauses.psd1)' -f [string]$Entry['Repairs'])) } }
     $class = [string]$Entry['Class']
     if ($script:MspkiFixScriptClasses -cnotcontains $class) { [void]$missing.Add('Class (Repair or Removal)') }
-    elseif ($class -ceq 'Removal' -and $null -ne $cause -and [string]$cause['Class'] -cne 'Retirement') { [void]$missing.Add('Class (a Removal entry must repair a cause of class Retirement: owner decision D25)') }
+    elseif ($class -ceq 'Removal' -and $null -ne $cause -and [string]$cause['Class'] -cne 'Retirement') { [void]$missing.Add('Class (a Removal entry must repair a cause of class Retirement)') }
     return [pscustomobject]@{ Offerable = ($missing.Count -eq 0); Missing = @($missing) }
 }
 

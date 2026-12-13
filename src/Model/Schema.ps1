@@ -3,7 +3,7 @@
 # reporters use it for column order and filters.
 
 $script:MspkiToolName    = 'MSPKI Health Check'
-$script:MspkiToolVersion = '0.1.0'
+$script:MspkiToolVersion = '0.1.0'               # the module version; a run names the build (RunInfo.ToolVersion, src/Model/BuildInfo.ps1)
 $script:MspkiJsonSchema  = 'mspki-healthcheck/2'   # 2 = entity graph (Graph) and EntityIds on findings; see docs/DATA-MODEL.md
 
 $script:MspkiSchema = @{

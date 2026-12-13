@@ -637,7 +637,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `CA_CERT_EXPIRED` | Guided steps only | CA renewal is a key ceremony: never a script. |
 | `CA_CERT_EXPIRING` | Guided steps only | CA renewal is a key ceremony: never a script. |
 | `CA_CERT_WEAK` | Guided steps only | A new key is a ceremony and a hierarchy decision. |
-| `CA_CERT_LOOKALIKE` | Guided steps only | A certificate that only copies a CA's subject (D59): the leftover's own NTAuth or AIA finding carries any removal script; this topic explains that it is not the CA's. |
+| `CA_CERT_LOOKALIKE` | Guided steps only | A certificate that only copies a CA's subject: the leftover's own NTAuth or AIA finding carries any removal script; this topic explains that it is not the CA's. |
 | `CA_NAME_NOT_ON_HOST` | Guided steps only | The repair is changing or deleting AD objects; the product never deletes and never recommends deletion. |
 | `CA_NO_ANSWER` | Guided steps only | The cause is not known from here (service, firewall or host); a person must look on the CA host first. |
 | `CA_NO_HOSTNAME` | Guided steps only | An AD object without its host name: which host is meant is a decision. |
@@ -711,7 +711,7 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `WATCHED_ADDRESS_UNREADABLE` | Guided steps only | The cause is the address or the network path; a person checks which first. |
 | `WEB_ENROLLMENT_UNUSABLE` | Guided steps only | Usually the HTTPS certificate or binding: never a script. |
 | `CA_AUDIT_NOT_READ` | Nothing to repair | A value that could not be read; the check was not made. |
-| `CA_AUDIT_PARTLY_CHECKED` | Guided steps only | The half not read is the Windows audit policy, a Group Policy setting of the CA host (D62): the guided steps say how to read it and turn it on; never a script. |
+| `CA_AUDIT_PARTLY_CHECKED` | Guided steps only | The half not read is the Windows audit policy, a Group Policy setting of the CA host: the guided steps say how to read it and turn it on; never a script. |
 | `CA_COM_CLASS_MISSING` | Nothing to repair | A component missing on the computer that runs the check. |
 | `CERT_PUBLISHERS_NOT_CHECKED` | Nothing to repair | A check that could not be made: the CA's computer account was not found. |
 | `NDES_TEMPLATES_NOT_READ` | Nothing to repair | A read of the NDES server that could not be made. |
@@ -724,8 +724,8 @@ BUILD-3 (2026-12-01 to 2026-12-02): 144 -> 157 topics and 32 -> 43 offerable: RP
 | `CEP_NOT_CONFIGURED` | Nothing to repair | Nothing configured is not a fault. |
 | `CES_CEP_CANDIDATES_SILENT` | Nothing to repair | Nothing found is not a fault. |
 | `CES_CEP_NOT_A_SERVICE` | Nothing to repair | Nothing found is not a fault. |
-| `CES_CEP_SIGNIN_EXPECTED` | Nothing to repair | The normal answer of a working Kerberos or client-certificate endpoint (BUILD-3 C3-01). |
-| `CES_CEP_SIGNIN_REQUIRED` | Nothing to repair | Found and answering; not tested further by design (owner decision D12). |
+| `CES_CEP_SIGNIN_EXPECTED` | Nothing to repair | The normal answer of a working Kerberos or client-certificate endpoint. |
+| `CES_CEP_SIGNIN_REQUIRED` | Nothing to repair | Found and answering; not tested further by design. |
 | `CES_NOT_PUBLISHED` | Nothing to repair | A note; publishing CES is a design decision. |
 | `EXPECTED_OFFLINE` | Nothing to repair | An offline root is meant to be off. |
 | `INTERNAL_ERROR` | Nothing to repair | A fault of the tool, not of the PKI. |

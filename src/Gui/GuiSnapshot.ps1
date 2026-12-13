@@ -347,10 +347,14 @@ function Get-MspkiGuiSnapshotExpectedPage {
     if ($n -eq 35) { return 'TabTimeline' }
     if ($n -eq 36) { return 'TabHistory' }
     if ($n -eq 37) { return 'TabLearn' }
+    if ($n -eq 38 -or $n -eq 95 -or $n -eq 96) { return 'TabQuantum' }
     if ($n -ge 45 -and $n -le 49) { return 'TabPki' }
     if ($n -ge 70 -and $n -le 79) { return 'TabObjects' }
     if ($n -ge 80 -and $n -le 89) { return 'TabServices' }
-    if ($n -eq 92 -or $n -eq 93) { return 'TabPki' }
+    if ($n -eq 92 -or $n -eq 93 -or $n -eq 98) { return 'TabPki' }
+    # GUI-9: the high-contrast frames of the two legends (94a the Timeline, 94b the Discovery map).
+    if ($Name -like '94a-*') { return 'TabTimeline' }
+    if ($Name -like '94b-*') { return 'TabMap' }
     if ($n -eq 94) { return 'TabSummary' }
     if ($n -ge 90) { return 'TabFindings' }
     return ''
@@ -705,7 +709,7 @@ function Invoke-MspkiGuiSnapshot {
             $ui.RbMapCanvas.IsChecked = $true
             Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
             # GUI-2 (A5-31): the window lays the map out again for the width the page really has (after a short wait); a frame does it at once.
-            try { if (Test-MspkiGuiMapRelayout -LaidOutFor ([double]$g.MapLayoutWidth) -ViewWidth ([double]$ui.MapViewport.ActualWidth - 32)) { Update-MspkiGuiMapPage -Fit; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3 } } catch { $null = $_ }
+            try { if (Test-MspkiGuiMapRelayoutDue) { Update-MspkiGuiMapPage -Fit; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3 } } catch { $null = $_ }
             Set-MspkiGuiMapFit -Readable; Wait-MspkiGuiIdle -Rounds 2
             & $shot '30-map'
             Set-MspkiGuiMapFit; Wait-MspkiGuiIdle -Rounds 2
@@ -754,6 +758,9 @@ function Invoke-MspkiGuiSnapshot {
             $ui.RbTlCerts.IsChecked = $true
             Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
             & $shot '35a-timeline-certificates'
+            # GUI-9: in a short window what stepped aside comes back with its button: all that run out first, then the legend.
+            if ($null -ne $ui.BtnTlNextMore -and $ui.BtnTlNextMore.IsVisible) { $ui.BtnTlNextMore.IsChecked = $true; Wait-MspkiGuiIdle -Rounds 3; & $shot '35g-timeline-runs-out-all'; $ui.BtnTlNextMore.IsChecked = $false; Wait-MspkiGuiIdle -Rounds 2 }
+            if ($null -ne $ui.BtnTlLegend -and $ui.BtnTlLegend.IsVisible) { $ui.BtnTlLegend.IsChecked = $true; Wait-MspkiGuiIdle -Rounds 3; & $shot '35h-timeline-legend'; $ui.BtnTlLegend.IsChecked = $false; Wait-MspkiGuiIdle -Rounds 2 }
             if ($ui.FltTlSpan.Items.Count -gt 2) {
                 $ui.FltTlSpan.SelectedIndex = 2
                 Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
@@ -980,9 +987,32 @@ function Invoke-MspkiGuiSnapshot {
             $ui.FltLearn.Text = 'no-such-term-text'; Wait-MspkiGuiIdle -Rounds 2
             & $shot '37b-learn-nomatch'
             $ui.FltLearn.Text = ''
+            # GUI-8 Priority 2: the Quantum Readiness page, section by section (one scrolling page), the inventory filtered, and the
+            # CA certificate sheet opened from a bar of the timeline. Results without the section show the page's plain empty state.
+            & $page $ui.TabQuantum
+            Update-MspkiGuiQuantumPage; Wait-MspkiGuiIdle -Rounds 3
+            & $shot '38-quantum'
+            if ($ui.QrScroll.IsVisible) {
+                $qrTop = { param($el) $pt = $el.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.QrBody); $ui.QrScroll.ScrollToVerticalOffset([math]::Max(0.0, $pt.Y - 4)); Wait-MspkiGuiIdle -Rounds 3 }
+                & $qrTop $ui.QrTimelineCard; & $shot '38a-quantum-timeline'
+                & $qrTop $ui.QrHierarchies; & $shot '38b-quantum-hierarchies'
+                & $qrTop $ui.QrInventoryPanel; & $shot '38c-quantum-inventory'
+                if ($ui.CmbQrClass.Items.Count -gt 1) { $ui.CmbQrClass.SelectedIndex = 1 }
+                Set-MspkiGuiQuantumSort -SortBy 'ValidTo' -Descending; Wait-MspkiGuiIdle -Rounds 3
+                & $shot '38d-quantum-inventory-filtered'
+                $ui.FltQr.Text = 'no-such-item-text'; Wait-MspkiGuiIdle -Rounds 2
+                & $shot '38e-quantum-inventory-nomatch'
+                Clear-MspkiGuiQuantumFilter; Set-MspkiGuiQuantumSort -SortBy 'ClassOrder'; Wait-MspkiGuiIdle -Rounds 2
+                & $qrTop $ui.QrPlan; & $shot '38f-quantum-plan'
+                & $qrTop $ui.QrLearn; & $shot '38g-quantum-learn'
+                & $qrTop $ui.QrCoverageCard; & $shot '38h-quantum-read'
+                $ui.QrScroll.ScrollToTop(); Wait-MspkiGuiIdle -Rounds 2
+                $qrBar = @($g.Quantum.View.Timeline.Rows | Where-Object { $_.Id })
+                if ($qrBar.Count -gt 0 -and (Open-MspkiGuiQuantumCertificate -Thumbprint ([string]$qrBar[0].Id))) { Wait-MspkiGuiIdle -Rounds 3; & $shot '38i-quantum-certificate-sheet'; [void](Close-MspkiGuiSheet) }
+            }
             # High contrast (GX5): the window with the SystemColors palette as this computer has it now (a real high-contrast theme
             # changes those colours); the findings page shows the most kinds of element.
-            $Window.Resources.MergedDictionaries[0] = (Import-MspkiGuiPalette -Theme HighContrast)
+            Set-MspkiGuiPalette -Window $Window -Theme HighContrast
             & $page $ui.TabFindings
             & $shot '90-high-contrast-mapping'
             # GUI-7 Priority 4: the screens added in GUI-7 with the same palette: the Watch-list with an address selected, the rights
@@ -996,6 +1026,41 @@ function Invoke-MspkiGuiSnapshot {
             Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
             & $page $ui.TabSummary
             & $shot '94-high-contrast-overview'
+            # GUI-9: the legends of the Timeline and of the map with the same palette (every mark has its sign, not only its colour);
+            # in a short window each legend is opened with its button first.
+            & $page $ui.TabTimeline
+            $ui.RbTlCerts.IsChecked = $true; Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
+            if ($null -ne $ui.BtnTlLegend -and $ui.BtnTlLegend.IsVisible) { $ui.BtnTlLegend.IsChecked = $true; Wait-MspkiGuiIdle -Rounds 3 }
+            & $shot '94a-high-contrast-timeline'
+            if ($null -ne $ui.BtnTlLegend) { $ui.BtnTlLegend.IsChecked = $false }
+            & $page $ui.TabMap
+            if ($null -ne $ui.BtnMapLegend -and $ui.BtnMapLegend.IsVisible) { $ui.BtnMapLegend.IsChecked = $true; Update-MspkiGuiMapLegendMode; Wait-MspkiGuiIdle -Rounds 3 }
+            Wait-MspkiGuiMapIdle; Wait-MspkiGuiIdle -Rounds 3
+            & $shot '94b-high-contrast-map'
+            if ($null -ne $ui.BtnMapLegend -and [bool]$ui.BtnMapLegend.IsChecked) { $ui.BtnMapLegend.IsChecked = $false; Update-MspkiGuiMapLegendMode; Wait-MspkiGuiIdle -Rounds 2 }
+            # GUI-8: the Quantum Readiness page with the same palette (the classes are words and icons; the bars keep their lines).
+            & $page $ui.TabQuantum
+            Update-MspkiGuiQuantumPage; Wait-MspkiGuiIdle -Rounds 3
+            & $shot '95-high-contrast-quantum'
+            if ($ui.QrScroll.IsVisible) {
+                $pt = $ui.QrInventoryPanel.TranslatePoint((New-Object System.Windows.Point(0, 0)), $ui.QrBody); $ui.QrScroll.ScrollToVerticalOffset([math]::Max(0.0, $pt.Y - 4)); Wait-MspkiGuiIdle -Rounds 3
+                & $shot '96-high-contrast-quantum-inventory'
+                $ui.QrScroll.ScrollToTop()
+            }
+            # GUI-9 (C3B-05): a selected row with the colours of each contrast theme Windows 11 ships (this computer's own system
+            # colours, above, are not a contrast theme unless one is switched on): the Findings table and the Hierarchy list.
+            foreach ($ct in $script:MspkiGuiContrastThemes.Keys) {
+                Set-MspkiGuiPalette -Window $Window -Theme HighContrast -Colors $script:MspkiGuiContrastThemes[$ct]
+                & $page $ui.TabFindings
+                if ($ui.FindingsGrid.Items.Count -gt 0 -and $ui.FindingsGrid.SelectedIndex -lt 0) { $ui.FindingsGrid.SelectedIndex = 0 }
+                Wait-MspkiGuiIdle -Rounds 3
+                & $shot ('97-contrast-{0}-findings' -f $ct.ToLowerInvariant())
+                & $page $ui.TabPki
+                Set-MspkiGuiPkiView -Mode Hierarchy; Wait-MspkiGuiIdle -Rounds 2
+                if ($ui.PkiHierList.Items.Count -gt 0 -and $ui.PkiHierList.SelectedIndex -lt 0) { $ui.PkiHierList.SelectedIndex = 0 }
+                Wait-MspkiGuiIdle -Rounds 3
+                & $shot ('98-contrast-{0}-hierarchy' -f $ct.ToLowerInvariant())
+            }
             Set-MspkiGuiTheme -Mode ([string]$g.ThemeMode) -Force
 
             # Partial: the same run marked as not finished (cancelled).

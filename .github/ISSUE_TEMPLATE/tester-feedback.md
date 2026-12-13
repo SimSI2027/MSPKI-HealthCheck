@@ -1,7 +1,7 @@
 ---
 name: Tester feedback (test round)
 about: Report what you saw while testing a release. Descriptions only, never real names or files.
-title: "[test round 1] step <number>: <short description>"
+title: "[tester feedback] step <number>: <short description>"
 labels: tester-feedback
 ---
 

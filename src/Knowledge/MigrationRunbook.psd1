@@ -118,7 +118,7 @@
             Expected = 'Each alias answers with a short time to live.'; Check = 'Resolve-DnsName <alias> -Type CNAME (look at TTL).'; Rollback = 'Set the time to live back.' }
         @{ Id = 'S-08'; Scope = 'Any'; Phase = 'PreStage'; When = 'Rule:MR-01'; Machine = 'Management'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('HostAddress')
             What = 'Write down the coexistence items, each with its remedy and its end date: {CoexistenceList}.'
-            Why = 'Certificates already issued carry these addresses until the dates shown (MR-01, owner decision D71). Each one keeps answering through its standard remedy until then, and is removed in the decommission phase. If the CA''s own setting names the old host literally (not a token such as %1 or %2), new certificates keep carrying it: correct the setting before the import in step X-09.'
+            Why = 'Certificates already issued carry these addresses until the dates shown (MR-01). Each one keeps answering through its standard remedy until then, and is removed in the decommission phase. If the CA''s own setting names the old host literally (not a token such as %1 or %2), new certificates keep carrying it: correct the setting before the import in step X-09.'
             Command = ''
             Expected = 'A dated list of coexistence items, agreed with the PKI owner.'; Check = 'Each item names its remedy, its end date and who removes it.'; Rollback = 'Nothing has changed yet.' }
         @{ Id = 'S-09'; Scope = 'Any'; Phase = 'PreStage'; When = 'Rule:MR-01/Name'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('HostAddress')
@@ -185,7 +185,7 @@
             Expected = 'Each alias resolves to the target.'; Check = 'Resolve-DnsName <alias>'; Rollback = 'R-03.' }
         @{ Id = 'X-11'; Phase = 'Cutover'; When = 'Rule:MR-01/Directory'; Machine = 'Target'; Right = @('CaAdmin', 'LocalAdminTarget'); Context = 'Elevated'; Touches = @('HostAddress', 'CRL')
             What = 'Make the new CA also publish its CRLs to the old directory location {CoexDirectoryContainer}, publication only, until {CoexDirectoryUntil}.'
-            Why = 'Certificates already issued name that directory path in their CDP (MR-01, owner decision D71). Publication only: the extra location is never included in new certificates, so nothing new depends on it. The old host''s name is written literally instead of the %2 token, which now names the target.'
+            Why = 'Certificates already issued name that directory path in their CDP (MR-01). Publication only: the extra location is never included in new certificates, so nothing new depends on it. The old host''s name is written literally instead of the %2 token, which now names the target.'
             Command = '{CoexDirectoryAdd} ; Restart-Service CertSvc ; certutil -crl'
             Expected = 'The CA lists the extra location with publication only.'; Check = 'certutil -getreg CA\CRLPublicationURLs : the new entry starts with 65 or 1 (publish, never 2 = in certificates).'; Rollback = 'Remove-CACrlDistributionPoint with the same address, then Restart-Service CertSvc.' }
         @{ Id = 'X-12'; Phase = 'Cutover'; When = 'Enterprise'; Machine = 'Management'; Right = @('CertPublishers', 'PksContainers'); Context = 'Not elevated'; Touches = @('ADObjects')
@@ -210,12 +210,12 @@
             Expected = 'The new CRL at every address in this plan.'; Check = 'certutil -url on a subordinate CA certificate (Retrieve).'; Rollback = 'Nothing to undo.' }
         @{ Id = 'X-16'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-01/Name'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('HostAddress')
             What = 'Point the old host name at the target: {CoexNames} becomes an alias of {TargetHost} until {CoexNameUntil}.'
-            Why = 'Certificates already issued name the old host in their addresses (MR-01, owner decision D71). The source is off since step X-05, so its own record can go; the target must answer the same paths (its web server serves the CRL and certificate folder once the CA runs there).'
+            Why = 'Certificates already issued name the old host in their addresses (MR-01). The source is off since step X-05, so its own record can go; the target must answer the same paths (its web server serves the CRL and certificate folder once the CA runs there).'
             Command = 'On a DNS server of the zone: Remove-DnsServerResourceRecord -ZoneName "{Domain}" -RRType A -Name "{SourceLabel}" ; Add-DnsServerResourceRecordCName -ZoneName "{Domain}" -Name "{SourceLabel}" -HostNameAlias "{TargetHost}"'
             Expected = 'The old name resolves to the target.'; Check = 'Resolve-DnsName {SourceHost} -Type CNAME ; then certutil -url on an old certificate (Retrieve).'; Rollback = 'R-04.' }
         @{ Id = 'X-17'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-01/Address'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('HostAddress')
             What = 'Give the target the old address {CoexAddresses} as an extra address until {CoexAddressUntil}.'
-            Why = 'Certificates already issued name the old server by its IP address (MR-01, owner decision D71). The source is off since step X-05, so the address is free.'
+            Why = 'Certificates already issued name the old server by its IP address (MR-01). The source is off since step X-05, so the address is free.'
             Command = 'New-NetIPAddress -InterfaceAlias "<INTERFACE>" -IPAddress {CoexAddresses} -PrefixLength <PREFIX LENGTH> -SkipAsSource $true'
             Expected = 'The target answers at the old address.'; Check = 'certutil -url on an old certificate (Retrieve).'; Rollback = 'R-05.' }
         @{ Id = 'X-20'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:WebEnrollment'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:WebEnrollment')

@@ -695,7 +695,7 @@ function Get-MspkiOcspIssuerCertificateList {
 function Get-MspkiOcspNotSentReason {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)]$Lead, [hashtable]$KnownCertificate = @{}, $IssuerSet = $script:MspkiOcspIssuerSet)
-    if ([string]$Lead.Trust -notin @('Authoritative', 'Verified')) { return 'the address was not taken from CA configuration or a verified certificate, so no request goes to it (rule 4).' }
+    if ([string]$Lead.Trust -notin @('Authoritative', 'Verified')) { return 'the address was not taken from CA configuration or a verified certificate, so no request goes to it: the tool contacts only addresses that a trusted source names.' }
     if (@($Lead.RelatedCAs | Where-Object { $_ }).Count -eq 0) { return 'no CA is known for this address, so the request could not name a certificate.' }
     # FIX-15 (D59): say why the CA's current certificate could not be used, when the run knows.
     if ($null -ne $IssuerSet -and $null -ne $IssuerSet.Reasons) {
@@ -1256,7 +1256,7 @@ function Add-MspkiWebSiteStoppedCause {
         }
         if ($null -eq $other) { continue }
         $via = $(if ($other.Host -eq $h) { $h } else { '{0} (same address {1})' -f $other.Host, ($mine -join ', ') })
-        $ev = ('{0} refused the connection on TCP {1} (the computer answered: nothing listens on that port), while {2} accepted a connection on TCP {3} in this run: the computer is up and reachable, and nothing listens on the port of this address. That fits a stopped web site, but no web server installed, a site binding moved to another port and the publication role moved to another computer look the same; on its own this observation confirms no cause, and only the state of the site read on the web server can (FIX-8, owner decision D31).' -f $h, $u.Port, $via, $other.Port)
+        $ev = ('{0} refused the connection on TCP {1} (the computer answered: nothing listens on that port), while {2} accepted a connection on TCP {3} in this run: the computer is up and reachable, and nothing listens on the port of this address. That fits a stopped web site, but no web server installed, a site binding moved to another port and the publication role moved to another computer look the same; on its own this observation confirms no cause, and only the state of the site read on the web server can.' -f $h, $u.Port, $via, $other.Port)
         $f.Evidence = [string[]](@($f.Evidence) + $ev)
         # The refusal is this run's own observation; with the second fact the claim "nothing listens there" is confirmed.
         $f.Confidence = 'Confirmed'

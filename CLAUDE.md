@@ -245,6 +245,49 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   itself, as additional evidence for that root only: labelled with its source computer and date, read-only, never offering scripts;
   older than 30 days shown as stale.
 
+### Owner decisions of 2026-12-11 (standing; given for session CHECK-3B; record in `docs/CHECK-3B.md`)
+- **D83. Weak-today check widened (D81).** The weak-today check also covers DSA keys in CA certificates and templates, and the CA's own
+  signing hash, read from the signature algorithm of the CA's current CRL and of certificates it issues (no CA registry read). Built on
+  feature/quantum-readiness-2 after test release 2.
+- **D84. Local CA settings on a standalone root.** On a standalone root the product may read the local CA's settings, read-only, when it
+  runs there as a local Administrator; otherwise "Could not check" names that right and that host. Migration branch, after test release 2.
+- **D85. Offline-root import control.** The import control on the Migration Planner page (D82) is built in the MIG-GUI session, not before.
+- **D86. Release zip, every linked file (extends D80).** The release zip ships every file README.md links to, images and animations
+  included. Built in the CHECK-3B fix session.
+- **D87. RP-16 and RP-34.** Both keep main's proven text for test release 2 unless CHECK-3B shows that unsafe. Their conversion and their
+  live cycles on the legacy root and the CEP/CES server wait for a separate owner authorisation after the release.
+
+### Owner decisions of 2026-12-12 (standing; given for session FIX-3B; record in `docs/FIX-3B.md`)
+- **D88. Release bar.** Every window rubric line is at 8 or above before test release 2. C3B-10 and C3B-20 move to "Fix before release":
+  their window parts go to session GUI-9, the rest to FIX-3B.
+- **D89. Text-only changes to proven fix scripts (narrows D33 and D77).** An entry's live proof stays valid when the only differences from
+  its proven text (the entry's text at the commit its proof record names) are comments and the literal text of message statements
+  (Write-Host, Write-Warning, Write-Output with literal strings), added or changed. Any other token difference needs a new live cycle. A
+  test enforces this for every Offerable entry by comparing tokens; the proof record names the hash of the proven and of the current text.
+- **D90. RP-16 for test release 2.** Stays Offerable with one plain warning sentence, under D89, saying to run it only on the server the
+  health check named, because it does not yet check that `/CertSrv` exists. The real check comes after the release, with the owner's lab
+  authorisation.
+- **D91. RP-37 for test release 2.** Recommended Offerable only if its current text is proven: either D89 holds against its proven cycle,
+  or one fresh live cycle passes within the owner's authorisation for FIX-3B. Otherwise it stays Under revision. FIX-3B writes the
+  recommendation and changes no entry state.
+- **D92. User-facing words.** No decision numbers, rule numbers or other internal labels (session names, finding numbers, "ROADMAP") in the
+  window, the reports, the exports or the copied scripts: say the rule in plain words. A test scans every user-facing string and all
+  catalog text.
+
+### Owner decision of 2026-12-12, later (standing; given for session CHECK-3C; record in `docs/CHECK-3C.md`)
+- **D93. Who may change the window.** Fable sessions are used only for new pages, new views and redesigns. Window defects that tests can
+  measure (contrast, cut text, fit, overlap, timing, keyboard order, focus) may be fixed by any session the Chief of Staff assigns, red
+  then green, with measured frames as evidence. This replaces the rule that kept all window layout and styling to Fable sessions.
+
+### Owner decisions of 2026-12-13 (standing; given for session NIGHT-5)
+- **D94. Tag and hash of a release.** A release is tagged on the commit its zip was built from. Later commits before publishing may touch
+  only files that do not ship. The zip's SHA-256 is published in the release text and in an attached `SHA256SUMS.txt`, never inside a
+  shipped file.
+- **D95. Normal-user run for a release.** It is the product run as the standard account of the dev VM, not elevated, through the existing
+  scheduled task. A true standard-account test (an account with no local administrator rights anywhere) is a later lab item.
+- **D96. Full version everywhere.** Reports, result files and exports name the full build version (for example 0.1.0-test2), from the same
+  source the window uses.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
