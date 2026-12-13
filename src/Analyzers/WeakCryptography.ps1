@@ -211,7 +211,7 @@ function Test-MspkiCaSigningHash {
                 if ($verified[$id]) { [void]$objects.Add($row) }
             }
         }
-        $newest = @($objects | Sort-Object { $_.Signed } -Descending | Select-Object -First 1)
+        $newest = @($objects | Sort-Object @{ Expression = { $_.Signed }; Descending = $true }, @{ Expression = { $_.Where } } | Select-Object -First 1)
         if ($newest.Count -eq 0) {
             if (-not $x.Enterprise) { continue }
             $refused = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'CA' -and [string]$_.StatusCode -eq 'PERMISSION_DENIED' -and @($_.Sources) -contains 'CA:GetCAProperty' -and ([string]$_.RelatedCA -eq $x.Name -or [string]$_.Target -eq $x.Name) }).Count -gt 0

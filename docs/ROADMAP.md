@@ -776,5 +776,13 @@ C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after t
 | # | Item | State |
 |---|---|---|
 | P2-1 | Low, Quantum Readiness. The window page and the HTML report show the issued counts only through the coverage line and the Stage 4 evidence; a small per-CA table (model `IssuedAlgorithms`, already in QuantumInventory.json) needs window layout, which PQC-2 could not change. | GUI session. |
-| P2-2 | Information, health check. D81 names SHA-1 or MD5 signatures, RSA under 2048 bits and curves under 256 bits. DSA keys (weak today since D63) and the CA's own signing hash setting (administrator read) are shown by Quantum Readiness but not by the health check. | Owner decides whether D81 should cover them. |
+| P2-2 | **Built (NIGHT-5, D83), awaiting CHECK-4.** DSA keys in CA certificates and published templates, and the hash each CA signs with, are in the weak-today health check (`docs/PQC-2.md`; `tests/Night5.WeakToday.Tests.ps1`). |
 | P2-3 | Information, lab. The dev VM has no CA database reader (no AD CS tools, D14), so the issued counts were proven by running the product's own reader read-only on two CA hosts; a full product run with counts needs a computer with the AD CS management tools. | Owner, if wanted. |
+
+## Left for CHECK-4 (2026-12-13, session NIGHT-5; branch `feature/quantum-readiness-2`, not merged)
+An independent check of this branch before any merge into main:
+- D83: the weak-today check on a CA that really signs with SHA-1 (the lab has none: that path is proven by tests only).
+- Quantum Readiness Stage 4 after the merge of main: "met" needs a post-quantum certificate presented or issued to others; "not met" needs
+  the issued certificates read; otherwise "could not check". Reading them is optional (`-IncludeIssuedCertificates`), so a normal run now
+  usually says "could not check" where main says "not met". Is that the wanted default?
+- P2-1 (a small per-CA table of issued counts) stays open.

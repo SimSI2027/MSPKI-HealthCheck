@@ -55,7 +55,15 @@ it and still never changes the score (D53).
   sunset) and NIST SP 800-131A Rev. 2 (S60).
 - **PQ-03 links to it.** PQ-03's evidence names the health-check findings that report the items (they count; PQ-03 does not) and says that
   TLS, CRL and OCSP items are shown by Quantum Readiness only.
-- **Scope kept to D81.** DSA keys (weak today since D63) and the CA's own signing-hash setting stay in Quantum Readiness only (ROADMAP P2-2).
+- **Widened by D83 (session NIGHT-5).** DSA keys in CA certificates and published templates are covered. A template that only lists a DSS
+  provider counts when its minimum key size is 1024 bits or less: those providers stop at 1024 bits, so a larger minimum keeps them out.
+- **The hash each CA signs with (D83).** Read from the newest object the CA signed that the run already holds: its current CRL, or (Enterprise
+  CAs) a newer certificate. Published CRLs and certificates count only when the signature verifies with the CA's current certificate.
+  Nothing is fetched and no CA registry is read. Watched addresses are never used. SHA-1 or MD5 is a Warning (Confirmed with a current CRL,
+  Inferred from a certificate alone); one Pass names every CA found sound; no evidence is `Could not check` (NOT_DISCOVERED), which never
+  sets the exit code, because the reason has its own finding. CA certificates issued by a root are judged by their own check, not here.
+- **Lab proof of D83 (read-only, one build, both accounts):** seven CAs read, all sound, exit code 3 as before. The first pair of runs said
+  `Could not check` for every CA: the check read live objects from the JSON-safe summary. The tests now use a real run's shape.
 
 ## Tests
 

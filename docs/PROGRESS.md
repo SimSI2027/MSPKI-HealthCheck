@@ -1740,3 +1740,10 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - D81: new weak-today health check (CA certificates and published templates; Warning when confirmed; no double report with the generation
   check; topic WEAK_TODAY_CRYPTO). PQ-03 links to it. Red 30, then green 31. Lab: one new real finding (SHA-1 request hash on the OCSP
   signing template); exit 3 unchanged. Next: GUI table for the counts (P2-1); owner on DSA and the CA hash setting (P2-2).
+
+## 2026-12-13: NIGHT-5 B2 on `feature/quantum-readiness-2` (not merged)
+- Test release 2 was not published: the full suite on the build commit (main `0c17536`) failed two window time budgets. The after-release
+  items for main were skipped, as the session's plan says.
+- Main merged in (`604291d`, both sides kept). D83 built: DSA keys, and the hash each CA signs with (`docs/PQC-2.md`). Lab runs, read-only,
+  one per account: exit code 3 as before, seven CAs sound, no new real finding.
+- Doubt recorded: Quantum Readiness Stage 4 now usually reads "could not check" (ROADMAP, "Left for CHECK-4"). Next: CHECK-4.
