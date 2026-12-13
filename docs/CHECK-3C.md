@@ -34,7 +34,7 @@ without a stated reason. My own probes ran on private copies; the numbers below 
 
 | | Fix reviewed | Result |
 |---|---|---|
-| a | C3B-11, "Not met" where the truth is "Could not check" (stage criteria) | **Closed** for the cases CHECK-3B named. Two cards of the same page still give a wrong reason (C3C-03); three rare ways to a wrong "Not met" remain (C3C-05) |
+| a | C3B-11, "Not met" where the truth is "Could not check" (stage criteria) | **Closed** for the cases CHECK-3B named. Two cards of the same page still give a wrong reason (C3C-03); three uncommon ways to a "Not met" without evidence remain (C3C-05) |
 | b | Text-only changes to proven scripts (D89) | **The rule holds for today's catalog:** of 28 Offerable entries 27 have the proven code and RP-16 differs by one literal message. The comparison itself has holes (C3C-08) |
 | c | Plain-words scan (C3B-13, D92) | Real outputs (window, report, exports, copied scripts) are **clean of decision, rule and session labels**. One pointer to an internal document reaches users (C3C-04); the scan's patterns have gaps (C3C-09) |
 | c | Cut-text audit (`Gui9.CutText`) | It judges well, also below the fold, and its header states most limits. **It does not cover every surface the document claims** (C3C-07), and two defects slipped through (C3C-01, C3C-02) |
@@ -47,7 +47,8 @@ without a stated reason. My own probes ran on private copies; the numbers below 
   build was not read, also when the host did not answer, when the run was made without network checks, or when the host was read and only
   the update level was missing. The stage line on the same page gives the true reason, so the page contradicts itself (C3C-03).
 - "Not met" without evidence is still possible when the Enrollment Services container is refused, when a capable CA's publication
-  addresses could not be read, and when one of several watched addresses did not answer (C3C-05). All three are rare.
+  addresses could not be read, and when one of several watched addresses did not answer (C3C-05). The first two are rare. The third can
+  happen on any day, but the line beside it counts the certificates seen, and the stage is never raised by it.
 
 **b. Text-only rule.** `tests/ScriptTokens.ps1` compares the script without its messages, but not where a message stands. It accepts three
 changes that alter behaviour: a message before `param(...)` (the parameters stop working), a message between a command and the `$?` test
@@ -114,3 +115,36 @@ Each area was run once through the harness, on the 3840 x 1080 desktop. The full
 | Gui9.FirstOverview | 9 | 73 s | **Total, 21 areas** | **381** | **about 384 s** |
 
 Failed 0, skipped 0.
+
+## 4. Frames and rubric
+
+64 of the allowed 75 frames were opened from `out\review-set\gui9-20261212-final`: light, dark and the high-contrast themes, both accounts,
+the minimum size, 150 % and 1920 x 1080; 14 of them show the Quantum Readiness page. The set holds no dark frame at 150 %.
+
+| CHECK-3B finding | Result | Seen in |
+|---|---|---|
+| C3B-03, the map's first address under the filter bar | **Closed** | `user-light-min/30-map`, `admin-dark-min/30-map`, `admin-light-s150/30-map` |
+| C3B-04, CA names in the Hierarchy list | **Closed there**; the same defect stands on the Overview's CA cards (C3C-01) | `user-dark-fhd/45-pki-hierarchy`, `admin-dark-min/45-pki-hierarchy`, `user-light-s150/98-contrast-dusk-hierarchy` |
+| C3B-05, the selected row in Windows contrast themes | **Closed**, all four themes | `user-light-min/98-contrast-aquatic-hierarchy`, `user-light-s150/97-contrast-desert-findings`, `admin-dark-min/97-contrast-dusk-findings`, `user-dark-min/97-contrast-nightsky-findings` |
+| C3B-06, the buttons of the run options | **Closed** | `user-light-min/01-welcome-options`, `user-dark-min/01-welcome-options`, `user-light-w150/01-welcome-options` |
+| C3B-08, text cut without an ellipsis | **Closed** where CHECK-3B named it; one list with the same cause was missed (C3C-02) | `admin-light-s150/35c-timeline-row-open`, `user-dark-min/37-learn` |
+| C3B-10, window parts | **Closed** | `admin-dark-min/35-timeline-crls` (a group and two rows), `user-light-s150/94a-high-contrast-timeline` (marks, not only colours), `admin-dark-min/80-services` |
+| C3B-20, window part | **Closed** | `user-dark-min/03c-live-probing`, `user-dark-min/05-build-0300ms`; numbers in section 2 |
+
+Frames marked "own" are my pictures of the same results files, in `out\check-3c\probe\real`; the review set has no picture of these two places.
+
+| Line | Category | CHECK-3B | Now | Evidence (frame) and reason |
+|---|---|---|---|---|
+| A3 | Typography | 7 | **7** | Own `cards-user-min`: three of five CA cards on the Overview show no readable CA name, also at the size the window opens at (C3C-01). Everything CHECK-3B named is repaired |
+| A4 | Colour and contrast | 7 | **8** | `user-light-s150/97-contrast-desert-findings`: the selected row is readable; no text under its floor in six colour sets (120 places). The weak focus ring (C3C-11) keeps it from 9 |
+| A5 | Information density | 7 | **8** | `admin-dark-min/35-timeline-crls`: a CA and two rows where there was one. A narrow 8: the Hierarchy still shows three CAs at the minimum size (C3C-12) |
+| A9 | Data readability | 6 | **7** | `admin-light-s150/30-map` and `user-dark-fhd/45-pki-hierarchy` read well now; the Overview's cards do not say which CA they are about (C3C-01) |
+| A10 | Polish | 6 | **7** | Own `local-min-after-fhd`: status badges cut to a stub after the window was made smaller (C3C-02); also C3C-01 and C3C-10 |
+| B5 | Feedback and responsiveness | 7 | **8** | `user-dark-min/03c-live-probing`: live progress and what is being checked; the first result no longer holds the window |
+| C4 | Pride | 7 | **7** | Own `cards-user-s150`: the first page, shown by a normal user in a meeting, would have nameless CA cards. Nothing else I saw needs an apology |
+
+Four lines stay under the release bar of 8 (D88). C3C-01 and C3C-02 are the only causes: with both repaired I expect 8 on all four; a
+short check of those two places is enough to confirm it. **Regressions on other lines: none seen.**
+
+Small points seen on the way (C3C-13): the details pane shows the raw value "QuantumVulnerable" where every other place says
+"Quantum-vulnerable", and the date column of the Quantum inventory is 2 px narrower than its widest date. Both are older than these fixes.
