@@ -62,7 +62,7 @@ function Initialize-MspkiRun {
     $script:MspkiRun = [ordered]@{
         RunId          = (New-MspkiRunId)
         Tool           = $script:MspkiToolName
-        ToolVersion    = $script:MspkiToolVersion
+        ToolVersion    = [string](Get-MspkiBuildInfo -SrcRoot (Split-Path -Parent $PSScriptRoot) -ModuleVersion $script:MspkiToolVersion).Version
         StartedUtc     = (Get-MspkiUtcNow).ToString('yyyy-MM-ddTHH:mm:ssZ')
         FinishedUtc    = ''
         Completed      = $false

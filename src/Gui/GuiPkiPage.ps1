@@ -987,13 +987,13 @@ function Export-MspkiGuiPkiView {
     try {
         $mod = Get-Module -Name MspkiHealthCheck
         & $mod {
-            param($p, $h, $r)
+            param($p, $h, $r, $v)
             $sb = New-Object System.Text.StringBuilder
             [void]$sb.Append((($h | ForEach-Object { ConvertTo-MspkiCsvField $_ }) -join ',')).Append("`r`n")
             foreach ($line in $r) { [void]$sb.Append((($line | ForEach-Object { ConvertTo-MspkiCsvField $_ }) -join ',')).Append("`r`n") }
             [void](Use-MspkiOutputFolder -Path (Split-Path -Parent $p))
-            Write-MspkiOutputFile -Path $p -Content $sb.ToString() -Bom
-        } $path $head $rows
+            Write-MspkiOutputFile -Path $p -Content (Add-MspkiCsvToolVersion -Csv $sb.ToString() -ToolVersion $v) -Bom
+        } $path $head $rows $(if ($null -ne $g.Data -and $null -ne $g.Data.RunInfo) { [string]$g.Data.RunInfo.ToolVersion } else { '' })
         $g.LastExport = $path
         $n = Format-MspkiGuiCount -Count $rows.Count -Singular $what
         Set-MspkiGuiState -Text ('Exported {0} to {1}' -f $n, (Split-Path -Leaf $path)) -State Done

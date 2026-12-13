@@ -2144,11 +2144,11 @@ function Export-MspkiGuiFilteredView {
     try {
         $mod = Get-Module -Name MspkiHealthCheck
         & $mod {
-            param($p, $f)
+            param($p, $f, $v)
             $text = ConvertTo-MspkiCsvText -Findings $f
             [void](Use-MspkiOutputFolder -Path (Split-Path -Parent $p))
-            Write-MspkiOutputFile -Path $p -Content $text -Bom
-        } $path $items
+            Write-MspkiOutputFile -Path $p -Content (Add-MspkiCsvToolVersion -Csv $text -ToolVersion $v) -Bom
+        } $path $items $(if ($null -ne $g.Data -and $null -ne $g.Data.RunInfo) { [string]$g.Data.RunInfo.ToolVersion } else { '' })
         $g.LastExport = $path
         Set-MspkiGuiState -Text ('Exported {0} to {1}' -f (Format-MspkiGuiCount -Count $items.Count -Singular 'finding'), (Split-Path -Leaf $path)) -State Done
         if (-not (Show-MspkiGuiToast -Title 'Export finished' -Text ('{0} written to {1}' -f (Format-MspkiGuiCount -Count $items.Count -Singular 'finding'), $path) -Tone Good)) {

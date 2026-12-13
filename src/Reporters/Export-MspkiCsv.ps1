@@ -42,6 +42,26 @@ function ConvertTo-MspkiCsvText {
     return $sb.ToString()
 }
 
+function Add-MspkiCsvToolVersion {
+    <#
+    .SYNOPSIS
+    Adds a last column, ToolVersion, to the text of a CSV file: the full version of the build that made the run (NIGHT-5 A2). Every CSV
+    file the tool writes goes through it. A record may hold line breaks inside quotes; no other field changes. Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Csv, [AllowNull()][AllowEmptyString()][string]$ToolVersion = '')
+    # One match is one record: text outside quotes, or a quoted part (a doubled quote is two quoted parts side by side).
+    $records = [regex]::Matches($Csv, '(?>[^"\r\n]+|"[^"]*")+')
+    $cell = ConvertTo-MspkiCsvField $(if ($ToolVersion) { $ToolVersion } else { 'unknown' })
+    $sb = New-Object System.Text.StringBuilder
+    $first = $true
+    foreach ($m in $records) {
+        [void]$sb.Append($m.Value).Append(',').Append($(if ($first) { '"ToolVersion"' } else { $cell })).Append("`r`n")
+        $first = $false
+    }
+    return $sb.ToString()
+}
+
 function Export-MspkiCsv {
     <#
     .SYNOPSIS
@@ -50,8 +70,9 @@ function Export-MspkiCsv {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)][string]$Path,
-        [AllowEmptyCollection()][object[]]$Findings = @()
+        [AllowEmptyCollection()][object[]]$Findings = @(),
+        [AllowNull()][AllowEmptyString()][string]$ToolVersion = ''
     )
-    Write-MspkiOutputFile -Path $Path -Content (ConvertTo-MspkiCsvText -Findings $Findings) -Bom
+    Write-MspkiOutputFile -Path $Path -Content (Add-MspkiCsvToolVersion -Csv (ConvertTo-MspkiCsvText -Findings $Findings) -ToolVersion $ToolVersion) -Bom
     return $Path
 }

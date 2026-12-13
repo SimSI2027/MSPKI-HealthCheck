@@ -90,6 +90,9 @@ is the CA's name) and `RemovalRisk` (FINISH-1 Part D). The proof token of `Get-M
 written to a finding.
 
 ## results.json
+- `RunInfo.ToolVersion` (NIGHT-5, D96): the full version of the build that made the run, read from the release stamp `src/BuildInfo.psd1` by
+  `Get-MspkiBuildInfo` (`src/Model/BuildInfo.ps1`), the same reader the window's title bar uses; the module version in a working copy. Every
+  CSV file names it in a last column, `ToolVersion`; `QuantumInventory.json` has the field `ToolVersion`.
 - `Inventory.AdRead`: whether a domain controller answered the read of Public Key Services (found or missing); `Inventory.AdReadIssue`:
   why not (`Unreachable` or `Refused`, audit 4 L-7; empty once read). The window and the local-evidence stage word their advice from them.
 - `Schema` = `mspki-healthcheck/2`, `SchemaVersion` = 2, new `Graph` = `{ SchemaVersion; Counts { Entities, Observations, Relations,

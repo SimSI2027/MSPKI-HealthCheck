@@ -238,7 +238,7 @@ BeforeAll {
         $r.CsvText = $(if ($csv -and (Test-Path -LiteralPath $csv)) { [System.IO.File]::ReadAllText($csv, [System.Text.Encoding]::UTF8) } else { '' })
         $r.CsvBom = $(if ($csv -and (Test-Path -LiteralPath $csv)) { (([System.IO.File]::ReadAllBytes($csv) | Select-Object -First 3 | ForEach-Object { '{0:X2}' -f $_ }) -join '') } else { '' })
         $r.JsonText = $(if ($json -and (Test-Path -LiteralPath $json)) { [System.IO.File]::ReadAllText($json, [System.Text.Encoding]::UTF8) } else { '' })
-        $r.EngineCsv = [string](& (Get-Module MspkiHealthCheck) { param($m) ConvertTo-MspkiQuantumInventoryCsv -Model $m } $view.Model)
+        $r.EngineCsv = [string](& (Get-Module MspkiHealthCheck) { param($m, $v) Add-MspkiCsvToolVersion -Csv (ConvertTo-MspkiQuantumInventoryCsv -Model $m) -ToolVersion $v } $view.Model ([string]$g.Data.RunInfo.ToolVersion))
         $r.ExportButtons = ([bool]$ui.BtnQrExportCsv.IsEnabled -and [bool]$ui.BtnQrExportJson.IsEnabled)
         $r.Messages = @($script:Messages)
 

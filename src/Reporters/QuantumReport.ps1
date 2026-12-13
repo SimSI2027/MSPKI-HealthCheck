@@ -40,6 +40,7 @@ function ConvertTo-MspkiQuantumInventoryJson {
     param([Parameter(Mandatory = $true)]$Model, $RunInfo = $null)
     $doc = [ordered]@{
         Schema = 'MspkiHealthCheck.QuantumInventory'; SchemaVersion = [int]$Model.SchemaVersion; Knowledge = [string]$Model.Knowledge
+        ToolVersion = $(if ($null -ne $RunInfo) { [string]$RunInfo.ToolVersion } else { '' })
         RunStartedUtc = $(if ($null -ne $RunInfo) { [string]$RunInfo.StartedUtc } else { '' })
         Note = 'Planning information. Quantum Readiness never changes the PKI score or the exit code.'
         Stage = $Model.Stage; Counts = $Model.Counts; Hierarchies = @($Model.Hierarchies | ForEach-Object { [ordered]@{ Root = $_.Root; Fact = $_.Fact; WeakestLink = $_.WeakestLink; Note = $_.Note

@@ -262,7 +262,7 @@ function Export-MspkiGuiQuantumInventory {
         & $mod {
             param($p, $model, $csv, $info)
             [void](Use-MspkiOutputFolder -Path (Split-Path -Parent $p))
-            if ($csv) { Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiQuantumInventoryCsv -Model $model) -Bom }
+            if ($csv) { Write-MspkiOutputFile -Path $p -Content (Add-MspkiCsvToolVersion -Csv (ConvertTo-MspkiQuantumInventoryCsv -Model $model) -ToolVersion $(if ($null -ne $info) { [string]$info.ToolVersion } else { '' })) -Bom }
             else { Write-MspkiOutputFile -Path $p -Content (ConvertTo-MspkiQuantumInventoryJson -Model $model -RunInfo $info) }
         } $path $q.View.Model ($Format -eq 'Csv') $runInfo
         $g.LastExport = $path
