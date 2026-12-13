@@ -8,7 +8,7 @@ reference to tools\dev). Never shipped; the product never references it.
 The files come from the commit itself (git archive), never from the working tree, so the same commit and version give the same bytes:
 entries sorted, every time stamp the commit's time, text with CRLF line ends (core.autocrlf pinned). The zip holds one folder,
 MSPKI-HealthCheck\, with only what testers need: the two entry scripts, src\, README.md, docs\TESTING.md, docs\TEST-ROUND-1.md,
-docs\USER-GUIDE.md, docs\CHANGELOG.md, the how-to pages, every document README.md or the user guide links to (owner decision D80),
+docs\USER-GUIDE.md, docs\CHANGELOG.md, the how-to pages, every file README.md or the user guide links to, images and animations included (owner decisions D80 and D86),
 tests\fixtures\demo-results.json (the example data of the keyboard check) and LICENSE (MIT; required). It adds one file,
 src\BuildInfo.psd1 (Version, Commit, Built: data only, read by the window's Ctrl+K About).
 
@@ -50,8 +50,10 @@ $top = 'MSPKI-HealthCheck'
 # NIGHT-4 (owner decision D80): every document that README.md or the user guide links to ships, so no link in the zip is dead. The
 # pages below are the ones they link (and the check further down fails the build when a shipped page links a document that is missing).
 $linkedDocs = @('docs/AUDIT-4.md', 'docs/AUDIT-4-VERIFY.md', 'docs/CHECK-3A.md', 'docs/FIX-15.md', 'docs/PROGRESS.md', 'docs/REQUIREMENTS.md', 'docs/ROADMAP.md', 'docs/HOWTO/quantum-readiness.md')
-$allowed = '^' + $top + '/(Invoke-MspkiHealthCheck\.ps1|Start-MspkiHealthCheckGui\.ps1|README\.md|LICENSE(\.(txt|md))?|docs/TESTING\.md|docs/TEST-ROUND-1\.md|docs/USER-GUIDE\.md|docs/CHANGELOG\.md|docs/HOWTO/watch-list\.md|' + ((@($linkedDocs) | ForEach-Object { [regex]::Escape($_) }) -join '|') + '|tests/fixtures/demo-results\.json|src/[^\\]+)$'
-$required = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'docs/HOWTO/watch-list.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/MspkiHealthCheck.psm1', 'src/BuildInfo.psd1', 'LICENSE') + $linkedDocs
+# FIX-3C (owner decision D86): the images and animations those pages show. Nothing else of the site folder ships.
+$linkedMedia = @('site/assets/media/discovery.gif')
+$allowed = '^' + $top + '/(Invoke-MspkiHealthCheck\.ps1|Start-MspkiHealthCheckGui\.ps1|README\.md|LICENSE(\.(txt|md))?|docs/TESTING\.md|docs/TEST-ROUND-1\.md|docs/USER-GUIDE\.md|docs/CHANGELOG\.md|docs/HOWTO/watch-list\.md|' + ((@($linkedDocs + $linkedMedia) | ForEach-Object { [regex]::Escape($_) }) -join '|') + '|tests/fixtures/demo-results\.json|src/[^\\]+)$'
+$required = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'docs/HOWTO/watch-list.md', 'tests/fixtures/demo-results.json', 'src/MspkiHealthCheck.psd1', 'src/MspkiHealthCheck.psm1', 'src/BuildInfo.psd1', 'LICENSE') + $linkedDocs + $linkedMedia
 
 function Get-ReleaseHygieneRule {
     # The repository's own scan patterns, read as string constants from tests\Hygiene.Tests.ps1 (no code is run).
@@ -113,6 +115,8 @@ function Test-MspkiReleaseZip {
             $low = ($p + "`n" + $text).ToLowerInvariant().Replace([string][char]0, '')
             foreach ($n in $names) { if ($low.Contains($n)) { $problems.Add(('name guard: a real name (shape {0}, {1} chars) is in {2}' -f ($n -replace '[a-z]', 'x' -replace '[0-9]', 'n'), $n.Length, $p)) } }
             if ($text -match '-----BEGIN [A-Z ]*PRIVATE KEY-----') { $problems.Add(('a private key in {0}' -f $p)) }
+            # FIX-3C (D86): an image is not text; the scans below would read chance matches in its bytes. The name guard above read it.
+            if ($p -match '(?i)\.(gif|png|jpe?g|webp)$') { continue }
             # NIGHT-4 (D80): the linked records (progress, roadmap, audits) are the repository's own history and name its developer
             # folder in prose; every other file, all code included, must not.
             $isLinkedRecord = (@($linkedDocs | Where-Object { ($top + '/' + $_) -eq $p }).Count -gt 0)
@@ -148,13 +152,11 @@ function Test-MspkiReleaseZip {
         }
         foreach ($r in $required) { if (-not $seen.ContainsKey($top + '/' + $r)) { $problems.Add(('missing from the release: {0}' -f $r)) } }
         # FIX-6 (AUDIT-6A A6A-19): every relative link of a shipped page names a file that ships too. NIGHT-4 (D80): every shipped page,
-        # README.md and the how-to pages included. Images are not documents: the README's animation is shown on the project page and the
-        # zip never carries the site folder.
+        # README.md and the how-to pages included. FIX-3C (D86): images and animations too, also when an HTML src or href names them.
         foreach ($d in @($docText.Keys)) {
-            foreach ($m in [regex]::Matches($docText[$d], '\]\(([^)#\s]+)')) {
-                $target = $m.Groups[1].Value
+            foreach ($m in [regex]::Matches($docText[$d], '\]\(([^)#\s]+)|(?i:\b(?:src|href)\s*=\s*"([^"#]+))')) {
+                $target = $m.Groups[1].Value + $m.Groups[2].Value
                 if ($target -match '^(?i)(https?|mailto):') { continue }
-                if ($target -match '(?i)\.(gif|png|jpe?g|svg|webp)$') { continue }
                 $full = ($d.Substring(0, $d.LastIndexOf('/') + 1) + $target) -replace '/[^/]+/\.\./', '/'
                 if (-not $seen.ContainsKey($full)) { $problems.Add(('{0} links {1}, which is not in the release' -f $d, $target)) }
             }
@@ -188,7 +190,7 @@ $zipPath = Join-Path $OutFolder $name
 $tmp = Join-Path $OutFolder ('archive-' + $sha.Substring(0, 12) + '.zip')
 # FIX-6 (AUDIT-6A A6A-19): the testers' page links the user guide and the changelog, so both ship.
 # PQC-1 finish: the user guide links the watch-list how-to (DOCS-1), so it ships too.
-$paths = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'docs/HOWTO/watch-list.md', 'tests/fixtures/demo-results.json', 'src') + $linkedDocs
+$paths = @('Invoke-MspkiHealthCheck.ps1', 'Start-MspkiHealthCheckGui.ps1', 'README.md', 'docs/TESTING.md', 'docs/TEST-ROUND-1.md', 'docs/USER-GUIDE.md', 'docs/CHANGELOG.md', 'docs/HOWTO/watch-list.md', 'tests/fixtures/demo-results.json', 'src') + $linkedDocs + $linkedMedia
 $tree = @(& $git @('ls-tree', '--name-only', $sha))
 foreach ($l in @('LICENSE', 'LICENSE.txt', 'LICENSE.md')) { if ($tree -contains $l) { $paths += $l } }
 & git -C $repo -c core.autocrlf=true -c core.eol=crlf archive --format=zip ('--prefix=' + $top + '/') -o $tmp $sha -- @paths
