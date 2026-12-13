@@ -118,9 +118,29 @@ BeforeAll {
                 if ($seen.Add($k)) { [void]$low.Add(('{0}: "{1}" {2} on {3} = {4:0.00} (needs {5:0.0}) in {6}' -f $where, $show, (& $hex $fg), (& $hex $bg.Color), $ratio, $floor, ($at -join '<'))) }
             }
         }
+        # FIX-3C (C3C-06): the palette every place must be measured in, and the places that were shown in another one. The walk below is
+        # one piece of work for the window's thread, so a palette that is right before and after it was right for the whole place.
+        $held = @{ Palette = $null; Back = ''; Text = '' }
+        $drift = New-Object System.Collections.ArrayList
+        $perSet = [ordered]@{}; $sets = $null
+        $hold = {
+            param([string]$name)
+            # A contrast theme is known by its own colours, not by what the window happens to show now.
+            $want = $null; if ($null -ne $sets -and $sets.Contains($name)) { $want = $sets[$name] }
+            $held.Palette = $win.Resources.MergedDictionaries[0]
+            $held.Back = & $hex $held.Palette['B.Window'].Color; $held.Text = & $hex $held.Palette['B.Text'].Color
+            if ($null -ne $want) { $held.Back = [string]$want.Window; $held.Text = [string]$want.WindowText }
+            $perSet[$name] = [pscustomobject]@{ Name = $name; Back = $held.Back; Text = $held.Text; Places = 0; Held = 0; Texts = 0; Low = 0 }
+        }
+        $isHeld = {
+            [object]::ReferenceEquals($win.Resources.MergedDictionaries[0], $held.Palette) -and
+                (& $hex $win.FindResource('B.Window').Color) -eq $held.Back -and (& $hex $win.FindResource('B.Text').Color) -eq $held.Text
+        }
         $audit = {
             param([string]$where)
             $count.Places++; [void]$places.Add($where)
+            $of = $perSet[@($perSet.Keys)[-1]]; $of.Places++
+            $before = & $isHeld; $textBefore = [int]$count.Text; $lowBefore = $low.Count
             $walk = New-Object System.Collections.Stack
             $walk.Push($top)
             while ($walk.Count -gt 0) {
@@ -137,9 +157,12 @@ BeforeAll {
                     for ($i = 0; $i -lt $c; $i++) { $walk.Push([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) }
                 }
             }
+            if ($before -and (& $isHeld)) { $of.Held++ } else { [void]$drift.Add($where) }
+            $of.Texts += ([int]$count.Text - $textBefore); $of.Low += ($low.Count - $lowBefore)
         }
         $everywhere = {
             param([string]$palette)
+            & $hold $palette
             foreach ($i in 0..10) {
                 Select-MspkiGuiTab -Index $i; & $settle
                 if ($i -eq 1 -and $ui.FindingsGrid.Items.Count -gt 0) { $ui.FindingsGrid.SelectedIndex = 0; & $settle }
@@ -159,6 +182,9 @@ BeforeAll {
                 if (Open-MspkiGuiCaCertSheet -Thumbprint $tp) { & $settle; & $audit ('{0} sheet-certificate' -f $palette); [void](Close-MspkiGuiSheet); & $settle; break }
             }
         }
+        # FIX-3C (C3C-06): the window follows Windows every two seconds, and Windows here is in no contrast theme: the watch would put the
+        # dark colours back in the middle of the audit. It is stopped, so a palette stays until the audit changes it.
+        $g.ThemeTimer.Stop()
         # The palettes are changed the way the window changes them (the theme button; Windows high contrast): the palette is swapped
         # and what the code draws is drawn again. Nothing else is rebuilt, so a colour that was fixed when a page was built shows here.
         Set-MspkiGuiTheme -Mode Light -Force; & $settle
@@ -181,8 +207,10 @@ BeforeAll {
             & $everywhere $name
         }
         $win.Close(); Stop-MspkiGuiWatchCheck
-        [pscustomobject]@{ Low = $low.ToArray(); Raw = $raw.ToArray(); Text = [int]$count.Text; Skipped = [int]$count.Skipped; Places = [int]$count.Places; Names = ($places.ToArray() -join ', '); HighSets = [int]$sets.Count }
+        [pscustomobject]@{ Low = $low.ToArray(); Raw = $raw.ToArray(); Text = [int]$count.Text; Skipped = [int]$count.Skipped; Places = [int]$count.Places; Names = ($places.ToArray() -join ', '); HighSets = [int]$sets.Count; Drift = $drift.ToArray(); PerSet = @($perSet.Values) }
     } | Select-Object -Last 1
+    $to = [string]$env:MSPKI_GUI9_DUMP      # developer aid, never set by the suite (see Save-Gui9Dump in tests\Gui9.Shared.ps1)
+    if ($to -and (Test-Path -LiteralPath $to)) { [System.IO.File]::WriteAllText((Join-Path $to 'Gui8.Rubric.json'), ($script:R | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false))) }
 }
 
 Describe 'GUI-8 Priority 3: the whole window, every page, three palettes' {
@@ -194,6 +222,14 @@ Describe 'GUI-8 Priority 3: the whole window, every page, three palettes' {
         $script:R.Text | Should -BeGreaterThan 3000
         # Text whose background the audit cannot name (a gradient) stays a small part.
         $script:R.Skipped | Should -BeLessThan ($script:R.Text * 0.05)
+    }
+    It 'C3C-06: every place was measured in the palette it is listed under, all 80 contrast-theme places too' {
+        (@($script:R.Drift) -join "`n") | Should -Be ''
+        $sets = @($script:R.PerSet)
+        $sets.Count | Should -Be (2 + $script:R.HighSets)
+        foreach ($s in $sets) { $s.Held | Should -Be 20 -Because ('{0} ({1} on {2}) holds its colours in all its places' -f $s.Name, $s.Text, $s.Back) }
+        # The contrast themes are different colour sets, and none of them is the dark palette.
+        @($sets | ForEach-Object { $_.Back + $_.Text } | Sort-Object -Unique).Count | Should -Be $sets.Count
     }
     It 'A4: all text of enabled elements has 4.5:1 or more against its background (3:1 for large text and icons)' {
         ($script:R.Low -join "`n") | Should -Be ''
