@@ -2,24 +2,25 @@
 
 ## Unreleased
 
-Everything that changed since the published pre-release **v0.1.0-test1** (2026-11-29). This is a draft: nothing here is released, and the
-version number has not changed (no release without the owner). Much of it still waits for an independent check; the session records
-are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.md`, the lab results in `docs/SCENARIOS.md`.
+## 0.1.0-test2 - 2026-12-13
+
+A test release. It lists everything that changed since **v0.1.0-test1** (2026-11-29).
 
 ### Added
 
 **Fix scripts**
-- **"Copy fix script".** When this run confirmed a cause that a lab-proven repair script covers, the finding shows it, in the window and
-  (except removal scripts) in `report.html`. The tool never runs a script: you copy or save it, read it and run it yourself.
-- The catalog holds 44 entries: **27 Offerable, 16 Under revision, 1 Withdrawn**. Only Offerable entries are ever offered. A finding
-  that an under-revision entry is about says that a script is being revised; use the guided steps.
+- **"Copy fix script".** When your run confirmed a cause that a repair script covers, the finding shows that script, in the window and
+  (except removal scripts) in `report.html`. Only scripts that were proven in a test lab are offered. The tool never runs a script: you
+  copy or save it, read it and run it yourself.
+- The catalog holds 44 scripts: **27 Offerable, 16 Under revision, 1 Withdrawn**. Only Offerable scripts are ever offered. A finding
+  that a script under revision is about says so; use the guided steps.
 
 **Checks**
 - CA-side settings, read-only, for accounts that may read them: auditing, the flags behind ESC6, ESC11 and ESC16, and who holds "Manage
-  CA" / "Manage certificates" (ESC7). Others get "needs rights". Also ESC15 (as an Inferred condition).
+  CA" / "Manage certificates" (ESC7). Others get "needs rights". Also ESC15 (shown as inferred, not confirmed).
 - Real anonymous OCSP requests: a stopped responder, an answer from its cache, and a responder that still says "good" for a revoked
   certificate. Every CA behind a shared responder address is asked about.
-- Enrollment web services (CES and CEP): authentication type, CA, service account, SPN, delegation, relay risk, key-based renewal.
+- Enrollment web services (CES and CEP): sign-in type, CA, service account, SPN, delegation, relay risk, key-based renewal.
 - NDES: the CA it issues from, its template names (administrator), and a warning when its CA does not answer. A SCEP address you list
   can confirm a server the run already suspects ("Confirmed through an address you listed").
 - IIS site and application-pool state on a web server that this run saw serving a PKI address, when the account is an administrator
@@ -34,11 +35,11 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
   certificates against the 2030 and 2035 dates, one verdict per hierarchy, findings PQ-01 to PQ-12, CA platforms, templates and an
   inventory of algorithms. New files: `QuantumInventory.csv` and `QuantumInventory.json`.
 - It never changes the score or the exit code, and has no fix scripts. A guide: `docs/HOWTO/quantum-readiness.md`.
-- The **Quantum Readiness page**, the tenth page in the navigation pane (no Ctrl+number key; Ctrl+K and "quantum" opens it): the stage with its
-  conditions and the next step, the 2026 to 2040 timeline, a card per hierarchy, the inventory with filters and CSV and JSON export, what
-  to plan, and what was read. The Overview has one line that links to it.
+- The **Quantum Readiness page**, the tenth page in the navigation pane (no Ctrl+number key; Ctrl+K and "quantum" opens it): the stage with
+  its conditions and the next step, the 2026 to 2040 timeline, a card per hierarchy, the inventory with filters and CSV and JSON export,
+  what to plan, and what was read. The Overview has one line that links to it.
 - Each condition of a stage is met, not met or "could not check". What the run could not read is never "not met": the line names the exact
-  right and server, or says that a host did not answer, that the run made no network requests or that this Windows cannot verify the
+  right and server, or says that a server did not answer, that the run made no network requests or that this Windows cannot verify the
   algorithm, and the stage is marked partial.
 
 **The window**
@@ -48,7 +49,7 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
 
 **Output and options**
 - `results.json` gains the hierarchy, template matrix, address table, this computer's certificates, watch-list, decommission readiness
-  and, with the option, the issued-certificate inventory. Older results files still open.
+  and, with the option, the issued-certificate list. Older results files still open.
 - New files: `template-matrix.csv`, `endpoints.csv`, `local-certificates.csv`, `issued-certificates.csv` (with the option),
   `decommission-readiness.csv`, and the CA certificates the run read as `.cer` files.
 - New options: `-IncludeIssuedCertificates`, `-IssuedCertificateMaxRows`, `-DecommissionCA`, `-WatchAddress`.
@@ -58,76 +59,74 @@ are in `docs/PROGRESS.md`, the reviews in `docs/AUDIT-*.md` and `docs/VERIFY-*.m
 - A script is offered only for a cause the run confirmed, never by status code or topic alone. When several fit, you choose.
 - An administrator-only check that could not be made says "needs rights" and no longer makes a run "incomplete" (exit code 5 or 6). A
   score computed without those checks is shown as partial and names what was not read. Exit-code order: 4, 6, 5, 3, 2, 0.
-- Watch-list results and the OCSP response-cache note keep their own status and never change the score or the exit code.
-- A CA whose host this computer cannot resolve or reach is no longer called "retired". Retirement needs positive proof.
+- Watch-list results and the note that an OCSP responder answered from its cache keep their own status and never change the score or
+  the exit code.
+- A CA whose server this computer cannot resolve or reach is no longer called "retired". Retirement needs positive proof.
 - "Open report" for a results file opened from disk builds a new read-only report; it never opens a report found beside the file.
 - Scripts that take a backup write it under `%ProgramData%\MSPKI-HealthCheck\Backups` (Administrators and SYSTEM only).
 - Fix-script exit codes 0, 1 and 2 (see `docs/USER-GUIDE.md`) in 41 of the 44 scripts; RP-16 and RP-34 (offered) and RP-33 (withdrawn) still
   end differently. A script that restarts Certificate Services waits until the CA answers again.
-- RP-01, 15, 19, 24 and 28 wait for a service, pool or site that is starting or stopping before they change anything.
+- Some scripts wait for a service, application pool or site that is starting or stopping before they change anything.
 - A CA's certificates are identified by their **keys**, not by their name or the name of the directory object that holds them.
-- In the window, the report and the engine's messages, "needs rights" names the exact right and the server or CA, for
-  example "local Administrators on <server>" or "the Read permission on the CA <CA>".
-- The window, the report, the exports and the copied fix scripts use plain words only: no decision numbers, rule numbers or session names. The
-  header of a copied script says the day it was proven in a lab, and a script that is not offered yet says why in one plain sentence.
+- "Needs rights" names the exact right and the server or CA, for example "local Administrators on <server>" or "the Read permission on
+  the CA <CA>".
+- The window, the report, the exports and the copied fix scripts use plain words. The header of a copied script says the day it was proven
+  in a lab, and a script that is not offered yet says why in one plain sentence.
 - RP-16 (Web Enrollment sign-in) says before it starts, and in "Where to run it", to run it only on the server the health check named: it does
   not yet check that `/CertSrv` exists there.
 - "CA auditing" is no longer a Pass when only the CA's audit filter was read: it says **Partly checked** and names the Windows audit
   policy that was not read.
-- DSA is classed as weak today (not approved for new signatures, FIPS 186-5), in the finding, its title and the key of the Quantum Readiness page.
-- A SCEP host is confirmed if any one of the addresses you listed for it passes the checks.
-- The scripts that back up web server (IIS) settings now keep the copy only in their own backup folder, not also in IIS's backup store
-  (RP-16, 19, 21, 22, 28, 32 and 34).
+- DSA is classed as weak today (not approved for new signatures, FIPS 186-5), in the finding, its title and the key of the Quantum
+  Readiness page.
+- A SCEP server is confirmed if any one of the addresses you listed for it passes the checks.
+- The scripts that back up web server (IIS) settings keep the copy only in their own backup folder, not also in IIS's backup store.
 
 ### Fixed
 
-- Many first causes corrected after lab scenarios (a stopped web site or pool, a wrong TLS certificate on an alias, a stopped CA behind
-  a CES, an Online Responder serving cached answers, double escaping, a wrong Content-Type).
+- Many first causes corrected (a stopped web site or pool, a wrong TLS certificate on an alias, a stopped CA behind a CES, an Online
+  Responder serving cached answers, double escaping, a wrong Content-Type).
 - NDES answering HTTP 500 is a failing service; CRLs published in AD are checked even when the CA cannot be read; a CES that ends every
   TLS handshake is a failure.
 - Runs from a computer of a second domain: accounts of the other domain are read; times from the directory are UTC.
 - The forest-trust line names every namespace of the partner forest and its encryption setting.
-- Post-quantum (ML-DSA) certificates and CRLs are verified with Windows' own verifier instead of making the run "incomplete"; if
-  Windows cannot verify an algorithm either, the result says "Not checked". A CA certificate is no longer reported as fine when its
-  signature was not checked, and post-quantum keys show their level instead of a size of 0.
+- Post-quantum (ML-DSA) certificates and CRLs are verified with Windows' own verifier instead of making the run "incomplete"; if Windows
+  cannot verify an algorithm either, the result says "Not checked". A CA certificate is no longer reported as fine when its signature was
+  not checked, and post-quantum keys show their level instead of a size of 0.
 - A newer certificate that only copied a CA's name could make the OCSP check report a false failure. The check now uses only the CA's
   current, trusted certificate.
 - A results file that is edited or partly unreadable still gets a read-only report, with one line saying what could not be read.
 - A Pass about an LDAP CRL location could disappear when it was merged with another check of the same address.
-- The Discovery Map's address labels, and the Cert Publishers finding for a CA whose templates publish in another domain (now Confirmed).
+- The Discovery Map's address labels, and the Cert Publishers finding for a CA whose templates publish in another domain.
 - An administrator's read of a CA, NDES or web server setting of an unexpected type no longer turns the whole read into an error.
-- Quantum Readiness said "not met" for conditions the run could not judge: CA hosts it could not read, templates it could not read, or a
+- Quantum Readiness said "not met" for conditions the run could not judge: CA servers it could not read, templates it could not read, or a
   post-quantum chain that this Windows cannot verify.
-- The first result shown in a window held it for almost two seconds, because its background worker had not loaded the engine yet.
-- The footer of the Timeline counts a lookalike certificate apart, no longer as one more generation and CA. A card on the PKI services page
+- The first result shown in a window held it for almost two seconds.
+- The footer of the Timeline counts a lookalike certificate apart, not as one more generation and CA. A card on the PKI services page
   shows one line for the same "could not check" on several CAs.
 - The Overview's CA cards hid the CA's name behind a long badge when a right was missing. The badge now says the state only, and the missing
   right has a line of its own.
 - On "CAs and templates", the rows of "This computer" and of the watch-list kept their old width after the window was made smaller, so the
   status was cut.
-- Quantum Readiness blamed missing rights for CA platforms and key providers it had not read, whatever the cause. It now gives the real reason:
-  the exact right and server, a server that did not answer, a run without network requests, or what else it was.
+- Quantum Readiness blamed missing rights for CA platforms and key providers it had not read, whatever the cause. It now gives the real
+  reason.
 - Advice texts pointed to a document that is not in the release. They now say what to do in plain words, and name a fix script only where it
   is offered.
 - The release zip holds the animation that README.md shows.
-- RP-37's proof record names the lab cycle that proved its present text.
+- RP-37's record of its lab proof names the run that proved its present text.
 - RP-03 fills the DNS alias from the finding and says "fixed" only after the name really resolves.
 - Window: map labels, high contrast, layout at the minimum size and at 125 % and 150 % scaling, keyboard order and screen-reader names,
-  responsiveness on large estates. Some GUI items are still open (`docs/ROADMAP.md`).
+  responsiveness on large estates.
 
 ### Safety
 
 - Fix scripts are offered only for a check run live in the window on this computer. A results file opened from disk offers none.
 - Removal scripts appear only behind a typed confirmation of the CA's name, and are never written into any report.
-- Several scripts were repaired or withdrawn from offer after the audits found that they could act on a healthy or running system.
-- No report, from a live run or an opened file, contains a removal script. "Open report" for an opened file never opens a report found
-  beside it.
+- Several scripts were repaired or withdrawn from offer because they could have acted on a healthy or running system.
 - A removal script is offered only on a finding about the very object it removes.
 - The scripts that remove a retired CA's AIA, CDP or KRA objects (RP-38 to RP-40) save every value first, name what an undo cannot
   restore, and handle CA names with special characters. RP-39 removes all of that CA's CDP objects.
 - The health check never needs Domain Admin or Enterprise Admin. (Some repair scripts, which you run yourself, do, and say so.)
 - Quantum Readiness never lists the computers of your domain: it looks only at the PKI servers the run found and at this computer.
-- For developers: a commit hook refuses commit messages whose subject holds invisible characters.
-- Unchanged: the scan engine is read-only; Windows PowerShell 5.1 and in-box components only; no installation and no configuration;
-  only hosts and addresses from authoritative sources (and addresses you list yourself) are contacted; web requests are anonymous; a
-  normal domain user is enough.
+- Unchanged: the scan engine is read-only; Windows PowerShell 5.1 and in-box components only; no installation and no configuration; only
+  servers and addresses from authoritative sources (and addresses you list yourself) are contacted; web requests are anonymous; a normal
+  domain user is enough.
