@@ -1730,3 +1730,5 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
   GUI-9's (exit 3; 274 and 281 findings). 45 frames of the two window repairs.
 - Open items: ROADMAP "CHECK-3C and FIX-3C follow-ups". Record: `docs/FIX-3C.md`.
 - Next: a check of two window places and two texts (as CHECK-3C proposes), then release preparation by the owner.
+
+- REL-2A (2026-12-13): test release 2 prepared, not published (no tag, no release). Version v0.1.0-test2, CHANGELOG section, `docs/RELEASE-NOTES-0.1.0-test2.md`; zip built from `8038755` (164 files, check clean); normal-user run from the unzipped folder equals FIX-3C's (exit 3, 274 findings, score 89). Harness areas 713 run, 712 passed, 1 skipped. Next: owner publishes.
