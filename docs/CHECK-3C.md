@@ -93,3 +93,24 @@ whole show measured, the limit scaled by processor speed. It would have failed o
 | Every page ready | 6.5 to 7.3 s | none set |
 
 The margin on the silence is about 15 %. The last two lines were measured apart (four new windows); in that time the window answers.
+
+## 3. Test areas
+
+Each area was run once through the harness, on the 3840 x 1080 desktop. The full suite was not run.
+
+| Area | Passed | Time | Area | Passed | Time |
+|---|---|---|---|---|---|
+| Docs | 27 | 2 s | Gui9.Fit | 63 | 21 s |
+| Fix3b.Dsa | 5 | 2 s | Gui9.Hierarchy | 11 | 12 s |
+| Fix3b.FirstResult | 7 | 6 s | Gui9.Map | 23 | 21 s |
+| Fix3b.PlainWords | 30 | 8 s | Gui9.Selection | 5 | 21 s |
+| Fix3b.ProvenText | 32 | 5 s | Gui9.SmallPoints | 24 | 58 s |
+| Fix3b.QuantumCriteria | 20 | 7 s | Gui8.Rubric (window audit) | 3 | 42 s |
+| Fix3b.Rp16 | 5 | 3 s | Gui8.DefectsWindow (window audit) | 18 | 15 s |
+| Fix3b.ViewData | 7 | 3 s | Gui8.QuantumWindow (window audit) | 41 | 18 s |
+| Gui9.Access | 26 | 20 s | Recover1.NoLeftovers | 11 | 7 s |
+| Gui9.CutText | 3 | 22 s | | | |
+| Gui9.Dialogs | 11 | 18 s | | | |
+| Gui9.FirstOverview | 9 | 73 s | **Total, 21 areas** | **381** | **about 384 s** |
+
+Failed 0, skipped 0.
