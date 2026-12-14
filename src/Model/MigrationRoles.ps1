@@ -225,7 +225,7 @@ function Test-MspkiMigrationRoleRule {
         $plat = & $f 'ca.platform'
         $prov = [string](Get-MspkiMigrationProp $plat.Value 'CspProvider')
         if ($plat.State -ne 'Confirmed' -or -not $prov) {
-            $why = $(if ($off) { 'An offline root''s key provider cannot be read from the network: check it on the root (its CA configuration, value CSP\Provider; runbook step P-02 writes it down).' } elseif ($plat.Right) { 'Not read: needs ' + $plat.Right + '.' } else { 'Not read: ' + ([string]$plat.Reason).TrimEnd('.') + '.' })
+            $why = $(if ($off) { 'An offline root''s key provider cannot be read from the network: check it on the root (its CA configuration, value CSP\Provider; the registry export in step X-03 holds it).' } elseif ($plat.Right) { 'Not read: needs ' + $plat.Right + '.' } else { 'Not read: ' + ([string]$plat.Reason).TrimEnd('.') + '.' })
             & $mk 'MR-03' 'Identity' 'NotKnown' ('Whether the CA key is in a hardware security module is not known. ' + $why) @() $(if ($plat.State) { $plat.State } else { 'Unresolved' })
             & $mk 'MR-04' 'Identity' 'NotKnown' ('Whether the CA key uses a legacy CryptoAPI provider is not known. ' + $why) @() $(if ($plat.State) { $plat.State } else { 'Unresolved' })
         }

@@ -5,6 +5,8 @@
 # (services, registry, directory, certutil), as it does for the fix catalog; every AV/EDR pattern stays banned here too.
 # Placeholders: {Name} is filled from the plan; a value with no evidence becomes <UNRESOLVED: what is missing>; a value only the user can
 # choose stays <IN CAPITALS> (design section 5).
+# {if:X-06|text|other text} is the first text in a plan that has step X-06, the other text in a plan that has not (FIX-4 of 2026-12-14, C4-12): a
+# text names only steps of its own plan.
 # Machine: Source, Target, Management, Dns, Client. Right: a key of Rights in src/Knowledge/Migration.psd1. When: Always, Enterprise,
 # Offline, Online (not an offline root), or Rule:MR-nn (the step is in the plan only when that rule applies).
 @{
@@ -12,7 +14,7 @@
         # ---- Prepare
         @{ Id = 'P-01'; Scope = 'Any'; Phase = 'Prepare'; When = 'Always'; Machine = 'Management'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('Subject')
             What = 'Save a "before" run of this health check.'
-            Why = 'The comparison after the move needs it: CA identity, addresses, CRLs, directory objects (design section 11). Run it as an administrator of the CA host for the full picture; a normal user gets everything except the CA-side settings.'
+            Why = 'The comparison after the move needs it: CA identity, addresses, CRLs, directory objects. Run it as an administrator of the CA host for the full picture; a normal user gets everything except the CA-side settings.'
             Command = '.\Invoke-MspkiHealthCheck.ps1 -OutputPath .\migration-before -NoOpen'
             Expected = 'A results.json that lists {CAName}.'; Check = 'Open the report: {CAName} is listed with its addresses.'; Rollback = 'Nothing has changed yet.' }
         @{ Id = 'P-02'; Phase = 'Prepare'; When = 'Online'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('CA')
@@ -25,6 +27,11 @@
             Why = 'Enrolment for them stops from the moment the old CA stops (step X-04) until the new one starts (step X-09): {OnlyHereTemplates}.'
             Command = 'certutil -config "{Config}" -catemplates'
             Expected = 'The list includes {OnlyHereTemplates}.'; Check = 'Each owner has agreed the window: <UNRESOLVED: cutover window length (it cannot be measured from here)>.'; Rollback = 'Nothing has changed yet.' }
+        @{ Id = 'P-11'; Phase = 'Prepare'; When = 'Enterprise'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Templates')
+            What = 'Write down the list of templates the CA publishes, and change none of them until the move is over.'
+            Why = 'The list is not in the database backup and not in the registry export: the directory holds it with the CA''s enrolment entry. Microsoft asks for it before an enterprise CA moves (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority). The target gets it in step X-18.'
+            Command = 'certutil -catemplates > "<BACKUP FOLDER>\catemplates.txt"'
+            Expected = 'One line per template; the name before the colon is the one step X-18 needs. The error 0x80070490 (Element not found) means that the CA publishes none.'; Check = 'Compare the file with the Certificate Templates folder in the Certification Authority console.'; Rollback = 'Nothing has changed yet.' }
         @{ Id = 'P-04'; Phase = 'Prepare'; When = 'Rule:MR-07'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('CA')
             What = 'Copy CAPolicy.inf from the source.'
             Why = 'It sets the CA''s renewal and extension settings at installation; the target must have the same file before the role is configured (MR-07). {CaPolicySummary}'
@@ -98,7 +105,7 @@
             Expected = 'A workgroup computer with no network adapter connected.'; Check = 'Get-NetAdapter shows no connected adapter.'; Rollback = 'Nothing on the source has changed.' }
         @{ Id = 'S-04'; Phase = 'PreStage'; When = 'Always'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Target')
             What = 'Install the Certification Authority role binaries only. Do not configure the role yet.'
-            Why = 'The role is configured with the existing key in step X-07 (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority).'
+            Why = 'The role is configured with the existing key in step {if:X-06|X-06|X-07} (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority).'
             Command = 'Install-WindowsFeature ADCS-Cert-Authority -IncludeManagementTools'
             Expected = 'Success: True, the role installed and not configured.'; Check = 'Get-WindowsFeature ADCS-Cert-Authority'; Rollback = 'Uninstall-WindowsFeature ADCS-Cert-Authority' }
         @{ Id = 'S-05'; Phase = 'PreStage'; When = 'Rule:MR-06'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Target')
@@ -118,7 +125,7 @@
             Expected = 'Each alias answers with a short time to live.'; Check = 'Resolve-DnsName <alias> -Type CNAME (look at TTL).'; Rollback = 'Set the time to live back.' }
         @{ Id = 'S-08'; Scope = 'Any'; Phase = 'PreStage'; When = 'Rule:MR-01'; Machine = 'Management'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('HostAddress')
             What = 'Write down the coexistence items, each with its remedy and its end date: {CoexistenceList}.'
-            Why = 'Certificates already issued carry these addresses until the dates shown (MR-01). Each one keeps answering through its standard remedy until then, and is removed in the decommission phase. If the CA''s own setting names the old host literally (not a token such as %1 or %2), new certificates keep carrying it: correct the setting before the import in step X-09.'
+            Why = 'Certificates already issued carry these addresses until the dates shown (MR-01). Each one keeps answering through its standard remedy until then, and is removed in the decommission phase. If the CA''s own setting names the old host literally (not a token such as %1 or %2), new certificates keep carrying it: correct the setting{if:X-09| before the import in step X-09| in the CA that publishes there}.'
             Command = ''
             Expected = 'A dated list of coexistence items, agreed with the PKI owner.'; Check = 'Each item names its remedy, its end date and who removes it.'; Rollback = 'Nothing has changed yet.' }
         @{ Id = 'S-09'; Scope = 'Any'; Phase = 'PreStage'; When = 'Rule:MR-01/Name'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('HostAddress')
@@ -131,7 +138,7 @@
             What = 'Until step X-04 the old CA issues and the target holds only the role binaries.'
             Why = 'One key, one place, one active CA: the old CA stops before the new one starts, or the two databases split.'
             Command = ''
-            Expected = 'One CA issuing at any time.'; Check = 'The target''s Certificate Services is not configured until step X-07.'; Rollback = 'Nothing has changed yet.' }
+            Expected = 'One CA issuing at any time.'; Check = 'The target''s Certificate Services is not configured until step {if:X-06|X-06|X-07}.'; Rollback = 'Nothing has changed yet.' }
         # ---- Cutover
         @{ Id = 'X-01'; Phase = 'Cutover'; When = 'Always'; Machine = 'Source'; Right = @('CaAdmin', 'LocalAdminSource'); Context = 'Elevated'; Touches = @('CRL')
             What = 'Publish a last CRL from the source, with a longer validity than usual.'
@@ -178,6 +185,11 @@
             Why = 'The target gets the same periods, addresses and modules. Before the import, edit the file: every value that names {SourceHost} or {SourceShort} (CAServerName, and the database paths if they differ) must name the target.'
             Command = 'reg import "<BACKUP FOLDER>\CertSvc-Configuration.reg" ; Start-Service CertSvc'
             Expected = 'Certificate Services running on the target.'; Check = 'certutil -getreg CA\CRLPublicationURLs ; Get-Service CertSvc'; Rollback = 'R-02.' }
+        @{ Id = 'X-18'; Phase = 'Cutover'; When = 'Enterprise'; Machine = 'Target'; Right = @('CaAdmin'); Context = 'Elevated'; Touches = @('Templates', 'CA')
+            What = 'Set the CA''s template list on the target, from the file written in step P-11.'
+            Why = 'The list came with neither the database nor the registry settings; without it the CA refuses every enrolment from a template that is missing (step P-11; https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority).'
+            Command = 'certutil -setcatemplates +<TEMPLATE NAMES> (the names from catemplates.txt, separated by commas, without spaces)'
+            Expected = 'The target publishes the same templates as the source did.'; Check = 'certutil -catemplates on the target: the same names as in catemplates.txt.'; Rollback = 'certutil -setcatemplates -<TEMPLATE NAME> for a name that was not in the file.' }
         @{ Id = 'X-10'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-02'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('Alias')
             What = 'Point the aliases at the target: {Aliases}.'
             Why = 'Addresses built on an alias move with it (MR-02).'
@@ -210,12 +222,12 @@
             Expected = 'The new CRL at every address in this plan.'; Check = 'certutil -url on a subordinate CA certificate (Retrieve).'; Rollback = 'Nothing to undo.' }
         @{ Id = 'X-16'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-01/Name'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('HostAddress')
             What = 'Point the old host name at the target: {CoexNames} becomes an alias of {TargetHost} until {CoexNameUntil}.'
-            Why = 'Certificates already issued name the old host in their addresses (MR-01). The source is off since step X-05, so its own record can go; the target must answer the same paths (its web server serves the CRL and certificate folder once the CA runs there).'
+            Why = 'Certificates already issued name the old host in their addresses (MR-01). {if:X-05|The source is off since step X-05|Switch the source off first}, so its own record can go; the target must answer the same paths (its web server serves the CRL and certificate folder once the CA runs there).'
             Command = 'On a DNS server of the zone: Remove-DnsServerResourceRecord -ZoneName "{Domain}" -RRType A -Name "{SourceLabel}" ; Add-DnsServerResourceRecordCName -ZoneName "{Domain}" -Name "{SourceLabel}" -HostNameAlias "{TargetHost}"'
             Expected = 'The old name resolves to the target.'; Check = 'Resolve-DnsName {SourceHost} -Type CNAME ; then certutil -url on an old certificate (Retrieve).'; Rollback = 'R-04.' }
         @{ Id = 'X-17'; Scope = 'Any'; Phase = 'Cutover'; When = 'Rule:MR-01/Address'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('HostAddress')
             What = 'Give the target the old address {CoexAddresses} as an extra address until {CoexAddressUntil}.'
-            Why = 'Certificates already issued name the old server by its IP address (MR-01). The source is off since step X-05, so the address is free.'
+            Why = 'Certificates already issued name the old server by its IP address (MR-01). {if:X-05|The source is off since step X-05|Switch the source off first}, so the address is free.'
             Command = 'New-NetIPAddress -InterfaceAlias "<INTERFACE>" -IPAddress {CoexAddresses} -PrefixLength <PREFIX LENGTH> -SkipAsSource $true'
             Expected = 'The target answers at the old address.'; Check = 'certutil -url on an old certificate (Retrieve).'; Rollback = 'R-05.' }
         @{ Id = 'X-20'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:WebEnrollment'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:WebEnrollment')
@@ -235,7 +247,7 @@
             Expected = 'The target is listed on each signing template.'; Check = 'The revocation configurations on the target show a signing certificate.'; Rollback = 'Remove the permission.' }
         @{ Id = 'X-23'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:CES'; Machine = 'Target'; Right = @('LocalAdminTarget', 'EnrollServicesInstall'); Context = 'Elevated'; Touches = @('Role:CES')
             What = 'Install the enrolment web service (CES) on the target with the same authentication types as now: {CesCepUrls}.'
-            Why = 'CES runs as its application-pool identity or a service account; each authentication type is one CES application. The CA''s Enrollment Services object lists each CES address: if the addresses keep their name (an alias moved in step X-10, or the old name kept in step X-16) the list stays; otherwise update it (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsenrollmentwebservice).'
+            Why = 'CES runs as its application-pool identity or a service account; each authentication type is one CES application. The CA''s Enrollment Services object lists each CES address: if the addresses keep their name (an alias moved{if:X-10| in step X-10|}, or the old name kept{if:X-16| in step X-16|}) the list stays; otherwise update it (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsenrollmentwebservice).'
             Command = 'Install-WindowsFeature ADCS-Enroll-Web-Svc ; Install-AdcsEnrollmentWebService -CAConfig "<CA CONFIGURATION STRING>" -AuthenticationType <AUTHENTICATION TYPE> -SSLCertThumbprint <TLS CERTIFICATE THUMBPRINT> -ServiceAccountName <SERVICE ACCOUNT> -ServiceAccountPassword (Read-Host -AsSecureString -Prompt "Service account password")'
             Expected = 'One CES application per authentication type, as on the source.'; Check = 'Each CES address answers on the target (the health check lists it as answering).'; Rollback = 'Uninstall-AdcsEnrollmentWebService on the target.' }
         @{ Id = 'X-24'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:CEP'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:CEP')
@@ -257,7 +269,7 @@
             What = 'Serve the same web paths for CRLs and CA certificates on the target: {WebPaths}; create the same shares as on the source ({ShareList}) with Modify for each publishing CA''s computer account.'
             Why = 'Addresses in certificates name these paths (MR-01, MR-02); the CAs publish into the folder through the share (MR-15). Folder permissions are not read by this tool: copy them from the source.'
             Command = 'New-WebVirtualDirectory -Site "Default Web Site" -Name <PATH> -PhysicalPath "<FOLDER>" ; New-SmbShare -Name <SHARE> -Path "<FOLDER>" -ChangeAccess "<DOMAIN>\<CA COMPUTER>$" ; icacls "<FOLDER>" /grant "<DOMAIN>\<CA COMPUTER>$:(OI)(CI)M"'
-            Expected = 'Each path answers on the target; each CA can write to its share.'; Check = 'After the next CRL publication: each CRL address answers with the new CRL.'; Rollback = 'R-02 (the source serves them again).' }
+            Expected = 'Each path answers on the target; each CA can write to its share.'; Check = 'After the next CRL publication: each CRL address answers with the new CRL.'; Rollback = '{if:R-02|R-02|R-21} (the source serves them again).' }
         @{ Id = 'X-28'; Scope = 'CA'; Phase = 'Cutover'; When = 'Rule:MR-15'; Machine = 'Management'; Right = @('LocalAdminShareHost'); Context = 'Elevated'; Touches = @('CRL')
             What = 'Give the target CA''s computer account the same rights on the publishing shares as the source''s: {ShareList}.'
             Why = 'The CA writes its CRLs and certificate there as its computer account (MR-15); share and folder (NTFS) permissions both apply.'
@@ -273,17 +285,17 @@
             What = 'Check every address of an old and a new certificate.'
             Why = 'Old certificates carry the old addresses (MR-01), new ones the configured addresses.'
             Command = 'certutil -verify -urlfetch <CERTIFICATE FILE>'
-            Expected = 'Every AIA and CDP address verified.'; Check = 'No "error" line in the output.'; Rollback = 'R-03 for an alias; R-02 otherwise.' }
+            Expected = 'Every AIA and CDP address verified.'; Check = 'No "error" line in the output.'; Rollback = '{if:R-03|R-03 for an alias; |}{if:R-02|R-02|R-21}{if:R-03| otherwise|}.' }
         @{ Id = 'V-03'; Scope = 'Any'; Phase = 'Validate'; When = 'Always'; Machine = 'Management'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('Subject')
             What = 'Run this health check again and compare it with the "before" run.'
-            Why = 'The comparison shows the CA identity unchanged, every address answering from its new place, CRLs current, directory objects updated and what disappeared (design section 11).'
+            Why = 'The comparison shows the CA identity unchanged, every address answering from its new place, CRLs current, directory objects updated and what disappeared.'
             Command = '.\Invoke-MspkiHealthCheck.ps1 -OutputPath .\migration-after -NoOpen -MigrationPlan "{PlanSubject}" -MigrationBefore .\migration-before\<RUN FOLDER>\results.json'
-            Expected = 'The comparison says "same CA" and lists no address that stopped answering.'; Check = 'migration-compare files in the output folder.'; Rollback = 'R-02 or R-03, by what failed.' }
+            Expected = 'The comparison says "same CA" and lists no address that stopped answering.'; Check = 'migration-compare files in the output folder.'; Rollback = '{if:R-02|R-02|R-21}{if:R-03| or R-03, by what failed|}.' }
         @{ Id = 'V-20'; Scope = 'Role'; Phase = 'Validate'; When = 'Role:Any'; Machine = 'Client'; Right = @('AnyUser'); Context = 'Not elevated'; Touches = @('Role:Any')
             What = 'Check each role on the target: {RoleList}.'
             Why = 'Each role answers from its new place before the source is decommissioned.'
             Command = 'certutil -verify -urlfetch <CERTIFICATE FILE> (CRL and OCSP) ; open each enrolment address in a browser (Web Enrolment, CEP, CES, NDES GetCACaps)'
-            Expected = 'Every address answers from the target.'; Check = 'The "after" run (step V-03) lists every role answering.'; Rollback = 'R-02.' }
+            Expected = 'Every address answers from the target.'; Check = 'The "after" run (step V-03) lists every role answering.'; Rollback = '{if:R-02|R-02|R-21}.' }
         @{ Id = 'V-21'; Scope = 'CA'; Phase = 'Validate'; When = 'Rule:MR-05'; Machine = 'Management'; Right = @('CaManager'); Context = 'Not elevated'; Touches = @('Database')
             What = 'Recover one archived test key from the CA on the target.'
             Why = 'Archived keys travel in the database (MR-05): prove one can be recovered before the source is decommissioned.'
@@ -297,9 +309,19 @@
             Expected = 'The old CA issues again.'; Check = 'On the source: certutil -cainfo name, and Get-Service CertSvc (Running).'; Rollback = '' }
         @{ Id = 'R-02'; Phase = 'Rollback'; When = 'Always'; Machine = 'Target'; Right = @('LocalAdminTarget', 'LocalAdminSource'); Context = 'Elevated'; Touches = @('Source', 'Target', 'CA')
             What = 'After step X-05: stop the new CA, power the target off, and start the source again.'
-            Why = 'The source was kept intact and off; it is the rollback.'
+            Why = 'The source was kept intact and off; it is the rollback.{if:R-06| When step X-06 was already done, do step R-06 as well: the directory then still sends clients to the target.|}'
             Command = 'On the target: Stop-Service CertSvc ; Stop-Computer. On the source: Set-Service CertSvc -StartupType Automatic ; Start-Service CertSvc'
             Expected = 'Only the old CA runs; certificates issued by the new CA in the meantime are in its database only.'; Check = 'On the source: certutil -cainfo name, and Get-Service CertSvc (Running). Certificates issued on the target between X-09 and now: <UNRESOLVED: list them from the target''s database before it is switched off>.'; Rollback = '' }
+        @{ Id = 'R-06'; Phase = 'Rollback'; When = 'Enterprise'; Machine = 'Management'; Right = @('PksContainers'); Context = 'Not elevated'; Touches = @('ADObjects', 'CA')
+            What = 'With step R-02, when step X-06 was already done: point the CA''s enrolment entry in the directory back at the source.'
+            Why = 'Clients find the CA''s server in its Enrollment Services object. The installation on the target wrote the target''s name there, so until it is put back clients ask a server that is switched off. The same attribute is described in https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority (the part about a cluster).'
+            Command = 'ADSI Edit (adsiedit.msc), Configuration partition: CN=Services, CN=Public Key Services, CN=Enrollment Services, CN={CAName}: set dNSHostName to {SourceHost}. On its Security tab the source''s computer account must still have Full Control; add it if it is missing.'
+            Expected = 'dNSHostName is {SourceHost}.'; Check = 'certutil -config "{Config}" -ping answers, and certutil -catemplates on the source lists the same templates as catemplates.txt (step P-11).'; Rollback = '' }
+        @{ Id = 'R-21'; Scope = 'Role'; Phase = 'Rollback'; When = 'Role:Any/NoCA'; Machine = 'Target'; Right = @('LocalAdminTarget', 'LocalAdminSource'); Context = 'Elevated'; Touches = @('Source', 'Target', 'Role:Any')
+            What = 'Take the target off the network and let the source serve its roles again: {RoleList}.'
+            Why = 'Nothing is removed from the source before the decommission phase, so it can serve again at once.'
+            Command = 'On the target: Stop-Computer. Then start the source, if it was switched off.'
+            Expected = 'Each role answers from the source again.'; Check = 'certutil -verify -urlfetch <CERTIFICATE FILE> ; open each enrolment address in a browser.'; Rollback = '' }
         @{ Id = 'R-03'; Scope = 'Any'; Phase = 'Rollback'; When = 'Rule:MR-02'; Machine = 'Dns'; Right = @('DnsZone'); Context = 'Not elevated'; Touches = @('Alias')
             What = 'Point the aliases back at {SourceHost}.'
             Why = 'Undoes step X-10.'
@@ -329,7 +351,7 @@
         # FIX-4 of 2026-12-14 (C4-05, D105): Microsoft's guide: never remove the CA role from the source once the target is installed.
         @{ Id = 'D-02'; Phase = 'Decommission'; When = 'Always'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Source', 'Key')
             What = 'Retire the source for good: do not remove the CA role from it, never start it on the network again, and wipe or destroy its disks together with its copy of the key.'
-            Why = 'Microsoft: once the CA runs on the target, the CA role service must not be removed from the source, because the removal deletes the directory configuration that the new CA uses (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority). The source''s name or address may now belong to the target, so it must not answer on the network either. Any other role service on it goes with it. One key, one place: the old copy must not come back.'
+            Why = 'Microsoft: once the CA runs on the target, the CA role service must not be removed from the source{if:X-06|, because the removal deletes the directory configuration that the new CA uses|} (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority). The source''s name or address may now belong to the target, so it must not answer on the network either. Any other role service on it goes with it. One key, one place: the old copy must not come back.'
             Command = ''
             Expected = 'No disk, snapshot or virtual machine copy of the source is left; the key is on the target and in the protected backup only.'; Check = 'The wipe or destruction is written down, snapshots and exports included. For a key in a hardware security module: the source''s access to it is withdrawn.'; Rollback = 'None: from here only the backup is left.' }
         @{ Id = 'D-03'; Phase = 'Decommission'; When = 'Enterprise'; Machine = 'Management'; Right = @('PksContainers', 'CertPublishers'); Context = 'Not elevated'; Touches = @('ADObjects')
@@ -359,7 +381,7 @@
             Expected = 'No PKI role service on the source.'; Check = 'Get-WindowsFeature ADCS-* on the source: none installed.'; Rollback = 'Install the role again from the steps above.' }
         @{ Id = 'D-21'; Scope = 'Role'; Phase = 'Decommission'; When = 'Role:NDES'; Machine = 'Management'; Right = @('SpnWrite'); Context = 'Not elevated'; Touches = @('Role:NDES')
             What = 'Remove the old HTTP SPN from the NDES service account: HTTP/{SourceHost}.'
-            Why = 'A stale SPN breaks Kerberos for the name once the old computer is gone; keep it only while the old name is an alias of the target (step X-16), and remove it after that date.'
+            Why = 'A stale SPN breaks Kerberos for the name once the old computer is gone; keep it only while the old name is an alias of the target{if:X-16| (step X-16)|}, and remove it after that date.'
             Command = 'setspn -D HTTP/{SourceHost} {NdesAccountsFirst}'
             Expected = 'The account no longer lists HTTP/{SourceHost}.'; Check = 'setspn -L {NdesAccountsFirst}'; Rollback = 'setspn -S HTTP/{SourceHost} {NdesAccountsFirst}' }
     )

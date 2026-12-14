@@ -150,7 +150,10 @@ function New-MspkiMigrationRunbook {
     # Rollback references name step numbers once they are known.
     $num = @{}; foreach ($s in $steps) { $num[$s.Id] = $s.Number }
     foreach ($s in $steps) {
-        foreach ($p in 'What', 'Why', 'Expected', 'Check', 'RollbackPoint') {
+        foreach ($p in 'What', 'Why', 'Command', 'Expected', 'Check', 'RollbackPoint') {
+            # C4-12: {if:<step>|text|other text}: the first when this plan has the step, the other when it has not.
+            $s.$p = [regex]::Replace([string]$s.$p, '\{if:([PSCXVRD]-\d\d)\|([^|{}]*)\|([^|{}]*)\}', { param($m) if ($num.ContainsKey($m.Groups[1].Value)) { $m.Groups[2].Value } else { $m.Groups[3].Value } })
+            if ($p -eq 'Command') { continue }
             $s.$p = [regex]::Replace([string]$s.$p, '\b(step )?([PSCXVRD]-\d\d)\b', { param($m) $id = $m.Groups[2].Value; if ($num.ContainsKey($id)) { $m.Groups[1].Value + $id + ' (#' + $num[$id] + ')' } else { $m.Value } })
         }
     }
