@@ -785,4 +785,5 @@ An independent check of both feature branches before either is merged into main.
 ## REL-2D follow-ups (2026-12-14)
 | # | Item | State |
 |---|---|---|
+| R2D-2 | window, small (`docs/FIX-3C.md` section 3). The rounded corners of the card of "CAs and templates" were covered by the watch-list and by the "no results" panel; plain to see in contrast themes. | **Done in REL-2D** (measured pixel by pixel in six palettes) |
 | R2D-1 | window, small. The rows of the Timeline ask for icon sizes of 16, 14 and 11 (`GlyphSize`), but the old template always showed 12. REL-2D kept 12 on purpose. Use the sizes, or remove the unused value. | After the release (a visible choice) |
