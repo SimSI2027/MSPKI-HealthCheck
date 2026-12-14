@@ -27,6 +27,8 @@ function ConvertTo-MspkiMigrationMarkdown {
     # MIG-3 (D82): the offline-root evidence, labelled with its source computer and date (or why it was not used).
     $ore = $(if ($null -ne $Plan.PSObject.Properties['OfflineRootEvidence']) { $Plan.OfflineRootEvidence } else { $null })
     if ($null -ne $ore) { & $ln ('**Offline-root evidence: {0}** {1}' -f $(if ([string]$ore.State -eq 'Accepted') { & $m $ore.Label } else { 'not used' }), (& $m $ore.Note)); & $ln '' }
+    $bf = $(if ($null -ne $Plan.PSObject.Properties['BeforeFile']) { $Plan.BeforeFile } else { $null })
+    if ($null -ne $bf) { & $ln ('**Comparison with the run before the move: {0}.** {1}' -f $(if ([string]$bf.State -eq 'Read') { 'made' } else { 'not made' }), (& $m $bf.Reason)); & $ln '' }
     foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $ln ('> ' + (& $m $l)) }
     foreach ($p in @($Plan.Plans)) {
         & $ln ''
@@ -115,6 +117,8 @@ function ConvertTo-MspkiMigrationHtml {
     & $a ('<p class="muted">Scenario: {0} ({1}). Target: {2}, {3} ({4}). Built {5} from the run of {6}.</p>' -f (& $e $Plan.Scenario), (& $e $Plan.Slice), (& $e $Plan.Target.Host), (& $e $Plan.Target.OS), (& $e $Plan.Target.State), (& $e $Plan.BuiltAt), (& $e $Plan.FromRun.StartedAt))
     $ore = $(if ($null -ne $Plan.PSObject.Properties['OfflineRootEvidence']) { $Plan.OfflineRootEvidence } else { $null })
     if ($null -ne $ore) { & $a ('<p><strong>Offline-root evidence: {0}</strong> {1}</p>' -f $(if ([string]$ore.State -eq 'Accepted') { & $e $ore.Label } else { 'not used' }), (& $e $ore.Note)) }
+    $bf = $(if ($null -ne $Plan.PSObject.Properties['BeforeFile']) { $Plan.BeforeFile } else { $null })
+    if ($null -ne $bf) { & $a ('<p><strong>Comparison with the run before the move: {0}.</strong> {1}</p>' -f $(if ([string]$bf.State -eq 'Read') { 'made' } else { 'not made' }), (& $e $bf.Reason)) }
     & $a '<ul>'; foreach ($l in @($Plan.Limits) + @($Plan.NotCovered)) { & $a ('<li>{0}</li>' -f (& $e $l)) }; & $a '</ul>'
     foreach ($p in @($Plan.Plans)) {
         & $a $(if ([string]$p.CA) { '<h2>CA {0}</h2>' -f (& $e $p.CA) } else { '<h2>Roles on this server: {0}</h2>' -f (& $e ((@($p.Roles)) -join ', ')) })

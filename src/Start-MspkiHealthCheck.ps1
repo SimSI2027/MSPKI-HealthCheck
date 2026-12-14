@@ -497,11 +497,13 @@ function Start-MspkiHealthCheck {
                     $inventory | Add-Member -NotePropertyName 'MigrationPlan' -NotePropertyValue $mp -Force
                     $cmp = $null
                     if ($MigrationBefore) {
-                        $before = Read-MspkiResultsJson -Path $MigrationBefore
-                        $cmp = @(foreach ($pl in @($mp.Plans | Where-Object { [string]$_.CA })) { Compare-MspkiMigrationRun -Before $before -After $mres -CAName $pl.CA })
-                        $inventory | Add-Member -NotePropertyName 'MigrationComparison' -NotePropertyValue $cmp -Force
+                        # C4-10: a bad "before" file is said in the plan; it never costs the plan.
+                        $bf = Compare-MspkiMigrationBeforeFile -Path $MigrationBefore -Plan $mp -Results $mres
+                        $mp.BeforeFile = $bf.Note; $cmp = $bf.Comparison
+                        Write-MspkiLog -Message ('Migration comparison: {0}' -f $bf.Note.Reason)
+                        if ($null -ne $cmp) { $inventory | Add-Member -NotePropertyName 'MigrationComparison' -NotePropertyValue @($bf.PerCa) -Force }
                     }
-                    $mf = @(Write-MspkiMigrationExport -Folder $folder -Plan $mp -Comparison $(if ($null -ne $cmp -and @($cmp).Count -eq 1) { $cmp[0] } elseif ($null -ne $cmp) { [pscustomobject]@{ Kind = 'MspkiMigrationComparison'; Items = @($cmp | ForEach-Object { $_.Items }); Summary = $cmp[0].Summary; CA = ((@($cmp | ForEach-Object { $_.CA })) -join ', '); Before = $cmp[0].Before; After = $cmp[0].After } } else { $null }))
+                    $mf = @(Write-MspkiMigrationExport -Folder $folder -Plan $mp -Comparison $cmp)
                     Write-MspkiLog -Message ('Migration plan for {0}: {1}. Wrote {2}.' -f $mp.Subject.Label, ((@($mp.Plans | ForEach-Object { '{0} {1}' -f $_.CA, $_.Verdict.OverallText })) -join '; '), ((@($mf | ForEach-Object { Split-Path -Leaf $_ })) -join ', '))
                 }
                 catch {

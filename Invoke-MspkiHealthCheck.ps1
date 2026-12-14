@@ -163,7 +163,11 @@ if ($result.CsvPath) { Write-Host ('CSV:     {0}' -f $result.CsvPath) }
 if ($null -ne $result.Inventory -and $null -ne $result.Inventory.PSObject.Properties['MigrationPlan']) {
     $mp = $result.Inventory.MigrationPlan
     if ($null -ne $mp.PSObject.Properties['Error']) { Write-Host ('Migration plan not built: {0}' -f $mp.Error) }
-    else { Write-Host ('Migration: {0}' -f (Join-Path $result.OutputFolder 'migration-plan.html')) }
+    else {
+        Write-Host ('Migration: {0}' -f (Join-Path $result.OutputFolder 'migration-plan.html'))
+        if ($null -ne $mp.PSObject.Properties['BeforeFile'] -and $null -ne $mp.BeforeFile -and [string]$mp.BeforeFile.State -ne 'Read') { Write-Host ('  {0}' -f $mp.BeforeFile.Reason) }
+        if ($null -ne $mp.OfflineRootEvidence -and [string]$mp.OfflineRootEvidence.State -ne 'Accepted') { Write-Host ('  {0}' -f $mp.OfflineRootEvidence.Reason) }
+    }
 }
 if ($result.ReportPath) { Write-Host ('Report:  {0}' -f $result.ReportPath) }
 Write-Host ('Exit code: {0}' -f $result.ExitCode)

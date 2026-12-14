@@ -325,6 +325,8 @@ function New-MspkiMigrationPlan {
         Subject = $subject; Target = [pscustomobject][ordered]@{ Host = $(if ($TargetHost) { $TargetHost } else { '<NEW SERVER>' }); OS = $(if ($TargetOS) { $TargetOS } else { '<NEW SERVER WINDOWS VERSION>' }); State = 'Planned: not verified by this tool' }
         BuiltAt = $Now.ToString('yyyy-MM-ddTHH:mm:ssZ'); FromRun = [pscustomobject][ordered]@{ StartedAt = [string](Get-MspkiMigrationRunStart $Results); UserContext = [string](Get-MspkiMigrationProp $ri 'UserContext'); IsAdmin = [bool](Get-MspkiMigrationProp $ri 'IsAdmin') }
         OfflineRootEvidence = $evSummary
+        # C4-10: what became of the "before" file (Compare-MspkiMigrationBeforeFile); $null when none was given.
+        BeforeFile = $null
         Plans = @($plans); Cards = @($kb.Cards.Keys | Sort-Object | ForEach-Object { [pscustomobject][ordered]@{ Id = $_; Title = [string]$kb.Cards[$_].Title; Text = [string]$kb.Cards[$_].Text } })
         NotCovered = @('Consumers outside the PKI (checklist, MR-20); other client networks (checklist, MR-19); folder (NTFS) permissions of the publishing paths (checklist, MR-15); whether other forests use the enrolment web services (checklist, MR-09).')
         Limits = @('Read-only: nothing was changed and no command was run.', 'Migration results never change the PKI score or the exit code.', [string]$kb.NetworkNote)

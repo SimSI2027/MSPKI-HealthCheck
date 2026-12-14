@@ -5,6 +5,56 @@
 
 $script:MspkiOfflineEvidenceStaleDays = 30
 
+# FIX-4 of 2026-12-14 (C4-09): the largest file the planner reads. A real results file is a few megabytes.
+$script:MspkiMigrationFileMaxBytes = 100MB
+
+function Get-MspkiMigrationShortText {
+    # A value taken from a file, as one short line: no control characters, at most $Max characters.
+    param([AllowNull()]$Value, [int]$Max = 120)
+    $t = ([string]$Value -replace '[\x00-\x1F\x7F]+', ' ').Trim()
+    if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max) + '...' }
+    return $t
+}
+
+function Read-MspkiMigrationFile {
+    <#
+    .SYNOPSIS
+    Reads a results file given to the Migration Planner: { Ok; Doc; Reason; File }. Never throws. Reason is one plain sentence that never
+    holds the file's own text or a system error text. A file over -MaxBytes is refused by its size, before it is read.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Path, [long]$MaxBytes = $script:MspkiMigrationFileMaxBytes)
+    $leaf = ''; try { $leaf = [IO.Path]::GetFileName($Path) } catch { $leaf = '' }
+    if (-not $leaf) { $leaf = $Path }
+    $leaf = Get-MspkiMigrationShortText $leaf
+    $no = { param([string]$Why) [pscustomobject]@{ Ok = $false; Doc = $null; File = $leaf; Reason = ('The file {0} could not be read: {1}.' -f $leaf, $Why) } }
+    $text = $null
+    try {
+        $full = [IO.Path]::GetFullPath($Path)
+        if ([IO.Directory]::Exists($full)) { return (& $no 'it is a folder, not a file') }
+        $fi = New-Object IO.FileInfo($full)
+        if (-not $fi.Exists) { return (& $no 'it was not found') }
+        if ($fi.Length -gt $MaxBytes) { return (& $no ('it is too large ({0}); a results file of this product is a few megabytes, and the limit is {1}' -f $(if ($fi.Length -ge 1MB) { '{0:0} MB' -f ($fi.Length / 1MB) } else { '{0} bytes' -f $fi.Length }), $(if ($MaxBytes -ge 1MB) { '{0:0} MB' -f ($MaxBytes / 1MB) } else { '{0} bytes' -f $MaxBytes }))) }
+        $text = [IO.File]::ReadAllText($full, [Text.Encoding]::UTF8)
+    }
+    catch {
+        $x = $_.Exception; while ($null -ne $x.InnerException) { $x = $x.InnerException }
+        if ($x -is [UnauthorizedAccessException] -or $x -is [Security.SecurityException]) { return (& $no 'this account may not open it') }
+        # 32 and 33: the file is open, or partly locked, elsewhere.
+        if ($x -is [IO.IOException] -and (($x.HResult -band 0xFFFF) -in @(32, 33))) { return (& $no 'it is in use by another program') }
+        if ($x -is [ArgumentException] -or $x -is [NotSupportedException] -or $x -is [IO.PathTooLongException]) { return (& $no 'that is not a valid file name') }
+        return (& $no 'Windows could not open it')
+    }
+    if (-not $text.Trim()) { return (& $no 'it is empty') }
+    $doc = $null
+    try { $doc = ConvertFrom-MspkiJson -Text $text } catch { return (& $no 'it is not complete, valid JSON, so it is damaged or cut off, or it is another kind of file') }
+    $text = $null
+    if ($doc -isnot [pscustomobject] -or [string](Get-MspkiMigrationProp $doc 'Schema') -notmatch '^mspki-healthcheck/\d+$') {
+        return [pscustomobject]@{ Ok = $false; Doc = $null; File = $leaf; Reason = ('The file {0} is not a results file of this product (no "mspki-healthcheck" schema): it was not used.' -f $leaf) }
+    }
+    return [pscustomobject]@{ Ok = $true; Doc = $doc; File = $leaf; Reason = '' }
+}
+
 function Import-MspkiOfflineRootEvidence {
     <#
     .SYNOPSIS
@@ -17,25 +67,22 @@ function Import-MspkiOfflineRootEvidence {
     computer's machine store (Cert:\LocalMachine\My), where a CA keeps its own certificate: a copy in the trusted root store is on every
     computer and proves nothing. The match is by thumbprint against the root's certificates as this run identified them (by key, D59).
     A file that cannot be read, is not a results file of this product, or names no computer is Unreadable; a file from another computer
-    is Foreign. Older than 30 days, or with a run date that cannot be read, is stale.
+    is Foreign. Older than 30 days, dated in the future (that computer's clock is wrong), or with a run date that cannot be read, is stale.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)]$Results, [datetime]$Now = (Get-MspkiUtcNow))
-    $leaf = ''; try { $leaf = [IO.Path]::GetFileName($Path) } catch { $leaf = [string]$Path }
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)]$Results, [datetime]$Now = (Get-MspkiUtcNow), [long]$MaxBytes = $script:MspkiMigrationFileMaxBytes)
+    $read = Read-MspkiMigrationFile -Path $Path -MaxBytes $MaxBytes
+    $leaf = $read.File
     $out = [pscustomobject][ordered]@{ State = 'Unreadable'; Reason = ''; File = $leaf; Root = ''; Thumbprint = ''; SourceComputer = ''; RunStartedUtc = ''; AgeDays = $null
         Stale = $true; Label = ''; OSVersion = ''; ToolVersion = ''; IsAdmin = $false; UserContext = '' }
-    $doc = $null
-    try { $doc = Read-MspkiResultsJson -Path $Path }
-    catch { $out.Reason = ('The file {0} could not be read: {1}' -f $leaf, ([string]$_.Exception.Message).Trim()); return $out }
-    if ($null -eq $doc -or [string](Get-MspkiMigrationProp $doc 'Schema') -notmatch '^mspki-healthcheck/\d+$') {
-        $out.Reason = ('The file {0} is not a results file of this product (no "mspki-healthcheck" schema): it was not used.' -f $leaf); return $out
-    }
+    if (-not $read.Ok) { $out.Reason = $read.Reason; return $out }
+    $doc = $read.Doc
     $ri = Get-MspkiMigrationProp $doc 'RunInfo'
-    $computer = [string](Get-MspkiMigrationProp $ri 'ComputerName')
+    $computer = Get-MspkiMigrationShortText (Get-MspkiMigrationProp $ri 'ComputerName') 80
     if (-not $computer) { $out.Reason = ('The results file {0} names no computer, so its source cannot be shown: it was not used.' -f $leaf); return $out }
     $out.SourceComputer = $computer
-    $out.OSVersion = [string](Get-MspkiMigrationProp $ri 'OSVersion'); $out.ToolVersion = [string](Get-MspkiMigrationProp $ri 'ToolVersion')
-    $out.IsAdmin = [bool](Get-MspkiMigrationProp $ri 'IsAdmin'); $out.UserContext = [string](Get-MspkiMigrationProp $ri 'UserContext')
+    $out.OSVersion = Get-MspkiMigrationShortText (Get-MspkiMigrationProp $ri 'OSVersion'); $out.ToolVersion = Get-MspkiMigrationShortText (Get-MspkiMigrationProp $ri 'ToolVersion')
+    $out.IsAdmin = [bool](Get-MspkiMigrationProp $ri 'IsAdmin'); $out.UserContext = Get-MspkiMigrationShortText (Get-MspkiMigrationProp $ri 'UserContext')
     # The run date and the age (stale past 30 days; a date that cannot be read is stale too).
     $started = $null
     $sv = Get-MspkiMigrationProp $ri 'StartedUtc'
@@ -44,8 +91,17 @@ function Import-MspkiOfflineRootEvidence {
     if ($null -ne $started) {
         $out.RunStartedUtc = $started.ToString('yyyy-MM-ddTHH:mm:ssZ')
         $out.AgeDays = [int][Math]::Floor(($Now.ToUniversalTime() - $started).TotalDays)
-        $out.Stale = ($out.AgeDays -gt $script:MspkiOfflineEvidenceStaleDays)
-        $out.Label = ('Evidence from {0}, {1:yyyy-MM-dd} ({2} days old{3}), read-only' -f $computer, $started, $out.AgeDays, $(if ($out.Stale) { ': stale' } else { '' }))
+        # C4-11: up to a day ahead is a clock or time zone slip and counts as today; further ahead that computer's clock is wrong, so the age is not known.
+        $ahead = ($started - $Now.ToUniversalTime()).TotalDays
+        if ($ahead -gt 1) {
+            $out.AgeDays = $null; $out.Stale = $true
+            $out.Label = ('Evidence from {0}, {1:yyyy-MM-dd} (dated in the future, so that computer''s clock was wrong: stale), read-only' -f $computer, $started)
+        }
+        else {
+            $out.AgeDays = [Math]::Max(0, $out.AgeDays)
+            $out.Stale = ($out.AgeDays -gt $script:MspkiOfflineEvidenceStaleDays)
+            $out.Label = ('Evidence from {0}, {1:yyyy-MM-dd} ({2} days old{3}), read-only' -f $computer, $started, $out.AgeDays, $(if ($out.Stale) { ': stale' } else { '' }))
+        }
     }
     else { $out.Stale = $true; $out.Label = ('Evidence from {0}, run date not readable (date not readable: stale), read-only' -f $computer) }
     # The offline roots of this run and their certificates (identified by key: the hierarchy node and the CA certificates of that CA).
@@ -77,7 +133,7 @@ function Import-MspkiOfflineRootEvidence {
             if (-not $tp -or -not $r.Thumbprints.ContainsKey($tp)) { continue }
             # C4-08: the line must name the root's certificate too; a thumbprint written over another certificate's line is an edited file.
             $want = [string]$r.Subjects[$tp]; $has = [string](Get-MspkiMigrationProp $row 'Subject')
-            if ($want -and (ConvertTo-MspkiLocalCommonName $want) -ine (ConvertTo-MspkiLocalCommonName $has)) { $otherName = $has; continue }
+            if ($want -and (ConvertTo-MspkiLocalCommonName $want) -ine (ConvertTo-MspkiLocalCommonName $has)) { $otherName = Get-MspkiMigrationShortText $has; continue }
             if ($stores -match '(?i)LocalMachine\\My\b') {
                 $out.State = 'Accepted'; $out.Root = $r.Name; $out.Thumbprint = $tp
                 $out.Reason = ('The machine store of {0} holds the certificate {1} of the offline root {2}, where a CA keeps its own certificate.' -f $computer, $tp, $r.Name)
@@ -116,7 +172,7 @@ function Add-MspkiOfflineRootEvidenceFact {
     $sum.UsedFor = [string]$Evidence.Root
     $sum.Note = ('{0}. Used only for the offline root {1}: no finding, no fix script and no command comes from it (read-only).' -f $Evidence.Label, $Evidence.Root)
     $src = ('Offline-root evidence: results file made on {0}{1} ({2}); {3}' -f $Evidence.SourceComputer, $(if ($Evidence.RunStartedUtc) { ' at ' + $Evidence.RunStartedUtc } else { '' }), $Evidence.File, $Evidence.Reason)
-    $staleWhy = ('Read {0} on the root itself: stale (older than 30 days, or its date could not be read), so it may no longer be true. Run the product on the root again and import the new file.' -f $(if ($null -ne $Evidence.AgeDays) { '{0} days ago' -f $Evidence.AgeDays } else { 'at an unknown date' }))
+    $staleWhy = ('Read {0} on the root itself: stale (older than 30 days, dated in the future, or its date could not be read), so it may no longer be true. Run the product on the root again and import the new file.' -f $(if ($null -ne $Evidence.AgeDays) { '{0} days ago' -f $Evidence.AgeDays } else { 'at an unknown date' }))
     $state = $(if ($Evidence.Stale) { 'Inferred' } else { 'Confirmed' })
     $why = $(if ($Evidence.Stale) { $staleWhy } else { '' })
     $hostFact = New-MspkiMigrationFact -Id 'ca.host' -Name 'Host' -Value ([string]$Evidence.SourceComputer) -State $state -Source $src -Reason $why
