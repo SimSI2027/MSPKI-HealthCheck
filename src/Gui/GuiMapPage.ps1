@@ -894,6 +894,8 @@ function Set-MspkiGuiMapViewMode {
     $ui.MapCanvasPanel.Visibility = $(if ($Mode -eq 'Map') { 'Visible' } else { 'Collapsed' })
     $ui.MapTreePanel.Visibility = $(if ($Mode -eq 'Tree') { 'Visible' } else { 'Collapsed' })
     $g = $script:MspkiGui
+    # REL-2D: the tree gets its visual parts (back) when it is shown for the first time after a results file (Set-MspkiGuiTreeRoot).
+    if ($Mode -eq 'Tree' -and $null -eq $ui.MapTree.Template) { $ui.MapTree.ClearValue([System.Windows.Controls.Control]::TemplateProperty) }
     $ui.BtnMapReplay.IsEnabled = ($Mode -eq 'Map' -and $null -ne $g.MapPageDrawn)
     $ui.BtnMapExport.IsEnabled = ($Mode -eq 'Map' -and $null -ne $g.MapPageDrawn)
     if ($null -eq $g.Data) { return }

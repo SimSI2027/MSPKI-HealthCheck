@@ -74,7 +74,11 @@ function Update-MspkiGuiTimelineAxisMargin {
     $ui = $script:MspkiGui.Ui
     $sb = 0.0
     $sv = $script:MspkiGui.TlScroll
-    if ($null -ne $sv -and $sv.ComputedVerticalScrollBarVisibility -eq 'Visible') { $sb = [math]::Max(0.0, $ui.TlList.ActualWidth - $sv.ViewportWidth) }
+    # REL-2D: rows that were just put in (the page is not on show) have no height yet and say nothing about the scroll bar: the space kept
+    # for it stays as it was. It used to be given back here, so the axis was drawn twice, too wide and then right, every time the page was shown.
+    if ($null -ne $sv -and $sv.ExtentHeight -le 0) { $sb = [double]$script:MspkiGui.TlBarSpace }
+    elseif ($null -ne $sv -and $sv.ComputedVerticalScrollBarVisibility -eq 'Visible') { $sb = [math]::Max(0.0, $ui.TlList.ActualWidth - $sv.ViewportWidth) }
+    $script:MspkiGui.TlBarSpace = $sb
     # A5-14: the label column is wider on a wide page (row labels such as "Active Directory (LDAP) - <name>" fit at full HD).
     $lw = [double]$script:MspkiGuiTlLabelWidth
     if ([double]$ui.TlList.ActualWidth -ge 1000) { $lw = 420.0 } elseif ([double]$ui.TlList.ActualWidth -ge 820) { $lw = 330.0 }

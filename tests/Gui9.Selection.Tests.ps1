@@ -55,6 +55,15 @@ BeforeAll {
                         }
                     }
                 }
+                # REL-2D: an icon that is drawn only (theme styles Icon and ToneIcon) is measured as an icon text is.
+                if ($null -ne $in -and $el -is [System.Windows.Documents.Glyphs] -and $el.ActualWidth -gt 0 -and $el.IsEnabled) {
+                    $m = & $ratioOf $el $el.Fill
+                    if ($null -ne $m) {
+                        $measured[$theme] = [int]$measured[$theme] + 1
+                        $show = 'icon U+{0:X4}' -f [int][char]$el.UnicodeString[0]
+                        if ($m.Ratio -lt 3.0 -and $seen.Add(('{0}|{1}|{2}|{3}|{4}' -f $theme, $where, $show, $m.Fore, $m.Back))) { [void]$low.Add(('{0}, {1}: "{2}" {3} on {4} = {5:0.00} (needs 3.0) in {6}' -f $theme, $where, $show, $m.Fore, $m.Back, $m.Ratio, (& $whereIs $el))) }
+                    }
+                }
                 if ($el -is [System.Windows.Media.Visual]) {
                     $c = [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el)
                     for ($i = 0; $i -lt $c; $i++) { $walk.Push(@([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i), $in)) }
