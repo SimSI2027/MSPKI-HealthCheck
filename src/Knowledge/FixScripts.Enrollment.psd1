@@ -34,12 +34,12 @@
             RiskLevel      = 'Low: it starts what is stopped; with -PoolCredential or -Recycle it restarts the pools (a few seconds).'
             RestartImpact  = 'None: what it starts was not running. With -PoolCredential or -Recycle it restarts both pools: about 5 seconds in the lab; a request in that moment gets HTTP 503 and is retried by the client.'
             ProvenOn       = '2026-12-09'
-            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the state before) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run'; Commit = '977d5364bd499714b0c26b5571d9ed2e29de4c03'; ProvenHash = 'b332882f1fc5eb80579f813c58832b9820baeb0c42fdcffd147b96a8cf002261'; TextHash = '4192532f8a0ef82585055c0299d8ddb2ba74bfdb8754914629ed051673795cc5' }
+            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'Stop-WebAppPool (the HowToUndo, the same action as the inject), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config and the state before) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run'; Commit = '977d5364bd499714b0c26b5571d9ed2e29de4c03'; ProvenHash = 'b332882f1fc5eb80579f813c58832b9820baeb0c42fdcffd147b96a8cf002261'; TextHash = '486259c745b2fdf69570408b9aa49279aa27487a4551b8673f398f9496294f94' }
             Script         = @'
 <#
 Fix: the application pool of the certificate enrollment web services (WSEnrollmentServer for CES, WSEnrollmentPolicyServer for CEP) or
 the web site that hosts them is stopped, or a pool cannot start because its identity's password is out of step, so their addresses
-answer HTTP 503 or nothing and clients cannot get policies or certificates (playbook RP-28).
+answer HTTP 503 or nothing and clients cannot get policies or certificates (fix script RP-28).
 Run ON THE CES/CEP SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-EnrollmentWebPools.ps1
 Example after a password change of the service account: .\Fix-EnrollmentWebPools.ps1 -PoolCredential $cred   (a credential object for CORP\svc-cepces with its new password)
@@ -242,7 +242,7 @@ Exit-Result 0 'Result: fixed - the enrollment web services answer again.'
             Script         = @'
 <#
 Fix: the Kerberos service name HTTP/<host> of a certificate enrollment web service (CES/CEP) is missing, or registered on two accounts,
-so Kerberos sign-in to its address fails (playbook RP-29).
+so Kerberos sign-in to its address fails (fix script RP-29).
 Run on a domain-joined management computer that can reach the CES server over Windows PowerShell remoting, in Windows PowerShell 5.1,
 as a domain administrator (or an account allowed to write servicePrincipalName on both accounts) who is administrator on the CES server.
 Example (missing): .\Fix-EnrollmentWebSpn.ps1 -HostName enroll.corp.example.test -ServiceAccount svc-cepces -CesServer ces01.corp.example.test
@@ -386,7 +386,7 @@ Exit-Result 0 ('Result: fixed - {0} belongs to {1} only. Clients pick up the cha
             Script         = @'
 <#
 Fix: the account that runs a certificate enrollment web service (CES) may not act for clients at the CA it fronts (no constrained
-delegation to HOST and rpcss of the CA host), so every new enrolment through the CES fails at the CA (playbook RP-30).
+delegation to HOST and rpcss of the CA host), so every new enrolment through the CES fails at the CA (fix script RP-30).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as a domain administrator (setting delegation needs the
 "Enable computer and user accounts to be trusted for delegation" right, which domain administrators have).
 Example: .\Fix-EnrollmentWebDelegation.ps1 -ServiceAccount svc-cepces -CAHostName sub-ca02.corp.example.test -AnyProtocol
@@ -499,9 +499,9 @@ Exit-Result 0 'Result: fixed - the account may act for clients at the CA. On the
             Script         = @'
 <#
 Fix: the account that runs the certificate enrollment web services (CES/CEP) is disabled or locked out, so their application pools
-cannot start and the addresses answer HTTP 503 (playbook RP-31).
+cannot start and the addresses answer HTTP 503 (fix script RP-31).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as a domain administrator (or an account allowed to enable and
-unlock that account). Afterwards run the pool repair on the CES/CEP server (Fix-EnrollmentWebPools.ps1, playbook RP-28).
+unlock that account). Afterwards run the pool repair on the CES/CEP server (Fix-EnrollmentWebPools.ps1, fix script RP-28).
 Example: .\Enable-EnrollmentWebServiceAccount.ps1 -ServiceAccount svc-cepces
 
 Why the fault happens: the account was disabled on purpose or by a clean-up of accounts that "never sign in" (a service account signs in
@@ -606,7 +606,7 @@ Exit-Result 0 'Result: fixed - the account can sign in again. Now start the pool
             Script         = @'
 <#
 Fix: the HTTPS binding of the certificate enrollment web services (CES/CEP) uses a certificate that no longer exists in the computer's
-store, or one that does not name the host name clients use, so the TLS handshake fails or clients reject the name (playbook RP-32).
+store, or one that does not name the host name clients use, so the TLS handshake fails or clients reject the name (fix script RP-32).
 Run ON THE CES/CEP SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. A valid certificate for the names must
 already be in the computer's Personal store (request one from the web server template first if there is none).
 Example: .\Fix-EnrollmentWebTlsBinding.ps1 -HostName enroll.corp.example.test,cepces01.corp.example.test
@@ -772,7 +772,7 @@ Exit-Result 0 'Result: fixed - HTTPS serves a valid certificate for every name c
             Proof          = @{ Session = 'FIX-8'; Injected = '2026-12-06'; Detected = '2026-12-06'; Fixed = '2026-12-06'; Verified = '2026-12-06'; Undone = '2026-12-06'; UndoHow = 'on a test address of a nonexistent host (ghost CA): the printed undo line put the address back exactly, then the script again; a second run said nothing to do; refused the live CES address (its DNS name and its HTTP/ name on the service account) and a nonexistent host with no Kerberos address; never offered by the product (cause not confirmable)'; History = 'AUDIT-6B A6B-03: withdrawn (owner decision D26). It removes the published address of a service that can be alive when only the computer that runs it cannot resolve or reach the host. Not offerable until rebuilt with a positive proof of retirement and proven again. Rebuilt in FIX-6 (Part B): the script proves in itself, as the health check does (docs/FIX-MODE.md 12.6), that the host is gone (the DNS servers of its own domain and the directory), never from "this computer cannot resolve or reach it"; it writes every value to files and prints an undo command. Rebuilt again in FIX-8 for VERIFY-1 V1-03: for an alias the directory half was always true; the proof now needs that no account of the forest holds HTTP/<host> or HOST/<host> and that a Kerberos address of the host is published. The health check still does not confirm the cause (ces-host-retired), so it is never offered. Stays withdrawn until verified by another session and an owner decision (D26, D33).' }
             Script         = @'
 <#
-Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (playbook RP-33).
+Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (fix script RP-33).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the value is in the Configuration partition).
 Example: .\Remove-StaleEnrollmentServerUrl.ps1 -CAName Example-Sub-CA -Url https://old-enroll.corp.example.test/Example-Sub-CA_CES_Kerberos/service.svc/CES
 
@@ -913,12 +913,12 @@ Write-Output $undo
             RiskLevel      = 'Medium: clients that reach CES or CEP over plain HTTP, or that cannot send Extended Protection (channel binding), can no longer sign in there. With -RemoveHttpBinding everything else on that site stops answering over HTTP (CRL and CA certificate downloads, OCSP, NDES), so the script refuses it when the site serves anything besides CES and CEP.'
             RestartImpact  = 'Restarts the CES and CEP applications it changes: about 1 second (a settings or web.config change makes IIS start that application again; an application already right is not touched); a request in that second fails and the client retries.'
             ProvenOn       = '2026-12-09'
-            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'the printed undo line run (appcmd sslFlags and EPA back, web.config copied back from the backup folder; the injected state exactly), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config, each web.config it changes and the old values) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run'; Commit = '977d5364bd499714b0c26b5571d9ed2e29de4c03'; ProvenHash = 'ec6045dd893baf6242d3f20427cf33a97615a6a409075b0196651ea347ba0d4f'; TextHash = '4d091b71c0bc963f3452c0f2d171892bbf5afd8873fd11b6fea35fddf370d359' }
+            Proof          = @{ Session = 'FIX-13'; Injected = '2026-12-09'; Detected = '2026-12-09'; Fixed = '2026-12-09'; Verified = '2026-12-09'; Undone = '2026-12-09'; UndoHow = 'the printed undo line run (appcmd sslFlags and EPA back, web.config copied back from the backup folder; the injected state exactly), then the script again (exit 0); a second run said nothing to do (exit 0); backup only in its folder under %ProgramData% (a copy of applicationHost.config, each web.config it changes and the old values) for Administrators and SYSTEM only; nothing new in IIS''s own backup store after any run'; Commit = '977d5364bd499714b0c26b5571d9ed2e29de4c03'; ProvenHash = 'ec6045dd893baf6242d3f20427cf33a97615a6a409075b0196651ea347ba0d4f'; TextHash = 'ff496e9a3cd57eade52d711f5fa164a5477bb2b86cfbb878c898208ab077755b' }
             Script         = @'
 <#
 Fix: a certificate enrollment web service (CES/CEP) with Windows sign-in accepts that sign-in over plain HTTP (no "Require SSL", no
 Extended Protection), so a captured Windows sign-in can be relayed to it and used to enrol a certificate as the victim (the ESC8
-pattern, KB5005413) (playbook RP-34).
+pattern, KB5005413) (fix script RP-34).
 Run ON THE CES/CEP SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. A working HTTPS binding must exist.
 Example: .\Fix-EnrollmentWebEpa.ps1 -HostName enroll.corp.example.test
 
@@ -1077,11 +1077,11 @@ Write-Output $undoLine
             RiskLevel      = 'Medium: it makes a template available for enrollment at the CA again, with its own permissions. It refuses a template that matches a risk pattern (ESC1, ESC2, ESC3, ESC4, ESC9, ESC13, ESC15); whether a template was unpublished on purpose (superseded) is for its owner to judge.'
             RestartImpact  = 'None: the CA picks the change up within minutes; a restart of Certificate Services (about 2 seconds) applies it at once.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the printed undo line run (exit 0, the name taken off the CA list again), the fault back; refused with exit code 1 and nothing changed for an ESC1-like template and for a name with no template object; fixed (exit 0, 4 to 5 names); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the saved one (5 names); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'e9703d29f140eab8ea092d2043053a1f78e4ab9c'; ProvenHash = '82e03058aeb6edb07f1d6326fce8f146d13e171d6f847e45f79a4b2bf891327b'; TextHash = 'fe6583156dbc326533a727bcf3529ff76a813f07c443c323fa9f3e541e156d7b' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'the printed undo line run (exit 0, the name taken off the CA list again), the fault back; refused with exit code 1 and nothing changed for an ESC1-like template and for a name with no template object; fixed (exit 0, 4 to 5 names); fixed again (exit 0); a second run said nothing to do (exit 0); the list equal to the saved one (5 names); final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'e9703d29f140eab8ea092d2043053a1f78e4ab9c'; ProvenHash = '82e03058aeb6edb07f1d6326fce8f146d13e171d6f847e45f79a4b2bf891327b'; TextHash = 'c72027dda92432b40fc86cbf16ead99b23fd3c8dfd08299645a088219097211f' }
             Script         = @'
 <#
 Fix: a certificate template that certificates in use come from is published by no Enterprise CA (it was taken off the CA's list), so those
-certificates cannot be renewed and new requests for it fail (playbook RP-35).
+certificates cannot be renewed and new requests for it fail (fix script RP-35).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (or an account allowed to write the CA's
 Enrollment Services object in the Configuration partition).
 Example: .\Publish-TemplateOnCa.ps1 -CAName Example-Sub-CA2 -TemplateName Example-CrossForestAuth
@@ -1218,11 +1218,11 @@ Exit-Result 0 ('Result: fixed - {0} publishes {1} again. The CA picks the change
             RiskLevel      = 'Medium: the CA restarts, and it then accepts renewals signed by a client''s existing key for templates that allow key-based renewal (which is what the published CES is for).'
             RestartImpact  = 'Restarts Certificate Services: about 2 seconds in the lab; a request or CRL signing in that moment fails and is retried.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = '890f431ac85639e4c3fd3374c90358cbfe63eaaa621fa0a6d6f561122a60d307'; TextHash = '0057e3354363272262a69ee714afe2d52af7d77d6812d8b169e3230e27195226' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = '890f431ac85639e4c3fd3374c90358cbfe63eaaa621fa0a6d6f561122a60d307'; TextHash = 'dbf6777b291ab29f5459eb6919e2683a15bb054c2bc0194c24825c05f8abfeb7' }
             Script         = @'
 <#
 Fix: a CES is published for key-based renewal, but its CA does not accept renewals on behalf of another subject (policy module flag
-EDITF_ENABLERENEWONBEHALFOF), so every key-based renewal fails (playbook RP-36).
+EDITF_ENABLERENEWONBEHALFOF), so every key-based renewal fails (fix script RP-36).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (CA administrator).
 Example: .\Fix-CaRenewOnBehalfFlag.ps1
 

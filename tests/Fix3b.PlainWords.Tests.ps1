@@ -7,10 +7,6 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     . (Join-Path $PSScriptRoot 'UserWords.ps1')
     $script:Code = @(Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'src') -Recurse -File | Where-Object { $_.Extension -in @('.ps1', '.psm1', '.psd1') })
-    # REL-2D (C3C-09): two names of project papers still stand in the scripts: "playbook" (their first lines, and one message of RP-20) and, in
-    # a comment of five removal scripts, the Fix mode document. Taking them out changes the text hash in the proof record of every proven
-    # entry, which waits for the owner. Only there, only these two.
-    $script:KnownPaper = '\[\.(Script|CopyScript)\] project paper: ([Pp]laybook|FIX-MODE\.md) in '
     $script:CatalogFiles = @($script:Code | Where-Object { $_.Name -like 'FixScripts.*.psd1' })
 }
 
@@ -76,9 +72,7 @@ Describe 'C3B-13: no internal label in a text a user can read' {
                 foreach ($e in @((Import-PowerShellDataFile -LiteralPath $f.FullName).Entries)) { $n++; Get-MspkiUserWordHit -File ('{0} {1}' -f $f.Name, $e.Id) -Texts @(Get-MspkiDataText -Data $e -Skip @('Proof')) }
             })
         $n | Should -Be 44
-        $paper = @($hits | Where-Object { $_ -match $script:KnownPaper })
-        $paper.Count | Should -BeLessOrEqual 51 -Because 'the names left in the scripts may not spread'
-        $hits = @($hits | Where-Object { $paper -notcontains $_ })
+        # The 51 places that named the playbook or the Fix mode document went with C3C-09 (owner decision D99): none is allowed any more.
         $hits | Should -BeNullOrEmpty -Because ('{0} place(s), the first 20:{1}{2}' -f $hits.Count, "`n", (@($hits | Select-Object -First 20) -join "`n"))
     }
     It 'the example data of the window' {
@@ -102,7 +96,7 @@ Describe 'C3B-13: what is shown never takes words from the lab proof record' {
             foreach ($v in @(& (Get-Module MspkiHealthCheck) { param($x, $one) Get-MspkiFixScriptView -Finding $x -Catalog @($one) } $f $e)) {
                 $shown++
                 $v.CopyScript | Should -Match 'proven in a lab on \d{4}-\d{2}-\d{2}\.'
-                @(Get-MspkiUserWordHit -File $e.Id -Texts @(Get-MspkiDataText -Data $v) | Where-Object { $_ -notmatch $script:KnownPaper }) | Should -BeNullOrEmpty -Because $e.Id
+                @(Get-MspkiUserWordHit -File $e.Id -Texts @(Get-MspkiDataText -Data $v)) | Should -BeNullOrEmpty -Because $e.Id
             }
         }
         $shown | Should -BeGreaterThan 15

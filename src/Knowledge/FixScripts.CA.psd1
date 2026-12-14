@@ -34,10 +34,10 @@
             RiskLevel      = 'Low: it starts a service that is set to start automatically and changes no setting; a disabled service is refused.'
             RestartImpact  = 'None: the service was not running; starting it took about 3 seconds in the lab and the CA answered at once.'
             ProvenOn       = '2026-12-07'
-            Proof          = @{ Session = 'FIX-11'; Injected = '2026-12-07'; Detected = '2026-12-07'; Fixed = '2026-12-07'; Verified = '2026-12-07'; Undone = '2026-12-07'; UndoHow = 'Stop-Service CertSvc (the HowToUndo, the same action as the inject), then the script again (exit code 0); a second run said nothing to do (exit 0); the service caught while stopping: the script waited, then fixed it; the CA answered the second certutil -ping (F11-1); backup folders under %ProgramData% for Administrators and SYSTEM only'; Commit = '77c70e3f601f60d2d17460eb5f82f68c5fbdf411'; ProvenHash = 'c37326929274a2c26b21166e98ef2b74f29d80873114b2e997705e068f96b1d5'; TextHash = '74f8da4c69b2299cd20a6943567278feddeb9073b12c72c076c1b0fc99af4c14' }
+            Proof          = @{ Session = 'FIX-11'; Injected = '2026-12-07'; Detected = '2026-12-07'; Fixed = '2026-12-07'; Verified = '2026-12-07'; Undone = '2026-12-07'; UndoHow = 'Stop-Service CertSvc (the HowToUndo, the same action as the inject), then the script again (exit code 0); a second run said nothing to do (exit 0); the service caught while stopping: the script waited, then fixed it; the CA answered the second certutil -ping (F11-1); backup folders under %ProgramData% for Administrators and SYSTEM only'; Commit = '77c70e3f601f60d2d17460eb5f82f68c5fbdf411'; ProvenHash = 'c37326929274a2c26b21166e98ef2b74f29d80873114b2e997705e068f96b1d5'; TextHash = '422456929e66ecf21b56c83b9e5c63b8a1cf4548a21f4d22e3348b7a743d539d' }
             Script         = @'
 <#
-Fix: Certificate Services (CertSvc) is stopped on a CA host (playbook RP-01).
+Fix: Certificate Services (CertSvc) is stopped on a CA host (fix script RP-01).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-CaServiceStopped.ps1
 
@@ -147,7 +147,7 @@ Exit-Result 0 'Result: fixed - Certificate Services runs and the CA answers.'
             Script         = @'
 <#
 Fix: the machine-wide DCOM limits of a CA host lack the "Certificate Service DCOM Access" entries, so normal users are refused
-(0x80070005 / "RPC server unavailable" for non-administrators) while administrators can read the CA (playbook RP-05).
+(0x80070005 / "RPC server unavailable" for non-administrators) while administrators can read the CA (fix script RP-05).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
 Example: .\Fix-CaDcomLimits.ps1
 
@@ -286,7 +286,7 @@ Exit-Result 0 'Result: fixed - both machine-wide DCOM limits carry the Certifica
             Script         = @'
 <#
 Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is
-off) (playbook RP-06).
+off) (fix script RP-06).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
 Example: .\Fix-CaAuditing.ps1
 
@@ -434,11 +434,11 @@ Exit-Result 0 'Result: fixed - the CA audits all seven event groups and the Secu
             RiskLevel      = 'Medium: the CA restarts, and any request that relied on putting names into request attributes (an old web server procedure) stops working, which is the point.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = '8b20a8808c09c1147df4d50a29e2ee870807d8b068592e55dd2bcf21cb5b01d6'; TextHash = 'f3522f22d003309f900d371a6e980b64829591151478f3891b04f538447cb68d' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = '8b20a8808c09c1147df4d50a29e2ee870807d8b068592e55dd2bcf21cb5b01d6'; TextHash = 'ef515ed52eef84e791c6300e604de62b3ddbf47a85551542c14868b7ad887ebe' }
             Script         = @'
 <#
 Fix: the CA's policy module has EDITF_ATTRIBUTESUBJECTALTNAME2 set (the "ESC6" pattern): any requester may put a subject alternative name
-into the request ATTRIBUTES (san:upn=...) for any template the CA issues, and the CA writes it into the certificate (playbook RP-07).
+into the request ATTRIBUTES (san:upn=...) for any template the CA issues, and the CA writes it into the certificate (fix script RP-07).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (seconds).
 Example: .\Fix-CaSanAttributeFlag.ps1
@@ -564,12 +564,12 @@ Exit-Result 0 'Result: fixed - the CA no longer takes subject alternative names 
             RiskLevel      = 'Medium: the CA restarts, and clients older than Windows Vista can no longer enroll over RPC.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = '53bb609b33c56677d70214b3e2ab7f7d640551ea266316a29a503f3870971a37'; TextHash = 'e1d74a2bc280c8aeddb2fa8995c90ad825d282951b8de64fd7184ac3f5c19c16' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = '53bb609b33c56677d70214b3e2ab7f7d640551ea266316a29a503f3870971a37'; TextHash = '8e6ca1852b9cf4c632e500b250cec4480c9687664d467dd031aa1523b6b2ea95' }
             Script         = @'
 <#
 Fix: the CA does not require encrypted (packet privacy) RPC for certificate requests: IF_ENFORCEENCRYPTICERTREQUEST (0x200) is clear in
 the CA's InterfaceFlags (the "ESC11" pattern): requests over plain RPC can be relayed (NTLM relay to the ICertPassage interface)
-(playbook RP-08).
+(fix script RP-08).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
 Example: .\Fix-CaRequestEncryption.ps1
 
@@ -691,12 +691,12 @@ Exit-Result 0 'Result: fixed - the CA accepts only encrypted certificate request
             RiskLevel      = 'Medium: the group loses its CA management rights (that is the point) and the CA restarts; its other rights stay, and the script refuses the default administrator groups, a change that leaves nobody with "Manage CA", and a stopped CA.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after the restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried.'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = '65539d4a91bb8df3e5fc16f9b8bf7ba8826d4debab747fe3fd1ef8faff6cae3d'; TextHash = 'd7ae3e130d533ea3df44719f1f7d8fea85448523324f9cc7dc69eba38927722e' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = '65539d4a91bb8df3e5fc16f9b8bf7ba8826d4debab747fe3fd1ef8faff6cae3d'; TextHash = '2ef4cbb796b9e30f6fe3522277cf22ed986e3fc515650d9828998784585a482b' }
             Script         = @'
 <#
 Fix: a broad group (Authenticated Users, Domain Users, Everyone and the like) holds "Manage CA" or "Issue and Manage Certificates" in the
 CA's own security (the "ESC7" pattern): anyone in it can change the CA's configuration, approve pending requests or issue failed ones
-(playbook RP-09).
+(fix script RP-09).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (seconds).
 Example: .\Fix-CaSecurityEntry.ps1 -Sid S-1-5-11
@@ -844,11 +844,11 @@ Exit-Result 0 ('Result: fixed - {0} no longer manages the CA; its other rights a
             RiskLevel      = 'Medium: the CA restarts, and a client or device that failed on the SID extension (the reason it was disabled) may fail again with new certificates; test such devices first.'
             RestartImpact  = 'Restarts Certificate Services: about 1 second (the CA answered again 0.5 to 0.7 seconds after a restart in the lab; the script then waits 5 seconds); a certificate request or CRL signing in that second fails and is retried'
             ProvenOn       = '2026-12-10'
-            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = 'f71eea6d4b9a9d5fa98c1b72712b46e9d5e553d8a2eb07d6e04aad8133482a59'; TextHash = '709053fc9a0fe7343d3e60bf9c7e60607f79ad66aafe69838c0d8b62190d84c2' }
+            Proof          = @{ Session = 'NIGHT-3'; Injected = '2026-12-10'; Detected = '2026-12-10'; Fixed = '2026-12-10'; Verified = '2026-12-10'; Undone = '2026-12-10'; UndoHow = 'on the sub CA host: refused with exit code 1 and nothing changed on a computer without Certificate Services (and, for RP-09, for a default administrator and while the CA was stopped); fixed (exit 0) with the new restart (stop, start, then the CA asked every 2 seconds until it answered); the printed undo line run (exit 0, "The CA answers again."), the fault back; fixed again (exit 0); a second run said nothing to do (exit 0); every CA-side value equal to the saved baseline, Certificate Services running; final runs of both accounts equal to the baseline; backup folders for Administrators and SYSTEM only'; Commit = 'bf8171ef008e174f6d98de3b77cee83841a27430'; ProvenHash = 'f71eea6d4b9a9d5fa98c1b72712b46e9d5e553d8a2eb07d6e04aad8133482a59'; TextHash = 'bc0058ac65c3d381996928e76c072deb463c73d9b4fd10da6b83c16496d8eafe' }
             Script         = @'
 <#
 Fix: the CA leaves the security identifier (SID) extension (1.3.6.1.4.1.311.25.2) out of every certificate it issues, because the OID is
-in the policy module's DisableExtensionList (the "ESC16" pattern) (playbook RP-26).
+in the policy module's DisableExtensionList (the "ESC16" pattern) (fix script RP-26).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (about a second).
 Example: .\Fix-CaSidExtension.ps1
@@ -977,7 +977,7 @@ Exit-Result 0 'Result: fixed - the CA writes the SID extension into the certific
             Script         = @'
 <#
 Fix: a Windows Firewall rule on the CA host blocks the CA's RPC/DCOM ports (TCP 135 and the dynamic RPC ports) for some computers, so
-they cannot enrol, ping or manage the CA ("The RPC server is unavailable"), while computers elsewhere still can (playbook RP-43).
+they cannot enrol, ping or manage the CA ("The RPC server is unavailable"), while computers elsewhere still can (fix script RP-43).
 Run on the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 First run (lists only): .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25
 Then, for a rule you have checked: .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25 -RuleName '<rule name from the list>'

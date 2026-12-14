@@ -133,7 +133,7 @@ so the playbook and the product say the same; the recorded findings that map eac
 
 ```powershell
 <#
-Fix: Certificate Services (CertSvc) is stopped on a CA host (playbook RP-01).
+Fix: Certificate Services (CertSvc) is stopped on a CA host (fix script RP-01).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-CaServiceStopped.ps1
 
@@ -234,7 +234,7 @@ Exit-Result 0 'Result: fixed - Certificate Services runs and the CA answers.'
 
 ```powershell
 <#
-Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (playbook RP-02).
+Fix: the DNS server has no reverse lookup zone for the PKI servers' subnet, so no PTR record exists (fix script RP-02).
 Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
 Example: .\Fix-ReverseZone.ps1 -Subnet24 192.0.2 -Hosts @{ 10 = 'dc01.corp.example.test'; 20 = 'sub-ca01.corp.example.test' }
 
@@ -338,7 +338,7 @@ Exit-Result 0 ('Result: fixed - the reverse zone {0} exists and every host has i
 
 ```powershell
 <#
-Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (playbook RP-03).
+Fix: a DNS name in a certificate (SAN) or a published address has no DNS record (fix script RP-03).
 Run ON THE DNS SERVER (a domain controller) in an elevated Windows PowerShell 5.1 window, as a DNS administrator. Additive only.
 Example: .\Fix-MissingAlias.ps1 -Alias pki.corp.example.test -TargetHost web01.corp.example.test
      or: .\Fix-MissingAlias.ps1 -Alias pki -ZoneName corp.example.test -TargetHost web01.corp.example.test
@@ -455,7 +455,7 @@ Exit-Result 0 ('Result: fixed - {0} is an alias of {1} and resolves on this DNS 
 
 ```powershell
 <#
-Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (playbook RP-04).
+Fix: NTAuthCertificates holds a CA certificate of an earlier installation that no CA uses any more (fix script RP-04).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Changes one forest-wide AD object.
 Example: .\Fix-NtAuthLeftover.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
@@ -564,7 +564,7 @@ Exit-Result 0 'Result: fixed - the leftover certificate is no longer in NTAuthCe
 ```powershell
 <#
 Fix: the machine-wide DCOM limits of a CA host lack the "Certificate Service DCOM Access" entries, so normal users are refused
-(0x80070005 / "RPC server unavailable" for non-administrators) while administrators can read the CA (playbook RP-05).
+(0x80070005 / "RPC server unavailable" for non-administrators) while administrators can read the CA (fix script RP-05).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
 Example: .\Fix-CaDcomLimits.ps1
 
@@ -697,7 +697,7 @@ Exit-Result 0 'Result: fixed - both machine-wide DCOM limits carry the Certifica
 ```powershell
 <#
 Fix: Certificate Services does not audit (the CA's AuditFilter is 0 or missing, or the "Certification Services" audit subcategory is
-off) (playbook RP-06).
+off) (fix script RP-06).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
 Example: .\Fix-CaAuditing.ps1
 
@@ -845,7 +845,7 @@ Exit-Result 0 'Result: fixed - the CA audits all seven event groups and the Secu
 ```powershell
 <#
 Fix: the CA's policy module has EDITF_ATTRIBUTESUBJECTALTNAME2 set (the "ESC6" pattern): any requester may put a subject alternative name
-into the request ATTRIBUTES (san:upn=...) for any template the CA issues, and the CA writes it into the certificate (playbook RP-07).
+into the request ATTRIBUTES (san:upn=...) for any template the CA issues, and the CA writes it into the certificate (fix script RP-07).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (seconds).
 Example: .\Fix-CaSanAttributeFlag.ps1
@@ -972,7 +972,7 @@ Exit-Result 0 'Result: fixed - the CA no longer takes subject alternative names 
 <#
 Fix: the CA does not require encrypted (packet privacy) RPC for certificate requests: IF_ENFORCEENCRYPTICERTREQUEST (0x200) is clear in
 the CA's InterfaceFlags (the "ESC11" pattern): requests over plain RPC can be relayed (NTLM relay to the ICertPassage interface)
-(playbook RP-08).
+(fix script RP-08).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator. Restarts Certificate Services (seconds).
 Example: .\Fix-CaRequestEncryption.ps1
 
@@ -1093,7 +1093,7 @@ Exit-Result 0 'Result: fixed - the CA accepts only encrypted certificate request
 <#
 Fix: a broad group (Authenticated Users, Domain Users, Everyone and the like) holds "Manage CA" or "Issue and Manage Certificates" in the
 CA's own security (the "ESC7" pattern): anyone in it can change the CA's configuration, approve pending requests or issue failed ones
-(playbook RP-09).
+(fix script RP-09).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (seconds).
 Example: .\Fix-CaSecurityEntry.ps1 -Sid S-1-5-11
@@ -1239,7 +1239,7 @@ Exit-Result 0 ('Result: fixed - {0} no longer manages the CA; its other rights a
 ```powershell
 <#
 Fix: the current certificate of an Enterprise CA is missing from NTAuthCertificates, so domain controllers reject sign-in with
-certificates it issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping) (playbook RP-10).
+certificates it issues (smart card, PKINIT, Windows Hello for Business certificate trust, 802.1X with certificate mapping) (fix script RP-10).
 Run on a domain-joined computer as an Enterprise Admin, in Windows PowerShell 5.1. Adds one value to a forest-wide AD object.
 Example: .\Fix-NtAuthMissing.ps1 -CertificateFile C:\Temp\Example-Sub-CA.cer
 (Export the CA certificate first, for example: certutil -ca.cert C:\Temp\Example-Sub-CA.cer on the CA host, or from the CA's AIA object.)
@@ -1344,7 +1344,7 @@ Exit-Result 0 ('Result: fixed - the certificate of {0} is in NTAuthCertificates;
 <#
 Fix: the current certificate of an Enterprise subordinate CA is missing from its object in the AIA container
 (CN=<CA>,CN=AIA,CN=Public Key Services), so clients that build chains from LDAP (and the CA's own ldap:///...CN=AIA... addresses)
-cannot find the issuer certificate (playbook RP-11).
+cannot find the issuer certificate (fix script RP-11).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that AIA object), in Windows PowerShell 5.1.
 Example: .\Fix-AiaMissing.ps1 -CAName 'Example-Sub-CA'
 The certificate is taken from the CA's own Enrollment Services object; -CertificateFile is accepted only when it is that same certificate.
@@ -1464,7 +1464,7 @@ Exit-Result 0 ('Result: fixed - the certificate is in the AIA object of {0}.' -f
 ```powershell
 <#
 Fix: an Enterprise CA's list of templates to issue (certificateTemplates on its Enrollment Services object) names a template that has no
-template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes (playbook RP-12).
+template object in AD. Clients cannot enroll for it and the CA cannot issue it; it is noise that hides real changes (fix script RP-12).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on that Enrollment Services object), in Windows PowerShell 5.1.
 Example: .\Fix-TemplateNameWithoutObject.ps1 -CaName Example-Sub-CA -TemplateName OldTemplate
 
@@ -1555,7 +1555,7 @@ Exit-Result 0 ('Result: fixed - {0} no longer lists {1}; the CA reloads its list
 ```powershell
 <#
 Fix: the CRL that Active Directory serves for a CA (its CDP object, certificateRevocationList or deltaRevocationList) is older than the CRL
-the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail (playbook RP-13).
+the CA itself holds: LDAP clients get stale revocation data, and once its next-update time passes, revocation checks fail (fix script RP-13).
 Run on an admin workstation or the CA host, in Windows PowerShell 5.1, as an account that is local administrator on the CA host (it reads
 the CertEnroll folder over the admin share) and may write the CA's CDP object in AD (Enterprise Admins).
 Example: .\Fix-StaleCrlInAd.ps1 -CaHost sub-ca01.corp.example.test -CaName Example-Sub-CA
@@ -1668,7 +1668,7 @@ Exit-Result 0 'Result: fixed - AD serves the same CRLs as the CA.'
 <#
 Fix: a certificate template gives Enroll, AutoEnroll or a write right to a broad group (Everyone, Users, Authenticated Users, Domain Users,
 Domain Computers), which together with the template's other settings forms an escalation pattern (ESC1, ESC2, ESC3, ESC9, ESC13, ESC15:
-broad Enroll; ESC4: broad write) (playbook RP-14).
+broad Enroll; ESC4: broad write) (fix script RP-14).
 Run on a domain-joined computer as an Enterprise Admin (or an account with write rights on the template's security), in Windows PowerShell 5.1.
 Example: .\Fix-TemplateBroadRights.ps1 -TemplateName ExampleWebServerCopy
 
@@ -1802,7 +1802,7 @@ Exit-Result 0 ('Result: fixed - {0} broad grant(s) removed from {1}. Give the ac
 ```powershell
 <#
 Fix: the NDES (SCEP) application pool or the web site that hosts it is stopped, so SCEP clients (Intune, MDM, network devices) get HTTP 503
-or no answer from /certsrv/mscep/mscep.dll (playbook RP-15).
+or no answer from /certsrv/mscep/mscep.dll (fix script RP-15).
 Run ON THE NDES SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-NdesAppPool.ps1   (defaults: pool SCEP, site Default Web Site)
 
@@ -1920,7 +1920,7 @@ Exit-Result 0 'Result: fixed - NDES answers SCEP requests again.'
 ```powershell
 <#
 Fix: Web Enrollment (/certsrv) accepts Windows sign-in (NTLM or Negotiate) over plain HTTP (the "ESC8" pattern): an attacker who makes a
-computer or a domain controller authenticate to it can relay that sign-in and enroll a certificate as that account (playbook RP-16).
+computer or a domain controller authenticate to it can relay that sign-in and enroll a certificate as that account (fix script RP-16).
 Run ON THE WEB ENROLLMENT HOST (often the CA host) in an elevated Windows PowerShell 5.1 window, as a local administrator. A working HTTPS
 binding with a trusted certificate must exist first.
 Example: .\Fix-WebEnrollmentRequireSsl.ps1
@@ -2033,7 +2033,7 @@ Write-Output $undo
 <#
 Fix: templates that a service depends on (for example the NDES registration-authority templates: Exchange Enrollment Agent (Offline
 request) and CEP Encryption, or their copies) are not published on the CA that serves it, so the service cannot renew its certificates
-(playbook RP-17).
+(fix script RP-17).
 Run on a domain-joined computer as an Enterprise Admin (or with write rights on the CA's Enrollment Services object), in Windows PowerShell 5.1.
 Example: .\Fix-PublishTemplates.ps1 -CaName Example-Sub-CA -TemplateName Example-NDES-01,Example-NDES-02
 
@@ -2128,7 +2128,7 @@ Exit-Result 0 ('Result: fixed - {0} publishes {1} again; the CA reloads its list
 ```powershell
 <#
 Fix: the Online Responder service (OCSPSvc) is stopped on an OCSP host, so every OCSP request fails and clients fall back to CRLs
-(slower, or failing where CRLs are not reachable) (playbook RP-18).
+(slower, or failing where CRLs are not reachable) (fix script RP-18).
 Run ON THE OCSP HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-OcspService.ps1
 
@@ -2238,7 +2238,7 @@ Exit-Result 0 'Result: fixed - the Online Responder runs and every revocation co
 ```powershell
 <#
 Fix: the IIS application pool of the Online Responder (or its web site) is stopped on an OCSP host, so its address answers HTTP 503 or
-nothing (playbook RP-19).
+nothing (fix script RP-19).
 Run ON THE OCSP HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-OcspAppPool.ps1   (defaults: pool OCSPISAPIAppPool, site Default Web Site)
 
@@ -2365,7 +2365,7 @@ the AIA object with Full Control for **Cert Publishers**, while setup had given 
 
 ```powershell
 <#
-Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404 (playbook RP-20).
+Fix: a CRL (or delta CRL) that a CA names in its certificates is missing from the web folder: the HTTP address answers 404 (fix script RP-20).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a CA administrator ("Manage CA").
 Example: .\Fix-WebCrlMissing.ps1 -CrlUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
@@ -2439,7 +2439,7 @@ if (-not $sanitized) { $sanitized = $active }
 if (-not $fileName.StartsWith($sanitized, [StringComparison]::OrdinalIgnoreCase)) { Exit-Result 1 ('Result: not fixed - {0} is not a CRL file of this CA ({1}): run the script on the CA that the file name belongs to. Nothing was changed.' -f $fileName, $sanitized) }
 $list = @((Get-ItemProperty $cfgKey).CRLPublicationURLs)
 $targets = @($list | Where-Object { $_ -match '^(\d+):(\\\\|file:|[A-Za-z]:\\)' -and ([int]$Matches[1] -band 1) -and $_ -notmatch 'CertSrv\\CertEnroll' })
-if ($targets.Count -eq 0) { Exit-Result 1 'Result: not fixed - the CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand and add the location (see the playbook). Nothing was changed.' }
+if ($targets.Count -eq 0) { Exit-Result 1 'Result: not fixed - the CA publishes CRLs to no share or folder besides CertEnroll: publishing will not reach the web folder. Copy the file by hand, and add the web folder as a CRL location (properties of the CA, Extensions tab). Nothing was changed.' }
 $svcState = Wait-SvcState @('Running', 'Stopped')
 if ($svcState -ne 'Running') { Exit-Result 1 ('Result: not fixed - Certificate Services is not running ({0}): start the CA first (RP-01), then run the script again. Nothing was changed.' -f $svcState) }
 if (-not (Wait-CaAnswer)) { Exit-Result 1 'Result: not fixed - Certificate Services runs but the CA did not answer within 60 seconds, so it cannot publish: see the Application log (source CertificationAuthority). Nothing was changed.' }
@@ -2494,7 +2494,7 @@ Exit-Result 0 'Result: fixed - the CA published a new CRL and the address serves
 
 ```powershell
 <#
-Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type (playbook RP-21).
+Fix: a PKI publication folder on IIS serves CRL files (.crl) or CA certificates (.crt) with a wrong Content-Type (fix script RP-21).
 Run ON THE WEB SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
 Example: .\Fix-WebCrlMimeType.ps1 -SitePath "Default Web Site/pki" -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
@@ -2616,7 +2616,7 @@ Exit-Result 0 'Result: fixed - CRLs and CA certificates in that folder are serve
 ```powershell
 <#
 Fix: the delta CRL (a file name with a plus sign, such as Example-Sub-CA2+.crl) cannot be downloaded from IIS: HTTP 404
-(IIS substatus 404.11, "double escape sequence"), while the base CRL in the same folder downloads (playbook RP-22).
+(IIS substatus 404.11, "double escape sequence"), while the base CRL in the same folder downloads (fix script RP-22).
 Run ON THE WEB SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. Uses only appcmd.exe (part of IIS).
 Example: .\Fix-WebDoubleEscaping.ps1 -SitePath "Default Web Site/pki" -DeltaUrl http://pki.corp.example.test/pki/Example-Sub-CA2+.crl
 
@@ -2755,7 +2755,7 @@ Exit-Result 0 'Result: fixed - the delta CRL downloads again.'
 ```powershell
 <#
 Fix: the web copy of a CA's CRLs is stale (the web serves an older CRL number than the CA and AD) because the CA can no longer write
-to the file share it publishes to (playbook RP-23).
+to the file share it publishes to (fix script RP-23).
 Run ON THE WEB SERVER THAT HOLDS THE SHARE, in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-CrlShareWrite.ps1 -ShareName 'PKI$' -CaName 'Example-Sub-CA2' -CaHost sub-ca02.corp.example.test
 
@@ -2895,7 +2895,7 @@ Exit-Result 0 'Result: fixed - the CA may write to the share again. Next: on the
 ```powershell
 <#
 Fix: the web site that serves a PKI publication folder (CRLs and CA certificates over HTTP) is stopped: the host answers, but nothing
-accepts connections on TCP 80, so every HTTP CDP and AIA address on it fails (playbook RP-24).
+accepts connections on TCP 80, so every HTTP CDP and AIA address on it fails (fix script RP-24).
 Run ON THE WEB SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-PkiWebSite.ps1 -SiteName 'Default Web Site' -TestUrl http://pki.corp.example.test/pki/Example-Sub-CA2.crl
 
@@ -3065,7 +3065,7 @@ Exit-Result 0 'Result: fixed - the publication folder answers over HTTP again.'
 ```powershell
 <#
 Fix: an Online Responder keeps answering "good" for a certificate that its CA has revoked, because the IIS web proxy of the responder
-serves a response it signed and cached before the revocation (playbook RP-25).
+serves a response it signed and cached before the revocation (fix script RP-25).
 Run ON THE OCSP HOST in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-OcspStaleAnswer.ps1 -CertificateFile C:\Temp\revoked.cer
 
@@ -3259,7 +3259,7 @@ Exit-Result 0 'Result: fixed - the responder answers "revoked" for the certifica
 ```powershell
 <#
 Fix: the CA leaves the security identifier (SID) extension (1.3.6.1.4.1.311.25.2) out of every certificate it issues, because the OID is
-in the policy module's DisableExtensionList (the "ESC16" pattern) (playbook RP-26).
+in the policy module's DisableExtensionList (the "ESC16" pattern) (fix script RP-26).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (and CA administrator). Restarts Certificate
 Services (about a second).
 Example: .\Fix-CaSidExtension.ps1
@@ -3388,7 +3388,7 @@ Proven in session BUILD-3 Part D on the build of `docs/LAB-BUILD.md` section 9 (
 <#
 Fix: the application pool of the certificate enrollment web services (WSEnrollmentServer for CES, WSEnrollmentPolicyServer for CEP) or
 the web site that hosts them is stopped, or a pool cannot start because its identity's password is out of step, so their addresses
-answer HTTP 503 or nothing and clients cannot get policies or certificates (playbook RP-28).
+answer HTTP 503 or nothing and clients cannot get policies or certificates (fix script RP-28).
 Run ON THE CES/CEP SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator.
 Example: .\Fix-EnrollmentWebPools.ps1
 Example after a password change of the service account: .\Fix-EnrollmentWebPools.ps1 -PoolCredential $cred   (a credential object for CORP\svc-cepces with its new password)
@@ -3584,7 +3584,7 @@ Exit-Result 0 'Result: fixed - the enrollment web services answer again.'
 ```powershell
 <#
 Fix: the Kerberos service name HTTP/<host> of a certificate enrollment web service (CES/CEP) is missing, or registered on two accounts,
-so Kerberos sign-in to its address fails (playbook RP-29).
+so Kerberos sign-in to its address fails (fix script RP-29).
 Run on a domain-joined management computer that can reach the CES server over Windows PowerShell remoting, in Windows PowerShell 5.1,
 as a domain administrator (or an account allowed to write servicePrincipalName on both accounts) who is administrator on the CES server.
 Example (missing): .\Fix-EnrollmentWebSpn.ps1 -HostName enroll.corp.example.test -ServiceAccount svc-cepces -CesServer ces01.corp.example.test
@@ -3720,7 +3720,7 @@ Exit-Result 0 ('Result: fixed - {0} belongs to {1} only. Clients pick up the cha
 ```powershell
 <#
 Fix: the account that runs a certificate enrollment web service (CES) may not act for clients at the CA it fronts (no constrained
-delegation to HOST and rpcss of the CA host), so every new enrolment through the CES fails at the CA (playbook RP-30).
+delegation to HOST and rpcss of the CA host), so every new enrolment through the CES fails at the CA (fix script RP-30).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as a domain administrator (setting delegation needs the
 "Enable computer and user accounts to be trusted for delegation" right, which domain administrators have).
 Example: .\Fix-EnrollmentWebDelegation.ps1 -ServiceAccount svc-cepces -CAHostName sub-ca02.corp.example.test -AnyProtocol
@@ -3827,9 +3827,9 @@ Exit-Result 0 'Result: fixed - the account may act for clients at the CA. On the
 ```powershell
 <#
 Fix: the account that runs the certificate enrollment web services (CES/CEP) is disabled or locked out, so their application pools
-cannot start and the addresses answer HTTP 503 (playbook RP-31).
+cannot start and the addresses answer HTTP 503 (fix script RP-31).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as a domain administrator (or an account allowed to enable and
-unlock that account). Afterwards run the pool repair on the CES/CEP server (Fix-EnrollmentWebPools.ps1, playbook RP-28).
+unlock that account). Afterwards run the pool repair on the CES/CEP server (Fix-EnrollmentWebPools.ps1, fix script RP-28).
 Example: .\Enable-EnrollmentWebServiceAccount.ps1 -ServiceAccount svc-cepces
 
 Why the fault happens: the account was disabled on purpose or by a clean-up of accounts that "never sign in" (a service account signs in
@@ -3925,7 +3925,7 @@ Exit-Result 0 'Result: fixed - the account can sign in again. Now start the pool
 ```powershell
 <#
 Fix: the HTTPS binding of the certificate enrollment web services (CES/CEP) uses a certificate that no longer exists in the computer's
-store, or one that does not name the host name clients use, so the TLS handshake fails or clients reject the name (playbook RP-32).
+store, or one that does not name the host name clients use, so the TLS handshake fails or clients reject the name (fix script RP-32).
 Run ON THE CES/CEP SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. A valid certificate for the names must
 already be in the computer's Personal store (request one from the web server template first if there is none).
 Example: .\Fix-EnrollmentWebTlsBinding.ps1 -HostName enroll.corp.example.test,cepces01.corp.example.test
@@ -4085,7 +4085,7 @@ Exit-Result 0 'Result: fixed - HTTPS serves a valid certificate for every name c
 
 ```powershell
 <#
-Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (playbook RP-33).
+Fix: an Enterprise CA still publishes the address of an enrollment web service (CES) whose host no longer exists (fix script RP-33).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the value is in the Configuration partition).
 Example: .\Remove-StaleEnrollmentServerUrl.ps1 -CAName Example-Sub-CA -Url https://old-enroll.corp.example.test/Example-Sub-CA_CES_Kerberos/service.svc/CES
 
@@ -4223,7 +4223,7 @@ Write-Output $undo
 <#
 Fix: a certificate enrollment web service (CES/CEP) with Windows sign-in accepts that sign-in over plain HTTP (no "Require SSL", no
 Extended Protection), so a captured Windows sign-in can be relayed to it and used to enrol a certificate as the victim (the ESC8
-pattern, KB5005413) (playbook RP-34).
+pattern, KB5005413) (fix script RP-34).
 Run ON THE CES/CEP SERVER in an elevated Windows PowerShell 5.1 window, as a local administrator. A working HTTPS binding must exist.
 Example: .\Fix-EnrollmentWebEpa.ps1 -HostName enroll.corp.example.test
 
@@ -4381,7 +4381,7 @@ Write-Output $undoLine
 ```powershell
 <#
 Fix: a certificate template that certificates in use come from is published by no Enterprise CA (it was taken off the CA's list), so those
-certificates cannot be renewed and new requests for it fail (playbook RP-35).
+certificates cannot be renewed and new requests for it fail (fix script RP-35).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (or an account allowed to write the CA's
 Enrollment Services object in the Configuration partition).
 Example: .\Publish-TemplateOnCa.ps1 -CAName Example-Sub-CA2 -TemplateName Example-CrossForestAuth
@@ -4518,7 +4518,7 @@ Exit-Result 0 ('Result: fixed - {0} publishes {1} again. The CA picks the change
 ```powershell
 <#
 Fix: a CES is published for key-based renewal, but its CA does not accept renewals on behalf of another subject (policy module flag
-EDITF_ENABLERENEWONBEHALFOF), so every key-based renewal fails (playbook RP-36).
+EDITF_ENABLERENEWONBEHALFOF), so every key-based renewal fails (fix script RP-36).
 Run ON THE CA HOST in an elevated Windows PowerShell 5.1 window, as a local administrator (CA administrator).
 Example: .\Fix-CaRenewOnBehalfFlag.ps1
 
@@ -4640,7 +4640,7 @@ Exit-Result 0 'Result: fixed - the CA accepts key-based renewals again. On the C
 ```powershell
 <#
 Fix: the Enrollment Services object of a retired CA (its host no longer exists) is still in Active Directory: clients still see it as an
-Enterprise CA (playbook RP-37).
+Enterprise CA (fix script RP-37).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaEnrollmentObject.ps1 -CAName Example-Old-CA
 
@@ -4675,7 +4675,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -4858,7 +4858,7 @@ Exit-Result 0 'Result: fixed - the Enrollment Services object of the retired CA 
 
 ```powershell
 <#
-Fix: the AIA object of a retired CA (its host no longer exists) is still in Active Directory (playbook RP-38).
+Fix: the AIA object of a retired CA (its host no longer exists) is still in Active Directory (fix script RP-38).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaAiaObject.ps1 -CAName Example-Old-CA
 
@@ -4898,7 +4898,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -5077,7 +5077,7 @@ Exit-Result 0 'Result: fixed - the AIA object of the retired CA is removed.'
 ```powershell
 <#
 Fix: the CDP object of a retired CA (its host no longer exists) is still in Active Directory; nobody publishes a new CRL there
-(playbook RP-39).
+(fix script RP-39).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaCdpObject.ps1 -CAName Example-Old-CA -HostName OLD-CA01
 
@@ -5122,7 +5122,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -5324,7 +5324,7 @@ Exit-Result 0 'Result: fixed - every CDP object of the retired CA in that host c
 
 ```powershell
 <#
-Fix: the KRA object of a retired CA (its host no longer exists) is still in Active Directory (playbook RP-40).
+Fix: the KRA object of a retired CA (its host no longer exists) is still in Active Directory (fix script RP-40).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (the object is in the Configuration partition).
 Example: .\Remove-RetiredCaKraObject.ps1 -CAName Example-Old-CA
 
@@ -5359,7 +5359,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -5531,7 +5531,7 @@ Exit-Result 0 'Result: fixed - the KRA object of the retired CA is removed.'
 ```powershell
 <#
 Fix: NTAuth still trusts the CA certificate of a retired CA (its host no longer exists) for smart card and certificate logon
-(playbook RP-41).
+(fix script RP-41).
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an Enterprise Admin (NTAuth is in the Configuration partition).
 Example: .\Remove-RetiredCaNtAuthCertificate.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 
@@ -5567,7 +5567,7 @@ trap {
 }
 $cfg = [string]([ADSI]'LDAP://RootDSE').Properties['configurationNamingContext'][0]
 $pks = 'CN=Public Key Services,CN=Services,{0}' -f $cfg
-# Proof of retirement: the same two facts the health check reads (docs/FIX-MODE.md 12.6), never "this computer cannot resolve or reach
+# Proof of retirement: the same two facts the health check reads, never "this computer cannot resolve or reach
 # it". 1. The DNS servers of the host's own domain (its domain controllers, at most three), asked directly, each one that answers says
 # the name does not exist (DNS error 9003, the same in every display language), and at least one answers. 2. The global catalog holds
 # no computer account with that DNS host name or HOST/ name, and the same search finds a domain controller's own account (an account
@@ -5687,7 +5687,7 @@ device template unpublished). RP-45 is not offered yet: the product does not det
 <#
 Fix: the computer account of an Enterprise CA is not a member of the Cert Publishers group of a domain of the forest, so the CA cannot
 publish certificates to the user and computer objects of that domain (it issues them, but the directory copy is missing; event 80 on
-the CA) (playbook RP-42). Setup adds the CA only to the Cert Publishers group of its own domain.
+the CA) (fix script RP-42). Setup adds the CA only to the Cert Publishers group of its own domain.
 Run on a domain-joined management computer in Windows PowerShell 5.1, as an account that may change the group in the target domain
 (a Domain Admin of that domain).
 Example: .\Add-CaToCertPublishers.ps1 -CAName Example-Sub-CA3 -Domain corp.example.test
@@ -5811,7 +5811,7 @@ Exit-Result 0 ('Result: fixed - {0} may publish certificates to the objects of {
 ```powershell
 <#
 Fix: a Windows Firewall rule on the CA host blocks the CA's RPC/DCOM ports (TCP 135 and the dynamic RPC ports) for some computers, so
-they cannot enrol, ping or manage the CA ("The RPC server is unavailable"), while computers elsewhere still can (playbook RP-43).
+they cannot enrol, ping or manage the CA ("The RPC server is unavailable"), while computers elsewhere still can (fix script RP-43).
 Run on the CA host named in the finding, in an elevated Windows PowerShell 5.1 window.
 First run (lists only): .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25
 Then, for a rule you have checked: .\Fix-CaFirewallBlock.ps1 -FromAddress 192.0.2.25 -RuleName '<rule name from the list>'
@@ -5992,7 +5992,7 @@ Exit-Result 0 ('Result: fixed - this CA host no longer blocks {0} on the CA port
 <#
 Fix: a PKI name (a CDP/AIA alias, a CA host) does not resolve, or resolves differently, on THIS computer, while the domain's DNS server
 answers it correctly: this computer asks the wrong DNS server for it (a Name Resolution Policy Table rule that sends the name or its
-domain to another server, a DNS server on a network adapter that forwards elsewhere, or a hosts file entry) (playbook RP-44).
+domain to another server, a DNS server on a network adapter that forwards elsewhere, or a hosts file entry) (fix script RP-44).
 Run on the computer where the name fails, in an elevated Windows PowerShell 5.1 window.
 Example: .\Fix-DnsClientView.ps1 -Name pki.corp.example.test
 
@@ -6157,7 +6157,7 @@ Exit-Result 0 ('Result: fixed - {0} resolves on this computer as the domain''s D
 <#
 Fix: a domain member (here a CA host or another PKI server) takes its time from a manually set NTP server instead of the domain
 hierarchy, so its clock can drift away from the domain controllers': Kerberos fails beyond 5 minutes, and a CA stamps certificates and
-CRLs with a wrong time (playbook RP-45).
+CRLs with a wrong time (fix script RP-45).
 Run on the member computer named in the finding (never on a domain controller), in an elevated Windows PowerShell 5.1 window.
 Example: .\Fix-MemberTimeSource.ps1
 

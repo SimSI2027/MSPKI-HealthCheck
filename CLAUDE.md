@@ -281,6 +281,19 @@ An optional Fix mode (remediation, off by default, a separate module) is being d
   limit, the page is made faster; a limit is never raised to pass. Target for the Timeline and the map: a median of 120 ms or less on the
   dev VM, so normal variation stays under the limit.
 
+### Owner decisions of 2026-12-14 (standing; given for session FIX-4 of that day; record in `docs/PROGRESS.md`)
+- **D98. The text-only rule is not widened (D89).** A change it does not cover, however small, needs a fresh live cycle of that entry.
+- **D99. Plain words in fix scripts (C3C-09).** Fix scripts name no internal document: "playbook" and the Fix mode paper become plain words or a
+  shipped document, under D89. RP-20's one message that D89 does not cover is proven by a fresh live cycle.
+- **D100. Quantum stages in order (F3B-3).** A Quantum Readiness stage counts as reached only when every earlier stage is met.
+- **D101. Stage names explained (F3B-4).** One short plain line under each stage name explains it on the page.
+- **D102. No key for the tenth page yet (F3B-5).** It waits for the Migration Planner page (session MIG-GUI).
+- **D103. Timeline icon size (R2D-1).** The unused value is removed; the page looks as it did.
+- **D104. RP-16 and RP-34 (F3B-8, F3B-9).** RP-16 checks that `/CertSrv` exists, RP-34 follows the exit-code convention; both proven by a live cycle
+  in that session. F3B-10 (RP-41) and F3C-1 (RP-37) wait for a directory session of their own, after RP-41 is decided.
+- **D105. Migration steps that remove or change a role** follow Microsoft's published AD CS migration guidance; each such step cites the
+  Microsoft Learn page it follows.
+
 ## Hard rules (never break these)
 1. **The scan engine is read-only. The only exception is the Remediation module, which acts only when the user has turned on Fix
    mode and confirmed one specific fix.** The scan engine never installs, enrolls, requests, revokes, publishes, restarts, repairs or
