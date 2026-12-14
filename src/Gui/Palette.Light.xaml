@@ -60,6 +60,7 @@
   <!-- Focus ring, hover lines, scroll bars, check boxes, navigation selection, count badges, header outlines. -->
   <SolidColorBrush x:Key="B.FocusRing" Color="#1B1B1B"/>
   <SolidColorBrush x:Key="B.FocusRingInner" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="B.FocusRingSelected" Color="#1B1B1B"/>
   <SolidColorBrush x:Key="B.HoverLine" Color="#C7C7C7"/>
   <SolidColorBrush x:Key="B.CloseHoverPressed" Color="#A52317"/>
   <SolidColorBrush x:Key="B.FieldHover" Color="#FCFCFC"/>

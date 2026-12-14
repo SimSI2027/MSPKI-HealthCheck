@@ -106,7 +106,7 @@ BeforeAll {
             $a = ([double]$brush.Color.A / 255.0) * [double]$brush.Opacity * [double]$bg.Opacity
             $fg = & $mix $brush.Color ([math]::Min(1.0, $a)) $bg.Color
             $ratio = [double](Get-MspkiGuiContrastRatio -Foreground (& $hex $fg) -Background (& $hex $bg.Color))
-            $large = ($tb.FontSize -ge 24) -or ($tb.FontSize -ge 18.5 -and $tb.FontWeight.ToOpenTypeWeight() -ge 600)
+            $large = $glyph -or ($tb.FontSize -ge 24) -or ($tb.FontSize -ge 18.5 -and $tb.FontWeight.ToOpenTypeWeight() -ge 600)
             $floor = $(if ($glyph -or $large) { 3.0 } else { 4.5 })
             if ($ratio -lt $floor) {
                 $show = $text.Trim(); if ($show.Length -gt 36) { $show = $show.Substring(0, 36) }
@@ -152,6 +152,8 @@ BeforeAll {
                     if ($runs.Count -gt 0 -and $el.Inlines.Count -gt 1) { foreach ($run in $runs) { & $check $where $el ([string]$run.Text) $run.Foreground $glyph } }
                     else { & $check $where $el ([string]$el.Text) $el.Foreground $glyph }
                 }
+                # REL-2D: an icon that is drawn only (theme styles Icon and ToneIcon, the icons of the map) is measured as an icon text is.
+                if ($el -is [System.Windows.Documents.Glyphs] -and $el.ActualWidth -gt 0 -and $el.ActualHeight -gt 0) { & $check $where $el ([string]$el.UnicodeString) $el.Fill $true }
                 if ($el -is [System.Windows.Media.Visual] -or $el -is [System.Windows.Media.Media3D.Visual3D]) {
                     $c = [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($el)
                     for ($i = 0; $i -lt $c; $i++) { $walk.Push([System.Windows.Media.VisualTreeHelper]::GetChild($el, $i)) }

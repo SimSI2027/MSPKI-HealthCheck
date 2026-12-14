@@ -122,7 +122,8 @@ function New-MspkiGuiHighContrastPalette {
         switch -Regex ($k) {
             '^B\.(Window|Nav|Card|GridHead|GridAlt|Hover|SubtleHover|DisabledBack|AccentSoft|NeutralBack|FieldHover|NavSelect|Badge|FocusRingInner|(Good|Warn|Bad|Info|Admin)Back)$' { $b = $sc.Window; break }
             '^B\.(Accent|AccentDark|AccentPressed|Select|Pressed|(Good|Warn|Bad|Info|Admin)Data|CloseHover|CloseHoverPressed|HeaderHover|HeaderPressed)$' { $b = $sc.Highlight; break }
-            '^B\.(OnAccent|OnData)$' { $b = $sc.HighlightText; break }
+            # REL-2D (C3C-11): the focus ring over a selected row stands on the highlight, so it has the highlight's own text colour.
+            '^B\.(OnAccent|OnData|FocusRingSelected)$' { $b = $sc.HighlightText; break }
             '^B\.(Disabled|NeutralData)$' { $b = $sc.GrayText; break }
             # GUI-8 (V2-03): the Administrator badge sits on the header, so its back is the caption and its line and glyph the caption text.
             '^B\.(Header|HeaderAdminBack)$' { $b = $sc.ActiveCaption; break }

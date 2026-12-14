@@ -241,10 +241,10 @@
             ) }
         # FIX-15 (owner decision D59, CHECK-3A C3-02): a certificate with a CA's subject but none of its keys.
         'CA_CERT_LOOKALIKE' = @{
-            Title = 'A certificate has a CA''s subject but none of that CA''s keys'
+            Title = 'A certificate has a CA''s name but none of that CA''s keys'
             Verdict = 'Ask the PKI owner'
             VerdictWhy = 'Only the PKI owner knows where the certificate came from and whether anything still depends on it.'
-            What = 'A certificate in AD (NTAuth, AIA or Certification Authorities) carries the exact subject of an Enterprise CA, but it is not one of that CA''s certificates: it is not on the CA''s Enrollment Services object, it does not have the public key of any certificate the CA publishes, and no certificate of the CA names it as its previous CA certificate. Clients pick an issuer by its key, so it is not used to build chains for what the CA issues now. Where AD trusts it (NTAuth for logon, Certification Authorities as a root), it is trusted under a name it does not own. This product never counts it as a generation of the CA and never uses it to build an OCSP request.'
+            What = 'A certificate in AD (NTAuth, AIA or Certification Authorities) carries the subject of an Enterprise CA, or only its common name, but it is not one of that CA''s certificates: it is not on the CA''s Enrollment Services object, it does not have the public key of any certificate the CA publishes, and no certificate of the CA names it as its previous CA certificate. Clients pick an issuer by its key, so it is not used to build chains for what the CA issues now. Where AD trusts it (NTAuth for logon, Certification Authorities as a root), it is trusted under a name it does not own. This product never counts it as a generation of the CA and never uses it to build an OCSP request.'
             Sources = @('S24', 'S26')
             Causes = @(
                 @{ Id = 'earlier-installation'; Cause = 'The CA was rebuilt or reinstalled with the same name (a new key), and a certificate of the earlier installation stayed in AD.'

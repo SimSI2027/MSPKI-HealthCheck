@@ -502,12 +502,20 @@ function Invoke-TestStaWindow {
     throw ('Invoke-TestStaWindow: ' + $what)
 }
 
+function Test-TestLeftoverTitle {
+    # True when a window title is that of a page the product or a test opens: the report ("MSPKI Health Check - <forest>"), the summary, the
+    # demo site. Titles BEGIN with it; a browser only adds text after it. The project's web pages, a mail or a note that name the product
+    # somewhere are the owner's own windows (REL-2D, C3B-02).
+    param([AllowEmptyString()][string]$Title)
+    return ($Title -match ('^(?i)(PKI health summary(:| |$)|MSPKI Health Check( (-|and|' + [char]0xB7 + ' interactive demo)( |$)|$))'))
+}
+
 function Get-TestLeftover {
     # RECOVER-1: what the suite, a test or a session harness left on this desktop. Read only. Returns one object per leftover:
     #  - Process: a powershell.exe/pwsh.exe whose command line runs this repository's tests, entry scripts or developer tools, or Pester,
     #    or that is a child of -OwnerProcessId (the test process asking); the asking process and its ancestors are never listed.
-    #  - Window: a top-level window of such a process; a dialog or WPF window of any PowerShell process; or any window whose title shows
-    #    product content (the product window, a report, an executive summary, the demo site), e.g. a browser window a test opened.
+    #  - Window: a top-level window of such a process; a dialog or WPF window of any PowerShell process; or any window whose title is that of
+    #    a product page (a report, an executive summary, the demo site; Test-TestLeftoverTitle), e.g. a browser window a test opened.
     # Windows are read with UI Automation (in-box UIAutomationClient), processes with CIM. Nothing is changed.
     param([int]$OwnerProcessId = $PID, [int[]]$IgnoreProcessId = @(), [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot))
     $found = New-Object System.Collections.ArrayList
@@ -546,7 +554,7 @@ function Get-TestLeftover {
             $why = ''
             if ($procIds.ContainsKey($wp)) { $why = 'window of a leftover process' }
             elseif ($isPs -and ($c.ClassName -eq '#32770' -or ($c.ClassName -eq 'Window' -and $title))) { $why = 'dialog or WPF window of a PowerShell process' }
-            elseif ($title -match '(?i)MSPKI Health Check|PKI health summary') { $why = 'window shows product content (product window, report, summary or demo site)' }
+            elseif (Test-TestLeftoverTitle -Title $title) { $why = 'window shows product content (product window, report, summary or demo site)' }
             if ($why) { [void]$found.Add([pscustomobject]@{ Kind = 'Window'; ProcessId = $wp; Process = $pname; Title = $title; What = ('{0}: [{1}] class {2}, {3} pid {4}' -f $why, $title, $c.ClassName, $pname, $wp); Element = $k }) }
         }
     }

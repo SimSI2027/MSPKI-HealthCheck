@@ -297,6 +297,18 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
                 [void](& $settle)
                 $switchMs
             }
+            # REL-2D: the runs are read in steps. A first step that read only the newest file, a run of ANOTHER forest, does not decide which
+            # forest the page shows: once all are read it is the forest of the run on show.
+            $all = @($g.HistRuns)
+            $g.HistForest = ''; $g.HistRuns = $null
+            Complete-MspkiGuiHistoryJob -Result ([pscustomobject]@{ Kind = 'History'; Gen = [int]$g.MapGen; Runs = @($all | Where-Object { $_.Forest -eq 'other.example.test' }); Pending = 3 })
+            & $settle
+            $r.StepRows = @($ui.HistList.ItemsSource).Count; $r.StepForest = [string]$ui.FltHistForest.SelectedItem
+            # The forest box: the other forest, and back again.
+            $ui.FltHistForest.SelectedIndex = 1; & $settle
+            $r.OtherForest = [string]$ui.FltHistForest.SelectedItem; $r.OtherRows = @($ui.HistList.ItemsSource).Count
+            $ui.FltHistForest.SelectedIndex = 0; & $settle
+            $r.BackForest = [string]$ui.FltHistForest.SelectedItem; $r.BackRows = @($ui.HistList.ItemsSource).Count
             $win.Close()
             [pscustomobject]$r
         }
@@ -315,6 +327,16 @@ Describe 'The History page in the real window (J4 in two clicks, keyboard, palet
         $script:WinR.NewCount | Should -Be 'New problems (1)'
         $script:WinR.Trend | Should -BeGreaterThan 3
         Write-Host ('    window: switch to History {0:0} ms (median of five); a big comparison put on screen in {1:0} ms' -f $script:WinR.SwitchMs, $script:WinR.BigApplyMs)
+    }
+    It 'the runs arrive in steps: the page shows the forest of the run on show, whichever run was read first (REL-2D)' {
+        $script:WinR.StepForest | Should -Not -Match 'other\.example\.test'
+        $script:WinR.StepRows | Should -Be 3
+    }
+    It 'the forest box goes to another forest and back again (REL-2D)' {
+        $script:WinR.OtherForest | Should -Match 'other\.example\.test'
+        $script:WinR.OtherRows | Should -Be 1
+        $script:WinR.BackForest | Should -Not -Match 'other\.example\.test'
+        $script:WinR.BackRows | Should -Be 3
     }
     It 'J4 click 2: Compare on another run compares that one; a new problem opens its finding' {
         $script:WinR.PickedOld | Should -Be $script:PathC

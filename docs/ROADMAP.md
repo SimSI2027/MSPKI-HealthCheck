@@ -745,13 +745,13 @@ work of GUI-9; the list with files and places is in `docs/FIX-3B.md`, "For GUI-9
 
 | # | Item | State |
 |---|---|---|
-| F3B-1 | C3B-02, tests. The leftover check matches window titles, so a browser tab that shows the project page counts as a leftover (`tests/TestHelpers.ps1`). | After the release |
-| F3B-2 | C3B-09, developer tool. `tools/dev/Render-MspkiFixFrames.ps1` skips its five frames of the removal confirmation without a word, because its staged message no longer matches the entry. | After the release |
+| F3B-1 | C3B-02, tests. The leftover check matches window titles, so a browser tab that shows the project page counts as a leftover (`tests/TestHelpers.ps1`). | **Done in REL-2D:** only titles of pages the product or a test opens count. |
+| F3B-2 | C3B-09, developer tool. `tools/dev/Render-MspkiFixFrames.ps1` skips its five frames of the removal confirmation without a word, because its staged message no longer matches the entry. | **Done in REL-2D:** all 15 frames are drawn (the list to choose from was missing too); a frame that cannot be drawn fails the run. |
 | F3B-3 | C3B-12, engine. One post-quantum certificate on a watched address sets Quantum Readiness to stage 4 although stages 2 and 3 are not met; decide whether a stage needs the ones before it. | After the release (owner decides the rule) |
 | F3B-4 | C3B-14, window. The four stage names are not explained on the Quantum Readiness page itself. | After the release |
 | F3B-5 | C3B-15, window. The Quantum Readiness page has no Ctrl+digit (also G8-2). | After the release (owner) |
-| F3B-6 | C3B-16, engine. A foreign certificate with only a CA's common name is called that CA's current certificate in one warning (`src/Analyzers/HierarchyHealth.ps1` takes the name from the subject, not from the CA's identity, D59). | After the release |
-| F3B-7 | C3B-19, texts. Some shipped texts, script comments among them, name documents that are not in the release zip. | The advice texts: done in FIX-3C (`tests/Fix3c.Pointers.Tests.ps1`). The catalog scripts ("playbook RP-nn" in their headers, one message of RP-20): after the release, with C3C-09 |
+| F3B-6 | C3B-16, engine. A foreign certificate with only a CA's common name is called that CA's current certificate in one warning (`src/Analyzers/HierarchyHealth.ps1` takes the name from the subject, not from the CA's identity, D59). | **Done in REL-2D:** such a certificate is called a lookalike, with its own advice (never "publish it in AIA") and no removal script. |
+| F3B-7 | C3B-19, texts. Some shipped texts, script comments among them, name documents that are not in the release zip. | The advice texts: done in FIX-3C (`tests/Fix3c.Pointers.Tests.ps1`). The catalog scripts ("playbook RP-nn" in their headers, one message of RP-20): open, with C3C-09 (owner) |
 | F3B-8 | RP-16 (D90): a real check that `/CertSrv` exists, and the exit-code conversion, then a live cycle on the legacy root CA's Web Enrollment. | After the release; needs the owner's lab authorisation for that host |
 | F3B-9 | RP-34: the exit-code conversion, then a live cycle on the CEP/CES server. | After the release; needs the owner's lab authorisation for that server |
 | F3B-10 | RP-41 (NTAuth entry of a retired CA) is Under revision. Until it is decided, RP-37 can rarely finish: a retired CA usually still has its certificate in NTAuth, and RP-37 rightly refuses then. | Open owner decision |
@@ -762,14 +762,14 @@ C3C-01, 02, 03, 04 and 06 were closed in FIX-3C. Everything below is for after t
 
 | # | Kind | Item | State |
 |---|---|---|---|
-| C3C-05 | engine, small | Quantum Readiness: three uncommon ways to "Not met" without evidence; the stage is not raised by them (`docs/CHECK-3C.md` section 2a). | After the release |
-| C3C-07 | mechanical, small | The cut-text audit (`tests/Gui9.CutText.Tests.ps1`) covers five of nine size and theme pairs, and not the welcome page, the run options, the tour or the toasts; a name shrunk to nothing passes when it has a tooltip. | After the release. FIX-3C added rows to its two certificate lists and checks their width; the rest stands |
-| C3C-08 | mechanical, small | The text-only rule for proven fix scripts accepts three kinds of change that alter what a script does; none is in the catalog (`tests/ScriptTokens.ps1`). | After the release |
-| C3C-09 | mechanical, small | The plain-words scan does not know labels like "F12-1", decisions from D100 on or the names of project papers; script headers and one message of RP-20 still say "playbook". | After the release (a change of script text) |
-| C3C-10 | window, small | An open results file with the run options open at the minimum size: the read-only bar is squeezed to a strip until the options close. | After the release |
-| C3C-11 | window, small | Windows contrast themes: the focus ring on a selected row, and on the page on show in the page list, is weak (1.4:1 to 1.9:1; 3:1 is the recommended floor). It needs a palette colour of its own. | After the release |
-| C3C-12 | window, small | The Hierarchy list shows three CAs at the minimum window size. | After the release |
-| C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | After the release |
+| C3C-05 | engine, small | Quantum Readiness: three uncommon ways to "Not met" without evidence; the stage is not raised by them (`docs/CHECK-3C.md` section 2a). | **Done in REL-2D:** all three say "could not check" and why |
+| C3C-07 | mechanical, small | The cut-text audit (`tests/Gui9.CutText.Tests.ps1`) covers five of nine size and theme pairs, and not the welcome page, the run options, the tour or the toasts; a name shrunk to nothing passes when it has a tooltip. | **Done in REL-2D:** all nine pairs, the welcome page, the run options, the tour and the notices; a text squeezed to less than three letters is a fault. 278 looks, 54,757 texts, nothing cut |
+| C3C-08 | mechanical, small | The text-only rule for proven fix scripts accepts three kinds of change that alter what a script does; none is in the catalog (`tests/ScriptTokens.ps1`). | **Done in REL-2D:** all three are refused; today's catalog still passes |
+| C3C-09 | mechanical, small | The plain-words scan does not know labels like "F12-1", decisions from D100 on or the names of project papers; script headers and one message of RP-20 still say "playbook". | **The scan: done in REL-2D** (46 places say "playbook", and five removal scripts name the Fix mode document in a comment; none elsewhere). **The script texts: open, owner.** The text-only rule allows the change, but it writes a new text hash into the proof record of 28 entries, and REL-2D was not allowed to change proof records |
+| C3C-10 | window, small | An open results file with the run options open at the minimum size: the read-only bar is squeezed to a strip until the options close. | **Done in REL-2D:** the bar keeps its full height at every size; the options scroll in what is left |
+| C3C-11 | window, small | Windows contrast themes: the focus ring on a selected row, and on the page on show in the page list, is weak (1.4:1 to 1.9:1; 3:1 is the recommended floor). It needs a palette colour of its own. | **Done in REL-2D:** the ring has the highlight's own text colour on a selected row: 7.89, 7.00, 7.33 and 7.96:1 |
+| C3C-12 | window, small | The Hierarchy list shows three CAs at the minimum window size. | **Done in REL-2D:** four CAs stand there whole, for an administrator and for a normal user, with a results file open; taller windows are unchanged |
+| C3C-13 | window, small | The details pane shows the raw value "QuantumVulnerable"; one date column is 2 px too narrow. | **Done in REL-2D** |
 | F3C-1 | script, lab | RP-37: a live proof that it refuses while the retired CA's certificate is still in NTAuth, made together with RP-41 (see F3B-10). | After the release; needs the owner's lab authorisation |
 
 ## PQC-2 follow-ups (2026-12-10; record: `docs/PQC-2.md`; branch `feature/quantum-readiness-2`, not merged)
@@ -786,3 +786,19 @@ An independent check of this branch before any merge into main:
   the issued certificates read; otherwise "could not check". Reading them is optional (`-IncludeIssuedCertificates`), so a normal run now
   usually says "could not check" where main says "not met". Is that the wanted default?
 - P2-1 (a small per-CA table of issued counts) stays open.
+
+## Left for CHECK-4 (2026-12-14; from sessions NIGHT-5 and REL-2D)
+An independent check of both feature branches before either is merged into main. Each branch's own ROADMAP has the details.
+- `feature/migration-planner`: the plain-words rule was narrowed there. It now accepts the runbook's own step numbers in the planner's files;
+  judge whether the narrowing lets a real internal label through, and whether the rule numbers the runbook shows ("MR-01") are wanted.
+- `feature/migration-planner`: D84 (the local CA's settings on a standalone root) is proven by tests with a faked registry only.
+- `feature/quantum-readiness-2`: the first D83 tests used a data shape different from the real one, and passed while the product read
+  nothing; a lab run showed it. Judge whether the tests now use the live shape everywhere.
+- `feature/quantum-readiness-2`: the weak-today check on a CA that really signs with SHA-1 (the lab has none), and whether Quantum Readiness
+  stage 4 should say "could not check" in a normal run.
+
+## REL-2D follow-ups (2026-12-14)
+| # | Item | State |
+|---|---|---|
+| R2D-2 | window, small (`docs/FIX-3C.md` section 3). The rounded corners of the card of "CAs and templates" were covered by the watch-list and by the "no results" panel; plain to see in contrast themes. | **Done in REL-2D** (measured pixel by pixel in six palettes) |
+| R2D-1 | window, small. The rows of the Timeline ask for icon sizes of 16, 14 and 11 (`GlyphSize`), but the old template always showed 12. REL-2D kept 12 on purpose. Use the sizes, or remove the unused value. | After the release (a visible choice) |

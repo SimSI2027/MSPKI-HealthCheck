@@ -288,8 +288,8 @@ Describe 'GUI-9 item 8: the focus ring and the selected row in every palette' {
         $p.RingOnWindow | Should -BeGreaterOrEqual 3 -Because ($p.Palette + ': ' + $p.Colours)
     }
     It 'in the light and the dark palette the ring also stands out on a selected row' {
-        # In a Windows contrast theme the ring on a selected row is the text colour on the highlight (measured 1.4:1 to 1.9:1, the
-        # same as before GUI-9): there the highlight itself marks the keyboard's row (the next test).
+        # In a Windows contrast theme the ring has a colour of its own on a selected row (REL-2D, tests/Rel2d.FocusRing.Tests.ps1);
+        # there the highlight itself marks the keyboard's row too (the next test).
         foreach ($p in @($script:R.Palettes | Where-Object { -not $_.Contrast })) { $p.RingOnSelected | Should -BeGreaterOrEqual 3 -Because ($p.Palette + ': ' + $p.Colours) }
     }
     It 'in a contrast theme the selected row stands out from the rows around it with 3:1 or more' {

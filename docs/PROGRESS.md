@@ -1747,3 +1747,38 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Main merged in (`604291d`, both sides kept). D83 built: DSA keys, and the hash each CA signs with (`docs/PQC-2.md`). Lab runs, read-only,
   one per account: exit code 3 as before, seven CAs sound, no new real finding.
 - Doubt recorded: Quantum Readiness Stage 4 now usually reads "could not check" (ROADMAP, "Left for CHECK-4"). Next: CHECK-4.
+
+## 2026-12-13: NIGHT-5, test release 2 not published; both feature branches brought up to main (recorded here by REL-2D)
+- Main: reports, result files, exports and the run log name the full version (D96); tester documents for round 2; D94 to D96. The full
+  suite on the build commit `0c17536`: 5138 run, 5132 passed, 2 failed, 4 skipped. Both failures were page-switch times (map 163 ms,
+  Timeline 160 ms, limit 150), so nothing was published and the after-release items for main were left.
+- `feature/quantum-readiness-2` (`db18019`, not merged): main merged in; D83 built (DSA keys, the hash each CA signs with); one lab run per
+  account, exit 3 as before. `feature/migration-planner` (`45e2765`, not merged): main merged in; D84 built, proven by tests only. Their
+  suites ended with only page-switch times over the limit. What an independent check must judge: ROADMAP, "Left for CHECK-4".
+
+## 2026-12-14: REL-2D, the Timeline and the Discovery map are shown faster (main; owner decision D97; no lab change)
+- Cause: the first list, menu or tooltip that opens connects Windows' accessibility service. From then on WPF reports every text, button and
+  scroll bar of each page it shows, hidden and empty ones too (about 0.2 ms each). Every user is in that state within seconds; in the suite
+  a GUI-9 test opened a list before the two timings ran. The commits since FIX-3C were not slower.
+- Fix, with fewer and lighter parts: icons of rows, badges, panes and the map are drawn only; a map label is one text; parts a row does not
+  show are not made; the hidden tree is not rebuilt; the Timeline axis is drawn once, not twice; selectable values have no scroll viewer.
+- Medians in a used window: Timeline 149 to 90 ms, map 145 to 70 ms. Alone (five runs each, `13ca78c` / `0c17536` / fix): Timeline
+  70 / 71 / 58 ms, map 49 / 50 / 46 ms. New checks at 120 ms, red first: `tests/Rel2d.PageSpeed.Tests.ps1`. The 150 ms tests are unchanged.
+- Proof of no visible change: 90 frames before and after (both accounts, three palettes, minimum size, 150 %, standard size). All 36 of the
+  Timeline and the map are identical pixel for pixel; 14 of other pages differ by 1 of 255 in a few pixels.
+- Found on the way and fixed, red first: on History, when the runs were read in more than one step, the forest of the first run read was
+  kept as if the user had chosen it, and the forest box could not go back to the first forest.
+- Seen, not changed: the Timeline's rows ask for icon sizes of 16, 14 and 11, but always showed 12 (a whole number does not bind there).
+
+- **Released (2026-12-14): v0.1.0-test2, test release 2, a pre-release on GitHub.** Tag on `8d3552f`; 165 files; full suite on that commit 5148 run, 5144 passed, 0 failed, 4 skipped, 36 min 29 s; normal-user run from the unpacked zip: exit 3, 273 findings, score 89 (one information note fewer than before: the OCSP answer was fresh).
+
+## 2026-12-14: REL-2D part 3, after-release items on main (no lab change; every item red then green, one commit each)
+- Closed: F3B-1 `d0a7a3b`, F3B-2 `ba96dba`, F3B-6 `12168f3`, C3C-05 `b8098cd`, C3C-08 `f8483e2`, C3C-09 the scan `a415550`, C3C-10
+  `a18cfbc`, C3C-11 `f5c47c0`, the card corners (R2D-2) `289315e`, C3C-12 `dceb005`, C3C-13 `8cffb9d`, C3C-07 `8dd7338`. The window
+  items were measured in frames of the released window and of the new one; details per item in `docs/ROADMAP.md`.
+- Doubt, smaller change taken (C3C-09): the words "playbook" and "FIX-MODE.md" inside fix scripts stay. The text-only rule allows the
+  change, but it writes a new text hash into 28 proof records, which this session may not change. The scan pins the 51 known places.
+- Not done, with the reason in ROADMAP: F3B-3, F3B-5, F3B-10 (owner), F3B-4 and R2D-1 (a visible design choice), F3B-8, F3B-9 and F3C-1
+  (lab authorisation).
+- Limit of C3C-11's test: WPF draws a focus ring only after a real key stroke, which a test cannot send. The ring's own template is
+  measured on the row in another in-box adorner instead; a look with a real keyboard in a contrast theme is still worth a minute.

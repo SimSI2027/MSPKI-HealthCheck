@@ -285,6 +285,13 @@ function Get-MspkiQuantumStageCriteria {
     $adText = 'the PKI containers of Active Directory were not read: it needs a domain account with the Read permission on CN=Public Key Services in the Configuration partition (every domain user has it by default) and a domain controller that answers'
     $noNet = 'this run made no network requests'
     $isPq = { param($c) [string]$c -in @('PostQuantum', 'Composite') }
+    # REL-2D (C3C-05): the list of Enterprise CAs could not be read although Active Directory answered: "none found" is then not known.
+    $caListWhy = ''
+    $caList = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'CA' -and [string]$_.Target -eq 'Enrollment Services' -and [string]$_.StatusCode -notin @('NOT_DISCOVERED', 'NOT_CONFIGURED', 'OK') })
+    if ($caList.Count -gt 0) {
+        $caListWhy = $(if ([string]$caList[0].StatusCode -eq 'PERMISSION_DENIED') { 'the list of Enterprise CAs was not read: it needs a domain account with the Read permission on CN=Enrollment Services, under CN=Public Key Services in the Configuration partition (every domain user has it by default)' }
+            else { 'the list of Enterprise CAs was not read: the read of CN=Enrollment Services in Active Directory failed' })
+    }
 
     # --- Stage 1 ---
     $unknown = @($CaRows | Where-Object { $_.Class -eq 'Unknown' }).Count
@@ -301,6 +308,7 @@ function Get-MspkiQuantumStageCriteria {
         elseif ($unread.Count -gt 0) { & $new $t2a $null ('{0} of {1} CA host(s) could not be checked: {2}' -f $unread.Count, $Platforms.Count, (Get-MspkiQuantumUnreadText -Platforms $unread -SkipNetwork:$SkipNetwork)) }
         elseif ($Platforms.Count -gt 0) { & $new $t2a $false ('{0} CA host(s) read, none can issue ML-DSA' -f $Platforms.Count) }
         elseif (-not $Inventory.AdRead) { & $new $t2a $null $adText }
+        elseif ($caListWhy) { & $new $t2a $null $caListWhy }
         else { & $new $t2a $false 'no Enterprise CA was found' })
 
     $t2b = 'At least one template can issue post-quantum certificates (Windows Server 2008 compatibility or later, CNG, Signature purpose)'
@@ -312,16 +320,23 @@ function Get-MspkiQuantumStageCriteria {
         elseif ($unsure.Count -gt 0) { & $new $t2b $null ('the purpose of {0} template(s) could not be read: {1}' -f $unsure.Count, (@($unsure | Select-Object -First 5 | ForEach-Object { $_.Name }) -join ', ')) }
         else { & $new $t2b $false ('0 of {0} template(s)' -f $Templates.Count) })
 
-    # Which CAs publish both their certificate and their CRL over HTTP, as the CA itself says: Yes, No, or Unknown when the CA was not read.
-    $http = @{}
+    # Which CAs publish both their certificate and their CRL over HTTP, as the CA itself says: Yes, No, or Unknown when the CA was not read
+    # or did not give one of the two lists (REL-2D, C3C-05), unless the other list alone already says No.
+    $http = @{}; $notGiven = @{}
     foreach ($ca in @($Inventory.EnterpriseCAs | Where-Object { $null -ne $_ })) {
         $sc = $(if ($null -ne $ca.Properties) { @($ca.Properties.SigningCertificates | Where-Object { $null -ne $_ }) | Select-Object -Last 1 } else { $null })
-        $http[[string]$ca.Name] = $(if ($null -eq $sc) { 'Unknown' } elseif (@($sc.AiaUrls | Where-Object { [string]$_ -match '^(?i)https?://' }).Count -gt 0 -and @($sc.CdpUrls | Where-Object { [string]$_ -match '^(?i)https?://' }).Count -gt 0) { 'Yes' } else { 'No' })
+        if ($null -eq $sc) { $http[[string]$ca.Name] = 'Unknown'; continue }
+        $failed = @($(if ($null -ne $ca.Properties.PSObject.Properties['PropertyErrors']) { $ca.Properties.PropertyErrors }) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.Property })
+        $at = $(if ($null -ne $sc.PSObject.Properties['Index']) { '[{0}]' -f $sc.Index } else { '' })
+        $lists = @(foreach ($pair in @('CertAiaUrls', $sc.AiaUrls), @('CertCdpUrls', $sc.CdpUrls)) {
+                if (@($pair[1] | Where-Object { [string]$_ -match '^(?i)https?://' }).Count -gt 0) { 'Yes' } elseif ($failed -contains ($pair[0] + $at)) { 'Unknown' } else { 'No' } })
+        $http[[string]$ca.Name] = $(if ($lists -contains 'No') { 'No' } elseif ($lists -contains 'Unknown') { 'Unknown' } else { 'Yes' })
+        if ($http[[string]$ca.Name] -eq 'Unknown') { $notGiven[[string]$ca.Name] = $true }
     }
     $caUnread = { param([string[]]$Names)
         (@(foreach ($n in $Names) {
                     $refused = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'CA' -and [string]$_.StatusCode -eq 'PERMISSION_DENIED' -and @($_.Sources) -match '^CA:' -and ([string]$_.Target -eq $n -or [string]$_.RelatedCA -eq $n) }).Count -gt 0
-                    $(if ($SkipNetwork) { '{0}: {1}' -f $n, $noNet } elseif ($refused) { '{0}: it needs {1}' -f $n, (Get-MspkiRightPhrase -Kind CaRead -Name $n) } else { '{0}: the CA did not answer' -f $n })
+                    $(if ($notGiven.ContainsKey($n)) { '{0}: the CA answered, but did not give them' -f $n } elseif ($SkipNetwork) { '{0}: {1}' -f $n, $noNet } elseif ($refused) { '{0}: it needs {1}' -f $n, (Get-MspkiRightPhrase -Kind CaRead -Name $n) } else { '{0}: the CA did not answer' -f $n })
                 }) -join '; ') }
     $t2c = 'CA certificates and CRLs of a capable CA are published over HTTP'
     $good = @($capable | Where-Object { $http[[string]$_.CA] -eq 'Yes' })
@@ -340,6 +355,7 @@ function Get-MspkiQuantumStageCriteria {
         elseif ($capable.Count -gt 0) { & $new $t2c $false ('{0} can issue ML-DSA, but does not publish both over HTTP' -f (@($capable | ForEach-Object { $_.CA }) -join ', ')) }
         elseif ($Platforms.Count -gt 0) { & $new $t2c $false 'no CA that could issue ML-DSA publishes both over HTTP' }
         elseif (-not $Inventory.AdRead) { & $new $t2c $null $adText }
+        elseif ($caListWhy) { & $new $t2c $null $caListWhy }
         else { & $new $t2c $false 'no Enterprise CA was found' })
 
     # --- Stage 3: the three lines are about one pilot hierarchy, the one that is furthest along ---
@@ -358,6 +374,7 @@ function Get-MspkiQuantumStageCriteria {
                 & $new $t3[0] $null ('{0}: chain not checked: {1}' -f $hf.Root, $limit)
             }
             elseif ($chain.Count -gt 0) { & $new $t3[0] $false ('{0}: {1}' -f $hf.Root, ([string]$chain[0].Message).TrimEnd('.')) }
+            elseif ($issuing.Count -eq 0 -and $caListWhy) { & $new $t3[0] $null ('{0}: {1}' -f $hf.Root, $caListWhy) }
             elseif ($issuing.Count -eq 0) { & $new $t3[0] $false ('{0}: no issuing CA of this hierarchy was found' -f $hf.Root) }
             else { & $new $t3[0] $null ('{0}: this run has no result for the chain of {1}' -f $hf.Root, ($issuing -join ', ')) })
         $crls = @($Rows | Where-Object { $_.Hierarchy -eq $hf.Root -and $_.Touchpoint -eq 'CDP' -and $_.SourceAddress -match '^(?i)https?://' -and (& $isPq $_.SignatureClass) }).Count
@@ -367,6 +384,7 @@ function Get-MspkiQuantumStageCriteria {
         $tpl = @($Templates | Where-Object { $_.PostQuantum -and @($_.PublishedOn | Where-Object { $issuing -contains [string]$_ }).Count -gt 0 } | ForEach-Object { [string]$_.Name })
         $l3 = $(if ($tpl.Count -gt 0) { & $new $t3[2] $true ('{0}: {1}' -f $hf.Root, ($tpl -join ', ')) }
             elseif (-not $Inventory.TemplatesRead) { & $new $t3[2] $null ([string]$s2b.Evidence) }
+            elseif ($issuing.Count -eq 0 -and $caListWhy) { & $new $t3[2] $null ('{0}: {1}' -f $hf.Root, $caListWhy) }
             else { & $new $t3[2] $false ('{0}: no post-quantum template is published on its CAs' -f $hf.Root) })
         $x.Lines = @($l1, $l2, $l3)
         $rank = { param($y) 10 * @($y.Lines | Where-Object { $_.Met -eq $true }).Count + @($y.Lines | Where-Object { $null -eq $_.Met }).Count }
@@ -396,8 +414,12 @@ function Get-MspkiQuantumStageCriteria {
     $open4 = $(if ($seen.Count -eq 0) { $(if ($SkipNetwork) { $noNet } else { 'this run saw no certificate of a watched address or a PKI service' }) }
         elseif ($WatchAddress -and @($seen | Where-Object { $_.Touchpoint -eq 'WatchList' }).Count -eq 0) { 'no watched address gave a certificate in this run' } else { '' })
     $counts = '{0} in use, {1} certificate(s) seen; {2}; {3} on this computer (counted as pilot evidence)' -f $inUse, $seen.Count, $icText, $local
+    # REL-2D (C3C-05): the watched addresses (those that have a certificate to show) that gave none in this run.
+    $answered = @($seen | Where-Object { $_.Touchpoint -eq 'WatchList' } | ForEach-Object { (ConvertTo-MspkiWatchTarget -Address ([string]$_.SourceAddress)).Url })
+    $silent = @(@($WatchAddress -split ',\s*' | Where-Object { $_ } | ForEach-Object { ConvertTo-MspkiWatchTarget -Address $_ }) | Where-Object { $_.Valid -and $answered -notcontains $_.Url } | ForEach-Object { [string]$_.Address })
     $s4 = $(if ($inUse -gt 0 -or ($icRead -gt 0 -and [int]$Issued.Others -gt 0)) { & $new $t4 $true $counts }
         elseif ($open4) { & $new $t4 $null ('{0}; {1}' -f $open4, $icText) }
+        elseif ($silent.Count -gt 0) { & $new $t4 $null ('{0}; no certificate from {1} watched address(es): {2}' -f $counts, $silent.Count, (@($silent | Select-Object -First 5) -join ', ')) }
         elseif (-not $icAll) { & $new $t4 $null $counts }
         else { & $new $t4 $false $counts })
     return [pscustomobject]@{ Stage1 = @($s1); Stage2 = @($s2a, $s2b, $s2c); Stage3 = @($s3); Stage4 = @($s4); Partial = @($partial) }
