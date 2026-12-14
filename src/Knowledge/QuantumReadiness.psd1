@@ -21,13 +21,14 @@
         @{ Id = 'Q13'; Title = 'Computer Security Objects Register (algorithm object identifiers)'; Publisher = 'NIST'; Url = 'https://csrc.nist.gov/projects/computer-security-objects-register/algorithm-registration' }
     )
 
-    # The four stages (design section 6). Next is the one plain sentence the page shows for a run at that stage.
+    # The four stages (design section 6). Next is the one plain sentence the page shows for a run at that stage; Meaning is the short line
+    # under the stage's name that says what the name means (FIX-4 of 2026-12-14, owner decision D101).
     Stages = @(
         @{ Number = 0; Name = 'Not started'; Next = 'Next: find out what you have. Every CA certificate needs a key and signature algorithm this product can name; run the check with an account that can read the Configuration partition of AD.' }
-        @{ Number = 1; Name = 'Know'; Next = 'Next: prepare. Bring one CA platform to a level that can issue ML-DSA (Windows Server 2025 with KB5087539 or later), make one template post-quantum capable, and publish CA certificates and CRLs over HTTP.' }
-        @{ Number = 2; Name = 'Prepare'; Next = 'Next: build a post-quantum pilot hierarchy alongside your current one: a new ML-DSA root, an ML-DSA issuing CA, their CRLs over HTTP and one post-quantum template.' }
-        @{ Number = 3; Name = 'Pilot'; Next = 'Next: use post-quantum certificates outside the pilot: issue them for a few real services, and add those addresses to the watch-list so this page can see them.' }
-        @{ Number = 4; Name = 'Transition'; Next = 'Next: keep moving services and plan the classical roots'' retirement. Key exchange and encryption are still ahead: ML-KEM certificates and composite certificates are not yet issued by AD CS.' }
+        @{ Number = 1; Name = 'Know'; Meaning = 'Every CA key and signature has a name we recognise.'; Next = 'Next: prepare. Bring one CA platform to a level that can issue ML-DSA (Windows Server 2025 with KB5087539 or later), make one template post-quantum capable, and publish CA certificates and CRLs over HTTP.' }
+        @{ Number = 2; Name = 'Prepare'; Meaning = 'A CA, a template and the web addresses are ready for post-quantum certificates.'; Next = 'Next: build a post-quantum pilot hierarchy alongside your current one: a new ML-DSA root, an ML-DSA issuing CA, their CRLs over HTTP and one post-quantum template.' }
+        @{ Number = 3; Name = 'Pilot'; Meaning = 'A post-quantum PKI works next to the current one.'; Next = 'Next: use post-quantum certificates outside the pilot: issue them for a few real services, and add those addresses to the watch-list so this page can see them.' }
+        @{ Number = 4; Name = 'Transition'; Meaning = 'Services outside the pilot use post-quantum certificates.'; Next = 'Next: keep moving services and plan the classical roots'' retirement. Key exchange and encryption are still ahead: ML-KEM certificates and composite certificates are not yet issued by AD CS.' }
     )
 
     # The classes shown to the user (design section 4). Colours never carry meaning alone: every class has a label and an icon name.

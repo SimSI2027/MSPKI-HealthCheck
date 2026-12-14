@@ -366,7 +366,7 @@ function Get-MspkiQuantumStageCriteria {
         $issuing = @($hf.CAs | Where-Object { $_ } | ForEach-Object { [string]$_ })
         $chain = @($Findings | Where-Object { $null -ne $_ -and [string]$_.Category -eq 'Hierarchy' -and $issuing -contains [string]$_.Target -and [string]$_.Message -match '(?i)^(Chain of |Not checked: this Windows can''t verify the signature algorithm in the chain of |The signatures in the chain of )' })
         $open = @($chain | Where-Object { [string]$_.StatusCode -eq 'UNSUPPORTED' })
-        $x = [pscustomobject]@{ Lines = @(); Limit = '' }
+        $x = [pscustomobject]@{ Root = [string]$hf.Root; Lines = @(); Limit = '' }
         $l1 = $(if (@($chain | Where-Object { [string]$_.StatusCode -eq 'OK' -and [string]$_.Message -match '(?i) is complete' }).Count -gt 0) { & $new $t3[0] $true ('{0}: chain complete and verified' -f $hf.Root) }
             elseif ($open.Count -gt 0) {
                 $alg = [regex]::Match((@($open[0].Evidence) -join "`n"), 'this Windows can''t verify ([^\r\n]+?)\.(?:\s|$)')
@@ -424,8 +424,28 @@ function Get-MspkiQuantumStageCriteria {
         elseif ($silent.Count -gt 0) { & $new $t4 $null ('{0}; no certificate from {1} watched address(es): {2}' -f $counts, $silent.Count, (@($silent | Select-Object -First 5) -join ', ')) }
         elseif (-not $icAll) { & $new $t4 $null $counts }
         else { & $new $t4 $false $counts })
-    return [pscustomobject]@{ Stage1 = @($s1); Stage2 = @($s2a, $s2b, $s2c); Stage3 = @($s3); Stage4 = @($s4); Partial = @($partial) }
+    return [pscustomobject]@{ Stage1 = @($s1); Stage2 = @($s2a, $s2b, $s2c); Stage3 = @($s3); Stage4 = @($s4); Partial = @($partial)
+        # What the later stages were judged on, for the sentence that keeps the fact when an earlier stage holds the PKI back (D100).
+        PilotRoot = $(if ($null -ne $best) { [string]$best.Root } else { '' })
+        InUse = [Math]::Max(@($seen | Where-Object { & $isPq $_.Class } | Group-Object { '{0}|{1}|{2}|{3}' -f $_.Subject, $_.Issuer, $_.ValidFrom, $_.ValidTo }).Count, $(if ($icRead -gt 0) { [int]$Issued.Others } else { 0 })) }
 }
+
+function Get-MspkiQuantumStageNumber {
+    <#
+    .SYNOPSIS
+    The readiness stage from the criteria: the last stage of the unbroken run from stage 1 whose lines are all met (owner decision D100).
+    A line that is not met or could not be checked ends the run, whatever the later stages show. Pure.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)]$Criteria)
+    $n = 0
+    foreach ($list in @(, @($Criteria.Stage1)) + @(, @($Criteria.Stage2)) + @(, @($Criteria.Stage3)) + @(, @($Criteria.Stage4))) {
+        if (@($list | Where-Object { $_.Met -ne $true }).Count -gt 0) { break }
+        $n++
+    }
+    return $n
+}
+
 function Invoke-MspkiQuantumReadinessAnalysis {
     <#
     .SYNOPSIS
@@ -764,17 +784,32 @@ function Invoke-MspkiQuantumReadinessAnalysis {
     $c1 = @($criteria.Stage1); $c2 = @($criteria.Stage2); $c3 = @($criteria.Stage3); $c4 = @($criteria.Stage4)
     foreach ($r in @($criteria.Partial)) { [void]$partial.Add([string]$r) }
     $met = { param($list) @($list | Where-Object { $_.Met -ne $true }).Count -eq 0 }
-    $stageNum = 0
-    if (& $met $c1) { $stageNum = 1 }
-    if (& $met $c2) { $stageNum = [Math]::Max($stageNum, 2) }
-    if (& $met $c3) { $stageNum = [Math]::Max($stageNum, 3) }
-    if (& $met $c4) { $stageNum = 4 }
+    # FIX-4 of 2026-12-14 (owner decision D100, F3B-3): a stage counts only when every stage before it is met. What a later stage already
+    # shows is kept as a sentence of its own, and the page says which stage holds the PKI back, and whether it is not met or was not read.
+    $stageNum = Get-MspkiQuantumStageNumber -Criteria $criteria
     $stInfo = @($k.Stages | Where-Object { [int]$_.Number -eq $stageNum })[0]
+    $already = New-Object System.Collections.ArrayList
+    if ($stageNum -lt 1 -and (& $met $c2)) { [void]$already.Add('A CA, a template and the web addresses are already ready for post-quantum certificates.') }
+    if ($stageNum -lt 2 -and (& $met $c3)) { [void]$already.Add(('A post-quantum pilot hierarchy is already in place: {0}.' -f $criteria.PilotRoot)) }
+    if ($stageNum -lt 3 -and (& $met $c4)) { [void]$already.Add($(if ([int]$criteria.InUse -eq 1) { '1 post-quantum certificate is already in use.' } else { '{0} post-quantum certificates are already in use.' -f [int]$criteria.InUse })) }
+    $held = ''; $nextStep = [string]$stInfo.Next
+    if ($already.Count -gt 0) {
+        $hold = @($k.Stages | Where-Object { [int]$_.Number -eq ($stageNum + 1) })[0]
+        $holdLines = switch ([int]$hold.Number) { 1 { $c1 } 2 { $c2 } 3 { $c3 } }
+        $stays = $(if ($stageNum -gt 0) { 'the stage stays at {0}' -f $stageNum } else { 'no stage is reached' })
+        if (@($holdLines | Where-Object { $null -ne $_.Met -and $_.Met -ne $true }).Count -gt 0) {
+            $held = 'Stage {0}, {1}, is not met yet, so {2}: a stage counts only when every stage before it is met.' -f $hold.Number, $hold.Name, $stays
+        }
+        else {
+            $held = 'Stage {0}, {1}, could not be checked in full, so {2}{3}.' -f $hold.Number, $hold.Name, $stays, $(if ($stageNum -gt 0) { ', the highest one this run could prove' } else { '' })
+            $nextStep = 'Next: have stage {0}, {1}, checked in full. What this run could not read, and what unlocks it, is listed with this stage.' -f $hold.Number, $hold.Name
+        }
+    }
     $stageText = $(if ($stageNum -gt 0) { 'Stage {0}, {1}' -f $stageNum, $stInfo.Name } else { 'Stage 1 not reached' })
     if ($partial.Count -gt 0) { $stageText += (' (partial: {0})' -f ($partial -join '; ')) }
     $stages = @(foreach ($s in @($k.Stages | Where-Object { [int]$_.Number -ge 1 })) {
         $crit = switch ([int]$s.Number) { 1 { $c1 } 2 { $c2 } 3 { $c3 } 4 { $c4 } }
-        [pscustomobject][ordered]@{ Number = [int]$s.Number; Name = [string]$s.Name; Reached = ([int]$s.Number -le $stageNum); Current = ([int]$s.Number -eq $stageNum); CriteriaMet = (& $met $crit); Criteria = @($crit) } })
+        [pscustomobject][ordered]@{ Number = [int]$s.Number; Name = [string]$s.Name; Meaning = [string]$s.Meaning; Reached = ([int]$s.Number -le $stageNum); Current = ([int]$s.Number -eq $stageNum); CriteriaMet = (& $met $crit); Criteria = @($crit) } })
 
     # --- 8. Counts, executive line, cards ---
     $counts = [pscustomobject][ordered]@{
@@ -786,6 +821,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
         Hierarchies = $hierFacts.Count; PostQuantumHierarchies = @($hierFacts | Where-Object { $_.Fact -eq 'PostQuantum' }).Count; Findings = $out.Count
     }
     $exec = 'Quantum readiness: {0}. {1} of {2} CA certificate(s) are quantum-vulnerable; {3} stay valid after 2035.' -f $stageText, $counts.CaQuantumVulnerable, $counts.CaCertificates, $counts.CaAfter2035
+    if ($already.Count -gt 0) { $exec += ' ' + ($already -join ' ') }
     $src = @{}; foreach ($s in $k.Sources) { $src[$s.Id] = $s }
     $learning = @(foreach ($lc in @($k.LearningCards)) { [pscustomobject][ordered]@{ Id = [string]$lc.Id; Title = [string]$lc.Title; Text = [string]$lc.Text
                 Findings = @(@($lc.FindingIds) | Where-Object { $_ } | ForEach-Object { [string]$_ })
@@ -794,7 +830,7 @@ function Invoke-MspkiQuantumReadinessAnalysis {
                 Severity = [string]$f.Severity; WhatWasFound = $q.WhatWasFound; WhyItMatters = $q.WhyItMatters; WhatToPlan = $q.WhatToPlan; Items = @($q.Items); Sources = @($q.Sources) } })
     $model = [pscustomobject][ordered]@{
         SchemaVersion = 1; Knowledge = [string]$k.Version; GeneratedFor = 'window page, report and QuantumInventory export'
-        Stage = [pscustomobject][ordered]@{ Number = $stageNum; Name = $(if ($stageNum -gt 0) { [string]$stInfo.Name } else { 'Not started' }); Text = $stageText; Partial = ($partial.Count -gt 0); PartialReasons = @($partial); NextStep = [string]$stInfo.Next }
+        Stage = [pscustomobject][ordered]@{ Number = $stageNum; Name = $(if ($stageNum -gt 0) { [string]$stInfo.Name } else { 'Not started' }); Text = $stageText; Partial = ($partial.Count -gt 0); PartialReasons = @($partial); NextStep = $nextStep; Held = $held; Already = @($already) }
         Stages = @($stages)
         Timeline = [pscustomobject][ordered]@{ From = [int]$k.Timeline.From; To = [int]$k.Timeline.To; Lines = @($k.Timeline.Lines | ForEach-Object { [pscustomobject][ordered]@{ Year = [int]$_.Year; Label = [string]$_.Label } }); Bars = @($bars) }
         Hierarchies = @($hierFacts)

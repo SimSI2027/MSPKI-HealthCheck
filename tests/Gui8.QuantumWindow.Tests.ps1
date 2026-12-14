@@ -50,7 +50,9 @@ BeforeAll {
         [pscustomobject]@{ Path = $file; Folder = $runFolder; Model = $model }
     }
     $script:AdminRun = & $script:WriteRun 'admin' (& $script:Estate)
-    $script:UserRun = & $script:WriteRun 'user' (& $script:Estate -StandardUser)
+    # The normal user's run; the CAs did not give their publication addresses either, so stage 2 cannot be proven (D100).
+    $script:UserEstate = & $script:Estate -StandardUser; foreach ($c in $script:UserEstate.Discovery.Inventory.EnterpriseCAs) { $c.Properties = $null }
+    $script:UserRun = & $script:WriteRun 'user' $script:UserEstate
     $script:PlainRun = & $script:WriteRun 'plain' $null
     $script:OutRoot = Join-Path $TestDrive 'out'
 
@@ -307,6 +309,8 @@ BeforeAll {
             # ... and it stands UNDER the name, from the cell's left edge, so the name has the whole width of the cell.
             $o.KindsUnder = @(& $all $ui.QrGrid { param($v) $v -is [System.Windows.Controls.TextBlock] -and [string]$v.Name -eq 'Kind' -and [string]$v.Text } | Where-Object { $at = $_.TranslatePoint((New-Object System.Windows.Point(0, 0)), [System.Windows.Media.VisualTreeHelper]::GetParent($_)); $at.X -lt 1 -and $at.Y -gt 8 }).Count
             $o.Steps = @(& $all $ui.QrSteps { param($v) $v -is [System.Windows.Controls.TextBlock] -and [string]$v.Name -eq 'StepState' }).Count
+            # D101: the line under each stage name is on the page itself, in full.
+            $o.Meanings = @(& $all $ui.QrSteps { param($v) $v -is [System.Windows.Controls.TextBlock] -and [string]$v.Name -eq 'StepMeaning' -and $v.ActualHeight -gt 0 } | ForEach-Object { [string]$_.Text })
             [pscustomobject]$o
         }
         $r.AtMin = & $layout ([double]$win.MinWidth) ([double]$win.MinHeight)
@@ -396,6 +400,16 @@ Describe 'Quantum Readiness in the window: the stage and the next step' {
         ($script:R.StepNames -join ' ') | Should -Match 'Know:\w+ Prepare:\w+ Pilot:\w+ Transition:\w+'
         @($script:R.StepNames | Where-Object { $_ -match ':Current$' }).Count | Should -Be 1
         $script:R.StageWords | Should -Match 'You are here'
+    }
+    It 'explains each stage name in one line under it, at every size (D101), and cuts none of them' {
+        $want = @($script:AdminRun.Model.Stages | ForEach-Object { [string]$_.Meaning })
+        foreach ($size in 'AtMin', 'At150', 'At125', 'AtWide') { @($script:R.$size.Meanings) | Should -Be $want -Because $size; ($script:R.$size.Cut -join '; ') | Should -Be '' -Because $size }
+    }
+    It 'says which stage holds the PKI back and what is already there, as sentences of their own (D100); nothing when no stage is skipped' {
+        $script:UserRun.Model.Stage.Number | Should -Be 1
+        $script:R.UserStageWords | Should -Match 'Stage 2, Prepare, could not be checked in full, so the stage stays at 1'
+        $script:R.UserStageWords | Should -Match 'A post-quantum pilot hierarchy is already in place'
+        $script:R.StageWords | Should -Not -Match 'so the stage stays at|is already in place'
     }
     It 'gives the one next step in the engine''s own sentence' {
         $script:R.Next | Should -Be ([string]$script:AdminRun.Model.Stage.NextStep)
