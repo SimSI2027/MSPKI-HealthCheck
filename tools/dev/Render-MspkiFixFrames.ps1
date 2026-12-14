@@ -12,9 +12,8 @@ confirmed causes), hands it to the window as a finished live run hands it over (
 renders the frames off-screen with the window's own snapshot functions (RenderTargetBitmap, never a screen capture). Nothing is scanned,
 nothing is copied to the clipboard, no script is run or saved.
 
-STAGED, and said in the index (fix-frames.txt): the removal entry (RP-04) is treated as Offerable in THIS process's memory only, so that
-the removal confirmation can be drawn; the catalog file and its entry states are not changed. Whether the product offers that entry
-today is decided by the catalog, not by this frame.
+The removal confirmation is that of RP-04, which the catalog offers. A frame that cannot be drawn (an entry no longer offered, a message or a
+word on screen that changed) fails the run and is named: the review set must not miss one in silence.
 
 Example names only (example.test). Everything is written under out\ (anything else is refused).
 
@@ -60,7 +59,7 @@ $extra = & (Get-Module MspkiHealthCheck) {
     $common = @{ Sources = @('Test'); Confidence = 'Confirmed'; Stage = 'Analysis'; Evidence = @('Test data (example names).') }
     $one = New-MspkiFinding @common -Category 'CA' -Target 'Example-Sub-CA2' -RelatedCA 'Example-Sub-CA2' -Status 'Fail' -StatusCode 'SERVICE_STOPPED' -Message 'Certificate Services on sub-ca02.corp.example.test is stopped.'
     Add-MspkiConfirmedCause -Finding $one -Cause 'ca-service-stopped' -Evidence 'The state of Certificate Services was read on the CA host sub-ca02.corp.example.test in this run: Stopped.'
-    $rm = New-MspkiFinding @common -Category 'Hierarchy' -Target '0A1B2C3D4E5F60718293A4B5C6D7E8F901234567' -RelatedCA 'Example Issuing CA 01' -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Message 'NTAuth holds a certificate of an earlier installation of Example Issuing CA 01.'
+    $rm = New-MspkiFinding @common -Category 'Hierarchy' -Target '0A1B2C3D4E5F60718293A4B5C6D7E8F901234567' -RelatedCA 'Example Issuing CA 01' -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Message 'A certificate with the name of Example Issuing CA 01 (valid to 2027-01-01) that the CA itself does not list is in NTAuth but not in the AIA container: a leftover of an earlier installation that is still trusted for logon.'
     $proof = Get-MspkiCaRetirementProof -Kind InstallationRetired -Subject 'Example Issuing CA 01' -CaAnswered $true -CaListsCertificate $false -InAia $false -Thumbprint '0A1B2C3D4E5F60718293A4B5C6D7E8F901234567'
     Add-MspkiConfirmedCause -Finding $rm -Cause 'ca-installation-retired' -Evidence $proof.Evidence -Proof $proof
     $two = New-MspkiFinding @common -Category 'CA' -Target 'Example-Sub-CA2' -RelatedCA 'Example-Sub-CA2' -Status 'Warning' -StatusCode 'CONFIG_MISMATCH' -Message 'Example-Sub-CA2 has two confirmed faults (test data).'
@@ -77,8 +76,6 @@ $run = Join-Path $work 'results.json'
 
 . (Join-Path $gui 'GuiModel.ps1'); . (Join-Path $gui 'GuiView.ps1'); . (Join-Path $gui 'GuiEntity.ps1'); . (Join-Path $gui 'GuiApp.ps1'); . (Join-Path $gui 'GuiSnapshot.ps1')
 Import-MspkiGuiAssembly
-# STAGED (see the help): the removal entry is Offerable in this process's memory only.
-& (Get-Module MspkiHealthCheck) { foreach ($e in @(Get-MspkiFixScriptCatalog)) { if ([string]$e.Id -eq 'RP-04') { $e['State'] = 'Offerable' } } }
 $win = Initialize-MspkiGuiApplication -ModulePath $module -XamlPath (Join-Path $gui 'MainWindow.xaml') -OutputPath (Join-Path $outFull 'run-out') -Theme $Theme -SnapshotMode
 $files = New-Object System.Collections.Generic.List[string]
 try {
@@ -132,7 +129,9 @@ try {
     if ($twoId) {
         Show-MspkiGuiFinding -Id $twoId
         & $shot 'fix-20-chooser-card'
-        $fixCard = Find-MspkiGuiSnapshotVisual -Root $ui.FindingHost -Test { param($v) $v -is [System.Windows.Controls.TextBlock] -and [string]$v.Text -like 'Fix scripts*' }
+        # The second script of the list, so that both are on show.
+        $secondTag = 'fix:' + [string](@($g.FixStates[$twoId].Views)[1].Id)
+        $fixCard = Find-MspkiGuiSnapshotVisual -Root $ui.FindingHost -Test { param($v) $v -is [System.Windows.Controls.Button] -and [string]$v.Tag -eq $secondTag }.GetNewClosure()
         if ($null -ne $fixCard) { $fixCard.BringIntoView(); Wait-MspkiGuiIdle -Rounds 3; & $shot 'fix-21-chooser-list' }
         $second = [string](@($g.FixStates[$twoId].Views)[1].Id)
         if ($second -and (Open-MspkiGuiFixFinding -FindingId $twoId -EntryId $second)) { & $shot 'fix-22-chooser-second-script'; [void](Close-MspkiGuiFixSheet) }
@@ -159,9 +158,12 @@ finally {
 $index = @(
     ('Fix-script frames rendered {0:yyyy-MM-dd HH:mm} (local time), theme {1}, {2} x {3}.' -f (Get-Date), $Theme, [int]$w, [int]$h),
     'Data: the example.test fixture with three findings whose causes were stamped by the product''s own writer; handed to the window as a finished live run.',
-    'STAGED: the removal entry RP-04 is treated as Offerable in this process''s memory only (the catalog and its entry states are not changed).',
     ('{0} frames: {1}' -f $files.Count, ((@($files | ForEach-Object { [System.IO.Path]::GetFileName($_) })) -join ', '))
 )
 [System.IO.File]::WriteAllLines((Join-Path $outFull 'fix-frames.txt'), [string[]]$index, (New-Object System.Text.UTF8Encoding($false)))
 Write-Output ('Fix-script frames: {0} in {1}' -f $files.Count, $outFull)
-if ($files.Count -eq 0) { throw 'No fix-script frame was rendered.' }
+$promised = @('fix-00-overview', 'fix-01-findings-with-a-script', 'fix-10-card-one-script', 'fix-11-sheet-top', 'fix-12-sheet-values', 'fix-13-sheet-script', 'fix-14-sheet-end',
+    'fix-20-chooser-card', 'fix-21-chooser-list', 'fix-22-chooser-second-script', 'fix-30-removal-card', 'fix-31-removal-locked', 'fix-32-removal-wrong-name', 'fix-33-removal-confirmed', 'fix-34-removal-script')
+$drawn = @($files | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_) })
+$missing = @($promised | Where-Object { $drawn -notcontains $_ })
+if ($missing.Count -gt 0) { throw ('Frames not drawn: {0}' -f ($missing -join ', ')) }
