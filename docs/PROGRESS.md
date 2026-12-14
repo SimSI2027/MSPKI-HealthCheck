@@ -1754,3 +1754,5 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - Found on the way and fixed, red first: on History, when the runs were read in more than one step, the forest of the first run read was
   kept as if the user had chosen it, and the forest box could not go back to the first forest.
 - Seen, not changed: the Timeline's rows ask for icon sizes of 16, 14 and 11, but always showed 12 (a whole number does not bind there).
+
+- **Released (2026-12-14): v0.1.0-test2, test release 2, a pre-release on GitHub.** Tag on `8d3552f`; 165 files; full suite on that commit 5148 run, 5144 passed, 0 failed, 4 skipped, 36 min 29 s; normal-user run from the unpacked zip: exit 3, 273 findings, score 89 (one information note fewer than before: the OCSP answer was fresh).
