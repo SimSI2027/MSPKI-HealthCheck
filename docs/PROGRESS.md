@@ -1800,3 +1800,30 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - First full suite (`d5aefad`): 13 of 5242 failed. Twelve were one GUI-9 test that still asked for RP-16's removed warning (test corrected). One
   was a 50 ms timing of the template matrix: the new C4-01 test ran before it and opens a drop-down, after which the window is slower
   (29 to 58 ms; the same before and after this session's change). The test now stands after that timing; the limit is unchanged; ROADMAP F4B-1.
+- Second full suite (`a1fde08`): 5242 run, 5238 passed, 0 failed, 4 skipped, 39 min 14 s, leftover check clean. Only documents changed on `main` after it.
+- Final runs: normal user exit 3, 274 findings; administrator exit 3, 281 findings. Both equal to REL-2D's; no difference to explain.
+
+## 2026-12-14: FIX-4 (second session of that name) finished (neither branch merged into `main`)
+- `feature/quantum-readiness-2`: C4-02 to C4-04, D100 and D101 done. Suite on `c7906c7`: 5343 run, 5339 passed, 0 failed, 39 min 22 s. Runs: 276 and
+  283 findings, exit 3 (main's and the branch's two new ones).
+- `feature/migration-planner`: C4-05 to C4-13 done. First suite (`ad9af75`): 5470 run, 2 failed, both this session's own new test (a bare time limit);
+  second (`3d6df9c`): 5470 run, 5466 passed, 0 failed, 40 min 47 s. Runs: 274 and 281 findings, exit 3, as on `main`.
+- **What CHECK-4B must confirm:**
+  - C4-01 (`main`): the ring round the keyboard's row in every list, table, tree and drop-down; F4B-1 is only a timing note.
+  - C3C-09, F3B-8, F3B-9 (`main`): plain words in the scripts; RP-16 stops where `/CertSrv` is missing; RP-34 ends with 0, 1 or 2; the three proof records.
+  - C4-02 (quantum): a cut-short or cancelled read says "could not check", never "not met".
+  - C4-03 (quantum): a CA certificate on any curve under 256 bits gets the Warning.
+  - C4-04 (quantum): option text, help and user documents match what the code reads.
+  - D100 and D101 (quantum): no stage counts before the ones under it; each stage name has its line.
+  - C4-05 (migration): nothing removes the CA role from the old server after the move; each role step cites its page.
+  - C4-06 (migration): the template list is written down before the stop and set on the target.
+  - C4-07 (migration): the rollback puts the CA's enrolment entry back (from Microsoft's text, not tried live).
+  - C4-08 (migration): a genuine offline-root file is accepted; foreign, edited, cut and oversized ones are refused.
+  - C4-09 (migration): a refused file gives one plain sentence, and a file over 100 MB is not read.
+  - C4-10 (migration): a bad "before" file never costs the plan and is never compared.
+  - C4-11 (migration): evidence dated in the future is stale.
+  - C4-12 (migration): every kind of plan names only its own steps.
+  - C4-13 (migration): no text names an internal paper; the suite number in PROGRESS is filled in.
+- Waiting: F3B-5 (a key for the tenth page: session MIG-GUI); RP-41 (the owner's decision), then F3B-10 and F3C-1 in a directory session of their
+  own. Later: C4-14 to C4-16, F4B-1, and on the migration branch F4B-2 and F4B-3.
+- Next: CHECK-4B on both branches, then the owner decides on the merges.
