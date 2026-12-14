@@ -7,6 +7,10 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
     . (Join-Path $PSScriptRoot 'UserWords.ps1')
     $script:Code = @(Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'src') -Recurse -File | Where-Object { $_.Extension -in @('.ps1', '.psm1', '.psd1') })
+    # REL-2D (C3C-09): two names of project papers still stand in the scripts: "playbook" (their first lines, and one message of RP-20) and, in
+    # a comment of five removal scripts, the Fix mode document. Taking them out changes the text hash in the proof record of every proven
+    # entry, which waits for the owner. Only there, only these two.
+    $script:KnownPaper = '\[\.(Script|CopyScript)\] project paper: ([Pp]laybook|FIX-MODE\.md) in '
     $script:CatalogFiles = @($script:Code | Where-Object { $_.Name -like 'FixScripts.*.psd1' })
 }
 
@@ -23,12 +27,19 @@ Describe 'The scan finds what it must find (so that a clean result means somethi
         @{ Kind = 'session name'; Text = 'a mistyped folder (NIGHT-3)' }
         @{ Kind = 'finding number'; Text = 'see V1-09' }
         @{ Kind = 'finding number'; Text = 'found by C3B-11 and A6B-12' }
+        @{ Kind = 'finding number'; Text = 'the backup of IIS itself is not used (F12-1)' }
+        @{ Kind = 'finding number'; Text = 'see F3B-8 and PQ1-8' }
+        @{ Kind = 'decision number'; Text = 'as decided in D100' }
+        @{ Kind = 'decision number'; Text = 'never tested further (D127).' }
+        @{ Kind = 'project paper'; Text = 'the playbook says how' }
+        @{ Kind = 'project paper'; Text = 'see FIX-MODE and SCENARIOS.md' }
+        @{ Kind = 'project paper'; Text = 'more in docs/KNOWLEDGE-SOURCES.md' }
     ) {
         @(Get-MspkiInternalLabel -Text $Text | ForEach-Object { $_.Kind }) | Should -Contain $Kind
     }
     It 'leaves alone what a user knows: <_>' -ForEach @(
         'ask the PKI owner; it is the PKI owner''s decision', 'catalog entry RP-16', 'finding PQ-03', 'ML-DSA-65 and P-256', 'the SID S-1-5-32-574', 'SHA-256, RFC 4514, KB5087539',
-        'F0012', '^[A-Z0-9]+$', '{0:D4}', 'FIPS 186-5', 'NIST IR 8547', 'Windows Server 2025, build 26100.32860'
+        'F0012', '^[A-Z0-9]+$', '{0:D4}', 'FIPS 186-5', 'NIST IR 8547', 'Windows Server 2025, build 26100.32860', 'D0365', 'see docs\TESTING.md and README.md', 'ISO 3166-1', 'TLS 1.2, X.509 v3'
     ) {
         @(Get-MspkiInternalLabel -Text $_).Count | Should -Be 0
     }
@@ -65,6 +76,9 @@ Describe 'C3B-13: no internal label in a text a user can read' {
                 foreach ($e in @((Import-PowerShellDataFile -LiteralPath $f.FullName).Entries)) { $n++; Get-MspkiUserWordHit -File ('{0} {1}' -f $f.Name, $e.Id) -Texts @(Get-MspkiDataText -Data $e -Skip @('Proof')) }
             })
         $n | Should -Be 44
+        $paper = @($hits | Where-Object { $_ -match $script:KnownPaper })
+        $paper.Count | Should -BeLessOrEqual 51 -Because 'the names left in the scripts may not spread'
+        $hits = @($hits | Where-Object { $paper -notcontains $_ })
         $hits | Should -BeNullOrEmpty -Because ('{0} place(s), the first 20:{1}{2}' -f $hits.Count, "`n", (@($hits | Select-Object -First 20) -join "`n"))
     }
     It 'the example data of the window' {
@@ -88,7 +102,7 @@ Describe 'C3B-13: what is shown never takes words from the lab proof record' {
             foreach ($v in @(& (Get-Module MspkiHealthCheck) { param($x, $one) Get-MspkiFixScriptView -Finding $x -Catalog @($one) } $f $e)) {
                 $shown++
                 $v.CopyScript | Should -Match 'proven in a lab on \d{4}-\d{2}-\d{2}\.'
-                @(Get-MspkiUserWordHit -File $e.Id -Texts @(Get-MspkiDataText -Data $v)) | Should -BeNullOrEmpty -Because $e.Id
+                @(Get-MspkiUserWordHit -File $e.Id -Texts @(Get-MspkiDataText -Data $v) | Where-Object { $_ -notmatch $script:KnownPaper }) | Should -BeNullOrEmpty -Because $e.Id
             }
         }
         $shown | Should -BeGreaterThan 15
