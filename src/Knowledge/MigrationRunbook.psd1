@@ -98,7 +98,7 @@
             Expected = 'A workgroup computer with no network adapter connected.'; Check = 'Get-NetAdapter shows no connected adapter.'; Rollback = 'Nothing on the source has changed.' }
         @{ Id = 'S-04'; Phase = 'PreStage'; When = 'Always'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Target')
             What = 'Install the Certification Authority role binaries only. Do not configure the role yet.'
-            Why = 'The role is configured with the existing key in step X-07.'
+            Why = 'The role is configured with the existing key in step X-07 (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority).'
             Command = 'Install-WindowsFeature ADCS-Cert-Authority -IncludeManagementTools'
             Expected = 'Success: True, the role installed and not configured.'; Check = 'Get-WindowsFeature ADCS-Cert-Authority'; Rollback = 'Uninstall-WindowsFeature ADCS-Cert-Authority' }
         @{ Id = 'S-05'; Phase = 'PreStage'; When = 'Rule:MR-06'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Target')
@@ -155,7 +155,7 @@
             Expected = 'Certificate Services stopped and disabled.'; Check = 'Get-Service CertSvc'; Rollback = 'R-01.' }
         @{ Id = 'X-05'; Phase = 'Cutover'; When = 'Always'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Source')
             What = 'Copy the backup folder to the target and shut the source down. Keep the source intact and off until validation passes.'
-            Why = 'Microsoft recommends removing the CA role service from the source before installing it on the target (removing it also deletes the CA''s directory configuration); its documented alternative is to disable Certificate Services and shut the source down before the installation on the target (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority). This plan uses the documented alternative because the untouched source is the rollback (design section 10); the role is removed in step D-02, after validation.'
+            Why = 'Microsoft recommends removing the CA role service from the source before installing it on the target, after the backups; the removal also deletes the CA''s configuration in the directory (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority). Keeping the role on the source is not the recommended way, but Microsoft describes it for a quick return: Certificate Services disabled and the source shut down before the installation on the target. This plan does that, because the untouched source is the fastest rollback. What follows: never remove the role from the source once the target is installed (step D-02). To take the recommended way instead, remove the role here with the Remove Roles and Features wizard; the way back is then the backup only.'
             Command = 'Get-Service CertSvc (Stopped, Disabled since step X-04: Set-Service CertSvc -StartupType Disabled) ; Stop-Computer'
             Expected = 'The source is off; the backup is on the target.'; Check = 'The source does not answer; the target holds <BACKUP FOLDER>.'; Rollback = 'R-02.' }
         @{ Id = 'X-06'; Phase = 'Cutover'; When = 'Enterprise'; Machine = 'Target'; Right = @('EnterpriseInstall', 'LocalAdminTarget'); Context = 'Elevated'; Touches = @('Target', 'CA', 'Key', 'ADObjects')
@@ -165,7 +165,7 @@
             Expected = 'The CA is configured with the existing certificate.'; Check = 'certutil -cainfo name ; the CA certificate thumbprint is {CaThumbprint}.'; Rollback = 'R-02.' }
         @{ Id = 'X-07'; Phase = 'Cutover'; When = 'Offline'; Machine = 'Target'; Right = @('OfflineRootAdmin'); Context = 'Elevated'; Touches = @('Target', 'CA', 'Key')
             What = 'Configure the offline root on the target with the existing key: {CAName}.'
-            Why = 'The root keeps its name and key; only the computer changes.'
+            Why = 'The root keeps its name and key; only the computer changes (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority).'
             Command = 'Install-AdcsCertificationAuthority -CAType StandaloneRootCA -CertFile "<BACKUP FOLDER>\{CAName}.p12" -CertFilePassword (Read-Host -AsSecureString -Prompt "Backup password")'
             Expected = 'The root CA is configured with the existing certificate.'; Check = 'certutil -cainfo name ; the CA certificate thumbprint is {CaThumbprint}.'; Rollback = 'R-02.' }
         @{ Id = 'X-08'; Phase = 'Cutover'; When = 'Always'; Machine = 'Target'; Right = @('CaAdmin', 'LocalAdminTarget'); Context = 'Elevated'; Touches = @('Database')
@@ -220,12 +220,12 @@
             Expected = 'The target answers at the old address.'; Check = 'certutil -url on an old certificate (Retrieve).'; Rollback = 'R-05.' }
         @{ Id = 'X-20'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:WebEnrollment'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:WebEnrollment')
             What = 'Install and configure Web Enrolment on the target.'
-            Why = 'Web Enrolment is configured against a CA; on the CA''s own server, after the CA runs there.'
+            Why = 'Web Enrolment is configured against a CA; on the CA''s own server, after the CA runs there (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcswebenrollment).'
             Command = 'Install-WindowsFeature ADCS-Web-Enrollment ; Install-AdcsWebEnrollment -CAConfig "<CA CONFIGURATION STRING>"'
             Expected = 'The configuration ends without an error.'; Check = 'https://{TargetHost}/certsrv/ asks for sign-in.'; Rollback = 'Uninstall-AdcsWebEnrollment on the target.' }
         @{ Id = 'X-21'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:OCSP'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:OCSP')
             What = 'Install the Online Responder on the target and create each revocation configuration again: {OcspConfigs}.'
-            Why = 'The responder''s configurations do not move with a backup (MR-11); they are created again from step P-22''s list.'
+            Why = 'The responder''s configurations do not move with a backup (MR-11); they are created again from step P-22''s list (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsonlineresponder).'
             Command = 'Install-WindowsFeature ADCS-Online-Cert ; Install-AdcsOnlineResponder ; then in Online Responder Management: Add Revocation Configuration, once per configuration.'
             Expected = 'Each configuration shows "Working" with a signing certificate.'; Check = 'certutil -url <A CERTIFICATE OF THAT CA> (OCSP, Retrieve) answers "Verified".'; Rollback = 'Uninstall-AdcsOnlineResponder on the target.' }
         @{ Id = 'X-22'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:OCSP'; Machine = 'Management'; Right = @('TemplateAcl'); Context = 'Not elevated'; Touches = @('Role:OCSP')
@@ -235,17 +235,17 @@
             Expected = 'The target is listed on each signing template.'; Check = 'The revocation configurations on the target show a signing certificate.'; Rollback = 'Remove the permission.' }
         @{ Id = 'X-23'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:CES'; Machine = 'Target'; Right = @('LocalAdminTarget', 'EnrollServicesInstall'); Context = 'Elevated'; Touches = @('Role:CES')
             What = 'Install the enrolment web service (CES) on the target with the same authentication types as now: {CesCepUrls}.'
-            Why = 'CES runs as its application-pool identity or a service account; each authentication type is one CES application. The CA''s Enrollment Services object lists each CES address: if the addresses keep their name (an alias moved in step X-10, or the old name kept in step X-16) the list stays; otherwise update it.'
+            Why = 'CES runs as its application-pool identity or a service account; each authentication type is one CES application. The CA''s Enrollment Services object lists each CES address: if the addresses keep their name (an alias moved in step X-10, or the old name kept in step X-16) the list stays; otherwise update it (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsenrollmentwebservice).'
             Command = 'Install-WindowsFeature ADCS-Enroll-Web-Svc ; Install-AdcsEnrollmentWebService -CAConfig "<CA CONFIGURATION STRING>" -AuthenticationType <AUTHENTICATION TYPE> -SSLCertThumbprint <TLS CERTIFICATE THUMBPRINT> -ServiceAccountName <SERVICE ACCOUNT> -ServiceAccountPassword (Read-Host -AsSecureString -Prompt "Service account password")'
             Expected = 'One CES application per authentication type, as on the source.'; Check = 'Each CES address answers on the target (the health check lists it as answering).'; Rollback = 'Uninstall-AdcsEnrollmentWebService on the target.' }
         @{ Id = 'X-24'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:CEP'; Machine = 'Target'; Right = @('LocalAdminTarget'); Context = 'Elevated'; Touches = @('Role:CEP')
             What = 'Install the enrolment policy web service (CEP) on the target with the same authentication types as now.'
-            Why = 'Clients find CEP by the address in their policy settings (Group Policy or by hand): keep the name (alias) or change those settings.'
+            Why = 'Clients find CEP by the address in their policy settings (Group Policy or by hand): keep the name (alias) or change those settings (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsenrollmentpolicywebservice).'
             Command = 'Install-WindowsFeature ADCS-Enroll-Web-Pol ; Install-AdcsEnrollmentPolicyWebService -AuthenticationType <AUTHENTICATION TYPE> -SSLCertThumbprint <TLS CERTIFICATE THUMBPRINT>'
             Expected = 'One CEP application per authentication type, as on the source.'; Check = 'A client gets the policy from the CEP address.'; Rollback = 'Uninstall-AdcsEnrollmentPolicyWebService on the target.' }
         @{ Id = 'X-25'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:NDES'; Machine = 'Target'; Right = @('LocalAdminTarget', 'NdesInstall'); Context = 'Elevated'; Touches = @('Role:NDES')
             What = 'Install NDES on the target with the same service account {NdesAccountsFirst}, and put that account in the target''s local group IIS_IUSRS.'
-            Why = 'NDES runs as its service account, which must be in IIS_IUSRS (MR-10). New RA certificates are enrolled for the target during the configuration. For a group managed service account, give no password.'
+            Why = 'NDES runs as its service account, which must be in IIS_IUSRS (MR-10). New RA certificates are enrolled for the target during the configuration. For a group managed service account, give no password (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcsnetworkdeviceenrollmentservice).'
             Command = 'Install-WindowsFeature ADCS-Device-Enrollment ; Add-LocalGroupMember -Group IIS_IUSRS -Member "{NdesAccountsFirst}" ; Install-AdcsNetworkDeviceEnrollmentService -CAConfig "<CA CONFIGURATION STRING>" -ServiceAccountName "<DOMAIN>\{NdesAccountsFirst}" -ServiceAccountPassword (Read-Host -AsSecureString -Prompt "Service account password")'
             Expected = 'The configuration ends without an error and two new RA certificates are in the target''s machine store.'; Check = 'https://{TargetHost}/certsrv/mscep/mscep.dll?operation=GetCACaps answers in a browser.'; Rollback = 'Uninstall-AdcsNetworkDeviceEnrollmentService on the target.' }
         @{ Id = 'X-26'; Scope = 'Role'; Phase = 'Cutover'; When = 'Role:NDES'; Machine = 'Management'; Right = @('SpnWrite'); Context = 'Not elevated'; Touches = @('Role:NDES')
@@ -326,11 +326,12 @@
             Why = 'It is the rollback until then.'
             Command = ''
             Expected = 'A date for the decommission.'; Check = 'Retention: <UNRESOLVED: how long the PKI owner keeps the old server>.'; Rollback = '' }
-        @{ Id = 'D-02'; Phase = 'Decommission'; When = 'Online'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Source', 'Key')
-            What = 'Remove the CA role service from the source and destroy its copy of the key.'
-            Why = 'One key, one place: the old copy must not come back.'
-            Command = 'Uninstall-AdcsCertificationAuthority -Force ; then delete the CA''s certificate and key from the source''s machine store (certlm.msc), and wipe the disk per your policy.'
-            Expected = 'The source holds no CA key.'; Check = 'certutil -store my shows no certificate of {CAName} with a key.'; Rollback = 'Only from the backup.' }
+        # FIX-4 of 2026-12-14 (C4-05, D105): Microsoft's guide: never remove the CA role from the source once the target is installed.
+        @{ Id = 'D-02'; Phase = 'Decommission'; When = 'Always'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Source', 'Key')
+            What = 'Retire the source for good: do not remove the CA role from it, never start it on the network again, and wipe or destroy its disks together with its copy of the key.'
+            Why = 'Microsoft: once the CA runs on the target, the CA role service must not be removed from the source, because the removal deletes the directory configuration that the new CA uses (https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority). The source''s name or address may now belong to the target, so it must not answer on the network either. Any other role service on it goes with it. One key, one place: the old copy must not come back.'
+            Command = ''
+            Expected = 'No disk, snapshot or virtual machine copy of the source is left; the key is on the target and in the protected backup only.'; Check = 'The wipe or destruction is written down, snapshots and exports included. For a key in a hardware security module: the source''s access to it is withdrawn.'; Rollback = 'None: from here only the backup is left.' }
         @{ Id = 'D-03'; Phase = 'Decommission'; When = 'Enterprise'; Machine = 'Management'; Right = @('PksContainers', 'CertPublishers'); Context = 'Not elevated'; Touches = @('ADObjects')
             What = 'Remove what the directory still holds for the old host: its membership of Cert Publishers and its computer account{CoexDirectoryKeep}.'
             Why = 'Leftovers of the old host are reported as stale references (the health check''s "Can I retire this CA?" view lists them).'
@@ -351,10 +352,10 @@
             Why = 'No certificate that names it is still valid after that date (MR-01). Check the CA database first if the date is an upper bound.'
             Command = 'Remove-NetIPAddress -IPAddress {CoexAddresses}'
             Expected = 'The target no longer answers at the old address.'; Check = 'Get-NetIPAddress -IPAddress {CoexAddresses} (none).'; Rollback = 'Add it again (step X-17).' }
-        @{ Id = 'D-20'; Scope = 'Role'; Phase = 'Decommission'; When = 'Role:Any'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Role:Any', 'Source')
-            What = 'Remove the role services from the source: {RoleList}.'
-            Why = 'After validation, nothing may still answer from the old server by mistake.'
-            Command = 'Uninstall-AdcsWebEnrollment ; Uninstall-AdcsOnlineResponder ; Uninstall-AdcsEnrollmentWebService ; Uninstall-AdcsEnrollmentPolicyWebService ; Uninstall-AdcsNetworkDeviceEnrollmentService (each only for a role listed)'
+        @{ Id = 'D-20'; Scope = 'Role'; Phase = 'Decommission'; When = 'Role:Any/NoCA'; Machine = 'Source'; Right = @('LocalAdminSource'); Context = 'Elevated'; Touches = @('Role:Any', 'Source')
+            What = 'Remove the role services from the source, which holds no CA: {RoleList}.'
+            Why = 'After validation, nothing may still answer from the old server by mistake (https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/uninstall-adcswebenrollment and the pages of the other cmdlets). If its name or address now belongs to the target, do this with the source on no network, or wipe it instead.'
+            Command = 'Uninstall-AdcsWebEnrollment ; Uninstall-AdcsOnlineResponder ; Uninstall-AdcsEnrollmentWebService -AllEnrollmentServices ; Uninstall-AdcsEnrollmentPolicyWebService -AllPolicyServers ; Uninstall-AdcsNetworkDeviceEnrollmentService (each only for a role listed)'
             Expected = 'No PKI role service on the source.'; Check = 'Get-WindowsFeature ADCS-* on the source: none installed.'; Rollback = 'Install the role again from the steps above.' }
         @{ Id = 'D-21'; Scope = 'Role'; Phase = 'Decommission'; When = 'Role:NDES'; Machine = 'Management'; Right = @('SpnWrite'); Context = 'Not elevated'; Touches = @('Role:NDES')
             What = 'Remove the old HTTP SPN from the NDES service account: HTTP/{SourceHost}.'

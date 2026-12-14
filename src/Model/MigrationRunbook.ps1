@@ -129,7 +129,7 @@ function New-MspkiMigrationRunbook {
         $scope = $(if ($s.ContainsKey('Scope')) { [string]$s.Scope } else { 'CA' })
         if ($RoleOnly -and $scope -eq 'CA') { continue }
         # 'Rule:MR-nn/<Case>' (DAY-3 D71): only when the rule applies with that case (MR-01: Directory, Name, Address).
-        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } '^Rule:(MR-\d+/\w+)$' { $ruleCase.ContainsKey($Matches[1]) } '^Role:Any$' { $roles.Count -gt 0; break } '^Role:(\w+)$' { $roles -contains $Matches[1] } default { $false } }
+        $on = switch -regex ($w) { '^Always$' { $true } '^Enterprise$' { -not $off } '^Online$' { -not $off } '^Offline$' { $off } '^Rule:(MR-\d+)$' { $ruleOn.ContainsKey($Matches[1]) } '^Rule:(MR-\d+/\w+)$' { $ruleCase.ContainsKey($Matches[1]) } '^Role:Any$' { $roles.Count -gt 0; break } '^Role:Any/NoCA$' { ($roles.Count -gt 0 -and [bool]$RoleOnly); break } '^Role:(\w+)$' { $roles -contains $Matches[1] } default { $false } }
         if (-not $on) { continue }
         $n++
         # An offline root is a standalone CA with no network: its CA administrators are its local Administrators, on the old and the new

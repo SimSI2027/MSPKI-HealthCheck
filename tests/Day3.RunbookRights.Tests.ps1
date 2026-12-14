@@ -15,12 +15,13 @@ Describe 'X-05 against Microsoft''s order' {
     It 'says Microsoft removes the role before installing on the target, why the plan keeps the documented alternative, and cites the page' {
         $x = & $script:StepOf 'X-05'
         $x.Why | Should -Match 'Microsoft recommends removing the CA role service from the source before'
-        $x.Why | Should -Match 'documented alternative'
+        $x.Why | Should -Match 'not the recommended way'
         $x.Why | Should -Match 'rollback'
         $x.Why | Should -Match 'https://learn\.microsoft\.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority'
         $x.Why | Should -Not -Match 'verify the order'
         $x.Command | Should -Match 'Set-Service CertSvc -StartupType Disabled'
-        (& $script:StepOf 'D-02').What | Should -Match 'Remove the CA role service'
+        # FIX-4 of 2026-12-14 (C4-05): the role stays on the retired source; Microsoft's guide says never to remove it after the move.
+        (& $script:StepOf 'D-02').What | Should -Match 'do not remove the CA role'
     }
     It 'publishes the last CRL with a longer validity first, as Microsoft''s procedure does, and sets the period back before the export' {
         $x = & $script:StepOf 'X-01'

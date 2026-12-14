@@ -216,9 +216,11 @@ Built in a Fable GUI session. Pick a server, pick "Replace this server", optiona
 NIGHT-2 marked some rights and one order "verify". Checked on 2026-12-10 (pages paraphrased, never copied):
 
 - **X-05, the order of removal.** Microsoft's guide removes the CA role service from the source before installing it on the target
-  (removing it also deletes the CA's directory configuration); its documented alternative is to disable Certificate Services and shut the
-  source down first. The plan keeps the alternative, because the untouched source is the rollback, and removes the role in D-02 after
-  validation; X-05 says so with the source. The guide also publishes a CRL with an extended validity first: X-01 now does (period set back
+  (removing it also deletes the CA's directory configuration). Keeping the role is not recommended, but documented: disable Certificate
+  Services and shut the source down first, and then never remove the role from the source, because that would delete what the new CA needs.
+  The plan keeps it, because the untouched source is the fastest rollback; X-05 says that this is the exception, how to take the
+  recommended way instead, and D-02 retires the source without starting it or removing the role (corrected in FIX-4 of 2026-12-14, C4-05,
+  D105: until then D-02 removed the role after validation, against the guide). The guide also publishes a CRL with an extended validity first: X-01 now does (period set back
   before the registry export in X-03). `-OverwriteExistingCAinDS` is for a reused computer name only (cmdlet reference), so X-06 does not
   use it. Sources: https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/migrate-certification-authority ;
   https://learn.microsoft.com/en-us/powershell/module/adcsdeployment/install-adcscertificationauthority

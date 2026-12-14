@@ -32,7 +32,7 @@
         @{ Id = 'Cutover'; Title = 'Cutover'; What = 'Stop the old CA, move the key and database, install the role, restore, move aliases.' }
         @{ Id = 'Validate'; Title = 'Validate'; What = 'Checks, then the before/after comparison.' }
         @{ Id = 'Rollback'; Title = 'Rollback'; What = 'What to do at each point; the old server is kept intact and off until validation passes.' }
-        @{ Id = 'Decommission'; Title = 'Decommission'; What = 'Remove old roles and objects.' }
+        @{ Id = 'Decommission'; Title = 'Decommission'; What = 'Retire the old server for good; remove what still names it.' }
     )
     Rules = @{
         'MR-01' = @{ Title = 'Addresses that name the host are inside issued certificates (coexistence until they expire)'; Card = 'addresses-live' }
