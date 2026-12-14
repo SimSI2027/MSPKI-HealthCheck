@@ -4,6 +4,10 @@ This check tests the repairs of FIX-4 (the session of 2026-12-14) against the fi
 `docs/PROGRESS.md`. The builder's records are treated as claims to test. Nothing is fixed here: no product code, test, catalog text, entry state or
 window file was changed, and nothing in the lab. Names are generic (`docs/NAMING.md`); "the standard account" is the dev VM's standard account.
 
+**Result.** Both merge blockers of CHECK-4 are repaired (C4-05, C4-08), and eleven of its thirteen findings are closed. Two are not closed completely: C4-04 and C4-08. Three small
+repairs stand before a merge (C4B-04 on the quantum branch, C4B-05 and C4B-06 on the migration branch), so **neither branch was merged**. Section 6 lists every new finding, section 7 says what a
+merge still needs.
+
 ## 1. State
 
 | Check | Result |
@@ -186,3 +190,46 @@ finishes; its undo line; RP-37 again; a second run of each says "nothing to do";
 every session's order forbids it otherwise.
 
 **What it unblocks.** F3B-10 is this decision. F3C-1 is the third step of the same cycle, so it needs no session of its own. With both done, RP-37's state can be decided on a full proof (D76, D91).
+
+## 6. New findings
+
+| # | Class | Kind, size | Where | Finding | Repair |
+|---|---|---|---|---|---|
+| C4B-04 | **Fix before merge** | mechanical, small | quantum | The page "Issued certificates" and its details pane list what the option reads without the key algorithm and length (`src/Gui/GuiPki.ps1:850`, `:1245`). Section 3 | Two sentences, and two rows in the branch's own test |
+| C4B-05 | **Fix before merge** | mechanical, small | migration | Nobody is told that a consistently forged offline-root file cannot be detected. Section 4b | One sentence beside the evidence label in every place that shows it, one in the help of the parameter (both entry scripts), a test for each |
+| C4B-06 | **Fix before merge** | mechanical, small | migration | A file in which the root's thumbprint was written over another root's line is accepted, because an offline root's certificate carries no CA name in real results (`src/Model/MigrationEvidence.ps1:116`). Section 4b | Find the root's name by its thumbprint when the CA name is empty; refuse when no name is found, never skip; give the fixture's root the empty CA name that real results have |
+| C4B-01 | Later | mechanical, small | main | RP-30's risk text names "LAB-BUILD section 9.2". Not shown today: the entry is not offered. The project's own scan misses paper names without a file ending | Plain words, and the scan learns those names |
+| C4B-02 | Later | script, needs a live cycle, small | main | RP-16 in a window that is not elevated says Web Enrollment "is not installed here", although it could not read IIS. Nothing is changed | Ask for elevation first, with its own sentence |
+| C4B-03 | Later | script, needs a live cycle, small | main | RP-34: the finding was not seen in the cycle of 2026-12-14, `-RemoveHttpBinding` was not run live with the present text, and its undo line is wrong for an IPv6 binding | Repair the undo line, then one live cycle. Lab: `cepces01`, IIS, a temporary HTTP binding on the enrolment web site |
+| C4B-07 | Later | script and text, needs a live cycle, small | main | RP-41: names as the reason the one case it cannot repair; "stopped partway" when the certificate is the only one on the list; refuses the older certificates of a renewed CA. Section 5 | With the decision on RP-41 |
+| C4B-08 | Later | engine, medium | main | A CA that was uninstalled properly stays trusted for sign-in in NTAuth, and the product says Pass. Section 5 | A review finding for an NTAuth certificate that belongs to no Enterprise CA of the forest; "may be there on purpose" said plainly |
+| C4B-09 | Later | mechanical, small | migration | The facts table of the Markdown plan shows some values as raw JSON (offline-root evidence, certificate generations) | With C4-14 |
+
+For MIG-LAB (F4B-3, section 4c): the installation while the old directory entry exists, the rollback of that entry, and the way out if the installation asks for the overwrite switch.
+
+## 7. Merges
+
+| Branch | Merged | Why |
+|---|---|---|
+| `feature/quantum-readiness-2` (`ed656c7`) | **No** | C4B-04 |
+| `feature/migration-planner` (`1c65531`) | **No** | C4B-05, C4B-06 |
+
+The order allows a merge only for a branch without a "Merge blocker" or "Fix before merge" finding. So there was no merge commit, no full suite after a merge, no final-run comparison and no
+deleted branch. Both branches are unchanged, locally and on origin.
+
+What is needed: one short builder session for the three repairs (texts, one look-up, one fixture; no lab, no design), then a check of those three only, then the merges. Computed without changing anything:
+
+- Each branch alone conflicts with `main` only in `docs/PROGRESS.md` and `docs/ROADMAP.md`.
+- The two branches also conflict with each other, so the second merge meets more: `docs/FIX-MODE.md`, `src/Knowledge/FixCoverage.psd1`, `tools/dev/demo-site/Boundary.psd1` and
+  `tools/dev/demo-site/SimBoundary.ps1`. Keep both sides in each.
+
+## 8. What was run, and what was changed
+
+| | |
+|---|---|
+| Tests, as the code is | `main`: 40 of 40 (focus rings, Timeline). Quantum: 41 of 41, 64 of 64 and 43 of 43. Migration: 41 of 41 |
+| Tests, new ones on the old source | Every repaired finding has tests that fail there: sections 2 to 4 |
+| Full suite | **Not run by this check**: the order asks for one after each merge. The last ones are FIX-4's own claims, not checked here |
+| Lab runs | Three, read-only, as administrator, with the migration branch: exit 3, 281 findings each, the number FIX-4 recorded |
+| Changed on the desktop | The standard account's contrast theme, on twice for a short time, **off again and confirmed**. Left behind: Windows remembers "High Contrast Black" as the last contrast theme used |
+| Changed in the lab, on a branch, in the product | Nothing |
