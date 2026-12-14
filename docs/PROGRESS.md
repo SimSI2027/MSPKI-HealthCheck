@@ -1823,3 +1823,19 @@ Build phases A–E map to the numbered steps in REQUIREMENTS §7.
 - First full suite (`d5aefad`): 13 of 5242 failed. Twelve were one GUI-9 test that still asked for RP-16's removed warning (test corrected). One
   was a 50 ms timing of the template matrix: the new C4-01 test ran before it and opens a drop-down, after which the window is slower
   (29 to 58 ms; the same before and after this session's change). The test now stands after that timing; the limit is unchanged; ROADMAP F4B-1.
+
+## 2026-12-14: FIX-4 (second session of that name), part 2 on `feature/quantum-readiness-2` (not merged into main)
+- Main merged in (`c9d73dd`), both sides kept; then one commit per item, each red first with real data through the product's own functions.
+- C4-02 `3976f6c`: twelve certificates read with a limit of 5, and a cancelled read: stage 4 says "could not check" with the CA, the number and
+  the reason, the coverage says "partly read". A certificate seen in the part that was read is still proof.
+- C4-03 `f0fc687`: real certificates on nine small curves (P-192, P-224, Brainpool, secp192k1 and two that no table names) give the Warning; seven
+  curves of 256 bits or more do not. A curve that the table does not know takes its size from the public key.
+- D100 and D101 `81dd282`: a stage counts only when every stage before it is met; the fact stays as its own sentence; a stage that could not be
+  checked holds the PKI at the highest proven one and the next step asks for that stage. One line under each stage name, whole at every size.
+- C4-04 `4fd935c`, `b5f7b4e`: the option text, the help, IC-01 and the user documents match the code; weak today is in README, user guide and changelog.
+- Doubt, recorded: "issued certificates" that are not read at all keep stage 4 at "could not check" as before; nothing new was decided there.
+- Lab proof, read-only, one run per account on the final code: exit 3 for both; 276 findings (normal user) and 283 (administrator). Against
+  main's final runs (274 and 281) exactly the two findings of this branch are new: the published OCSP signing template asks for SHA-1 request
+  signatures (Warning, true in the lab), and no CA signs with SHA-1 or MD5 (Pass). Stage 3 with the new rule, as before.
+- CHECK-4B, on this branch: C4-02 (cap, cancel, coverage); C4-03 (small curves, also an unnamed one); C4-04 (texts); D100 (no jump, the fact kept,
+  the stage that holds); D101 (the four lines at the minimum size, in the report, read by a screen reader).
