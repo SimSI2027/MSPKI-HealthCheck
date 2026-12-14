@@ -23,7 +23,7 @@ window file was changed, and nothing in the lab. Names are generic (`docs/NAMING
 | F3B-8 RP-16 checks `/CertSrv` | **Closed** | The real script, cut off before its backup step, was run on a real web server without Web Enrollment: exit 1, "... has no /CertSrv folder: Web Enrollment is not installed here. Run the script on the server that the health check named. Nothing was changed." In a window that is not elevated the same sentence is wrong: C4B-02 |
 | F3B-9 RP-34's exit codes | **Closed, with a gap** | Every ending is one plain sentence with 0, 1 or 2; the tests run the whole script against stand-ins. The gap is C4B-03 |
 | R2D-1 Timeline icon size | **Closed** | The unused value is gone; every icon is drawn at 12 as before. The test fails on the old files |
-| C4-01 The keyboard's place in every list | **Closed** | Section 2a. The test fails on the old window files in all six palettes (8 failures), and passes on the new ones |
+| C4-01 The keyboard's place in every list | **Closed** | Section 2a. With the old window files 8 of the 40 tests of the two files fail: 7 for this item (six palettes and the command palette) and the one for R2D-1. With the present files all 40 pass |
 
 **RP-34, said plainly.** Its health-check finding was **not seen** in the cycle of 2026-12-14: the enrolment web site has no HTTP binding, so there was
 nothing to find, and adding one was outside the authorisation. `-RemoveHttpBinding` was **not run live** with the present text. What speaks for it: the
@@ -46,6 +46,30 @@ CHECK-4 had used Night sky, so two of the four contrast themes are now proven wi
 | Objects | 7.89:1 (no ring at all in CHECK-4) | - |
 | Findings table, the cell | 7.89:1 | - |
 
-All four sides of every row were measured; the smallest counts. 7.89:1 is the value CHECK-4 had computed for Aquatic. (A dash: Tab lands on the chosen row there.)
-The theme was on for 100 seconds and is off again: a fresh process says so, the theme file is the same byte for byte, 100 %, 3840 x 1080. Windows keeps the
+All four sides of every row were measured and the smallest counts, with one exception: at the Findings cell the left sample fell on the mark of the chosen row,
+so that side is seen in the enlarged picture only. 7.89:1 is the value CHECK-4 had computed for Aquatic. (A dash: Tab lands on the chosen row there.)
+The theme was on twice, together for less than three minutes (the first try opened no window), and is off again: a fresh process says so, the theme file is the same byte for byte, 100 %, 3840 x 1080. Windows keeps the
 name of the contrast theme used last; that name is now another one.
+
+## 3. `feature/quantum-readiness-2` (FIX-4 part 2)
+
+Each new test was run twice: on the branch as it is, and on the source from just before its fix.
+
+| Item | Verdict | Why | Test on the old source |
+|---|---|---|---|
+| C4-02 A cut-short read of issued certificates | **Closed** | Stage 4 says "could not check" with the CA, the number and the reason; the coverage says "partly read". A certificate seen in the part that was read still counts. Time-outs and refusals were already "not read" | 3 of 6 fail |
+| C4-03 Curves under 256 bits | **Closed** | All nine small curves tried give the Warning, two of them with no name in the product's table: the size then comes from the key itself. Seven curves of 256 bits or more give none | 13 of 16 fail |
+| F3B-3 Stages in order (D100) | **Closed** | The stage is the last one of the unbroken run from stage 1. What a later stage already shows stays as its own sentence, with the stage that holds the PKI back. Where that stage could not be checked, the next step asks for the check and not for work that may be done | 6 of 7 fail |
+| F3B-4 Stage names explained (D101) | **Closed** | One line under each name, in full at every window size tried, in the report and for a screen reader | 3 of 4 fail |
+| C4-04 Texts behind the code | **Not closed** | The four named texts, README, the user guide, the changelog and the PROGRESS placeholder are right now. Two more texts in the window still have the old list: C4B-04 | 8 of 8 fail |
+
+**Real data.** C4-02 goes through the product's own reader, paging, summary and analysis; only the CA's database is a stand-in, with the columns the product asks
+for. C4-03 makes real certificates on real curves in memory. D100 uses the real post-quantum sample certificates and passes the model through JSON, as a results
+file does. The 64 tests of the page's model and the 43 in its real window pass as well.
+
+**C4B-04, what remains of C4-04.** The page "Issued certificates" says itself what the option reads: in its main text and in the details pane, "The request id, template, requester, common
+name, validity, serial number and status of every issued or revoked certificate" (`src/Gui/GuiPki.ps1:850` and `:1245`). The product also reads the key algorithm and
+length. This is the page a user sees before turning the option on, and it now disagrees with the run options. The new test does not see it: it checks four named places,
+and this page is not one of them. CHECK-4 had classed this same omission "Fix before merge", so it keeps that class. The repair is two sentences and two rows in the test.
+
+**Verdict: the branch is sound, and one small text repair short of a merge.**
