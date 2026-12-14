@@ -157,6 +157,8 @@ $script:Gui9Measure = {
 #   $cutHard   "cut, no ellipsis": a text is wider or higher than the room it got, the element itself or an ancestor cuts it off
 #              (WPF's layout clip), and no scroll bar reaches it in that direction;
 #   $cutSoft   "ellipsis, no tooltip": a text that trims is cut, and neither it nor an element above it has a tooltip with all of it.
+# 3. REL-2D (CHECK-3C C3C-07): a text squeezed to nothing. A text that shows its ellipsis and a tooltip is fine as long as something of
+#    it can be read; one with less room than three letters (24 px, icons apart) is a fault, tooltip or not, also with no room at all.
 # $cutCount counts the places, the texts and the trimmed texts. A finding is listed once per place and text (the first size and
 # palette that showed it). With -Root only that part of the window is looked at.
 # Limits, said plainly: text drawn by code on a canvas (the map, the chart of the Timeline) is not a text element and is not seen
@@ -203,6 +205,15 @@ $script:Gui9CutAudit = {
         while ($walk.Count -gt 0) {
             $el = $walk.Pop()
             if ($el -is [System.Windows.UIElement] -and (-not $el.IsVisible -or $el.Opacity -le 0.01)) { continue }
+            if ($el -is [System.Windows.Controls.TextBlock] -and ([string]$el.Text).Trim() -and [string]$el.FontFamily -notmatch 'Segoe (Fluent Icons|MDL2 Assets)' -and $el.ActualWidth -lt 24) {
+                $has = [double]$el.ActualWidth; $el.Measure($cutInf); $needs = [double]$el.DesiredSize.Width - [double]$el.Margin.Left - [double]$el.Margin.Right
+                [void]$touched.Add($el)
+                if ($needs -gt $has + 0.6) {
+                    $full = & $cutPlain ([string]$el.Text)
+                    $k = 'none|' + $placeKey + '|' + $full
+                    if ($cutSeen.Add($k)) { [void]$cutHard.Add(('{0} | {1} | squeezed to {2:N0} of {3:N0} px | in {4}' -f $where, (& $cutShort $full), $has, $needs, (& $whereIs $el))) }
+                }
+            }
             if ($el -is [System.Windows.Controls.TextBlock] -and $el.ActualWidth -gt 0 -and $el.ActualHeight -gt 0 -and ([string]$el.Text).Trim()) {
                 $cutCount.Text++
                 $w = [double]$el.ActualWidth; $h = [double]$el.ActualHeight
